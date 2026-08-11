@@ -147,6 +147,10 @@ namespace Catalog.Infrastructure.Persistence.Migrations
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("OccurredAt"), new[] { "Lane", "Attempts", "LockedUntil" });
 
+                    b.HasIndex("ProcessedAt")
+                        .HasDatabaseName("IX_Outbox_Processed")
+                        .HasFilter("[ProcessedAt] IS NOT NULL");
+
                     b.ToTable("OutboxMessages", "catalog");
                 });
 #pragma warning restore 612, 618
