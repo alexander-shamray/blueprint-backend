@@ -70,6 +70,27 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.ToTable("Products", "catalog");
                 });
 
+            modelBuilder.Entity("Common.Infrastructure.Inbox.InboxMessage", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Endpoint")
+                        .HasMaxLength(300)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<DateTimeOffset>("HandledAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("MessageId", "Endpoint");
+
+                    b.HasIndex("HandledAt")
+                        .HasDatabaseName("IX_Inbox_HandledAt");
+
+                    b.ToTable("InboxMessages", "catalog");
+                });
+
             modelBuilder.Entity("Common.Infrastructure.Outbox.OutboxMessage", b =>
                 {
                     b.Property<long>("Id")
