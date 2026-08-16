@@ -214,6 +214,30 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("OrderLines", "ordering");
                 });
 
+            modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductPrice", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<bool>("IsAvailable")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("ProductId", "Currency");
+
+                    b.ToTable("ProductPrices", "ordering");
+                });
+
             modelBuilder.Entity("Ordering.Domain.Orders.OrderLine", b =>
                 {
                     b.HasOne("Ordering.Domain.Orders.Order", null)
