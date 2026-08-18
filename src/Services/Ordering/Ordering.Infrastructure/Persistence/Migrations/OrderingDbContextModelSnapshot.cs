@@ -242,6 +242,20 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("ProductPrices", "ordering");
                 });
 
+            modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductWithdrawal", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("WithdrawnAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("ProductId");
+
+                    b.ToTable("ProductWithdrawals", "ordering");
+                });
+
             modelBuilder.Entity("Ordering.Domain.Orders.OrderLine", b =>
                 {
                     b.HasOne("Ordering.Domain.Orders.Order", null)
