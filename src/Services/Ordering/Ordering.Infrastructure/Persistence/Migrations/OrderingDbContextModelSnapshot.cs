@@ -253,11 +253,17 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("PaymentTimeoutTokenId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("PaymentVerdictOutstanding")
+                        .HasColumnType("bit");
+
                     b.Property<Guid?>("ReleaseTimeoutTokenId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<bool>("StockReleaseSettled")
+                        .HasColumnType("bit");
 
                     b.Property<Guid?>("StockTimeoutTokenId")
                         .HasColumnType("uniqueidentifier");
