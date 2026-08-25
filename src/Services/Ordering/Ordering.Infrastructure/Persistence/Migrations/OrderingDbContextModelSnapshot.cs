@@ -242,7 +242,9 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(64)");
 
                     b.Property<Guid>("CustomerId")
-                        .HasColumnType("uniqueidentifier");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValue(new Guid("00000000-0000-0000-0000-000000000000"));
 
                     b.Property<Guid?>("DespatchTimeoutTokenId")
                         .HasColumnType("uniqueidentifier");
