@@ -225,6 +225,9 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(32)");
 
+                    b.Property<bool>("CancellationObserved")
+                        .HasColumnType("bit");
+
                     b.Property<Guid?>("ConfirmationTimeoutTokenId")
                         .HasColumnType("uniqueidentifier");
 
