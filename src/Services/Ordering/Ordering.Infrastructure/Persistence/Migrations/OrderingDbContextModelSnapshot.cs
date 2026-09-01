@@ -32,7 +32,9 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .UseCollation("Latin1_General_BIN2");
 
                     b.Property<DateTimeOffset>("CommittedAt")
-                        .HasColumnType("datetimeoffset(7)");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.HasKey("Key");
 
