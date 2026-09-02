@@ -36,6 +36,12 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetimeoffset(7)")
                         .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.HasKey("Key");
 
                     b.HasIndex("CommittedAt")
