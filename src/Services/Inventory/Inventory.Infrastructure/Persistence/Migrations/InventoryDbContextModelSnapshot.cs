@@ -133,6 +133,40 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("OutboxMessages", "inventory");
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Reservations.Reservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("OrderId");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("RowVersion");
+
+                    b.Property<string>("_unavailable")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("UnavailableProductIds");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Reservations", "inventory");
+                });
+
             modelBuilder.Entity("Inventory.Domain.Stock.StockItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -158,6 +192,30 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("StockItems", "inventory");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Reservations.Reservation", b =>
+                {
+                    b.OwnsMany("Inventory.Domain.Reservations.ReservationLine", "Lines", b1 =>
+                        {
+                            b1.Property<Guid>("OrderId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<int>("Quantity")
+                                .HasColumnType("int");
+
+                            b1.HasKey("OrderId", "ProductId");
+
+                            b1.ToTable("ReservationLines", "inventory");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrderId");
+                        });
+
+                    b.Navigation("Lines");
                 });
 #pragma warning restore 612, 618
         }
