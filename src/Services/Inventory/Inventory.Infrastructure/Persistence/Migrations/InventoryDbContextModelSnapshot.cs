@@ -132,6 +132,33 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                     b.ToTable("OutboxMessages", "inventory");
                 });
+
+            modelBuilder.Entity("Inventory.Domain.Stock.StockItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("ProductId");
+
+                    b.Property<int>("Available")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Reserved")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("RowVersion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("StockItems", "inventory");
+                });
 #pragma warning restore 612, 618
         }
     }
