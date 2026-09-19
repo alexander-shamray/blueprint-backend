@@ -178,6 +178,36 @@ namespace Payments.Infrastructure.Persistence.Migrations
                     b.ToTable("PaymentIntents", "payments");
                 });
 
+            modelBuilder.Entity("Payments.Domain.Refunds.Refund", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("OrderId");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("VoidedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Refunds", "payments");
+                });
+
             modelBuilder.Entity("Payments.Infrastructure.Persistence.PaymentOrderRow", b =>
                 {
                     b.Property<Guid>("OrderId")
