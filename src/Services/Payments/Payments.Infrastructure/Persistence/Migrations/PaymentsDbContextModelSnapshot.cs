@@ -132,6 +132,35 @@ namespace Payments.Infrastructure.Persistence.Migrations
 
                     b.ToTable("OutboxMessages", "payments");
                 });
+
+            modelBuilder.Entity("Payments.Infrastructure.Persistence.PaymentOrderRow", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("PlacedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<decimal?>("TotalAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.HasKey("OrderId");
+
+                    b.ToTable("PaymentOrders", "payments");
+                });
 #pragma warning restore 612, 618
         }
     }
