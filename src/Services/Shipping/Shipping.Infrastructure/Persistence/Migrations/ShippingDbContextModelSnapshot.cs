@@ -220,6 +220,48 @@ namespace Shipping.Infrastructure.Persistence.Migrations
                     b.ToTable("TrackingEvents", "shipping");
                 });
 
+            modelBuilder.Entity("Shipping.Infrastructure.Persistence.DeliveryAddressRow", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("char(2)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("FetchedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Line1")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Line2")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("PostalCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("OrderId");
+
+                    b.ToTable("DeliveryAddresses", "shipping");
+                });
+
             modelBuilder.Entity("Shipping.Domain.Shipments.TrackingEvent", b =>
                 {
                     b.HasOne("Shipping.Domain.Shipments.Shipment", null)
