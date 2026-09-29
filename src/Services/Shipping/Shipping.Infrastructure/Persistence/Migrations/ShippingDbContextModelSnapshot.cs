@@ -168,6 +168,11 @@ namespace Shipping.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("PollAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -192,6 +197,18 @@ namespace Shipping.Infrastructure.Persistence.Migrations
                         .HasColumnName("RowVersion");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("NextAttemptAt")
+                        .HasDatabaseName("IX_Shipments_FulfilmentClaim")
+                        .HasFilter("[Status] IN ('Pending', 'Booked') AND [CancellationRefusedAt] IS NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("NextAttemptAt"), new[] { "Status", "CancellationRequestedAt", "LockedUntil" });
+
+                    b.HasIndex("NextPollAt")
+                        .HasDatabaseName("IX_Shipments_TrackingClaim")
+                        .HasFilter("[NextPollAt] IS NOT NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("NextPollAt"), new[] { "Status", "LockedUntil" });
 
                     b.HasIndex("OrderId")
                         .IsUnique();
