@@ -504,6 +504,76 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("OrderReviews", "ordering");
                 });
 
+            modelBuilder.Entity("Ordering.Infrastructure.Persistence.OrderSummary", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<bool>("CancelledCounted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("FulfilmentCounted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<int?>("LineCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("PlacedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<bool>("PlacedCounted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Products")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<decimal?>("TotalAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("OrderId");
+
+                    b.HasIndex(new[] { "CustomerId", "PlacedAt" }, "IX_OrderSummaries_Customer_PlacedAt")
+                        .IsDescending(false, true);
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "CustomerId", "PlacedAt" }, "IX_OrderSummaries_Customer_PlacedAt"), new[] { "Status", "TotalAmount", "Currency", "LineCount" });
+
+                    b.ToTable("OrderSummaries", "ordering");
+                });
+
             modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductPrice", b =>
                 {
                     b.Property<Guid>("ProductId")
