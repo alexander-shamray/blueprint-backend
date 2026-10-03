@@ -136,6 +136,20 @@ namespace Notifications.Infrastructure.Persistence.Migrations
 
                     b.HasKey("NotificationId");
 
+                    b.HasIndex("CompletedAt")
+                        .HasDatabaseName("IX_NotificationLog_CompletedAt")
+                        .HasFilter("[CompletedAt] IS NOT NULL");
+
+                    b.HasIndex("NextAttemptAt")
+                        .HasDatabaseName("IX_NotificationLog_SendClaim")
+                        .HasFilter("[Status] = 'Pending'");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("NextAttemptAt"), new[] { "LockedUntil" });
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("IX_NotificationLog_PendingOrder")
+                        .HasFilter("[Status] = 'Pending'");
+
                     b.HasIndex("EventId", "TemplateKey")
                         .IsUnique();
 
@@ -166,6 +180,8 @@ namespace Notifications.Infrastructure.Persistence.Migrations
 
                     b.HasKey("OrderId");
 
+                    b.HasIndex("RecordedAt");
+
                     b.ToTable("OrderRecords", "notifications");
                 });
 
@@ -188,6 +204,8 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(35)");
 
                     b.HasKey("CustomerId");
+
+                    b.HasIndex("FetchedAt");
 
                     b.ToTable("ContactRecords", "notifications");
                 });
