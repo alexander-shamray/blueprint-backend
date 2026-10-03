@@ -141,6 +141,29 @@ namespace Notifications.Infrastructure.Persistence.Migrations
 
                     b.ToTable("NotificationLog", "notifications");
                 });
+
+            modelBuilder.Entity("Notifications.Infrastructure.Persistence.ContactRecordRow", b =>
+                {
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTimeOffset>("FetchedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Locale")
+                        .HasMaxLength(35)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(35)");
+
+                    b.HasKey("CustomerId");
+
+                    b.ToTable("ContactRecords", "notifications");
+                });
 #pragma warning restore 612, 618
         }
     }
