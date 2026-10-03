@@ -142,6 +142,33 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                     b.ToTable("NotificationLog", "notifications");
                 });
 
+            modelBuilder.Entity("Notifications.Application.Records.OrderRecord", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CancelOrigin")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("OrderId");
+
+                    b.ToTable("OrderRecords", "notifications");
+                });
+
             modelBuilder.Entity("Notifications.Infrastructure.Persistence.ContactRecordRow", b =>
                 {
                     b.Property<Guid>("CustomerId")
