@@ -132,6 +132,10 @@ namespace Web.Bff.Persistence.Migrations
 
                     b.HasKey("OrderId");
 
+                    b.HasIndex("FirstSeenAt")
+                        .HasDatabaseName("IX_Orders_Unattributed")
+                        .HasFilter("[CustomerId] IS NULL");
+
                     b.HasIndex("CustomerId", "FirstSeenAt", "OrderId")
                         .IsDescending(false, true, true)
                         .HasDatabaseName("IX_Orders_Owned")
