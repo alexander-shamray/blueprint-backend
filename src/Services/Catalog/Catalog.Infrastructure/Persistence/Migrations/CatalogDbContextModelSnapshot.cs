@@ -37,6 +37,10 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("PublishedAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<Guid?>("Seller")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("SellerId");
+
                     b.Property<string>("ThumbnailUrl")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
@@ -46,6 +50,9 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("WithdrawnAt")
+                        .HasColumnType("datetimeoffset(7)");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Price", "Catalog.Domain.Products.Product.Price#Money", b1 =>
                         {
@@ -68,6 +75,8 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.HasIndex("Name", "Id");
 
                     b.HasIndex("PublishedAt", "Id");
+
+                    b.HasIndex("Seller", "PublishedAt", "Id");
 
                     b.ToTable("Products", "catalog");
                 });
