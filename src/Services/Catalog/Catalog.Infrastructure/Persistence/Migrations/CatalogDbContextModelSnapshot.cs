@@ -65,6 +65,8 @@ namespace Catalog.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Name", "Id");
+
                     b.HasIndex("PublishedAt", "Id");
 
                     b.ToTable("Products", "catalog");
