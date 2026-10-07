@@ -191,6 +191,16 @@ namespace Shipping.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("TerminalAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<string>("TraceParent")
+                        .HasMaxLength(55)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(55)");
+
+                    b.Property<string>("TraceState")
+                        .HasMaxLength(512)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(512)");
+
                     b.Property<string>("TrackingNumber")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
