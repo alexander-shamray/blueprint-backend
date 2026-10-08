@@ -29,6 +29,9 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset>("LastEventAt")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
