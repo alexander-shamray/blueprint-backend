@@ -149,16 +149,31 @@ namespace Privacy.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("RequestId");
 
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("OverdueAt")
                         .HasColumnType("datetimeoffset(7)");
 
                     b.Property<DateTimeOffset>("RaisedAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<int>("Reissues")
+                        .HasColumnType("int");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("SubjectHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
 
                     b.Property<Guid?>("SubjectId")
                         .HasColumnType("uniqueidentifier");
@@ -178,12 +193,47 @@ namespace Privacy.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DueAt")
+                        .HasDatabaseName("IX_ErasureRequests_Open")
+                        .HasFilter("[Status] = 'Open'");
+
                     b.HasIndex("SubjectId")
                         .IsUnique()
                         .HasDatabaseName("UX_ErasureRequests_Subject")
                         .HasFilter("[SubjectId] IS NOT NULL");
 
                     b.ToTable("ErasureRequests", "privacy");
+                });
+
+            modelBuilder.Entity("Privacy.Domain.ErasureRequests.ErasureRequest", b =>
+                {
+                    b.OwnsMany("Privacy.Domain.ErasureRequests.ErasureCompletion", "Completions", b1 =>
+                        {
+                            b1.Property<Guid>("RequestId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("Responder")
+                                .HasMaxLength(32)
+                                .HasColumnType("nvarchar(32)");
+
+                            b1.Property<int>("Count")
+                                .HasColumnType("int");
+
+                            b1.Property<bool>("Counted")
+                                .HasColumnType("bit");
+
+                            b1.Property<DateTimeOffset>("ReceivedAt")
+                                .HasColumnType("datetimeoffset(7)");
+
+                            b1.HasKey("RequestId", "Responder");
+
+                            b1.ToTable("ErasureCompletions", "privacy");
+
+                            b1.WithOwner()
+                                .HasForeignKey("RequestId");
+                        });
+
+                    b.Navigation("Completions");
                 });
 #pragma warning restore 612, 618
         }
