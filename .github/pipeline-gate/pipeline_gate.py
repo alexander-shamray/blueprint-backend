@@ -247,6 +247,8 @@ def check_images(root: Path = ROOT) -> list[str]:
             "selected and not on the change that renamed it"
         )
 
+    problems.extend(check_base_images(root, sorted(on_disk)))
+
     # And the filter each entry reads back has to be one that exists...
     by_filter = read_filters_by_name(text)
     if not by_filter:
@@ -330,6 +332,44 @@ def check_images(root: Path = ROOT) -> list[str]:
         problems.append(f".github/workflows/deploy.yml is not readable: {error}")
     else:
         problems.extend(check_supply_chain(text, deploy_text))
+    return problems
+
+
+# A `FROM` line: its flags, the image it names, and the stage name `AS` gives it.
+FROM_LINE = re.compile(r"^\s*FROM\s+(?:--\S+\s+)*(?P<image>\S+)(?:\s+AS\s+(?P<stage>\S+))?\s*$", re.IGNORECASE)
+# The tag, kept for the reader and for Dependabot, and the index digest that decides the bytes.
+PINNED_BASE = re.compile(r"[^@\s]+:[^@\s/:]+@sha256:[0-9a-f]{64}")
+
+
+def check_base_images(root: Path, dockerfiles: list[str]) -> list[str]:
+    """Every stage of an image under `src/` starts from a base pinned to a digest (ADR-221).
+
+    A tag can be pushed over, so a base named by its tag alone builds other bytes
+    with no diff to show it. An earlier stage and `scratch` name nothing a registry holds.
+    """
+    problems: list[str] = []
+    for dockerfile in dockerfiles:
+        stages: set[str] = set()
+        read = 0
+        for line in (root / dockerfile).read_text(encoding="utf-8").splitlines():
+            if not re.match(r"\s*FROM\b", line, flags=re.IGNORECASE):
+                continue
+            found = FROM_LINE.match(line)
+            if found is None or line.rstrip().endswith("\\"):
+                problems.append(f"{dockerfile} has a `FROM` line this check cannot read: {line.strip()}")
+                continue
+            read += 1
+            image = found["image"]
+            if image.lower() not in stages and image != "scratch" and not PINNED_BASE.fullmatch(image):
+                problems.append(
+                    f"{dockerfile} starts a stage FROM {image}, a base image not pinned to a digest. "
+                    "A tag can be pushed over with other bytes and no diff shows it; keep the tag and "
+                    "add its index digest, as `<image>:<tag>@sha256:<digest>`"
+                )
+            if found["stage"]:
+                stages.add(found["stage"].lower())
+        if not read:
+            problems.append(f"{dockerfile} has no `FROM` line: the digest check would pass it vacuously")
     return problems
 
 
