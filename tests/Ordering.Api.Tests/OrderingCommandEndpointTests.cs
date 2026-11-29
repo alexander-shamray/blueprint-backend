@@ -6,6 +6,7 @@ using Common.Contracts.Ordering.V1;
 using System.Text.Json;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
+using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Application.Orders.FlagOrderForReview;
@@ -301,6 +302,115 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
             "an unmappable reason must not reach Order.Cancel with a defaulted value");
     }
 
+    [Fact]
+    [UnrecordedRedelivery(typeof(ConfirmOrder))]
+    public async Task A_confirmation_redelivered_without_its_inbox_row_is_refused_and_stages_nothing()
+    {
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+        await PublishStockReservedAsync(orderId, Guid.CreateVersion7());
+        await EventuallyStatus(orderId, "AwaitingPayment", because: "ConfirmOrder needs a paid-for order");
+
+        ConfirmOrder confirm = new(orderId, "psp-unrecorded-1");
+        Guid messageId = await SendAsync(confirm);
+        await EventuallyStatus(orderId, "Confirmed", because: "the first run must land");
+        int staged = await StagedAsync("OrderConfirmed");
+
+        await RedeliverUnrecordedAsync(confirm, messageId);
+
+        (await StatusAsync(orderId)).ShouldBe("Confirmed");
+        (await StagedAsync("OrderConfirmed")).ShouldBe(
+            staged,
+            "the aggregate refuses a second confirmation, which is acked, so nothing is staged twice");
+    }
+
+    [Fact]
+    [UnrecordedRedelivery(typeof(MarkOrderShipped))]
+    public async Task A_despatch_redelivered_without_its_inbox_row_is_refused_and_stages_nothing()
+    {
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+        await PublishStockReservedAsync(orderId, Guid.CreateVersion7());
+        await EventuallyStatus(orderId, "AwaitingPayment", because: "the arrange half");
+        await SendAsync(new ConfirmOrder(orderId, "psp-unrecorded-2"));
+        await EventuallyStatus(orderId, "Confirmed", because: "MarkOrderShipped requires it");
+
+        MarkOrderShipped shipped = new(orderId, "TRACK-UNRECORDED-1");
+        Guid messageId = await SendAsync(shipped);
+        await EventuallyStatus(orderId, "Shipped", because: "the first run must land");
+        int staged = await StagedAsync("OrderShipped");
+
+        await RedeliverUnrecordedAsync(shipped, messageId);
+
+        (await StatusAsync(orderId)).ShouldBe("Shipped");
+        (await StagedAsync("OrderShipped")).ShouldBe(staged, "a Shipped order refuses the second despatch");
+    }
+
+    [Fact]
+    [UnrecordedRedelivery(typeof(CancelOrder))]
+    public async Task A_cancellation_redelivered_without_its_inbox_row_stages_no_second_OrderCancelled()
+    {
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+
+        CancelOrder cancel = new(orderId, CancelReasons.StockTimeout);
+        Guid messageId = await SendAsync(cancel);
+        await EventuallyStatus(orderId, "Cancelled", because: "the first run must land");
+        int staged = await StagedAsync("OrderCancelled");
+        staged.ShouldBeGreaterThan(0, "the first run staged the cancellation");
+
+        await RedeliverUnrecordedAsync(cancel, messageId);
+
+        (await StatusAsync(orderId)).ShouldBe("Cancelled");
+        (await StagedAsync("OrderCancelled")).ShouldBe(
+            staged,
+            "Order.Cancel returns on a Cancelled order without raising, so the repeat succeeds and stages nothing");
+    }
+
+    [Fact]
+    [UnrecordedRedelivery(typeof(FlagOrderForReview))]
+    public async Task An_escalation_redelivered_without_its_inbox_row_neither_inserts_nor_moves_its_row()
+    {
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+
+        FlagOrderForReview flag = new(orderId, ReviewReasons.NotDespatched);
+        Guid messageId = await SendAsync(flag);
+        await Eventually(() => ReviewCountAsync(orderId), expected: 1, because: "the first run must land");
+
+        // An old instant, so a repeat that moved RaisedAt to the present would show.
+        DateTimeOffset raised = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        await fixture.ExecuteAsync(
+            "UPDATE ordering.OrderReviews SET RaisedAt = {0} WHERE OrderId = {1}",
+            raised,
+            orderId);
+
+        await RedeliverUnrecordedAsync(flag, messageId);
+
+        (await ReviewCountAsync(orderId)).ShouldBe(1);
+        (await fixture.ScalarAsync<DateTimeOffset>(
+            "SELECT Value = RaisedAt FROM ordering.OrderReviews WHERE OrderId = {0}",
+            orderId)).ShouldBe(raised, "the conditional insert absorbs the repeat (§9.6)");
+    }
+
+    /// <summary>Delivers <paramref name="command"/> again under its own id once its inbox row is gone: the
+    /// redelivery a crash after the command's commit leaves to the handler (§9.5).</summary>
+    private async Task RedeliverUnrecordedAsync<T>(T command, Guid messageId)
+        where T : class
+    {
+        await Eventually(
+            async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+            expected: 1,
+            because: "the first delivery's row is written once its command has committed");
+
+        await fixture.ForgetInboxAsync(messageId, MessagingRegistration.CommandsQueue);
+        await SendAsync(command, id: messageId);
+
+        await Eventually(
+            async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+            expected: 1,
+            because: "the row comes back once the second run has returned, refused or not");
+    }
+
+    private async Task<int> StagedAsync(string type) =>
+        (await fixture.OutboxAsync()).Count(r => r.MessageType.Contains(type, StringComparison.Ordinal));
+
     /// <summary>The exception each faulted consume ended with, by the message it was consuming.</summary>
     private sealed class FaultedConsumes : IConsumeObserver
     {
@@ -397,14 +507,15 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
 
     /// <summary>Sends to <c>ordering-commands</c> by address, as §9.6's saga does.</summary>
     /// <param name="drain">False only where the mapper throws, so the inbox row is never written.</param>
-    private async Task<Guid> SendAsync<T>(T command, bool drain = true)
+    /// <param name="id">An earlier delivery's id, for a redelivery; a fresh one otherwise.</param>
+    private async Task<Guid> SendAsync<T>(T command, bool drain = true, Guid? id = null)
         where T : class
     {
         ISendEndpoint endpoint = await fixture.Factory.Services
             .GetRequiredService<IBus>()
             .GetSendEndpoint(new Uri($"queue:{MessagingRegistration.CommandsQueue}"));
 
-        var messageId = Guid.CreateVersion7();
+        Guid messageId = id ?? Guid.CreateVersion7();
 
         if (drain)
             _published.Add((messageId, MessagingRegistration.CommandsQueue));

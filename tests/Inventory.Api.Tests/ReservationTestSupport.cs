@@ -96,7 +96,8 @@ internal static class ReservationTestSupport
 
     /// <summary>Sends to <c>inventory-commands</c> by address, as §9.6's saga does.</summary>
     /// <param name="drain">Waits on the delivery's inbox row; false only where a mapper refusal writes none.</param>
-    public static async Task SendAsync<T>(ServiceFixture fixture, T command, bool drain = true)
+    /// <param name="id">An earlier delivery's id, for a redelivery; a fresh one otherwise.</param>
+    public static async Task<Guid> SendAsync<T>(ServiceFixture fixture, T command, bool drain = true, Guid? id = null)
         where T : class
     {
         // IBus, not the scoped ISendEndpointProvider, because the singleton resolves from the root provider.
@@ -104,7 +105,7 @@ internal static class ReservationTestSupport
             .GetRequiredService<IBus>()
             .GetSendEndpoint(new Uri($"queue:{MessagingRegistration.CommandsQueue}"));
 
-        var messageId = Guid.CreateVersion7();
+        Guid messageId = id ?? Guid.CreateVersion7();
 
         await endpoint.Send(command, c => c.MessageId = messageId, TestContext.Current.CancellationToken);
 
@@ -117,5 +118,7 @@ internal static class ReservationTestSupport
                 because: "the inbox row commits after the consumer returns, which is what makes this a " +
                     "wait for delivery rather than for the send");
         }
+
+        return messageId;
     }
 }

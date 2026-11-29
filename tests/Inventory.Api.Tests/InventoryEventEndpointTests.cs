@@ -323,7 +323,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
     private static Task Eventually(Func<Task<int>> read, int expected, string because) =>
         ReservationTestSupport.Eventually(read, expected, because);
 
-    private Task SendAsync<T>(T command, bool drain = true)
+    private Task<Guid> SendAsync<T>(T command, bool drain = true)
         where T : class =>
         ReservationTestSupport.SendAsync(fixture, command, drain);
 

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Common.Contracts;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Payments.V1;
+using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Payments.Infrastructure.Messaging;
@@ -128,6 +129,25 @@ public sealed class PaymentsCommandEndpointTests(ServiceFixture fixture) : IAsyn
         await SendAsync(new AuthorisePayment(order, 42.10m, "EUR"));
 
         (await StagedAsync("PaymentAuthorised")).ShouldBe(1, "the first verdict is the only one");
+        ProviderCalls().ShouldBe(1, "one charge");
+    }
+
+    [Fact]
+    [UnrecordedRedelivery(typeof(AuthorisePayment))]
+    public async Task A_command_redelivered_without_its_inbox_row_is_acknowledged_without_a_second_charge()
+    {
+        Guid order = Guid.CreateVersion7();
+        await PublishAsync(Placed(order, 42.10m));
+        AuthorisePayment authorise = new(order, 42.10m, "EUR");
+        Guid command = Guid.CreateVersion7();
+        await SendAsync(authorise, messageId: command);
+
+        // The row a crash after the command's commit would never have written (§9.5).
+        await fixture.ForgetInboxAsync(command, MessagingRegistration.CommandsQueue);
+        await SendAsync(authorise, messageId: command);
+
+        (await StatusAsync(order)).ShouldBe("Authorised");
+        (await StagedAsync("PaymentAuthorised")).ShouldBe(1, "the existing intent is the answer");
         ProviderCalls().ShouldBe(1, "one charge");
     }
 

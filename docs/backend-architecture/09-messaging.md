@@ -1969,6 +1969,13 @@ services.AddScoped<DbContext>(sp => sp.GetRequiredService<OrderingDbContext>());
 > inbox removes the *common* duplicate, not every duplicate. Treating it as a
 > universal correctness guarantee rather than a partial optimisation is how
 > at-least-once delivery quietly becomes at-most-once thinking.
+>
+> For a command, §12.8's redelivery test has to delete the inbox row first,
+> or the filter drops the repeat and the handler is never asked. A test
+> marked `UnrecordedRedelivery` delivers the command, deletes its row and
+> delivers it again under the same id, as a crash between the two commits
+> would; `RedeliveryCaseRule` fails a host that consumes a command through
+> `CommandConsumer` with no running test so marked.
 
 > **The key this suppresses on is chosen by whoever published the message.**
 > §9.1 makes the envelope `MessageId` and the transport header one GUID, so a

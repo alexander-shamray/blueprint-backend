@@ -500,6 +500,25 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
+    /// <summary>Deletes the row one delivery left, as a crash after its command committed would have (§9.5).</summary>
+    public async Task ForgetInboxAsync(Guid messageId, string endpoint)
+    {
+        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
+        TDbContext db = scope.ServiceProvider.GetRequiredService<TDbContext>();
+
+        int deleted = await db
+            .Set<InboxMessage>()
+            .Where(m => m.MessageId == messageId && m.Endpoint == endpoint)
+            .ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+
+        // None deleted would make the redelivery a suppressed one, and the test a copy of the inbox's own.
+        if (deleted != 1)
+        {
+            throw new InvalidOperationException(
+                $"Expected one inbox row for {messageId} on {endpoint}; found {deleted}.");
+        }
+    }
+
     /// <summary>Writes idempotency markers directly, for tests about the purge rather than §8.5.</summary>
     public async Task StageIdempotencyMarkersAsync(params IdempotencyMarker[] rows)
     {
