@@ -1,8 +1,11 @@
 using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
+using Common.TestSupport;
 using Inventory.TestSupport;
 using Shouldly;
 using Xunit;
+// Aliased because Common.Application has a DependencyInjection too.
+using MessagingRegistration = Inventory.Infrastructure.Messaging.DependencyInjection;
 
 namespace Inventory.Api.Tests;
 
@@ -180,6 +183,43 @@ public sealed class InventoryCommandEndpointTests(ServiceFixture fixture) : IAsy
         (await Available(product)).ShouldBe(3, "the lines were given back once, not twice");
     }
 
+    [Fact]
+    [UnrecordedRedelivery(typeof(ReserveStock))]
+    public async Task A_reserve_redelivered_without_its_inbox_row_answers_again_and_takes_no_stock_twice()
+    {
+        var product = Guid.CreateVersion7();
+        await SeedStock(product, 3);
+        var order = Guid.CreateVersion7();
+        ReserveStock reserve = new(order, [new StockLine(product, 2)]);
+        Guid messageId = await SendAsync(reserve);
+        await EventuallyStatus(order, "Reserved");
+
+        await RedeliverUnrecordedAsync(reserve, messageId);
+
+        (await Available(product)).ShouldBe(1, "the lines were taken once");
+        (await StagedAsync("StockLevelChanged")).ShouldBe(1, "the repeat moved no stock, so staged no level");
+        (await StagedAsync("StockReserved")).ShouldBe(2, "section 4's table: a Reserved row answers again");
+    }
+
+    [Fact]
+    [UnrecordedRedelivery(typeof(ReleaseStock))]
+    public async Task A_release_redelivered_without_its_inbox_row_answers_again_and_returns_no_stock_twice()
+    {
+        var product = Guid.CreateVersion7();
+        await SeedStock(product, 3);
+        var order = Guid.CreateVersion7();
+        await SendAsync(new ReserveStock(order, [new StockLine(product, 2)]));
+        await EventuallyStatus(order, "Reserved");
+        ReleaseStock release = new(order);
+        Guid messageId = await SendAsync(release);
+        await EventuallyStatus(order, "Released");
+
+        await RedeliverUnrecordedAsync(release, messageId);
+
+        (await Available(product)).ShouldBe(3, "the lines were given back once, not twice");
+        (await StagedAsync("StockReleased")).ShouldBe(2, "ADR-024's first guarantee: a release answers again");
+    }
+
     [Theory]
     [InlineData(0, false, 1)]
     [InlineData(OrderLimits.MaxQuantity + 1, false, 1)]
@@ -284,7 +324,21 @@ public sealed class InventoryCommandEndpointTests(ServiceFixture fixture) : IAsy
     private static Task Eventually(Func<Task<int>> read, int expected, string because) =>
         ReservationTestSupport.Eventually(read, expected, because);
 
-    private Task SendAsync<T>(T command, bool drain = true)
+    private Task<Guid> SendAsync<T>(T command, bool drain = true, Guid? id = null)
         where T : class =>
-        ReservationTestSupport.SendAsync(fixture, command, drain);
+        ReservationTestSupport.SendAsync(fixture, command, drain, id);
+
+    /// <summary>Delivers <paramref name="command"/> again under its own id once its inbox row is gone: the
+    /// redelivery a crash after the command's commit leaves to the handler (§9.5).</summary>
+    private async Task RedeliverUnrecordedAsync<T>(T command, Guid messageId)
+        where T : class
+    {
+        await fixture.ForgetInboxAsync(messageId, MessagingRegistration.CommandsQueue);
+
+        // Drained, so this returns once the second run has, refused or not.
+        await SendAsync(command, id: messageId);
+    }
+
+    private async Task<int> StagedAsync(string type) =>
+        (await fixture.OutboxAsync()).Count(r => r.MessageType.Contains(type, StringComparison.Ordinal));
 }
