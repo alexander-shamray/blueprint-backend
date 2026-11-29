@@ -8,7 +8,7 @@ public static class IdempotencyRetention
     public static readonly TimeSpan Window = TimeSpan.FromHours(24);
 
     /// <summary>How long a claim nobody completes or releases holds its key, a dead process's included.</summary>
-    /// <remarks>Above §9.7's request deadline and far below <see cref="Window"/>, as tests hold it (ADR-219).</remarks>
+    /// <remarks>Above §9.7's request deadline and below <see cref="Window"/>, as tests hold it (ADR-219).</remarks>
     public static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(2);
 
     /// <summary>The least marker retention, read by <c>RetentionPolicy</c> rather than restated.</summary>
