@@ -649,16 +649,26 @@ and are not miscounted.
 
 > **Nothing inside this transaction may make a network call to another
 > service.** The behaviour wraps the whole handler, so any remote call a handler
-> makes is held open across the wire. With §9.7's 5-second client budget, a
-> single slow peer can pin a SQL Server transaction — and its pooled connection
-> — for five seconds per request. Under load that is connection-pool exhaustion
-> and lock contention, and it converts "a peer is slow" into "this service
-> is down", which is precisely what ADR-002 exists to prevent.
+> makes is held open across the wire. A single slow peer can pin a SQL Server
+> transaction — and its pooled connection — for the whole of the hop's client
+> total (§9.7's timeout hierarchy) per request. Under load that is
+> connection-pool exhaustion and lock contention, and it converts "a peer is
+> slow" into "this service is down", which is precisely what ADR-002 exists to
+> prevent.
 >
 > A command handler may therefore read only its **own** database. Data owned by
 > another service must already be present locally, projected from that service's
 > events (§6.6). §9.7 states the general rule; this is where violating it hurts
 > most, because the transaction makes the coupling invisible at the call site.
+> An exception is a third party's call granted by its own record and made
+> under a row lock that exists to serialise it; it stands only beside a bound
+> on how many such transactions a replica holds against its pool. The one in
+> the reference domain
+> ([E.5.4](appendix-e-reference-domain.md#e54-the-synchronous-hops)) is the
+> call [ADR-070](adr/ADR-070-payments-calls-its-provider-inside-its-consumers.md)
+> grants, and
+> [ADR-218](adr/ADR-218-a-provider-call-inside-the-lock-is-bounded-against-the-connection-pool-2211-amending-adr-049.md)
+> is its bound.
 
 ### One aggregate per transaction
 
