@@ -280,8 +280,10 @@ coverage.runsettings         the report filtered to `.*\.Domain\.dll$` (§12.9)
                              a job with no checkout (ADR-197). No check of it
                              is required, so a skipped language blocks nothing
 .github/dependabot.yml       weekly version updates for NuGet, the Dockerfiles'
-                             images and Actions; the two gates it
-                             cannot satisfy skip its pull requests, and
+                             images and Actions, bar the managed
+                             gates.yml, whose pins move with a sync; the
+                             two gates it cannot satisfy skip its pull
+                             requests, and
                              harness/working-rules.md, Pull requests,
                              says why
 .github/ISSUE_TEMPLATE/      the finding form the web UI's New issue page
