@@ -28,6 +28,14 @@ public static class DependencyInjection
     /// <summary>§3.2's Accepts column; Ordering's <c>Endpoints.PaymentsQueue</c> must name it too.</summary>
     public const string CommandsQueue = "payments-commands";
 
+    /// <summary>In flight on each endpoint that calls the provider, each holding a connection and the order's lock
+    /// for up to <see cref="Provider.ProviderHop.TotalRequestTimeout"/> (ADR-218).</summary>
+    public const int ProviderEndpointConcurrency = 8;
+
+    /// <summary>In flight on <see cref="PrivacyQueue"/>, stated so the endpoints' share of the pool is a sum
+    /// (ADR-218).</summary>
+    public const int PrivacyEndpointConcurrency = 4;
+
     public static IServiceCollection AddMassTransitMessaging(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -77,6 +85,8 @@ public static class DependencyInjection
                     EventsQueue,
                     e =>
                     {
+                        Limit(e, ProviderEndpointConcurrency);
+
                         // A cancellation's void calls the provider, so an outage stops this endpoint as well.
                         e.UseKillSwitch(ProviderKillSwitch.Configure);
 
@@ -100,6 +110,8 @@ public static class DependencyInjection
                     PrivacyQueue,
                     e =>
                     {
+                        Limit(e, PrivacyEndpointConcurrency);
+
                         // No provider call and no kill switch: the erasure touches this database alone.
                         e.UseMessageRetry(RetryPolicy.Standard);
 
@@ -113,6 +125,8 @@ public static class DependencyInjection
                     CommandsQueue,
                     e =>
                     {
+                        Limit(e, ProviderEndpointConcurrency);
+
                         e.UseKillSwitch(ProviderKillSwitch.Configure);
 
                         // Outermost: a record that has not arrived is a wait (§3.2), so the
@@ -146,5 +160,12 @@ public static class DependencyInjection
         // AddMassTransit registers the "masstransit-bus" ready check §13.5 picks up. WaitUntilStarted stays
         // false, so a broker outage leaves a pod unready rather than unable to boot (§13.5).
         return services;
+    }
+
+    /// <summary>Both halves, since MassTransit's default prefetch grows with the host's cores (ADR-218).</summary>
+    private static void Limit(IRabbitMqReceiveEndpointConfigurator endpoint, int concurrency)
+    {
+        endpoint.PrefetchCount = concurrency;
+        endpoint.ConcurrentMessageLimit = concurrency;
     }
 }
