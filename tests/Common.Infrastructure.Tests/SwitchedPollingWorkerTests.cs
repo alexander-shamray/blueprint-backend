@@ -12,7 +12,29 @@ public class SwitchedPollingWorkerTests
 {
     private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(20);
 
-    private static readonly TimeSpan Observation = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
+
+    /// <summary>Options counting each read: the loop reads the switch once for each pass it decides on.</summary>
+    private sealed class CountedOptions(List<string> off) : IOptionsMonitor<OperatorSwitchOptions>
+    {
+        private readonly OperatorSwitchOptions _value = new() { Off = off };
+        private int _reads;
+
+        public int Reads => Volatile.Read(ref _reads);
+
+        public OperatorSwitchOptions CurrentValue
+        {
+            get
+            {
+                Interlocked.Increment(ref _reads);
+                return _value;
+            }
+        }
+
+        public OperatorSwitchOptions Get(string? name) => CurrentValue;
+
+        public IDisposable? OnChange(Action<OperatorSwitchOptions, string?> listener) => null;
+    }
 
     private sealed class Probe(
         OperatorSwitches? switches, bool passAtStart = false, TimeSpan? drain = null, TimeSpan? interval = null)
@@ -102,31 +124,40 @@ public class SwitchedPollingWorkerTests
         protected override void OnPassFailed(Exception exception) => Interlocked.Increment(ref _failures);
     }
 
-    private static OperatorSwitches SwitchesWith(params string[] off) => SwitchesOver([.. off]);
+    private static OperatorSwitches SwitchesWith(params string[] off) => SwitchesOver([.. off], out _);
 
     // The options hold this list itself, so a test that adds to it switches the worker off mid-run.
-    private static OperatorSwitches SwitchesOver(List<string> off)
+    private static OperatorSwitches SwitchesOver(List<string> off, out CountedOptions options)
     {
-        ServiceCollection services = new();
-        services.AddOptions<OperatorSwitchOptions>().Configure(o => o.Off = off);
-        ServiceProvider provider = services.BuildServiceProvider();
-
-        return new OperatorSwitches(provider.GetRequiredService<IOptionsMonitor<OperatorSwitchOptions>>(), provider);
+        options = new CountedOptions(off);
+        return new OperatorSwitches(options, new ServiceCollection().BuildServiceProvider());
     }
 
-    private static async Task RunAsync(Probe worker)
+    /// <summary>Runs the worker until the condition holds, then stops it. The stop waits for the loop, so whatever
+    /// it decided before the condition held has run by the time this returns.</summary>
+    private static async Task RunUntilAsync(Probe worker, Func<bool> condition)
     {
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await Task.Delay(Observation, TestContext.Current.CancellationToken);
-        await worker.StopAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            using CancellationTokenSource timeout = new(Budget);
+            while (!condition())
+                await Task.Delay(Tick, timeout.Token);
+        }
+        finally
+        {
+            await worker.StopAsync(TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]
     public async Task A_tick_with_its_switch_off_runs_no_pass()
     {
-        Probe worker = new(SwitchesWith("probe"));
+        Probe worker = new(SwitchesOver(["probe"], out CountedOptions options));
 
-        await RunAsync(worker);
+        // Three ticks have each read the switch, or a loop that skips the read has run a pass.
+        await RunUntilAsync(worker, () => options.Reads >= 3 || worker.Passes >= 1);
 
         worker.Passes.ShouldBe(0);
     }
@@ -134,10 +165,10 @@ public class SwitchedPollingWorkerTests
     [Fact]
     public async Task A_tick_with_another_switch_off_runs_passes()
     {
-        // The control: without it the test above passes for a loop that never ticks.
+        // The control: without it the test above passes for a loop that reads the switch and never runs a pass.
         Probe worker = new(SwitchesWith("some-other-worker"));
 
-        await RunAsync(worker);
+        await RunUntilAsync(worker, () => worker.Passes > 1);
 
         worker.Passes.ShouldBeGreaterThan(1);
     }
@@ -147,7 +178,7 @@ public class SwitchedPollingWorkerTests
     {
         Probe worker = new(null);
 
-        await RunAsync(worker);
+        await RunUntilAsync(worker, () => worker.Passes > 1);
 
         worker.Passes.ShouldBeGreaterThan(1);
     }
@@ -157,7 +188,7 @@ public class SwitchedPollingWorkerTests
     {
         Probe worker = new(null) { Throws = true };
 
-        await RunAsync(worker);
+        await RunUntilAsync(worker, () => worker.Failures > 1);
 
         // One pass may be cut by the stop between its start and its report, and a stop's failure is not one.
         worker.Failures.ShouldBeGreaterThan(1);
@@ -188,9 +219,14 @@ public class SwitchedPollingWorkerTests
     [Fact]
     public async Task A_pass_at_start_still_honours_a_switch_that_is_off()
     {
-        Probe worker = new(SwitchesWith("probe"), passAtStart: true);
+        // The tick outlasts the test, so the one read is the decision about the pass at start; a loop that skips the
+        // read runs the pass instead.
+        Probe worker = new(
+            SwitchesOver(["probe"], out CountedOptions options),
+            passAtStart: true,
+            interval: TimeSpan.FromHours(1));
 
-        await RunAsync(worker);
+        await RunUntilAsync(worker, () => options.Reads >= 1 || worker.Passes >= 1);
 
         worker.Passes.ShouldBe(0);
     }
@@ -220,23 +256,17 @@ public class SwitchedPollingWorkerTests
     {
         // The first pass switches its own worker off and fills, so a second pass is one that skipped the switch.
         List<string> off = [];
-        Probe worker = new(SwitchesOver(off), passAtStart: true, interval: TimeSpan.FromHours(1))
+        Probe worker = new(
+            SwitchesOver(off, out CountedOptions options),
+            passAtStart: true,
+            interval: TimeSpan.FromHours(1))
         {
             FilledPasses = int.MaxValue,
             AfterPass = () => off.Add("probe")
         };
 
-        await worker.StartAsync(TestContext.Current.CancellationToken);
-
-        try
-        {
-            await worker.Reached.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-            await Task.Delay(Observation, TestContext.Current.CancellationToken);
-        }
-        finally
-        {
-            await worker.StopAsync(TestContext.Current.CancellationToken);
-        }
+        // The second read decides the pass after the filled one; a loop that skips the read runs it instead.
+        await RunUntilAsync(worker, () => options.Reads >= 2 || worker.Passes >= 2);
 
         worker.Passes.ShouldBe(1);
     }
@@ -285,7 +315,7 @@ public class SwitchedPollingWorkerTests
     {
         Probe worker = new(null);
 
-        await RunAsync(worker);
+        await RunUntilAsync(worker, () => worker.Passes >= 1);
 
         worker.DrainSeen.IsCancellationRequested.ShouldBeTrue();
     }
@@ -295,7 +325,7 @@ public class SwitchedPollingWorkerTests
     {
         Probe worker = new(null, drain: TimeSpan.FromSeconds(30));
 
-        await RunAsync(worker);
+        await RunUntilAsync(worker, () => worker.Passes >= 1);
 
         worker.DrainSeen.IsCancellationRequested.ShouldBeFalse();
     }
@@ -307,7 +337,7 @@ public class SwitchedPollingWorkerTests
         Probe worker = new(null, drain: TimeSpan.FromMilliseconds(50)) { BlockUntilDrained = true };
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await Task.Delay(Observation, TestContext.Current.CancellationToken);
+        await worker.FirstPass.WaitAsync(Budget, TestContext.Current.CancellationToken);
         await worker.StopAsync(TestContext.Current.CancellationToken);
 
         worker.Drained.ShouldBeTrue();

@@ -21,12 +21,17 @@ public class OperatorSwitchTests
 
     public sealed record Probe(Guid Id);
 
-    public sealed class ProbeConsumer : IConsumer<Probe>
+    public sealed class ProbeConsumer(OperatorSwitches switches) : IConsumer<Probe>
     {
         public static readonly System.Collections.Concurrent.ConcurrentBag<Guid> Seen = [];
 
+        /// <summary>Probes consumed while the probe queue's switch read off.</summary>
+        public static readonly System.Collections.Concurrent.ConcurrentBag<Guid> SeenWhileOff = [];
+
         public Task Consume(ConsumeContext<Probe> context)
         {
+            if (switches.IsOff(Queue))
+                SeenWhileOff.Add(context.Message.Id);
             Seen.Add(context.Message.Id);
             return Task.CompletedTask;
         }
@@ -45,10 +50,13 @@ public class OperatorSwitchTests
         }
     }
 
-    /// <summary>Counts each endpoint the bus readies, which it does only once the transport is consuming.</summary>
+    /// <summary>Counts each endpoint the bus readies, which it does only once the transport is consuming, and each
+    /// whose transport has stopped consuming.</summary>
     internal sealed class ReadyCounter : IReceiveEndpointObserver
     {
         public System.Collections.Concurrent.ConcurrentBag<string> Readied { get; } = [];
+
+        public System.Collections.Concurrent.ConcurrentBag<string> Completed { get; } = [];
 
         public Task Ready(ReceiveEndpointReady ready)
         {
@@ -58,7 +66,11 @@ public class OperatorSwitchTests
 
         public Task Stopping(ReceiveEndpointStopping stopping) => Task.CompletedTask;
 
-        public Task Completed(ReceiveEndpointCompleted completed) => Task.CompletedTask;
+        Task IReceiveEndpointObserver.Completed(ReceiveEndpointCompleted completed)
+        {
+            Completed.Add(completed.InputAddress.AbsolutePath.Split('/')[^1]);
+            return Task.CompletedTask;
+        }
 
         public Task Faulted(ReceiveEndpointFaulted faulted) => Task.CompletedTask;
     }
@@ -131,25 +143,24 @@ public class OperatorSwitchTests
     public async Task A_switched_off_endpoint_consumes_nothing_and_switching_it_on_drains_the_queue()
     {
         MutableSource source = new();
-        await using ServiceProvider provider = Build(source);
+        ReadyCounter counter = new();
+        await using ServiceProvider provider = Build(source, counter);
         ITestHarness harness = provider.GetRequiredService<ITestHarness>();
         ReceiveEndpointSwitch endpoints = provider.GetRequiredService<ReceiveEndpointSwitch>();
         await harness.Start();
         await Until(() => provider.GetRequiredService<OperatorSwitches>().Endpoints.Contains(Queue));
 
+        // Completed is the transport saying its receive loop has ended, which the switch's own flag cannot fake.
         source.Set(Queue);
         await Until(() => endpoints.IsStopped(Queue));
+        await Until(() => counter.Completed.Contains(Queue));
         Guid waiting = Guid.CreateVersion7();
         await harness.Bus.Publish(new Probe(waiting), TestContext.Current.CancellationToken);
-        await Task.Delay(500, TestContext.Current.CancellationToken);
-
-        harness.Consumed.Select<Probe>(m => m.Context.Message.Id == waiting, TestContext.Current.CancellationToken)
-            .Any().ShouldBeFalse(
-            "a stopped endpoint takes no message, or the switch is a label");
 
         source.Set();
         await Until(() => !endpoints.IsStopped(Queue));
         await Until(() => ProbeConsumer.Seen.Contains(waiting));
+        ProbeConsumer.SeenWhileOff.ShouldNotContain(waiting, "a stopped endpoint takes no message");
     }
 
     [Fact]
@@ -160,12 +171,15 @@ public class OperatorSwitchTests
         MutableSource source = new();
         source.Set(Queue);
         ReadyCounter counter = new();
-        await using ServiceProvider provider = Build(source, counter);
+        TopologyRecorder topology = new();
+        await using ServiceProvider provider = Build(source, counter, topology: topology);
         ITestHarness harness = provider.GetRequiredService<ITestHarness>();
         ReceiveEndpointSwitch endpoints = provider.GetRequiredService<ReceiveEndpointSwitch>();
 
+        // Start waits for every endpoint the bus configured, and the start's sweep took the declaring branch, the one
+        // that leaves the endpoint unconnected: both decisions the start makes about it are taken.
         await harness.Start();
-        await Task.Delay(500, TestContext.Current.CancellationToken);
+        await Until(() => !topology.DeployOnly.IsEmpty);
 
         endpoints.IsStopped(Queue).ShouldBeTrue();
         counter.Readied.ShouldNotContain(Queue, "an endpoint off at start is never configured, so never readied");
@@ -209,12 +223,15 @@ public class OperatorSwitchTests
     {
         TopologyRecorder topology = new();
         await using ServiceProvider provider = Build(new MutableSource(), topology: topology);
+        ReceiveEndpointSwitch endpoints = provider.GetRequiredService<ReceiveEndpointSwitch>();
 
+        // The start's sweep run again and awaited: the deferred set it reads was fixed when the bus was configured,
+        // and a topology bus it starts is created before it returns.
         await provider.GetRequiredService<ITestHarness>().Start();
-        await Task.Delay(500, TestContext.Current.CancellationToken);
+        await endpoints.DeclareDeferredAsync().WaitAsync(Budget, TestContext.Current.CancellationToken);
 
         topology.Declared.ShouldBeEmpty();
-        provider.GetRequiredService<ReceiveEndpointSwitch>().TopologyPending.ShouldBeEmpty();
+        endpoints.TopologyPending.ShouldBeEmpty();
     }
 
     [Fact]
@@ -530,26 +547,39 @@ public class OperatorSwitchTests
             return Task.FromException(new InvalidOperationException("the broker refused the stop"));
         });
 
-        FakeTimeProvider clock = new();
+        TimerCountingClock clock = new();
         using ReceiveEndpointSwitch endpoints = new(switches, clock: clock);
         await endpoints.Ready(ReadyFor(endpoint));
         await Until(() => Volatile.Read(ref stops) == 1);
 
-        // A change during the fault fails again, and finds the first failure's retry already claimed; awaited, so
-        // its retry decision is made before the clock moves.
+        // The first failure arms its retry after releasing the gate, so its wait is counted before the change.
+        await Until(() => clock.Timers == 1);
+
+        // A change during the fault fails again, and finds the first failure's retry already claimed; awaited, and a
+        // retry's wait is armed before the call that claims it returns.
         await endpoints.ApplyAllAsync();
         Volatile.Read(ref stops).ShouldBe(2);
+        clock.Timers.ShouldBe(1, "two retry chains would each have armed a wait");
 
-        // Advanced on every poll, since the call that holds the claim may arm its timer after the one that found it
-        // has returned: a single advance in that gap moves the clock past a timer that does not yet exist.
         await Until(() =>
         {
             clock.Advance(ReceiveEndpointSwitch.FirstRetry);
             return Volatile.Read(ref stops) == 3;
         });
-        await Task.Delay(500, TestContext.Current.CancellationToken);
+    }
 
-        Volatile.Read(ref stops).ShouldBe(3, "two retry chains would each have stopped again");
+    /// <summary>A fake clock counting the timers armed on it: each is one retry's wait.</summary>
+    private sealed class TimerCountingClock : FakeTimeProvider
+    {
+        private int _timers;
+
+        public int Timers => Volatile.Read(ref _timers);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Interlocked.Increment(ref _timers);
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
     }
 
     [Fact]
