@@ -606,6 +606,20 @@ class BaseImageTests(Fixture):
 
         self.assertEqual(problems, [])
 
+    def test_a_frontend_named_by_its_tag_alone_is_caught(self) -> None:
+        """BuildKit pulls the syntax directive's image and runs the build with it, so it floats as a base does."""
+        problems = self.dockerfile(f"# syntax=docker/dockerfile:1\nFROM mcr.microsoft.com/dotnet/aspnet:10.0@{DIGEST}\n")
+
+        self.assertEqual(len(problems), 1)
+        self.assertIn("syntax=docker/dockerfile:1,", problems[0])
+
+    def test_a_frontend_pinned_beside_its_tag_passes(self) -> None:
+        problems = self.dockerfile(
+            f"# syntax=docker/dockerfile:1@{DIGEST}\nFROM mcr.microsoft.com/dotnet/aspnet:10.0@{DIGEST}\n"
+        )
+
+        self.assertEqual(problems, [])
+
     def test_a_base_named_by_its_tag_alone_is_caught(self) -> None:
         """The finding itself: the runtime tag floats, and a re-push of it moves no line Dependabot reads."""
         problems = self.dockerfile("FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final\n")

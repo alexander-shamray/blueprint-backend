@@ -527,9 +527,9 @@ Each deployable's image is built from the Dockerfile beside its project, and
 names the service whose copy it is).
 Its build stage starts from the SDK tag naming the exact patch `global.json`
 pins (§4.4), so a bump there is a bump here, in the same change.
-**Every stage's base names its digest beside its tag**, so a tag pushed over
-reaches a build only as a pull request, and `pipeline-gate images` refuses a
-base named by its tag alone
+**Every stage's base, and the frontend a `# syntax=` line names, carries its
+digest beside its tag**, so a tag pushed over reaches a build only as a pull
+request, and `pipeline-gate images` refuses either named by its tag alone
 ([ADR-221](adr/ADR-221-every-images-base-is-pinned-to-its-index-digest-beside-its-tag-2166-item-7.md)).
 
 **Project files are copied before the source, so the restore layer survives
