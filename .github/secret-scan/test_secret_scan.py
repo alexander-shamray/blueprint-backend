@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -753,6 +754,32 @@ class Walking(unittest.TestCase):
             code, out, _ = run(root)
         self.assertEqual(code, 0)
         self.assertIn("1 file(s)", out)
+
+    def test_a_tracked_file_under_a_skipped_name_is_scanned_and_an_untracked_one_is_not(self):
+        """The subject is what the skip declines: build output, never a file the tree commits.
+
+        A force-added file under `bin/` outside the trees the output gate guards is
+        committed like any other, so the planted secret in it is the assertion.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            for relative in ("deploy/x/bin", "deploy/y/node_modules/z", "src/A/obj"):
+                (root / relative).mkdir(parents=True)
+                (root / relative / "leak.txt").write_text(f"aws={AWS_ID}\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(root), "add", "-f", "deploy"], check=True)
+            code, _, err = run(root)
+        self.assertEqual(code, 1)
+        self.assertIn("deploy/x/bin/leak.txt", err)
+        self.assertIn("deploy/y/node_modules/z/leak.txt", err)
+        self.assertNotIn("src/A/obj", err)
+
+    def test_a_checkout_whose_index_cannot_be_read_fails_rather_than_reading_less(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").write_text("gitdir: nowhere\n", encoding="utf-8")
+            with self.assertRaises(subprocess.CalledProcessError):
+                secret_scan.tracked_files(root)
 
     def test_every_shape_of_build_output_is_skipped_at_the_path_it_really_takes(self):
         """The subject is the walk's reach, not one directory name.

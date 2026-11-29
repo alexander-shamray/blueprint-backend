@@ -34,6 +34,7 @@ import argparse
 import hashlib
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -597,15 +598,12 @@ def is_binary(blob: bytes) -> bool:
 
 
 def walk(root: Path) -> list[Path]:
-    """Every file worth reading, in a stable order.
+    """Every file worth reading, in a stable order (README, *What it reads*).
 
-    A filesystem walk rather than `git ls-files`, and the difference matters in
-    the direction this gate cares about: the file that is about to be committed
-    is untracked at the moment somebody wants to be told about it. Shelling out
-    would also cost the property every gate here shares — that it runs over a
-    plain checkout with nothing installed.
+    A filesystem walk, since the file about to be committed is untracked; a
+    skipped directory declines only what `tracked_files` does not name.
     """
-    found: list[Path] = []
+    found: set[Path] = set()
     root_path = Path(root)
     for directory, subdirectories, filenames in os.walk(root):
         skip = SKIP_DIRS | SKIP_ROOT_DIRS if Path(directory) == root_path else SKIP_DIRS
@@ -613,9 +611,23 @@ def walk(root: Path) -> list[Path]:
         subdirectories[:] = sorted(
             name for name in subdirectories
             if name not in skip and relative / name not in SKIP_ROOT_PATHS)
-        for name in sorted(filenames):
-            found.append(Path(directory) / name)
-    return found
+        for name in filenames:
+            found.add(Path(directory) / name)
+    found.update(path for path in tracked_files(root_path) if path.is_file())
+    return sorted(found)
+
+
+def tracked_files(root: Path) -> list[Path]:
+    """Every path git's index holds under `root`, or none when `root` is no checkout.
+
+    A checkout whose index cannot be read raises rather than returning none, so
+    the gate fails instead of reading less than it claims.
+    """
+    if not (root / ".git").exists():
+        return []
+    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached"],
+                            capture_output=True, check=True).stdout
+    return [root / os.fsdecode(name) for name in listed.split(b"\0") if name]
 
 
 class Finding:
