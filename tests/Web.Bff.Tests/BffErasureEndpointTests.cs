@@ -6,6 +6,7 @@ using Common.Domain;
 using Common.Contracts.Privacy.V1;
 using Web.Bff.Addresses;
 using Web.Bff.Persistence;
+using Web.Bff.Privacy;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
@@ -160,12 +161,18 @@ public sealed class BffErasureEndpointTests(BffServiceFixture fixture) : IAsyncL
             THROW 50001, 'refused for the test', 1;
             """);
 
+        // The registered handler's own type and scope, with the report recorded: it is the only way to Privacy, and
+        // a report is asked for before the handler returns, so none can follow the throw.
+        RecordingReporter reporter = new();
         try
         {
             await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
-            IIntegrationEventHandler<PersonalDataDeleteRequested> handler = scope.ServiceProvider
+            scope.ServiceProvider
                 .GetServices<IIntegrationEventHandler<PersonalDataDeleteRequested>>()
-                .Single();
+                .Single()
+                .ShouldBeOfType<PersonalDataDeleteRequestedHandler>();
+            PersonalDataDeleteRequestedHandler handler =
+                ActivatorUtilities.CreateInstance<PersonalDataDeleteRequestedHandler>(scope.ServiceProvider, reporter);
 
             await Should.ThrowAsync<Exception>(
                 () => handler.HandleAsync(
@@ -178,8 +185,20 @@ public sealed class BffErasureEndpointTests(BffServiceFixture fixture) : IAsyncL
         }
 
         (await CountOrdersAsync(Subject)).ShouldBe(1, "the delete and the audit row commit together or not at all");
-        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
-        (await CountCompletionsAsync()).ShouldBe(0, "a failed erasure is not reported");
+        reporter.Reports.ShouldBe(0, "a failed erasure is not reported");
+    }
+
+    private sealed class RecordingReporter : IErasureReporter
+    {
+        private int _reports;
+
+        public int Reports => Volatile.Read(ref _reports);
+
+        public Task ReportAsync(Guid requestId, int count, CancellationToken ct)
+        {
+            Interlocked.Increment(ref _reports);
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]
