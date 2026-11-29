@@ -251,7 +251,7 @@ public sealed class ReservationEndpointsTests(ServiceFixture fixture) : IAsyncLi
     private Task EventuallyStatus(Guid orderId, string expected) =>
         ReservationTestSupport.EventuallyStatus(fixture, orderId, expected);
 
-    private Task SendAsync<T>(T command, bool drain = true)
+    private Task<Guid> SendAsync<T>(T command, bool drain = true)
         where T : class =>
         ReservationTestSupport.SendAsync(fixture, command, drain);
 

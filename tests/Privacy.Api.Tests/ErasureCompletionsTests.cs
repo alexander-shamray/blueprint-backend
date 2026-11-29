@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Common.Contracts.Privacy.V1;
 using Common.Domain;
+using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Privacy.Api;
@@ -141,6 +142,32 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
         (await fixture.ScalarAsync<int>(
             "SELECT Value = Count FROM privacy.ErasureCompletions WHERE RequestId = {0}",
             request)).ShouldBe(8, "the larger count, whichever answer carried it, so keeping the first is not enough");
+    }
+
+    [Fact]
+    [UnrecordedRedelivery(typeof(PersonalDataDeleteCompleted))]
+    public async Task An_answer_redelivered_without_its_inbox_row_is_counted_once()
+    {
+        Guid request = await RaiseAsync();
+        PersonalDataDeleteCompleted answer = Completion(request, "ordering", 5);
+        await SendAsync(answer);
+
+        // The row a crash after the command's commit would never have written (§9.5); the same record keeps its id.
+        await fixture.ForgetInboxAsync(Identity(answer), DependencyInjection.CompletionsQueue);
+        await SendAsync(answer);
+
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(*)
+            FROM privacy.ErasureCompletions
+            WHERE RequestId = {0}
+                AND Counted = 1
+                AND Count = 5
+            """,
+            request)).ShouldBe(1, "a holder already heard from is repeated, not counted again");
+        (await fixture.ScalarAsync<string>(
+            "SELECT Value = Status FROM privacy.ErasureRequests WHERE RequestId = {0}",
+            request)).ShouldBe("Open", "one holder of five has answered, however often");
     }
 
     [Fact]
