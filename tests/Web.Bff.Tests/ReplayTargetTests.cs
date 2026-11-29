@@ -1,8 +1,14 @@
 using BffReplay;
+using Catalog.Infrastructure.Persistence;
 using Common.Application;
 using Common.Contracts;
 using Common.Contracts.Ordering.V1;
 using Common.Infrastructure.Outbox;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Ordering.Infrastructure.Persistence;
+using Payments.Infrastructure.Persistence;
+using Shipping.Infrastructure.Persistence;
 using Shouldly;
 using Xunit;
 
@@ -16,6 +22,15 @@ public sealed class ReplayTargetTests
     private static readonly MessageTypeMap Contracts = new([typeof(IIntegrationEvent).Assembly]);
 
     public static TheoryData<string> Publishers => [.. Publisher.All.Select(p => p.Name)];
+
+    // Each publisher's model as its service builds it, so the mapping is read where EF reads it, not as text.
+    private static readonly Dictionary<string, Func<DbContext>> Models = new()
+    {
+        ["Catalog"] = () => new CatalogDbContext(Options<CatalogDbContext>()),
+        ["Ordering"] = () => new OrderingDbContext(Options<OrderingDbContext>()),
+        ["Payments"] = () => new PaymentsDbContext(Options<PaymentsDbContext>()),
+        ["Shipping"] = () => new ShippingDbContext(Options<ShippingDbContext>())
+    };
 
     [Fact]
     public void The_tool_replays_exactly_the_events_the_bff_registers_a_projection_consumer_for() =>
@@ -33,11 +48,11 @@ public sealed class ReplayTargetTests
     public void Each_publisher_s_outbox_is_the_table_its_service_maps(string name)
     {
         Publisher publisher = Publisher.All.Single(p => p.Name == name);
-        string configuration = File.ReadAllText(
-            RepositoryFile.Locate(
-                $"src/Services/{name}/{name}.Infrastructure/Persistence/OutboxMessageConfiguration.cs"));
+        using DbContext context = Models[name]();
 
-        configuration.ShouldContain($"builder.ToTable(\"OutboxMessages\", \"{publisher.Schema}\");");
+        IEntityType outbox = context.Model.FindEntityType(typeof(OutboxMessage)).ShouldNotBeNull(name);
+        outbox.GetTableName().ShouldBe("OutboxMessages", name);
+        outbox.GetSchema().ShouldBe(publisher.Schema, name);
     }
 
     [Fact]
@@ -65,6 +80,11 @@ public sealed class ReplayTargetTests
 
         refused.Message.ShouldContain("sends the row's own message or nothing");
     }
+
+    // No connection string: building the model opens nothing.
+    private static DbContextOptions<T> Options<T>()
+        where T : DbContext =>
+        new DbContextOptionsBuilder<T>().UseSqlServer().Options;
 
     // Staged through the publishers' own path, so the payload is the bytes a service writes (§9.4).
     private static OutboxRow Row(OrderPlaced message, Guid rowMessageId)
