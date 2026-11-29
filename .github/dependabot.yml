@@ -73,8 +73,13 @@ updates:
       # Nothing here holds back the collector's -386 tag, read as a build number newer than its release: an
       # ignore's versions take Ruby requirement syntax, which has no wildcard. The mirror's test refuses the bump.
 
+  # gates.yml is managed (.harness/manifest.json), so its pins move only with a harness
+  # sync: a bump here differs from the payload and harness-drift refuses it
+  # (.harness/agent-rules.md, Working in a target). The path is read from the root.
   - package-ecosystem: github-actions
     directory: /
+    exclude-paths:
+      - .github/workflows/gates.yml
     schedule:
       interval: weekly
     commit-message:
