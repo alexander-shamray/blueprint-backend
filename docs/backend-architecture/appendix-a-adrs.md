@@ -227,6 +227,7 @@ decision looks wrong.
 | **ADR-218** | [A provider call inside the lock is bounded against the connection pool (#2211), amending ADR-049](adr/ADR-218-a-provider-call-inside-the-lock-is-bounded-against-the-connection-pool-2211-amending-adr-049.md) |
 | **ADR-219** | [An idempotency claim is leased briefly and its outcome kept for the claim's window (#2212), amending ADR-038](adr/ADR-219-an-idempotency-claim-is-leased-briefly-and-its-outcome-kept-for-the-claims-window-2212-amending-adr-038.md) |
 | **ADR-220** | [The anonymous product search's whole-table read is bounded by the gateway's anonymous rate limit (#2215), amending ADR-073](adr/ADR-220-the-anonymous-product-searchs-whole-table-read-is-bounded-by-the-gateways-anonymous-rate-limit-2215-amending-adr-073.md) |
+| **ADR-221** | [Every image's base is pinned to its index digest beside its tag (#2166 item 7)](adr/ADR-221-every-images-base-is-pinned-to-its-index-digest-beside-its-tag-2166-item-7.md) |
 
 ---
 

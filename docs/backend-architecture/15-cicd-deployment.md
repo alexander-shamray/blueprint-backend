@@ -527,6 +527,10 @@ Each deployable's image is built from the Dockerfile beside its project, and
 names the service whose copy it is).
 Its build stage starts from the SDK tag naming the exact patch `global.json`
 pins (§4.4), so a bump there is a bump here, in the same change.
+**Every stage's base names its digest beside its tag**, so a tag pushed over
+reaches a build only as a pull request, and `pipeline-gate images` refuses a
+base named by its tag alone
+([ADR-221](adr/ADR-221-every-images-base-is-pinned-to-its-index-digest-beside-its-tag-2166-item-7.md)).
 
 **Project files are copied before the source, so the restore layer survives
 source-only changes** — a `COPY` of the whole trees before restore re-keys
@@ -568,7 +572,7 @@ BuildKit cache between runs, so it neither gains nor loses by the mount.
 The final stage is the runtime image:
 
 ```dockerfile
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:<digest> AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 
@@ -639,7 +643,7 @@ final stage:
 # Runtime, not aspnet — the migrator has no listener. -extra, because plain
 # chiseled runs globalization-invariant and Microsoft.Data.SqlClient refuses
 # it; ICU and tzdata are the whole difference.
-FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled-extra AS final
+FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled-extra@sha256:<digest> AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 USER $APP_UID
