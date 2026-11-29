@@ -5,7 +5,10 @@
 index the tag named when the line was written. `pipeline-gate images`
 refuses a `FROM` that names a base by its tag alone, a digest with no tag,
 or a line the check cannot read; an earlier stage of the same file and
-`scratch` name nothing a registry holds and pass. The tag stays because it
+`scratch` name nothing a registry holds and pass. A `# syntax=` directive
+names the frontend image BuildKit pulls to parse and run the file, so it is
+pinned and checked the same way; no Dependabot entry is counted on to move
+it, and it moves by hand. The tag stays because it
 is what a reader and Dependabot's `ignore` rules read the version from.
 Dependabot's docker entry moves the `aspnet` and `runtime` digests when the
 tag is pushed over; the `sdk` image is ignored by that entry and moves by

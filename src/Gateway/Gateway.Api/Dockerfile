@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # The tag names the exact patch global.json pins (§4.4), so a bump there is a
 # bump here, in the same change. It is written out rather than floated on

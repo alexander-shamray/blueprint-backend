@@ -337,6 +337,8 @@ def check_images(root: Path = ROOT) -> list[str]:
 
 # A `FROM` line: its flags, the image it names, and the stage name `AS` gives it.
 FROM_LINE = re.compile(r"^\s*FROM\s+(?:--\S+\s+)*(?P<image>\S+)(?:\s+AS\s+(?P<stage>\S+))?\s*$", re.IGNORECASE)
+# A `# syntax=` parser directive, which names the frontend image BuildKit runs the file with.
+SYNTAX_LINE = re.compile(r"^#\s*syntax\s*=\s*(?P<image>\S+)\s*$", re.IGNORECASE)
 # The tag, kept for the reader and for Dependabot, and the index digest that decides the bytes.
 PINNED_BASE = re.compile(r"[^@\s]+:[^@\s/:]+@sha256:[0-9a-f]{64}")
 
@@ -352,6 +354,14 @@ def check_base_images(root: Path, dockerfiles: list[str]) -> list[str]:
         stages: set[str] = set()
         read = 0
         for line in (root / dockerfile).read_text(encoding="utf-8").splitlines():
+            # The syntax directive names the frontend BuildKit pulls to run the build, so it floats the same way.
+            if directive := SYNTAX_LINE.match(line):
+                if not PINNED_BASE.fullmatch(directive["image"]):
+                    problems.append(
+                        f"{dockerfile} names its frontend as syntax={directive['image']}, not pinned to a digest; "
+                        "keep the tag and add its index digest, as `<image>:<tag>@sha256:<digest>`"
+                    )
+                continue
             if not re.match(r"\s*FROM\b", line, flags=re.IGNORECASE):
                 continue
             found = FROM_LINE.match(line)
