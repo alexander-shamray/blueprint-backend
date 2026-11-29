@@ -375,7 +375,7 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
         refused.Number.ShouldBe(4060);
 
         // The run awaits each send's confirm before it returns, and a message leaves the queue for its inbox row, the
-        // error queue or the skipped one; read in that order, after the queue, they leave a send nowhere to hide.
+        // error queue or the skipped one; each read after the queue, they leave a send nowhere to hide.
         (await fixture.QueueDepthAsync(Replay.Queue)).ShouldBe(0);
         (await fixture.QueueDepthAsync($"{Replay.Queue}_error")).ShouldBe(faultedBefore);
         (await fixture.QueueDepthAsync($"{Replay.Queue}_skipped")).ShouldBe(skippedBefore);
