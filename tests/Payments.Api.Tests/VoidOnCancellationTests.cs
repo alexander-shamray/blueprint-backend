@@ -104,7 +104,19 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
         await gate.Reached.WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken);
         await PublishAsync(cancelled, drain: false);
         await fixture.Orders.Stamping(order).WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken);
-        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+
+        // Read from the server's own view, since a cancellation that did not wait would have no blocker to name.
+        await Eventually(
+            () => fixture.ScalarAsync<int>(
+                """
+                SELECT Value = COUNT(*)
+                FROM sys.dm_exec_requests r
+                CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t
+                WHERE r.blocking_session_id <> 0
+                    AND t.text LIKE N'%SET CancelledAt%'
+                """),
+            expected: 1,
+            because: "the cancellation's stamp waits on the record lock the paused authorisation holds");
 
         (await fixture.InboxAsync(cancelled.MessageId)).ShouldBeEmpty(
             "the cancellation entered its stamp and is waiting on the record lock the paused authorisation holds");
