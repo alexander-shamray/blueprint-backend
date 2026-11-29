@@ -42,11 +42,11 @@ public sealed partial class EndpointConcurrencyTests
     }
 
     [Fact]
-    public void The_endpoints_together_hold_no_more_than_their_share_of_the_pool()
+    public async Task The_endpoints_together_hold_no_more_than_their_share_of_the_pool()
     {
         // One connection per message, as the inbox writes through the handler's own DbContext (§9.5).
-        int held = (2 * MessagingRegistration.ProviderEndpointConcurrency) +
-            MessagingRegistration.PrivacyEndpointConcurrency;
+        int held = (await ReceiveTransportsAsync()).Values
+            .Sum(transport => transport.GetProperty("concurrentMessageLimit").GetInt32());
 
         held.ShouldBeLessThanOrEqualTo(
             (int)(ComposePoolSize() * EndpointShareOfPool),
