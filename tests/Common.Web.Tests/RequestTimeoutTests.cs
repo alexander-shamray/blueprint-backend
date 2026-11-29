@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Common.Application;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -83,6 +84,13 @@ public partial class RequestTimeoutTests
 
         DefaultPolicy(host).Timeout.ShouldBe(ServiceOptions.OperationTimeout);
         DefaultPolicy(host).TimeoutStatusCode.ShouldBe(StatusCodes.Status504GatewayTimeout);
+    }
+
+    [Fact]
+    public void An_idempotency_claim_outlives_the_request_that_took_it()
+    {
+        // A lease inside the deadline would free the key under a live handler and admit its retry (ADR-219).
+        IdempotencyRetention.ClaimLease.ShouldBeGreaterThan(ServiceOptions.OperationTimeout * 2);
     }
 
     [Fact]

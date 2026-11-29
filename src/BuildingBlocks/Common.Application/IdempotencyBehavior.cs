@@ -13,7 +13,10 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
     where TCommand : ICommand<TResult>, IIdempotentCommand
     where TResult : Result
 {
-    private static readonly TimeSpan Retention = IdempotencyRetention.Window;
+    private static readonly TimeSpan Lease = IdempotencyRetention.ClaimLease;
+
+    // What a completed entry lives past the lease, so it expires a whole Window after its claim (ADR-219).
+    private static readonly TimeSpan AfterLease = IdempotencyRetention.Window - IdempotencyRetention.ClaimLease;
 
     // Valid JSON, so the value half of every payload parses (ADR-057).
     private const string NoValue = "null";
@@ -42,7 +45,7 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
         string fingerprint = CommandFingerprint.Of(command);
 
         // The token makes a write from an expired claim a no-op rather than a clobber of its successor's.
-        string? claim = await store.TryClaimAsync(key, Retention, ct);
+        string? claim = await store.TryClaimAsync(key, Lease, ct);
 
         if (claim is null)
         {
@@ -82,8 +85,8 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
             return result;
         }
 
-        // No retention: the claim's window runs from the claim, not the commit (ADR-038).
-        await store.CompleteAsync(key, claim, Capture(result, fingerprint), CancellationToken.None);
+        // Extends what the lease has left rather than re-arming, so the window runs from the claim (ADR-038).
+        await store.CompleteAsync(key, claim, Capture(result, fingerprint), AfterLease, CancellationToken.None);
         return result;
     }
 

@@ -4,15 +4,16 @@ namespace Common.Application;
 /// <remarks>Takes <c>{subject}:{operation}:{commandId}</c>; the implementation owns the prefix (§8.3).</remarks>
 public interface IIdempotencyStore
 {
-    /// <summary>Atomically claims the key; returns the claim token, or null if the key is held.</summary>
-    Task<string?> TryClaimAsync(string key, TimeSpan retention, CancellationToken ct);
+    /// <summary>Atomically claims the key for a lease; returns the claim token, or null if the key is held.</summary>
+    /// <remarks>A claim nobody completes or releases frees the key when its lease ends (ADR-219).</remarks>
+    Task<string?> TryClaimAsync(string key, TimeSpan lease, CancellationToken ct);
 
     /// <summary>The entry behind a key, or null; not token-checked, since its caller holds no claim.</summary>
     Task<IdempotencyEntry?> GetAsync(string key, CancellationToken ct);
 
-    /// <summary>Records the outcome if this claim still owns the key, keeping its remaining life.</summary>
-    /// <remarks>No retention parameter: the window runs from the claim, not the commit (ADR-038).</remarks>
-    Task CompleteAsync(string key, string claim, string payload, CancellationToken ct);
+    /// <summary>Records the outcome if this claim still owns the key, until the claim's window ends.</summary>
+    /// <remarks>Lives what the lease had left plus the extension, never re-armed (ADR-038, ADR-219).</remarks>
+    Task CompleteAsync(string key, string claim, string payload, TimeSpan afterLease, CancellationToken ct);
 
     /// <summary>Frees a key this claim still owns; best-effort, as it is called from a <c>catch</c>.</summary>
     Task ReleaseAsync(string key, string claim, CancellationToken ct);

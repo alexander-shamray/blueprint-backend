@@ -225,6 +225,7 @@ decision looks wrong.
 | **ADR-216** | [The visible-text rule is held in Common.Domain, and an erasure amendment's reason is held to it by the aggregate (#2166), amending ADR-084](adr/ADR-216-the-visible-text-rule-is-held-in-common-domain-and-an-erasure-amendments-reason-is-held-to-it-2166-amending-adr-084.md) |
 | **ADR-217** | [The outbox fail statement matches only the lease its pass holds (#2186)](adr/ADR-217-the-outbox-fail-statement-matches-only-the-lease-its-pass-holds-2186.md) |
 | **ADR-218** | [A provider call inside the lock is bounded against the connection pool (#2211), amending ADR-049](adr/ADR-218-a-provider-call-inside-the-lock-is-bounded-against-the-connection-pool-2211-amending-adr-049.md) |
+| **ADR-219** | [An idempotency claim is leased briefly and its outcome kept for the claim's window (#2212), amending ADR-038](adr/ADR-219-an-idempotency-claim-is-leased-briefly-and-its-outcome-kept-for-the-claims-window-2212-amending-adr-038.md) |
 
 ---
 
