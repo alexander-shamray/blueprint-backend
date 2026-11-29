@@ -2,7 +2,7 @@
 
 # The tag names the exact patch global.json pins (§4.4), so a bump there is a
 # bump here, in the same change.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.302-noble AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.302-noble@sha256:72dd743782f2ae7e5476fd64f6a460045e3998dc862218b80e6944cba79a01b0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
@@ -52,7 +52,7 @@ RUN dotnet publish src/Services/Catalog/Catalog.Api/Catalog.Api.csproj \
 # mode and Microsoft.Data.SqlClient refuses to open a connection under it —
 # the migrator found this at first run, and every service here talks to SQL.
 # The extra layer is ICU and tzdata, nothing else; still no shell, no root.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:c8dd08a50d8ffd19bd8da72edee05a7ac15b486a5b1869cf46fdb370bf1fbc76 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 
