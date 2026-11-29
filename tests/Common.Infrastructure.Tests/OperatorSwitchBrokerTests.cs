@@ -158,6 +158,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
             await bus.StopAsync(CancellationToken.None);
         }
 
+        // A floor, since the queue is the collection's and a failed run of the test above leaves its probe there.
         uint waiting = (await QueueAsync(queue)).MessageCount;
         waiting.ShouldBeGreaterThanOrEqualTo((uint)backlog.Length);
 
