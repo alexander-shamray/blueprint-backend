@@ -224,6 +224,7 @@ public class OrderFulfilmentSagaAwaitingPaymentTests
     }
 
     [Fact]
+    [Covers("AwaitingPayment", "StockReleased")]
     public async Task An_authorisation_after_an_early_release_escalates_rather_than_confirming()
     {
         // Without the guard, PaymentAuthorised would confirm an order the customer cancelled.
