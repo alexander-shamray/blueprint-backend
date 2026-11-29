@@ -129,6 +129,7 @@ public class OrderFulfilmentSagaConfirmedTests
     }
 
     [Fact]
+    [Covers("Confirmed", "StockReleased")]
     public async Task A_release_arriving_after_the_confirmation_is_absorbed_rather_than_faulted()
     {
         // Inventory releases on the cancellation regardless (ADR-029), so the release arrives here too.
@@ -164,6 +165,7 @@ public class OrderFulfilmentSagaConfirmedTests
     }
 
     [Fact]
+    [Covers("Confirmed", "OrderConfirmed")]
     public async Task A_second_confirmation_in_Confirmed_is_absorbed_rather_than_faulted()
     {
         // §15.5's canary runs both releases at once, so an OrderConfirmed can reach an instance already here.

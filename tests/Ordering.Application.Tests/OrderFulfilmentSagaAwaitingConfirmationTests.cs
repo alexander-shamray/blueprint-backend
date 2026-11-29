@@ -16,6 +16,7 @@ namespace Ordering.Application.Tests;
 public class OrderFulfilmentSagaAwaitingConfirmationTests
 {
     [Fact]
+    [Covers("AwaitingConfirmation", "OrderCancelled")]
     public async Task A_cancellation_before_the_confirmation_lands_releases_the_stock()
     {
         // Nothing downstream has been told yet, so the reservation is released rather than stranded.
@@ -94,6 +95,7 @@ public class OrderFulfilmentSagaAwaitingConfirmationTests
     }
 
     [Fact]
+    [Covers("AwaitingConfirmation", "ShipmentDispatched")]
     public async Task A_despatch_that_beats_the_confirmation_still_marks_the_order_shipped()
     {
         // Shipping also consumes OrderConfirmed (§3.2), so a despatch proves the confirmation committed.
@@ -128,6 +130,7 @@ public class OrderFulfilmentSagaAwaitingConfirmationTests
     }
 
     [Fact]
+    [Covers("AwaitingConfirmation", "StockReleased")]
     public async Task A_confirmation_after_an_early_release_escalates_on_its_way_to_Confirmed()
     {
         // The transition still happens, because the aggregate committed the status; the guard adds the row.

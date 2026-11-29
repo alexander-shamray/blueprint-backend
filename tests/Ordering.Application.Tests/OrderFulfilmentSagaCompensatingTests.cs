@@ -15,6 +15,7 @@ namespace Ordering.Application.Tests;
 public class OrderFulfilmentSagaCompensatingTests
 {
     [Fact]
+    [Covers("Compensating", "OrderConfirmed")]
     public async Task A_confirmation_arriving_after_compensation_began_escalates()
     {
         // §9.4 orders nothing between Ordering's own OrderConfirmed and OrderCancelled, so either may land first.
@@ -213,6 +214,7 @@ public class OrderFulfilmentSagaCompensatingTests
     }
 
     [Fact]
+    [Covers("Compensating", "PaymentTimeout.Received")]
     public async Task The_payment_timeout_door_re_arms_its_own_wait_and_the_second_expiry_ends_it()
     {
         // Entered through PaymentTimeout.Received, the wait it would rely on has already fired, so it re-arms.

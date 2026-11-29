@@ -58,6 +58,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- §12.5's saga suite, whose [Covers] claims SagaCoverageTests reads beside the journeys' (§12.1). -->
+    <ProjectReference Include="..\Ordering.Application.Tests\Ordering.Application.Tests.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Read from the output directory, as a path-mapped CI build has no source path to read it from. -->
     <None Include="Contracts\*\contract-shapes.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Shipping's chart and Compose values for the give-up age, read as they ship rather than restated. -->

@@ -133,6 +133,7 @@ public class OrderFulfilmentSagaAwaitingStockTests
     }
 
     [Fact]
+    [Covers("AwaitingStock", "StockReleased")]
     public async Task A_reservation_reported_after_an_early_release_withholds_the_authorisation()
     {
         // A StockReleased in AwaitingStock proves a cancellation reached Inventory (ADR-029).
