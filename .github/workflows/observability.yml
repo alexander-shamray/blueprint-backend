@@ -45,12 +45,12 @@ jobs:
     # whole run is seconds, which is what makes filtering on src/** affordable.
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The pin is a floor rather than a preference: a newer interpreter
       # accepts APIs this one does not, so a suite green locally can be
       # unrunnable here.
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -66,7 +66,7 @@ jobs:
       # The SLO run's stock precondition and confirmed-order floor. The pin is
       # a floor: the quoted glob and the extensionless ESM need Node 22.7 or
       # later, and the runner's preinstalled Node is not promised to be.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.12.0'
 
