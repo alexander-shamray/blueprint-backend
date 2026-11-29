@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Common.Infrastructure.Switching;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
+using RabbitMQ.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
@@ -33,6 +34,18 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         using CancellationTokenSource timeout = new(Budget);
         while (!condition())
             await Task.Delay(25, timeout.Token);
+    }
+
+    /// <summary>The queue's consumers and ready messages, as the broker reports them to a passive declare.</summary>
+    /// <remarks>A send returns once the broker confirms it, so a message sent before this read is counted.</remarks>
+    private async Task<QueueDeclareOk> QueueAsync(string queue)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ConnectionFactory factory = new() { Uri = new Uri(fixture.BrokerAddress) };
+        await using IConnection connection = await factory.CreateConnectionAsync(ct);
+        await using IChannel channel = await connection.CreateChannelAsync(cancellationToken: ct);
+
+        return await channel.QueueDeclarePassiveAsync(queue, ct);
     }
 
     private ServiceProvider Build(
@@ -97,12 +110,13 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
                 "Unhealthy would unready the pod, and a switched-off pod is meant to stay in service");
 
             Guid waiting = Guid.CreateVersion7();
+            uint before = (await QueueAsync(queue)).MessageCount;
             ISendEndpoint endpoint = await bus.GetSendEndpoint(new Uri($"queue:{queue}"));
             await endpoint.Send(new BrokerProbe(waiting), TestContext.Current.CancellationToken);
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
-            BrokerProbeConsumer.Seen.ShouldNotContain(
-                waiting,
-                "a stopped endpoint takes no message, or the switch is a label");
+
+            QueueDeclareOk held = await QueueAsync(queue);
+            held.ConsumerCount.ShouldBe(0u, "a stopped endpoint holds no consumer, or the switch is a label");
+            held.MessageCount.ShouldBe(before + 1, "the message waits in the queue");
 
             source.Set();
             await Until(() => !endpoints.IsStopped(queue));
@@ -144,16 +158,24 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
             await bus.StopAsync(CancellationToken.None);
         }
 
+        uint waiting = (await QueueAsync(queue)).MessageCount;
+        waiting.ShouldBeGreaterThanOrEqualTo((uint)backlog.Length);
+
         await using ServiceProvider provider = Build(source);
         IBusControl restarted = provider.GetRequiredService<IBusControl>();
         ReceiveEndpointSwitch endpoints = provider.GetRequiredService<ReceiveEndpointSwitch>();
         await restarted.StartAsync(TestContext.Current.CancellationToken);
         try
         {
+            // Start waits for every endpoint the bus configured, and the start's sweep has declared this one's
+            // topology, the branch that leaves it unconnected.
             await Until(() => endpoints.IsStopped(queue));
-            await Task.Delay(2000, TestContext.Current.CancellationToken);
-            backlog.ShouldNotContain(
-                id => BrokerProbeConsumer.Seen.Contains(id),
+            await Until(() => endpoints.TopologyPending.Count == 0);
+
+            QueueDeclareOk held = await QueueAsync(queue);
+            held.ConsumerCount.ShouldBe(0u, "an endpoint off at start is never given a consumer");
+            held.MessageCount.ShouldBe(
+                waiting,
                 "nothing is consumed while the switch is off, not even the batch a start used to take");
 
             source.Set();
@@ -185,8 +207,11 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
             Guid routed = Guid.CreateVersion7();
             ISendEndpoint endpoint = await bus.GetSendEndpoint(new Uri($"exchange:{exchange}"));
             await endpoint.Send(new BrokerProbe(routed), TestContext.Current.CancellationToken);
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
-            BrokerProbeConsumer.Seen.ShouldNotContain(routed, "declaring the topology must not start consuming");
+
+            // The queue is this test's own, so the one message in it is the one routed through the exchange.
+            QueueDeclareOk held = await QueueAsync(queue);
+            held.ConsumerCount.ShouldBe(0u, "declaring the topology must not start consuming");
+            held.MessageCount.ShouldBe(1u, "the binding routed the message to the queue, where it waits");
             endpoints.IsStopped(queue).ShouldBeTrue();
 
             source.Set();
