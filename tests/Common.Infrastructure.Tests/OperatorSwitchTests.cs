@@ -156,6 +156,7 @@ public class OperatorSwitchTests
         await Until(() => counter.Completed.Contains(Queue));
         Guid waiting = Guid.CreateVersion7();
         await harness.Bus.Publish(new Probe(waiting), TestContext.Current.CancellationToken);
+        counter.Readied.Count(q => q == Queue).ShouldBe(1, "a stopped endpoint is not readied again while it is off");
 
         source.Set();
         await Until(() => !endpoints.IsStopped(Queue));
