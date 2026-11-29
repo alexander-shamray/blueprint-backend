@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -147,6 +148,32 @@ class ScanProjects(unittest.TestCase):
         found = {path.as_posix() for path in licence_gate.find_projects(licence_gate.REPO_ROOT)}
         for name in ("Directory.Build.props", "Directory.Packages.props"):
             self.assertIn((licence_gate.REPO_ROOT / name).as_posix(), found)
+
+    def test_a_tracked_file_under_a_skipped_name_is_read_and_an_untracked_one_is_not(self):
+        """The subject is what the skip declines: restore output, never a file the tree commits.
+
+        The pin force-added under `bin/` is the assertion; the untracked copy
+        under `obj/` is the restore output the skip exists for.
+        """
+        body = '  <ItemGroup>\n    <PackageReference Include="Evil" Version="1.0.0" />\n  </ItemGroup>\n'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "Directory.Packages.props").write_text(pins(), encoding="utf-8")
+            for relative in ("deploy/x/bin", "src/A/obj"):
+                (root / relative).mkdir(parents=True)
+                (root / relative / "Evil.props").write_text(csproj(body), encoding="utf-8")
+            subprocess.run(["git", "-C", str(root), "add", "-f", "deploy"], check=True)
+            findings = licence_gate.scan_projects(root)
+        self.assertEqual(len(findings), 1, findings)
+        self.assertIn("deploy/x/bin/Evil.props", findings[0])
+
+    def test_a_checkout_whose_index_cannot_be_read_fails_rather_than_reading_less(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").write_text("gitdir: nowhere\n", encoding="utf-8")
+            with self.assertRaises(subprocess.CalledProcessError):
+                licence_gate.find_projects(root)
 
     def test_fails_an_imported_props_file_that_pins_a_version(self):
         body = ('  <ItemGroup>\n'

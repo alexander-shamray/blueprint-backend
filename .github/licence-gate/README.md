@@ -21,7 +21,8 @@ uncleared", for the reason under *What it does not claim*.
 - Every `.csproj`, `.props` and `.targets` outside the directories
   `SKIPPED_DIRECTORIES` in `licence_gate.py` names and outside
   `.claude/worktrees/`, where `/branch`'s worktrees hold other branches'
-  checkouts, the props file included,
+  checkouts, and every one git's index holds even inside them, since a
+  committed file is imported wherever it sits, the props file included,
   for the ways a
   project steps past central pinning: a `PackageReference` naming its own
   version — a `Version` attribute, a `Version` child element or a
