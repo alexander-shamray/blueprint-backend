@@ -2,7 +2,7 @@
 
 # Pinned to the exact patch global.json names, same as the API image (§4.4);
 # a bump there is a bump in both files.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.302-noble AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.302-noble@sha256:72dd743782f2ae7e5476fd64f6a460045e3998dc862218b80e6944cba79a01b0 AS build
 WORKDIR /src
 
 # Project files first, same as the API image and for the same reason: restore
@@ -46,7 +46,7 @@ RUN dotnet publish src/Services/Shipping/Shipping.Migrator/Shipping.Migrator.csp
 # Runtime, not aspnet — the migrator has no listener. -extra, because plain
 # chiseled runs globalization-invariant and Microsoft.Data.SqlClient refuses
 # it; ICU and tzdata are the whole difference.
-FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled-extra AS final
+FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled-extra@sha256:b003a2c0159d1791db7c310a90183fa3348d45dec848f665d8bd572ecc701a83 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 USER $APP_UID
