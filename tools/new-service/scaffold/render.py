@@ -102,6 +102,9 @@ COPIED = frozenset(
         # ADR-017's gate travels on the same terms; PATCHES inverts its
         # consumer floor, since a rendered host registers no consumer.
         "tests/Catalog.Api.Tests/ConsumerCallRuleTests.cs",
+        # §9.5's command rule travels unpatched: the template consumes no
+        # command, so its floor already names none, and a first one fails it.
+        "tests/Catalog.Api.Tests/RedeliveryCaseRuleTests.cs",
         # The building blocks' windows, which every rendered host holds.
         "tests/Catalog.Api.Tests/RetentionMapTests.cs",
         # §14.3's gate travels with the hook it guards, which every migrator holds.
