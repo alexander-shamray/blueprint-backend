@@ -39,6 +39,29 @@ public class ServiceFixture()
         return 0;
     }
 
+    /// <summary>The queues an exchange routes to, through each exchange bound below it, read from the broker.</summary>
+    public async Task<string[]> QueuesReachedFromAsync(string exchange)
+    {
+        IReadOnlyList<string[]> bindings =
+            await BrokerRowsAsync(["list_bindings", "source_name", "destination_name", "destination_kind"]);
+        HashSet<string> visited = new(StringComparer.Ordinal) { exchange };
+        Queue<string> pending = new([exchange]);
+        SortedSet<string> queues = new(StringComparer.Ordinal);
+
+        while (pending.TryDequeue(out string? source))
+        {
+            foreach (string[] binding in bindings.Where(columns => columns.Length == 3 && columns[0] == source))
+            {
+                if (binding[2] == "queue")
+                    queues.Add(binding[1]);
+                else if (visited.Add(binding[1]))
+                    pending.Enqueue(binding[1]);
+            }
+        }
+
+        return [.. queues];
+    }
+
     protected override Task<int> MigrateAsync(string connectionString) => RunMigratorAsync(connectionString);
 
     // Real Redis rather than the factory's unreachable default, because §8.5 claims a key per protected command.

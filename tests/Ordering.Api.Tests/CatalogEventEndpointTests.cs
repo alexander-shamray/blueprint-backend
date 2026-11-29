@@ -79,8 +79,14 @@ public sealed class CatalogEventEndpointTests(ServiceFixture fixture) : IAsyncLi
             because: "a delivery that leaves no inbox row reached an endpoint with no filter on it, which " +
                 "§9.8 permits on no endpoint, the saga's included");
 
-        // Held past the first sighting, because the count claim is about a second row.
-        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        // A second row would come from a second queue, so the broker's routing, not a wait, says there is none.
+        string exchange = fixture.Factory.Services
+            .GetRequiredService<IBus>()
+            .Topology.Message<ProductPublished>()
+            .EntityName;
+        (await fixture.QueuesReachedFromAsync(exchange)).ShouldBe(
+            [DependencyInjection.CatalogEventsQueue],
+            "an event bound to a second queue is delivered and recorded there too");
 
         IReadOnlyList<InboxMessage> rows = await InboxRowsAsync(messageId);
 
