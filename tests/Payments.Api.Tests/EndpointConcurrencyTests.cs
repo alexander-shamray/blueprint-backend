@@ -56,9 +56,8 @@ public sealed partial class EndpointConcurrencyTests
     [Fact]
     public async Task Every_endpoint_the_bus_builds_is_one_this_suite_states_a_limit_for()
     {
-        // A fourth endpoint would take a pool share the sum above does not count.
+        // A fourth endpoint would take a pool share no limit above was stated for.
         (await ReceiveTransportsAsync()).Keys
-            .Where(queue => queue.StartsWith("payments-", StringComparison.Ordinal))
             .ShouldBe(Stated.Select(endpoint => endpoint.Queue), ignoreOrder: true);
     }
 
@@ -76,7 +75,8 @@ public sealed partial class EndpointConcurrencyTests
         return new SqlConnectionStringBuilder(connection).MaxPoolSize;
     }
 
-    /// <summary>Each receive endpoint's transport, by queue, from a bus built but never started.</summary>
+    /// <summary>Each receive endpoint's transport, by queue, from a bus built but never started; the bus's own
+    /// temporary endpoint is left out, as it consumes no message the registration binds.</summary>
     private static async Task<Dictionary<string, JsonElement>> ReceiveTransportsAsync()
     {
         ServiceCollection services = new();
@@ -94,9 +94,13 @@ public sealed partial class EndpointConcurrencyTests
             .GetProbeResult(TestContext.Current.CancellationToken)
             .Results));
 
-        return document.RootElement.GetProperty("bus").GetProperty("host").GetProperty("receiveEndpoint")
+        JsonElement bus = document.RootElement.GetProperty("bus");
+        string busQueue = new Uri(bus.GetProperty("address").GetString()!).AbsolutePath.Trim('/');
+
+        return bus.GetProperty("host").GetProperty("receiveEndpoint")
             .EnumerateArray()
             .Select(endpoint => endpoint.GetProperty("receiveTransport").Clone())
+            .Where(transport => transport.GetProperty("queueName").GetString() != busQueue)
             .ToDictionary(transport => transport.GetProperty("queueName").GetString()!);
     }
 
