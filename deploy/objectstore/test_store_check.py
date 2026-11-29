@@ -274,7 +274,10 @@ class RedirectTests(unittest.TestCase):
         class Redirecting(http.server.BaseHTTPRequestHandler):
             def _go(self):
                 self.send_response(307)
-                self.send_header("Location", elsewhere.endpoint + self.path)
+                # A fixed target, not `self.path`: a request value written into
+                # a header is the response-splitting shape, and any path that
+                # reaches `elsewhere` would show in `seen` if it were followed.
+                self.send_header("Location", elsewhere.endpoint + "/redirected")
                 self.end_headers()
 
             do_GET = do_DELETE = do_PUT = _go
@@ -392,7 +395,8 @@ class HeartbeatTests(unittest.TestCase):
         class Redirecting(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 self.send_response(302)
-                self.send_header("Location", elsewhere.endpoint + self.path)
+                # Fixed, not `self.path`, as `RedirectTests` argues.
+                self.send_header("Location", elsewhere.endpoint + "/ping/the-token")
                 self.end_headers()
 
             def log_message(self, *args):
