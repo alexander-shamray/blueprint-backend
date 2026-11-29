@@ -72,7 +72,9 @@ public sealed class RedactingScopeProvider(IExternalScopeProvider inner, bool ow
         if (!ownsInner)
             return;
 
-        // An async-only inner provider is disposed here rather than skipped on the synchronous path.
+        // An async-only inner provider is disposed here rather than skipped on the synchronous path, by a blocking
+        // wait: only a container disposed synchronously reaches it, the host's own disposal being DisposeAsync below,
+        // and ASP.NET Core posts no continuation back to this thread, so the wait stalls only on the inner dispose.
         switch (_inner)
         {
             case IDisposable disposable:
