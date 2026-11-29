@@ -133,8 +133,8 @@ public class SwitchedPollingWorkerTests
         return new OperatorSwitches(options, new ServiceCollection().BuildServiceProvider());
     }
 
-    /// <summary>Runs the worker until the condition holds, then stops it. The stop waits for the loop, so whatever
-    /// it decided before the condition held has run by the time this returns.</summary>
+    /// <summary>Runs the worker until the condition holds and stops it, the stop awaiting the loop, so whatever it
+    /// decided before the condition held has run by the time this returns.</summary>
     private static async Task RunUntilAsync(Probe worker, Func<bool> condition)
     {
         await worker.StartAsync(TestContext.Current.CancellationToken);
