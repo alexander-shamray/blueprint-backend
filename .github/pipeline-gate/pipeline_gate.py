@@ -1125,9 +1125,20 @@ def _check_rollout(workflow_text: str, deploy_text: str) -> list[str]:
 # actions
 # --------------------------------------------------------------------------
 
-# GitHub publishes these, so whether they ride a major tag is a separate
-# decision; every other owner's action is pinned to a commit.
+# A managed workflow's text is the harness payload's, which pins GitHub's own actions there (README,
+# `actions`); a target cannot edit it, so only its tags on `actions/*` wait for the sync.
 FIRST_PARTY_OWNERS = {"actions"}
+MANIFEST = Path(".harness") / "manifest.json"
+
+
+def managed_workflows(root: Path) -> set[str]:
+    """The names of the workflows the harness manifest lists, which only a sync may change."""
+    path = root / MANIFEST
+    if not path.is_file():
+        return set()
+    prefix = ".github/workflows/"
+    return {name[len(prefix):] for name in json.loads(path.read_text(encoding="utf-8"))["files"]
+            if name.startswith(prefix)}
 
 
 # A `uses` key where a block or flow mapping can open one, bare or quoted.
@@ -1140,7 +1151,7 @@ def read_uses(workflow_text: str) -> list[str]:
 
 
 def check_actions(root: Path = ROOT) -> list[str]:
-    """Every third-party action a workflow runs is pinned to a commit (§15.1).
+    """Every action a workflow runs is pinned to a commit (§15.1), GitHub's own included.
 
     A tag can be moved to other code, and `paths-filter` decides which gates
     run, so a moved tag is a way to switch them off that no diff shows.
@@ -1160,6 +1171,7 @@ def check_actions(root: Path = ROOT) -> list[str]:
             "vacuously, so the parser or the directory is what is broken"
         ]
 
+    managed = managed_workflows(root)
     problems: list[str] = []
     for name, reference in references:
         if reference.startswith("./"):
@@ -1169,11 +1181,11 @@ def check_actions(root: Path = ROOT) -> list[str]:
                 problems.append(f"{name} runs {reference}, a container image not pinned to a digest")
             continue
         action, _, ref = reference.partition("@")
-        if action.split("/")[0] in FIRST_PARTY_OWNERS:
+        if name in managed and action.split("/")[0] in FIRST_PARTY_OWNERS:
             continue
         if not re.fullmatch(r"[0-9a-f]{40}", ref):
             problems.append(
-                f"{name} runs {reference}, a third-party action not pinned to a "
+                f"{name} runs {reference}, an action not pinned to a "
                 "commit. A tag can be moved to other code; pin the full SHA and "
                 "keep the version as a comment"
             )
@@ -2342,7 +2354,7 @@ def main(argv: list[str]) -> int:
         help="every Dockerfile is built by some matrix entry, with an SBOM, a push, a signature "
              "and two attestations, and the rollout verifies before Helm")
     sub.add_parser("shards", help="the integration shards partition the stage")
-    sub.add_parser("actions", help="every third-party action is pinned to a commit")
+    sub.add_parser("actions", help="every action is pinned to a commit")
     sub.add_parser("grants", help="no job a pull request reaches holds a write grant beside a checkout")
     sub.add_parser("alerts", help="every workflow pushed on main is watched by the red-main alert")
     sub.add_parser("code", help="a pull request skips the stages only for a change none of them reads")
@@ -2380,7 +2392,7 @@ def main(argv: list[str]) -> int:
         problems = check_actions()
         if code := fail(problems, "the actions .github/workflows runs"):
             return code
-        print("pipeline-gate: every third-party action in .github/workflows is pinned to a commit.")
+        print("pipeline-gate: every action in .github/workflows is pinned to a commit.")
         return 0
 
     if args.command == "grants":
