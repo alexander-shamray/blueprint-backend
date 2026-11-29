@@ -359,6 +359,10 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
             InitialCatalog = "NoSuchProjection"
         }.ConnectionString;
 
+        // The queues are the collection's, so an earlier test may already have parked a message on either.
+        int faultedBefore = await fixture.QueueDepthAsync($"{Replay.Queue}_error");
+        int skippedBefore = await fixture.QueueDepthAsync($"{Replay.Queue}_skipped");
+
         SqlException refused = await Should.ThrowAsync<SqlException>(() =>
             Replay.RunAsync(
                 Settings(bff: absent),
@@ -369,10 +373,14 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
 
         // 4060, from the preflight, which runs before the bus starts, so the staged row was never sent.
         refused.Number.ShouldBe(4060);
-        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
-        (await fixture.OrderAsync(order)).ShouldBeNull();
-        (await fixture.InboxAsync()).ShouldBeEmpty();
+
+        // The run awaits each send's confirm before it returns, and a message leaves the queue for its inbox row, the
+        // error queue or the skipped one; read in that order, after the queue, they leave a send nowhere to hide.
         (await fixture.QueueDepthAsync(Replay.Queue)).ShouldBe(0);
+        (await fixture.QueueDepthAsync($"{Replay.Queue}_error")).ShouldBe(faultedBefore);
+        (await fixture.QueueDepthAsync($"{Replay.Queue}_skipped")).ShouldBe(skippedBefore);
+        (await fixture.InboxAsync()).ShouldBeEmpty();
+        (await fixture.OrderAsync(order)).ShouldBeNull();
     }
 
     [Fact]
