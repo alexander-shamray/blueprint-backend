@@ -1290,7 +1290,10 @@ A sort key that is not one instant does not fit `Cursor.Encode`, so
 reading it as a position in this one. The cursor stays opaque, as the
 decision above says. What it does not imply is a single ordering: there is
 one per sort, each with its keyset index, and none by price, since each
-product keeps its own currency.
+product keeps its own currency. A search that matches nothing reads every
+row, whatever its length, so `Q` has no minimum, and the gateway's anonymous
+budget is what bounds how often a caller asks
+([ADR-220](adr/ADR-220-the-anonymous-product-searchs-whole-table-read-is-bounded-by-the-gateways-anonymous-rate-limit-2215-amending-adr-073.md)).
 
 ## 6.6 The progression — escalating to a physical split
 
