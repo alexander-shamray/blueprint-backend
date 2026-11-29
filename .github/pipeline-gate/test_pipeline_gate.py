@@ -586,6 +586,71 @@ class ImageTests(Fixture):
         self.assertIn("parser", problems[0])
 
 
+DIGEST = "sha256:" + "0" * 64
+
+
+class BaseImageTests(Fixture):
+    """ADR-221: a stage's base is pinned to a digest beside its tag."""
+
+    def dockerfile(self, text: str) -> list[str]:
+        (self.root / "src/Gateway/Gateway.Api/Dockerfile").write_text(text, encoding="utf-8")
+        return pipeline_gate.check_images(self.root)
+
+    def test_a_tag_and_its_digest_pass_as_the_real_images_name_them(self) -> None:
+        problems = self.dockerfile(
+            f"FROM mcr.microsoft.com/dotnet/sdk:10.0.302-noble@{DIGEST} AS build\n"
+            "RUN true\n"
+            f"FROM --platform=linux/amd64 mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@{DIGEST} AS final\n"
+            "COPY --from=build /app /app\n"
+        )
+
+        self.assertEqual(problems, [])
+
+    def test_a_base_named_by_its_tag_alone_is_caught(self) -> None:
+        """The finding itself: the runtime tag floats, and a re-push of it moves no line Dependabot reads."""
+        problems = self.dockerfile("FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final\n")
+
+        self.assertEqual(len(problems), 1)
+        self.assertIn("not pinned to a digest", problems[0])
+        self.assertIn("src/Gateway/Gateway.Api/Dockerfile", problems[0])
+
+    def test_a_digest_with_no_tag_is_caught(self) -> None:
+        """The tag is what a reader and Dependabot's ignore rules read the version from."""
+        problems = self.dockerfile(f"FROM mcr.microsoft.com/dotnet/aspnet@{DIGEST}\n")
+
+        self.assertEqual(len(problems), 1)
+        self.assertIn("not pinned to a digest", problems[0])
+
+    def test_a_base_read_from_a_build_argument_is_caught(self) -> None:
+        problems = self.dockerfile("ARG BASE\nFROM ${BASE} AS final\n")
+
+        self.assertEqual(len(problems), 1)
+        self.assertIn("${BASE}", problems[0])
+
+    def test_an_earlier_stage_is_no_base_and_passes(self) -> None:
+        problems = self.dockerfile(
+            f"FROM mcr.microsoft.com/dotnet/sdk:10.0.302-noble@{DIGEST} AS Build\nFROM build AS final\n"
+        )
+
+        self.assertEqual(problems, [])
+
+    def test_a_stage_named_only_later_is_still_a_base(self) -> None:
+        """`FROM build` before any stage is called build pulls an image named build from Docker Hub."""
+        problems = self.dockerfile(
+            f"FROM build AS final\nFROM mcr.microsoft.com/dotnet/sdk:10.0.302-noble@{DIGEST} AS build\n"
+        )
+
+        self.assertEqual(len(problems), 1)
+        self.assertIn("FROM build", problems[0])
+
+    def test_a_from_line_it_cannot_read_fails_rather_than_passing(self) -> None:
+        problems = self.dockerfile(f"FROM \\\n    mcr.microsoft.com/dotnet/aspnet:10.0@{DIGEST}\n")
+
+        self.assertEqual(len(problems), 2)
+        self.assertIn("cannot read", problems[0])
+        self.assertIn("vacuously", problems[1])
+
+
 class SbomTests(Fixture):
     """ADR-071's coverage: every build either image job runs has its SBOM."""
 
