@@ -58,7 +58,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- §12.5's saga suite, whose [Covers] claims SagaCoverageTests reads beside the journeys' (§12.1). -->
+    <!-- §12.5's saga suite, whose [Covers] claims SagaCoverageTests reads beside the journeys' (§12.1). It shares
+         no fixture: the two suites §4.1 keeps apart are one service's, sharing one through its .TestSupport. -->
     <ProjectReference Include="..\Ordering.Application.Tests\Ordering.Application.Tests.csproj" />
   </ItemGroup>
 
