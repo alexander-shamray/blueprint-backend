@@ -23,19 +23,19 @@
          NU1903 reports in every project with a database and fails in the
          restores §4.4 names. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="10.11.1" />
     <!-- HybridCache's L2 (§8.2): AddStackExchangeRedisCache and
          RedisCacheOptions. The IDistributedCache implementation over
          StackExchange.Redis — a separate package from both, and the one that
          actually stores an entry in Redis. -->
-    <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.15" />
     <!-- The in-process cache §13.6's OutboxStats holds its five-second
          snapshot in. HybridCache above carries it transitively; the direct pin
          states the direct use, and central package management requires one for
          a direct PackageReference either way. Not a second cache in the sense
          §8 argues about — it stores no domain data and crosses no process. -->
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
     <!-- The engine under the row above, named directly where no HttpClient carries it: Notifications' relay
          pipeline. The version the row above already resolves, so pinning it moves no other graph. -->
     <PackageVersion Include="Polly.Core" Version="8.4.2" />
@@ -142,7 +142,7 @@
          transitively by the package above too. It sits at the floor the pinned patch above reaches it at,
          as anything lower fails NU1109. The pin came in when that floor was 2.0.0, which carries
          GHSA-v5pm-xwqc-g5wc and failed the restore on NU1903. -->
-    <PackageVersion Include="Microsoft.OpenApi" Version="2.13.0" />
+    <PackageVersion Include="Microsoft.OpenApi" Version="2.13.1" />
     <!-- The vendor SDK behind Common.Assistant.Anthropic; Appendix B's row says which projects reference it and
          why the core carries none of it. The adapter package depends on this version, so a host that pins the SDK
          itself, as blueprint-admin does, moves with it. -->
