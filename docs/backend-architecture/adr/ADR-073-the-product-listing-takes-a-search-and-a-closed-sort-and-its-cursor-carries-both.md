@@ -37,6 +37,12 @@ point. [ADR-016](ADR-016-cursor-pagination-by-default.md) holds in full; what
 narrows is §6.5's statement that the sort is not a public contract, which is
 now said of a cursor's layout and no longer of this listing's order.
 
+**Amended by
+[ADR-220](ADR-220-the-anonymous-product-searchs-whole-table-read-is-bounded-by-the-gateways-anonymous-rate-limit-2215-amending-adr-073.md)**:
+the caller who can ask for the whole-table read is anonymous, and the
+gateway's `anonymous` policy, not a bound on `q`, is what limits how often.
+This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
