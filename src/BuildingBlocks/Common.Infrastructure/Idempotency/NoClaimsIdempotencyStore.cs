@@ -5,13 +5,13 @@ namespace Common.Infrastructure.Idempotency;
 /// <summary>For a service with no IIdempotentCommand: nothing claims a key, and the purge calls it (ADR-039).</summary>
 public sealed class NoClaimsIdempotencyStore : IIdempotencyStore
 {
-    public Task<string?> TryClaimAsync(string key, TimeSpan retention, CancellationToken ct) =>
+    public Task<string?> TryClaimAsync(string key, TimeSpan lease, CancellationToken ct) =>
         throw NoIdempotentCommand();
 
     public Task<IdempotencyEntry?> GetAsync(string key, CancellationToken ct) =>
         throw NoIdempotentCommand();
 
-    public Task CompleteAsync(string key, string claim, string payload, CancellationToken ct) =>
+    public Task CompleteAsync(string key, string claim, string payload, TimeSpan afterLease, CancellationToken ct) =>
         throw NoIdempotentCommand();
 
     public Task ReleaseAsync(string key, string claim, CancellationToken ct) =>

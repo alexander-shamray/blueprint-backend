@@ -26,7 +26,8 @@ public sealed class NoClaimsIdempotencyStoreTests
     {
         await Should.ThrowAsync<InvalidOperationException>(() => _store.TryClaimAsync("k", TimeSpan.FromHours(1), Ct));
         await Should.ThrowAsync<InvalidOperationException>(() => _store.GetAsync("k", Ct));
-        await Should.ThrowAsync<InvalidOperationException>(() => _store.CompleteAsync("k", "c", "{}", Ct));
+        await Should.ThrowAsync<InvalidOperationException>(
+            () => _store.CompleteAsync("k", "c", "{}", TimeSpan.FromHours(1), Ct));
         await Should.ThrowAsync<InvalidOperationException>(() => _store.ReleaseAsync("k", "c", Ct));
     }
 }

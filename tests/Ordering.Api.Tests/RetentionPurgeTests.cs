@@ -375,14 +375,19 @@ public sealed class RetentionPurgeTests(ServiceFixture fixture) : IAsyncLifetime
     {
         public bool Asked { get; private set; }
 
-        public Task<string?> TryClaimAsync(string key, TimeSpan retention, CancellationToken ct) =>
-            inner.TryClaimAsync(key, retention, ct);
+        public Task<string?> TryClaimAsync(string key, TimeSpan lease, CancellationToken ct) =>
+            inner.TryClaimAsync(key, lease, ct);
 
         public Task<IdempotencyEntry?> GetAsync(string key, CancellationToken ct) =>
             inner.GetAsync(key, ct);
 
-        public Task CompleteAsync(string key, string claim, string payload, CancellationToken ct) =>
-            inner.CompleteAsync(key, claim, payload, ct);
+        public Task CompleteAsync(
+            string key,
+            string claim,
+            string payload,
+            TimeSpan afterLease,
+            CancellationToken ct) =>
+            inner.CompleteAsync(key, claim, payload, afterLease, ct);
 
         public Task ReleaseAsync(string key, string claim, CancellationToken ct) =>
             inner.ReleaseAsync(key, claim, ct);

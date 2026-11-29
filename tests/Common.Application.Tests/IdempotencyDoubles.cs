@@ -22,13 +22,20 @@ internal sealed class RecordingIdempotencyStore : IIdempotencyStore
     /// <summary>The token the last complete or release was called with.</summary>
     public string? WrittenUnder { get; private set; }
 
+    /// <summary>The lease the last claim asked for.</summary>
+    public TimeSpan? ClaimedFor { get; private set; }
+
+    /// <summary>The extension the last completion asked for.</summary>
+    public TimeSpan? CompletedFor { get; private set; }
+
     public IReadOnlyDictionary<string, IdempotencyEntry> Entries =>
         _entries.ToDictionary(pair => pair.Key, pair => pair.Value.Entry);
 
-    public Task<string?> TryClaimAsync(string key, TimeSpan retention, CancellationToken ct)
+    public Task<string?> TryClaimAsync(string key, TimeSpan lease, CancellationToken ct)
     {
         Calls.Add($"claim {key}");
         Tokens["claim"] = ct;
+        ClaimedFor = lease;
 
         string token = Guid.CreateVersion7().ToString("N");
         bool claimed = _entries.TryAdd(key, new Held(token, new IdempotencyEntry(true, null)));
@@ -46,11 +53,12 @@ internal sealed class RecordingIdempotencyStore : IIdempotencyStore
         return Task.FromResult(_entries.TryGetValue(key, out Held? held) ? held.Entry : null);
     }
 
-    public Task CompleteAsync(string key, string claim, string payload, CancellationToken ct)
+    public Task CompleteAsync(string key, string claim, string payload, TimeSpan afterLease, CancellationToken ct)
     {
         Calls.Add($"complete {key}");
         Tokens["complete"] = ct;
         WrittenUnder = claim;
+        CompletedFor = afterLease;
 
         if (CompleteFault is not null)
             return Task.FromException(CompleteFault);

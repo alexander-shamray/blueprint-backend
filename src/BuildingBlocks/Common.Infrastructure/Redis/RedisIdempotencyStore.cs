@@ -23,14 +23,19 @@ internal sealed class RedisIdempotencyStore(
     private const int TokenLength = 32;
 
     // GET-compare-SET in one script, so a claim that expired cannot overwrite its successor's entry.
-    // KEEPTTL keeps the claim's own window, which therefore starts before §6.3's stamp (§8.5, ADR-038).
+    // The lease's remainder plus a fixed extension, both on Redis's clock, so the window starts at the claim
+    // and before §6.3's stamp (ADR-038, ADR-219).
     private const string CompleteScript =
         """
         local current = redis.call('get', KEYS[1])
         if current == false or string.sub(current, 1, string.len(ARGV[1])) ~= ARGV[1] then
             return 0
         end
-        redis.call('set', KEYS[1], ARGV[2], 'KEEPTTL')
+        local left = redis.call('pttl', KEYS[1])
+        if left < 0 then
+            left = 0
+        end
+        redis.call('set', KEYS[1], ARGV[2], 'PX', left + tonumber(ARGV[3]))
         return 1
         """;
 
@@ -48,19 +53,19 @@ internal sealed class RedisIdempotencyStore(
         LoggerMessage.Define<string>(
             LogLevel.Error,
             new EventId(1, nameof(ReleaseFailed)),
-            "Idempotency claim {Key} could not be released; it will expire with its retention.");
+            "Idempotency claim {Key} could not be released; it will expire with its lease.");
 
     private static readonly Action<ILogger, string, Exception?> ClaimLost =
         LoggerMessage.Define<string>(
             LogLevel.Warning,
             new EventId(2, nameof(ClaimLost)),
             "Idempotency claim {Key} was no longer held by this attempt; the write was refused. " +
-            "The handler outran its claim's retention (§8.5).");
+            "The handler outran its claim's lease (§8.5).");
 
-    public async Task<string?> TryClaimAsync(string key, TimeSpan retention, CancellationToken ct)
+    public async Task<string?> TryClaimAsync(string key, TimeSpan lease, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retention, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
         ct.ThrowIfCancellationRequested();
 
         string token = Guid.CreateVersion7().ToString("N");
@@ -68,7 +73,7 @@ internal sealed class RedisIdempotencyStore(
         // SET NX: one atomic round trip, so exactly one caller wins.
         bool claimed = await redis
             .GetDatabase()
-            .StringSetAsync(redisKeys.Idempotency(key), Value(token, InProgressMarker), retention, When.NotExists);
+            .StringSetAsync(redisKeys.Idempotency(key), Value(token, InProgressMarker), lease, When.NotExists);
 
         return claimed ? token : null;
     }
@@ -100,20 +105,20 @@ internal sealed class RedisIdempotencyStore(
             : new IdempotencyEntry(false, state);
     }
 
-    public async Task CompleteAsync(string key, string claim, string payload, CancellationToken ct)
+    public async Task CompleteAsync(string key, string claim, string payload, TimeSpan afterLease, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(claim);
         ArgumentNullException.ThrowIfNull(payload);
+        ArgumentOutOfRangeException.ThrowIfLessThan(afterLease, TimeSpan.FromMilliseconds(1));
         ct.ThrowIfCancellationRequested();
 
-        // No retention to pass: the script preserves the window the claim opened (§8.5).
         RedisResult written = await redis
             .GetDatabase()
             .ScriptEvaluateAsync(
                 CompleteScript,
                 [redisKeys.Idempotency(key)],
-                [Owner(claim), Value(claim, payload)]);
+                [Owner(claim), Value(claim, payload), (long)afterLease.TotalMilliseconds]);
 
         if ((long)written == 0)
             ClaimLost(log, key, null);

@@ -58,6 +58,28 @@ public class IdempotencyBehaviorTests
     }
 
     [Fact]
+    public async Task A_claim_is_leased_briefly_and_its_outcome_kept_for_the_rest_of_the_window()
+    {
+        // ADR-219: a dead claimant's key frees within the lease; the outcome still expires a Window after the claim.
+        RecordingIdempotencyStore store = new();
+
+        await Behaviour(store).HandleAsync(
+            new ProtectedCommand(Command),
+            () => Task.FromResult(Result.Success(Guid.CreateVersion7())),
+            TestContext.Current.CancellationToken);
+
+        store.ClaimedFor.ShouldBe(IdempotencyRetention.ClaimLease);
+        (store.ClaimedFor + store.CompletedFor).ShouldBe(IdempotencyRetention.Window);
+    }
+
+    [Fact]
+    public void The_lease_is_shorter_than_the_window_it_opens()
+    {
+        // The store refuses a completion with no life past its lease (ADR-219).
+        IdempotencyRetention.ClaimLease.ShouldBeLessThan(IdempotencyRetention.Window);
+    }
+
+    [Fact]
     public async Task The_release_after_a_fault_carries_the_token_the_claim_returned()
     {
         RecordingIdempotencyStore store = new();
@@ -672,14 +694,19 @@ public class IdempotencyBehaviorTests
     /// <summary>Reports the key held, then absent: an expiry between the claim and the read.</summary>
     private sealed class VanishingStore(IIdempotencyStore inner) : IIdempotencyStore
     {
-        public Task<string?> TryClaimAsync(string key, TimeSpan retention, CancellationToken ct) =>
+        public Task<string?> TryClaimAsync(string key, TimeSpan lease, CancellationToken ct) =>
             Task.FromResult<string?>(null);
 
         public Task<IdempotencyEntry?> GetAsync(string key, CancellationToken ct) =>
             Task.FromResult<IdempotencyEntry?>(null);
 
-        public Task CompleteAsync(string key, string claim, string payload, CancellationToken ct) =>
-            inner.CompleteAsync(key, claim, payload, ct);
+        public Task CompleteAsync(
+            string key,
+            string claim,
+            string payload,
+            TimeSpan afterLease,
+            CancellationToken ct) =>
+            inner.CompleteAsync(key, claim, payload, afterLease, ct);
 
         public Task ReleaseAsync(string key, string claim, CancellationToken ct) =>
             inner.ReleaseAsync(key, claim, ct);
