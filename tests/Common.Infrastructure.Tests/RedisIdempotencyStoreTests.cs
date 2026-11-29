@@ -14,9 +14,12 @@ namespace Common.Infrastructure.Tests;
 [Collection(nameof(IntegrationCollection))]
 public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
 {
-    private static readonly TimeSpan Retention = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan Lease = TimeSpan.FromMinutes(5);
 
-    /// <summary>Short enough for a claim to lapse inside a test, which the shipped retention never does.</summary>
+    /// <summary>Longer than <see cref="Lease"/>, so a TTL tells an extension from a re-armed lease.</summary>
+    private static readonly TimeSpan AfterLease = TimeSpan.FromMinutes(10);
+
+    /// <summary>Short enough for a claim to lapse inside a test, which the shipped lease never does.</summary>
     private static readonly TimeSpan Brief = TimeSpan.FromSeconds(1);
 
     /// <summary>A token no claim minted, ill-formed so it cannot read as one this test took.</summary>
@@ -28,8 +31,8 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         await using ServiceProvider provider = fixture.BuildProvider("idem");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
 
-        string? first = await store.TryClaimAsync("contend", Retention, TestContext.Current.CancellationToken);
-        string? second = await store.TryClaimAsync("contend", Retention, TestContext.Current.CancellationToken);
+        string? first = await store.TryClaimAsync("contend", Lease, TestContext.Current.CancellationToken);
+        string? second = await store.TryClaimAsync("contend", Lease, TestContext.Current.CancellationToken);
 
         first.ShouldNotBeNull();
         second.ShouldBeNull();
@@ -41,7 +44,7 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         await using ServiceProvider provider = fixture.BuildProvider("idem");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
 
-        await store.TryClaimAsync("in-flight", Retention, TestContext.Current.CancellationToken);
+        await store.TryClaimAsync("in-flight", Lease, TestContext.Current.CancellationToken);
         IdempotencyEntry? entry = await store.GetAsync("in-flight", TestContext.Current.CancellationToken);
 
         entry.ShouldNotBeNull();
@@ -55,8 +58,8 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         await using ServiceProvider provider = fixture.BuildProvider("idem");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
 
-        string claim = await ClaimedAsync(store, "done", Retention);
-        await store.CompleteAsync("done", claim, "\"0195e4b2\"", TestContext.Current.CancellationToken);
+        string claim = await ClaimedAsync(store, "done", Lease);
+        await store.CompleteAsync("done", claim, "\"0195e4b2\"", AfterLease, TestContext.Current.CancellationToken);
 
         IdempotencyEntry? entry = await store.GetAsync("done", TestContext.Current.CancellationToken);
 
@@ -71,8 +74,8 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         await using ServiceProvider provider = fixture.BuildProvider("idem");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
 
-        string claim = await ClaimedAsync(store, "void", Retention);
-        await store.CompleteAsync("void", claim, "null", TestContext.Current.CancellationToken);
+        string claim = await ClaimedAsync(store, "void", Lease);
+        await store.CompleteAsync("void", claim, "null", AfterLease, TestContext.Current.CancellationToken);
 
         IdempotencyEntry? entry = await store.GetAsync("void", TestContext.Current.CancellationToken);
 
@@ -87,11 +90,11 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         await using ServiceProvider provider = fixture.BuildProvider("idem");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
 
-        string claim = await ClaimedAsync(store, "released", Retention);
+        string claim = await ClaimedAsync(store, "released", Lease);
         await store.ReleaseAsync("released", claim, TestContext.Current.CancellationToken);
 
         (await store.GetAsync("released", TestContext.Current.CancellationToken)).ShouldBeNull();
-        (await store.TryClaimAsync("released", Retention, TestContext.Current.CancellationToken))
+        (await store.TryClaimAsync("released", Lease, TestContext.Current.CancellationToken))
             .ShouldNotBeNull();
     }
 
@@ -114,10 +117,10 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
             .GetRequiredKeyedService<IConnectionMultiplexer>(RedisConnections.Coordination)
             .GetDatabase();
 
-        string claim = await ClaimedAsync(store, "claimed", Retention);
+        string claim = await ClaimedAsync(store, "claimed", Lease);
         (await database.KeyExistsAsync("prefixed:idem:claimed")).ShouldBeTrue();
 
-        await store.CompleteAsync("claimed", claim, "null", TestContext.Current.CancellationToken);
+        await store.CompleteAsync("claimed", claim, "null", AfterLease, TestContext.Current.CancellationToken);
 
         // The encoding both scripts compare on, so changing it changes what a running release can read.
         (await database.StringGetAsync("prefixed:idem:claimed")).ToString().ShouldBe($"{claim}:null");
@@ -130,7 +133,7 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         await using ServiceProvider provider = fixture.BuildProvider("routed");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
 
-        await store.TryClaimAsync("routing", Retention, TestContext.Current.CancellationToken);
+        await store.TryClaimAsync("routing", Lease, TestContext.Current.CancellationToken);
 
         IDatabase cache = provider
             .GetRequiredKeyedService<IConnectionMultiplexer>(RedisConnections.Cache)
@@ -140,7 +143,7 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
     }
 
     [Fact]
-    public async Task A_claim_carries_the_retention_as_a_time_to_live()
+    public async Task A_claim_carries_its_lease_as_a_time_to_live()
     {
         await using ServiceProvider provider = fixture.BuildProvider("ttl");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
@@ -148,45 +151,68 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
             .GetRequiredKeyedService<IConnectionMultiplexer>(RedisConnections.Coordination)
             .GetDatabase();
 
-        await ClaimedAsync(store, "expiring", Retention);
+        await ClaimedAsync(store, "expiring", Lease);
 
         TimeSpan? claimTtl = await database.KeyTimeToLiveAsync("ttl:idem:expiring");
         claimTtl.ShouldNotBeNull();
-        // Both ends: a store that passed seconds for the minutes would sit under the retention too.
-        claimTtl.Value.ShouldBeLessThanOrEqualTo(Retention);
-        claimTtl.Value.ShouldBeGreaterThan(Retention - TimeSpan.FromMinutes(1));
+        // Both ends: a store that passed seconds for the minutes would sit under the lease too.
+        claimTtl.Value.ShouldBeLessThanOrEqualTo(Lease);
+        claimTtl.Value.ShouldBeGreaterThan(Lease - TimeSpan.FromMinutes(1));
     }
 
     [Fact]
-    public async Task An_outcome_inherits_what_the_claim_had_left_rather_than_a_fresh_retention()
+    public async Task An_outcome_lives_what_the_lease_had_left_plus_the_extension_and_no_more()
     {
-        // ADR-038. Expired down first, so an inherited TTL and a re-armed one differ.
-        await using ServiceProvider provider = fixture.BuildProvider("keepttl");
+        // ADR-038, ADR-219. Expired down first, so an extension, a re-armed lease and KEEPTTL all differ.
+        await using ServiceProvider provider = fixture.BuildProvider("extended");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
         IDatabase database = provider
             .GetRequiredKeyedService<IConnectionMultiplexer>(RedisConnections.Coordination)
             .GetDatabase();
 
-        string claim = await ClaimedAsync(store, "inherited", Retention);
+        string claim = await ClaimedAsync(store, "inherited", Lease);
 
-        // A margin against this test's runtime: far below Retention, far above a completion.
-        await database.KeyExpireAsync("keepttl:idem:inherited", TimeSpan.FromSeconds(30));
+        // A margin against this test's runtime: far below Lease, far above a completion.
+        TimeSpan left = TimeSpan.FromSeconds(30);
+        await database.KeyExpireAsync("extended:idem:inherited", left);
 
-        await store.CompleteAsync("inherited", claim, "null", TestContext.Current.CancellationToken);
+        await store.CompleteAsync("inherited", claim, "null", AfterLease, TestContext.Current.CancellationToken);
 
-        TimeSpan? completedTtl = await database.KeyTimeToLiveAsync("keepttl:idem:inherited");
+        TimeSpan? completedTtl = await database.KeyTimeToLiveAsync("extended:idem:inherited");
 
-        completedTtl.ShouldNotBeNull("the outcome must still expire — KEEPTTL keeps a TTL, not none");
-        completedTtl.Value.ShouldBeGreaterThan(TimeSpan.Zero);
+        completedTtl.ShouldNotBeNull("the outcome must still expire");
+        completedTtl.Value.ShouldBeGreaterThan(
+            AfterLease,
+            "keeping only what the lease had left would strand the replay with seconds");
         completedTtl.Value.ShouldBeLessThanOrEqualTo(
-            TimeSpan.FromSeconds(30),
-            "a re-armed entry would carry minutes; an inherited one carries what was left");
+            AfterLease + left,
+            "re-arming at the completion would start the window at the commit rather than at the claim");
 
         // Readable, so the TTL above is a write's rather than an untouched claim's.
         IdempotencyEntry? entry = await store.GetAsync("inherited", TestContext.Current.CancellationToken);
         entry.ShouldNotBeNull();
         entry.InProgress.ShouldBeFalse();
         entry.Payload.ShouldBe("null");
+    }
+
+    [Fact]
+    public async Task An_outcome_with_no_life_past_its_lease_is_refused_before_it_is_written()
+    {
+        // PX refuses zero, and a sub-millisecond extension truncates to it.
+        await using ServiceProvider provider = fixture.BuildProvider("idem");
+        IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
+
+        string claim = await ClaimedAsync(store, "unextended", Lease);
+
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(
+            () => store.CompleteAsync(
+                "unextended",
+                claim,
+                "null",
+                TimeSpan.FromTicks(1),
+                TestContext.Current.CancellationToken));
+
+        (await store.GetAsync("unextended", TestContext.Current.CancellationToken))!.InProgress.ShouldBeTrue();
     }
 
     [Fact]
@@ -214,7 +240,7 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
     }
 
     [Fact]
-    public async Task A_claim_that_outlived_its_retention_cannot_complete_over_its_successors()
+    public async Task A_claim_that_outlived_its_lease_cannot_complete_over_its_successors()
     {
         await using ServiceProvider provider = fixture.BuildProvider("stale");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
@@ -224,7 +250,12 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
 
         successor.ShouldNotBe(stale);
 
-        await store.CompleteAsync("outlived", stale, "\"clobbered\"", TestContext.Current.CancellationToken);
+        await store.CompleteAsync(
+            "outlived",
+            stale,
+            "\"clobbered\"",
+            AfterLease,
+            TestContext.Current.CancellationToken);
 
         IdempotencyEntry? entry = await store.GetAsync("outlived", TestContext.Current.CancellationToken);
 
@@ -234,7 +265,7 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
     }
 
     [Fact]
-    public async Task A_claim_that_outlived_its_retention_cannot_release_its_successors()
+    public async Task A_claim_that_outlived_its_lease_cannot_release_its_successors()
     {
         await using ServiceProvider provider = fixture.BuildProvider("stale");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
@@ -246,7 +277,7 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
 
         (await store.GetAsync("freed", TestContext.Current.CancellationToken))
             .ShouldNotBeNull("the successor still holds this key");
-        (await store.TryClaimAsync("freed", Retention, TestContext.Current.CancellationToken))
+        (await store.TryClaimAsync("freed", Lease, TestContext.Current.CancellationToken))
             .ShouldBeNull("a freed key would let a third attempt in");
     }
 
@@ -259,7 +290,7 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
             .GetRequiredKeyedService<IConnectionMultiplexer>(RedisConnections.Coordination)
             .GetDatabase();
 
-        await database.StringSetAsync("legacy:idem:untokened", "in-progress", Retention);
+        await database.StringSetAsync("legacy:idem:untokened", "in-progress", Lease);
 
         IdempotencyEntry? entry = await store.GetAsync("untokened", TestContext.Current.CancellationToken);
 
@@ -280,7 +311,7 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
             .GetRequiredKeyedService<IConnectionMultiplexer>(RedisConnections.Coordination)
             .GetDatabase();
 
-        await database.StringSetAsync($"legacy:idem:{key}", payload, Retention);
+        await database.StringSetAsync($"legacy:idem:{key}", payload, Lease);
 
         IdempotencyEntry? entry = await store.GetAsync(key, TestContext.Current.CancellationToken);
 
@@ -314,19 +345,19 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
 
         // Reading the payload back proves the script ran, not merely that nothing threw.
-        string completed = await ClaimedAsync(store, "acl-done", Retention);
-        await store.CompleteAsync("acl-done", completed, "\"ok\"", TestContext.Current.CancellationToken);
+        string completed = await ClaimedAsync(store, "acl-done", Lease);
+        await store.CompleteAsync("acl-done", completed, "\"ok\"", AfterLease, TestContext.Current.CancellationToken);
 
         IdempotencyEntry? entry = await store.GetAsync("acl-done", TestContext.Current.CancellationToken);
         entry.ShouldNotBeNull();
         entry.Payload.ShouldBe("\"ok\"");
 
         // ReleaseAsync logs rather than throws, so only the re-claim shows the script ran.
-        string released = await ClaimedAsync(store, "acl-freed", Retention);
+        string released = await ClaimedAsync(store, "acl-freed", Lease);
         await store.ReleaseAsync("acl-freed", released, TestContext.Current.CancellationToken);
 
-        (await store.TryClaimAsync("acl-freed", Retention, TestContext.Current.CancellationToken))
-            .ShouldNotBeNull("a release that never ran would hold the key for its whole retention");
+        (await store.TryClaimAsync("acl-freed", Lease, TestContext.Current.CancellationToken))
+            .ShouldNotBeNull("a release that never ran would hold the key for its whole lease");
     }
 
     [Fact]
@@ -348,7 +379,7 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         await using ServiceProvider provider = fixture.BuildProvider("idem");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
 
-        await ClaimedAsync(store, "unheld-live", Retention);
+        await ClaimedAsync(store, "unheld-live", Lease);
 
         IReadOnlyCollection<string> unheld =
             await store.UnheldAsync(["unheld-live"], TestContext.Current.CancellationToken);
@@ -362,8 +393,8 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         await using ServiceProvider provider = fixture.BuildProvider("idem");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
 
-        string claim = await ClaimedAsync(store, "unheld-complete", Retention);
-        await store.CompleteAsync("unheld-complete", claim, "42", TestContext.Current.CancellationToken);
+        string claim = await ClaimedAsync(store, "unheld-complete", Lease);
+        await store.CompleteAsync("unheld-complete", claim, "42", AfterLease, TestContext.Current.CancellationToken);
 
         IReadOnlyCollection<string> unheld =
             await store.UnheldAsync(["unheld-complete"], TestContext.Current.CancellationToken);
@@ -377,7 +408,7 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         await using ServiceProvider provider = fixture.BuildProvider("idem");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
 
-        string claim = await ClaimedAsync(store, "unheld-released", Retention);
+        string claim = await ClaimedAsync(store, "unheld-released", Lease);
         await store.ReleaseAsync("unheld-released", claim, TestContext.Current.CancellationToken);
 
         IReadOnlyCollection<string> unheld =
@@ -426,8 +457,8 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         await using ServiceProvider provider = fixture.BuildProvider("idem");
         IIdempotencyStore store = provider.GetRequiredService<IIdempotencyStore>();
 
-        await ClaimedAsync(store, "mixed-held-one", Retention);
-        await ClaimedAsync(store, "mixed-held-two", Retention);
+        await ClaimedAsync(store, "mixed-held-one", Lease);
+        await ClaimedAsync(store, "mixed-held-two", Lease);
 
         IReadOnlyCollection<string> unheld = await store.UnheldAsync(
             ["mixed-gone-one", "mixed-held-one", "mixed-gone-two", "mixed-held-two"],
@@ -448,14 +479,14 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
         unheld.ShouldBeEmpty();
     }
 
-    /// <summary>Claims <paramref name="key"/> under <see cref="Retention"/> once the previous claim lapses.</summary>
+    /// <summary>Claims <paramref name="key"/> under <see cref="Lease"/> once the previous claim lapses.</summary>
     private static async Task<string> WaitForClaimAsync(IIdempotencyStore store, string key)
     {
         DateTimeOffset deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(15);
 
         while (DateTimeOffset.UtcNow < deadline)
         {
-            string? claim = await store.TryClaimAsync(key, Retention, TestContext.Current.CancellationToken);
+            string? claim = await store.TryClaimAsync(key, Lease, TestContext.Current.CancellationToken);
 
             if (claim is not null)
                 return claim;
@@ -490,9 +521,9 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
     }
 
     /// <summary>A claim the caller needs, failing at the claim rather than at a later null dereference.</summary>
-    private static async Task<string> ClaimedAsync(IIdempotencyStore store, string key, TimeSpan retention)
+    private static async Task<string> ClaimedAsync(IIdempotencyStore store, string key, TimeSpan lease)
     {
-        string? claim = await store.TryClaimAsync(key, retention, TestContext.Current.CancellationToken);
+        string? claim = await store.TryClaimAsync(key, lease, TestContext.Current.CancellationToken);
 
         if (claim is null)
         {

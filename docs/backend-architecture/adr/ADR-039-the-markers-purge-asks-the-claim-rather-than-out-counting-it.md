@@ -230,6 +230,16 @@ This decision keeps the TTL and moves the question instead.
 > running a pass that deletes what it should have asked about; what changed
 > is the exception, not the direction.
 
+> **The consequences about how long a claim holds its key are amended by
+> [ADR-219](ADR-219-an-idempotency-claim-is-leased-briefly-and-its-outcome-kept-for-the-claims-window-2212-amending-adr-038.md),
+> and nothing above has been edited.** A claim in flight is now leased for
+> minutes, so the overrun this record places past `Window` arrives past the
+> lease; a held oldest key stops a pass of one for at most a lease when it is a
+> claim in flight and a day only when it is a completed entry; and the floor's
+> marker becomes deletable when its completed entry expires, while one whose
+> claim lapsed uncompleted waits out its own window. The decision, that age
+> selects and the claim store decides, is unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -274,14 +274,19 @@ public sealed class RetentionPurgeTests(ServiceFixture fixture) : IAsyncLifetime
     {
         public bool Asked { get; private set; }
 
-        public Task<string?> TryClaimAsync(string key, TimeSpan retention, CancellationToken ct) =>
-            inner.TryClaimAsync(key, retention, ct);
+        public Task<string?> TryClaimAsync(string key, TimeSpan lease, CancellationToken ct) =>
+            inner.TryClaimAsync(key, lease, ct);
 
         public Task<IdempotencyEntry?> GetAsync(string key, CancellationToken ct) =>
             inner.GetAsync(key, ct);
 
-        public Task CompleteAsync(string key, string claim, string payload, CancellationToken ct) =>
-            inner.CompleteAsync(key, claim, payload, ct);
+        public Task CompleteAsync(
+            string key,
+            string claim,
+            string payload,
+            TimeSpan afterLease,
+            CancellationToken ct) =>
+            inner.CompleteAsync(key, claim, payload, afterLease, ct);
 
         public Task ReleaseAsync(string key, string claim, CancellationToken ct) =>
             inner.ReleaseAsync(key, claim, ct);
@@ -300,13 +305,18 @@ public sealed class RetentionPurgeTests(ServiceFixture fixture) : IAsyncLifetime
     /// <summary>Reports one key held and every other unheld, as a live claim would (ADR-039).</summary>
     private sealed class WithOneKeyHeld(string held) : IIdempotencyStore
     {
-        public Task<string?> TryClaimAsync(string key, TimeSpan retention, CancellationToken ct) =>
+        public Task<string?> TryClaimAsync(string key, TimeSpan lease, CancellationToken ct) =>
             throw new NotSupportedException("This double answers only UnheldAsync.");
 
         public Task<IdempotencyEntry?> GetAsync(string key, CancellationToken ct) =>
             throw new NotSupportedException("This double answers only UnheldAsync.");
 
-        public Task CompleteAsync(string key, string claim, string payload, CancellationToken ct) =>
+        public Task CompleteAsync(
+            string key,
+            string claim,
+            string payload,
+            TimeSpan afterLease,
+            CancellationToken ct) =>
             throw new NotSupportedException("This double answers only UnheldAsync.");
 
         public Task ReleaseAsync(string key, string claim, CancellationToken ct) =>

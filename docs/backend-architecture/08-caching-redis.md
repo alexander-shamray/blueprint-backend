@@ -92,7 +92,7 @@ every lock release throws and the lock stands until its TTL. Both callers have
 a test that provisions this exact user and drives the real type through it, and
 the store's needs the re-claim to say anything, because its release swallows a
 `RedisException` by design — a missing grant there does not throw, it leaves
-the claim standing for its whole retention.
+the claim standing for the rest of its lease.
 `+@connection` because the client library's handshake needs `PING` and its
 kin before it carries a single command. And the two `+client|` subcommands
 because `StackExchange.Redis` names its connection on connect and
@@ -386,24 +386,28 @@ the marker's retention window, which [§9.5](09-messaging.md)'s purge sets and
 
 **What it does not buy is a *replay* for that whole time, and the difference
 belongs here rather than in a footnote.** The recorded outcome lives in the
-Redis entry, whose window runs from the claim and is never extended:
-`CompleteAsync` preserves whatever the claim had left instead of re-arming a
-fresh retention
-([ADR-038](adr/ADR-038-the-marker-and-its-claim-are-ordered-by-construction-not-a-margin.md)).
-So a command that ran for an hour has spent an hour of its own replay window,
-and a retry arriving after it is *refused* rather than answered. That is the
+Redis entry, whose window runs from the claim and is never re-armed: the claim
+is leased for `IdempotencyRetention.ClaimLease`, and `CompleteAsync` adds the
+rest of `IdempotencyRetention.Window` to what that lease had left instead of
+arming a fresh retention
+([ADR-038](adr/ADR-038-the-marker-and-its-claim-are-ordered-by-construction-not-a-margin.md),
+[ADR-219](adr/ADR-219-an-idempotency-claim-is-leased-briefly-and-its-outcome-kept-for-the-claims-window-2212-amending-adr-038.md)).
+So a command that ran for a minute has spent a minute of its own replay
+window, one that outran its lease recorded no outcome at all, and a retry
+arriving after either is *refused* rather than answered. That is the
 price of the ordering, paid deliberately: the claim is taken before the marker
 is stamped, so the claim's window *starts* before the stamp — same thread and
 same dispatch, and that much is unconditional. That the marker then outlives
 the claim does not rest on the two windows being counted at the same rate,
 because §9.5's purge does not compare them at all; the callout below says what
 it does instead. **One assumption is left**: that the marker reaches the
-database inside the claim's window, which is the overrun this section carries
-as a residual at *A claim carries a token* further down.
+database inside the claim's lease, `IdempotencyRetention.ClaimLease`, which is
+the overrun this section carries as a residual at *A claim carries a token*
+further down.
 
 > **What holds by construction is the ordering of the two *start* events; the
 > ordering of the two expiries is asked, not computed.** Redis expires the
-> claim after `Retention` by *Redis's* clock, and a marker's age is measured by
+> claim's entry by *Redis's* clock, and a marker's age is measured by
 > *SQL Server's*. Nothing couples those two rates, so a forward step of the
 > database's clock relative to Redis's — an NTP correction, a host migration, a
 > resumed snapshot — would carry an age cutoff past a marker whose claim is
@@ -450,15 +454,16 @@ namespace Common.Application;
 /// <remarks>Takes <c>{subject}:{operation}:{commandId}</c>; the implementation owns the prefix (§8.3).</remarks>
 public interface IIdempotencyStore
 {
-    /// <summary>Atomically claims the key; returns the claim token, or null if the key is held.</summary>
-    Task<string?> TryClaimAsync(string key, TimeSpan retention, CancellationToken ct);
+    /// <summary>Atomically claims the key for a lease; returns the claim token, or null if the key is held.</summary>
+    /// <remarks>A claim nobody completes or releases frees the key when its lease ends (ADR-219).</remarks>
+    Task<string?> TryClaimAsync(string key, TimeSpan lease, CancellationToken ct);
 
     /// <summary>The entry behind a key, or null; not token-checked, since its caller holds no claim.</summary>
     Task<IdempotencyEntry?> GetAsync(string key, CancellationToken ct);
 
-    /// <summary>Records the outcome if this claim still owns the key, keeping its remaining life.</summary>
-    /// <remarks>No retention parameter: the window runs from the claim, not the commit (ADR-038).</remarks>
-    Task CompleteAsync(string key, string claim, string payload, CancellationToken ct);
+    /// <summary>Records the outcome if this claim still owns the key, until the claim's window ends.</summary>
+    /// <remarks>Lives what the lease had left plus the extension, never re-armed (ADR-038, ADR-219).</remarks>
+    Task CompleteAsync(string key, string claim, string payload, TimeSpan afterLease, CancellationToken ct);
 
     /// <summary>Frees a key this claim still owns; best-effort, as it is called from a <c>catch</c>.</summary>
     Task ReleaseAsync(string key, string claim, CancellationToken ct);
@@ -555,7 +560,10 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
     where TCommand : ICommand<TResult>, IIdempotentCommand
     where TResult : Result
 {
-    private static readonly TimeSpan Retention = IdempotencyRetention.Window;
+    private static readonly TimeSpan Lease = IdempotencyRetention.ClaimLease;
+
+    // What a completed entry lives past the lease, so it expires a whole Window after its claim (ADR-219).
+    private static readonly TimeSpan AfterLease = IdempotencyRetention.Window - IdempotencyRetention.ClaimLease;
 
     // Valid JSON, so the value half of every payload parses (ADR-057).
     private const string NoValue = "null";
@@ -584,7 +592,7 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
         string fingerprint = CommandFingerprint.Of(command);
 
         // The token makes a write from an expired claim a no-op rather than a clobber of its successor's.
-        string? claim = await store.TryClaimAsync(key, Retention, ct);
+        string? claim = await store.TryClaimAsync(key, Lease, ct);
 
         if (claim is null)
         {
@@ -624,8 +632,8 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
             return result;
         }
 
-        // No retention: the claim's window runs from the claim, not the commit (ADR-038).
-        await store.CompleteAsync(key, claim, Capture(result, fingerprint), CancellationToken.None);
+        // Extends what the lease has left rather than re-arming, so the window runs from the claim (ADR-038).
+        await store.CompleteAsync(key, claim, Capture(result, fingerprint), AfterLease, CancellationToken.None);
         return result;
     }
 
@@ -712,7 +720,7 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
 > attacker.** `TryClaimAsync` is a `SET NX`, so the race has one winner and the
 > loser meets `ConcurrentRequestException` — but `CommandId` is A's to choose,
 > so A can take the key ahead of B and leave B, the legitimate caller, unable
-> to place the order until A's entry completes or the retention expires. If A's
+> to place the order until A's entry completes or its lease ends. If A's
 > entry does complete, B is then served **A's** result, which is the same
 > disclosure with the roles reversed. Neither path touches the caller's
 > identity at any point.
@@ -771,7 +779,7 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
 > a second order is the marker.** `Capture` runs after `next()` returns and
 > outside the `try` that releases the claim, so the throw is after the commit
 > and the claim is held, as when `CompleteAsync` throws (the release table
-> below): a retry inside the retention meets `ConcurrentRequestException`, and
+> below): a retry inside the lease meets `ConcurrentRequestException`, and
 > one after it claims a free Redis key and is refused with
 > `CommandAlreadyCommittedException` by the marker that committed with the
 > work. The naive body turns a succeeded command into a 500 and loses the
@@ -805,8 +813,18 @@ covers `next()` and nothing else, and the three store calls divide like this:
 |---|---|
 | `next()` throws | **Release** — including for the one fault this code cannot tell apart, which is a decision rather than a default. §6.3's `ExecuteAsync` disposes the transaction on the way out, which rolls it back, so for every *distinguishable* fault nothing survives and a retry is owed; for the lost acknowledgement the work is durable, the retry this admits meets the marker §6.3 wrote in that same transaction, and it is refused before a handler runs |
 | Handler returns a failed `Result` | **Release**, for the same reason and not for the one §6.3 suggests — see below. No marker survives either: §6.3 writes it after the failure guard |
-| `CompleteAsync` throws | **Hold**, which postpones the *replay* and not the duplicate. The work is durable and the entry is stuck `InProgress`, so every retry meets `ConcurrentRequestException` until it expires — and the one arriving after that claims a free key, meets the marker, and is refused with `CommandAlreadyCommittedException`. What the caller loses is the recorded outcome, which this branch is the failure to write |
-| `TryClaimAsync` throws | **Nothing to decide, and it is the case with the worst answer.** The `SET NX` may have succeeded on the server, so the key can be held for `IdempotencyRetention.Window` for work that never ran, and no retry gets past it. The marker does not help here and could not: nothing committed, so there is nothing for it to record |
+| `CompleteAsync` throws | **Hold**, which postpones the *replay* and not the duplicate. The work is durable and the entry is stuck `InProgress`, so every retry meets `ConcurrentRequestException` until the lease ends — and the one arriving after that claims a free key, meets the marker, and is refused with `CommandAlreadyCommittedException`. What the caller loses is the recorded outcome, which this branch is the failure to write |
+| `TryClaimAsync` throws | **Nothing to decide, and it is the case with the worst answer.** The `SET NX` may have succeeded on the server, so the key can be held for `IdempotencyRetention.ClaimLease` for work that never ran, and no retry gets past it until then. The marker does not help here and could not: nothing committed, so there is nothing for it to record |
+
+**A claimant that dies decides nothing, and the lease is what answers it.** A
+process killed between the claim and the completion — a rollout, an
+out-of-memory kill, a lost node — runs neither branch, so its claim stays
+`InProgress` until `IdempotencyRetention.ClaimLease` ends. A retry after that
+runs the work if nothing committed and meets the marker if it did. That is why
+the claim is leased for minutes rather than for the window: with one lifetime
+for both states, every retry of that `CommandId` was told to retry for up to a
+day
+([ADR-219](adr/ADR-219-an-idempotency-claim-is-leased-briefly-and-its-outcome-kept-for-the-claims-window-2212-amending-adr-038.md)).
 
 The two `ReleaseAsync` calls and the `CompleteAsync` all pass
 `CancellationToken.None`, and for two different reasons rather than one. After
@@ -814,7 +832,7 @@ The two `ReleaseAsync` calls and the `CompleteAsync` all pass
 transaction committed, and passing it would abandon the store write at exactly
 the moment it is owed. In the `catch` the commonest reason to be there at all is
 the caller's own cancellation, and honouring the token would abandon the release
-and leak the claim for the whole `IdempotencyRetention.Window` — so `None` is
+and leak the claim for the rest of its lease — so `None` is
 right there too, whether or not the transaction committed, which the callout on
 the lost commit acknowledgement below is about.
 
@@ -861,17 +879,21 @@ the lost commit acknowledgement below is about.
 > act that are two operations are two operations the claim can expire between.
 > Without it every claim would write the same marker, so neither write could
 > tell *this* attempt's claim from a successor's, and an attempt outliving its
-> own retention would overwrite or delete a live one. The delete is the worse
+> own lease would overwrite or delete a live one. The delete is the worse
 > half: overwriting corrupts the record of a duplicate, where deleting frees a
 > successor's claim while that successor is still running and admits one.
 >
-> **What the token closes is corruption, not the overrun itself.** Nothing here
-> bounds the retention against a handler's runtime — the behaviour passes
-> `IdempotencyRetention.Window`, so no shipped path reaches it, and nothing in
-> the port's contract stops a caller passing seconds. Past the claim's expiry a
-> successor may claim and both attempts run; the loser fails to write rather
-> than writing over the winner. The store logs that refusal, because a write
-> that silently did nothing is the shape this whole section is about.
+> **What the token closes is corruption, not the overrun itself.** The lease
+> is held above twice §9.7's request deadline, so only a handler still running
+> well after its request was cancelled outlives it — which holds because every
+> keyed command is dispatched from an endpoint; one dispatched from a consumer
+> runs under no deadline — and nothing in the port's contract stops a caller
+> passing seconds. Past the lease a successor may claim
+> and both attempts run; the marker's key refuses whichever commits second, and
+> the loser fails to write rather than writing over the winner
+> ([ADR-219](adr/ADR-219-an-idempotency-claim-is-leased-briefly-and-its-outcome-kept-for-the-claims-window-2212-amending-adr-038.md)).
+> The store logs that refusal, because a write that silently did nothing is the
+> shape this whole section is about.
 
 > **The lost commit acknowledgement is the one fault the `catch` cannot
 > recognise, and the answer is that nothing here has to.** If `CommitAsync`
@@ -896,8 +918,8 @@ the lost commit acknowledgement below is about.
 > after that claims a free key and is refused by the marker — a postponement
 > of what the marker already gives, not a protection of its own. It would also
 > cost every ordinary fault its retry for whatever the claim had left, which on
-> a fault raised early is very nearly the full retention and is a large
-> availability price for a postponement. A row has no TTL; what deletes it is
+> a fault raised early is very nearly the whole lease, an availability price
+> paid by every fault for a postponement. A row has no TTL; what deletes it is
 > §9.5's purge on a window `RetentionPolicy` refuses to set below this store's
 > own.
 >
@@ -905,11 +927,12 @@ the lost commit acknowledgement below is about.
 > to arrive at it — only one of which is the lost acknowledgement.** On that
 > path the attempt threw before it returned, so nothing recorded an outcome to
 > hand back. On the other, and it is the commoner one, the command succeeded
-> and `CompleteAsync` recorded its payload; the claim then expired at
-> `Retention` while the marker lived on, so a retry inside the marker's window
-> finds the outcome *gone* rather than never written. **`Retention` is counted
-> from the claim and not from the completion**, because the completion
-> preserves the window rather than re-arming it (ADR-038) — so a command that
+> and `CompleteAsync` recorded its payload; the entry then expired
+> `IdempotencyRetention.Window` after its claim while the marker lived on, so a
+> retry inside the marker's window finds the outcome *gone* rather than never
+> written. **The window is counted from the claim and not from the
+> completion**, because the completion extends what the lease had left rather
+> than re-arming (ADR-038, ADR-219) — so a command that
 > ran slowly reaches this state sooner than a fast one, the handler's runtime
 > having come out of the same window.
 > `CommandAlreadyCommittedException` answers §10.5's 409 saying the command was
@@ -918,13 +941,17 @@ the lost commit acknowledgement below is about.
 > — not that it was never recorded, which would be false on the path most
 > callers take. Read the resource.
 >
-> **A retry after the claim expires is therefore refused rather than re-run,
-> for as long as the marker survives**: from the claim's expiry,
-> `IdempotencyRetention.Window` after the claim, to the marker's, at least
-> `RetentionPolicy.IdempotencyWindow` after a stamp that is later — the
-> difference between the two windows plus however long the command took to
-> commit. That is a loss against both a replay and a re-run, and it is strictly
-> better than the second order a re-run places.
+> **A retry after the entry is gone is therefore refused rather than re-run,
+> for as long as the marker survives**: from the moment the entry goes to the
+> marker's expiry, at least `RetentionPolicy.IdempotencyWindow` after a stamp
+> that is later. A completed entry goes `IdempotencyRetention.Window` after its
+> claim, so the refusal lasts the difference between the two windows plus
+> however long the command took to commit. On the lost acknowledgement the
+> `catch` releases the entry at once, and a claimant that holds it and never
+> completes leaves it for `IdempotencyRetention.ClaimLease`; either way the
+> refusal lasts nearly the whole marker window. That is a loss against both a
+> replay and a re-run, and it is strictly better than the second order a re-run
+> places.
 >
 > **The residual a re-run leaves is one this section already prices.** Through
 > the outbox a re-run republishes the same fact, which is the at-least-once
@@ -1155,10 +1182,13 @@ the broker will not exercise again; a purged marker re-opens the duplicate. So
 floor bounds is how long the guarantee lasts, not whether the marker outlives
 the claim** — the purge asking the store decides that
 ([ADR-039](adr/ADR-039-the-markers-purge-asks-the-claim-rather-than-out-counting-it.md)).
-At the floor exactly a marker becomes deletable the moment its claim expires,
-so *at most one commit per key while the marker survives* ends where the claim
-does. A shorter window would promise less than that and buy nothing, because
-what frees the row is the store and not the window. It reads the value rather
+At the floor exactly a marker becomes deletable the moment its completed entry
+expires, so *at most one commit per key while the marker survives* ends where
+that entry does; a claim that lapsed uncompleted leaves its marker to its own
+window
+([ADR-219](adr/ADR-219-an-idempotency-claim-is-leased-briefly-and-its-outcome-kept-for-the-claims-window-2212-amending-adr-038.md)).
+A shorter window would promise less than that and buy nothing, because what
+frees the row is the store and not the window. It reads the value rather
 than restating it: two copies of one value in two files agree until one of
 them is edited.
 
@@ -1231,7 +1261,8 @@ width, because an unsized one travels as `varbinary(max)` and turns the
 > **Two statements leave a window between them, and it has two halves.** A
 > retry can re-claim a key between the `SELECT` and the `DELETE`, and the marker
 > then goes while a claim is live — but a single `DELETE` would meet the same
-> outcome, and both attempts are past `Retention` from the original commit
+> outcome, and both attempts are past `IdempotencyRetention.Window` from the
+> original commit
 > either way, which is where this section's guarantee ends by design.
 >
 > **The other half is closed by naming the row rather than by a predicate.** A
@@ -1276,12 +1307,12 @@ width, because an unsized one travels as `varbinary(max)` and turns the
 > the floor carries no margin is a reader who adds one.
 >
 > **The two windows start in order by construction.** §6.3 stamps `CommittedAt`
-> *inside* the transaction, before the commit, and `CompleteAsync` preserves
-> what the claim had left rather than re-arming it, so the claim's window starts
-> at `TryClaimAsync`, which is *earlier* than the stamp. **What that costs is
-> the replay window**, and this section opens with it: an outcome stays
-> replayable for the remainder of the claim's window rather than for a fresh
-> one, so a slow command spends its own.
+> *inside* the transaction, before the commit, and `CompleteAsync` extends
+> what the claim's lease had left rather than re-arming it, so the claim's
+> window starts at `TryClaimAsync`, which is *earlier* than the stamp. **What
+> that costs is the replay window**, and this section opens with it: an
+> outcome stays replayable for the remainder of the claim's window rather than
+> for a fresh one, so a slow command spends its own.
 >
 > **The marker's age is measured on one clock.** `CommittedAt` defaults to
 > `SYSDATETIMEOFFSET()` and the `SELECT` above computes its cutoff in SQL, so
@@ -1295,25 +1326,26 @@ width, because an unsized one travels as `varbinary(max)` and turns the
 > **And the expiry ordering is not arithmetic.** The claim is taken at `t0` and
 > the marker is stamped at some `t1` no earlier than it, on the same thread in
 > the same dispatch — that much nothing can falsify. Arithmetic laid over it —
-> the claim expiring at `t0 + Window`, the marker surviving until
+> the completed entry expiring at `t0 + Window`, the marker surviving until
 > `t1 + IdempotencyWindow` — would need the two servers' clocks to run at the
 > same rate, and the purge does no such arithmetic: it deletes a marker only
 > once the claim store has let its claim go, which is a fact rather than a
 > comparison
 > ([ADR-039](adr/ADR-039-the-markers-purge-asks-the-claim-rather-than-out-counting-it.md)).
-> **One assumption remains**: a handler outrunning `Window` reaches the stamp
-> after `t0 + Window` has already passed, leaving a stretch covered by neither —
-> the overrun above, whose damage the claim token bounds rather than closes.
+> **One assumption remains**: a handler outrunning its lease reaches the stamp
+> after `t0 + ClaimLease` has already passed, leaving a stretch the claim no
+> longer covers — the overrun above, where the marker's key refuses the second
+> commit and the claim token bounds the damage to the entry.
 >
 > **`IdempotencyRetention.MarkerFloor` is `Window`, and a separate
 > member**, because what it names is a *relationship* between two windows and
 > not a duration, and the next change to either is a change to it. What it
 > bounds is not whether the marker outlives the claim, which the store decides,
 > but how long the guarantee lasts: at the floor exactly the marker becomes
-> deletable the instant its claim expires. **That is a reduction in the promise
-> and not a hole in it.** A margin standing for terms that do not exist would
-> be unexplained slack, which is the shape a later reader deletes for the wrong
-> reason (ADR-038).
+> deletable the instant its completed entry expires. **That is a reduction in
+> the promise and not a hole in it.** A margin standing for terms that do not
+> exist would be unexplained slack, which is the shape a later reader deletes
+> for the wrong reason (ADR-038).
 
 > **The uniqueness of the key is a backstop and not the mechanism.** Two
 > attempts that somehow reach the write concurrently produce a constraint
@@ -1359,14 +1391,19 @@ internal sealed class RedisIdempotencyStore(
     private const int TokenLength = 32;
 
     // GET-compare-SET in one script, so a claim that expired cannot overwrite its successor's entry.
-    // KEEPTTL keeps the claim's own window, which therefore starts before §6.3's stamp (§8.5, ADR-038).
+    // The lease's remainder plus a fixed extension, both on Redis's clock, so the window starts at the claim
+    // and before §6.3's stamp (ADR-038, ADR-219).
     private const string CompleteScript =
         """
         local current = redis.call('get', KEYS[1])
         if current == false or string.sub(current, 1, string.len(ARGV[1])) ~= ARGV[1] then
             return 0
         end
-        redis.call('set', KEYS[1], ARGV[2], 'KEEPTTL')
+        local left = redis.call('pttl', KEYS[1])
+        if left < 0 then
+            left = 0
+        end
+        redis.call('set', KEYS[1], ARGV[2], 'PX', left + tonumber(ARGV[3]))
         return 1
         """;
 
@@ -1387,10 +1424,10 @@ write can land over an entry this attempt no longer owns. A claim mints the
 token and writes it with the in-progress state as one `SET NX`:
 
 ```csharp
-    public async Task<string?> TryClaimAsync(string key, TimeSpan retention, CancellationToken ct)
+    public async Task<string?> TryClaimAsync(string key, TimeSpan lease, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retention, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lease, TimeSpan.Zero);
         ct.ThrowIfCancellationRequested();
 
         string token = Guid.CreateVersion7().ToString("N");
@@ -1398,7 +1435,7 @@ token and writes it with the in-progress state as one `SET NX`:
         // SET NX: one atomic round trip, so exactly one caller wins.
         bool claimed = await redis
             .GetDatabase()
-            .StringSetAsync(redisKeys.Idempotency(key), Value(token, InProgressMarker), retention, When.NotExists);
+            .StringSetAsync(redisKeys.Idempotency(key), Value(token, InProgressMarker), lease, When.NotExists);
 
         return claimed ? token : null;
     }
@@ -1406,8 +1443,12 @@ token and writes it with the in-progress state as one `SET NX`:
 
 `CompleteAsync` and `ReleaseAsync` evaluate the scripts above rather than
 writing directly, and a refused write is logged and never thrown: the caller is
-either already reporting a fault or has already committed. `UnheldAsync` is the
-purge's question:
+either already reporting a fault or has already committed. The completion reads
+what the lease has left and adds `afterLease` to it inside the script, so an
+outcome expires `IdempotencyRetention.Window` after its claim by Redis's one
+clock, with no claim instant stored
+([ADR-219](adr/ADR-219-an-idempotency-claim-is-leased-briefly-and-its-outcome-kept-for-the-claims-window-2212-amending-adr-038.md)).
+`UnheldAsync` is the purge's question:
 
 ```csharp
     public async Task<IReadOnlyCollection<string>> UnheldAsync(

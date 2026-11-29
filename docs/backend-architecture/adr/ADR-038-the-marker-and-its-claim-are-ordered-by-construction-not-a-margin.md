@@ -158,6 +158,17 @@ clock is a service that needs a different seam, not a different column.
 > add one, which is why it is worth keeping where somebody reaching for one
 > will read it.
 
+> **The consequences about the claim's own length are superseded by
+> [ADR-219](ADR-219-an-idempotency-claim-is-leased-briefly-and-its-outcome-kept-for-the-claims-window-2212-amending-adr-038.md),
+> and nothing here has been edited**: that `CompleteAsync` takes no duration,
+> that `TryClaimAsync`'s duration opens the window rather than a lease, and
+> the command that ran for an hour, which now outruns its lease and records no
+> outcome. A claim is now leased for minutes, so
+> keeping what it had left would leave an outcome minutes at most; the
+> completion adds a fixed extension to that remainder instead, which still
+> starts the window at the claim. This record's decision is unchanged and is
+> what that shape keeps.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
