@@ -7,7 +7,9 @@ The README's *What it reads* names every file read, and why.
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
@@ -66,7 +68,8 @@ PIN_NAMES = frozenset(name.lower() for name in PIN_ELEMENTS)
 
 # Directories the project scan does not descend into. `obj` is the load-bearing
 # one — a restore writes generated MSBuild files there, so a scan that read them
-# would be reading the restore it exists to check.
+# would be reading the restore it exists to check. Each declines only what git
+# does not track: a committed file under one is imported like any other.
 SKIPPED_DIRECTORIES = frozenset({"obj", "bin", ".git"})
 
 # `/branch` forks each PR's worktree here: another branch's checkout, whose
@@ -162,16 +165,30 @@ def find_projects(root: Path) -> list[Path]:
     in `PROJECT_SUFFIXES` is walked, not `.csproj` alone, because a props or
     targets file reaches every project that imports it.
     """
+    tracked = tracked_files(root)
     projects: list[Path] = []
     for suffix in PROJECT_SUFFIXES:
         for path in root.rglob(f"*{suffix}"):
             parts = path.relative_to(root).parts
-            if SKIPPED_DIRECTORIES.intersection(parts[:-1]):
-                continue
-            if parts[:len(SKIPPED_ROOT_PATH)] == SKIPPED_ROOT_PATH:
+            skipped = (SKIPPED_DIRECTORIES.intersection(parts[:-1])
+                       or parts[:len(SKIPPED_ROOT_PATH)] == SKIPPED_ROOT_PATH)
+            if skipped and path not in tracked:
                 continue
             projects.append(path)
     return sorted(projects)
+
+
+def tracked_files(root: Path) -> set[Path]:
+    """Every path git's index holds under `root`, or none when `root` is no checkout.
+
+    A checkout whose index cannot be read raises rather than returning none, so
+    the gate fails instead of reading less than it claims.
+    """
+    if not (root / ".git").exists():
+        return set()
+    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached"],
+                            capture_output=True, check=True).stdout
+    return {root / os.fsdecode(name) for name in listed.split(b"\0") if name}
 
 
 def scan_projects(root: Path, pins_file: Path | None = None) -> list[str]:
