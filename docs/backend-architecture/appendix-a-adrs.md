@@ -224,6 +224,7 @@ decision looks wrong.
 | **ADR-215** | [The object store check asks the BFF's pair to write under products/ and must be refused (#2166), amending ADR-110](adr/ADR-215-the-object-store-check-asks-the-bffs-pair-to-write-under-products-and-must-be-refused-2166-amending-adr-110.md) |
 | **ADR-216** | [The visible-text rule is held in Common.Domain, and an erasure amendment's reason is held to it by the aggregate (#2166), amending ADR-084](adr/ADR-216-the-visible-text-rule-is-held-in-common-domain-and-an-erasure-amendments-reason-is-held-to-it-2166-amending-adr-084.md) |
 | **ADR-217** | [The outbox fail statement matches only the lease its pass holds (#2186)](adr/ADR-217-the-outbox-fail-statement-matches-only-the-lease-its-pass-holds-2186.md) |
+| **ADR-218** | [A provider call inside the lock is bounded against the connection pool (#2211), amending ADR-049](adr/ADR-218-a-provider-call-inside-the-lock-is-bounded-against-the-connection-pool-2211-amending-adr-049.md) |
 
 ---
 
