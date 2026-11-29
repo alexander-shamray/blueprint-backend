@@ -12,8 +12,31 @@ namespace Ordering.TestSupport;
 public sealed class SagaStatementRecorder : DbCommandInterceptor
 {
     private readonly ConcurrentQueue<SagaStatement> _statements = new();
+    private readonly ConcurrentQueue<Guid> _loaded = new();
 
     public IReadOnlyCollection<SagaStatement> Statements => _statements;
+
+    /// <summary>Each correlation id the repository's hinted load has run for. Its range lock is held from then to
+    /// the commit, so what the load found cannot change under it (ADR-112).</summary>
+    public IReadOnlyCollection<Guid> Loaded => _loaded;
+
+    public override ValueTask<DbDataReader> ReaderExecutedAsync(
+        DbCommand command,
+        CommandExecutedEventData eventData,
+        DbDataReader result,
+        CancellationToken cancellationToken = default)
+    {
+        if (command.CommandText.Contains("OrderFulfilmentStates WITH (UPDLOCK", StringComparison.Ordinal))
+        {
+            foreach (DbParameter parameter in command.Parameters)
+            {
+                if (parameter.Value is Guid id)
+                    _loaded.Enqueue(id);
+            }
+        }
+
+        return base.ReaderExecutedAsync(command, eventData, result, cancellationToken);
+    }
 
     public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
         DbCommand command,

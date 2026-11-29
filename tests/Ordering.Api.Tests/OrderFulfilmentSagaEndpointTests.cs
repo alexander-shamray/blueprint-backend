@@ -7,6 +7,7 @@ using Common.Contracts.Ordering.V1;
 using Common.Infrastructure.Inbox;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Ordering.Infrastructure.Messaging;
 using Ordering.TestSupport;
 using Shouldly;
@@ -113,14 +114,17 @@ public sealed class OrderFulfilmentSagaEndpointTests(ServiceFixture fixture) : I
     [Fact]
     public async Task A_cancellation_that_overtakes_its_placement_is_rescued_by_the_retry()
     {
-        // §9.8's retries give the placement time to land, which §12.5's harness cannot show. The delay is not
-        // a proof: on a loaded runner the placement can win, and this then passes on the ordinary path.
+        // §9.8's retries give the placement time to land, which §12.5's harness cannot show. The placement is
+        // published only once the cancellation's first delivery has run its load, so it cannot win the race.
         var orderId = Guid.CreateVersion7();
 
         await PublishCancelledAsync(orderId, Guid.CreateVersion7(), CancelOrigins.User);
         DateTimeOffset cancelled = DateTimeOffset.UtcNow;
 
-        await Task.Delay(TimeSpan.FromSeconds(1.5), TestContext.Current.CancellationToken);
+        await Eventually(
+            () => Task.FromResult(fixture.Factory.SagaStatements.Loaded.Contains(orderId)),
+            expected: true,
+            because: "the cancellation's first delivery looks for its instance before anything else can create one");
 
         (await SagaRowsAsync(orderId)).ShouldBe(
             0,
@@ -437,9 +441,12 @@ public sealed class OrderFulfilmentSagaEndpointTests(ServiceFixture fixture) : I
     [Fact]
     public async Task The_scheduled_timeout_keeps_its_delay_through_the_outbox()
     {
-        // The half LastSequenceNumber cannot see: a zeroed delay would expire the stock timeout at once. It shows
-        // the timeout did not fire within the wait, not that it fires at §9.6's delay.
+        // The half LastSequenceNumber cannot see: a zeroed delay would expire the stock timeout at once. Read from
+        // the send the outbox makes to the broker, which carries what is left of the delay.
         var orderId = Guid.CreateVersion7();
+        ScheduledSends sends = new();
+        using ConnectHandle observed = fixture.Factory.Services.GetRequiredService<IBus>().ConnectSendObserver(sends);
+        DateTimeOffset placed = DateTimeOffset.UtcNow;
 
         await PublishPlacedAsync(orderId, Guid.CreateVersion7());
 
@@ -448,21 +455,44 @@ public sealed class OrderFulfilmentSagaEndpointTests(ServiceFixture fixture) : I
             expected: 1,
             because: "the arrange half — the schedule is armed by the transition into AwaitingStock");
 
-        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Guid token = await fixture.ScalarAsync<Guid>(
+            "SELECT Value = StockTimeoutTokenId FROM ordering.OrderFulfilmentStates WHERE CorrelationId = {0}",
+            orderId);
+        await Eventually(
+            () => Task.FromResult(sends.Delays.ContainsKey(token)),
+            expected: true,
+            because: "the outbox delivers the armed StockTimeout to the broker under its token");
 
-        // Anti-vacuity before the negative, since a finalised instance has no row to read a state from.
-        (await SagaRowsAsync(orderId)).ShouldBe(
-            1,
-            "the instance must still exist for the state below to mean anything");
+        TimeSpan armed = fixture.Factory.Services.GetRequiredService<IOptions<OrderFulfilmentTimeouts>>().Value
+            .StockTimeoutDelay;
+        sends.Delays[token].ShouldNotBeNull().ShouldBeInRange(
+            armed - (DateTimeOffset.UtcNow - placed),
+            armed,
+            "§9.6 arms StockTimeout on this transition; a stripped or zeroed delay delivers StockReservationExpired " +
+                "at once, and AwaitingStock handles it");
+    }
 
-        (await fixture.ScalarAsync<string>(
-            "SELECT Value = CurrentState FROM ordering.OrderFulfilmentStates WHERE CorrelationId = {0}",
-            orderId))
-            .ShouldBe(
-                "AwaitingStock",
-                "§9.6 arms StockTimeout at five minutes on this transition. Still AwaitingStock after " +
-                    "five seconds is what says the delay crossed the outbox — a stripped or zeroed one " +
-                    "delivers StockReservationExpired at once, and this state handles it");
+    /// <summary>The delay each scheduled send carries to the broker, by the token the saga keeps for it.</summary>
+    private sealed class ScheduledSends : ISendObserver
+    {
+        public ConcurrentDictionary<Guid, TimeSpan?> Delays { get; } = new();
+
+        public Task PreSend<T>(SendContext<T> context)
+            where T : class
+        {
+            if (context.Headers.Get<Guid>(MessageHeaders.SchedulingTokenId) is Guid token)
+                Delays[token] = context.Delay;
+
+            return Task.CompletedTask;
+        }
+
+        public Task PostSend<T>(SendContext<T> context)
+            where T : class =>
+            Task.CompletedTask;
+
+        public Task SendFault<T>(SendContext<T> context, Exception exception)
+            where T : class =>
+            Task.CompletedTask;
     }
 
     /// <summary>Rows in <c>ordering.InboxState</c> for one message, ADR-032's table rather than §9.5's.</summary>
