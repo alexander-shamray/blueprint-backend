@@ -16,8 +16,8 @@ public sealed class SagaStatementRecorder : DbCommandInterceptor
 
     public IReadOnlyCollection<SagaStatement> Statements => _statements;
 
-    /// <summary>Each correlation id the repository's hinted load has run for. Its range lock is held from then to
-    /// the commit, so what the load found cannot change under it (ADR-112).</summary>
+    /// <summary>Each correlation id the repository's hinted load has run for, whose range lock holds what it found
+    /// until the commit (ADR-112).</summary>
     public IReadOnlyCollection<Guid> Loaded => _loaded;
 
     public override ValueTask<DbDataReader> ReaderExecutedAsync(
