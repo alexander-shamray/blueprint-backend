@@ -56,6 +56,11 @@
     <ProjectReference Include="..\Common.TestSupport\Common.TestSupport.csproj" />
     <!-- ADR-051's rebuild, proved against the consumers it feeds, which is why its suite is this one. -->
     <ProjectReference Include="..\..\tools\bff-replay\BffReplay.csproj" />
+    <!-- The rebuild's four publishers, whose models are built to hold its schemas to theirs (§9.4). -->
+    <ProjectReference Include="..\..\src\Services\Catalog\Catalog.Infrastructure\Catalog.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Services\Ordering\Ordering.Infrastructure\Ordering.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Services\Payments\Payments.Infrastructure\Payments.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Services\Shipping\Shipping.Infrastructure\Shipping.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
