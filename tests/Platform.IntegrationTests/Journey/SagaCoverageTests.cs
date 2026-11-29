@@ -1,7 +1,7 @@
 using System.Reflection;
 using MassTransit;
+using Ordering.Application.Tests;
 using Ordering.Infrastructure.Messaging;
-using Shipping.TestSupport;
 using Shouldly;
 using Xunit;
 
@@ -17,7 +17,9 @@ public sealed class SagaCoverageTests
     private const BindingFlags OwnPublicMethods =
         BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
-    private const string Harness = "tests/Ordering.Application.Tests/";
+    private static readonly Assembly Journeys = typeof(SagaCoverageTests).Assembly;
+
+    private static readonly Assembly InMemorySuite = typeof(CoversAttribute).Assembly;
 
     /// <summary>MassTransit's own event on every schedule, which only discards a message from a stale token.</summary>
     private const string AnyReceivedSuffix = ".AnyReceived";
@@ -26,39 +28,39 @@ public sealed class SagaCoverageTests
     /// arrives.</summary>
     private const string BeforeEnterSuffix = ".BeforeEnter";
 
-    /// <summary>Transitions an arrival race or a duplicate causes, each with the suite that drives it.</summary>
-    private static readonly Dictionary<(string State, string Event), string> InMemory = new()
-    {
+    /// <summary>Transitions an arrival race or a duplicate causes, each claimed by an in-memory suite's test.</summary>
+    private static readonly HashSet<(string State, string Event)> InMemory =
+    [
         // Inventory's release beating the saga's own OrderCancelled (§9.6): the broker orders two publishers.
-        [("AwaitingStock", "StockReleased")] = "OrderFulfilmentSagaAwaitingStockTests.cs",
-        [("AwaitingPayment", "StockReleased")] = "OrderFulfilmentSagaAwaitingPaymentTests.cs",
-        [("AwaitingConfirmation", "StockReleased")] = "OrderFulfilmentSagaAwaitingConfirmationTests.cs",
-        [("Confirmed", "StockReleased")] = "OrderFulfilmentSagaConfirmedTests.cs",
+        ("AwaitingStock", "StockReleased"),
+        ("AwaitingPayment", "StockReleased"),
+        ("AwaitingConfirmation", "StockReleased"),
+        ("Confirmed", "StockReleased"),
 
         // A state that lasts the length of one message: the saga leaves AwaitingConfirmation on the next event.
-        [("AwaitingConfirmation", "OrderCancelled")] = "OrderFulfilmentSagaAwaitingConfirmationTests.cs",
+        ("AwaitingConfirmation", "OrderCancelled"),
 
         // Shipping beating Ordering's own acknowledgement (§3.2), which needs the broker to reorder two services.
-        [("AwaitingConfirmation", "ShipmentDispatched")] = "OrderFulfilmentSagaAwaitingConfirmationTests.cs",
+        ("AwaitingConfirmation", "ShipmentDispatched"),
 
         // Redeliveries the inbox filter would swallow in a running system (§9.5), delivered to the machine alone.
-        [("Confirmed", "OrderConfirmed")] = "OrderFulfilmentSagaConfirmedTests.cs",
-        [("Compensating", "OrderConfirmed")] = "OrderFulfilmentSagaCompensatingTests.cs",
+        ("Confirmed", "OrderConfirmed"),
+        ("Compensating", "OrderConfirmed"),
 
         // The second expiry of a wait that was armed twice: the first lapsing is driven, a second would be a clock.
-        [("Compensating", "PaymentTimeout.Received")] = "OrderFulfilmentSagaCompensatingTests.cs"
-    };
+        ("Compensating", "PaymentTimeout.Received")
+    ];
 
     [Fact]
     public void Every_transition_the_saga_declares_is_driven_by_a_journey_or_held_by_a_named_suite()
     {
         HashSet<(string State, string Event)> declared = Declared();
-        Dictionary<(string State, string Event), List<string>> driven = Driven();
+        Dictionary<(string State, string Event), List<string>> driven = Claimed(Journeys);
 
         foreach ((string State, string Event) pair in declared)
         {
             bool journey = driven.ContainsKey(pair);
-            bool memory = InMemory.ContainsKey(pair);
+            bool memory = InMemory.Contains(pair);
 
             (journey || memory).ShouldBeTrue(
                 $"{pair.State} / {pair.Event} is declared by the saga and no journey covers it and no suite holds it");
@@ -72,36 +74,23 @@ public sealed class SagaCoverageTests
     {
         HashSet<(string State, string Event)> declared = Declared();
 
-        foreach ((string State, string Event) pair in Driven().Keys.Concat(InMemory.Keys))
+        foreach ((string State, string Event) pair in Claimed(Journeys).Keys.Concat(InMemory))
         {
             declared.ShouldContain(pair, $"{pair.State} / {pair.Event} is claimed and the saga has no such transition");
         }
     }
 
     [Fact]
-    public void Each_suite_named_for_a_transition_exists_and_mentions_its_event()
+    public void The_in_memory_suite_claims_exactly_the_transitions_listed_as_held_there()
     {
-        string root = SimulatorMappings.RepositoryRoot();
-
-        foreach (((string state, string name), string file) in InMemory)
-        {
-            string path = Path.Combine(root, Harness + file);
-            File.Exists(path).ShouldBeTrue($"{state} / {name} names {file}, which is not under {Harness}");
-            file.ShouldContain(state, Case.Sensitive, $"{file} is the suite for another state than {state}");
-
-            // The event's property, not its wire type: a schedule's is named for the wait, e.g. PaymentTimeout.
-            string mention = name.Split('.')[0];
-            File.ReadAllText(path).ShouldContain(
-                mention,
-                Case.Sensitive,
-                $"{file} is named for {state} / {name} and never mentions {mention}");
-        }
+        // By attribute, as a journey's are, so a name in a comment or an unused line claims nothing.
+        Claimed(InMemorySuite).Keys.ShouldBe(InMemory, ignoreOrder: true);
     }
 
     [Fact]
-    public void Every_journey_that_claims_a_transition_is_a_test()
+    public void Every_method_that_claims_a_transition_is_a_test()
     {
-        foreach (MethodInfo method in CoveringMethods())
+        foreach (MethodInfo method in CoveringMethods(Journeys).Concat(CoveringMethods(InMemorySuite)))
             method.GetCustomAttribute<FactAttribute>().ShouldNotBeNull($"{method.DeclaringType!.Name}.{method.Name}");
     }
 
@@ -126,11 +115,11 @@ public sealed class SagaCoverageTests
         return declared;
     }
 
-    private static Dictionary<(string State, string Event), List<string>> Driven()
+    private static Dictionary<(string State, string Event), List<string>> Claimed(Assembly suite)
     {
         Dictionary<(string State, string Event), List<string>> driven = [];
 
-        foreach (MethodInfo method in CoveringMethods())
+        foreach (MethodInfo method in CoveringMethods(suite))
         {
             foreach (CoversAttribute covers in method.GetCustomAttributes<CoversAttribute>())
             {
@@ -145,8 +134,8 @@ public sealed class SagaCoverageTests
         return driven;
     }
 
-    private static IEnumerable<MethodInfo> CoveringMethods() =>
-        typeof(CoversAttribute).Assembly
+    private static IEnumerable<MethodInfo> CoveringMethods(Assembly suite) =>
+        suite
             .GetTypes()
             .SelectMany(type => type.GetMethods(OwnPublicMethods))
             .Where(method => method.GetCustomAttributes<CoversAttribute>().Any());
