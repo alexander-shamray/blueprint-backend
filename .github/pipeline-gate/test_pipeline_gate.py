@@ -1928,24 +1928,40 @@ class ActionTests(unittest.TestCase):
     def write(self, name: str, text: str) -> None:
         (self.workflows / name).write_text(text, encoding="utf-8")
 
-    def test_pins_first_party_tags_and_local_actions_are_clean(self) -> None:
+    def test_pins_and_local_actions_are_clean(self) -> None:
         self.write("ci.yml", (
             "jobs:\n  a:\n    steps:\n"
-            "      - uses: actions/checkout@v4\n"
+            "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
             "      - uses: ./.github/actions/local\n"
             "      - name: Filter\n"
             "        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3\n"))
 
         self.assertEqual(pipeline_gate.check_actions(self.root), [])
 
-    def test_a_third_party_action_on_a_tag_is_caught_in_any_workflow(self) -> None:
+    def test_an_action_on_a_tag_is_caught_in_any_workflow_githubs_own_included(self) -> None:
         self.write("ci.yml", "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n")
         self.write("helm.yaml", "jobs:\n  a:\n    steps:\n      - uses: 'azure/setup-helm@v4'\n")
 
         problems = pipeline_gate.check_actions(self.root)
 
-        self.assertEqual(len(problems), 1)
-        self.assertIn("helm.yaml runs azure/setup-helm@v4, a third-party action not pinned", problems[0])
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("ci.yml runs actions/checkout@v4, an action not pinned", problems[0])
+        self.assertIn("helm.yaml runs azure/setup-helm@v4, an action not pinned", problems[1])
+
+    def test_only_a_managed_workflow_waits_for_the_sync_and_only_on_githubs_own_actions(self) -> None:
+        manifest = self.root / ".harness" / "manifest.json"
+        manifest.parent.mkdir()
+        manifest.write_text('{"files": {".github/workflows/gates.yml": "0"}}', encoding="utf-8")
+        steps = "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v7\n      - uses: azure/setup-helm@v4\n"
+        self.write("gates.yml", steps)
+        self.write("ci.yml", steps)
+
+        problems = pipeline_gate.check_actions(self.root)
+
+        self.assertEqual(len(problems), 3, problems)
+        self.assertIn("ci.yml runs actions/checkout@v7", problems[0])
+        self.assertIn("ci.yml runs azure/setup-helm@v4", problems[1])
+        self.assertIn("gates.yml runs azure/setup-helm@v4", problems[2])
 
     def test_a_short_sha_and_a_reusable_workflow_on_a_branch_are_caught(self) -> None:
         self.write("ci.yml", (
@@ -1963,9 +1979,10 @@ class ActionTests(unittest.TestCase):
 
         problems = pipeline_gate.check_actions(self.root)
 
-        self.assertEqual(len(problems), 2, problems)
+        self.assertEqual(len(problems), 3, problems)
         self.assertIn("azure/setup-helm@v4", problems[0])
         self.assertIn("dorny/paths-filter@v3", problems[1])
+        self.assertIn("actions/checkout@v4", problems[2])
 
     def test_an_image_without_a_digest_is_caught(self) -> None:
         self.write("ci.yml", "jobs:\n  a:\n    steps:\n      - uses: docker://alpine:3\n")
