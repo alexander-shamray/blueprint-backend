@@ -36,8 +36,8 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
             await Task.Delay(25, timeout.Token);
     }
 
-    /// <summary>The queue's consumers and ready messages, as the broker reports them to a passive declare.</summary>
-    /// <remarks>A send returns once the broker confirms it, so a message sent before this read is counted.</remarks>
+    /// <summary>The queue's consumers and ready messages, as the broker reports them to a passive declare; a send
+    /// returns once the broker confirms it, so a message sent before this read is counted.</summary>
     private async Task<QueueDeclareOk> QueueAsync(string queue)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
