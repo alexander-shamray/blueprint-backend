@@ -1,0 +1,18 @@
+# §14.1's by-hand lever for a client suite that has to meet an expired token:
+# web-app's access tokens live WEB_APP_ACCESS_TOKEN_LIFESPAN seconds instead
+# of §11.3's lifetime, and every other client keeps the realm's. Not part of
+# `up`: add it to the full-stack command deploy/compose/README.md gives, and
+# `up` without it recreates Keycloak from the unchanged realm file.
+services:
+  keycloak:
+    # Keeps infrastructure.yml's `command:`, which the script hands to kc.sh.
+    entrypoint: [ "/bin/bash", "/opt/keycloak/short-access-token.sh" ]
+    environment:
+      # Below §11.3's lifetime, so no host's ADR-040 check refuses the token;
+      # a host still accepts it for §11.3's ClockSkew past its expiry.
+      WEB_APP_ACCESS_TOKEN_LIFESPAN: "30"
+    volumes: [ ./keycloak/short-access-token.sh:/opt/keycloak/short-access-token.sh:ro ]
+    # Healthy once the script has set the lifespan, which it can do only on
+    # a Keycloak that is serving the imported realm.
+    healthcheck:
+      test: [ "CMD-SHELL", "test -f /tmp/web-app-access-token-set" ]

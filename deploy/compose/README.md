@@ -360,6 +360,16 @@ that cuts its waits to seconds (§14.1, ADR-128); never to a deployed release:
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.short-timeouts.yml up -d --wait
 ```
 
+For a client suite that has to meet an expired token, add the override that
+shortens `web-app`'s access tokens to the seconds it names (§14.1); never to
+a deployed release. `up` without it recreates Keycloak at the realm's
+lifetime. No host refuses a revoked session's token before it expires
+(§10.1, ADR-033):
+
+```bash
+docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.short-access-token.yml up -d --wait
+```
+
 For the stress run in
 [`deploy/observability/README.md`](../observability/README.md#the-stress-run),
 add the override that lifts the gateway's limits and the workers' pacing

@@ -547,6 +547,26 @@ that the generator's requests stay on the Compose network rather than
 crossing Docker Desktop's port forward
 ([ADR-170](adr/ADR-170-the-stress-runs-generator-runs-on-the-compose-network-1582.md)).
 
+**A fourth override shortens the browser's tokens**, so that a client suite
+meets an expired one about a minute after it is issued rather than after
+[§11.3](11-identity-authorization.md)'s `RevocationBound`:
+`docker-compose.short-access-token.yml` starts Keycloak through
+`keycloak/short-access-token.sh`, which sets a client-level
+`access.token.lifespan` on `web-app` once the import has landed, and reports
+Keycloak healthy only after that. The realm file is not touched, so
+`RealmImportTests` still reads §11.3's lifetime there; the override changes
+Keycloak's entrypoint, so `up` with it and `up` without it each recreate
+Keycloak from that file, and the shortened lifespan lasts for the run that
+asked for it. The lifespan stays below §11.3's lifetime, so no host's
+[ADR-040](adr/ADR-040-no-host-accepts-a-token-with-more-life-left-than-the-revocation-bound.md)
+check refuses the token, and the client sees its 401 once §11.3's
+`ClockSkew` has passed beyond the token's expiry as well. It is added to the
+full-stack `up`, and it is a lever for a laptop alone: a deployed realm is
+provisioned outside this repository
+([ADR-033](adr/ADR-033-revocation-is-bounded-by-the-token-lifetime-and-no-denylist-exists.md)).
+A revoked session meets no such lever, since no host asks Keycloak about a
+session ([§10.1](10-api-gateway.md)).
+
 **A host process reads none of the container `environment:` blocks, so every
 key a service throws without has to be supplied to it.** **Five** do that, each
 named by the registration that reads it — `ConnectionStrings__<Service>`
