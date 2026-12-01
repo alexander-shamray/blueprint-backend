@@ -3,7 +3,8 @@
   "telemetryName": "Web.Bff.Assistant",
   "chart": "web-bff-assistant",
   "source": "src/BFF/Web.Bff",
-  "signals": ["http", "consume"],
+  "signals": ["http"],
+  "consumeExemption": "ADR-223: the release runs the host under Assistant:Only, which registers no bus, so the consumers web-bff's source registers are web-bff's alone and this release has no consume series to judge.",
   "offLadder": "ADR-153: one replica holds each conversation in its memory, and the ladder's canary is a second Deployment, so a rung would run a second pod the gateway's one destination splits conversations across, each answering 404 for the other's. The release rolls in place under Recreate, ending every open conversation, which is the availability ADR-153 states. Its signals are declared for what the host runs and read by no rung.",
   "migratedBy": "web-bff",
   "sharesValues": {
@@ -13,8 +14,6 @@
       "identity.clientSecretRef",
       "database.connectionName",
       "database.runtimeSecretRef",
-      "broker.secretRef",
-      "objectStore",
       "push.apps"
     ]
   },
@@ -22,7 +21,7 @@
     "migrator": false,
     "database": true,
     "autoscaled": false,
-    "capabilities": ["clientCredentials", "objectStore", "assistant"],
+    "capabilities": ["clientCredentials", "assistant"],
     "overlay": []
   }
 }
