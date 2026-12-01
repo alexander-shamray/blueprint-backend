@@ -29,11 +29,11 @@ updates:
       fluentvalidation:
         applies-to: version-updates
         patterns: ['FluentValidation*']
-      # MailKit depends on MimeKit at its own version and the adapter names both
-      # packages' types, so a bump of either alone fails to build.
+      # MailKit depends on MimeKit.Core at its own version and the adapter names
+      # both packages' types, so a bump of either alone fails to build.
       mailkit:
         applies-to: version-updates
-        patterns: ['MailKit', 'MimeKit']
+        patterns: ['MailKit', 'MimeKit*']
     ignore:
       # Each is a decision with its own issue, not a bump: MassTransit 9 changes
       # the licence, SqlClient 7 the driver, and a framework major the target.
