@@ -954,8 +954,14 @@ Concretely, in the reference domain ([E.8](appendix-e-reference-domain.md#e8-13-
 bool requested = bool.TryParse(builder.Configuration["Seed:Enabled"], out bool enabled) && enabled;
 
 if (requested && builder.Environment.IsDevelopment())
-    builder.Services.AddScoped<CatalogSeeder>();
+    MigratorCommand.AddSeeder<CatalogSeeder>(builder.Services, (seeder, ct) => seeder.SeedAsync(ct));
 ```
+
+`MigratorCommand`, beside the `DbContext` in Catalog's Infrastructure, hands
+the registration to `Common.Infrastructure`: it registers the seeder and a
+`MigrationSeed<CatalogDbContext>` that runs it, since
+[§4.2](04-solution-structure.md) keeps the migrator from naming a `Common.*`
+type itself.
 
 The flag is read as a string and parsed, never with
 `Configuration.GetValue<bool>`. A variable set to the empty string arrives as
@@ -964,40 +970,43 @@ on it, which turns a stray key into a failed pre-upgrade hook and a blocked
 release. `TryParse` answers the same way for `""`, for null, for `"1"` and for
 `"yes"`: do not seed.
 
-`MigrationRunner`, beside it in `MigrationRunner.cs`, takes the seeder as a
-primary-constructor parameter with a **default value**, and the `= null` is
+`MigrationRunner<TContext>`, the one every migrator runs, in
+`Common.Infrastructure/Migration/MigrationRunner.cs`, takes the seed step as
+a primary-constructor parameter with a **default value**, and the `= null` is
 the whole of what makes it optional — the trap below says why:
 
 ```csharp
-public sealed class MigrationRunner(
-    CatalogDbContext db,
-    ILogger<MigrationRunner> logger,
-    CatalogSeeder? seeder = null)
+public sealed class MigrationRunner<TContext>(
+    TContext db,
+    ILogger<MigrationRunner<TContext>> logger,
+    MigrationSubject<TContext> subject,
+    MigrationSeed<TContext>? seed = null)
+    where TContext : DbContext
 ```
 
 The runner is otherwise §7.4's: an isolation read, `MigrateAsync`, a log line
 and an exit code.
-After `MigrateAsync` returns, it seeds when it has a seeder and logs
-`NotSeeding` when it has none. The log line is not decoration: a gate that
+After `MigrateAsync` returns, a migrator whose `MigrationSubject` says it
+seeds runs the step when it has one and logs `NotSeeding` when it has none.
+The log line is not decoration: a gate that
 fails closed in silence is indistinguishable from a seeder that is broken, and
 it is the seeder a developer debugs.
 
 > **Trap — a nullable reference type is not an optional dependency.**
-> `CatalogSeeder?` is an annotation the compiler reads and
+> `MigrationSeed<TContext>?` is an annotation the compiler reads and
 > `Microsoft.Extensions.DependencyInjection` never does. A constructor parameter
 > whose service is unregistered and which carries **no default value** makes
-> resolving `MigrationRunner` throw `InvalidOperationException` — *unable to
-> resolve service for type `CatalogSeeder` while attempting to activate
-> `MigrationRunner`* — so the migrator that must not seed becomes the migrator
-> that cannot start, and the gate fails the pre-upgrade hook *before* the
-> migration it was guarding. That is the opposite of failing closed: the
-> conditional registration above is only safe because the container falls back
-> to a parameter's default value when it cannot resolve one, which is what
-> `= null` supplies. Resolving it explicitly with
-> `IServiceProvider.GetService<CatalogSeeder>()` is the other correct spelling
-> and is not the one taken here, because it puts a service locator inside the
-> one type §7.4 keeps to an isolation read, `Database.Migrate()` and an exit
-> code.
+> resolving the runner throw `InvalidOperationException` — *unable to
+> resolve service for type `MigrationSeed<CatalogDbContext>` while attempting
+> to activate `MigrationRunner<CatalogDbContext>`* — so the migrator that must
+> not seed becomes the migrator that cannot start, and the gate fails the
+> pre-upgrade hook *before* the migration it was guarding. That is the
+> opposite of failing closed: the conditional registration above is only safe
+> because the container falls back to a parameter's default value when it
+> cannot resolve one, which is what `= null` supplies. Resolving it explicitly
+> with `IServiceProvider.GetService<MigrationSeed<TContext>>()` is the other
+> correct spelling and is not the one taken here, because it puts a service
+> locator inside the shared runner every migrator resolves.
 
 **Both conditions are load-bearing, and they close different doors.** The flag
 is the half somebody writes down, and [§15.3](15-cicd-deployment.md) says what
