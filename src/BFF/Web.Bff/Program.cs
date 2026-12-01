@@ -27,6 +27,9 @@ builder.Host.UseDefaultServiceProvider(o =>
 
 builder.AddCommonWebDefaults();                 // §13.2
 
+// ADR-223: the assistant's release registers no bus and no store, so its pod mounts neither credential.
+bool assistantOnly = AssistantOptions.ServesAlone(builder.Configuration);
+
 // §9.7's fallback for this host's outbound calls, so it lives here rather than in Common.Web.
 builder.Services.AddExceptionHandler<UpstreamExceptionHandler>();
 
@@ -114,8 +117,11 @@ stock.AddHttpMessageHandler<ClientCredentialsHandler>();
 stock.AddHttpMessageHandler<CorrelationIdHandler>();
 
 // ADR-051's projection and the bus that feeds it; the bus's check joins SQL's in readiness (§13.5).
-builder.Services.AddOrderProjection();
-builder.Services.AddMassTransitMessaging(builder.Configuration);
+if (!assistantOnly)
+{
+    builder.Services.AddOrderProjection();
+    builder.Services.AddMassTransitMessaging(builder.Configuration);
+}
 
 // E.6.10's read over the projection; a singleton, as the connection factory it holds is (§6.5).
 builder.Services.AddSingleton<OrderReader>();
@@ -135,7 +141,9 @@ builder.Services.AddDeviceRegistration();
 builder.Services.AddNotificationPreferences();
 
 // E.6.11's upload: the store it signs for, and the permission that gates it (§11.4).
-builder.Services.AddProductImageUploads();
+if (!assistantOnly)
+    builder.Services.AddProductImageUploads();
+
 builder.Services
     .AddAuthorizationBuilder()
     .AddPolicy(BffPermissions.CatalogWrite, p => p.RequirePermission(BffPermissions.CatalogWrite));
@@ -157,14 +165,20 @@ app.UseAuthentication();          // §11.3 — populates HttpContext.User
 app.UseAuthorization();           // §11.4
 app.UseRateLimiter();             // ADR-151 — below authentication, as its partition is the subject
 
-// SQL and the bus gate readiness (§13.5); no hop's service does, or its outage would unready this host too.
+// SQL and, where registered, the bus gate readiness (§13.5); no hop's service does, or its outage would unready us.
 app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token
-app.MapCheckoutEndpoints();
-app.MapOrderEndpoints();          // E.6.10 — ADR-051's projection, no hop
-app.MapSavedAddressEndpoints();   // E.6.12 — ADR-107's saved address, no hop
-app.MapProductImageEndpoints();   // E.6.11 — signs a URL locally, no hop
-app.MapDeviceEndpoints();         // E.6.13 — ADR-117's registration, one hop to Notifications
-app.MapPreferenceEndpoints();     // E.6.14 — ADR-120's journal, one hop to Notifications
+
+// The gateway routes the assistant's release its paths alone (ADR-153), and the upload route's signer is not here.
+if (!assistantOnly)
+{
+    app.MapCheckoutEndpoints();
+    app.MapOrderEndpoints();          // E.6.10 — ADR-051's projection, no hop
+    app.MapSavedAddressEndpoints();   // E.6.12 — ADR-107's saved address, no hop
+    app.MapProductImageEndpoints();   // E.6.11 — signs a URL locally, no hop
+    app.MapDeviceEndpoints();         // E.6.13 — ADR-117's registration, one hop to Notifications
+    app.MapPreferenceEndpoints();     // E.6.14 — ADR-120's journal, one hop to Notifications
+}
+
 app.MapAssistantEndpoints();      // ADR-151 — the AI assistant, off by default
 
 app.Run();
