@@ -219,6 +219,56 @@ public sealed class OrderEventStreamTests(BffServiceFixture fixture) : IAsyncLif
         (await reader.ReadToEndAsync(bound.Token)).ShouldNotContain($"event: {OrderEventStream.EventName}");
     }
 
+    [Fact]
+    public async Task A_buyer_s_streams_past_the_bound_are_refused_with_the_order_stream_s_code()
+    {
+        Guid order = Guid.CreateVersion7();
+        Guid others = Guid.CreateVersion7();
+        Guid stranger = Guid.CreateVersion7();
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+        await fixture.DeliverAsync(OrderEvents.Placed(others, stranger, At));
+        using HttpClient client = As(_buyer);
+        using HttpClient other = As(stranger);
+
+        List<HttpResponseMessage> held = [];
+
+        try
+        {
+            for (int i = 0; i < OrderStreamPolicy.StreamsPerCustomer; i++)
+                held.Add(await OpenAsync(client, order));
+
+            using HttpResponseMessage past = await OpenAsync(client, order);
+            using HttpResponseMessage another = await OpenAsync(other, others);
+
+            held.ShouldAllBe(r => r.StatusCode == HttpStatusCode.OK);
+            past.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+            past.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/problem+json");
+            (await ProblemAsync(past)).Code.ShouldBe(OrderStreamPolicy.TooManyStreamsCode);
+            another.StatusCode.ShouldBe(HttpStatusCode.OK, "the partition is the subject");
+        }
+        finally
+        {
+            held.ForEach(r => r.Dispose());
+        }
+    }
+
+    [Fact]
+    public async Task A_closed_stream_returns_its_place_to_the_buyer()
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+        await fixture.DeliverAsync(OrderEvents.Delivered(order, At.AddSeconds(1)));
+        using HttpClient client = As(_buyer);
+
+        // A delivered order ends its stream at once, so each read below returns its permit as it ends.
+        for (int i = 0; i <= OrderStreamPolicy.StreamsPerCustomer; i++)
+        {
+            using HttpResponseMessage response = await OpenAsync(client, order);
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            await ReadBeforeHeartbeatAsync(response);
+        }
+    }
+
     /// <summary>The whole body, read inside the first heartbeat, so a delivered order is seen to end the stream and
     /// not its lifetime.</summary>
     private static async Task<string> ReadBeforeHeartbeatAsync(HttpResponseMessage response)

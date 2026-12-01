@@ -1,0 +1,46 @@
+using System.Threading.RateLimiting;
+using Common.Application;
+using Microsoft.AspNetCore.RateLimiting;
+
+namespace Web.Bff.Orders;
+
+/// <summary>ADR-222's bound on the order event streams one buyer holds open, partitioned by the subject.</summary>
+/// <remarks>
+/// Its own rejection, so the refusal carries this route's code and not the assistant's: <c>AddCustomerAssistant</c>
+/// sets the host-wide rejection, which answers every policy that has none of its own.
+/// </remarks>
+public sealed class OrderStreamPolicy : IRateLimiterPolicy<Guid>
+{
+    /// <summary>The limiter policy the <c>…/events</c> route requires.</summary>
+    public const string Name = "order-stream";
+
+    /// <summary>The streams one buyer may hold open at once: a few tabs and devices (ADR-222).</summary>
+    public const int StreamsPerCustomer = 4;
+
+    /// <summary>The 429's <c>code</c> when a buyer already holds as many streams as the bound (§10.5).</summary>
+    public const string TooManyStreamsCode = "order.too_many_streams";
+
+    public Func<OnRejectedContext, CancellationToken, ValueTask>? OnRejected { get; } = async (context, _) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+
+        await context.HttpContext.RequestServices
+            .GetRequiredService<IProblemDetailsService>()
+            .WriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = context.HttpContext,
+                ProblemDetails =
+                {
+                    Status = StatusCodes.Status429TooManyRequests,
+                    Title = "Too many requests",
+                    Detail = "This buyer holds as many order event streams open as this host allows.",
+                    Extensions = { ["code"] = TooManyStreamsCode }
+                }
+            });
+    };
+
+    public RateLimitPartition<Guid> GetPartition(HttpContext httpContext) =>
+        RateLimitPartition.GetConcurrencyLimiter(
+            httpContext.RequestServices.GetRequiredService<ICurrentUser>().Id,
+            _ => new ConcurrencyLimiterOptions { PermitLimit = StreamsPerCustomer, QueueLimit = 0 });
+}
