@@ -13,9 +13,9 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
     <!-- NotificationStats' MemoryCache (§13.6), named directly though Common.Infrastructure carries it. -->
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
-    <!-- The relay's adapter: MailKit submits, MimeKit builds the message and encodes its headers. -->
+    <!-- The relay's adapter: MailKit submits, MimeKit.Core builds the message and encodes its headers. -->
     <PackageReference Include="MailKit" />
-    <PackageReference Include="MimeKit" />
+    <PackageReference Include="MimeKit.Core" />
     <!-- The relay's pipeline, built by hand because SMTP is no HttpClient (§9.7's rules, Polly's engine). -->
     <PackageReference Include="Polly.Core" />
     <!-- SuppressInstrumentationScope, so APNs' span never records the token its URL carries (ADR-117). -->
