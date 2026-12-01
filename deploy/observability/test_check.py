@@ -135,7 +135,8 @@ class InstrumentUnitTests(unittest.TestCase):
         self.assertIn("relay_sent_total", names)
 
     def test_an_instrument_named_otherwise_than_first_is_counted_and_refused(self) -> None:
-        for call in ('meter.CreateCounter<long>(name: "relay.sent");', "meter.CreateCounter<long>(RelaySent);"):
+        for call in ('meter.CreateCounter<long>(name: "relay.sent");', "meter.CreateCounter<long>(RelaySent);",
+                     '[meter.CreateCounter<long>("relay.sent", unit: "{send}")];'):
             with self.subTest(call=call):
                 _, found = self.declared(f"_c = {call}\n")
 
