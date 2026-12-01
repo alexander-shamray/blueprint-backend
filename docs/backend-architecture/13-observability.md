@@ -1324,8 +1324,10 @@ domain's two are in [E.8](appendix-e-reference-domain.md#e8-13-and-14-observabil
 schema of its own
 ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)).
 The BFF's readiness set is its own SQL and the bus, `sql` and
-`masstransit-bus`, and its hop to a peer is kept out of it, because a peer's
-outage must not take its caller out of rotation.
+`masstransit-bus`, but on its assistant release, which registers no bus and is
+ready on `sql` alone ([ADR-223](adr/ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md)).
+Its hop to a peer is kept out of it, because a peer's outage must not take its
+caller out of rotation.
 
 **The guard tests the set, not any member of it**, and the bound is stated
 rather than left to be discovered, because a guard read as stronger than it is

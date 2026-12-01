@@ -229,6 +229,7 @@ decision looks wrong.
 | **ADR-220** | [The anonymous product search's whole-table read is bounded by the gateway's anonymous rate limit (#2215), amending ADR-073](adr/ADR-220-the-anonymous-product-searchs-whole-table-read-is-bounded-by-the-gateways-anonymous-rate-limit-2215-amending-adr-073.md) |
 | **ADR-221** | [Every image's base is pinned to its index digest beside its tag (#2166 item 7)](adr/ADR-221-every-images-base-is-pinned-to-its-index-digest-beside-its-tag-2166-item-7.md) |
 | **ADR-222** | [The buyer's order event streams are bounded per subject by a concurrency limit of the BFF's own (#2166 item 4), amending ADR-108](adr/ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md) |
+| **ADR-223** | [The assistant's release runs the BFF host under Assistant:Only, holding no broker account and no store pair, amending ADR-153 (#2166 item 14)](adr/ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md) |
 
 ---
 

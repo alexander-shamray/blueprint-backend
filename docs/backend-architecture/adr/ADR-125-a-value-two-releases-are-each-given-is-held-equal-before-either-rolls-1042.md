@@ -60,6 +60,11 @@ which adds a pair whose shared values are the host's own accounts: the
 object-store settings and to ADR-117's app list. The values shared are no
 longer only the two named above. This record is otherwise unchanged.
 
+**Amended by
+[ADR-223](ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md)**:
+that pair no longer shares the broker or object-store settings, which the
+assistant's release no longer holds. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

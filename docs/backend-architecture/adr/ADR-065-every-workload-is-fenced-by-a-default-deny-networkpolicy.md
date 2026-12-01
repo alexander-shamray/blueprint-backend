@@ -105,6 +105,11 @@ for the assistant's stock read, and `inventory-api` admits it on that port as
 well as the gateway on `http`. ADR-153's `web-bff-assistant` takes the same
 edge, as ADR-154's consequences owe it. This record is otherwise unchanged.
 
+**Amended by [ADR-223](ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md)**,
+which narrows ADR-153's row: `web-bff-assistant`'s stores are its database
+alone, since it registers no bus and so has no egress to the broker. This
+record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
