@@ -19,8 +19,8 @@ accounts, the store allow-list it widened, and the notes it left on ADR-065's
 egress row and ADR-125's shared values; the rest of ADR-153 stands.
 **Why.** This is the one pod that reads model output and has egress to the
 provider, so it is the likeliest to act on text nobody on the platform wrote,
-and ADR-153 had it mount every credential `web-bff` holds only so that the
-host would start unchanged. The broker account let it consume the
+and ADR-153 had it mount every credential `web-bff`'s pod holds only so that
+the host would start unchanged. The broker account let it consume the
 projection's and erasure's queues as one more competing consumer, and publish
 or acknowledge under `bff-svc`'s permissions; the store pair let it sign
 writes under `uploads/`. No route the gateway sends it reached either. A
