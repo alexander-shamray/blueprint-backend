@@ -56,7 +56,8 @@ COPIED = frozenset(
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/IdempotencyMarkerConfiguration.cs",
         # ADR-079's check as every migrator reaches it, through its own Infrastructure (§4.2).
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/MigratorTransport.cs",
-        # §7.4's command timeout, reaching the migrator by the same route.
+        # §7.4's command timeout and the shared runner's registration, reaching
+        # the migrator by the same route.
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/MigratorCommand.cs",
         # §13.6's per-lane gauges. They travel for the reason the outbox table
         # does: every publishing service hosts the dispatcher, the alerts group by
@@ -68,7 +69,6 @@ COPIED = frozenset(
         "src/Services/Catalog/Catalog.Infrastructure/Observability/MetricsInitialiser.cs",
         "src/Services/Catalog/Catalog.Migrator/Catalog.Migrator.csproj",
         "src/Services/Catalog/Catalog.Migrator/Dockerfile",
-        "src/Services/Catalog/Catalog.Migrator/MigrationRunner.cs",
         "src/Services/Catalog/Catalog.Migrator/MigratorHost.cs",
         "src/Services/Catalog/Catalog.Migrator/Program.cs",
         # ADR-090's gate travels with the host that reads it; the republisher itself is the slice's.
@@ -208,7 +208,7 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Infrastructure/Caching/ProductWithdrawalCacheInvalidator.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Messaging/StockLevelConsumer.cs",
         # §14.3's rows are the slice's products. The hook is not: MigratorHost
-        # and MigrationRunner travel, and STAND_INS renders this file empty.
+        # and MigratorCommand travel, and STAND_INS renders this file empty.
         "src/Services/Catalog/Catalog.Migrator/CatalogSeeder.cs",
         "tests/Catalog.Api.Tests/CatalogSeederTests.cs",
         # ADR-090's republish is SQL over the template's products; the host that registers it travels.
@@ -324,8 +324,8 @@ ASSEMBLY_MARKER = """namespace Catalog.Domain;
 public sealed class AssemblyMarker;
 """
 
-# §14.3's seeder with no rows, the type the copied MigratorHost registers and
-# MigrationRunner takes. It says so when the gate opens, since a gate opening
+# §14.3's seeder with no rows, the type the copied MigratorHost registers
+# through MigratorCommand. It says so when the gate opens, since a gate opening
 # onto silence reads exactly like a seeder that is broken.
 EMPTY_SEEDER = """using Microsoft.Extensions.Logging;
 

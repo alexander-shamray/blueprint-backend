@@ -183,9 +183,7 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
         using IHost host = MigratorHost.Build(Args(database));
         using IServiceScope scope = host.Services.CreateScope();
 
-        MigrationRunner runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
-
-        (await runner.RunAsync(TestContext.Current.CancellationToken)).ShouldBe(0);
+        (await MigratorCommand.RunAsync(scope.ServiceProvider, TestContext.Current.CancellationToken)).ShouldBe(0);
 
         return database;
     }

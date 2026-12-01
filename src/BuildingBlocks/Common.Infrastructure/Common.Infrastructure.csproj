@@ -24,6 +24,8 @@
     <PackageReference Include="Dapper" />
     <!-- The inbox shares the handler's transaction through the service's DbContext; no provider here (§9.5). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <!-- The migrators' shared runner (§7.4): MigrateAsync, its pending list and the database creator. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 

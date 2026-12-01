@@ -24,7 +24,7 @@ public static class MigratorHost
                 builder.Configuration.GetConnectionString("NotificationsMigrator"),
                 sql => sql.EnableRetryOnFailure().CommandTimeout(MigratorCommand.TimeoutSeconds)));
 
-        builder.Services.AddScoped<MigrationRunner>();
+        MigratorCommand.AddRunner(builder.Services);
 
         return builder.Build();
     }
