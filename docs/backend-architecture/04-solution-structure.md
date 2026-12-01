@@ -590,7 +590,9 @@ and the BFF calls it only for
 [ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)'s per-customer limit on the assistant's routes
 that start work, opening a conversation and starting a turn, and
 [ADR-204](adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)'s
-bound on the event streams one customer holds open.
+bound on the event streams one customer holds open, and
+[ADR-222](adr/ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md)'s
+bound on the order event streams one buyer holds open.
 `src/Gateway/Gateway.Api/Program.cs` follows in three excerpts. Its
 registrations, up to the reverse proxy:
 
