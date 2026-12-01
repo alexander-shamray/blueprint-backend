@@ -437,10 +437,11 @@ fits under the age at which §13.6's `MigrationJobFailed` calls a Job stuck: a
 blocked command fails with its text in the Job's log, and a Job blocked on
 every attempt has failed before that branch pages.
 
-**Before it migrates, each `MigrationRunner` reads its database's
-isolation** through the same `MigratorCommand`, and a database without §7.1's
-read-committed snapshot fails the Job with the statement that sets it, nothing
-applied
+**Before it migrates, the one `MigrationRunner<TContext>` in
+`Common.Infrastructure`, which every migrator runs through the
+`MigratorCommand` beside its `DbContext`, reads its database's isolation**,
+and a database without §7.1's read-committed snapshot fails the Job with the
+statement that sets it, nothing applied
 ([ADR-185](adr/ADR-185-every-service-database-runs-read-committed-snapshot-1653.md)).
 A database not yet made is not read, since the provider's `CREATE DATABASE`
 sets it.
