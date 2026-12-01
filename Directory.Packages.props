@@ -6,7 +6,7 @@
   <ItemGroup Label="Runtime">
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
     <!-- Common.Infrastructure's shared migration runner (§7.4) needs Migrate and the database creator, and no
-         provider; the provider above brings the same version to every service. -->
+         provider; the provider below brings the same version to every service. -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
     <!-- Design-time only, referenced by each *.Migrator with PrivateAssets.
