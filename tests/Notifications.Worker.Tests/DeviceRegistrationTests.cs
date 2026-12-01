@@ -122,8 +122,8 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_device_moved_by_another_subject_comes_back_on_its_own_apps_next_start()
     {
-        // The installation id is a bearer name, so the mover keeps the row only until the app's next start (ADR-117):
-        // the 409 tells a caller that no longer holds the row its sequence, which is what lets the app come back.
+        // A moved row comes back on the app's next start (ADR-117): the 409 tells a caller that no longer holds the row
+        // its sequence.
         Guid owner = Guid.CreateVersion7();
         Guid mover = Guid.CreateVersion7();
         Guid installation = Guid.CreateVersion7();
