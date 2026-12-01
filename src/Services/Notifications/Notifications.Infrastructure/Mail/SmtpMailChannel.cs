@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
@@ -101,7 +102,7 @@ internal sealed partial class SmtpMailChannel(
                 await client.AuthenticateAsync(userName, password, attempt);
 
             phase = Phase.Sending;
-            await client.SendAsync(message, attempt);
+            await client.SendAsync(new SendRequest(message), attempt);
         }
         // The caller's, or an attempt timeout before the send, which the pipeline converts, counts and may retry.
         catch (OperationCanceledException) when (caller.IsCancellationRequested || phase != Phase.Sending)
