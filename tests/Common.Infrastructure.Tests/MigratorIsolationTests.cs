@@ -4,58 +4,82 @@ using Xunit;
 
 namespace Common.Infrastructure.Tests;
 
-/// <summary>ADR-185's check, held to every migrator under src/ rather than to the ones that exist today.</summary>
+/// <summary>ADR-185's check, held to the one runner and to every migrator under src/ that must go through it.</summary>
 public sealed partial class MigratorIsolationTests
 {
     [Fact]
-    public void Every_migrator_reads_the_isolation_before_it_migrates()
+    public void The_shared_runner_reads_the_isolation_before_it_migrates()
+    {
+        string runner = Path.Combine(
+            RepositoryRoot(), "src", "BuildingBlocks", "Common.Infrastructure", "Migration", "MigrationRunner.cs");
+
+        ChecksFirst(runner).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Every_migrator_runs_the_shared_runner_and_migrates_nothing_itself()
     {
         string root = RepositoryRoot();
-        string[] runners =
-        [
-            .. Directory.GetDirectories(Path.Combine(root, "src"), "*.Migrator", SearchOption.AllDirectories)
-                .Select(project => Path.Combine(project, "MigrationRunner.cs"))
-        ];
+        string[] migrators =
+            Directory.GetDirectories(Path.Combine(root, "src"), "*.Migrator", SearchOption.AllDirectories);
 
-        runners.ShouldContain(r => r.Contains("Web.Bff.Migrator"), "a scan missing a migrator proves nothing of it");
-        runners.Where(r => !ChecksFirst(r)).Select(r => Path.GetRelativePath(root, r)).ShouldBeEmpty();
+        migrators.ShouldContain(m => m.EndsWith("Web.Bff.Migrator"), "a scan missing a migrator proves nothing of it");
+
+        // A Migrate call in a migrator's own source would apply DDL with no isolation read ahead of it.
+        migrators
+            .SelectMany(m => Directory.GetFiles(m, "*.cs", SearchOption.TopDirectoryOnly))
+            .Where(file => Migration().IsMatch(SourceCode.WithoutComments(File.ReadAllText(file))))
+            .Select(file => Path.GetRelativePath(root, file))
+            .ShouldBeEmpty();
+
+        migrators
+            .Where(m => !RunsShared().IsMatch(
+                SourceCode.WithoutComments(File.ReadAllText(Path.Combine(m, "Program.cs")))))
+            .Select(m => Path.GetRelativePath(root, m))
+            .ShouldBeEmpty();
     }
 
     [Theory]
-    [InlineData("// if (await MigratorCommand.IsolationRefusalAsync(db, ct) is { } refusal)\n"
+    [InlineData("// if (await IsolationRefusalAsync(db, ct) is { } refusal)\n"
         + "//     throw new InvalidOperationException(refusal);\nawait db.Database.MigrateAsync(ct);")]
-    [InlineData("/* if (await MigratorCommand.IsolationRefusalAsync(db, ct) is { } refusal)\n"
+    [InlineData("/* if (await IsolationRefusalAsync(db, ct) is { } refusal)\n"
         + "    throw new InvalidOperationException(refusal); */\nawait db.Database.MigrateAsync(ct);")]
-    [InlineData("await MigratorCommand.IsolationRefusalAsync(db, ct);\nawait db.Database.MigrateAsync(ct);")]
+    [InlineData("await IsolationRefusalAsync(db, ct);\nawait db.Database.MigrateAsync(ct);")]
     [InlineData("var open = \"/*\"; await db.Database.MigrateAsync(ct); var close = \"*/\";\n"
-        + "if (await MigratorCommand.IsolationRefusalAsync(db, ct) is { } refusal)\n"
+        + "if (await IsolationRefusalAsync(db, ct) is { } refusal)\n"
         + "    throw new InvalidOperationException(refusal);\nawait db.Database.MigrateAsync(ct);")]
     [InlineData("var sql = \"\"\"\n/*\n\"\"\"; await db.Database.MigrateAsync(ct); var tail = \"\"\"\n*/\n\"\"\";\n"
-        + "if (await MigratorCommand.IsolationRefusalAsync(db, ct) is { } refusal)\n"
+        + "if (await IsolationRefusalAsync(db, ct) is { } refusal)\n"
         + "    throw new InvalidOperationException(refusal);\nawait db.Database.MigrateAsync(ct);")]
     [InlineData("var url = \"https://example.test\"; await db.Database.MigrateAsync(ct);\n"
-        + "if (await MigratorCommand.IsolationRefusalAsync(db, ct) is { } refusal)\n"
+        + "if (await IsolationRefusalAsync(db, ct) is { } refusal)\n"
         + "    throw new InvalidOperationException(refusal);\nawait db.Database.MigrateAsync(ct);")]
     [InlineData("_ = db.Database.MigrateAsync(ct);\n"
-        + "if (await MigratorCommand.IsolationRefusalAsync(db, ct) is { } refusal)\n"
+        + "if (await IsolationRefusalAsync(db, ct) is { } refusal)\n"
         + "    throw new InvalidOperationException(refusal);\nawait db.Database.MigrateAsync(ct);")]
     [InlineData("await db.Database.MigrateAsync(ct);\n"
-        + "if (await MigratorCommand.IsolationRefusalAsync(db, ct) is { } refusal)\n"
+        + "if (await IsolationRefusalAsync(db, ct) is { } refusal)\n"
         + "    throw new InvalidOperationException(refusal);")]
     public void A_check_that_is_commented_out_discarded_or_late_does_not_count(string source) =>
         GuardsFirst(source).ShouldBeFalse();
 
     [Theory]
     [InlineData("var url = \"https://example.test\";\n"
-        + "if (await MigratorCommand.IsolationRefusalAsync(db, ct) is { } refusal)\n"
+        + "if (await IsolationRefusalAsync(db, ct) is { } refusal)\n"
         + "    throw new InvalidOperationException(refusal);\nawait db.Database.MigrateAsync(ct);")]
     [InlineData("// .MigrateAsync( runs below\n"
-        + "if (await MigratorCommand.IsolationRefusalAsync(db, ct) is { } refusal)\n"
+        + "if (await IsolationRefusalAsync(db, ct) is { } refusal)\n"
         + "    throw new InvalidOperationException(refusal);\nawait db.Database.MigrateAsync(ct);")]
-    [InlineData("if (await MigratorCommand.IsolationRefusalAsync(db, cancellationToken: ct).ConfigureAwait(false) "
+    [InlineData("if (await IsolationRefusalAsync(db, cancellationToken: ct).ConfigureAwait(false) "
         + "is { } refusal)\n{\n    throw new InvalidOperationException(refusal);\n}\ndb.Database.Migrate();")]
     public void A_guarded_check_ahead_of_the_migration_counts_whatever_a_comment_names(string source) =>
         GuardsFirst(source).ShouldBeTrue();
+
+    [Theory]
+    [InlineData("// return await MigratorCommand.RunAsync(scope.ServiceProvider, CancellationToken.None);", false)]
+    [InlineData("return await MigratorCommand.RunAsync(scope.ServiceProvider, CancellationToken.None);", true)]
+    public void A_migrator_runs_the_shared_runner_only_through_a_call_that_is_code(string source, bool runs) =>
+        RunsShared().IsMatch(SourceCode.WithoutComments(source)).ShouldBe(runs);
 
     // Before, so a refused database is left as the operator made it, with no migration applied to it.
     private static bool ChecksFirst(string runner) => File.Exists(runner) && GuardsFirst(File.ReadAllText(runner));
@@ -82,7 +106,7 @@ public sealed partial class MigratorIsolationTests
     }
 
     [GeneratedRegex(
-        @"^\s*if \(await MigratorCommand\.IsolationRefusalAsync\([^()]*\)(?:\.ConfigureAwait\(false\))? "
+        @"^\s*if \(await IsolationRefusalAsync\([^()]*\)(?:\.ConfigureAwait\(false\))? "
             + @"is \{ \} (?<refusal>\w+)\)\s*\{?\s*throw new InvalidOperationException\(\k<refusal>\);",
         RegexOptions.Multiline)]
     private static partial Regex GuardedCheck();
@@ -90,4 +114,7 @@ public sealed partial class MigratorIsolationTests
     // Any spelling of a migration counts, so one ahead of the check is seen however it is written.
     [GeneratedRegex(@"\.Migrate(?:Async)?\(")]
     private static partial Regex Migration();
+
+    [GeneratedRegex(@"\bMigratorCommand\.RunAsync\(")]
+    private static partial Regex RunsShared();
 }

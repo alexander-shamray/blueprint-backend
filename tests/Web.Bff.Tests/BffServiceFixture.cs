@@ -25,7 +25,7 @@ public sealed class BffServiceFixture()
         MigratorRun.RunAsync(
             "Bff",
             MigratorHost.Build,
-            (services, ct) => services.GetRequiredService<MigrationRunner>().RunAsync(ct),
+            (services, ct) => MigratorCommand.RunAsync(services, ct),
             migratorConnectionString,
             runtimeConnectionString);
 

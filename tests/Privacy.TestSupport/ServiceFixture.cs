@@ -16,7 +16,7 @@ public sealed class ServiceFixture()
         MigratorRun.RunAsync(
             "Privacy",
             MigratorHost.Build,
-            (services, ct) => services.GetRequiredService<MigrationRunner>().RunAsync(ct),
+            (services, ct) => MigratorCommand.RunAsync(services, ct),
             migratorConnectionString,
             runtimeConnectionString);
 

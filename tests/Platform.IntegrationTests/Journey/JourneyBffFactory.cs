@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Web.Bff.Migrator;
+using Web.Bff.Persistence;
 
 namespace Platform.IntegrationTests.Journey;
 
@@ -36,7 +37,7 @@ internal sealed class JourneyBffFactory(string sql, string broker) : WebApplicat
         MigratorRun.RunAsync(
             "Bff",
             MigratorHost.Build,
-            (services, ct) => services.GetRequiredService<MigrationRunner>().RunAsync(ct),
+            (services, ct) => MigratorCommand.RunAsync(services, ct),
             migratorConnectionString,
             runtimeConnectionString: null);
 }

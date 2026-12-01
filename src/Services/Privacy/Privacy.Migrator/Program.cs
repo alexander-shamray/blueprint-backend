@@ -1,3 +1,4 @@
+using Privacy.Infrastructure.Persistence;
 using Privacy.Migrator;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -11,6 +12,4 @@ using IServiceScope scope = host.Services.CreateScope();
 if (scope.ServiceProvider.GetService<PrivacyRepublisher>() is { } republisher)
     return await republisher.RunAsync(CancellationToken.None);
 
-return await scope.ServiceProvider
-    .GetRequiredService<MigrationRunner>()
-    .RunAsync(CancellationToken.None);
+return await MigratorCommand.RunAsync(scope.ServiceProvider, CancellationToken.None);

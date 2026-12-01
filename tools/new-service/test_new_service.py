@@ -336,15 +336,20 @@ class OmitsTheSlice(unittest.TestCase):
             self.assertEqual(text.replace("Catalog", "Zulu"), rendered.replace("\r\n", "\n"))
 
     def test_the_migrator_renders_the_seed_hook_and_no_seed_rows(self):
-        # §14.3: the gate and the runner's optional seeder travel; the template's rows do not.
+        # §14.3: the gate and the shared runner's registration travel; the template's rows do not.
         migrator = "src/Services/Zulu/Zulu.Migrator"
         host = self.rendered.created[f"{migrator}/MigratorHost.cs"]
         self.assertIn('bool.TryParse(builder.Configuration["Seed:Enabled"]', host)
         self.assertIn("if (requested && builder.Environment.IsDevelopment())", host)
-        self.assertIn("builder.Services.AddScoped<ZuluSeeder>();", host)
-        runner = self.rendered.created[f"{migrator}/MigrationRunner.cs"]
-        self.assertIn("ZuluSeeder? seeder = null)", runner)
-        self.assertIn("await seeder.SeedAsync(ct);", runner)
+        self.assertIn("MigratorCommand.AddRunner(builder.Services);", host)
+        self.assertIn(
+            "MigratorCommand.AddSeeder<ZuluSeeder>(builder.Services, (seeder, ct) => seeder.SeedAsync(ct));", host)
+        command = self.rendered.created["src/Services/Zulu/Zulu.Infrastructure/Persistence/MigratorCommand.cs"]
+        self.assertIn('services.AddMigrationRunner<ZuluDbContext>("Zulu", seeds: true);', command)
+        # The runner is Common.Infrastructure's, so no copy of it is rendered to drift from the others.
+        self.assertNotIn(f"{migrator}/MigrationRunner.cs", self.rendered.created)
+        program = self.rendered.created[f"{migrator}/Program.cs"]
+        self.assertIn("return await MigratorCommand.RunAsync(scope.ServiceProvider, CancellationToken.None);", program)
         seeder = self.rendered.created[f"{migrator}/ZuluSeeder.cs"]
         self.assertIn("public Task SeedAsync(CancellationToken ct)", seeder)
         self.assertNotIn("INSERT", seeder)
@@ -1679,7 +1684,7 @@ class RendersAPureConsumer(unittest.TestCase):
         self.assertIn("services.AddMassTransitMessaging(configuration);", infrastructure)
         program = self.created(f"src/Services/{PROBE}/{PROBE}.Worker/Program.cs")
         self.assertIn("app.MapCommonHealthEndpoints();", program)
-        self.assertIn(f"src/Services/{PROBE}/{PROBE}.Migrator/MigrationRunner.cs", self.rendered.created)
+        self.assertIn(f"src/Services/{PROBE}/{PROBE}.Migrator/MigratorHost.cs", self.rendered.created)
 
     def test_the_application_registers_the_dispatcher_that_stages_nothing(self):
         application = self.created(f"src/Services/{PROBE}/{PROBE}.Application/DependencyInjection.cs")
@@ -2617,7 +2622,7 @@ class TheCommandLine(unittest.TestCase):
             # A count and not a list: a number a test pins fails when it is
             # wrong. Six and not seven, because this root has no `.github/` and
             # §15.1's allow-list step degrades without it.
-            self.assertIn("95 files created, 6 updated", out)
+            self.assertIn("94 files created, 6 updated", out)
             self.assertIn(f"port {PORT}", out)
             self.assertTrue((root / "src/Services/Zulu/Zulu.Api/Program.cs").exists())
 
@@ -2665,7 +2670,7 @@ class TheCommandLine(unittest.TestCase):
             self.assertEqual(0, code)
             self.assertEqual("", err)
             # Six shared files and not seven, because this root has no `.github/` either.
-            self.assertIn("68 files created, 6 updated, publishing no port.", out)
+            self.assertIn("67 files created, 6 updated, publishing no port.", out)
             self.assertFalse((root / "src/Services/Zulu/Zulu.Domain").exists())
 
     def test_fourteen_digits_that_are_not_a_date_refuse_in_one_line(self):
