@@ -1489,6 +1489,10 @@ the rules it keeps. The names those rules use here:
   inside `ServiceOptions.OperationTimeout`; at once on a delivered order, the
   one status nothing follows; and when the row is gone, as an erasure removes
   it.
+- **The bound on open streams.** `OrderStreamPolicy.StreamsPerCustomer` a
+  subject, past which the open is a 429 carrying
+  `OrderStreamPolicy.TooManyStreamsCode`
+  ([ADR-222](adr/ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md)).
 
 Each open stream reads its one row by key every `OrderEventStream.PollInterval`,
 so an update reaches the client one interval after the projection writes it.
