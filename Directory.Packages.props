@@ -210,7 +210,7 @@
          advisories fail §4.4's restores through NU1904 and NU1903. The version is
          the simulator image's tag, which the SimulatorImageTests hold equal,
          so it moves when the Compose mirror's wiremock.net pin does. -->
-    <PackageVersion Include="WireMock.Net" Version="2.20.0" />
+    <PackageVersion Include="WireMock.Net" Version="2.31.0" />
     <!-- Transitive of the row above, in SSH.NET's shape: WireMock.Net.Shared reaches it through
          Microsoft.AspNetCore.Http 2.3.9 at 2.3.0, and every version from 2.3.0 through 2.3.13 carries
          GHSA-6527-9fp8-r4x6, which NU1902 fails the restores §4.4 names on. -->
