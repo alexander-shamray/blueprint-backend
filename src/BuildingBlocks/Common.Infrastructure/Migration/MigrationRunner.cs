@@ -7,8 +7,8 @@ namespace Common.Infrastructure.Migration;
 
 /// <summary>§7.1's isolation read, <c>Database.Migrate()</c> (§7.4), §14.3's gated seed, and the exit code.</summary>
 /// <remarks>
-/// Every migrator runs it through its Infrastructure's <c>MigratorCommand</c>, since §4.2 keeps the migrator from
-/// naming a Common.* type. A type, since the exit code is the whole contract with §7.4's <c>backoffLimit</c>.
+/// Run through the <c>MigratorCommand</c> beside each <c>DbContext</c>, since §4.2 keeps Common.* from the migrator.
+/// A type, since the exit code is the whole contract with §7.4's <c>backoffLimit</c>.
 /// </remarks>
 public sealed class MigrationRunner<TContext>(
     TContext db,
