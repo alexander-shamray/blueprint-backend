@@ -46,6 +46,22 @@ request size limits.
 > forwards to. That is a statement about the trust boundary rather than a gap:
 > everything outside arrives here first.
 
+**Its JWT validation checks the token, never the session.** The gateway
+composes [§11.3](11-identity-authorization.md)'s `AddJwtAuthentication` as
+every host does, which reads signature, issuer, audience and lifetime and
+asks Keycloak nothing about the token or its session: Keycloak serves the
+signing keys and is never asked whether a session still stands. A session
+revoked at Keycloak is therefore not refused here before its access token
+expires: a request carrying that token keeps succeeding for up to
+`AuthenticationExtensions.RevocationBound`, and is refused with the 401 an
+unrevoked token would meet, once §11.3's `ClockSkew` has passed beyond the
+token's expiry
+([ADR-033](adr/ADR-033-revocation-is-bounded-by-the-token-lifetime-and-no-denylist-exists.md)).
+When the client itself observes the revocation, at its next token request,
+is [§11.1](11-identity-authorization.md)'s.
+A client suite that has to meet that 401 sooner shortens the token, as
+[§14.1](14-local-development.md)'s override does.
+
 **It is not the outermost edge.** TLS terminates at the cloud load balancer or
 Kubernetes Ingress, which then forwards plain HTTP inside the cluster. That
 matters beyond TLS: everything the gateway does per-client — rate limiting
