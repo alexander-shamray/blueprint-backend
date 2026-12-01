@@ -1,4 +1,6 @@
+using Privacy.Infrastructure.Persistence;
 using Privacy.Migrator;
+using Common.Infrastructure.Migration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shouldly;
@@ -41,6 +43,6 @@ public class SeedGateTests
         (scope.ServiceProvider.GetService<PrivacySeeder>() is not null).ShouldBe(registered);
 
         // Either way, which only the runner's parameter default makes true when the gate is shut (§14.3).
-        scope.ServiceProvider.GetRequiredService<MigrationRunner>().ShouldNotBeNull();
+        scope.ServiceProvider.GetRequiredService<MigrationRunner<PrivacyDbContext>>().ShouldNotBeNull();
     }
 }

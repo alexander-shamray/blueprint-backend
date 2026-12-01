@@ -1,4 +1,6 @@
+using Catalog.Infrastructure.Persistence;
 using Catalog.Migrator;
+using Common.Infrastructure.Migration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shouldly;
@@ -41,6 +43,6 @@ public class SeedGateTests
         (scope.ServiceProvider.GetService<CatalogSeeder>() is not null).ShouldBe(registered);
 
         // Either way, which only the runner's parameter default makes true when the gate is shut (§14.3).
-        scope.ServiceProvider.GetRequiredService<MigrationRunner>().ShouldNotBeNull();
+        scope.ServiceProvider.GetRequiredService<MigrationRunner<CatalogDbContext>>().ShouldNotBeNull();
     }
 }

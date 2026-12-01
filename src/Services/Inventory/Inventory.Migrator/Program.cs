@@ -1,3 +1,4 @@
+using Inventory.Infrastructure.Persistence;
 using Inventory.Migrator;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -7,6 +8,4 @@ using Microsoft.Extensions.Hosting;
 using IHost host = MigratorHost.Build(args);
 using IServiceScope scope = host.Services.CreateScope();
 
-return await scope.ServiceProvider
-    .GetRequiredService<MigrationRunner>()
-    .RunAsync(CancellationToken.None);
+return await MigratorCommand.RunAsync(scope.ServiceProvider, CancellationToken.None);

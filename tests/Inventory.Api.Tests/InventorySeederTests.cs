@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Common.Application;
 using Common.Contracts.Inventory.V1;
+using Common.Infrastructure.Migration;
 using Common.Infrastructure.Outbox;
 using Common.TestSupport;
 using Inventory.Domain.Stock;
@@ -138,7 +139,12 @@ public class InventorySeederTests(ServiceFixture fixture)
 
         await using InventoryDbContext db = Open(database);
         await using InventoryDbContext elsewhere = Open(absent);
-        MigrationRunner runner = new(db, log, new InventorySeeder(elsewhere, NullLogger<InventorySeeder>.Instance));
+        InventorySeeder seeder = new(elsewhere, NullLogger<InventorySeeder>.Instance);
+        MigrationRunner<InventoryDbContext> runner = new(
+            db,
+            log,
+            new MigrationSubject<InventoryDbContext>("Inventory", Seeds: true),
+            new MigrationSeed<InventoryDbContext>(seeder.SeedAsync));
 
         int exitCode = await runner.RunAsync(TestContext.Current.CancellationToken);
 
@@ -172,9 +178,7 @@ public class InventorySeederTests(ServiceFixture fixture)
         using IHost host = MigratorHost.Build(args);
         using IServiceScope scope = host.Services.CreateScope();
 
-        return await scope.ServiceProvider
-            .GetRequiredService<MigrationRunner>()
-            .RunAsync(TestContext.Current.CancellationToken);
+        return await MigratorCommand.RunAsync(scope.ServiceProvider, TestContext.Current.CancellationToken);
     }
 
     private static InventoryDbContext Open(string database) =>
@@ -209,7 +213,7 @@ public class InventorySeederTests(ServiceFixture fixture)
     }
 
     /// <summary>The runner's <c>Error</c> sentences, the lines an operator reads first.</summary>
-    private sealed class RunnerLog : ILogger<MigrationRunner>
+    private sealed class RunnerLog : ILogger<MigrationRunner<InventoryDbContext>>
     {
         public List<string> Errors { get; } = [];
 

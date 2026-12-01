@@ -5,6 +5,7 @@ using Catalog.Migrator;
 using Catalog.TestSupport;
 using Common.Application;
 using Common.Contracts.Catalog.V1;
+using Common.Infrastructure.Migration;
 using Common.Infrastructure.Outbox;
 using Common.TestSupport;
 using Microsoft.Data.SqlClient;
@@ -140,7 +141,12 @@ public class CatalogSeederTests(ServiceFixture fixture)
 
         await using CatalogDbContext db = Open(database);
         await using CatalogDbContext elsewhere = Open(absent);
-        MigrationRunner runner = new(db, log, new CatalogSeeder(elsewhere, NullLogger<CatalogSeeder>.Instance));
+        CatalogSeeder seeder = new(elsewhere, NullLogger<CatalogSeeder>.Instance);
+        MigrationRunner<CatalogDbContext> runner = new(
+            db,
+            log,
+            new MigrationSubject<CatalogDbContext>("Catalog", Seeds: true),
+            new MigrationSeed<CatalogDbContext>(seeder.SeedAsync));
 
         int exitCode = await runner.RunAsync(TestContext.Current.CancellationToken);
 
@@ -174,9 +180,7 @@ public class CatalogSeederTests(ServiceFixture fixture)
         using IHost host = MigratorHost.Build(args);
         using IServiceScope scope = host.Services.CreateScope();
 
-        return await scope.ServiceProvider
-            .GetRequiredService<MigrationRunner>()
-            .RunAsync(TestContext.Current.CancellationToken);
+        return await MigratorCommand.RunAsync(scope.ServiceProvider, TestContext.Current.CancellationToken);
     }
 
     private static CatalogDbContext Open(string database) =>
@@ -211,7 +215,7 @@ public class CatalogSeederTests(ServiceFixture fixture)
     }
 
     /// <summary>The runner's <c>Error</c> sentences, the lines an operator reads first.</summary>
-    private sealed class RunnerLog : ILogger<MigrationRunner>
+    private sealed class RunnerLog : ILogger<MigrationRunner<CatalogDbContext>>
     {
         public List<string> Errors { get; } = [];
 

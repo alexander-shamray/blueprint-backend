@@ -23,7 +23,7 @@ public class ServiceFixture()
         MigratorRun.RunAsync(
             "Ordering",
             MigratorHost.Build,
-            (services, ct) => services.GetRequiredService<MigrationRunner>().RunAsync(ct),
+            (services, ct) => MigratorCommand.RunAsync(services, ct),
             migratorConnectionString,
             runtimeConnectionString);
 
