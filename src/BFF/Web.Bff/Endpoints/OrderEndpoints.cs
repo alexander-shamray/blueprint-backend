@@ -58,6 +58,7 @@ public static class OrderEndpoints
 
                     return Results.Empty;
                 })
-            .WithName("StreamOrderEvents");
+            .WithName("StreamOrderEvents")
+            .RequireRateLimiting(OrderStreamPolicy.Name);   // ADR-222: held for the stream's life
     }
 }
