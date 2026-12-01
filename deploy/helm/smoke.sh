@@ -297,6 +297,9 @@ CALLS_REDIS='^[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*\.AddRedisConnections\('
 # reason, its type named bare or through its namespace: a host's Program.cs
 # names the handler in a comment too.
 ATTACHES_CREDENTIALS='^[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*\.AddHttpMessageHandler<([A-Za-z_][A-Za-z0-9_]*\.)*ClientCredentialsHandler>\('
+# ADR-223's switch, read where the host assigns it, in the same form: a line naming it in a comment or a string
+# is refused, so a call commented out puts the broker check back.
+READS_ASSISTANT_ONLY='^[[:space:]]*(bool[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*([A-Za-z_][A-Za-z0-9_]*\.)*AssistantOptions\.ServesAlone\('
 
 declares() {
     # declares <chart> <block> -> exit 0 when that block sets enabled: true
@@ -324,7 +327,7 @@ for chart in $SERVICE_CHARTS; do
     if [ -d "$src" ]; then
         # ADR-223: the release that owns the provider renders Assistant__Only, under which its host registers no
         # bus; held to the host's switch, so a Program.cs that drops it puts the broker check back.
-        if owns "$chart" assistant && grep -q 'AssistantOptions.ServesAlone(' "$src/Program.cs"; then
+        if owns "$chart" assistant && grep -qE "$READS_ASSISTANT_ONLY" "$src/Program.cs"; then
             check "$chart runs its host under Assistant:Only, so its chart declares no broker" \
                 lacks "$chart" broker
         elif grep -rq 'GetConnectionString("RabbitMq")' "$src"; then
@@ -393,6 +396,15 @@ check 'CALLS_REDIS refuses a commented-out call' \
 check 'CALLS_REDIS accepts the real invocation' \
     sh -c 'printf "        services.AddRedisConnections(configuration);\n" |
         grep -qE "$0"' "$CALLS_REDIS"
+check 'READS_ASSISTANT_ONLY refuses a commented-out read of the switch' \
+    sh -c 'printf "// bool assistantOnly = AssistantOptions.ServesAlone(builder.Configuration);\n" |
+        grep -qvE "$0"' "$READS_ASSISTANT_ONLY"
+check 'READS_ASSISTANT_ONLY refuses the read inside a string literal' \
+    sh -c 'printf "    \"x = AssistantOptions.ServesAlone(c)\";\n" |
+        grep -qvE "$0"' "$READS_ASSISTANT_ONLY"
+check 'READS_ASSISTANT_ONLY accepts the host'"'"'s assignment' \
+    sh -c 'printf "bool assistantOnly = AssistantOptions.ServesAlone(builder.Configuration);\n" |
+        grep -qE "$0"' "$READS_ASSISTANT_ONLY"
 check 'ATTACHES_CREDENTIALS refuses a comment that names the handler' \
     sh -c 'printf "// the token client carries no ClientCredentialsHandler:\n" |
         grep -qvE "$0"' "$ATTACHES_CREDENTIALS"
