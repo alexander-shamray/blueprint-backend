@@ -39,6 +39,26 @@ public sealed partial class MigratorIsolationTests
             .ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Every_MigratorCommand_resolves_the_shared_runner_and_migrates_nothing_itself()
+    {
+        string root = RepositoryRoot();
+        string[] bridges =
+            Directory.GetFiles(Path.Combine(root, "src"), "MigratorCommand.cs", SearchOption.AllDirectories);
+
+        bridges.ShouldContain(b => b.Contains("Web.Bff.Persistence"), "a scan missing a bridge proves nothing of it");
+
+        // Program.cs reaches the runner only through this file, so a bridge that migrated itself would skip the read.
+        bridges
+            .Where(file =>
+            {
+                string code = SourceCode.WithoutComments(File.ReadAllText(file));
+                return !ResolvesShared().IsMatch(code) || Migration().IsMatch(code);
+            })
+            .Select(file => Path.GetRelativePath(root, file))
+            .ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData("// if (await IsolationRefusalAsync(db, ct) is { } refusal)\n"
         + "//     throw new InvalidOperationException(refusal);\nawait db.Database.MigrateAsync(ct);")]
@@ -117,4 +137,7 @@ public sealed partial class MigratorIsolationTests
 
     [GeneratedRegex(@"\bMigratorCommand\.RunAsync\(")]
     private static partial Regex RunsShared();
+
+    [GeneratedRegex(@"GetRequiredService<MigrationRunner<\w+>>\(\)\s*\.RunAsync\(")]
+    private static partial Regex ResolvesShared();
 }
