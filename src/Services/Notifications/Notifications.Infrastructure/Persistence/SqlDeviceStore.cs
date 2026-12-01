@@ -30,9 +30,9 @@ internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptio
         FROM notifications.DeviceInstallations WITH (UPDLOCK, HOLDLOCK)
         WHERE InstallationId = @InstallationId;
 
-        -- Ordered by sequence alone, never by subject as the sign-out is: a second subject's registration moves the
-        -- row, and the installation id is a bearer name for it (ADR-117). Any caller is told a stale row's sequence,
-        -- since the app the move left needs it to come back, and within the step any guess above the row lands.
+        -- Ordered by sequence alone: a second subject's registration moves the row, and the installation id is a
+        -- bearer name for it (ADR-117). Any caller is told a stale row's sequence, since the app the move left needs
+        -- it to come back, and within the step any guess above the row lands.
         DECLARE @Current bigint = (SELECT Sequence FROM @Row);
         IF @Current IS NOT NULL
         BEGIN
