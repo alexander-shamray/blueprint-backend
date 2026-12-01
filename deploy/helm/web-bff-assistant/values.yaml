@@ -1,8 +1,8 @@
 # The BFF's assistant release (ADR-153): web-bff's image with the provider on,
-# in one replica, because a conversation lives in the memory of the process
-# that opened it (ADR-151). What is specific here is the single replica and
-# what keeps it single, the provider, and the one route that reaches it; the
-# host is web-bff's, so its accounts and Secrets are too.
+# in one replica, because a conversation lives in the process that opened it
+# (ADR-151). Specific here: the single replica and what keeps it single, the
+# provider, its one route, and Assistant:Only, under which the host holds only
+# the two of web-bff's credentials its tools use (ADR-223).
 
 workload:
   # §10.2's route file dials `http://web-bff-assistant:8080/` for the
@@ -79,7 +79,8 @@ ingress:
   enabled: false
 
 # web-bff's client, read from web-bff's Secret: two releases of one host are
-# one host to the realm, so this release adds no client (ADR-153).
+# one host to the realm, so this release adds no client (ADR-153). The tools'
+# pricing and stock hops present it (ADR-154).
 identity:
   authority: https://id.example.com/realms/commerce
   clientCredentials: true
@@ -89,8 +90,8 @@ identity:
     name: web-bff-identity
     key: client-secret
 
-# ADR-051's projection, on web-bff's runtime login. No migrator Secret: the
-# hook that would mount it is web-bff's chart's.
+# ADR-051's projection, on web-bff's runtime login, which the order tools
+# read. No migrator Secret: the hook that would mount it is web-bff's chart's.
 database:
   enabled: true
   connectionName: Bff
@@ -98,31 +99,19 @@ database:
     name: web-bff-database
     key: connection-string
 
-# web-bff's account (ADR-036): the host registers the projection's consumers
-# whichever release runs it, so this replica is one more competing consumer on
-# the same queues.
+# Off: under Assistant:Only the host registers no bus, so web-bff alone
+# consumes the projection's queues and this pod holds no broker account
+# (ADR-223).
 broker:
-  enabled: true
-  secretRef:
-    name: web-bff-rabbitmq
-    key: connection-string
+  enabled: false
 
 redis:
   enabled: false
 
-# web-bff's store and pair: the host registers its upload signer and refuses
-# to start without the store (ADR-106), though no route here reaches it. As on
-# web-bff, it never dials the store, so the policy carries no rule for it.
+# Off: under Assistant:Only the host registers no upload signer, which no
+# route here reached, so this pod holds no store pair (ADR-223).
 objectStore:
-  enabled: true
-  endpoint: https://objects.example.com
-  bucket: product-images
-  region: us-east-1
-  pathStyle: false
-  secretRef:
-    name: web-bff-object-store
-    accessKeyKey: access-key
-    secretKeyKey: secret-key
+  enabled: false
 
 push:
   apps: []
@@ -146,10 +135,11 @@ assistant:
 
 extraConfigMaps: []
 
-# ADR-065's fence, as ADR-153 and ADR-154 amend it: the gateway in, and out to
-# Catalog's and Inventory's gRPC ports for the tools' hops, the stores, the
-# identity provider and the model provider. Not Notifications: the device hop
-# is a route the gateway never sends here.
+# ADR-065's fence, as ADR-153, ADR-154 and ADR-223 amend it: the gateway in,
+# and out to Catalog's and Inventory's gRPC ports for the tools' hops, the
+# database, the identity provider and the model provider. Not Notifications:
+# the device hop is a route the gateway never sends here. Not the broker,
+# which this release does not dial.
 networkPolicy:
   ingressFrom:
     - { workload: gateway, port: http }
@@ -165,7 +155,6 @@ networkPolicy:
       - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: observability } }
   identity: { to: [] }
   database: { port: 1433, to: [] }
-  broker: { port: 5671, to: [] }   # amqps, as ADR-079 requires
   assistant: { to: [] }
 
 transport:

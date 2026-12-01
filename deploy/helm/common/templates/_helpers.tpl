@@ -227,6 +227,9 @@ Config; the key is commerce.env's. HTTPS unconditionally, as `commerce.requireUr
 {{- fail (printf "assistant.provider is %q, and this chart accepts anthropic alone: off is the main web-bff release, which carries no assistant block (ADR-153)." $provider) }}
 {{- end }}
 Assistant__Provider: {{ $provider | quote }}
+{{- /* The release that carries the provider is the one ADR-153 routes the assistant's paths alone, so the host
+serves those and registers no bus and no store, whose credentials its pod then never mounts (ADR-223). */}}
+Assistant__Only: "true"
 ANTHROPIC_BASE_URL: {{ include "commerce.requireUrl" (list .Values.assistant.baseUrl "assistant.baseUrl is required when assistant.enabled: it is the provider's address, which the network policy opens and the SDK dials (ADR-153).") | quote }}
 {{- end }}
 {{- if .Values.identity.clientCredentials }}
@@ -529,10 +532,9 @@ it. */}}
 {{- if and (or (.Values.objectStore).endpoint (.Values.objectStore).bucket (.Values.objectStore).region (.Values.objectStore).publicBaseUrl (.Values.objectStore).secretRef) (not (.Values.objectStore).enabled) }}
 {{- fail "objectStore.enabled is false but an objectStore setting is set. The host validates ProductImages:Store when it starts (§15.4), so this renders cleanly and the host does not start. A capability is a fact about the code, not an environment setting." }}
 {{- end }}
-{{- /* web-bff-assistant runs the BFF's host, which registers its upload signer whether or not a route reaches it
-and refuses to start without the store (ADR-153). */}}
-{{- if and (.Values.objectStore).enabled (not (has .Chart.Name (list "web-bff" "web-bff-assistant" "catalog"))) }}
-{{- fail (printf "objectStore.enabled is true on the %s chart, and only the BFF's releases (which sign an upload) and catalog (which attaches it) touch the store (ADR-106, ADR-153). This would mount a credential pair into a pod that never reads it." .Chart.Name) }}
+{{- /* Not web-bff-assistant: under Assistant:Only its host registers no upload signer (ADR-223). */}}
+{{- if and (.Values.objectStore).enabled (not (has .Chart.Name (list "web-bff" "catalog"))) }}
+{{- fail (printf "objectStore.enabled is true on the %s chart, and only web-bff (which signs an upload) and catalog (which attaches it) touch the store (ADR-106, ADR-223). This would mount a credential pair into a pod that never reads it." .Chart.Name) }}
 {{- end }}
 {{- if and (.Values.objectStore).publicBaseUrl (ne .Chart.Name "catalog") }}
 {{- fail "objectStore.publicBaseUrl is set on a chart that is not catalog. Only the service that stores a published image's URL builds it from a base (§10.8); on the BFF it would be a value nothing reads." }}
