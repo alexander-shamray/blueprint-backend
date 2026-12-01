@@ -21,10 +21,9 @@
          design-time supply chain runs on a developer's machine with their credentials. -->
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.14" />
     <!-- Transitive and pinned for the same reason: Microsoft.Data.SqlClient
-         reaches it at a 9.0 floor and MimeKit at 10.0.0, and both carry
-         advisories — every 10.0 below 10.0.13 carries CVE-2026-84008 — which
-         NU1903 reports in every project with a database and fails in the
-         restores §4.4 names. -->
+         reaches it at a 9.0 floor, which carries advisories — and every 10.0
+         below 10.0.13 carries CVE-2026-84008 — which NU1903 reports in every
+         project with a database and fails in the restores §4.4 names. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="10.11.1" />
     <!-- HybridCache's L2 (§8.2): AddStackExchangeRedisCache and
@@ -79,10 +78,11 @@
          by name, and referencing what is actually used keeps the register
          honest. -->
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8" />
-    <!-- Notifications' SMTP client and the message it submits (Appendix B). MimeKit is MailKit's own dependency at
-         exactly this version, pinned because the adapter names its types; the two ship as one release. -->
+    <!-- Notifications' SMTP client and the message it submits (Appendix B). MimeKit.Core is MailKit's own
+         dependency at exactly this version, pinned because the adapter names its types; the two ship as one
+         release, and MimeKit itself is MimeKit.Core with S/MIME and OpenPGP, which the adapter does not use. -->
     <PackageVersion Include="MailKit" Version="5.0.0" />
-    <PackageVersion Include="MimeKit" Version="5.0.0" />
+    <PackageVersion Include="MimeKit.Core" Version="5.0.0" />
     <!-- The S3 client behind the product image store (ADR-106), Catalog.Infrastructure's alone; AWSSDK.Core
          arrives with it. -->
     <PackageVersion Include="AWSSDK.S3" Version="4.1.0" />
