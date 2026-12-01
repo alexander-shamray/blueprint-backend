@@ -548,8 +548,9 @@ crossing Docker Desktop's port forward
 ([ADR-170](adr/ADR-170-the-stress-runs-generator-runs-on-the-compose-network-1582.md)).
 
 **A fourth override shortens the browser's tokens**, so that a client suite
-meets an expired one about a minute after it is issued rather than after
-[§11.3](11-identity-authorization.md)'s `RevocationBound`:
+meets an expired one after the override's `WEB_APP_ACCESS_TOKEN_LIFESPAN`
+rather than after [§11.3](11-identity-authorization.md)'s
+`AccessTokenLifetime`:
 `docker-compose.short-access-token.yml` starts Keycloak through
 `keycloak/short-access-token.sh`, which sets a client-level
 `access.token.lifespan` on `web-app` once the import has landed, and reports
