@@ -3,8 +3,9 @@
 **Decision.** The `web-bff-assistant` release runs the BFF host with
 `Assistant:Only` true, which the library chart renders as `Assistant__Only`
 beside `Assistant__Provider` whenever `assistant.enabled`, and so on that
-release alone. Under it the host registers neither ADR-051's projection nor
-the bus that feeds it, registers no upload signer, and maps its health routes
+release alone. Under it the host registers neither ADR-051's projection
+handlers nor the bus that feeds them, registers no upload signer, and maps its
+health routes
 and the assistant's and nothing else (`AssistantOptions.ServesAlone`, read in
 `Program.cs`). The release's chart therefore declares `broker.enabled: false`
 and `objectStore.enabled: false`, the library's object-store allow-list names
