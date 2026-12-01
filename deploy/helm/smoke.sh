@@ -322,7 +322,12 @@ src_of() { echo "$ROOT/$(field "$1" source)"; }
 for chart in $SERVICE_CHARTS; do
     src="$(src_of "$chart")"
     if [ -d "$src" ]; then
-        if grep -rq 'GetConnectionString("RabbitMq")' "$src"; then
+        # ADR-223: the release that owns the provider renders Assistant__Only, under which its host registers no
+        # bus; held to the host's switch, so a Program.cs that drops it puts the broker check back.
+        if owns "$chart" assistant && grep -q 'AssistantOptions.ServesAlone(' "$src/Program.cs"; then
+            check "$chart runs its host under Assistant:Only, so its chart declares no broker" \
+                lacks "$chart" broker
+        elif grep -rq 'GetConnectionString("RabbitMq")' "$src"; then
             check "$chart reads RabbitMq in src/, so its chart declares a broker" \
                 declares "$chart" broker
         fi
@@ -957,6 +962,8 @@ for chart in $SERVICE_CHARTS; do
         in_configmap "$ASSISTANT_RENDER" '^  Assistant__Provider: "anthropic"$'
     check "$chart: ANTHROPIC_BASE_URL is in the ConfigMap" \
         in_configmap "$ASSISTANT_RENDER" '^  ANTHROPIC_BASE_URL: "https://api.anthropic.com"$'
+    check "$chart: Assistant__Only is in the ConfigMap (ADR-223)" \
+        in_configmap "$ASSISTANT_RENDER" '^  Assistant__Only: "true"$'
     check "$chart: ANTHROPIC_API_KEY comes from a secretKeyRef, not a literal" \
         awk '/^ *- name: ANTHROPIC_API_KEY$/ { at = NR }
              at && NR == at + 1 && /^ *valueFrom:$/ { vf = 1 }
@@ -975,9 +982,9 @@ for chart in $SERVICE_CHARTS; do
         "assistant.enabled is false on the $chart chart" --set assistant.enabled=false \
         --set assistant.provider=null --set assistant.baseUrl=null --set assistant.apiKeySecretRef=null
 done
-# The main release keeps the provider off (ADR-153): its replicas share no conversation.
-check 'web-bff: no render carries Assistant__Provider or the provider key' \
-    test "$(grep -cE 'Assistant__Provider|ANTHROPIC_' "$OUT/web-bff.yaml")" -eq 0
+# The main release keeps the provider off (ADR-153), and serves every route: no assistant key at all (ADR-223).
+check 'web-bff: no render carries an Assistant__ key or the provider key' \
+    test "$(grep -cE 'Assistant__|ANTHROPIC_' "$OUT/web-bff.yaml")" -eq 0
 
 # The release's own service name, which the canary's selector tells it from web-bff by (ADR-153): set where the
 # chart states one, and nowhere else, so every other host still reports its assembly's name.
