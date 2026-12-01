@@ -880,7 +880,7 @@ no host can take the one without the others.
 | A route an operator has switched off | 503 | The gateway only (§10.2), `code` `service.suspended`, with `Retry-After`; nothing is forwarded. Not the row above: that one is a fault and this is a decision ([ADR-116](adr/ADR-116-a-gateway-route-to-a-service-an-operator-may-stop-is-switched-off-in-its-configuration-and-answers-503-at-the-edge-955.md)) |
 | A lock the request needed was not taken, because it stayed held or the wait ended as a deadlock victim | 503 | An exception thrown by the repository method that takes the lock, with `Retry-After` and a `code`. Contention inside this service, so not the row above, and 503 because the lock is taken before any work, so nothing took effect. A consumer meets the same exception and its retry stands. In the reference domain two services take such a lock, and [Appendix E.6.2](appendix-e-reference-domain.md#e62-error-catalogue-and-refusals) names each one's exception, method and `code` |
 | The request outlived its host's deadline | **504** | From the request-timeout middleware every host registers ([§9.7](09-messaging.md), [ADR-066](adr/ADR-066-a-request-past-its-hosts-deadline-is-answered-504.md)), `code` `request.timed_out`. Not 503, which says nothing was done: the deadline can fall after a commit, so whether the request took effect is unknown, and a write is retried under its own command identifier rather than a new one |
-| Rate limited | 429 | With `Retry-After`, but for the BFF's AI assistant, whose 429s carry none ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)) and a `code` instead, `AssistantEndpoints.RateLimitedCode` from its limiters, `AssistantEndpoints.ConversationsFullCode` from a full conversation store and `AssistantEndpoints.DailyLimitCode` from a spent daily token budget ([ADR-204](adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)). The gateway's carries no `code`, so a client tells the BFF's refusal from the edge's by the code, never by a missing header ([ADR-156](adr/ADR-156-the-bffs-assistant-gains-a-keyless-scripted-provider-for-development-1484-1485.md)) |
+| Rate limited | 429 | With `Retry-After`, but for the BFF's AI assistant, whose 429s carry none ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)) and a `code` instead, `AssistantEndpoints.RateLimitedCode` from its limiters, `AssistantEndpoints.ConversationsFullCode` from a full conversation store and `AssistantEndpoints.DailyLimitCode` from a spent daily token budget ([ADR-204](adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)), and for its order event stream, whose 429 carries none either and `OrderStreamPolicy.TooManyStreamsCode` ([ADR-222](adr/ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md)). The gateway's carries no `code`, so a client tells the BFF's refusal from the edge's by the code, never by a missing header ([ADR-156](adr/ADR-156-the-bffs-assistant-gains-a-keyless-scripted-provider-for-development-1484-1485.md)) |
 | Unhandled | 500 | **Never** include the exception message or stack trace |
 
 ### `Error`, and why its code is a closed vocabulary
@@ -1244,7 +1244,10 @@ reconnects, and one that missed an event reads the read. Each open stream reads
 its one row by key every poll interval and holds nothing between reads, so any
 replica serves any stream: the row is shared and the stream is its own whole
 state. The gateway's `authenticated` limiter (§10.3) counts each connect as a
-request, which bounds how often a subject may reopen one.
+request, which bounds how often a subject may reopen one, and the BFF's own
+concurrency limit bounds how many one subject holds open at once, refusing the
+next with a 429 (§10.5,
+[ADR-222](adr/ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md)).
 
 ## 10.8 A client-supplied file
 

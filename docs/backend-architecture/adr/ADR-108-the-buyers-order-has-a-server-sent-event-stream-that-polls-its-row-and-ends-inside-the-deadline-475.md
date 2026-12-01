@@ -55,6 +55,14 @@ and `Cache-Control: no-store` for the ones that honour them.
 §10.7 gains the route and its contract, and the one consumer builds against
 it as it did the reads.
 
+**Amended by
+[ADR-222](ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md)**:
+the gateway's limiter bounds how often a buyer connects, and the BFF's
+`OrderStreamPolicy` how many streams one buyer holds open at once. That bound
+is the one thing shared between streams: a count of each subject's open
+streams, in one replica's memory, holding no event and no row. This record is
+otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
