@@ -564,8 +564,9 @@ check refuses the token, and the client sees its 401 once §11.3's
 full-stack `up`, and it is a lever for a laptop alone: a deployed realm is
 provisioned outside this repository
 ([ADR-033](adr/ADR-033-revocation-is-bounded-by-the-token-lifetime-and-no-denylist-exists.md)).
-A revoked session meets no such lever, since no host asks Keycloak about a
-session ([§10.1](10-api-gateway.md)).
+A revoked session's 401 comes sooner under it only because its token
+expires sooner: no host asks Keycloak about a session, so nothing refuses
+that token before its expiry and the skew ([§10.1](10-api-gateway.md)).
 
 **A host process reads none of the container `environment:` blocks, so every
 key a service throws without has to be supplied to it.** **Five** do that, each
