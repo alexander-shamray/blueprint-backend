@@ -6,8 +6,8 @@ namespace Web.Bff.Orders;
 
 /// <summary>ADR-222's bound on the order event streams one buyer holds open, partitioned by the subject.</summary>
 /// <remarks>
-/// Its own rejection, so the refusal carries this route's code and not the assistant's: <c>AddCustomerAssistant</c>
-/// sets the host-wide rejection, which answers every policy that has none of its own.
+/// Its own rejection, so the refusal carries this route's code and not the assistant's: the host-wide rejection
+/// <see cref="Assistant.DependencyInjection.AddCustomerAssistant"/> sets answers every policy that has none.
 /// </remarks>
 public sealed class OrderStreamPolicy : IRateLimiterPolicy<Guid>
 {
