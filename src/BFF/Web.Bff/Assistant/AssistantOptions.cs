@@ -26,6 +26,12 @@ public sealed class AssistantOptions
     /// </summary>
     public string? Provider { get; set; }
 
+    /// <summary>
+    /// True on ADR-153's release: the host serves the assistant and its health alone, and registers neither the
+    /// projection's bus nor the upload store, so that pod holds no broker account and no store pair (ADR-223).
+    /// </summary>
+    public bool Only { get; set; }
+
     /// <summary>The model the Anthropic provider asks; the adapter's constant, which loads nothing of it.</summary>
     public string Model { get; set; } = AnthropicSettings.DefaultModel;
 
@@ -86,6 +92,10 @@ public sealed class AssistantOptions
                 $"{SectionName}:Provider is '{configured}'; it takes '{Off}', '{Anthropic}' or '{Scripted}'.")
         };
     }
+
+    /// <summary><see cref="Only"/>, read before the container is built, since it decides what is registered.</summary>
+    public static bool ServesAlone(IConfiguration configuration) =>
+        configuration.GetValue<bool>($"{SectionName}:{nameof(Only)}");
 
     /// <summary>The core's limits, or an exception naming the first key that is not positive.</summary>
     public AssistantLimits Limits()
