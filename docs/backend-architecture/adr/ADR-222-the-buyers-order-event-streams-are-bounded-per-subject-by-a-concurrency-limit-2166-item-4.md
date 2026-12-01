@@ -19,9 +19,10 @@ counts connects, not what is open: a stream lives for
 full bucket of `GatewayRateLimitOptions.AuthenticatedTokenLimit` lets one
 subject open that many streams in one burst, and about a quarter of
 `AuthenticatedTokensPerPeriod` at once on average after it is spent, each
-polling its row and taking a pooled SQL connection every poll interval. ADR-108 names that pool as the ceiling on
-watchers for every buyer together, so one account could spend a share of it
-that no buyer watching their own orders needs.
+polling its row and taking a pooled SQL connection every poll interval.
+ADR-108 names that pool as the ceiling on watchers for every buyer together,
+so one account could spend a share of it that no buyer watching their own
+orders needs.
 [ADR-204](ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)
 bounded the assistant's stream the same way for the same reason. Four is a
 few tabs and devices on one order or several: a buyer watches an order while
