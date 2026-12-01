@@ -462,7 +462,7 @@ def declared_instruments() -> set[str]:
                      "ends them, so it cannot be read")
                 continue
             named = {m.group(1): a[m.end():].strip() for a in arguments if (m := NAMED.match(a))}
-            # An observable's callback is its first argument; any other positional one would be the unit.
+            # An observable's callback comes first; any positional argument after it is refused, as one is the unit.
             positional = [a for a in arguments[1 if observable else 0:] if not NAMED.match(a)]
             if positional:
                 fail(f"{where} passes {positional[0]!r} by position; name it unit: or description:")
