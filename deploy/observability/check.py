@@ -450,9 +450,9 @@ def declared_instruments() -> set[str]:
         matched = {match.start() for match in matches}
         unread = sum(1 for call in INSTRUMENT_CALL.finditer(text) if call.start() not in matched)
         if unread:
-            # A name passed by `name:` or a constant would otherwise drop the instrument without a word.
+            # A name passed by `name:` or a constant, or a call not ending its statement, would otherwise vanish.
             fail(f"{source.relative_to(ROOT).as_posix()}: {unread} instrument call(s) INSTRUMENT cannot read; "
-                 "pass the name as the first argument, a string literal")
+                 "pass the name as the first argument, a string literal, and end the statement with the call's );")
         for match in matches:
             observable, kind, name, rest = match.groups()
             where = f"{source.relative_to(ROOT).as_posix()}: {name}"
