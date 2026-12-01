@@ -188,6 +188,26 @@ public class RealmImportTests
     }
 
     [Fact]
+    public void The_short_token_override_shortens_the_browser_token_and_nothing_a_host_refuses()
+    {
+        // §14.1's fourth override: above zero to be a lifetime, below §11.3's so ADR-040 accepts it.
+        string line = File
+            .ReadAllLines(RepositoryFile("deploy/compose/docker-compose.short-access-token.yml"))
+            .Single(l => l.TrimStart().StartsWith("WEB_APP_ACCESS_TOKEN_LIFESPAN:", StringComparison.Ordinal));
+        int seconds = int.Parse(
+            line[(line.IndexOf(':', StringComparison.Ordinal) + 1)..].Trim().Trim('"'),
+            CultureInfo.InvariantCulture);
+
+        seconds.ShouldBeGreaterThan(0);
+        seconds.ShouldBeLessThan(
+            (int)AuthenticationExtensions.AccessTokenLifetime.TotalSeconds,
+            "the override exists to make a token expire sooner than §11.3's lifetime");
+
+        File.ReadAllText(RepositoryFile("deploy/compose/keycloak/short-access-token.sh"))
+            .ShouldContain($"clientId={TokenClient}", Case.Sensitive, "the browser client is the one shortened");
+    }
+
+    [Fact]
     public void The_browser_is_issued_no_refresh_token()
     {
         // §11.2's flow ends at the browser, which holds no refresh token (ADR-034).
