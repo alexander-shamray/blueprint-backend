@@ -120,6 +120,25 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task A_device_moved_by_another_subject_comes_back_on_its_own_apps_next_start()
+    {
+        // The installation id is a bearer name, so the mover keeps the row only until the app's next start (ADR-117):
+        // the 409 tells a caller that no longer holds the row its sequence, which is what lets the app come back.
+        Guid owner = Guid.CreateVersion7();
+        Guid mover = Guid.CreateVersion7();
+        Guid installation = Guid.CreateVersion7();
+        await RegisterAsync(owner, installation, "token-a", 3);
+        (await RegisterAsync(mover, installation, "token-m", 10)).Outcome.ShouldBe(DeviceWriteOutcome.Applied);
+
+        (await RegisterAsync(owner, installation, "token-a", 4))
+            .ShouldBe(new DeviceWrite(DeviceWriteOutcome.Stale, 10));
+        (await RegisterAsync(owner, installation, "token-a", 11)).Outcome.ShouldBe(DeviceWriteOutcome.Applied);
+
+        (await SubjectAsync(installation)).ShouldBe(owner);
+        (await TokenAsync(installation)).ShouldBe("token-a");
+    }
+
+    [Fact]
     public async Task A_token_that_reappears_under_a_new_installation_leaves_the_old_one()
     {
         Guid subject = Guid.CreateVersion7();
