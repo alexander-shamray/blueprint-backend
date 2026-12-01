@@ -64,6 +64,13 @@ key and the processor, and §12.7's third-party test for the provider call.
 ADR-151 is otherwise unchanged; this decision is read beside it, as an ADR is
 amended and never rewritten.
 
+**Amended by
+[ADR-223](ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md)**:
+the release runs the host under `Assistant:Only`, which registers no bus and
+no upload signer, so it holds `web-bff`'s client and runtime login and no
+longer its broker account or store pair, and the store's allow-list no longer
+names it. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
