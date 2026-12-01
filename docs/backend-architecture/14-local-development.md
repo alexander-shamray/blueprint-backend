@@ -957,9 +957,9 @@ if (requested && builder.Environment.IsDevelopment())
     MigratorCommand.AddSeeder<CatalogSeeder>(builder.Services, (seeder, ct) => seeder.SeedAsync(ct));
 ```
 
-`MigratorCommand`, beside the `DbContext` in Catalog's Infrastructure, hands
-the registration to `Common.Infrastructure`: it registers the seeder and a
-`MigrationSeed<CatalogDbContext>` that runs it, since
+`MigratorCommand`, beside the service's `DbContext`, hands the registration
+to `Common.Infrastructure`: it registers the seeder and a
+`MigrationSeed<TContext>` that runs it, since
 [§4.2](04-solution-structure.md) keeps the migrator from naming a `Common.*`
 type itself.
 
