@@ -85,3 +85,9 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    groups:
+      # analyze refuses a configuration that another version's init wrote, so
+      # every step of the action moves as one.
+      codeql:
+        applies-to: version-updates
+        patterns: ['github/codeql-action*']
