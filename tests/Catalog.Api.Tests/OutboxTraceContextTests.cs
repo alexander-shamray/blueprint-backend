@@ -68,7 +68,7 @@ public sealed class OutboxTraceContextTests(ServiceFixture fixture) : IAsyncLife
                 fixture.OutboxJson);
         }
 
-        row.TraceParent.ShouldBe($"00-{request.TraceId.ToHexString()}-{request.SpanId.ToHexString()}-01");
+        row.TraceParent.ShouldBe($"00-{request.TraceId.ToHexString()}-{request.SpanId.ToHexString()}-{(byte)request.TraceFlags:x2}");
 
         await fixture.StageOutboxAsync(row);
         (await fixture.ProcessOutboxBatchAsync()).ShouldBe(1);
