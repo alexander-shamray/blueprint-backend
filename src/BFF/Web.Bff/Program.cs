@@ -122,6 +122,7 @@ builder.Services.AddSingleton<OrderReader>();
 
 // ADR-108's stream over that read; it holds no state of its own between polls, so a singleton is safe.
 builder.Services.AddSingleton<OrderEventStream>();
+builder.Services.AddRateLimiter(o => o.AddPolicy(OrderStreamPolicy.Name, new OrderStreamPolicy()));   // ADR-222
 
 // E.6.12's saved address, in this host's own schema (ADR-107); the validator is called by the endpoint (§6.4).
 builder.Services.AddSingleton<SavedAddressStore>();
