@@ -769,7 +769,17 @@ BROKER_CONTEXT = re.compile(
 # from mapping the configuration. The tag is a literal or the Dockerfile's base,
 # read through ComposeImage.BaseOf.
 STOCK_IMAGE = re.compile(
-    r'\bWithImage\s*\(\s*(?:"rabbitmq:|ComposeImage\s*\.\s*BaseOf\s*\(\s*"rabbitmq"\s*\))')
+    r'\b(?:WithImage|new\s+RabbitMqBuilder)\s*\(\s*'
+    r'(?:"rabbitmq:|ComposeImage\s*\.\s*BaseOf\s*\(\s*"rabbitmq"\s*\))')
+
+# A mapping of one file from the broker's context into a directory, in either
+# spelling Testcontainers has given it: FileInfo and a string before 4.17,
+# FilePath.Of and DirectoryPath.Of after. Reading one only would be a fixture
+# that maps, read as one that maps nothing.
+MAPPING = re.compile(
+    r'WithResourceMapping\(\s*(?:new\s+FileInfo|FilePath\s*\.\s*Of)\(\s*'
+    r'Path\.Combine\(\s*BrokerContextPath\(\),\s*"([^"]+)"\)\),\s*'
+    r'(?:DirectoryPath\s*\.\s*Of\(\s*)?"([^"]+)"')
 
 
 def _string_end(text: str, start: int) -> int:
@@ -924,9 +934,7 @@ def check_fixture_matches_dockerfile() -> None:
         name = path.relative_to(ROOT).as_posix()
         raw = read(path)
         text = code_only(raw)
-        mapped = dict(re.findall(
-            r'WithResourceMapping\(\s*new FileInfo\(Path\.Combine\(BrokerContextPath\(\),\s*"([^"]+)"\)\),\s*"([^"]+)"',
-            text))
+        mapped = dict(MAPPING.findall(text))
         if mapped:
             mapping[name] = mapped
         elif not builds_the_broker(code_only(raw, keep_strings=False)):
