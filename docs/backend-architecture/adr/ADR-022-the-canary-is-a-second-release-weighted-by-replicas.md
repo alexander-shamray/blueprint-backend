@@ -128,6 +128,12 @@ it — is **not** established here, and long-lived connections are the known way
 this mechanism under-delivers a weight. It is named as owed rather than
 implied.
 
+**Amended by
+[ADR-224](ADR-224-the-deployed-collector-files-a-pods-telemetry-under-the-service-name-and-track-its-chart-states-2166-amending-adr-022.md)**,
+which has a cluster's collector take the track and the service name from the
+sender's pod annotations, never from what the sender reports, and delete the
+sender's own before this record's copy. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
