@@ -23,8 +23,9 @@ out="$resolved.mutation"
 [ ! -e "$out" ] || { echo "already run: $out" >&2; exit 3; }
 
 here=$(cd "$(dirname "$0")" && pwd -P)
-python=python3
-command -v py >/dev/null 2>&1 && python="py -3.12"
+# The interpreter is pick-python.sh's, the one rule every launcher takes.
+. "$here/pick-python.sh"
+pick_python || { echo "no Python 3.12 or newer to run mutation_survivors.py" >&2; exit 4; }
 plan=$($python -I "$here/mutation_survivors.py" plan "$resolved")
 # Windows' py ends each line in CRLF and bash strips only the last, so a kept \r names a missing directory.
 plan=${plan//$'\r'/}

@@ -210,14 +210,16 @@ class CommandsEnforceTheEditingBoundariesTheyState(unittest.TestCase):
         self.assertEqual(['mode="${1:-all}"'], [line for line in code if positional.search(line)])
         self.assertNotIn("$mode\"", source.replace('"$mode" in', "").replace('--mode "$mode"', ""))
 
-    def test_the_timings_record_runs_where_no_py_launcher_exists(self):
-        # Linux and macOS have no `py`, so the recorder falls back to python3 as mutation-run.sh does.
-        code = [line.strip() for line in (SCRIPTS / "dotnet-test.sh").read_text(encoding="utf-8").splitlines()]
-        self.assertIn("python=python3", code)
-        self.assertIn('command -v py >/dev/null 2>&1 && python="py -3.12"', code)
-        self.assertEqual([], [line for line in code if line.startswith("py ")])
-        self.assertTrue(any(line.startswith("$python -I .claude/scripts/harness_timings.py record ")
-                            for line in code))
+    def test_the_timings_record_runs_on_pick_python_s_choice(self):
+        # The interpreter is pick-python.sh's, the one rule every launcher takes; with none the record is
+        # skipped rather than run on a name that may be the Store alias, and the exit is still the run's.
+        source = (SCRIPTS / "dotnet-test.sh").read_text(encoding="utf-8")
+        code = [line.strip() for line in source.splitlines() if not line.lstrip().startswith("#")]
+        self.assertIn('. "$root/.claude/scripts/pick-python.sh"', code)
+        guard = code.index("if pick_python; then")
+        self.assertTrue(code[guard + 1].startswith("$python -I .claude/scripts/harness_timings.py record "))
+        self.assertEqual([], [line for line in code if re.search(r"^py |python3|python=", line)])
+        self.assertEqual('exit "$code"', code[-1])
 
     # What `/validate-blueprint` actually audits, from its own opening lines.
     AUDITED_BY_VALIDATE_BLUEPRINT = {
