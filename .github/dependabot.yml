@@ -29,8 +29,8 @@ updates:
       fluentvalidation:
         applies-to: version-updates
         patterns: ['FluentValidation*']
-      # MailKit depends on MimeKit.Core at its own version and the adapter names
-      # both packages' types, so a bump of either alone fails to build.
+      # MailKit depends on its own release of MimeKit's message types, and the
+      # adapter names both packages' types, so a bump of either alone fails.
       mailkit:
         applies-to: version-updates
         patterns: ['MailKit', 'MimeKit*']
