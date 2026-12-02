@@ -944,6 +944,7 @@ redis:
 
 observability:
   otlpEndpoint: http://otel-collector.observability:4317
+  serviceName: <Service>.Api   # the host's own service.name; required (ADR-224)
 ```
 
 `image.registry` is the registry namespace only: each workload appends its
