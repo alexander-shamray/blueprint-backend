@@ -39,9 +39,9 @@ _TOUCH_ROW = re.compile(r"^\| *Touch set *\|(.*)$")
 # It closes on a run of its own character at least as long, then blanks alone; an unclosed one runs to the end.
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
-# A list item, block quote or HTML block start. GitHub ends a fence opened inside one when the container ends,
-# which a line reader cannot follow; so a row in a fence after one is refused rather than skipped, since GitHub may
-# show it as the table.
+# A list item, block quote or HTML block start. GitHub ends a fence opened in a list item or block quote when the
+# container ends, and opens none in an HTML block, which a line reader cannot follow; so a row in a fence after one
+# is refused rather than skipped, since GitHub may show it as the table.
 _CONTAINER = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)|^ {0,3}[<>]")
 # Any spelling GitHub could render as either row once such a fence ends early: indented, or without its pipe.
 _ROWISH = re.compile(r"^[ \t]*\|?[ \t]*(?:Class|Touch set)[ \t]*\|")
