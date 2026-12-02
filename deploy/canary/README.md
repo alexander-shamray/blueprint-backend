@@ -125,8 +125,9 @@ because a branch driven by the file it judges asserts nothing. Every value
    present, names other workloads, each with dotted values paths, and a pair
    is declared on one of its two descriptors alone. Its `offLadder` argues,
    and is present exactly when its chart states `strategy: Recreate`; its
-   `telemetryName` is the name its chart sets and not its `serviceName`; and
-   no two descriptors report one service name (ADR-153).
+   `telemetryName` is the name its chart sets and not its `serviceName`; its
+   `serviceName` is the one its chart states as `observability.serviceName`
+   (ADR-224); and no two descriptors report one service name (ADR-153).
 5. Every series the query templates read is vouched for: either a loaded alert
    reads it — and `deploy/observability/check.py` has already established
    that something publishes it — or it is an instrument of a meter
@@ -266,10 +267,11 @@ promoted only when each thing it does was observed doing it.
   series and rolls back: every rung, on a healthy canary. The requirement is in
   ADR-022; nothing here can check it, because the cluster's collector is not in
   this repository. Nor can it check ADR-224's: that the deployed collector
-  overwrites the `service.name` and `deployment.track` a sender reports with
-  its pod's annotations, and, before ADR-022's copy, deletes every datapoint
-  attribute whose name escapes to the `service_name` or `deployment_track`
-  label. Without both, any pod with telemetry egress can report another
+  associates each sender with its pod by the connection alone, overwrites the
+  `service.name` and `deployment.track` a sender reports with that pod's
+  annotations, and, before ADR-022's copy, deletes every datapoint attribute
+  whose name escapes to the `service_name` or `deployment_track` label.
+  Without all three, any pod with telemetry egress can report another
   service's canary.
 
 ## The two things worth knowing before reading the code
