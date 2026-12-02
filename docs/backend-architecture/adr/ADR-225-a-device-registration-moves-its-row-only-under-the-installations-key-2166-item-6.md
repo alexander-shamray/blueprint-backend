@@ -71,8 +71,8 @@ app's next start keys it. A mover who reaches such a row first keys it to
 themselves. They receive none of its pushes, since the move replaced the
 token, and the app is refused once and starts a new installation. **An app
 that loses its key but keeps its id** is refused and starts a new
-installation, and its old row ages out in `DeviceTokenOptions.StaleAfter`,
-or leaves sooner when its token reappears under the new installation. Each
+installation. Its old row is cleared when its token reappears under the new
+installation, and ages out in `DeviceTokenOptions.StaleAfter`. Each
 of these costs the app one refused request and a new row.
 
 The hash is kept as the installation id is kept: it is random, and it names
