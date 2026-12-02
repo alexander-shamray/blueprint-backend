@@ -97,6 +97,14 @@ still runs and every other check still passes, which is why
 `canary.py check` reads `deploy.yml` for them
 rather than trusting that a rollout nobody can run is still wired up.
 
+**Amended by
+[ADR-224](ADR-224-the-deployed-collector-files-a-pods-telemetry-under-the-service-name-and-track-its-chart-states-2166-amending-adr-022.md)**,
+under which a cluster's collector files a pod's series under the service name
+its chart states, not the one its entry assembly reports. A renamed assembly
+therefore changes the label, and stops a track emitting it, only where the
+collector trusts the sender, as §14.1's does; the refusal above still runs.
+This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
