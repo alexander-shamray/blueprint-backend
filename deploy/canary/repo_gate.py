@@ -673,7 +673,7 @@ STRATEGY = re.compile(r"(?m)^strategy:[ \t]*(\S+)[ \t]*(?:#.*)?$")
 # The direct two-space child alone, the key Helm and smoke.sh read; a nested one is another key.
 TELEMETRY_NAME = re.compile(r"  telemetryName:[ \t]*(\S+)")
 # `observability.serviceName`, the host's own name, which the pod's annotation states when no telemetryName does
-# (ADR-217), read the same way.
+# (ADR-224), read the same way.
 SERVICE_NAME = re.compile(r"  serviceName:[ \t]*(\S+)")
 
 
@@ -737,7 +737,7 @@ def _ladder_reads(name: str, entry: dict, root: Path) -> list[str]:
 
 
 def _telemetry_reads(name: str, entry: dict, root: Path) -> list[str]:
-    """Check 4 for `telemetryName` and the chart's `serviceName`: each the one the chart states (ADR-153, ADR-217)."""
+    """Check 4 for `telemetryName` and the chart's `serviceName`: each the one the chart states (ADR-153, ADR-224)."""
     failures = []
     declared = entry.get("telemetryName")
     if "telemetryName" in entry:
@@ -761,7 +761,7 @@ def _telemetry_reads(name: str, entry: dict, root: Path) -> list[str]:
         failures.append(
             f"workloads.{name}.serviceName is {host!r} and its chart's observability.serviceName is "
             f"{chart_host!r}, so the pod's annotation names a service the collector would overwrite its "
-            "series with and the canary does not select by (ADR-217)"
+            "series with and the canary does not select by (ADR-224)"
         )
     return failures
 
