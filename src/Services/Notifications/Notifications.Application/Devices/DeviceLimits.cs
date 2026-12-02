@@ -14,4 +14,7 @@ public static class DeviceLimits
 
     /// <summary>Well above either provider's token, and short enough for the unique key beside the app id.</summary>
     public const int MaxTokenLength = 1024;
+
+    /// <summary>The installation's key, in bytes: random, so its hash is all a row keeps (ADR-225).</summary>
+    public const int KeyLength = 32;
 }

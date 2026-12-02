@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
@@ -11,12 +12,12 @@ namespace Notifications.Infrastructure.Persistence;
 
 /// <summary>ADR-117's registration and sign-out, each one batch deciding against the row it holds locked.</summary>
 /// <remarks>
-/// UPDLOCK and HOLDLOCK take the installation's key, or its range when it has no row yet, so two requests for one
+/// UPDLOCK and HOLDLOCK take the installation's row, or its key range when it has none yet, so two requests for one
 /// installation run one after the other, as do two that name one token (ADR-118).
 /// </remarks>
 internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptions options) : IDeviceStore
 {
-    // What a sign-out leaves of a row: its installation id and sequence (ADR-117), and its last-seen time (ADR-118).
+    // What a sign-out leaves of a row: its id and sequence (ADR-117), last-seen time (ADR-118) and key hash (ADR-225).
     // The requests go with the subject, since one joined to an open request names it (ADR-138).
     private const string Cleared =
         "SubjectId = NULL, Platform = NULL, AppId = NULL, Token = NULL, RegisteredAt = NULL, ErasedUnder = N'[]'";
@@ -24,15 +25,21 @@ internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptio
     private const string RegisterSql =
         $"""
         DECLARE @Row TABLE (SubjectId uniqueidentifier NULL, Platform varchar(8) NULL, AppId varchar(255) NULL,
-            Token varchar(1024) NULL, Sequence bigint NOT NULL);
+            Token varchar(1024) NULL, Sequence bigint NOT NULL, KeyHash binary(32) NULL);
         INSERT @Row
-        SELECT SubjectId, Platform, AppId, Token, Sequence
+        SELECT SubjectId, Platform, AppId, Token, Sequence, KeyHash
         FROM notifications.DeviceInstallations WITH (UPDLOCK, HOLDLOCK)
         WHERE InstallationId = @InstallationId;
 
-        -- Ordered by sequence alone: a second subject's registration moves the row, and the installation id is a
-        -- bearer name for it (ADR-117). Any caller is told a stale row's sequence, since the app the move left needs
-        -- it to come back, and within the step any guess above the row lands.
+        -- Only the installation's key moves its row, live or cleared, so a caller knowing the id alone is refused and
+        -- told no sequence (ADR-225). A row from before keys holds none and takes the key of the next write applied.
+        IF EXISTS (SELECT 1 FROM @Row WHERE KeyHash IS NOT NULL AND KeyHash <> @KeyHash)
+        BEGIN
+            SELECT Outcome = 'Refused', Sequence = CAST(0 AS bigint);
+            RETURN;
+        END;
+
+        -- Then ordered by sequence, so the key's holder moves the row to a second subject (ADR-117).
         DECLARE @Current bigint = (SELECT Sequence FROM @Row);
         IF @Current IS NOT NULL
         BEGIN
@@ -65,8 +72,10 @@ internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptio
 
         IF @Current IS NULL
             INSERT notifications.DeviceInstallations
-                (InstallationId, SubjectId, Platform, AppId, Token, Sequence, RegisteredAt, LastSeenAt, ErasedUnder)
-            VALUES (@InstallationId, @SubjectId, @Platform, @AppId, @Token, @Sequence, @Now, @Now, @ErasedUnder);
+                (InstallationId, SubjectId, Platform, AppId, Token, Sequence, KeyHash, RegisteredAt, LastSeenAt,
+                    ErasedUnder)
+            VALUES (@InstallationId, @SubjectId, @Platform, @AppId, @Token, @Sequence, @KeyHash, @Now, @Now,
+                @ErasedUnder);
         ELSE
             UPDATE notifications.DeviceInstallations
             SET RegisteredAt = CASE
@@ -79,7 +88,7 @@ internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptio
                     ELSE @Now
                 END,
                 SubjectId = @SubjectId, Platform = @Platform, AppId = @AppId, Token = @Token,
-                Sequence = @Sequence, LastSeenAt = @Now, ErasedUnder = @ErasedUnder
+                Sequence = @Sequence, KeyHash = @KeyHash, LastSeenAt = @Now, ErasedUnder = @ErasedUnder
             WHERE InstallationId = @InstallationId;
 
         UPDATE notifications.DeviceInstallations
@@ -151,6 +160,7 @@ internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptio
                 AppId = Ansi(command.AppId, DeviceLimits.MaxAppIdLength),
                 Token = Ansi(command.Token, DeviceLimits.MaxTokenLength),
                 command.Sequence,
+                KeyHash = SHA256.HashData(command.Key),
                 Now = now,
                 options.MaxSequenceStep,
                 options.MaxPerSubject,
