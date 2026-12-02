@@ -13,7 +13,7 @@ namespace Common.TestSupport;
 public static class TestcontainersWarmUp
 {
     // Testcontainers' image-reference pattern, copied because its type is private. From 4.17 the library's own match
-    // is source-generated, so this interpreted one no longer warms it; #2263 removes the step.
+    // is source-generated, so this interpreted one no longer warms it, and the step is due for removal.
     private const string ImageReferencePattern =
         @"^(?<remote_name>(?:(?:(?:[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9])"
         + @"(?:\.(?:[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9]))*|\[(?:[a-fA-F0-9:]+)\])(?::[0-9]+)?\/)?"
@@ -50,7 +50,7 @@ public static class TestcontainersWarmUp
         }
     }
 
-    /// <summary>Matches an image reference once, so Testcontainers' timeout does not meet the engine cold.</summary>
+    /// <summary>Matches an image reference once with the copied pattern; it no longer warms 4.17's matcher.</summary>
     /// <returns>The tag it matched, which the test reads to show the pattern still accepts a reference.</returns>
     public static string WarmRegexEngine() =>
         new Regex(ImageReferencePattern, RegexOptions.None, TimeSpan.FromSeconds(30))
