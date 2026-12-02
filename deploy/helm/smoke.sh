@@ -1012,7 +1012,7 @@ done
 refuses_chart catalog 'a service name that is not one fails the render' \
     'observability.telemetryName is "web bff", which is not a service name' --set-string 'observability.telemetryName=web bff'
 
-# ADR-217: every pod states the name and track its telemetry is filed under, for the deployed collector to write
+# ADR-224: every pod states the name and track its telemetry is filed under, for the deployed collector to write
 # over what the sender reports. The name is the one the canary selects by, the descriptor's telemetry name, so it is
 # the chart's telemetryName where it states one and its serviceName elsewhere; one pair per Deployment.
 for chart in $SERVICE_CHARTS; do

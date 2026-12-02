@@ -1,4 +1,4 @@
-# ADR-217 — The deployed collector files a pod's telemetry under the service name and track its chart states (#2166), amending ADR-022
+# ADR-224 — The deployed collector files a pod's telemetry under the service name and track its chart states (#2166), amending ADR-022
 
 **Decision.** Every service chart states its host's own `service.name` as
 `observability.serviceName`, and `canary.py check` holds it to the descriptor's

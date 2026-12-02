@@ -230,7 +230,7 @@ decision looks wrong.
 | **ADR-221** | [Every image's base is pinned to its index digest beside its tag (#2166 item 7)](adr/ADR-221-every-images-base-is-pinned-to-its-index-digest-beside-its-tag-2166-item-7.md) |
 | **ADR-222** | [The buyer's order event streams are bounded per subject by a concurrency limit of the BFF's own (#2166 item 4), amending ADR-108](adr/ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md) |
 | **ADR-223** | [The assistant's release runs the BFF host under Assistant:Only, holding no broker account and no store pair, amending ADR-153 (#2166 item 14)](adr/ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md) |
-| **ADR-217** | [The deployed collector files a pod's telemetry under the service name and track its chart states (#2166), amending ADR-022](adr/ADR-217-the-deployed-collector-files-a-pods-telemetry-under-the-service-name-and-track-its-chart-states-2166-amending-adr-022.md) |
+| **ADR-224** | [The deployed collector files a pod's telemetry under the service name and track its chart states (#2166), amending ADR-022](adr/ADR-224-the-deployed-collector-files-a-pods-telemetry-under-the-service-name-and-track-its-chart-states-2166-amending-adr-022.md) |
 
 ---
 
