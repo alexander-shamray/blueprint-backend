@@ -1261,7 +1261,7 @@ this case, and this table is the owner of what each edge of it erases:
 | Holder | Erases | Reports as |
 |---|---|---|
 | Ordering | `Orders.CustomerId` anonymised, address purged, `OrderSummaries.CustomerId` cleared, bar an order placed under the request, under the customer's lock a placement also takes (ADR-099, ADR-137) | `ordering` |
-| Notifications | ended `NotificationLog` and `PushDeliveries` rows anonymised, contacts, waiting notices, pending deliveries and `OrderRecords` deleted, device rows cleared to their installation id and sequence ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md)), keeping the last-seen time the retention pass deletes them by ([ADR-118](adr/ADR-118-notifications-gains-an-api-host-for-device-registration-and-preferences-and-the-push-adapters-stay-in-the-worker-474.md)), consent journal entries anonymised, keeping their topic, channel, opt-in, times, client and chain as the evidence that the sends before the erasure were lawful ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)), bar an order placed under the request with its notices and deliveries, and a device row or entry written under it (ADR-099, ADR-138) | `notifications` |
+| Notifications | ended `NotificationLog` and `PushDeliveries` rows anonymised, contacts, waiting notices, pending deliveries and `OrderRecords` deleted, device rows cleared to their installation id and sequence ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md)) and their key's hash ([ADR-225](adr/ADR-225-a-device-registration-moves-its-row-only-under-the-installations-key-2166-item-6.md)), keeping the last-seen time the retention pass deletes them by ([ADR-118](adr/ADR-118-notifications-gains-an-api-host-for-device-registration-and-preferences-and-the-push-adapters-stay-in-the-worker-474.md)), consent journal entries anonymised, keeping their topic, channel, opt-in, times, client and chain as the evidence that the sends before the erasure were lawful ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)), bar an order placed under the request with its notices and deliveries, and a device row or entry written under it (ADR-099, ADR-138) | `notifications` |
 | Shipping | `DeliveryAddresses` rows deleted (ADR-052), `Shipments.ErasedUnder` emptied (ADR-103), bar an order placed under the request ([ADR-140](adr/ADR-140-shippings-erasure-keeps-an-order-placed-under-its-request-1275-amending-adr-052.md)) | `shipping` |
 | Payments | `PaymentOrders.CustomerId` anonymised and `PaymentOrders.ErasedUnder` emptied, bar an order placed under the request ([ADR-141](adr/ADR-141-payments-keeps-the-erasure-requests-an-order-was-placed-under-and-its-erasure-spares-that-order-1322-amending-adr-092.md)) | `payments` |
 | The BFF | order ids recorded, the subject's `bff.Orders` rows and saved address deleted, bar one placed or saved under the request (ADR-098, ADR-099, ADR-107, ADR-135) | `bff` |
@@ -1642,7 +1642,10 @@ once per install; a path segment that is not one matches no route and answers
 states.
 
 **A `PUT` registers**, on every start of the app and on every rotation, with
-a body of `platform` (`fcm` or `apns`), `appId`, `token` and `sequence`. **A
+a body of `platform` (`fcm` or `apns`), `appId`, `token`, `sequence` and
+`key`, the 32 random bytes the app minted with its installation id, as
+unpadded base64url
+([ADR-225](adr/ADR-225-a-device-registration-moves-its-row-only-under-the-installations-key-2166-item-6.md)). **A
 `DELETE` signs out**, with the sequence as its one query parameter,
 `?sequence=`, and no body. The sequence is the installation's counter, raised
 by the app before every request. Either answers 204 when the owning service
@@ -1651,7 +1654,10 @@ applies it or when it repeats the write before it, and a sign-out answers
 the row is another subject's
 ([ADR-121](adr/ADR-121-a-sign-out-above-a-cleared-device-row-moves-its-sequence-whoever-sends-it-and-an-invalid-token-answer-keeps-the-row-1034-474.md)).
 One out of order answers 409 with the `code` `device.stale_sequence` and a
-`sequence` member holding the row's. Both routes are `Convergent`.
+`sequence` member holding the row's. A registration whose key is not the
+row's answers 409 with the `code` `device.installation_claimed` and no
+`sequence`, before its sequence is read, and the app mints a new installation
+id and key. Both routes are `Convergent`.
 
 **The BFF refuses a malformed request before the hop**, with 400: a platform
 outside the pair,
@@ -1659,15 +1665,18 @@ an app id that `PushOptions.Apps` does not name for that platform, a token
 that is empty, longer than `DeviceRules.MaxTokenLength`, outside printable
 ASCII or a dot segment
 ([ADR-212](adr/ADR-212-a-value-spliced-into-an-outbound-path-segment-is-never-a-dot-segment-2165-amending-adr-084-and-adr-117.md)),
-and a sequence of zero or below. A sequence that does not bind as an
-integer, or a `DELETE` with none, is §10.5's unreadable-request 400 instead.
+a sequence of zero or below, and a key that is not
+`DeviceRules.KeyTextLength` characters of the URL-safe alphabet decoding to
+32 bytes. A sequence that does not bind as an integer, or a `DELETE` with
+none, is §10.5's unreadable-request 400 instead.
 `PushOptions` is bound from the `Push` section, and an empty list is a
 deployment that sends no push and refuses every registration.
 
 **The hop is `NotificationsHop`, with `CallerTokenHandler`** copying the inbound
 `Authorization` header, as §10.10 states. A reply `devices.proto` forbids — an
 outcome left unset, an applied or repeated write carrying a sequence other than
-the request's, or a stale one carrying none — is a 500.
+the request's, a stale one carrying none, or a refused one carrying any — is a
+500.
 
 **The cluster half is ADR-118's.** The hop resolves `notifications-api:8081`
 under Compose and in Kubernetes alike: there it is the Service of the API
@@ -1680,8 +1689,8 @@ table.
 `DeviceTokenOptions.StaleAfter` is deleted, and an erasure clears the
 subject's rows, bar one registered under the request
 ([ADR-138](adr/ADR-138-notifications-erasure-keeps-what-was-written-under-its-request-1192-amending-adr-117-and-adr-120.md)).
-The token is never a log attribute, a span attribute or part of
-an exception's message ([§13.4](13-observability.md)).
+The token and the key are never a log attribute, a span attribute or part
+of an exception's message ([§13.4](13-observability.md)).
 
 ### E.6.14 The notification preferences
 

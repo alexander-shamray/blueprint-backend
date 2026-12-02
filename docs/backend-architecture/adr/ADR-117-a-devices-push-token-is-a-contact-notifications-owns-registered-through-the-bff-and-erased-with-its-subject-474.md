@@ -210,6 +210,11 @@ holds for a reissue and a late copy of the same request as well, which
 clearing by the subject alone did not keep. A registration that raced the
 request's first pass lists nothing and is still cleared by a reissue.
 
+**Amended by [ADR-225](ADR-225-a-device-registration-moves-its-row-only-under-the-installations-key-2166-item-6.md).**
+A registration moves a row only under the installation's key, which the row
+keeps for its life, and one under another key is refused with no sequence, so
+the installation id alone no longer moves its row to a subject.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
