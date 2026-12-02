@@ -760,8 +760,8 @@ def _telemetry_reads(name: str, entry: dict, root: Path) -> list[str]:
     if chart_host != host:
         failures.append(
             f"workloads.{name}.serviceName is {host!r} and its chart's observability.serviceName is "
-            f"{chart_host!r}, so the pod's annotation names a service the collector would overwrite its "
-            "series with and the canary does not select by (ADR-224)"
+            f"{chart_host!r}, so the chart states a host name the descriptor does not, which the pod's annotation "
+            "carries wherever no telemetryName replaces it (ADR-224)"
         )
     return failures
 
