@@ -767,10 +767,8 @@ BROKER_CONTEXT = re.compile(
 # A tagged broker image is the stock route, whatever else the file builds: one
 # fixture may hold both routes, and its builder cannot excuse the stock image
 # from mapping the configuration. The tag is a literal or the Dockerfile's base,
-# read through ComposeImage.BaseOf.
-STOCK_IMAGE = re.compile(
-    r'\b(?:WithImage|new\s+RabbitMqBuilder)\s*\(\s*'
-    r'(?:"rabbitmq:|ComposeImage\s*\.\s*BaseOf\s*\(\s*"rabbitmq"\s*\))')
+# read through ComposeImage.BaseOf, found wherever the code passes it on.
+STOCK_IMAGE = re.compile(r'"rabbitmq:|\bComposeImage\s*\.\s*BaseOf\s*\(\s*"rabbitmq"\s*\)')
 
 # A mapping of one file from the broker's context into a directory, in either
 # spelling Testcontainers has given it: FileInfo and a string before 4.17,

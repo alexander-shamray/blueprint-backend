@@ -1254,7 +1254,10 @@ class BothTestcontainersSpellingsAreRead(unittest.TestCase):
         new, old = spelt_4_17(mapping_text()), spelt_4_6(mapping_text())
         self.assertIn("DirectoryPath.Of(", new, "the rewrite, not the gate")
         self.assertIn(f"new RabbitMqBuilder({STOCK_CALL})", new, "the rewrite, not the gate")
+        self.assertNotIn(f".WithImage({STOCK_CALL})", new, "the rewrite, not the gate")
+        self.assertNotIn("new FileInfo(", new, "the rewrite, not the gate")
         self.assertIn("new FileInfo(", old, "the rewrite, not the gate")
+        self.assertNotIn("DirectoryPath.Of(", old, "the rewrite, not the gate")
         self.assertIn(f".WithImage({STOCK_CALL})", old, "the rewrite, not the gate")
         return {"4.17": new, "4.6": old}
 
@@ -1279,6 +1282,19 @@ class BothTestcontainersSpellingsAreRead(unittest.TestCase):
                 failures = run_over_fixtures({PLANTED: both, "Platform.IntegrationTests": mapping_text()})
                 self.assertTrue(
                     any(PLANTED in f and "starts the stock broker image" in f for f in failures), failures)
+
+    def test_a_stock_image_passed_through_a_helper_is_still_the_stock_route(self):
+        # 4.17 takes the image in the constructor, so a fixture sharing one
+        # account across both routes hands it on through a helper.
+        helped = spelt_4_17(mapping_text()).replace(
+            f"new RabbitMqBuilder({STOCK_CALL})", f"Broker({STOCK_CALL})")
+        self.assertNotIn(f"new RabbitMqBuilder({STOCK_CALL})", helped, "the case, not the gate")
+        both = ("RabbitMqBuilder Broker(string image) => new RabbitMqBuilder(image);\n"
+                "IFutureDockerImage image = " + CHAIN + ".Build();\n"
+                + helped.replace("WithResourceMapping", "WithNothing"))
+        failures = run_over_fixtures({PLANTED: both, "Platform.IntegrationTests": mapping_text()})
+        self.assertTrue(
+            any(PLANTED in f and "starts the stock broker image" in f for f in failures), failures)
 
 
 class TheDeadLetterOperator(unittest.TestCase):
