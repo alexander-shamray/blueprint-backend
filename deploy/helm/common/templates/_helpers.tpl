@@ -190,13 +190,13 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | quote }}
 
 {{- /* The service.name a release reports: its telemetryName, else its host's own, which the chart states as
 observability.serviceName because the host takes it from ApplicationName and the chart cannot (§13.2). The pod's
-annotation states it for the deployed collector, which overwrites what a sender reports with it (ADR-217), and
+annotation states it for the deployed collector, which overwrites what a sender reports with it (ADR-224), and
 canary.py check holds both values to the descriptor. */}}
 {{- define "commerce.reportedServiceName" -}}
-{{- $host := include "commerce.require" (list (.Values.observability).serviceName "observability.serviceName is required: it is the host's own service.name, which the pod's annotation states for the deployed collector to overwrite a reported one with (ADR-217).") }}
+{{- $host := include "commerce.require" (list (.Values.observability).serviceName "observability.serviceName is required: it is the host's own service.name, which the pod's annotation states for the deployed collector to overwrite a reported one with (ADR-224).") }}
 {{- /* telemetryName's shape is held where commerce.config renders it. */}}
 {{- if not (regexMatch "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$" $host) }}
-{{- fail (printf "observability.serviceName is %q, which is not a service name this chart will accept: dot-separated words of letters and digits, as in Catalog.Api (ADR-217)." $host) }}
+{{- fail (printf "observability.serviceName is %q, which is not a service name this chart will accept: dot-separated words of letters and digits, as in Catalog.Api (ADR-224)." $host) }}
 {{- end }}
 {{- (.Values.observability).telemetryName | default $host -}}
 {{- end -}}

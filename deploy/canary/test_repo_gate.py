@@ -982,7 +982,7 @@ class SecondReleaseTests(unittest.TestCase):
         self.assertEqual("Web.Bff.Assistant", repo_gate._chart_telemetry_name(single))
 
     def test_every_shipped_chart_states_its_hosts_service_name(self) -> None:
-        """The gate's own subject for ADR-217: a pattern that read nothing would refuse every chart, not pass one."""
+        """The gate's own subject for ADR-224: a pattern that read nothing would refuse every chart, not pass one."""
         workloads = descriptor_model.entries(descriptor_model.load_plan()["workloads"])
         for name, entry in workloads.items():
             with self.subTest(workload=name):
@@ -998,7 +998,7 @@ class SecondReleaseTests(unittest.TestCase):
                 with mock.patch.object(repo_gate, "_chart_values", return_value=values):
                     failures = repo_gate._telemetry_reads("catalog", entry, descriptor_model.ROOT)
 
-                self.assertTrue(any("observability.serviceName" in f and "ADR-217" in f for f in failures), failures)
+                self.assertTrue(any("observability.serviceName" in f and "ADR-224" in f for f in failures), failures)
 
     def test_a_chart_whose_service_name_is_its_hosts_passes(self) -> None:
         entry = {"chart": "catalog", "serviceName": "Catalog.Api"}

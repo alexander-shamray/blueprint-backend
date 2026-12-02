@@ -265,7 +265,7 @@ promoted only when each thing it does was observed doing it.
   same**. Without it every query matches nothing, which this reads as an absent
   series and rolls back: every rung, on a healthy canary. The requirement is in
   ADR-022; nothing here can check it, because the cluster's collector is not in
-  this repository. Nor can it check ADR-217's: that the deployed collector
+  this repository. Nor can it check ADR-224's: that the deployed collector
   overwrites the `service.name` and `deployment.track` a sender reports with
   its pod's annotations, and, before ADR-022's copy, deletes every datapoint
   attribute whose name escapes to the `service_name` or `deployment_track`
