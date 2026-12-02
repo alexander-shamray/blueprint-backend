@@ -1,3 +1,4 @@
+import argparse
 import contextlib
 import ctypes
 import hashlib
@@ -905,6 +906,11 @@ class WriteTests(unittest.TestCase):
         self.assertEqual(["#1682", "#1683"], entry["keys"])
         self.assertEqual([r.line for r in self.s1().rows], entry["rows"])
         self.assertFalse((self.run_dir / "groups").exists())
+        # The run's own record holds the rows' cells; a day session's placing cells have nothing to place here.
+        moved = self.read()
+        code, err = self.cli("back", "S1", "--wave", "3")
+        self.assertEqual((2, moved), (code, self.read()))
+        self.assertIn("tasks back --run returns the rows its run saved, not --wave", err)
         self.assertEqual((0, ""), self.cli("back", "S1"))
         self.assertEqual("returned", dr.load_state(self.run_dir)["groups"]["S1"]["status"])
         self.write(FIXTURE)
@@ -1417,20 +1423,61 @@ class DayTests(unittest.TestCase):
         self.assertEqual((2, started), (code, self.read()))
         self.assertIn("S3 is held by an In progress row", out)
 
-    def test_back_with_no_saved_line_keeps_the_row_in_progress(self):
-        # An open issue goes back to its wave; a --what start or a row written by hand leaves none to go back to.
+    def test_back_with_no_saved_line_places_the_row_as_a_filing_would(self):
+        # A --what start merged with its issue open once had no route out of In progress. It goes where the live
+        # issue's labels put it, keeping its text, unplaced unless the caller names the wave and group.
+        self.issues = {1700: issue(1700, "Its title")}
+        self.start(1700, "feat/x", "--what", "Do it")
+        code, out = self.cli("back", "1700")
+        self.assertEqual((0, "back #1700: no saved line, placed in Remaining as U1; it waits unplaced until a "
+                             "session regroups it\n"), (code, out))
+        row = self.row(1700)
+        self.assertEqual(("Remaining", "U1", "Do it", db.UNPLACED, "bug, medium, code"),
+                         (row.section, row.group, row.cells[3], row.cells[5], row.cells[4]))
+        self.assertNotIn("#1700", section(self.read(), "In progress"))
+        db.groups(db.parse_tasks(self.read()))
+        self.start(1700, "feat/x", "--what", "Do it")
+        self.assertEqual(0, self.cli("done", "1700")[0])
+        self.start(1700, "feat/x", "--what", "Do it")
+        self.assertEqual((0, "back #1700: no saved line, placed in Remaining as M1\n"),
+                         self.cli("back", "1700", "--wave", "2", "--group", "M1"))
+        row = self.row(1700)
+        self.assertEqual(("Remaining", 2, "M1", "none", "Sonnet"),
+                         (row.section, row.wave, row.group, row.cells[5], row.cells[6]))
+        # A question waits on OWNER as well, and is still named as unplaced.
+        self.issues[1701] = issue(1701, "Ask", "OPEN", "question")
+        self.start(1701, "feat/q", "--what", "Ask it")
+        self.assertEqual((0, "back #1701: no saved line, placed in Remaining as U1; it waits unplaced until a "
+                             "session regroups it\n"), self.cli("back", "1701"))
+        self.assertEqual(f"OWNER; {db.UNPLACED}", self.row(1701).cells[5])
+        # A row written by hand has no saved line either, and goes the same way.
+        by_hand = FIXTURE.replace("| started |\n", "| started |\n| S3 | #1681 | Bind | `fix/b` | started |\n", 1)
+        self.write(by_hand.replace("| 1 | S3 | 1681 | Bind only the switch keys in `src/Gateway/Program.cs` | "
+                                   "security, code | none | Opus | none |\n", ""))
+        self.issues[1681] = issue(1681, "Bind", "OPEN", "tracking")
+        self.assertEqual((0, "back #1681: no saved line, placed in Tracking as —\n"), self.cli("back", "1681"))
+        self.assertEqual("| 5 | — | 1681 | Bind | tracking | none | — | none |",
+                         next(r for r in db.parse_tasks(self.read()).tracking if r.number == 1681).line)
+
+    def test_back_with_no_saved_line_refuses_a_closed_or_unknown_issue_and_keeps_the_row(self):
         self.start(1700, "feat/x", "--what", "Do it")
         started = self.read()
         code, out = self.cli("back", "1700")
         self.assertEqual((2, started), (code, self.read()))
-        self.assertIn("its wave is unknown", out)
-        by_hand = FIXTURE.replace("| started |\n", "| started |\n| S3 | #1681 | Bind | `fix/b` | started |\n", 1)
-        self.write(by_hand.replace("| 1 | S3 | 1681 | Bind only the switch keys in `src/Gateway/Program.cs` | "
-                                   "security, code | none | Opus | none |\n", ""))
-        written = self.read()
-        code, out = self.cli("back", "1681")
-        self.assertEqual((2, written), (code, self.read()))
-        self.assertIn("its wave is unknown", out)
+        self.assertIn("not an issue in this repository", out)
+        self.issues = {1700: issue(1700, "Its title", "CLOSED")}
+        code, out = self.cli("back", "1700")
+        self.assertEqual((2, started), (code, self.read()))
+        self.assertIn("tasks done 1700 ends its row", out)
+
+    def test_back_refuses_cells_for_a_row_whose_line_was_saved(self):
+        # The saved line is the row as it was placed; a cell given beside it would be silently dropped.
+        self.start(1683)
+        started = self.read()
+        code, out = self.cli("back", "1683", "--wave", "3")
+        self.assertEqual((2, started), (code, self.read()))
+        self.assertIn("goes back as tasks start saved it", out)
+        self.assertTrue((self.saved / "1683.md").is_file())
 
     def test_state_changes_only_the_state_cell(self):
         self.start(1681)
@@ -1494,6 +1541,27 @@ class DayTests(unittest.TestCase):
         self.assertEqual("In progress", self.row(1681).section)
         self.assertGreater(len(calls), 2)
 
+    def test_a_start_that_loses_the_race_keeps_the_winners_saved_row(self):
+        # Two branches start one issue at once: the other session's start lands between this one's read and its
+        # compare, so this one starts again from the fresh list and is refused there.
+        real, calls = db._read, []
+
+        def read(path):
+            text = real(path)
+            if Path(path) == self.path:
+                calls.append(path)
+                if len(calls) == 1:
+                    self.assertEqual(0, self.start(1681, "fix/other")[0])
+            return text
+        with mock.patch.object(db, "_read", read):
+            code, out = self.start(1681)
+        self.assertEqual(2, code)
+        self.assertIn("already in progress", out)
+        self.assertIn("`fix/other`", self.row(1681).line)
+        self.assertTrue((self.saved / "1681.md").is_file())
+        self.assertEqual(0, self.cli("back", "1681")[0])
+        self.assertEqual(FIXTURE, self.read())
+
     def test_a_list_that_never_holds_still_is_not_written(self):
         real, count = db._read, [0]
 
@@ -1540,11 +1608,19 @@ class DayTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             db.main(["tasks", "start", "1681", "--branch", "b", "--worktree", "w", "--tasks", str(self.path)])
 
-    def test_a_saved_row_that_cannot_be_kept_is_a_refusal_and_writes_nothing(self):
+    def test_a_saved_rows_directory_that_cannot_be_made_is_a_refusal_and_writes_nothing(self):
         self.saved.write_text("not a directory", encoding="utf-8")
         code, out = self.start(1681)
         self.assertEqual((2, FIXTURE), (code, self.read()))
         self.assertIn("could not make", out)
+
+    def test_a_saved_row_that_cannot_be_written_after_the_start_landed_says_so(self):
+        # The row is saved after the list is replaced, so a write that fails then leaves the start in place.
+        (self.saved / "1681.md").mkdir(parents=True)
+        code, out = self.start(1681)
+        self.assertEqual(2, code)
+        self.assertIn("was not kept", out)
+        self.assertEqual("In progress", self.row(1681).section)
 
     def test_a_crlf_list_stays_crlf(self):
         self.write(FIXTURE.replace("\n", "\r\n"))
@@ -1567,6 +1643,14 @@ def every_fixture_issue(**changes):
     found[1677] = issue(1677, "Record k6 timings", "OPEN", "bug", "paused")
     found.update({int(k.lstrip("n")): v for k, v in changes.items()})
     return found
+
+
+def run_actions():
+    """The `tasks` actions the parser main() parses with takes `--run` on, read from the parser built."""
+    def commands(parser):
+        return next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction)).choices
+    tasks = commands(db._parser())["tasks"]
+    return {name for name, action in commands(tasks).items() if "--run" in action._option_string_actions}
 
 
 class EventTests(unittest.TestCase):
@@ -1829,8 +1913,12 @@ class EventTests(unittest.TestCase):
         run = self.dir / "artifacts" / "dispatch" / RUN
         run.mkdir(parents=True)
         (run / "state.json").write_text("{}", encoding="utf-8")
+        # Every action the built parser gives --run, so one added later fails here until its case is written.
+        given = {"move": ("S1",), "back": ("S1",), "done": ("S1",), "place": ("1", "S3", "1700"),
+                 "rewrite": ("--from", "x")}
+        self.assertEqual(run_actions(), set(given))
         with mock.patch.dict(os.environ, {db.DISPATCHED: ""}):
-            for args in (("back", "S1"), ("done", "S1"), ("place", "1", "S3", "1700"), ("rewrite", "--from", "x")):
+            for args in ((action, *given[action]) for action in sorted(given)):
                 with self.subTest(args=args):
                     err = io.StringIO()
                     with contextlib.redirect_stderr(err):

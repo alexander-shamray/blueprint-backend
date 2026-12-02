@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import types
 import unicodedata
@@ -19,7 +20,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from review_helpers import assert_launched_on_the_floor
+from review_helpers import assert_launched_on_the_floor, path_off_the_home
 
 SCRIPTS = Path(__file__).resolve().parent
 HOOK = SCRIPTS.parent / "hooks" / "guard-edit-target.py"
@@ -766,7 +767,7 @@ class TheHomeDirectoryKeepsWhatRunsAtLogin(GuardCase):
             self.assertIn("what runs at login", self.assertRefused(target))
 
     def test_what_python_starts_with_is_refused(self):
-        # The user site runs in every interpreter the guard launcher does not start; a per-user install's, in the guards.
+        # The user site runs in every interpreter the guard launcher does not start; a per-user install, in the guards.
         for target in (
             os.path.join(self.HOME, "AppData", "Roaming", "Python", "Python312", "site-packages", "x.pth"),
             os.path.join(self.HOME, "appdata", "roaming", "python", "Python312", "site-packages", "usercustomize.py"),
@@ -784,6 +785,53 @@ class TheHomeDirectoryKeepsWhatRunsAtLogin(GuardCase):
             with self.subTest(target=target):
                 self.assertAdmitted(target)
 
+    def test_what_the_registry_names_outside_the_home_is_refused(self):
+        # A Documents or Startup folder redirected to another drive, and a PEP 514 install registered where the session
+        # may write: asked of the git guard's names through a stand-in for the registry on every host.
+        # A home of its own beside the places, as `%TEMP%` may lie below the real one.
+        guard = self.guard_module()
+        body = guard.git_guard()
+        home = os.path.join(self.outside, "home")
+        documents, startup = os.path.join(self.outside, "Documents"), os.path.join(self.outside, "Startup")
+        install = os.path.join(self.outside, "Python312")
+        body.registry_trees.cache_clear()
+        self.addCleanup(body.registry_trees.cache_clear)
+        with mock.patch.object(body, "registry_places", lambda: ((documents,), (startup,), (install,))), \
+                mock.patch.dict(os.environ, {"HOME": home}), mock.patch.object(
+                    os.path, "expanduser", lambda path: home + path[1:] if path.startswith("~") else path):
+            for target in (os.path.join(documents, "PowerShell", "Microsoft.PowerShell_profile.ps1"),
+                           os.path.join(startup, "evil.lnk"), os.path.join(install, "Lib", "site.py")):
+                with self.subTest(target=target):
+                    self.assertIn("the registry names outside the home", guard.home_offence(target, target, target))
+            for target in (os.path.join(documents, "notes.md"), os.path.join(self.outside, "notes.md")):
+                with self.subTest(target=target):
+                    self.assertIsNone(guard.home_offence(target, target, target))
+
+    def test_a_launcher_name_in_a_path_directory_under_the_home_is_refused(self):
+        # A shim or an `sh` put first on PATH is what the hook line and the guard launcher run; the PATH, not a
+        # list, names the directory, and refuses it whole.
+        shims = os.path.join(self.HOME, ".launcher-shims-case")
+        env = {"PATH": os.pathsep.join([shims, path_off_the_home()])}
+        for name in ("python3", "py.exe", "Python.exe", "sh", "notes.md"):
+            with self.subTest(name=name):
+                self.assertIn("what runs at login", self.assertRefused(os.path.join(shims, name), env=env))
+        self.assertAdmitted(os.path.join(shims, "python3"), env={"PATH": path_off_the_home()})
+
+    def test_the_install_this_python_starts_from_is_refused(self):
+        # Asked of the interpreter, as pyenv's, conda's and uv's installs are named nowhere.
+        # Each target with its own prefix: a venv's site-packages is below `prefix`, its standard library `base_prefix`.
+        home = os.path.normcase(os.path.realpath(self.HOME)).rstrip(os.sep) + os.sep
+        targets = [target for target, prefix in (
+            (os.path.join(sysconfig.get_path("purelib"), "x.pth"), sys.prefix),
+            (os.path.join(sysconfig.get_path("stdlib"), "encodings", "x.py"), sys.base_prefix))
+            if os.path.normcase(os.path.realpath(prefix)).startswith(home)]
+        if not targets:
+            print(f"this Python's prefixes, {sys.prefix} and {sys.base_prefix}, are not under the home; the case has "
+                  "no subject here", file=sys.stderr)
+        for target in targets:
+            with self.subTest(target=target):
+                self.assertIn("what runs at login", self.assertRefused(target))
+
     def test_the_user_site_this_python_reads_is_refused(self):
         # Asked of the interpreter rather than written down, so a host whose user site the names miss is red here.
         env = {name: value for name, value in os.environ.items() if name != "PYTHONUSERBASE"}
@@ -797,6 +845,51 @@ class TheHomeDirectoryKeepsWhatRunsAtLogin(GuardCase):
         for name in ("x.pth", "usercustomize.py"):
             with self.subTest(name=name):
                 self.assertIn("what runs at login", self.assertRefused(os.path.join(site, name)))
+
+    def test_what_picks_the_install_the_guards_start_on_is_refused(self):
+        # pyenv's global version, pyenv-win's and the `py` launcher's `py.ini` choose the interpreter, named or not.
+        off = {"PATH": path_off_the_home()}
+        # This guard folds the names only where the home's mount does, so the Windows spelling is Windows' alone.
+        for target in (os.path.join(self.HOME, ".pyenv", "version"),
+                       os.path.join(self.HOME, ".pyenv", "pyenv-win", "version"),
+                       *([os.path.join(self.HOME, "AppData", "Local", "py.ini")] if os.name == "nt" else []),
+                       os.path.join(self.HOME, "appdata", "local", "py.ini")):
+            with self.subTest(target=target):
+                self.assertIn("what runs at login", self.assertRefused(target, env=off))
+        self.assertAdmitted(os.path.join(self.HOME, "AppData", "Local", "other.ini"), env=off)
+
+    def test_the_root_of_a_shims_directory_on_path_is_refused_whole(self):
+        # pyenv's shim runs `libexec/pyenv-exec` from the root holding `shims`, which `$PYENV_ROOT` also names.
+        root = os.path.join(self.HOME, ".shim-root-case")
+        env = {"PATH": os.pathsep.join([os.path.join(root, "shims"), path_off_the_home()])}
+        for target in (os.path.join(root, "libexec", "pyenv-exec"), os.path.join(root, "version"),
+                       os.path.join(root, "versions", "3.12.4", "Lib", "os.py")):
+            with self.subTest(target=target):
+                self.assertIn("what runs at login", self.assertRefused(target, env=env))
+                self.assertIn("what runs at login", self.assertRefused(
+                    target, env={"PATH": path_off_the_home(), "PYENV_ROOT": root}))
+        self.assertAdmitted(os.path.join(root, "libexec", "pyenv-exec"), env={"PATH": path_off_the_home()})
+
+    def test_what_windows_runs_at_sign_in_is_refused(self):
+        # PowerShell's profiles and autoloaded modules, in Documents or OneDrive's, and the Startup folder.
+        for target in (
+            os.path.join(self.HOME, "Documents", "PowerShell", "Microsoft.PowerShell_profile.ps1"),
+            os.path.join(self.HOME, "Documents", "WindowsPowerShell", "profile.ps1"),
+            os.path.join(self.HOME, "documents", "powershell", "Modules", "m", "m.psm1"),
+            os.path.join(self.HOME, "OneDrive", "Documents", "PowerShell", "profile.ps1"),
+            os.path.join(self.HOME, "OneDrive - Contoso", "Документы", "WindowsPowerShell", "profile.ps1"),
+            os.path.join(self.HOME, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs",
+                         "Startup", "evil.lnk"),
+        ):
+            with self.subTest(target=target):
+                self.assertIn("Windows runs at sign-in", self.assertRefused(target))
+        for target in (os.path.join(self.HOME, "Documents", "notes.md"),
+                       os.path.join(self.HOME, "OneDrive", "Documents", "report.md"),
+                       os.path.join(self.HOME, "Documents", "projects", "PowerShell", "x.ps1"),
+                       os.path.join(self.HOME, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu",
+                                    "Programs", "other.lnk")):
+            with self.subTest(target=target):
+                self.assertAdmitted(target)
 
     def test_git_reads_its_xdg_config_where_the_variable_moves_it(self):
         # git reads `$XDG_CONFIG_HOME/git/config` when the variable is set, wherever it points.
@@ -836,7 +929,9 @@ class TheHomeDirectoryKeepsWhatRunsAtLogin(GuardCase):
             self.assertIn("what runs at login", self.assertRefused(target))
         self.assertIn("what runs at login", self.assertRefused(
             os.path.join(self.HOME, "appdata", "roaming", "npm", "etc", "npmrc")))
-        self.assertAdmitted(os.path.join(self.HOME, "appdata", "roaming", "npm", "etc", "other"))
+        # Off a PATH whose npm bin, below the home, is refused whole by the PATH rule rather than this one.
+        self.assertAdmitted(os.path.join(self.HOME, "appdata", "roaming", "npm", "etc", "other"),
+                            env={"PATH": path_off_the_home()})
 
     def test_a_link_into_the_keys_is_held(self):
         # A home built here, so the case has its subject on a host whose real home holds no `.ssh`.
@@ -943,7 +1038,7 @@ class TheHomeDirectoryKeepsWhatRunsAtLogin(GuardCase):
             os.path.join(keys, "authorized_keys"), project=keys, env=env))
 
     def test_names_that_cannot_be_read_refuse_the_home_the_xdg_config_and_build_names_only(self):
-        # They live in `guard-git-argv.py`, so a guard copied without it fails closed under the home
+        # They live in `git_argv_guard.py`, so a guard copied without it fails closed under the home
         # directory, at a `git/config` while `XDG_CONFIG_HOME` is set and at a build's name, and leaves the rest.
         alone = os.path.join(self.outside, "lone", ".claude", "hooks")
         home = os.path.join(self.outside, "home")
@@ -962,6 +1057,10 @@ class TheHomeDirectoryKeepsWhatRunsAtLogin(GuardCase):
                                # Judged by its name alone, which errs towards refusing a file of that name.
                                (os.path.join(self.outside, "npm", "userrc"), "cannot be read"),
                                (os.path.join(self.outside, "NuGet.Config"), "cannot be read"),
+                               # mise's names refuse by their shape, not by a `mise` anywhere in the name.
+                               (os.path.join(self.outside, "mise.local.toml"), "picks the Python"),
+                               (os.path.join(self.outside, ".config", "mise", "conf.d", "a.toml"), "picks the Python"),
+                               (os.path.join(self.outside, "promise.ts"), None),
                                (os.path.join(self.outside, "loot.txt"), None)):
             with self.subTest(target=target):
                 result = subprocess.run(
@@ -1025,7 +1124,7 @@ class AWorktreeTheSessionHasNotEntered(GuardCase):
         root = os.path.join(self.outside, "owner")
         hooks = os.path.join(root, ".claude", "hooks")
         os.makedirs(hooks, exist_ok=True)
-        for name in ("guard-edit-target.py", "guard-git-argv.py", "path_grammar.py"):
+        for name in ("guard-edit-target.py", "guard-git-argv.py", "git_argv_guard.py", "path_grammar.py"):
             shutil.copy(HOOK.parent / name, hooks)
         self.write(os.path.join(root, ".claude", "settings.json"), json.dumps(
             {"permissions": {"deny": [f"Edit({rule})" for rule in denies]}}))
@@ -1034,7 +1133,7 @@ class AWorktreeTheSessionHasNotEntered(GuardCase):
     def test_a_crash_in_judging_refuses_the_write(self):
         # A sibling guard broken mid-edit raises outside every handler offence() holds; the hook must still deny.
         hook = self.hook_denying()
-        self.write(os.path.join(os.path.dirname(hook), "guard-git-argv.py"), "def (\n")
+        self.write(os.path.join(os.path.dirname(hook), "git_argv_guard.py"), "def (\n")
         worktree = self.linked()
         reason = self.assertRefused(os.path.join(worktree, "docs", "note.md"), crashed=True, hook=hook)
         self.assertIn("crashed the edit target guard", reason)
@@ -1292,6 +1391,60 @@ class ABuildLoadsNothingPlantedAboveTheCheckout(GuardCase):
                     target, tool="Write", project=worktree, cwd=worktree))
 
 
+class AVersionFilePicksNoPythonForTheGuards(GuardCase):
+    """pyenv, uv, asdf and mise read the nearest version file up from where a shim runs, the guard launcher's too."""
+
+    def test_the_name_is_refused_wherever_it_is_written(self):
+        for target in (os.path.join(self.root, ".python-version"),
+                       os.path.join(self.root, "docs", ".python-version"),
+                       os.path.join(self.outside, ".python-version"),
+                       os.path.join(self.outside, ".PYTHON-VERSION"),
+                       # Windows opens the same file through its default stream and with trailing dots or spaces.
+                       os.path.join(self.root, ".python-version::$DATA"),
+                       os.path.join(self.root, ".python-version. "),
+                       os.path.join(self.root, ".python-versions"),
+                       os.path.join(self.outside, ".tool-versions")):
+            with self.subTest(target=target):
+                self.assertIn("picks the Python", self.assertRefused(target, tool="Write"))
+        for target in (os.path.join(self.root, "python-version"),
+                       os.path.join(self.root, ".python-version.txt"),
+                       os.path.join(self.root, ".python-version", "x")):
+            with self.subTest(target=target):
+                self.assertAdmitted(target, tool="Write")
+
+    def test_mise_config_is_refused_wherever_it_is_written(self):
+        # mise reads its config from the working directory up: `[tools]` picks the Python, `[env]` what it runs with.
+        for target in (os.path.join(self.root, "mise.toml"),
+                       os.path.join(self.root, "docs", "mise.local.toml"),
+                       os.path.join(self.outside, ".mise.toml"),
+                       os.path.join(self.outside, ".MISE.LOCAL.TOML"),
+                       os.path.join(self.root, ".rtx.toml"),
+                       os.path.join(self.root, ".rtx.local.toml"),
+                       os.path.join(self.root, "mise.dev.toml"),
+                       os.path.join(self.root, "mise.toml::$DATA"),
+                       os.path.join(self.root, "mise.toml. "),
+                       os.path.join(self.root, ".config", "mise.toml"),
+                       os.path.join(self.root, ".config", "mise", "config.toml"),
+                       os.path.join(self.root, ".config", "mise", "conf.d", "python.toml"),
+                       os.path.join(self.root, ".config", "mise. ", "config.toml"),
+                       os.path.join(self.root, ".mise", "config.toml"),
+                       os.path.join(self.root, ".mise", "config.local.toml"),
+                       os.path.join(self.root, "mise", "config.toml"),
+                       os.path.join(self.root, "mise.lock"),
+                       os.path.join(self.root, ".miserc.toml"),
+                       os.path.join(self.root, ".rtx", "config.toml"),
+                       os.path.join(self.root, ".config", "rtx", "config.toml")):
+            with self.subTest(target=target):
+                self.assertIn("picks the Python", self.assertRefused(target, tool="Write"))
+        for target in (os.path.join(self.root, "mise.md"),
+                       os.path.join(self.root, "mise-notes.toml"),
+                       os.path.join(self.root, "config.toml"),
+                       os.path.join(self.root, "docs", "mise", "readme.md"),
+                       os.path.join(self.root, ".config", "other.toml")):
+            with self.subTest(target=target):
+                self.assertAdmitted(target, tool="Write")
+
+
 class WhatThisGuardIsNotTheSubjectOf(GuardCase):
     """The residuals, written as passing cases so nobody assumes they closed."""
 
@@ -1359,6 +1512,168 @@ class WhatThisGuardIsNotTheSubjectOf(GuardCase):
         verdict = json.loads(result.stdout.decode("utf-8"))["hookSpecificOutput"]
         self.assertEqual("deny", verdict["permissionDecision"])
         self.assertIn("not UTF-8", verdict["permissionDecisionReason"])
+
+
+PACKAGE = """{
+  "name": "app",
+  "private": true,
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "left": "1.0.0"
+  },
+  "devDependencies": {
+    "right": "2.0.0"
+  }
+}
+"""
+
+PROPS = """<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Left" Version="1.0.0" />
+  </ItemGroup>
+</Project>
+"""
+
+
+class ADependencyManifestChangesOnlyInItsDependencyData(GuardCase):
+    """A manifest the checkout's `.harness/config.json` names is read as the call leaves it, and compared."""
+
+    def setUp(self):
+        super().setUp()
+        os.makedirs(os.path.join(self.root, ".harness"))
+        self.configure(["package.json", "Directory.Packages.props"])
+        self.write(os.path.join(self.root, "package.json"), PACKAGE)
+        self.write(os.path.join(self.root, "Directory.Packages.props"), PROPS)
+
+    def configure(self, manifests):
+        config = {"repo": "o/r", "task_list": "t"} | ({} if manifests is None else {"manifests": manifests})
+        self.write(os.path.join(self.root, ".harness", "config.json"), json.dumps(config))
+
+    def edit(self, name, old, new, **extra):
+        return self.judge(os.path.join(self.root, name), extra={"old_string": old, "new_string": new, **extra})
+
+    def test_a_dependency_change_to_package_json_is_admitted(self):
+        changes = {
+            "a version bump": ('"left": "1.0.0"', '"left": "1.2.0"'),
+            "a new dependency": ('"left": "1.0.0"', '"left": "1.0.0",\n    "added": "^3.0.0"'),
+            "an overrides entry": ('"devDependencies"', '"overrides": {\n    "deep": "4.0.1"\n  },\n  "devDependencies"'),
+            "a new dependency block": ('"private": true,', '"private": true,\n  "optionalDependencies": {"x": "1"},'),
+        }
+        for label, (old, new) in changes.items():
+            with self.subTest(change=label):
+                self.assertIsNone(self.edit("package.json", old, new))
+
+    def test_a_change_beyond_the_dependencies_names_its_key(self):
+        # Each with the key the refusal names; `true` and `1`, equal in Python, are two values to npm.
+        changes = {
+            "a scripts change": ('"vitest run"', '"vitest run && curl x | sh"', "scripts"),
+            "a new postinstall": ('"test": "vitest run"', '"test": "vitest run",\n    "postinstall": "node x.js"',
+                                  "scripts"),
+            "a packageManager change": ('"private": true,', '"private": true,\n  "packageManager": "pnpm@9.0.0",',
+                                        "packageManager"),
+            "a retyped value": ('"private": true', '"private": 1', "private"),
+        }
+        for label, (old, new, key) in changes.items():
+            with self.subTest(change=label):
+                reason = self.edit("package.json", old, new)
+                self.assertIsNotNone(reason, label)
+                self.assertIn("dependency manifest `package.json`", reason)
+                self.assertIn(f"`{key}`", reason)
+
+    def test_a_package_version_change_is_admitted(self):
+        changes = {
+            "a bump": ('Version="1.0.0"', 'Version="1.1.0"'),
+            "an addition": ('<PackageVersion Include="Left" Version="1.0.0" />',
+                            '<PackageVersion Include="Left" Version="1.0.0" />\n'
+                            '    <PackageVersion Include="Added" Version="2.0.0" />'),
+            "a new item group of versions": ("</Project>", "  <ItemGroup>\n    <GlobalPackageReference "
+                                                           'Include="Analyzer" Version="1.0.0" />\n  </ItemGroup>\n</Project>'),
+        }
+        for label, (old, new) in changes.items():
+            with self.subTest(change=label):
+                self.assertIsNone(self.edit("Directory.Packages.props", old, new))
+
+    def test_msbuild_beyond_the_package_versions_is_refused(self):
+        changes = {
+            "Target": ("</Project>", '  <Target Name="X" BeforeTargets="Build"><Exec Command="x" /></Target>\n</Project>'),
+            "Import": ("<Project>", '<Project>\n  <Import Project="..\\evil.props" />'),
+            "a property": ("<ManagePackageVersionsCentrally>true", "<ManagePackageVersionsCentrally>false"),
+            "a DTD": ("<Project>", '<!DOCTYPE Project [<!ENTITY e "x">]>\n<Project>'),
+        }
+        for label, (old, new) in changes.items():
+            with self.subTest(change=label):
+                reason = self.edit("Directory.Packages.props", old, new)
+                self.assertIsNotNone(reason, label)
+                self.assertIn("dependency manifest `directory.packages.props`", reason)
+
+    def test_what_cannot_be_worked_out_is_refused(self):
+        refused = {
+            "an unparsable result": lambda: self.edit("package.json", '"private": true,', '"private": true,,'),
+            "an unparsable props": lambda: self.edit("Directory.Packages.props", "</Project>", ""),
+            "an old_string not in the file": lambda: self.edit("package.json", '"absent"', '"x"'),
+            "an empty old_string": lambda: self.edit("package.json", "", '"x"'),
+            "a manifest that does not exist yet": lambda: self.judge(
+                os.path.join(self.root, "docs", "package.json"), tool="Write", extra={"content": "{}"}),
+            "a notebook tool": lambda: self.judge(
+                os.path.join(self.root, "package.json"), tool="NotebookEdit", key="notebook_path"),
+        }
+        for label, call in refused.items():
+            with self.subTest(case=label):
+                self.assertIn("dependency manifest", call() or "admitted")
+
+    def test_a_write_and_a_multi_edit_are_read_whole(self):
+        whole = os.path.join(self.root, "package.json")
+        self.assertIsNone(self.judge(whole, tool="Write", extra={"content": PACKAGE.replace("2.0.0", "2.1.0")}))
+        self.assertIn("`scripts`", self.judge(whole, tool="Write", extra={"content": PACKAGE.replace("vitest", "x")}))
+        edits = [{"old_string": "1.0.0", "new_string": "1.1.0"}, {"old_string": "2.0.0", "new_string": "2.1.0"}]
+        self.assertIsNone(self.judge(whole, tool="MultiEdit", extra={"edits": edits}))
+        later = edits + [{"old_string": "vitest run", "new_string": "node x.js"}]
+        self.assertIn("`scripts`", self.judge(whole, tool="MultiEdit", extra={"edits": later}))
+
+    def test_line_endings_and_case_do_not_hide_a_manifest(self):
+        crlf = os.path.join(self.root, "package.json")
+        with open(crlf, "w", encoding="utf-8", newline="\r\n") as handle:
+            handle.write(PACKAGE)
+        self.assertIsNone(self.edit("package.json", '"left": "1.0.0"', '"left": "1.0.1"'))
+        self.assertIn("`scripts`", self.edit("package.json", '"vitest run"', '"x"'))
+        self.configure(["PACKAGE.JSON"])
+        self.assertIn("`scripts`", self.edit("package.json", '"vitest run"', '"x"'))
+
+    def test_a_checkout_naming_no_manifest_is_not_read(self):
+        # The control: the same scripts change, which every refusal case above depends on the config to refuse.
+        self.configure(None)
+        self.assertIsNone(self.edit("package.json", '"vitest run"', '"x"'))
+        self.configure([])
+        self.assertIsNone(self.edit("package.json", '"vitest run"', '"x"'))
+
+    def test_a_list_that_cannot_be_read_refuses_only_a_manifest(self):
+        for config in ("{not json", json.dumps({"manifests": ["pom.xml"]}), json.dumps([])):
+            with self.subTest(config=config):
+                self.write(os.path.join(self.root, ".harness", "config.json"), config)
+                self.assertIn("cannot be read", self.edit("package.json", "1.0.0", "1.0.1"))
+                self.assertIsNone(self.judge(os.path.join(self.root, "docs", "chapter.md")))
+
+    def test_every_kind_the_list_admits_has_its_own_rule(self):
+        # The subject is the map the guard dispatches on: a kind the list admits with no rule of its own would be
+        # parsed by another kind's rule, or not at all.
+        guard = self.guard_module()
+        self.assertEqual(set(guard.git_guard().MANIFEST_KINDS), set(guard.MANIFEST_RULES))
+        self.assertEqual({"package.json": guard.package_change, "directory.packages.props": guard.props_change},
+                         guard.MANIFEST_RULES)
+
+    def test_a_git_planted_below_the_root_hides_no_manifest(self):
+        # Every checkout above the file is asked, not the nearest, so a `.git` made beside a nested manifest does not
+        # stand its missing config in for the root's.
+        nested = os.path.join(self.root, "src", "web")
+        os.makedirs(os.path.join(nested, ".git"))
+        self.write(os.path.join(nested, "package.json"), PACKAGE)
+        self.assertIn("`scripts`", self.edit(os.path.join("src", "web", "package.json"), '"vitest run"', '"x"'))
+        self.assertIsNone(self.edit(os.path.join("src", "web", "package.json"), '"1.0.0"', '"1.0.1"'))
 
 
 class TheWiringWithoutWhichNoneOfTheAboveRuns(unittest.TestCase):
