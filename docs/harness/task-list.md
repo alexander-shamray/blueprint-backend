@@ -97,7 +97,9 @@ work that ends with its issue open, which `/ship` step 6 runs.
   last.
 
 A row the helper adds takes the issue's title as its task only when the
-repository owner opened the issue; any other reads `Issue #<n>, not opened
+repository owner opened the issue, or a workflow of the repository opened it
+under a title `gh-issue-owned.sh` admits (`docs/harness-boundaries.md`,
+*Headless dispatched sessions*); any other reads `Issue #<n>, not opened
 by the repository owner`, since the dispatcher reads the list and a
 stranger's title is text it would read as the owner's.
 
@@ -119,7 +121,7 @@ another session changed it in between.
 | Work starts with no issue | `tasks start owed --branch <b> --worktree <w> --what <text>` |
 | A pull request opens | `tasks state <n> 'PR #<p> open'`, or `state owed … --branch <b>` |
 | A pull request merges | `tasks done <n>`, or `done owed --branch <b>` |
-| Work ends with its issue open | `tasks back <n>` |
+| Work ends with its issue open | `tasks back <n>`; a row `tasks start` saved no line for goes where its labels put it, unplaced, or placed by `--wave`, `--group` and the other cells |
 | An issue is filed | The filing helper calls `tasks place <n>`; a session placing it itself adds `--wave`, `--group` and the other cells |
 | An issue is closed, reopened, paused or unpaused, or its `tracking` label changes | `tasks sync <n>`; `issue_decisions.py` runs it after `close` and `unblock` |
 | Any doubt about the whole list | `tasks reconcile` |

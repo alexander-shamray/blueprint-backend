@@ -1077,8 +1077,11 @@ its stop: where two workflows are red, answering one does not license landing
 over the other. It is keyed on the argument rather than on a `Reverts:` trailer
 because a fix forward, such as an external drift no revert undoes, carries none.
 A resumed run that drops the argument stops, and is resumed with it. A
-dispatched run's leading tag is not that argument, so it stops too: which of a
-red `main`'s answers lands first is the owner's.
+dispatched run whose leading tag holds that number and no other is that
+argument too: `/dispatch` launches a group on a red `main` only when the one
+open issue is all it holds, so its tag is the issue's own number given by the
+code that chose it, and no row beside it lands under the exemption
+(`docs/commands/dispatch.md`, *A red main*). Any other dispatched run stops.
 
 **`MERGEABLE` is GitHub's answer about a merge commit, and the step below asks
 for a rebase**, which replays each commit and can conflict where merging the
@@ -1363,10 +1366,12 @@ the branch still stands and the row stays *In progress* naming one about to go:
 `back` waits for line 9's drop, and a branch a refused removal kept keeps its
 row *In progress*, which that section allows while a branch remains. A row
 `tasks start` saved nothing for, one started with `--what` or by a hand edit
-from before the helper owned the list, is the exception it cannot place: its
-wave is in no cell, so `back` refuses, the row stays *In progress* with no
-branch behind it, and the report hands it to the owner to put in its wave,
-rather than the session guessing one (`docs/commands/branch.md`, *Step 5*).
+from before the helper owned the list, has its wave in no cell, so `back`
+puts it where its labels do, and in *Remaining* unplaced, where `board` holds
+it until a session regroups it, rather than the session guessing a wave; it
+prints where the row went, so the report can name an unplaced one. Before #774
+it refused, and the row stayed *In progress* naming a branch that was gone
+(`docs/commands/branch.md`, *Step 5*).
 
 Line 5 runs on both paths, the pull on `main` or the fetch elsewhere,
 because skipping it leaves local `main` a merge behind — precisely the state
