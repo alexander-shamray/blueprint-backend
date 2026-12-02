@@ -51,8 +51,8 @@ the reach of a single-developer stack. A migration Job's pod carries no
 annotations, so its telemetry keeps no track, which no canary query reads
 anyway. ADR-050's renamed-assembly failure now holds only for the name a
 sender reports, which a cluster's collector replaces with the chart's; its
-refusal still runs. ADR-022 is otherwise unchanged; this decision is read beside it, as an
-ADR is amended and never rewritten.
+refusal still runs. ADR-022 is otherwise unchanged; this decision is read
+beside it, as an ADR is amended and never rewritten.
 
 ---
 
