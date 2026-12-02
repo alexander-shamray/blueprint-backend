@@ -1,4 +1,6 @@
+using System.Buffers.Text;
 using Common.Web;
+using Google.Protobuf;
 using FluentValidation;
 using Notifications.Devices.V1;
 using Web.Bff.Devices;
@@ -11,6 +13,9 @@ public static class DeviceEndpoints
 {
     /// <summary>The 409's code, which tells an app to set its counter one past the reply's sequence (§10.5).</summary>
     public const string StaleSequenceCode = "device.stale_sequence";
+
+    /// <summary>The 409's code for a row held under another key: the app mints a new installation (ADR-225).</summary>
+    public const string InstallationClaimedCode = "device.installation_claimed";
 
     public static void MapDeviceEndpoints(this IEndpointRouteBuilder app)
     {
@@ -40,7 +45,8 @@ public static class DeviceEndpoints
                             Platform = request.Platform,
                             AppId = request.AppId,
                             Token = request.Token,
-                            Sequence = request.Sequence
+                            Sequence = request.Sequence,
+                            Key = ByteString.CopyFrom(Base64Url.DecodeFromChars(request.Key))
                         },
                         cancellationToken: ct);
 
@@ -72,7 +78,10 @@ public static class DeviceEndpoints
             .WithName("DeleteDevice");
     }
 
-    /// <summary>204 for a write applied or repeated, 409 with the row's sequence for a stale one (ADR-117).</summary>
+    /// <summary>
+    /// 204 for a write applied or repeated, 409 with the row's sequence for a stale one (ADR-117), and 409 with none
+    /// for one refused under another key (ADR-225).
+    /// </summary>
     /// <remarks>Checked rather than trusted, as §9.7's rule 6 has every reply; a violation is a 500.</remarks>
     private static IResult Answer(DeviceReply reply, long sequence)
     {
@@ -94,12 +103,19 @@ public static class DeviceEndpoints
                         ["sequence"] = reply.Sequence
                     });
 
+            case DeviceReply.Types.Outcome.Refused when reply.Sequence == 0:
+                return Results.Problem(
+                    detail: "The installation is held under another key. Mint a new installation id and key, and " +
+                            "register under them.",
+                    statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["code"] = InstallationClaimedCode });
+
             default:
                 throw new InvalidOperationException(
                     $"Notifications answered a device write of sequence {sequence} with outcome " +
                     $"{reply.Outcome} and sequence {reply.Sequence}. devices.proto gives an applied or repeated " +
-                    "write the request's own sequence and a stale one the row's, so this is a contract " +
-                    "violation rather than an answer.");
+                    "write the request's own sequence, a stale one the row's and a refused one 0, so this is a " +
+                    "contract violation rather than an answer.");
         }
     }
 }
