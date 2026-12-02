@@ -231,6 +231,7 @@ decision looks wrong.
 | **ADR-222** | [The buyer's order event streams are bounded per subject by a concurrency limit of the BFF's own (#2166 item 4), amending ADR-108](adr/ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md) |
 | **ADR-223** | [The assistant's release runs the BFF host under Assistant:Only, holding no broker account and no store pair, amending ADR-153 (#2166 item 14)](adr/ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md) |
 | **ADR-224** | [The deployed collector files a pod's telemetry under the service name and track its chart states (#2166), amending ADR-022](adr/ADR-224-the-deployed-collector-files-a-pods-telemetry-under-the-service-name-and-track-its-chart-states-2166-amending-adr-022.md) |
+| **ADR-225** | [A device registration moves its row only under the installation's key (#2166 item 6), amending ADR-117](adr/ADR-225-a-device-registration-moves-its-row-only-under-the-installations-key-2166-item-6.md) |
 
 ---
 
