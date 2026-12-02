@@ -17,6 +17,9 @@ public sealed class DevicesTransportTests : IDisposable
 {
     private const string Marker = "fcm-value-that-must-never-appear-in-a-status";
 
+    // One byte short, and none of them zero, so a detail quoting the key in either form would be seen.
+    private static readonly byte[] ShortKey = [.. Enumerable.Range(1, DeviceLimits.KeyLength - 1).Select(i => (byte)i)];
+
     private readonly NotificationsApiFactory _production = new();
     private readonly AuthenticatedApiFactory _authenticated = new();
 
@@ -104,7 +107,7 @@ public sealed class DevicesTransportTests : IDisposable
                     request.Token = "..";
                     break;
                 case "key":
-                    request.Key = ByteString.CopyFrom(new byte[DeviceLimits.KeyLength - 1]);
+                    request.Key = ByteString.CopyFrom(ShortKey);
                     break;
                 default:
                     request.Sequence = 0;
@@ -118,6 +121,8 @@ public sealed class DevicesTransportTests : IDisposable
             // Before the transaction, so the unreachable database is never asked; and no value in the detail (§13.4).
             refused.StatusCode.ShouldBe(StatusCode.InvalidArgument);
             refused.Status.Detail.ShouldNotContain(Marker);
+            refused.Status.Detail.ShouldNotContain(Convert.ToHexString(ShortKey), Case.Insensitive);
+            refused.Status.Detail.ShouldNotContain(Convert.ToBase64String(ShortKey));
         }
     }
 
