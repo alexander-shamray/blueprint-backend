@@ -1072,8 +1072,8 @@ exactly this: `request.concurrency_conflict`, `request.in_progress`,
 `CommandIdReusedException`
 ([ADR-057](adr/ADR-057-a-command-id-is-bound-to-the-fingerprint-of-the-command-that-claimed-it.md)),
 `device.stale_sequence` for §10.10's out-of-order registration,
-`device.installation_claimed` for one refused under another installation's
-key, and
+`device.installation_claimed` for one refused under a key that is not the
+installation's, and
 `assistant.turn_running` for a turn sent while the conversation's last one
 still runs ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)).
 The `Error` path carries a `code` on the same terms, and so does the one 412,
