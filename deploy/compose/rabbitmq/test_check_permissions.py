@@ -1223,6 +1223,64 @@ class TheFixtureCheckLooksAtEveryFixture(unittest.TestCase):
             f"an empty fixture set reported a pass: {failures}")
 
 
+STOCK_CALL = 'ComposeImage.BaseOf("rabbitmq")'
+
+
+def spelt_4_17(text: str) -> str:
+    """A fixture in Testcontainers 4.17's spelling: the image in the constructor, paths typed."""
+    text = re.sub(r'\s*\.WithImage\(' + re.escape(STOCK_CALL) + r'\)', "", text)
+    text = text.replace("new RabbitMqBuilder()", f"new RabbitMqBuilder({STOCK_CALL})")
+    return re.sub(
+        r'new FileInfo\((Path\.Combine\(BrokerContextPath\(\), "[^"]+"\))\),(\s*)("[^"]+")',
+        r"FilePath.Of(\1),\2DirectoryPath.Of(\3)", text)
+
+
+def spelt_4_6(text: str) -> str:
+    """The same fixture in the spelling before it: WithImage, FileInfo and a string."""
+    text = text.replace(f"new RabbitMqBuilder({STOCK_CALL})", f"new RabbitMqBuilder().WithImage({STOCK_CALL})")
+    return re.sub(
+        r'FilePath\.Of\((Path\.Combine\(BrokerContextPath\(\), "[^"]+"\))\),(\s*)DirectoryPath\.Of\(("[^"]+")\)',
+        r"new FileInfo(\1),\2\3", text)
+
+
+class BothTestcontainersSpellingsAreRead(unittest.TestCase):
+    """Check 6 over the real fixture rewritten into both spellings.
+
+    Testcontainers 4.17 put the image in the constructor and the mapping on
+    FilePath and DirectoryPath; a gate reading one spelling misses the other.
+    """
+
+    def spellings(self):
+        new, old = spelt_4_17(mapping_text()), spelt_4_6(mapping_text())
+        self.assertIn("DirectoryPath.Of(", new, "the rewrite, not the gate")
+        self.assertIn(f"new RabbitMqBuilder({STOCK_CALL})", new, "the rewrite, not the gate")
+        self.assertIn("new FileInfo(", old, "the rewrite, not the gate")
+        self.assertIn(f".WithImage({STOCK_CALL})", old, "the rewrite, not the gate")
+        return {"4.17": new, "4.6": old}
+
+    def test_a_fixture_in_either_spelling_passes(self):
+        for version, fixture in self.spellings().items():
+            with self.subTest(version):
+                self.assertEqual([], run_over_fixtures({PLANTED: fixture}))
+
+    def test_a_dropped_file_is_refused_in_either_spelling(self):
+        for version, fixture in self.spellings().items():
+            with self.subTest(version):
+                failures = run_over_fixtures({PLANTED: fixture.replace('"20-commerce.conf"', '"nothing.conf"')})
+                self.assertTrue(any("does not map it" in f for f in failures), failures)
+
+    def test_an_unmapped_stock_route_is_refused_in_either_spelling(self):
+        # The stock route found by its constructor as well as by WithImage:
+        # a builder elsewhere in the file must not excuse it in either.
+        for version, fixture in self.spellings().items():
+            with self.subTest(version):
+                both = ("IFutureDockerImage image = " + CHAIN + ".Build();\n"
+                        + fixture.replace("WithResourceMapping", "WithNothing"))
+                failures = run_over_fixtures({PLANTED: both, "Platform.IntegrationTests": mapping_text()})
+                self.assertTrue(
+                    any(PLANTED in f and "starts the stock broker image" in f for f in failures), failures)
+
+
 class TheDeadLetterOperator(unittest.TestCase):
     """The one account that is not a service's, held to tools/dead-letters/README.md's grant."""
 
