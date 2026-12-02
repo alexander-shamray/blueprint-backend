@@ -21,6 +21,9 @@ public sealed class DeviceEndpointTests : IAsyncLifetime
     // A placeholder shaped like no provider's token, so nothing here reads as a credential.
     private const string DeviceHandle = "test-push-token-1";
 
+    // The unpadded base64url of 32 bytes of plain text, a placeholder for the secret an app mints (ADR-225).
+    private const string DeviceKey = "dGVzdC1pbnN0YWxsYXRpb24ta2V5LTAxMjM0NTY3ODk";
+
     private readonly StubNotifications _notifications = new();
 
     private BffFactory _factory = null!;
@@ -53,7 +56,7 @@ public sealed class DeviceEndpointTests : IAsyncLifetime
     }
 
     private static DeviceRegistration Registration(long sequence = 7) =>
-        new("fcm", BffFactory.FcmApp, DeviceHandle, sequence);
+        new("fcm", BffFactory.FcmApp, DeviceHandle, sequence, DeviceKey);
 
     [Fact]
     public async Task A_registration_is_one_call_carrying_the_request_and_answers_204()
@@ -71,6 +74,7 @@ public sealed class DeviceEndpointTests : IAsyncLifetime
         call.AppId.ShouldBe(BffFactory.FcmApp);
         call.Token.ShouldBe(DeviceHandle);
         call.Sequence.ShouldBe(7);
+        call.Key.ShouldBe(Convert.ToHexString("test-installation-key-0123456789"u8), "decoded to its 32 bytes");
     }
 
     [Fact]
@@ -117,6 +121,21 @@ public sealed class DeviceEndpointTests : IAsyncLifetime
         JsonElement problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         problem.GetProperty("code").GetString().ShouldBe(DeviceEndpoints.StaleSequenceCode);
         problem.GetProperty("sequence").GetInt64().ShouldBe(42);
+    }
+
+    [Fact]
+    public async Task A_refused_registration_is_a_409_carrying_no_sequence()
+    {
+        _notifications.AnswerNextWith.Enqueue(new(Outcome.Refused, 0));
+        using HttpClient client = Caller();
+
+        using HttpResponseMessage response = await client.PutAsJsonAsync(Path, Registration(), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        JsonElement problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        problem.GetProperty("code").GetString().ShouldBe(DeviceEndpoints.InstallationClaimedCode);
+        problem.TryGetProperty("sequence", out _).ShouldBeFalse("a caller without the key is told no row's sequence");
     }
 
     [Fact]
@@ -168,7 +187,8 @@ public sealed class DeviceEndpointTests : IAsyncLifetime
         using HttpClient client = Caller();
 
         using HttpResponseMessage response =
-            await client.PutAsJsonAsync(Path, new DeviceRegistration(platform, appId, token, sequence), Ct);
+            await client.PutAsJsonAsync(
+                Path, new DeviceRegistration(platform, appId, token, sequence, DeviceKey), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
@@ -185,13 +205,39 @@ public sealed class DeviceEndpointTests : IAsyncLifetime
 
         using HttpResponseMessage response = await client.PutAsJsonAsync(
             Path,
-            new DeviceRegistration("fcm", BffFactory.FcmApp, token, 7),
+            new DeviceRegistration("fcm", BffFactory.FcmApp, token, 7, DeviceKey),
             Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         // The token is personal data (ADR-117), so a refusal names the field and never repeats the value.
         (await response.Content.ReadAsStringAsync(Ct)).ShouldNotContain(token[..64]);
+        _notifications.Calls.ShouldBeEmpty();
+    }
+
+    /// <summary>A key is 32 bytes as unpadded base64url, and a refusal names the field without echoing it.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("dGVzdC1pbnN0YWxsYXRpb24ta2V5LTAxMjM0NTY3OD")]
+    [InlineData("dGVzdC1pbnN0YWxsYXRpb24ta2V5LTAxMjM0NTY3ODk=")]
+    [InlineData("dGVzdC1pbnN0YWxsYXRpb24ta2V5LTAxMjM0NTY3OD+")]
+    [InlineData("dGVzdC1pbnN0YWxsYXRpb24ta2V5LTAxMjM0NTY3ODkx")]
+    public async Task A_key_that_is_not_32_bytes_of_unpadded_base64url_is_a_400_and_no_call(string? key)
+    {
+        using HttpClient client = Caller();
+
+        using HttpResponseMessage response = await client.PutAsJsonAsync(
+            Path,
+            new DeviceRegistration("fcm", BffFactory.FcmApp, DeviceHandle, 7, key!),
+            Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        string body = await response.Content.ReadAsStringAsync(Ct);
+        body.ShouldContain("Key");
+        if (!string.IsNullOrEmpty(key))
+            body.ShouldNotContain(key);
         _notifications.Calls.ShouldBeEmpty();
     }
 
@@ -270,6 +316,7 @@ public sealed class DeviceEndpointTests : IAsyncLifetime
     [InlineData(Outcome.Applied, 8L)]
     [InlineData(Outcome.Repeated, 6L)]
     [InlineData(Outcome.Stale, 0L)]
+    [InlineData(Outcome.Refused, 7L)]
     public async Task A_reply_the_contract_forbids_is_a_500(Outcome outcome, long? sequence)
     {
         _notifications.AnswerNextWith.Enqueue(new(outcome, sequence));
