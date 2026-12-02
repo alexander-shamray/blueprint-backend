@@ -18,6 +18,7 @@
     ".claude/scripts/local_commands.py",
     ".claude/scripts/mutation-run.sh",
     ".claude/scripts/mutation_survivors.py",
+    ".claude/scripts/pick-python.sh",
     ".claude/scripts/stryker-config.json",
     ".claude/scripts/test_command_grants_backend.py",
     ".claude/scripts/test_command_runbooks_backend.py",
