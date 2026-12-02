@@ -1,5 +1,7 @@
+using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Net.Client;
+using Notifications.Application.Devices;
 using Notifications.Devices.V1;
 using Shouldly;
 using Xunit;
@@ -42,7 +44,8 @@ public sealed class DevicesTransportTests : IDisposable
             Platform = "fcm",
             AppId = "com.example.shop",
             Token = Marker,
-            Sequence = 1
+            Sequence = 1,
+            Key = ByteString.CopyFrom(new byte[DeviceLimits.KeyLength])
         };
 
     [Fact]
@@ -82,6 +85,7 @@ public sealed class DevicesTransportTests : IDisposable
     [InlineData("token")]
     [InlineData("dot-segment")]
     [InlineData("sequence")]
+    [InlineData("key")]
     public async Task A_malformed_registration_is_an_invalid_argument_that_quotes_no_value(string field)
     {
         DevicesGrpc.DevicesClient client = Client(_authenticated, out GrpcChannel channel);
@@ -98,6 +102,9 @@ public sealed class DevicesTransportTests : IDisposable
                     break;
                 case "dot-segment":
                     request.Token = "..";
+                    break;
+                case "key":
+                    request.Key = ByteString.CopyFrom(new byte[DeviceLimits.KeyLength - 1]);
                     break;
                 default:
                     request.Sequence = 0;

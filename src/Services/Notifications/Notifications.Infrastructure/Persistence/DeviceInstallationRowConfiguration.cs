@@ -19,6 +19,9 @@ internal sealed class DeviceInstallationRowConfiguration : IEntityTypeConfigurat
         builder.Property(r => r.AppId).HasMaxLength(DeviceLimits.MaxAppIdLength).IsUnicode(false);
         builder.Property(r => r.Token).HasMaxLength(DeviceLimits.MaxTokenLength).IsUnicode(false);
 
+        // The SHA-256 of the installation's key, kept for the row's life; null on a row from before keys (ADR-225).
+        builder.Property(r => r.KeyHash).HasColumnType("binary(32)");
+
         // A token is one installation's: one that reappears under another installation leaves the first (ADR-117).
         builder.HasIndex(r => new { r.Platform, r.AppId, r.Token }).IsUnique().HasFilter("[Token] IS NOT NULL");
 

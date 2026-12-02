@@ -18,5 +18,7 @@ public sealed class RegisterDeviceValidator : AbstractValidator<RegisterDeviceCo
             .Must(PrintableAscii.Holds).WithMessage("must be printable ASCII.")
             .Must(PathSegment.Holds).WithMessage("must not be a dot segment.");
         RuleFor(c => c.Sequence).GreaterThan(0);
+        RuleFor(c => c.Key).Must(k => k is { Length: DeviceLimits.KeyLength })
+            .WithMessage($"must be {DeviceLimits.KeyLength} bytes.");
     }
 }

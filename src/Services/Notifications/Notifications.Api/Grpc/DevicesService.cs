@@ -26,7 +26,8 @@ internal sealed class DevicesService(IDispatcher dispatcher, ICurrentUser user) 
                 request.Platform,
                 request.AppId,
                 request.Token,
-                request.Sequence),
+                request.Sequence,
+                request.Key.ToByteArray()),
             context.CancellationToken);
 
         return Reply(written.Value);
@@ -54,6 +55,7 @@ internal sealed class DevicesService(IDispatcher dispatcher, ICurrentUser user) 
             {
                 DeviceWriteOutcome.Applied => DeviceReply.Types.Outcome.Applied,
                 DeviceWriteOutcome.Repeated => DeviceReply.Types.Outcome.Repeated,
+                DeviceWriteOutcome.Refused => DeviceReply.Types.Outcome.Refused,
                 _ => DeviceReply.Types.Outcome.Stale
             },
             Sequence = write.Sequence

@@ -10,7 +10,9 @@ option csharp_namespace = "Notifications.Devices.V1";
 // ADR-117's registration, made by the BFF with the caller's own access token,
 // so the subject is the token's and no request names one. Both methods are
 // convergent: the installation's sequence orders them, and a stale one is
-// answered with the row's sequence rather than refused as an error.
+// answered with the row's sequence rather than refused as an error. A
+// registration that does not hold the installation's key is refused and told
+// no sequence (ADR-225).
 service Devices {
   // An app's start or token rotation.
   rpc Register (RegisterRequest) returns (DeviceReply);
@@ -31,6 +33,9 @@ message RegisterRequest {
   string token = 4;
   // The installation's counter, raised by the app before every request.
   int64 sequence = 5;
+  // Exactly 32 random bytes the app minted with the installation id and keeps
+  // beside it (ADR-225). A secret: never logged, traced or put in a message.
+  bytes key = 6;
 }
 
 message SignOutRequest {
@@ -46,9 +51,13 @@ message DeviceReply {
     REPEATED = 2;
     // Nothing changed; the app sets its counter one past `sequence`.
     STALE = 3;
+    // Nothing changed: the row is held under another key, so the app mints
+    // a new installation id and key and registers under them.
+    REFUSED = 4;
   }
 
   Outcome outcome = 1;
-  // The request's own sequence, unless STALE, when it is the row's.
+  // The request's own sequence, unless STALE, when it is the row's, or
+  // REFUSED, when it is 0.
   int64 sequence = 2;
 }
