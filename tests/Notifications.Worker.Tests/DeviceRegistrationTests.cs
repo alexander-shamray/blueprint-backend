@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Common.Application;
 using Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,8 +36,15 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
         return written.Value;
     }
 
+    // The secret each installation's app minted beside its id (ADR-225), derived so that a test names only the id.
+    private static byte[] KeyOf(Guid installation) => SHA256.HashData(installation.ToByteArray());
+
     private Task<DeviceWrite> RegisterAsync(Guid subject, Guid installation, string token, long sequence) =>
-        SendAsync(new RegisterDeviceCommand(subject, installation, Platform, App, token, sequence));
+        RegisterAsync(subject, installation, token, sequence, KeyOf(installation));
+
+    private Task<DeviceWrite> RegisterAsync(
+        Guid subject, Guid installation, string token, long sequence, byte[] key) =>
+        SendAsync(new RegisterDeviceCommand(subject, installation, Platform, App, token, sequence, key));
 
     private Task<DeviceWrite> SignOutAsync(Guid subject, Guid installation, long sequence) =>
         SendAsync(new SignOutDeviceCommand(subject, installation, sequence));
@@ -108,7 +116,8 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_second_subject_signing_in_takes_the_device()
     {
-        // The device shows whoever signed in last and must never show the one before (ADR-117).
+        // The device shows whoever signed in last and must never show the one before (ADR-117), also when the first
+        // subject's sign-out never reached the service: the app presents the installation's key (ADR-225).
         Guid before = Guid.CreateVersion7();
         Guid after = Guid.CreateVersion7();
         Guid installation = Guid.CreateVersion7();
@@ -119,23 +128,47 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
         (await SubjectAsync(installation)).ShouldBe(after);
     }
 
-    [Fact]
-    public async Task A_device_moved_by_another_subject_comes_back_on_its_own_apps_next_start()
+    [Theory]
+    [InlineData(false, false, 6, "another subject's live row")]
+    [InlineData(false, false, 3, "below the row's sequence, which is not told")]
+    [InlineData(true, false, 6, "the caller's own live row")]
+    [InlineData(false, true, 7, "a row a sign-out cleared, which keeps its key")]
+    public async Task A_registration_under_another_key_is_refused_and_told_no_sequence(
+        bool callerHoldsIt, bool signedOut, long sequence, string because)
     {
-        // A moved row comes back on the app's next start (ADR-117): the 409 tells a caller that no longer holds the row
-        // its sequence.
-        Guid owner = Guid.CreateVersion7();
-        Guid mover = Guid.CreateVersion7();
+        Guid holder = Guid.CreateVersion7();
         Guid installation = Guid.CreateVersion7();
-        await RegisterAsync(owner, installation, "token-a", 3);
-        (await RegisterAsync(mover, installation, "token-m", 10)).Outcome.ShouldBe(DeviceWriteOutcome.Applied);
+        await RegisterAsync(holder, installation, "token-a", 5);
+        if (signedOut)
+            await SignOutAsync(holder, installation, 6);
 
-        (await RegisterAsync(owner, installation, "token-a", 4))
-            .ShouldBe(new DeviceWrite(DeviceWriteOutcome.Stale, 10));
-        (await RegisterAsync(owner, installation, "token-a", 11)).Outcome.ShouldBe(DeviceWriteOutcome.Applied);
+        Guid? subject = await SubjectAsync(installation);
+        long current = await SequenceAsync(installation);
+        Guid caller = callerHoldsIt ? holder : Guid.CreateVersion7();
 
-        (await SubjectAsync(installation)).ShouldBe(owner);
-        (await TokenAsync(installation)).ShouldBe("token-a");
+        (await RegisterAsync(caller, installation, "token-m", sequence, KeyOf(Guid.CreateVersion7())))
+            .ShouldBe(new DeviceWrite(DeviceWriteOutcome.Refused, 0), because);
+
+        (await SubjectAsync(installation)).ShouldBe(subject);
+        (await SequenceAsync(installation)).ShouldBe(current);
+        (await TokenAsync(installation)).ShouldNotBe("token-m");
+    }
+
+    [Fact]
+    public async Task A_row_written_before_keys_takes_the_key_of_the_first_registration_applied_to_it()
+    {
+        Guid subject = Guid.CreateVersion7();
+        Guid installation = Guid.CreateVersion7();
+        byte[] first = KeyOf(Guid.CreateVersion7());
+        await RegisterAsync(subject, installation, "token-a", 1);
+        await fixture.ExecuteAsync(
+            "UPDATE notifications.DeviceInstallations SET KeyHash = NULL WHERE InstallationId = {0}", installation);
+
+        (await RegisterAsync(subject, installation, "token-a", 2, first)).Outcome.ShouldBe(DeviceWriteOutcome.Applied);
+
+        (await RegisterAsync(subject, installation, "token-a", 3))
+            .ShouldBe(new DeviceWrite(DeviceWriteOutcome.Refused, 0), "the row now holds the first key it was given");
+        (await RegisterAsync(subject, installation, "token-a", 3, first)).Outcome.ShouldBe(DeviceWriteOutcome.Applied);
     }
 
     [Fact]

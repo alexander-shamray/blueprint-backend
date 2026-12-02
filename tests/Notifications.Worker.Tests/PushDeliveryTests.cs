@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Common.Application;
@@ -392,7 +393,7 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
 
         await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
         Result<DeviceWrite> written = await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
-            new RegisterDeviceCommand(subject, id, platform, app, token, sequence),
+            new RegisterDeviceCommand(subject, id, platform, app, token, sequence, SHA256.HashData(id.ToByteArray())),
             Ct);
         written.Value.Outcome.ShouldBe(DeviceWriteOutcome.Applied);
 
