@@ -1,3 +1,5 @@
+using System.Buffers.Text;
+
 namespace Web.Bff.Devices;
 
 /// <summary>ADR-117's bounds on a registration, as this host checks them before the hop.</summary>
@@ -19,4 +21,17 @@ public static class DeviceRules
         !string.IsNullOrEmpty(value) && value.All(c => c is >= '!' and <= '~');
 
     public static bool IsAppId(string? value) => IsPrintableAscii(value) && value!.Length <= MaxAppIdLength;
+
+    /// <summary>The text length of the installation key's 32 bytes as unpadded base64url (ADR-225).</summary>
+    public const int KeyTextLength = 43;
+
+    /// <summary>
+    /// The URL-safe alphabet alone at exactly that length, checked first since <see cref="Base64Url"/> would also
+    /// take padding and white space.
+    /// </summary>
+    public static bool IsKey(string? value) =>
+        value is { Length: KeyTextLength } &&
+        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') &&
+        Base64Url.IsValid(value, out int decoded) &&
+        decoded == 32;
 }

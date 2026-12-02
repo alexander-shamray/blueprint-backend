@@ -4,9 +4,12 @@ using Microsoft.Extensions.Options;
 
 namespace Web.Bff.Devices;
 
-/// <summary>A <c>PUT</c>'s body (E.6.13): the installation's provider, app and token, and its sequence.</summary>
-/// <remarks>The token is personal data (ADR-117): never logged, traced or quoted in a refusal (§13.4).</remarks>
-public sealed record DeviceRegistration(string Platform, string AppId, string Token, long Sequence);
+/// <summary>A <c>PUT</c>'s body (E.6.13): the installation's provider, app, token, sequence and key.</summary>
+/// <remarks>
+/// The token is personal data (ADR-117) and the key a secret (ADR-225): neither is logged, traced or quoted in a
+/// refusal (§13.4).
+/// </remarks>
+public sealed record DeviceRegistration(string Platform, string AppId, string Token, long Sequence, string Key);
 
 /// <summary>A <c>DELETE</c>'s one input, from its query string.</summary>
 public sealed record DeviceSignOut(long Sequence);
@@ -40,6 +43,8 @@ internal sealed class DeviceRegistrationValidator : AbstractValidator<DeviceRegi
             .WithMessage($"must be at most {DeviceRules.MaxTokenLength} characters.");
 
         RuleFor(r => r.Sequence).GreaterThan(0).WithMessage("must be a positive integer.");
+
+        RuleFor(r => r.Key).Must(DeviceRules.IsKey).WithMessage("must be 32 bytes as unpadded base64url.");
     }
 }
 

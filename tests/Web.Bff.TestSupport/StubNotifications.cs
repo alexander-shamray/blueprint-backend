@@ -76,7 +76,7 @@ public sealed class StubNotifications : IAsyncLifetime
     }
 
     /// <summary>The outcomes devices.proto names, and the unset one no reply may send.</summary>
-    public enum Outcome { Unspecified, Applied, Repeated, Stale }
+    public enum Outcome { Unspecified, Applied, Repeated, Stale, Refused }
 
     /// <summary>One reply; a null sequence answers with the request's own.</summary>
     public sealed record Answer(Outcome Outcome, long? Sequence = null);
@@ -109,7 +109,7 @@ public sealed class StubNotifications : IAsyncLifetime
         string? Authorization,
         string? CorrelationId);
 
-    /// <summary>One call as it arrived; a sign-out's platform, app id and token are empty.</summary>
+    /// <summary>One call as it arrived, key as hex; a sign-out's platform, app id, token and key are empty.</summary>
     public sealed record Call(
         string Method,
         string InstallationId,
@@ -118,7 +118,8 @@ public sealed class StubNotifications : IAsyncLifetime
         string Token,
         long Sequence,
         string? Authorization,
-        string? CorrelationId);
+        string? CorrelationId,
+        string Key = "");
 
     // The fault queues the device stub drains, shared, so a test fails the next call to either service alike.
     private void Fail(ServerCallContext context)
@@ -212,10 +213,11 @@ public sealed class StubNotifications : IAsyncLifetime
                 request.Platform,
                 request.AppId,
                 request.Token,
-                request.Sequence);
+                request.Sequence,
+                Convert.ToHexString(request.Key.Span));
 
         public override Task<DeviceReply> SignOut(SignOutRequest request, ServerCallContext context) =>
-            Answer(context, nameof(SignOut), request.InstallationId, "", "", "", request.Sequence);
+            Answer(context, nameof(SignOut), request.InstallationId, "", "", "", request.Sequence, "");
 
         private Task<DeviceReply> Answer(
             ServerCallContext context,
@@ -224,7 +226,8 @@ public sealed class StubNotifications : IAsyncLifetime
             string platform,
             string appId,
             string token,
-            long sequence)
+            long sequence,
+            string key)
         {
             stub._calls.Enqueue(
                 new Call(
@@ -236,7 +239,8 @@ public sealed class StubNotifications : IAsyncLifetime
                     sequence,
                     context.RequestHeaders.GetValue("authorization"),
                     // Lower-cased, as Metadata is an ordinal list and HTTP/2 names are lower-case on the wire.
-                    context.RequestHeaders.GetValue("x-correlation-id")));
+                    context.RequestHeaders.GetValue("x-correlation-id"),
+                    key));
 
             stub.Fail(context);
 
@@ -250,6 +254,7 @@ public sealed class StubNotifications : IAsyncLifetime
                         Outcome.Applied => DeviceReply.Types.Outcome.Applied,
                         Outcome.Repeated => DeviceReply.Types.Outcome.Repeated,
                         Outcome.Stale => DeviceReply.Types.Outcome.Stale,
+                        Outcome.Refused => DeviceReply.Types.Outcome.Refused,
                         _ => DeviceReply.Types.Outcome.Unspecified
                     },
                     Sequence = answer.Sequence ?? sequence
