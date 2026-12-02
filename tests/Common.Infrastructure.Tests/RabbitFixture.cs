@@ -1,4 +1,5 @@
 using Common.TestSupport;
+using DotNet.Testcontainers.Builders;
 using Testcontainers.RabbitMq;
 using Xunit;
 
@@ -15,17 +16,16 @@ public sealed class RabbitFixture : IAsyncLifetime
     private static RabbitMqContainer Build()
     {
         TestcontainersWarmUp.Ensure();
-        return new RabbitMqBuilder()
+        return new RabbitMqBuilder(ComposeImage.BaseOf("rabbitmq"))
             .WithUsername("payments-svc")
             .WithPassword("local-dev-payments")
-            .WithImage(ComposeImage.BaseOf("rabbitmq"))
             // A second copy of the Dockerfile's COPY targets, which check_permissions.py holds to it (ADR-036).
             .WithResourceMapping(
-                new FileInfo(Path.Combine(BrokerContextPath(), "definitions.json")),
-                "/etc/rabbitmq/")
+                FilePath.Of(Path.Combine(BrokerContextPath(), "definitions.json")),
+                DirectoryPath.Of("/etc/rabbitmq/"))
             .WithResourceMapping(
-                new FileInfo(Path.Combine(BrokerContextPath(), "20-commerce.conf")),
-                "/etc/rabbitmq/conf.d/")
+                FilePath.Of(Path.Combine(BrokerContextPath(), "20-commerce.conf")),
+                DirectoryPath.Of("/etc/rabbitmq/conf.d/"))
             .Build();
     }
 

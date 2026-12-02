@@ -18,8 +18,7 @@ public sealed class RedisFixture : IAsyncLifetime
     private static RedisContainer Build(string service, string evictionPolicy)
     {
         TestcontainersWarmUp.Ensure();
-        return new RedisBuilder()
-            .WithImage(ComposeImage.Of(service))
+        return new RedisBuilder(ComposeImage.Of(service))
             .WithCommand("--maxmemory-policy", evictionPolicy)
             .Build();
     }

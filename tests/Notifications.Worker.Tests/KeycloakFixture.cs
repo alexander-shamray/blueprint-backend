@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Common.Infrastructure.Identity;
 using Common.TestSupport;
 using Common.Web;
+using DotNet.Testcontainers.Builders;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -42,14 +43,13 @@ public sealed class KeycloakFixture : IAsyncLifetime
     private static readonly string[] SupportedLocales = ["en"];
 
     private readonly KeycloakContainer _keycloak = TestcontainersWarmUp.Build(() =>
-        new KeycloakBuilder()
-            .WithImage(ComposeImage.Of("keycloak"))
+        new KeycloakBuilder(ComposeImage.Of("keycloak"))
             .WithUsername(AdminUser)
             .WithPassword(AdminPassword)
             .WithResourceMapping(
-                new FileInfo(
+                FilePath.Of(
                     Path.Combine(RepositoryRoot.Locate(), "deploy", "compose", "keycloak", "realm-export.json")),
-                "/opt/keycloak/data/import/")
+                DirectoryPath.Of("/opt/keycloak/data/import/"))
             .WithCommand("--import-realm")
             .Build());
 

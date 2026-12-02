@@ -63,15 +63,13 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
     public const string Bff = "Bff";
 
     private readonly MsSqlContainer _sql = TestcontainersWarmUp.Build(
-        () => new MsSqlBuilder().WithImage(ComposeImage.Of("sql")).Build());
+        () => new MsSqlBuilder(ComposeImage.Of("sql")).Build());
 
-    private readonly RedisContainer _cache = new RedisBuilder()
-        .WithImage(ComposeImage.Of("redis-cache"))
+    private readonly RedisContainer _cache = new RedisBuilder(ComposeImage.Of("redis-cache"))
         .WithCommand("--maxmemory-policy", "allkeys-lru")
         .Build();
 
-    private readonly RedisContainer _coordination = new RedisBuilder()
-        .WithImage(ComposeImage.Of("redis-coordination"))
+    private readonly RedisContainer _coordination = new RedisBuilder(ComposeImage.Of("redis-coordination"))
         .WithCommand("--maxmemory-policy", "noeviction")
         .Build();
 
@@ -136,10 +134,9 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
             .Build();
 
         // The first account only names the container's default user; every other login comes from the definitions.
-        _broker = new RabbitMqBuilder()
+        _broker = new RabbitMqBuilder(image)
             .WithUsername("ordering-svc")
             .WithPassword("local-dev-ordering")
-            .WithImage(image)
             .Build();
 
         await DaemonRetry.CreateAsync(image, ct);

@@ -173,9 +173,8 @@ public sealed class Mailpit : IAsyncDisposable
     private static ContainerBuilder Builder(int? smtpHostPort = null) =>
         TestcontainersWarmUp.Build(() =>
             (smtpHostPort is { } port
-                    ? new ContainerBuilder().WithPortBinding(port, SmtpPort)
-                    : new ContainerBuilder().WithPortBinding(SmtpPort, assignRandomHostPort: true))
-                .WithImage(Image)
+                    ? new ContainerBuilder(Image).WithPortBinding(port, SmtpPort)
+                    : new ContainerBuilder(Image).WithPortBinding(SmtpPort, assignRandomHostPort: true))
                 .WithPortBinding(ApiPort, assignRandomHostPort: true)
                 .WithEnvironment("MP_ENABLE_CHAOS", "true")
                 .WithWaitStrategy(

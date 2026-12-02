@@ -46,8 +46,7 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
     private readonly bool _schedules;
 
     private readonly MsSqlContainer _sql = TestcontainersWarmUp.Build(() =>
-        new MsSqlBuilder()
-            .WithImage(ComposeImage.Of("sql"))
+        new MsSqlBuilder(ComposeImage.Of("sql"))
             .Build());
 
     /// <summary>§8.1's two servers, so a coordination key written to the evicting one is caught (§12.4).</summary>
@@ -72,13 +71,11 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
         if (!redis)
             return;
 
-        _redisCache = new RedisBuilder()
-            .WithImage(ComposeImage.Of("redis-cache"))
+        _redisCache = new RedisBuilder(ComposeImage.Of("redis-cache"))
             .WithCommand("--maxmemory-policy", "allkeys-lru")
             .Build();
 
-        _redisCoordination = new RedisBuilder()
-            .WithImage(ComposeImage.Of("redis-coordination"))
+        _redisCoordination = new RedisBuilder(ComposeImage.Of("redis-coordination"))
             .WithCommand("--maxmemory-policy", "noeviction")
             .Build();
     }
@@ -180,14 +177,13 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
         }
     }
 
+    // The service's own account (ADR-036); the password is §14.1's local-development default.
+    private RabbitMqBuilder Account(RabbitMqBuilder broker) =>
+        broker.WithUsername($"{_schema}-svc").WithPassword($"local-dev-{_schema}");
+
     // ValueTask, not Task: xUnit v3 redefined IAsyncLifetime (§12.4).
     public async ValueTask InitializeAsync()
     {
-        // The service's own account (ADR-036); the password is §14.1's local-development default.
-        RabbitMqBuilder broker = new RabbitMqBuilder()
-            .WithUsername($"{_schema}-svc")
-            .WithPassword($"local-dev-{_schema}");
-
         if (_schedules)
         {
             // §14.1's broker Dockerfile, kept by WithCleanUp(false) so the plugin downloads once per machine.
@@ -201,21 +197,20 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
                 .Build();
 
             // Assigned before the image builds, so a failed build leaves a container for the teardown.
-            _rabbit = broker.WithImage(image).Build();
+            _rabbit = Account(new RabbitMqBuilder(image)).Build();
             await DaemonRetry.CreateAsync(image, TestContext.Current.CancellationToken);
         }
         else
         {
             // §14.1's configuration on the stock image, ADR-036's route for a service that does not schedule.
-            _rabbit = broker
-                .WithImage(ComposeImage.BaseOf("rabbitmq"))
+            _rabbit = Account(new RabbitMqBuilder(ComposeImage.BaseOf("rabbitmq")))
                 // A second copy of the Dockerfile's COPY targets, which check_permissions.py holds to it (ADR-036).
                 .WithResourceMapping(
-                    new FileInfo(Path.Combine(BrokerContextPath(), "definitions.json")),
-                    "/etc/rabbitmq/")
+                    FilePath.Of(Path.Combine(BrokerContextPath(), "definitions.json")),
+                    DirectoryPath.Of("/etc/rabbitmq/"))
                 .WithResourceMapping(
-                    new FileInfo(Path.Combine(BrokerContextPath(), "20-commerce.conf")),
-                    "/etc/rabbitmq/conf.d/")
+                    FilePath.Of(Path.Combine(BrokerContextPath(), "20-commerce.conf")),
+                    DirectoryPath.Of("/etc/rabbitmq/conf.d/"))
                 .Build();
         }
 

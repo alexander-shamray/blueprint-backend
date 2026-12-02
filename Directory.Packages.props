@@ -190,14 +190,14 @@
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
-    <PackageVersion Include="Testcontainers.MsSql" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.Redis" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.RabbitMq" Version="4.6.0" />
+    <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
     <!-- §11.5's suite and ADR-052's contact read, the places the solution runs
          a real Keycloak; §12.4's fixture points at an unreachable authority on
          purpose. Same version line as the three above: the Testcontainers
          modules ship as one release. -->
-    <PackageVersion Include="Testcontainers.Keycloak" Version="4.6.0" />
+    <PackageVersion Include="Testcontainers.Keycloak" Version="4.17.0" />
     <!-- Transitive of the four Testcontainers rows above, in System.Security.Cryptography.Xml's shape: their
          4.6.0 floors this at 2024.2.0 for SSH port forwarding, and every version through 2025.1.0 carries
          GHSA-q939-rpr3-3284, an SCP traversal, which NU1903 fails the restores §4.4 names on. Nothing here

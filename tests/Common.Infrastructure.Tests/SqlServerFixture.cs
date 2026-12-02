@@ -9,8 +9,7 @@ namespace Common.Infrastructure.Tests;
 public sealed class SqlServerFixture : IAsyncLifetime
 {
     private readonly MsSqlContainer _sql = TestcontainersWarmUp.Build(() =>
-        new MsSqlBuilder()
-            .WithImage(ComposeImage.Of("sql"))
+        new MsSqlBuilder(ComposeImage.Of("sql"))
             .Build());
 
     /// <summary>A connection string to <paramref name="database"/>, which nothing here creates.</summary>
