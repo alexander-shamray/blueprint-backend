@@ -12,8 +12,8 @@ namespace Common.TestSupport;
 /// </remarks>
 public static class TestcontainersWarmUp
 {
-    // Testcontainers 4.6.0's image-reference pattern, copied because its type is private; matched first, outside
-    // that timeout, so the engine's one-off cost is already paid.
+    // The pinned Testcontainers' image-reference pattern, copied because its type is private; recheck it on a bump.
+    // Matched first, outside that timeout, so the engine's one-off cost is already paid.
     private const string ImageReferencePattern =
         @"^(?<remote_name>(?:(?:(?:[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9])"
         + @"(?:\.(?:[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9]))*|\[(?:[a-fA-F0-9:]+)\])(?::[0-9]+)?\/)?"
