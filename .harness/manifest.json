@@ -65,6 +65,7 @@
     ".claude/scripts/harness_timings.py": "49e9bff832427b3eceb6ffec24c9a63af678587e95e15b390b75f1a732338fdc",
     ".claude/scripts/issue_decisions.py": "57a4bba9c15b1392051564f73da1965d60a1ab552e205af1eeda3718b6650ddd",
     ".claude/scripts/main-red-open.sh": "50a2d9c168c05ef3b03d5a8e774abbad938f043a6c9d64eb4be0d133715be1f3",
+    ".claude/scripts/pick-python.sh": "ef72ed23d34166fa07199b4d8fffc085a886f40a8fc2df8974454416af190a48",
     ".claude/scripts/pr-closure-input.sh": "b64d817b6373743584a911e14cc42637f79c107fb33f443443062f8c7b16eb8d",
     ".claude/scripts/pr-for-branch.sh": "88f0567a34172ffdafc2d7ffe71ee82c48c076a76e87f773860c19c76f91b747",
     ".claude/scripts/pr-locality.sh": "79a29cea1dbbd48dc1c85e61fb266f1bb6273823af9e0278b58631d856c3c83d",
