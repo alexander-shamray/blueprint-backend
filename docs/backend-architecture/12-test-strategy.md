@@ -370,17 +370,14 @@ suite cannot catch a coordination key written to the evicting instance:
 
 ```csharp
 private readonly MsSqlContainer _sql = TestcontainersWarmUp.Build(() =>
-    new MsSqlBuilder()
-        .WithImage(ComposeImage.Of("sql"))
+    new MsSqlBuilder(ComposeImage.Of("sql"))
         .Build());
 
-_redisCache = new RedisBuilder()
-    .WithImage(ComposeImage.Of("redis-cache"))
+_redisCache = new RedisBuilder(ComposeImage.Of("redis-cache"))
     .WithCommand("--maxmemory-policy", "allkeys-lru")
     .Build();
 
-_redisCoordination = new RedisBuilder()
-    .WithImage(ComposeImage.Of("redis-coordination"))
+_redisCoordination = new RedisBuilder(ComposeImage.Of("redis-coordination"))
     .WithCommand("--maxmemory-policy", "noeviction")
     .Build();
 ```

@@ -67,8 +67,7 @@ public sealed class ObjectStoreFixture : IAsyncLifetime
         // One network, so the edge reaches the store by the name edge.conf proxies to.
         _network = new NetworkBuilder().Build();
 
-        _store = new ContainerBuilder()
-            .WithImage(ComposeImage.Of("object-store"))
+        _store = new ContainerBuilder(ComposeImage.Of("object-store"))
             .WithNetwork(_network)
             .WithNetworkAliases("object-store")
             .WithCommand("server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data")
@@ -81,8 +80,7 @@ public sealed class ObjectStoreFixture : IAsyncLifetime
                 Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(S3Port).ForPath("/status")))
             .Build();
 
-        _edge = new ContainerBuilder()
-            .WithImage(ComposeImage.Of("image-edge"))
+        _edge = new ContainerBuilder(ComposeImage.Of("image-edge"))
             .WithNetwork(_network)
             .WithBindMount(Path.Combine(Directory, "edge.conf"), "/etc/nginx/conf.d/default.conf", AccessMode.ReadOnly)
             .WithPortBinding(EdgePort, true)

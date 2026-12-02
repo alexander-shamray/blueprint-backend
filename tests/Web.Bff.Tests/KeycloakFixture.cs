@@ -26,13 +26,12 @@ public sealed class KeycloakFixture : IAsyncLifetime
         ["basic", "profile", "email", "roles", "acr", "web-origins"];
 
     private readonly KeycloakContainer _keycloak = TestcontainersWarmUp.Build(() =>
-        new KeycloakBuilder()
-            .WithImage(ComposeImage.Of("keycloak"))
+        new KeycloakBuilder(ComposeImage.Of("keycloak"))
             .WithUsername(AdminUser)
             .WithPassword(AdminPassword)
             .WithResourceMapping(
-                new FileInfo(RepositoryFile.Locate(RepositoryFile.RealmExport)),
-                "/opt/keycloak/data/import/")
+                FilePath.Of(RepositoryFile.Locate(RepositoryFile.RealmExport)),
+                DirectoryPath.Of("/opt/keycloak/data/import/"))
             .WithCommand("--import-realm")
             .Build());
 
