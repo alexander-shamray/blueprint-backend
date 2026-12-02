@@ -146,6 +146,20 @@ class TheConfiguration(unittest.TestCase):
         self.assertEqual([], [line for line in code if "<<<" in line])
         self.assertIn("done < <(printf '%s\\n' \"$plan\")", code)
 
+    def test_the_interpreter_is_pick_python_s_and_none_refuses_before_the_plan(self):
+        # pick-python.sh is the one rule every launcher takes; with no Python 3.12 or newer the helper exits 4,
+        # which /mutation-sweep reads as a refusal, before it plans or reaches `dotnet`.
+        code = [line.strip() for line in RUN.read_text(encoding="utf-8").splitlines()
+                if not line.lstrip().startswith("#")]
+        self.assertIn('. "$here/pick-python.sh"', code)
+        refusal = [i for i, line in enumerate(code) if line.startswith("pick_python || ")]
+        self.assertEqual(1, len(refusal))
+        self.assertIn("exit 4; }", code[refusal[0]])
+        planned = [i for i, line in enumerate(code) if line.startswith("plan=$($python ")]
+        self.assertEqual(1, len(planned))
+        self.assertLess(refusal[0], planned[0])
+        self.assertEqual([], [line for line in code if "python3" in line or "python=" in line])
+
 
 class TheHelper(unittest.TestCase):
     """mutation-run.sh against a small repository, with a `dotnet` that records any call and refuses it."""

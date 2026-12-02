@@ -31,9 +31,11 @@ esac
 started=$SECONDS
 code=0
 dotnet test "${args[@]}" || code=$?
-# python3 where no py launcher exists, chosen as mutation-run.sh chooses it.
-python=python3
-command -v py >/dev/null 2>&1 && python="py -3.12"
-$python -I .claude/scripts/harness_timings.py record --script dotnet-test.sh --mode "$mode" \
-  --wall "$((SECONDS - started))" --exit "$code" || true
+# The interpreter is pick-python.sh's, the one rule every launcher takes; with
+# none, the record is skipped, since it never changes the exit.
+. "$root/.claude/scripts/pick-python.sh"
+if pick_python; then
+  $python -I .claude/scripts/harness_timings.py record --script dotnet-test.sh --mode "$mode" \
+    --wall "$((SECONDS - started))" --exit "$code" || true
+fi
 exit "$code"
