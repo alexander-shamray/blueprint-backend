@@ -453,7 +453,7 @@ sequenceDiagram
     H->>DB: COMMIT
     end
 
-    loop every PollInterval, or at once after a full claim that delivered (ADR-163)
+    loop every PollInterval, at a commit that staged a row (ADR-228), or at once after a full claim that delivered (ADR-163)
         Note over D,DB: Claim: CTE + UPDATE ... OUTPUT, sets LockedUntil, Attempts += 1 (ADR-211)
         D->>DB: lease up to ClaimBatchSize rows (UPDLOCK, READPAST)
 
@@ -1096,6 +1096,27 @@ short claim waits for the tick, and so does a full one that delivered nothing:
 the lane is failing, and the tick is that failure's backoff
 ([ADR-163](adr/ADR-163-the-outbox-dispatcher-publishes-broker-rows-side-by-side-and-claims-again-at-once-after-a-full-claim-1535-adding-to-adr-131.md)).
 A pass that throws waits for the tick too, whatever it delivered first.
+
+**A commit that staged a row starts a pass as well, and the tick is the
+fallback.** `OutboxCommitInterceptor`, which `AddOutboxWake` puts on the
+service's context, raises the host's `OutboxSignal` once a transaction that
+staged an `OutboxMessage` has committed, or once the save has where none was
+open, and raises nothing on a rollback. The loop waits for the signal or the
+`PollInterval` tick, whichever comes first, and reads the operator switch
+before the pass as before any other; the signal holds one request however many
+commits raise it. After a pass that claimed rows and delivered none, which the
+dispatcher answers `SwitchedPollingWorker.PassStalled` with, or one that
+threw, a wake is not honoured until the next tick, so the backoff above stands
+and a broker that is down meets about one failing pass a tick. A pass whose
+claim came back empty found nothing to fail on and leaves the wake open, so an
+idle outbox delivers its next commit at once. The row stays the guarantee and
+the wake an optimisation: the tick finds a row another replica staged, one
+whose backoff has run out, a claim whose lease expired and a row a lost signal
+left behind.
+A host that registers the dispatcher without `AddOutboxWake` does not start,
+since the dispatcher is not built without the signal, and
+`OutboxWakeValidator` refuses a context that does not carry the interceptor
+([ADR-228](adr/ADR-228-a-commit-that-stages-an-outbox-row-wakes-the-dispatcher-and-the-tick-is-its-fallback-adding-to-adr-163-and-adr-131.md)).
 
 `DeliverAsync` resolves the type through the map, not `Type.GetType`,
 deserialises through the same registered `OutboxJson` that `Stage` wrote
