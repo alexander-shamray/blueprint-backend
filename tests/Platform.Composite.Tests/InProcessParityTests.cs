@@ -305,7 +305,7 @@ public sealed class InProcessParityTests(CompositeWorld world)
             InstallationId = installation,
             Platform = platform,
             AppId = "com.example.shop",
-            Token = "a-push-token",
+            Token = Guid.CreateVersion7().ToString("N"),
             Sequence = 1,
             Key = ByteString.CopyFrom(new byte[32])
         };
