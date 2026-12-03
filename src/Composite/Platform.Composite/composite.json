@@ -1,0 +1,82 @@
+{
+  // ADR-226's defaults: a port for every host HostTable names, and the addresses that follow from the ports.
+  // A subtree under Hosts is laid over that host's own configuration last, so everything else a host needs,
+  // its connections and its client secret, arrives the same way: Hosts__{name}__{key} in the environment.
+  //
+  // The published ports are the ones §14.1's units publish, so a client of the default form reaches this one
+  // unchanged. The rest are this file's own: a gRPC port is its host's REST port plus ten.
+  "Hosts": {
+    "gateway": {
+      "Kestrel": { "Endpoints": { "Rest": { "Url": "http://0.0.0.0:5000" } } },
+      // §10.2's clusters, whose destinations the route file names by container; here each is a port.
+      "ReverseProxy": {
+        "Clusters": {
+          "catalog": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5102/" } } },
+          "ordering": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5101/" } } },
+          "inventory": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5103/" } } },
+          "payments": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5104/" } } },
+          "privacy": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5105/" } } },
+          "web-bff": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5200/" } } },
+          "web-bff-assistant": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5200/" } } }
+        }
+      }
+    },
+    "ordering-api": {
+      "Kestrel": {
+        "Endpoints": {
+          "Rest": { "Url": "http://0.0.0.0:5101" },
+          "Grpc": { "Url": "http://0.0.0.0:5111" }
+        }
+      }
+    },
+    "catalog-api": {
+      "Kestrel": {
+        "Endpoints": {
+          "Rest": { "Url": "http://0.0.0.0:5102" },
+          "Grpc": { "Url": "http://0.0.0.0:5112" }
+        }
+      }
+    },
+    "inventory-api": {
+      "Kestrel": {
+        "Endpoints": {
+          "Rest": { "Url": "http://0.0.0.0:5103" },
+          "Grpc": { "Url": "http://0.0.0.0:5113" }
+        }
+      }
+    },
+    "payments-api": {
+      "Kestrel": { "Endpoints": { "Rest": { "Url": "http://0.0.0.0:5104" } } }
+    },
+    "privacy-api": {
+      "Kestrel": { "Endpoints": { "Rest": { "Url": "http://0.0.0.0:5105" } } }
+    },
+    "notifications-api": {
+      "Kestrel": {
+        "Endpoints": {
+          "Rest": { "Url": "http://0.0.0.0:5106" },
+          "Grpc": { "Url": "http://0.0.0.0:5116" }
+        }
+      }
+    },
+    // §13.5's probes are all a worker serves (§15.3).
+    "notifications-worker": {
+      "Kestrel": { "Endpoints": { "Health": { "Url": "http://0.0.0.0:5107" } } }
+    },
+    "shipping-worker": {
+      "Kestrel": { "Endpoints": { "Health": { "Url": "http://0.0.0.0:5108" } } },
+      // ADR-052's read, on Ordering's gRPC port.
+      "AddressSource": { "BaseUrl": "http://127.0.0.1:5111" }
+    },
+    "web-bff": {
+      "Kestrel": { "Endpoints": { "Rest": { "Url": "http://0.0.0.0:5200" } } },
+      // §9.7's hops, by the client name each registers under; ADR-227 is the record that removes them.
+      "GrpcClients": {
+        "catalog-pricing": { "Address": "http://127.0.0.1:5112" },
+        "inventory-stock": { "Address": "http://127.0.0.1:5113" },
+        "notifications-devices": { "Address": "http://127.0.0.1:5116" },
+        "notifications-preferences": { "Address": "http://127.0.0.1:5116" }
+      }
+    }
+  }
+}

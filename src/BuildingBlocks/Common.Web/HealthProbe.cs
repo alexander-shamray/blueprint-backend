@@ -21,6 +21,10 @@ public static class HealthProbe
     /// <summary>Asks this container's readiness endpoint over loopback: 0 on 200, 1 on anything else.</summary>
     public static Task<int> RunAsync() => RunAsync(PortOf(HostConfiguration()), Timeout);
 
+    /// <summary>The same for a host whose configuration the caller holds, as ADR-226's composite host holds each
+    /// of its own.</summary>
+    public static Task<int> RunAsync(IConfiguration configuration) => RunAsync(PortOf(configuration), Timeout);
+
     /// <summary>Asks the readiness endpoint on <paramref name="port"/> over loopback.</summary>
     public static async Task<int> RunAsync(int? port, TimeSpan timeout)
     {

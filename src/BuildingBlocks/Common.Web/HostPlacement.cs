@@ -5,8 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Common.Web;
 
 /// <summary>Where a host is built when something other than its own entry point builds it (ADR-226).</summary>
-/// <remarks>A host's <c>Build</c> takes one and its entry point passes none, so the default form reads its
-/// configuration and registers its services as it always did.</remarks>
+/// <remarks>A host's <c>Build</c> takes one and its entry point passes none, so ADR-226's default form reads
+/// its configuration and registers its services as it does without one.</remarks>
 public sealed class HostPlacement
 {
     /// <summary>The directory the host reads its own <c>appsettings.json</c> from; null leaves the default.</summary>
