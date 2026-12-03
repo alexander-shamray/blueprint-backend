@@ -27,8 +27,37 @@ public sealed class CompositeHostTests(CompositeWorld world)
         (await CompositeHost.ProbeAsync(world.Running)).ShouldBe(0);
     }
 
-    [Fact]
-    public async Task An_order_placed_at_the_gateway_is_despatched_and_its_buyer_told()
+    /// <summary>The walk under each value of <see cref="InProcessGrpc.EnabledKey"/>: the hops it makes are
+    /// answered in process and none goes over the wire, or the reverse (ADR-227).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_order_placed_at_the_gateway_is_despatched_and_its_buyer_told(bool inProcess)
+    {
+        IReadOnlyDictionary<(string Route, string Method), long> before = world.Counts.Snapshot();
+        world.InProcess = inProcess;
+        try
+        {
+            await WalkAsync();
+        }
+        finally
+        {
+            world.InProcess = true;
+        }
+
+        IReadOnlyDictionary<(string Route, string Method), long> after = world.Counts.Snapshot();
+        string taken = inProcess ? InProcessGrpc.InProcessRoute : InProcessGrpc.WireRoute;
+        string other = inProcess ? InProcessGrpc.WireRoute : InProcessGrpc.InProcessRoute;
+        long Since(string route, string method) =>
+            after.GetValueOrDefault((route, method)) - before.GetValueOrDefault((route, method));
+
+        // The quote's read of Catalog and Shipping's read of Ordering, the two hops the walk cannot do without.
+        Since(taken, InProcessParityTests.GetPrices).ShouldBeGreaterThan(0);
+        Since(taken, InProcessParityTests.GetDeliveryAddress).ShouldBeGreaterThan(0);
+        world.Composite.Grpc.Methods.Keys.Where(method => Since(other, method) != 0).ShouldBeEmpty();
+    }
+
+    private async Task WalkAsync()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         Guid customer = Guid.CreateVersion7();
@@ -37,55 +66,16 @@ public sealed class CompositeHostTests(CompositeWorld world)
 
         using HttpClient edge = world.Edge(customer, "catalog:write inventory:admin orders:write");
 
-        HttpResponseMessage published = await edge.PostAsJsonAsync(
-            "/api/v1/catalog/products",
-            new
-            {
-                commandId = Guid.CreateVersion7(),
-                name = "Walnut desk lamp",
-                imageKey = (string?)null,
-                amount = 19.90m,
-                currency = Currency
-            },
-            ct);
-        published.EnsureSuccessStatusCode();
-        Guid product = await published.Content.ReadFromJsonAsync<Guid>(ct);
+        Guid product = await world.PublishedAsync(edge, Currency);
 
-        (await edge.PutAsJsonAsync($"/api/v1/inventory/stock/{product}", new { onHand = 10 }, ct))
-            .EnsureSuccessStatusCode();
-
-        // Catalog's event crossing the broker to Ordering, each under its own account (ADR-036).
-        await UntilAsync(
-            () => world.AnyAsync("Ordering", "SELECT 1 FROM ordering.ProductPrices WHERE ProductId = @p0", product),
-            Projected,
-            "the product's price reaching Ordering");
-
-        // §9.7's hop from the BFF to Catalog, on the port the defaults file gives the client.
+        // §9.7's hop from the BFF to Catalog.
         HttpResponseMessage quoted = await edge.PostAsJsonAsync(
             "/bff/v1/checkout/quote",
             new { currency = Currency, lines = new[] { new { productId = product, quantity = 1 } } },
             ct);
         quoted.StatusCode.ShouldBe(System.Net.HttpStatusCode.OK, await quoted.Content.ReadAsStringAsync(ct));
 
-        HttpResponseMessage placed = await edge.PostAsJsonAsync(
-            "/api/v1/orders",
-            new
-            {
-                commandId = Guid.CreateVersion7(),
-                items = new[] { new { productId = product, quantity = 1 } },
-                shippingAddress = new
-                {
-                    line1 = "1 Test Street",
-                    line2 = (string?)null,
-                    city = "Almaty",
-                    postalCode = "050000",
-                    country = "KZ"
-                },
-                currency = Currency
-            },
-            ct);
-        placed.IsSuccessStatusCode.ShouldBeTrue(await placed.Content.ReadAsStringAsync(ct));
-        Guid order = await placed.Content.ReadFromJsonAsync<Guid>(ct);
+        Guid order = await CompositeWorld.PlacedAsync(edge, product, Currency);
 
         // The buyer's read, as walk-an-order.sh watches it: the saga, both workers and the BFF's projection behind it,
         // and ADR-052's read from Shipping to Ordering on the way.

@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Json;
 using System.Net.Sockets;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Common.Infrastructure.Identity;
@@ -8,11 +11,19 @@ using Common.TestSupport;
 using Common.Web;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Images;
+using Grpc.Net.ClientFactory;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+using Microsoft.Net.Http.Headers;
 using Testcontainers.MsSql;
 using Testcontainers.RabbitMq;
 using Testcontainers.Redis;
@@ -71,6 +82,10 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
     private readonly CancellationTokenSource _shutdown = new();
 
+    private readonly Lazy<Task<Seed>> _seed;
+
+    public CompositeWorld() => _seed = new Lazy<Task<Seed>>(SeedAsync);
+
     private RabbitMqContainer? _broker;
     private CompositeHost? _composite;
     private Task<int>? _run;
@@ -83,6 +98,19 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
     /// <summary>The configuration the running composite host was built from.</summary>
     public IConfigurationRoot Running { get; private set; } = null!;
+
+    /// <summary>The running composite host, for a host's own container and what ADR-227 read from them.</summary>
+    public CompositeHost Composite => _composite!;
+
+    /// <summary>The calls the running composite host's clients have made, by route (ADR-227).</summary>
+    public CallCounts Counts { get; private set; } = null!;
+
+    /// <summary>Whether a mapped call is answered in process from here on; the key is read a call (ADR-227).</summary>
+    public bool InProcess
+    {
+        get => _composite!.Grpc.Enabled;
+        set => Running[InProcessGrpc.EnabledKey] = value.ToString(CultureInfo.InvariantCulture);
+    }
 
     public async ValueTask InitializeAsync()
     {
@@ -135,6 +163,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         Running = Configuration();
         _composite = Build(Running);
+        Counts = new CallCounts(_composite.Grpc);
         _run = _composite.RunAsync(_shutdown.Token);
 
         await ReadyAsync(Running, _run);
@@ -146,6 +175,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         if (_run is not null)
             await _run;
+
+        Counts?.Dispose();
 
         if (_composite is not null)
             await _composite.DisposeAsync();
@@ -221,6 +252,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     }
 
     /// <summary>A client of the gateway, as a person holding <paramref name="permissions"/> is (§12.4).</summary>
+    /// <remarks>With a bearer value no one validates, which ADR-117's handler needs to find before it forwards
+    /// it, and the client a token would name.</remarks>
     public HttpClient Edge(Guid user, string permissions)
     {
         int port = HealthProbe.PortOf(CompositeHost.EndpointsOf(Running, "gateway"))!.Value;
@@ -228,9 +261,125 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         HttpClient client = new() { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user.ToString("D"));
         client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, permissions);
+        client.DefaultRequestHeaders.Add(TestPrincipal.ClientHeader, BuyerClient);
+        client.DefaultRequestHeaders.Add(HeaderNames.Authorization, BuyerToken(user));
 
         return client;
     }
+
+    /// <summary>A client of the BFF's to Notifications that nothing registered as carrying its caller.</summary>
+    public const string UnmarkedDevices = "notifications-devices-unmarked";
+
+    /// <summary>The client a buyer's token names in this suite (ADR-120).</summary>
+    public const string BuyerClient = "web";
+
+    /// <summary>Runs <paramref name="call"/> inside a request the BFF has authenticated as
+    /// <paramref name="buyer"/>, which is where its caller-carrying clients are used (ADR-117).</summary>
+    public async Task<T> AsBuyerAsync<T>(Guid buyer, Func<IServiceProvider, Task<T>> call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        WebApplication bff = Composite.Hosts["web-bff"];
+        await using AsyncServiceScope scope = bff.Services.CreateAsyncScope();
+
+        DefaultHttpContext request = new() { RequestServices = scope.ServiceProvider };
+        request.Request.Headers[TestAuthHandler.UserHeader] = buyer.ToString("D");
+        request.Request.Headers[TestPrincipal.ClientHeader] = BuyerClient;
+        request.Request.Headers.Authorization = BuyerToken(buyer);
+        request.User = TestPrincipal.Read(request.Request.Headers)!;
+
+        IHttpContextAccessor accessor = bff.Services.GetRequiredService<IHttpContextAccessor>();
+        accessor.HttpContext = request;
+        try
+        {
+            return await call(scope.ServiceProvider);
+        }
+        finally
+        {
+            accessor.HttpContext = null;
+        }
+    }
+
+    /// <summary>Publishes a product with stock and waits for its price to reach Ordering (ADR-036).</summary>
+    public async Task<Guid> PublishedAsync(HttpClient edge, string currency)
+    {
+        ArgumentNullException.ThrowIfNull(edge);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        HttpResponseMessage published = await edge.PostAsJsonAsync(
+            "/api/v1/catalog/products",
+            new
+            {
+                commandId = Guid.CreateVersion7(),
+                name = "Walnut desk lamp",
+                imageKey = (string?)null,
+                amount = 19.90m,
+                currency
+            },
+            ct);
+        published.EnsureSuccessStatusCode();
+        Guid product = await published.Content.ReadFromJsonAsync<Guid>(ct);
+
+        (await edge.PutAsJsonAsync($"/api/v1/inventory/stock/{product}", new { onHand = 10 }, ct))
+            .EnsureSuccessStatusCode();
+
+        DateTimeOffset until = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(60);
+        while (!await AnyAsync("Ordering", "SELECT 1 FROM ordering.ProductPrices WHERE ProductId = @p0", product))
+        {
+            if (DateTimeOffset.UtcNow >= until)
+                throw new TimeoutException("The product's price did not reach Ordering.");
+
+            await Task.Delay(TimeSpan.FromMilliseconds(250), ct);
+        }
+
+        return product;
+    }
+
+    /// <summary>Places an order for one of <paramref name="product"/>, as the buyer of <paramref name="edge"/>.</summary>
+    public static async Task<Guid> PlacedAsync(HttpClient edge, Guid product, string currency)
+    {
+        ArgumentNullException.ThrowIfNull(edge);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        HttpResponseMessage placed = await edge.PostAsJsonAsync(
+            "/api/v1/orders",
+            new
+            {
+                commandId = Guid.CreateVersion7(),
+                items = new[] { new { productId = product, quantity = 1 } },
+                shippingAddress = new
+                {
+                    line1 = "1 Test Street",
+                    line2 = (string?)null,
+                    city = "Almaty",
+                    postalCode = "050000",
+                    country = "KZ"
+                },
+                currency
+            },
+            ct);
+
+        if (!placed.IsSuccessStatusCode)
+            throw new InvalidOperationException(await placed.Content.ReadAsStringAsync(ct));
+
+        return await placed.Content.ReadFromJsonAsync<Guid>(ct);
+    }
+
+    /// <summary>One product on sale and one order placed for it, made once for the suites that read them.</summary>
+    public Task<Seed> SeededAsync() => _seed.Value;
+
+    private async Task<Seed> SeedAsync()
+    {
+        const string currency = "EUR";
+        Guid buyer = Guid.CreateVersion7();
+        using HttpClient edge = Edge(buyer, "catalog:write inventory:admin orders:write");
+
+        Guid product = await PublishedAsync(edge, currency);
+
+        return new Seed(buyer, product, await PlacedAsync(edge, product, currency), currency);
+    }
+
+    private static string BuyerToken(Guid buyer) => $"Bearer buyer-{buyer:N}";
 
     /// <summary>Keycloak answering one user, with the mailbox the notices go to (ADR-052).</summary>
     public void ContactAnswers(Guid customer, string email)
@@ -281,14 +430,27 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         services
             .AddAuthentication()
-            .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+            .AddScheme<AuthenticationSchemeOptions, TestPrincipal>(TestAuthHandler.SchemeName, _ => { });
 
         if (!Callers.Contains(host))
             return;
 
+        // The address the defaults file gives the BFF's device client, under a name its marker was never given.
+        services
+            .AddOptions<GrpcClientFactoryOptions>(UnmarkedDevices)
+            .Configure<IConfiguration>((unmarked, own) =>
+            {
+                if (own["GrpcClients:notifications-devices:Address"] is { } address)
+                    unmarked.Address = new Uri(address);
+            });
+
         services.RemoveAll<ITokenCache>();
         services.AddSingleton<ITokenCache>(new RecordingTokenCache());
-        services.ConfigureHttpClientDefaults(client => client.AddHttpMessageHandler(() => new CallerPrincipal(host)));
+
+        // Registered last and so innermost, where the credential the host's own handler chose is on the request.
+        services.ConfigureAll<HttpClientFactoryOptions>(client => client.HttpMessageHandlerBuilderActions.Add(
+            builder => builder.AdditionalHandlers.Add(
+                new CallerPrincipal(host, builder.Services.GetService<IHttpContextAccessor>()))));
     }
 
     // What each unit under deploy/compose/services gives its host, against this world's containers.
@@ -420,17 +582,77 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     private static partial Regex Port();
 
     /// <summary>Stands in for a token's claims, which a peer's test scheme reads from headers (§12.4).</summary>
-    private sealed class CallerPrincipal(string host) : DelegatingHandler
+    /// <remarks>The caller's claims where the host forwarded the caller's own credential (ADR-117), and the
+    /// host's service account's where it presented its own (§11.5).</remarks>
+    private sealed class CallerPrincipal(string host, IHttpContextAccessor? inbound) : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            request.Headers.TryAddWithoutValidation(TestAuthHandler.UserHeader, host);
-            request.Headers.TryAddWithoutValidation(TestAuthHandler.PermissionsHeader, "orders:delivery-address");
+            IHeaderDictionary? caller = inbound?.HttpContext?.Request.Headers;
+            string? forwarded = caller?.Authorization.FirstOrDefault();
+
+            if (forwarded is not null && request.Headers.TryGetValues(HeaderNames.Authorization, out var sent) &&
+                sent.SequenceEqual([forwarded]))
+            {
+                foreach (string header in new[] { TestAuthHandler.UserHeader, TestPrincipal.ClientHeader })
+                    request.Headers.TryAddWithoutValidation(header, caller![header].ToArray());
+            }
+            else
+            {
+                request.Headers.TryAddWithoutValidation(TestAuthHandler.UserHeader, host);
+                request.Headers.TryAddWithoutValidation(TestAuthHandler.PermissionsHeader, "orders:delivery-address");
+            }
 
             return base.SendAsync(request, ct);
         }
     }
 }
+
+/// <summary>§12.4's test scheme with the client a token names, which a preference write records (ADR-120).</summary>
+public sealed class TestPrincipal(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    public const string ClientHeader = "X-Test-Client";
+
+    /// <summary>The claim Notifications reads the client from.</summary>
+    public const string ClientClaim = "azp";
+
+    /// <summary>The principal a request's headers state, or null for a request that states none.</summary>
+    public static ClaimsPrincipal? Read(IHeaderDictionary headers)
+    {
+        ArgumentNullException.ThrowIfNull(headers);
+
+        if (!headers.TryGetValue(TestAuthHandler.UserHeader, out StringValues user))
+            return null;
+
+        List<Claim> claims = [new(ClaimTypes.NameIdentifier, user.ToString())];
+        if (headers.TryGetValue(ClientHeader, out StringValues client))
+            claims.Add(new Claim(ClientClaim, client.ToString()));
+
+        if (headers.TryGetValue(TestAuthHandler.PermissionsHeader, out StringValues granted))
+        {
+            claims.AddRange(
+                granted
+                    .ToString()
+                    .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(permission => new Claim(PermissionClaim.Type, permission)));
+        }
+
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, TestAuthHandler.SchemeName));
+    }
+
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync() =>
+        Task.FromResult(
+            Read(Request.Headers) is { } principal
+                ? AuthenticateResult.Success(new AuthenticationTicket(principal, TestAuthHandler.SchemeName))
+                : AuthenticateResult.NoResult());
+}
+
+/// <summary>What <see cref="CompositeWorld.SeededAsync"/> made.</summary>
+public sealed record Seed(Guid Buyer, Guid Product, Guid Order, string Currency);
 
 /// <summary>One world for the suite, and a category every member class inherits (§12.4).</summary>
 [CollectionDefinition(nameof(CompositeCollection), DisableParallelization = true)]
