@@ -445,12 +445,16 @@ services.Remove(hosted);
 services.AddSingleton<OutboxDispatcher>();
 ```
 
-The dispatcher polls every `OutboxDispatcher.PollInterval`, and left running it
-drains outbox rows underneath assertions about them; tests that want it call
-`fixture.ProcessOutboxBatchAsync()`. `RetentionPurgeService` is removed and
-re-added the same way: its timer would not race an assertion, but a test
-asserting that an abandoned row *survives* retention cannot tell "the pass
-spared the row" from "the pass never ran" unless it drives the pass itself.
+The dispatcher runs a pass every `OutboxDispatcher.PollInterval` and at each
+commit that staged a row
+([ADR-228](adr/ADR-228-a-commit-that-stages-an-outbox-row-wakes-the-dispatcher-and-the-tick-is-its-fallback-adding-to-adr-163-and-adr-131.md)),
+and left running it drains outbox rows underneath assertions about them; tests
+that want it call `fixture.ProcessOutboxBatchAsync()`. Removed, it is never
+started, so the signal a test's commits raise wakes nothing.
+`RetentionPurgeService` is removed and re-added the same way: its timer would
+not race an assertion, but a test asserting that an abandoned row *survives*
+retention cannot tell "the pass spared the row" from "the pass never ran"
+unless it drives the pass itself.
 Every match is on `ImplementationType`, which is why §4.2 registers each with
 the generic `AddHostedService<T>` rather than a factory: a factory registration
 leaves that property null and the removal would match nothing.
