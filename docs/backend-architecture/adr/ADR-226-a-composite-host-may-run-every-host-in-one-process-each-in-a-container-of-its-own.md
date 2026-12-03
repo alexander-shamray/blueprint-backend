@@ -60,7 +60,7 @@ shared too — `Dispatcher`'s invoker cache and `ProjectionInvoker`'s, both
 keyed by type and so harmless today, and a rule a later static must keep. The
 network between hosts is loopback but is still the network: the broker, the
 token endpoint and every gRPC hop are as they were, and
-[ADR-227](ADR-227-in-the-composite-host-a-synchronous-hop-is-a-call-into-its-owners-container-behind-the-callers-port.md)
+[ADR-227](ADR-227-in-the-composite-host-a-grpc-call-to-a-service-the-same-process-maps-is-answered-in-process.md)
 is the record that removes the last of those. A second form is a second
 surface for every gate to miss: the composite host needs a smoke of its own
 that walks an order, or it rots unseen while the default form stays green.

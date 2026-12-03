@@ -233,7 +233,7 @@ decision looks wrong.
 | **ADR-224** | [The deployed collector files a pod's telemetry under the service name and track its chart states (#2166), amending ADR-022](adr/ADR-224-the-deployed-collector-files-a-pods-telemetry-under-the-service-name-and-track-its-chart-states-2166-amending-adr-022.md) |
 | **ADR-225** | [A device registration moves its row only under the installation's key (#2166 item 6), amending ADR-117](adr/ADR-225-a-device-registration-moves-its-row-only-under-the-installations-key-2166-item-6.md) |
 | **ADR-226** | [A composite host may run every host in one process, each in a container of its own](adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md) |
-| **ADR-227** | [In the composite host a synchronous hop is a call into its owner's container, behind the caller's port](adr/ADR-227-in-the-composite-host-a-synchronous-hop-is-a-call-into-its-owners-container-behind-the-callers-port.md) |
+| **ADR-227** | [In the composite host a gRPC call to a service the same process maps is answered in process, by that service's own class](adr/ADR-227-in-the-composite-host-a-grpc-call-to-a-service-the-same-process-maps-is-answered-in-process.md) |
 | **ADR-228** | [A commit that stages an outbox row wakes the dispatcher, and the tick is its fallback, adding to ADR-163 and ADR-131](adr/ADR-228-a-commit-that-stages-an-outbox-row-wakes-the-dispatcher-and-the-tick-is-its-fallback-adding-to-adr-163-and-adr-131.md) |
 
 ---
