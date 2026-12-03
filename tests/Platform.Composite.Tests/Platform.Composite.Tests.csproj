@@ -30,6 +30,9 @@
     <!-- ADR-226's composite host, whose table the guard holds to Platform.slnx and whose Build the world runs. Its
          defaults and each host's own appsettings.json reach this output by the reference. -->
     <ProjectReference Include="..\..\src\Composite\Platform.Composite\Platform.Composite.csproj" />
+    <!-- The BFF's own copy of each contract it calls (§4.3), under an alias: the owner's copy has the same names,
+         and ADR-227's parity cases drive the caller's. -->
+    <ProjectReference Include="..\..\src\BFF\Web.Bff\Web.Bff.csproj" Aliases="WebBff" />
     <!-- The BFF's §7.4 job, which no test-support project carries. -->
     <ProjectReference Include="..\..\src\BFF\Web.Bff.Migrator\Web.Bff.Migrator.csproj" />
   </ItemGroup>
