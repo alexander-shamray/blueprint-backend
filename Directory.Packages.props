@@ -40,7 +40,7 @@
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
     <!-- The engine under the row above, named directly where no HttpClient carries it: Notifications' relay
          pipeline. The version the row above already resolves, so pinning it moves no other graph. -->
-    <PackageVersion Include="Polly.Core" Version="8.4.2" />
+    <PackageVersion Include="Polly.Core" Version="8.9.1" />
     <!-- IHttpClientFactory, which Common.Infrastructure's token client fetches
          its grant over (§11.5). ASP.NET Core's shared framework carries it and
          that building block takes no framework reference, so it pays for the
