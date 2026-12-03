@@ -44,6 +44,11 @@ reviewable.
 │   │   │                               a web host carries
 │   │   └── Web.Bff.Migrator/           Migration job host (§7.4)
 │   │
+│   ├── Composite/
+│   │   └── Platform.Composite/         ADR-226's second form: every host in
+│   │                                   one process, each built by its own
+│   │                                   Program.Build. HostTable is the list
+│   │
 │   └── Services/
 │       └── <Service>/                  one directory per service; the
 │           │                           directory listing is the roster
@@ -119,9 +124,11 @@ reviewable.
 │   │                                   data builders (§12.4). Not a test project —
 │   │                                   referenced by the two above, which each need
 │   │                                   containers and cannot reference each other.
+│   ├── Platform.Composite.Tests/       HostTable held to Platform.slnx, and
+│   │                                   the composite host booted (ADR-226)
 │   └── Platform.IntegrationTests/      Contract-assembly tests (§12.6) and the
 │                                       journey (§12.1) — the only suite that
-│                                       references every service
+│                                       references every service's TestSupport
 │
 ├── deploy/
 │   ├── compose/                        the index, one file per unit, overrides
@@ -511,6 +518,14 @@ those its half needs, and names its half to the Infrastructure method
 enforceable rather than aspirational, and what lets tests exercise the real
 registration path ([§6.2](06-cqrs.md)) instead of a hand-built container.
 
+**A host's composition is a method, `Program.Build`, and its entry point is
+that call and `Run`**
+([ADR-226](adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md)).
+`HostPlacement` is what the method takes from a caller other than its own
+entry point, which passes none: the composite host, `Platform.Composite`,
+calls the same method for each row of `HostTable`, so a host is composed in
+one place whichever form runs it.
+
 A worked service's three, `Add<Service>Application`,
 `Add<Service>Infrastructure` and `Program.cs`, are in [E.2.6](appendix-e-reference-domain.md#e26-the-composition-root): each
 line carries a comment naming its owner, and the reasons that live there
@@ -521,10 +536,11 @@ inside either helper, because Application knows nothing about HTTP and
 `Common.Web` must not know a service's names; a policy an endpoint names and
 nothing registers throws on the first request that reaches it, never at
 startup. A constant names each one, so the compiler compares the name written
-there with the one at the endpoint. `public partial class Program` is one line
-rather than `InternalsVisibleTo` because it does not have to name the
-assemblies that consume it, `<Service>.TestSupport` and `<Service>.Api.Tests`
-among them, each of which `InternalsVisibleTo` would have to list.
+there with the one at the endpoint. `Program` is declared `public partial`
+rather than opened with `InternalsVisibleTo` because it does not have to name
+the assemblies that consume it, `<Service>.TestSupport` and
+`<Service>.Api.Tests` among them, each of which `InternalsVisibleTo` would
+have to list.
 
 Every ordering constraint below is stated rather than left to the sample of
 [E.2.6](appendix-e-reference-domain.md#e26-the-composition-root), because each one produces a defect that no test catches by accident:
@@ -593,40 +609,40 @@ that start work, opening a conversation and starting a turn, and
 bound on the event streams one customer holds open, and
 [ADR-222](adr/ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md)'s
 bound on the order event streams one buyer holds open.
-`src/Gateway/Gateway.Api/Program.cs` follows in three excerpts. Its
-registrations, up to the reverse proxy:
+`src/Gateway/Gateway.Api/Program.cs` follows in three excerpts from its
+`Build`. Its registrations, up to the reverse proxy:
 
 ```csharp
-WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+        WebApplicationBuilder builder = HostPlacement.CreateBuilder<Program>(args, placement);
 
-builder.Host.UseDefaultServiceProvider(o =>
-{
-    o.ValidateOnBuild = true;
-    o.ValidateScopes = true;
-});
+        builder.Host.UseDefaultServiceProvider(o =>
+        {
+            o.ValidateOnBuild = true;
+            o.ValidateScopes = true;
+        });
 
-builder.Configuration.AddRouteSwitchFile();                   // ADR-119
-builder.AddCommonWebDefaults(GatewayLimits.RequestTimeout);   // §13.2, §9.7
+        builder.Configuration.AddRouteSwitchFile();                   // ADR-119
+        builder.AddCommonWebDefaults(GatewayLimits.RequestTimeout);   // §13.2, §9.7
 
-// ADR-083's root trace per request, which needs both: the hosting layer's propagator and OpenTelemetry's.
-builder.Services.AddSingleton<DistributedContextPropagator, EdgeTracePropagator>();
-Sdk.SetDefaultTextMapPropagator(new TraceContextPropagator());
+        // ADR-083's root trace per request, which needs both: the hosting layer's propagator and OpenTelemetry's.
+        builder.Services.AddSingleton<DistributedContextPropagator, EdgeTracePropagator>();
+        Sdk.SetDefaultTextMapPropagator(new TraceContextPropagator());
 
-// §10.1's request size limit; GatewayLimits argues the number.
-builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = GatewayLimits.MaxRequestBodyBytes);
+        // §10.1's request size limit; GatewayLimits argues the number.
+        builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = GatewayLimits.MaxRequestBodyBytes);
 
-// §10.1's response compression; EnableForHttps is true against BREACH (ADR-020).
-builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
+        // §10.1's response compression; EnableForHttps is true against BREACH (ADR-020).
+        builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 
-// ADR-020's no-transform. Replace, because AddResponseCompression's TryAddSingleton would let order decide.
-builder.Services.Replace(
-    ServiceDescriptor.Singleton<IResponseCompressionProvider, NoTransformResponseCompressionProvider>());
+        // ADR-020's no-transform. Replace, because AddResponseCompression's TryAddSingleton would let order decide.
+        builder.Services.Replace(
+            ServiceDescriptor.Singleton<IResponseCompressionProvider, NoTransformResponseCompressionProvider>());
 
-// §10.2.
-builder.Services
-    .AddReverseProxy()
-    .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
-    .AddConfigFilter<SuspendableRouteFilter>();   // ADR-116: only a cluster ADR-104 lets an operator stop
+        // §10.2.
+        builder.Services
+            .AddReverseProxy()
+            .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
+            .AddConfigFilter<SuspendableRouteFilter>();   // ADR-116: only a cluster ADR-104 lets an operator stop
 ```
 
 Then, past the rate limiter's two policies and its rejection writer, which are
@@ -634,171 +650,178 @@ Then, past the rate limiter's two policies and its rejection writer, which are
 conditional on the deployment shape:
 
 ```csharp
-// §10.2's route policies beyond Common.Web's "authenticated", as permission checks for §11.4's reason.
-builder.Services
-    .AddAuthorizationBuilder()
-    .AddPolicy(GatewayPermissions.InventoryAdmin, p => p.RequirePermission(GatewayPermissions.InventoryAdmin))
-    .AddPolicy(GatewayPermissions.PaymentsAdmin, p => p.RequirePermission(GatewayPermissions.PaymentsAdmin))
-    .AddPolicy(GatewayPermissions.PrivacyErase, p => p.RequirePermission(GatewayPermissions.PrivacyErase));
+        // §10.2's route policies beyond Common.Web's "authenticated", as permission checks for §11.4's reason.
+        builder.Services
+            .AddAuthorizationBuilder()
+            .AddPolicy(GatewayPermissions.InventoryAdmin, p => p.RequirePermission(GatewayPermissions.InventoryAdmin))
+            .AddPolicy(GatewayPermissions.PaymentsAdmin, p => p.RequirePermission(GatewayPermissions.PaymentsAdmin))
+            .AddPolicy(GatewayPermissions.PrivacyErase, p => p.RequirePermission(GatewayPermissions.PrivacyErase));
 
-// Each is optional, and required once switched on: "on but unconfigured" is a silent defect.
-bool behindProxy = builder.Configuration.GetValue<bool>("Ingress:Enabled");
-bool corsEnabled = builder.Configuration.GetValue<bool>("Cors:Enabled");
+        // Each is optional, and required once switched on: "on but unconfigured" is a silent defect.
+        bool behindProxy = builder.Configuration.GetValue<bool>("Ingress:Enabled");
+        bool corsEnabled = builder.Configuration.GetValue<bool>("Cors:Enabled");
 
-if (behindProxy)
-{
-    // Read and parsed here, not in the Configure callback, so a missing or malformed section fails at startup.
-    System.Net.IPNetwork[] trusted =
-    [
-        .. builder.Configuration.GetRequiredSection("Ingress:TrustedNetworks").Get<string[]>()!
-            .Select(System.Net.IPNetwork.Parse)
-    ];
+        if (behindProxy)
+        {
+            // Read and parsed here, not in the Configure callback, so a missing or malformed section fails at startup.
+            System.Net.IPNetwork[] trusted =
+            [
+                .. builder.Configuration.GetRequiredSection("Ingress:TrustedNetworks").Get<string[]>()!
+                    .Select(System.Net.IPNetwork.Parse)
+            ];
 
-    // A trusted network lets every address in it choose its own X-Forwarded-For, so ADR-214 holds it to ADR-080's
-    // floor: 0.0.0.0/0 is not an ingress, and every client behind it would pick its own rate-limit partition.
-    static bool WiderThanASlash8(System.Net.IPNetwork network)
-    {
-        if (network.PrefixLength < 8)
-            return true;
+            // A trusted network lets every address in it choose its own X-Forwarded-For, so ADR-214 holds it to
+            // ADR-080's floor: 0.0.0.0/0 is not an ingress, and every client behind it would pick its own rate-limit
+            // partition.
+            static bool WiderThanASlash8(System.Net.IPNetwork network)
+            {
+                if (network.PrefixLength < 8)
+                    return true;
 
-        if (network.BaseAddress.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6 ||
-            network.PrefixLength >= 104)
-            return false;
+                if (network.BaseAddress.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6 ||
+                    network.PrefixLength >= 104)
+                    return false;
 
-        // The dual-mode listener sees an IPv4 client as ::ffff:a.b.c.d, so a network reaching ::ffff:0:0/96 is held
-        // to a /104, a /8 of IPv4 inside it. Compared on the prefix bits, since IPNetwork.Contains answers true for
-        // fd00::/8 and ::ffff:0.0.0.0 on .NET 10, measured.
-        UInt128 address = System.Buffers.Binary.BinaryPrimitives.ReadUInt128BigEndian(
-            network.BaseAddress.GetAddressBytes());
-        UInt128 mapped = (UInt128)0xFFFF << 32;
-        UInt128 mask = UInt128.MaxValue << (128 - Math.Min(network.PrefixLength, 96));
+                // The dual-mode listener sees an IPv4 client as ::ffff:a.b.c.d, so a network reaching ::ffff:0:0/96 is
+                // held to a /104, a /8 of IPv4 inside it. Compared on the prefix bits, since IPNetwork.Contains answers
+                // true for fd00::/8 and ::ffff:0.0.0.0 on .NET 10, measured.
+                UInt128 address = System.Buffers.Binary.BinaryPrimitives.ReadUInt128BigEndian(
+                    network.BaseAddress.GetAddressBytes());
+                UInt128 mapped = (UInt128)0xFFFF << 32;
+                UInt128 mask = UInt128.MaxValue << (128 - Math.Min(network.PrefixLength, 96));
 
-        return (address & mask) == (mapped & mask);
-    }
+                return (address & mask) == (mapped & mask);
+            }
 
-    if (trusted.Any(WiderThanASlash8))
-    {
-        throw new InvalidOperationException(
-            "'Ingress:TrustedNetworks' holds a network wider than a /8. Every address in a trusted network " +
-            "chooses its own forwarded client address and scheme, so name the ingress controller's own range " +
-            "(ADR-214, §15.3).");
-    }
+            if (trusted.Any(WiderThanASlash8))
+            {
+                throw new InvalidOperationException(
+                    "'Ingress:TrustedNetworks' holds a network wider than a /8. Every address in a trusted network " +
+                    "chooses its own forwarded client address and scheme, so name the ingress controller's own range " +
+                    "(ADR-214, §15.3).");
+            }
 
-    builder.Services.Configure<ForwardedHeadersOptions>(o =>
-    {
-        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            builder.Services.Configure<ForwardedHeadersOptions>(o =>
+            {
+                o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
 
-        // Trust only the ingress: opened to all, any client could choose its own rate-limit partition.
-        // KnownNetworks carries ASPDEPR005, an error under ADR-019; IPNetwork is qualified past HttpOverrides' own.
-        o.KnownIPNetworks.Clear();
-        o.KnownProxies.Clear();
+                // Trust only the ingress: opened to all, any client could choose its own rate-limit partition.
+                // KnownNetworks carries ASPDEPR005, an error under ADR-019; IPNetwork is qualified past HttpOverrides'
+                // own.
+                o.KnownIPNetworks.Clear();
+                o.KnownProxies.Clear();
 
-        foreach (System.Net.IPNetwork network in trusted)
-            o.KnownIPNetworks.Add(network);
-    });
-}
+                foreach (System.Net.IPNetwork network in trusted)
+                    o.KnownIPNetworks.Add(network);
+            });
+        }
 
-// Only when browsers call the gateway directly (§10.2); read here for the reason above.
-if (corsEnabled)
-{
-    string[] origins = builder.Configuration.GetRequiredSection("Cors:Origins").Get<string[]>() ?? [];
+        // Only when browsers call the gateway directly (§10.2); read here for the reason above.
+        if (corsEnabled)
+        {
+            string[] origins = builder.Configuration.GetRequiredSection("Cors:Origins").Get<string[]>() ?? [];
 
-    if (origins.Length == 0 || origins.Any(string.IsNullOrWhiteSpace))
-    {
-        throw new InvalidOperationException(
-            "'Cors:Origins' is enabled but holds no usable origin. An empty or blank entry yields a policy " +
-            "matching nothing, so every browser request fails while the host reports healthy (§15.4).");
-    }
+            if (origins.Length == 0 || origins.Any(string.IsNullOrWhiteSpace))
+            {
+                throw new InvalidOperationException(
+                    "'Cors:Origins' is enabled but holds no usable origin. An empty or blank entry yields a policy " +
+                    "matching nothing, so every browser request fails while the host reports healthy (§15.4).");
+            }
 
-    if (origins.Any(o => o == "*"))
-    {
-        throw new InvalidOperationException(
-            "'Cors:Origins' contains '*', which cannot be combined with AllowCredentials — ASP.NET Core " +
-            "throws when the policy is built, on the first preflight rather than at startup. Name the " +
-            "origins, or drop credentials as a deliberate separate decision (§10.2).");
-    }
+            if (origins.Any(o => o == "*"))
+            {
+                throw new InvalidOperationException(
+                    "'Cors:Origins' contains '*', which cannot be combined with AllowCredentials — ASP.NET Core " +
+                    "throws when the policy is built, on the first preflight rather than at startup. Name the " +
+                    "origins, or drop credentials as a deliberate separate decision (§10.2).");
+            }
 
-    // One equality with the canonical origin rather than a list of prohibitions: the ways a string can be
-    // an origin are finite and the ways it can fail are not. UserInfo is tested apart; the authority keeps it.
-    int[] malformed =
-    [
-        .. origins
-            .Select((origin, index) => (origin, index))
-            .Where(entry =>
-                !Uri.TryCreate(entry.origin, UriKind.Absolute, out Uri? parsed) ||
-                (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps) ||
-                parsed.UserInfo.Length > 0 ||
-                !string.Equals(entry.origin, parsed.GetLeftPart(UriPartial.Authority), StringComparison.Ordinal))
-            .Select(entry => entry.index)
-    ];
+            // One equality with the canonical origin rather than a list of prohibitions: the ways a string can be
+            // an origin are finite and the ways it can fail are not. UserInfo is tested apart; the authority keeps it.
+            int[] malformed =
+            [
+                .. origins
+                    .Select((origin, index) => (origin, index))
+                    .Where(entry =>
+                        !Uri.TryCreate(entry.origin, UriKind.Absolute, out Uri? parsed) ||
+                        (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps) ||
+                        parsed.UserInfo.Length > 0 ||
+                        !string.Equals(
+                            entry.origin,
+                            parsed.GetLeftPart(UriPartial.Authority),
+                            StringComparison.Ordinal))
+                    .Select(entry => entry.index)
+            ];
 
-    // Indexes, never the values: a message reaches the logs, where §13.4's redactor cannot see a secret.
-    if (malformed.Length > 0)
-    {
-        throw new InvalidOperationException(
-            $"'Cors:Origins' is not a canonical origin at index {string.Join(", ", malformed)}. One is an http " +
-            "or https scheme, a host and a port only when it is not the scheme's default, in lowercase: the " +
-            "check is one equality with that canonical form (§4.2). The value is deliberately not echoed (§13.4).");
-    }
+            // Indexes, never the values: a message reaches the logs, where §13.4's redactor cannot see a secret.
+            if (malformed.Length > 0)
+            {
+                throw new InvalidOperationException(
+                    $"'Cors:Origins' is not a canonical origin at index {string.Join(", ", malformed)}. One is an " +
+                    "http or https scheme, a host and a port only when it is not the scheme's default, in lowercase: " +
+                    "the check is one equality with that canonical form (§4.2). The value is deliberately not echoed " +
+                    "(§13.4).");
+            }
 
-    builder.Services
-        .AddCors(o =>
-            o.AddDefaultPolicy(p => p
-                .WithOrigins(origins)
-                .AllowAnyHeader()
-                .AllowAnyMethod()
-                // Neither header is CORS-safelisted, so a browser cannot read either without this.
-                .WithExposedHeaders("Retry-After", CorrelationIdExtensions.Header)
-                .AllowCredentials()));
-}
+            builder.Services
+                .AddCors(o =>
+                    o.AddDefaultPolicy(p => p
+                        .WithOrigins(origins)
+                        .AllowAnyHeader()
+                        .AllowAnyMethod()
+                        // Neither header is CORS-safelisted, so a browser cannot read either without this.
+                        .WithExposedHeaders("Retry-After", CorrelationIdExtensions.Header)
+                        .AllowCredentials()));
+        }
 ```
 
 And its pipeline:
 
 ```csharp
-WebApplication app = builder.Build();
+        WebApplication app = HostPlacement.Build(builder, placement);
 
-// Middleware order is behaviour, not formatting (§4.2).
-// §10.6's header on every response, the exception handler's 500 included.
-app.UseSecurityHeaders();
-app.UseExceptionHandler();        // §10.5 — catches every fault below it
-app.UseCorrelationId();           // §10.4 — adopts a plausible client ID, replaces any other
-app.UseRequestTimeouts();         // §9.7 — below the exception handler, which would answer 499
+        // Middleware order is behaviour, not formatting (§4.2).
+        // §10.6's header on every response, the exception handler's 500 included.
+        app.UseSecurityHeaders();
+        app.UseExceptionHandler();        // §10.5 — catches every fault below it
+        app.UseCorrelationId();           // §10.4 — adopts a plausible client ID, replaces any other
+        app.UseRequestTimeouts();         // §9.7 — below the exception handler, which would answer 499
 
-// Above every writer it has to compress, because it works by replacing the response body feature.
-app.UseResponseCompression();     // §10.1, ADR-020
+        // Above every writer it has to compress, because it works by replacing the response body feature.
+        app.UseResponseCompression();     // §10.1, ADR-020
 
-// Above the auth pair, because it converts the bodiless challenge and forbid they write.
-app.UseStatusCodePages();         // §10.5
+        // Above the auth pair, because it converts the bodiless challenge and forbid they write.
+        app.UseStatusCodePages();         // §10.5
 
-// Above everything that reads the client address; skipped at the edge (Compose), where a forwarded header
-// would let a caller choose its own rate-limit bucket.
-if (behindProxy)
-    app.UseForwardedHeaders();
+        // Above everything that reads the client address; skipped at the edge (Compose), where a forwarded header
+        // would let a caller choose its own rate-limit bucket.
+        if (behindProxy)
+            app.UseForwardedHeaders();
 
-if (corsEnabled)
-    app.UseCors();
+        if (corsEnabled)
+            app.UseCors();
 
-// Authentication before the limiter, because §10.3's "authenticated" policy partitions on the subject claim.
-app.UseAuthentication();          // §11.3
-app.UseRateLimiter();             // §10.3 — needs the user, precedes policy work
-app.UseAuthorization();           // §11.4
+        // Authentication before the limiter, because §10.3's "authenticated" policy partitions on the subject claim.
+        app.UseAuthentication();          // §11.3
+        app.UseRateLimiter();             // §10.3 — needs the user, precedes policy work
+        app.UseAuthorization();           // §11.4
 
-// MapReverseProxy()'s own three steps, beneath the one that keeps the edge's deadline a 504 (§9.7) and the one
-// that answers a switched-off route's 503 first, so nothing is forwarded (§10.5).
-app.MapReverseProxy(proxy =>
-{
-    proxy.Use(SuspendedRoute.AnswerAsync);
-    proxy.Use(ProxyDeadline.RethrowAsync);
-    proxy.UseSessionAffinity();
-    proxy.UseLoadBalancing();
-    proxy.UsePassiveHealthChecks();
-});
+        // MapReverseProxy()'s own three steps, beneath the one that keeps the edge's deadline a 504 (§9.7) and the one
+        // that answers a switched-off route's 503 first, so nothing is forwarded (§10.5).
+        app.MapReverseProxy(proxy =>
+        {
+            proxy.Use(SuspendedRoute.AnswerAsync);
+            proxy.Use(ProxyDeadline.RethrowAsync);
+            proxy.UseSessionAffinity();
+            proxy.UseLoadBalancing();
+            proxy.UsePassiveHealthChecks();
+        });
 
-// The edge owns no database and no broker, so its readiness set is empty (§10.1).
-app.MapCommonHealthEndpoints(ownsNoReadinessDependencies: true);   // §13.5 — anonymous; kubelet carries no token
+        // The edge owns no database and no broker, so its readiness set is empty (§10.1).
+        // §13.5 — anonymous; kubelet carries no token.
+        app.MapCommonHealthEndpoints(ownsNoReadinessDependencies: true);
 
-app.Run();
+        return app;
 ```
 
 **The origin check is one equality with the canonical origin**, not a list of

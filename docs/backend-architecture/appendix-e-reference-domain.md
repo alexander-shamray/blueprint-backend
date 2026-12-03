@@ -563,64 +563,65 @@ does not (§8.2). And there is no `ITokenCache`, `ClientCredentialsHandler` or
 `ServiceIdentityOptions`, because Ordering makes no synchronous outbound call
 and so holds no outbound identity of its own (§9.7, §11.5).
 
-And `src/Services/Ordering/Ordering.Api/Program.cs`, from its builder on:
+And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
+([§4.2](04-solution-structure.md)):
 
 ```csharp
-WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+        WebApplicationBuilder builder = HostPlacement.CreateBuilder<Program>(args, placement);
 
-// Refuse to start on an unsatisfiable dependency or a captured scope, rather than on the first request.
-builder.Host.UseDefaultServiceProvider(o =>
-{
-    o.ValidateOnBuild = true;
-    o.ValidateScopes = true;
-});
+        // Refuse to start on an unsatisfiable dependency or a captured scope, rather than on the first request.
+        builder.Host.UseDefaultServiceProvider(o =>
+        {
+            o.ValidateOnBuild = true;
+            o.ValidateScopes = true;
+        });
 
-builder.AddCommonWebDefaults();                 // §13.2
-builder.Services.AddOrderingApplication();       // §6.2
-builder.Services.AddOrderingInfrastructure(builder.Configuration);   // §4.2, §7.1
-builder.Services.AddExceptionHandler<CustomerLockNotTakenExceptionHandler>();   // §10.5's 503 for a held lock
+        builder.AddCommonWebDefaults();                 // §13.2
+        builder.Services.AddOrderingApplication();       // §6.2
+        builder.Services.AddOrderingInfrastructure(builder.Configuration);   // §4.2, §7.1
+        builder.Services.AddExceptionHandler<CustomerLockNotTakenExceptionHandler>();   // §10.5's 503 for a held lock
 
-// Appendix C's OpenAPI deliverable: document only, no UI.
-builder.Services.AddCommonOpenApi();
+        // Appendix C's OpenAPI deliverable: document only, no UI.
+        builder.Services.AddCommonOpenApi();
 
-// ADR-052's server half; no interceptor, as the only caller-supplied value is parsed before the dispatcher.
-builder.Services.AddGrpc();
+        // ADR-052's server half; no interceptor, as the only caller-supplied value is parsed before the dispatcher.
+        builder.Services.AddGrpc();
 
-// RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4). No orders:admin policy: that string
-// is a claim CancelOrderHandler checks against a loaded aggregate.
-builder.Services
-    .AddAuthorizationBuilder()
-    .AddPolicy(OrderingPermissions.Write, p => p.RequirePermission(OrderingPermissions.Write))
-    .AddPolicy(OrderingPermissions.Cancel, p => p.RequirePermission(OrderingPermissions.Cancel))
-    .AddPolicy(OrderingPermissions.DeliveryAddress, p => p.RequirePermission(OrderingPermissions.DeliveryAddress))
-    .AddPolicy(OrderingPermissions.SagaRead, p => p.RequirePermission(OrderingPermissions.SagaRead));
+        // RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4). No orders:admin policy: that
+        // string is a claim CancelOrderHandler checks against a loaded aggregate.
+        builder.Services
+            .AddAuthorizationBuilder()
+            .AddPolicy(OrderingPermissions.Write, p => p.RequirePermission(OrderingPermissions.Write))
+            .AddPolicy(OrderingPermissions.Cancel, p => p.RequirePermission(OrderingPermissions.Cancel))
+            .AddPolicy(
+                OrderingPermissions.DeliveryAddress,
+                p => p.RequirePermission(OrderingPermissions.DeliveryAddress))
+            .AddPolicy(OrderingPermissions.SagaRead, p => p.RequirePermission(OrderingPermissions.SagaRead));
 
-WebApplication app = builder.Build();
+        WebApplication app = HostPlacement.Build(builder, placement);
 
-// Middleware order is behaviour, not formatting (§4.2).
-// §10.6's nosniff, above everything, so every response carries it, the handler's 500 included.
-app.UseSecurityHeaders();
-app.UseExceptionHandler();        // §10.5 — catches every fault below it
-app.UseCorrelationId();           // §10.4 — above everything else that logs
-app.UseRequestTimeouts();         // §9.7 — below the exception handler, which would answer 499
+        // Middleware order is behaviour, not formatting (§4.2).
+        // §10.6's nosniff, above everything, so every response carries it, the handler's 500 included.
+        app.UseSecurityHeaders();
+        app.UseExceptionHandler();        // §10.5 — catches every fault below it
+        app.UseCorrelationId();           // §10.4 — above everything else that logs
+        app.UseRequestTimeouts();         // §9.7 — below the exception handler, which would answer 499
 
-// §10.5's error shape for the bodiless challenge and forbid the middleware below writes.
-app.UseStatusCodePages();         // §10.5 — 401 and 403 as problem+json
-app.UseAuthentication();          // §11.3 — populates HttpContext.User
-app.UseAuthorization();           // §11.4 — evaluates the permission policies
+        // §10.5's error shape for the bodiless challenge and forbid the middleware below writes.
+        app.UseStatusCodePages();         // §10.5 — 401 and 403 as problem+json
+        app.UseAuthentication();          // §11.3 — populates HttpContext.User
+        app.UseAuthorization();           // §11.4 — evaluates the permission policies
 
-app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token
-app.MapOpenApi();
+        app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token
+        app.MapOpenApi();
 
-app.MapOrderEndpoints();          // §11.4 — the group fails closed
+        app.MapOrderEndpoints();          // §11.4 — the group fails closed
 
-// ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class.
-app.MapGrpcService<DeliveryAddressService>().RetrySafe(RetrySafety.ReadOnly);   // ADR-052 — Get reads one address
+        // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class, and
+        // Get reads one address.
+        app.MapGrpcService<DeliveryAddressService>().RetrySafe(RetrySafety.ReadOnly);
 
-app.Run();
-
-// Top-level statements compile to an internal Program, which WebApplicationFactory cannot see (§12.4).
-public partial class Program;
+        return app;
 ```
 
 Ordering's permission policies are registered here rather than inside either
@@ -628,7 +629,7 @@ helper, because Application knows nothing about HTTP and `Common.Web` must not
 know Ordering's names; a policy an endpoint names and nothing registers throws
 on the first request that reaches it, never at startup. A constant names each
 one, so the compiler compares the name written here with the one at the
-endpoint. `public partial class Program` is one line rather than
+endpoint. `Program` is declared `public partial` rather than opened with
 `InternalsVisibleTo` because it does not have to name the assemblies that
 consume it, `Ordering.TestSupport` and `Ordering.Api.Tests` among them, each of
 which `InternalsVisibleTo` would have to list.

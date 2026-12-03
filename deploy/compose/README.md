@@ -148,6 +148,27 @@ A route in §10.2's file whose service is not running answers 502 on that
 path and costs nothing else; the two configuration tests over the file are
 what let it ship whole.
 
+## Every host in one process
+
+[ADR-226](../../docs/backend-architecture/adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md)'s
+second form is a model of its own, `docker-compose.composite.yml`: the same
+baseline, the same migrators, and one service, `composite`, in place of every
+unit's host. One flag is the switch, in either direction:
+
+```bash
+# From the repository root. --remove-orphans stops the other form's containers,
+# since both models are the project `commerce` and publish the same ports.
+docker compose -f deploy/compose/docker-compose.composite.yml up -d --build --wait --remove-orphans
+docker compose -f deploy/compose/docker-compose.yml up -d --build --wait --remove-orphans
+```
+
+Everything below reads the same against either: the gateway is on 5000, each
+service on the port its unit publishes, and `walk-an-order.sh` is unchanged.
+A host's keys are its unit's, each under `Hosts__<service name>__`, and
+`Composite__Run__0`, `__1` and so on name the hosts to run when it is not all
+of them. `CompositeHost` in `src/Composite/Platform.Composite` owns how a
+host reads them, and `HostTableTests` fails on a host this model forgot.
+
 ## Seeded products
 
 `catalog-migrator` and `inventory-migrator` set `Seed__Enabled` and

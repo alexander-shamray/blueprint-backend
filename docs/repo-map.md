@@ -489,6 +489,13 @@ src/BFF/                     the third host, Web.Bff, and the one that calls
                              Web.Bff.Migrator: ADR-051's projection is a
                              schema of its own, kept out of the host so the
                              migrator references no web host
+src/Composite/               ADR-226's composite host, Platform.Composite:
+                             every host in one process, each built by its
+                             own Program.Build with a container of its own.
+                             HostTable is the one list a new host joins,
+                             composite.json the port each listens on, and
+                             it references every host, which no other
+                             project under src/ may
 src/Services/Catalog/        §4.1's project set — Domain, Application,
                              Infrastructure, Migrator, Api. The first real
                              service, the scaffold's template, and the first
@@ -518,7 +525,10 @@ tests/                       per service: .Domain.Tests, .Application.Tests,
                              and the journey: it references the *.TestSupport
                              of each of §3.2's seven services, so each host
                              runs as itself over one shared SQL Server,
-                             broker and Redis pair
+                             broker and Redis pair. And
+                             Platform.Composite.Tests, which fails on a web
+                             host Platform.slnx holds and HostTable does
+                             not, and boots the composite host (ADR-226)
 ```
 
 **A `.TestSupport` project is not a test project (§4.1), and it exists for a

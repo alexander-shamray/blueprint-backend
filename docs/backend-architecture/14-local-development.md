@@ -513,6 +513,14 @@ docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-com
 dotnet run --project src/Services/<Service>/<Service>.Api
 ```
 
+**A second model runs every host in one process**
+([ADR-226](adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md)):
+`docker-compose.composite.yml` includes the same baseline and the same
+migrators and replaces every unit's host with one service, `composite`, on
+the host ports the units publish. It is a model of its own and not an
+override, brought up in place of the index, and `deploy/compose/README.md`
+has the command.
+
 **A second override cuts §9.6's five waits to seconds**, so a developer reaches
 each expiry branch of the compensation journey without the test hook that
 publishes it: `docker-compose.short-timeouts.yml` sets the `Saga` section's
