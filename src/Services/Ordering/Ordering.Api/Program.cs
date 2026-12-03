@@ -66,8 +66,8 @@ public partial class Program
 
         app.MapOrderEndpoints();          // §11.4 — the group fails closed
 
-        // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class.
-        // ADR-052 — Get reads one address.
+        // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class, and
+        // Get reads one address.
         app.MapGrpcService<DeliveryAddressService>().RetrySafe(RetrySafety.ReadOnly);
 
         return app;

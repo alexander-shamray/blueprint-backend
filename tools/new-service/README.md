@@ -187,6 +187,11 @@ deleted before the real aggregate can be written.
 Not in scope, and not silently missing: the gateway route (PR-17 builds the
 gateway) and the Helm chart (PR-23).
 
+**Nor does it give the host its row in ADR-226's composite host, and that is
+not silent either**: `HostTableTests` in `tests/Platform.Composite.Tests` fails
+on a web host `Platform.slnx` holds and `HostTable` does not, and its message
+names the four places the row is written.
+
 **`--worker` renders §4.1's other host shape**: the same nine projects with
 `<Name>.Worker` in place of `<Name>.Api` and `<Name>.Worker.Tests` in place
 of `<Name>.Api.Tests`, no OpenAPI document, no route group and no published
