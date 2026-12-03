@@ -190,3 +190,47 @@ deploy/helm/notifications/values.yaml | yaml-credential-value | 5ca0daa691cd | t
 # Keycloak's bootstrap administrator, Section 14.1's local default and tabulated in docs/secrets.md. It is written
 # as a YAML mapping value, which the YAML rule reads where the quoted and environment forms did not.
 deploy/compose/infrastructure.yml | yaml-credential-value | 8c6976e5b541 | Keycloak's local bootstrap admin password, the seam's default (Section 14.1).
+
+# ADR-226's composite service.
+#
+# One service carries every host's environment, each key under its host's
+# Hosts__ prefix, so each unit's local development default is written a second
+# time here and nowhere new: the values are the units', and a rotation
+# reconciles this file with them.
+deploy/compose/docker-compose.composite.yml | connection-string-password | 8a11e54d9d5b | The same default, nested inside Catalog's two connection defaults. Restated from catalog.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 8bd08cbb66b8 | Ordering's local connection default, in-cluster hostname. Restated from ordering.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 424e668d2839 | Section 14.1's broker default for Ordering, the per-service account that replaced guest. Restated from ordering.yml.
+deploy/compose/docker-compose.composite.yml | connection-string-password | 88b0952db9ee | Section 14.1's local Redis default for Ordering's own ACL user, on both instances. Restated from ordering.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 04dab3828244 | Ordering's local Redis cache default, under its own ACL user. Restated from ordering.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 0118199ab2c4 | Ordering's local Redis coordination default, the same ACL user. Restated from ordering.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | c0f9cb4d3e51 | The BFF's local connection default, in-cluster hostname; both keys share the shape. Restated from web-bff.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | c786d8c731e5 | Section 14.1's broker default for the BFF, the per-host account ADR-051 adds. Restated from web-bff.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | eb26d4a9a0ef | Section 11.5's local BFF client default, behind its own variable. Restated from web-bff.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | ceb7fc08fc4b | The same BFF pair, given to the BFF's unit (ADR-106). Restated from web-bff.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 1df0b369ce40 | Payments's local connection default, in-cluster hostname. Restated from payments.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | e03d477c7cd2 | Section 14.1's broker default for Payments, the per-service account that replaced guest. Restated from payments.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 9f5482218873 | Section 14.1's local default for the simulated provider's API key; the simulator ignores it. Restated from payments.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 0b7f76e34108 | Privacy's local connection default, in-cluster hostname. Restated from privacy.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 3ab10c6240e0 | Section 14.1's broker default for Privacy, the per-service account that replaced guest. Restated from privacy.yml.
+deploy/compose/docker-compose.composite.yml | connection-string-password | 098bf5bddb82 | Section 14.1's local Redis default for Privacy's own ACL user, on both instances. Restated from privacy.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 30486867cf4d | Privacy's local Redis cache default, under its own ACL user. Restated from privacy.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 8f933555e088 | Privacy's local Redis coordination default, the same ACL user. Restated from privacy.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | c0515ae77855 | Notifications's local connection default, in-cluster hostname. Restated from notifications.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 3dc3f9162b8b | Section 14.1's broker default for Notifications, the per-service account that replaced guest. Restated from notifications.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 5e9846d95da2 | Fcm__TokenUri, the simulator's token endpoint address and no credential. Restated from notifications.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | c9e80f5d4b22 | Section 14.1's local default for ADR-052's contact reader's client secret, behind its own variable; the realm export holds the same value. Restated from notifications.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | c25bbc06db03 | Shipping's local connection default, in-cluster hostname. Restated from shipping.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 734cfb583d56 | Section 14.1's broker default for Shipping, the per-service account that replaced guest. Restated from shipping.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | d219e95f003c | Section 14.1's local default for the simulated carrier's API key; the simulator ignores it. Restated from shipping.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | afcf12beb59c | Section 14.1's local default for ADR-052's worker client secret, behind its own variable; the realm export holds the same value. Restated from shipping.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 745769414f29 | Catalog's local connection default, in-cluster hostname. Restated from catalog.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 67c0aed2aa92 | Section 14.1's broker default for Catalog, the per-service account that replaced guest. Restated from catalog.yml.
+deploy/compose/docker-compose.composite.yml | connection-string-password | 598ba19368bd | Section 14.1's local Redis default for Catalog's own ACL user, on both instances. Restated from catalog.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | ceeb7732aeb5 | Catalog's local Redis cache default, under its own ACL user. Restated from catalog.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 7cf80b36e15a | Catalog's local Redis coordination default, the same ACL user. Restated from catalog.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | e5d152deced8 | The same Catalog pair, given to Catalog's unit (ADR-106). Restated from catalog.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | c0c87040fdc5 | Inventory's local connection default, in-cluster hostname. Restated from inventory.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 4a61c07ce58a | Section 14.1's broker default for Inventory, the per-service account that replaced guest. Restated from inventory.yml.
+deploy/compose/docker-compose.composite.yml | connection-string-password | efb3266c06fa | Section 14.1's local Redis default for Inventory's own ACL user, on both instances. Restated from inventory.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | ed60b384398b | Inventory's local Redis cache default, under its own ACL user. Restated from inventory.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 365a93b4192e | Inventory's local Redis coordination default, the same ACL user. Restated from inventory.yml.
