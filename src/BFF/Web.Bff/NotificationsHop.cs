@@ -77,7 +77,7 @@ public static class NotificationsHop
 
         // The caller's token and no client credentials: Notifications acts for the buyer the token names (ADR-117).
         services.TryAddTransient<CallerTokenHandler>();
-        client.AddHttpMessageHandler<CallerTokenHandler>();
+        client.AddHttpMessageHandler<CallerTokenHandler>().CarriesCaller();
 
         // §10.4's outbound half, as on the pricing hop; Program.cs registers the handler itself.
         client.AddHttpMessageHandler<CorrelationIdHandler>();
