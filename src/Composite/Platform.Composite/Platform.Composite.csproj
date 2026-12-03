@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- ADR-226's composite host: every host's own Build, run in one process. An option, never the default. -->
+
+  <ItemGroup>
+    <!-- GrpcClientFactoryOptions, named directly by CompositeHost though Web.Bff carries it. -->
+    <PackageReference Include="Grpc.Net.ClientFactory" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- One alias a host, because each is a public Program in the global namespace (§12.4). HostTable is the list a
+         reference here has to join, and Platform.Composite.Tests fails on a host in neither. -->
+    <ProjectReference Include="..\..\Gateway\Gateway.Api\Gateway.Api.csproj" Aliases="GatewayApi" />
+    <ProjectReference Include="..\..\BFF\Web.Bff\Web.Bff.csproj" Aliases="WebBff" />
+    <ProjectReference Include="..\..\Services\Catalog\Catalog.Api\Catalog.Api.csproj" Aliases="CatalogApi" />
+    <ProjectReference Include="..\..\Services\Inventory\Inventory.Api\Inventory.Api.csproj" Aliases="InventoryApi" />
+    <ProjectReference Include="..\..\Services\Notifications\Notifications.Api\Notifications.Api.csproj" Aliases="NotificationsApi" />
+    <ProjectReference Include="..\..\Services\Notifications\Notifications.Worker\Notifications.Worker.csproj" Aliases="NotificationsWorker" />
+    <ProjectReference Include="..\..\Services\Ordering\Ordering.Api\Ordering.Api.csproj" Aliases="OrderingApi" />
+    <ProjectReference Include="..\..\Services\Payments\Payments.Api\Payments.Api.csproj" Aliases="PaymentsApi" />
+    <ProjectReference Include="..\..\Services\Privacy\Privacy.Api\Privacy.Api.csproj" Aliases="PrivacyApi" />
+    <ProjectReference Include="..\..\Services\Shipping\Shipping.Worker\Shipping.Worker.csproj" Aliases="ShippingWorker" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- HostPlacement and HealthProbe, named directly. -->
+    <ProjectReference Include="..\..\BuildingBlocks\Common.Web\Common.Web.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A host's own appsettings.json, under the content root CompositeHost builds it on; a host with none has no
+         line. The directory is the host's name in HostTable. -->
+    <HostSettings Include="..\..\Gateway\Gateway.Api\appsettings.json" Host="gateway" />
+    <HostSettings Include="..\..\Services\Catalog\Catalog.Api\appsettings.json" Host="catalog-api" />
+    <HostSettings Include="..\..\Services\Inventory\Inventory.Api\appsettings.json" Host="inventory-api" />
+    <HostSettings Include="..\..\Services\Notifications\Notifications.Api\appsettings.json" Host="notifications-api" />
+    <HostSettings Include="..\..\Services\Ordering\Ordering.Api\appsettings.json" Host="ordering-api" />
+    <None Include="@(HostSettings)" Link="hosts\%(Host)\appsettings.json"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- This host's defaults, under a name no referenced host's file takes (CompositeHost.DefaultsFile). -->
+    <Content Update="composite.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Every referenced host publishes its appsettings.json to the one root, which NETSDK1152 refuses and no host
+       here reads: each is built on its own content root, above. -->
+  <Target Name="DropHostSettingsFromThePublishRoot" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(ResolvedFileToPublish.RelativePath)' == 'appsettings.json'" />
+    </ItemGroup>
+  </Target>
+
+</Project>
