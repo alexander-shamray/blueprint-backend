@@ -99,6 +99,7 @@
     <Project Path="tests/Payments.Application.Tests/Payments.Application.Tests.csproj" />
     <Project Path="tests/Payments.Domain.Tests/Payments.Domain.Tests.csproj" />
     <Project Path="tests/Payments.TestSupport/Payments.TestSupport.csproj" />
+    <Project Path="tests/Platform.Composite.Tests/Platform.Composite.Tests.csproj" />
     <Project Path="tests/Platform.IntegrationTests/Platform.IntegrationTests.csproj" />
     <Project Path="tests/Privacy.Api.Tests/Privacy.Api.Tests.csproj" />
     <Project Path="tests/Privacy.Application.Tests/Privacy.Application.Tests.csproj" />

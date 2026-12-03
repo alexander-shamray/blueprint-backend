@@ -1,0 +1,438 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Common.Infrastructure.Identity;
+using Common.TestSupport;
+using Common.Web;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Images;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Testcontainers.MsSql;
+using Testcontainers.RabbitMq;
+using Testcontainers.Redis;
+using Web.Bff.Migrator;
+using Web.Bff.Persistence;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+using WireMock.Server;
+using WireMock.Settings;
+using Xunit;
+using CatalogApiFactory = Catalog.TestSupport.CatalogApiFactory;
+using CatalogFixture = Catalog.TestSupport.ServiceFixture;
+using FakeProductImageStore = Catalog.TestSupport.FakeProductImageStore;
+using InventoryFixture = Inventory.TestSupport.ServiceFixture;
+using Mailpit = Notifications.TestSupport.Mailpit;
+using NotificationsFixture = Notifications.TestSupport.ServiceFixture;
+using NotificationsWorkerFactory = Notifications.TestSupport.NotificationsWorkerFactory;
+using OrderingFixture = Ordering.TestSupport.ServiceFixture;
+using PaymentsFixture = Payments.TestSupport.ServiceFixture;
+using PaymentsMappings = Payments.TestSupport.SimulatorMappings;
+using PrivacyFixture = Privacy.TestSupport.ServiceFixture;
+using RecordingTokenCache = Shipping.TestSupport.RecordingTokenCache;
+using ShippingFixture = Shipping.TestSupport.ServiceFixture;
+using ShippingMappings = Shipping.TestSupport.SimulatorMappings;
+using ShippingWorkerFactory = Shipping.TestSupport.ShippingWorkerFactory;
+using TestAuthHandler = Catalog.TestSupport.TestAuthHandler;
+
+namespace Platform.Composite.Tests;
+
+/// <summary>ADR-226's composite host over one SQL Server, one broker and one Redis pair (§12.1).</summary>
+/// <remarks>The hosts are the ones <see cref="CompositeHost.Build"/> returns, on Kestrel and on the defaults
+/// file's wiring with its port numbers replaced by free ones. The identity provider is what is stood in for:
+/// §12.4's test scheme in every host, and a token source that asks no one in each host that calls a peer.
+/// </remarks>
+public sealed partial class CompositeWorld : IAsyncLifetime
+{
+    /// <summary>How long the composite host may take to have every host ready, one after another.</summary>
+    public static readonly TimeSpan ReadyDeadline = TimeSpan.FromMinutes(3);
+
+    private static readonly string[] Databases =
+        ["Catalog", "Ordering", "Inventory", "Payments", "Shipping", "Notifications", "Privacy", "Bff"];
+
+    // The hosts that mint a token to call a peer (§11.5), which no identity provider is here to issue.
+    private static readonly string[] Callers = ["web-bff", "shipping-worker", "notifications-worker"];
+
+    private readonly MsSqlContainer _sql = TestcontainersWarmUp.Build(
+        () => new MsSqlBuilder(ComposeImage.Of("sql")).Build());
+
+    private readonly RedisContainer _cache = new RedisBuilder(ComposeImage.Of("redis-cache"))
+        .WithCommand("--maxmemory-policy", "allkeys-lru")
+        .Build();
+
+    private readonly RedisContainer _coordination = new RedisBuilder(ComposeImage.Of("redis-coordination"))
+        .WithCommand("--maxmemory-policy", "noeviction")
+        .Build();
+
+    private readonly CancellationTokenSource _shutdown = new();
+
+    private RabbitMqContainer? _broker;
+    private CompositeHost? _composite;
+    private Task<int>? _run;
+    private WireMockServer? _provider;
+    private WireMockServer? _carrier;
+    private WireMockServer? _contacts;
+
+    /// <summary>The relay every notice leaves by.</summary>
+    public Mailpit Relay { get; } = Mailpit.Plain();
+
+    /// <summary>The configuration the running composite host was built from.</summary>
+    public IConfigurationRoot Running { get; private set; } = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        IFutureDockerImage image = new ImageFromDockerfileBuilder()
+            .WithDockerfileDirectory(Path.Combine(PaymentsMappings.RepositoryRoot(), "deploy", "compose", "rabbitmq"))
+            .WithDockerfile("Dockerfile")
+            // A name of this suite's own: Testcontainers writes the build context to a file named after the image.
+            .WithName("ashamray-test-broker-composite:4.1-delayed")
+            .WithCleanUp(false)
+            .Build();
+
+        // The first account only names the container's default user; every other login is the definitions'.
+        _broker = new RabbitMqBuilder(image)
+            .WithUsername("ordering-svc")
+            .WithPassword(LocalPassword("ordering"))
+            .Build();
+
+        await DaemonRetry.CreateAsync(image, ct);
+        await Task.WhenAll(
+            DaemonRetry.StartAsync(_sql, ct),
+            DaemonRetry.StartAsync(_broker, ct),
+            DaemonRetry.StartAsync(_cache, ct),
+            DaemonRetry.StartAsync(_coordination, ct),
+            Relay.StartAsync(ct));
+
+        _provider = Simulator(PaymentsMappings.Directory());
+        _carrier = Simulator(ShippingMappings.Directory());
+        _contacts = WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
+
+        // The shipped §7.4 jobs, one a database, as the Compose file runs them before the one service.
+        int[] exits = await Task.WhenAll(
+            CatalogFixture.RunMigratorAsync(Sql("Catalog")),
+            OrderingFixture.RunMigratorAsync(Sql("Ordering")),
+            InventoryFixture.RunMigratorAsync(Sql("Inventory")),
+            PaymentsFixture.RunMigratorAsync(Sql("Payments")),
+            ShippingFixture.RunMigratorAsync(Sql("Shipping")),
+            NotificationsFixture.RunMigratorAsync(Sql("Notifications")),
+            PrivacyFixture.RunMigratorAsync(Sql("Privacy")),
+            MigratorRun.RunAsync(
+                "Bff",
+                MigratorHost.Build,
+                (services, token) => MigratorCommand.RunAsync(services, token),
+                Sql("Bff"),
+                runtimeConnectionString: null));
+
+        if (exits.Any(exit => exit != 0))
+            throw new InvalidOperationException($"A migrator failed: {string.Join(", ", Databases.Zip(exits))}.");
+
+        Running = Configuration();
+        _composite = Build(Running);
+        _run = _composite.RunAsync(_shutdown.Token);
+
+        await ReadyAsync(Running, _run);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _shutdown.CancelAsync();
+
+        if (_run is not null)
+            await _run;
+
+        if (_composite is not null)
+            await _composite.DisposeAsync();
+
+        _shutdown.Dispose();
+        _provider?.Stop();
+        _carrier?.Stop();
+        _contacts?.Stop();
+
+        await Relay.DisposeAsync();
+        await _coordination.DisposeAsync();
+        await _cache.DisposeAsync();
+
+        if (_broker is not null)
+            await _broker.DisposeAsync();
+
+        await _sql.DisposeAsync();
+    }
+
+    /// <summary>The composite host's configuration over this world, for the named hosts or for every one.</summary>
+    /// <remarks>The keys of <see cref="CompositeHost.DefaultsFile"/> with each port it names moved to a free one,
+    /// so the addresses that follow from the ports are the file's and not this suite's.</remarks>
+    public IConfigurationRoot Configuration(params string[] run)
+    {
+        IConfigurationRoot defaults = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(AppContext.BaseDirectory, CompositeHost.DefaultsFile), optional: false)
+            .Build();
+
+        Dictionary<string, int> moved = [];
+        Dictionary<string, string?> settings = [];
+        foreach ((string key, string? value) in defaults.AsEnumerable())
+        {
+            if (value is not null)
+                settings[key] = Port().Replace(value, port => Free(moved, port.Value));
+        }
+
+        for (int i = 0; i < run.Length; i++)
+            settings[$"{CompositeHost.RunSection}:{i.ToString(CultureInfo.InvariantCulture)}"] = run[i];
+
+        foreach ((string host, string key, string value) in HostSettings())
+            settings[$"{CompositeHost.HostsSection}:{host}:{key}"] = value;
+
+        return new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+    }
+
+    /// <summary>Builds the composite host as its entry point does, with the stand-ins for the identity
+    /// provider.</summary>
+    /// <remarks>The authority is an argument, which every host reads as the process's own (§11.2): .invalid
+    /// never resolves, and no request here carries a token.</remarks>
+    public static CompositeHost Build(IConfiguration configuration) =>
+        CompositeHost.Build(
+            configuration,
+            [
+                "--environment=Development",
+                $"--{AuthenticationExtensions.AuthorityKey}={CatalogApiFactory.UnreachableAuthority}"
+            ],
+            StandIns);
+
+    /// <summary>Waits until every named host's own probe passes, or fails when the run ended first.</summary>
+    public static async Task ReadyAsync(IConfiguration configuration, Task<int> run)
+    {
+        DateTimeOffset until = DateTimeOffset.UtcNow + ReadyDeadline;
+        while (await CompositeHost.ProbeAsync(configuration) != 0)
+        {
+            if (run.IsCompleted)
+                throw new InvalidOperationException($"The composite host exited {await run} before it was ready.");
+
+            if (DateTimeOffset.UtcNow >= until)
+                throw new TimeoutException($"Not every host was ready within {ReadyDeadline}.");
+
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>A client of the gateway, as a person holding <paramref name="permissions"/> is (§12.4).</summary>
+    public HttpClient Edge(Guid user, string permissions)
+    {
+        int port = HealthProbe.PortOf(CompositeHost.EndpointsOf(Running, "gateway"))!.Value;
+
+        HttpClient client = new() { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user.ToString("D"));
+        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, permissions);
+
+        return client;
+    }
+
+    /// <summary>Keycloak answering one user, with the mailbox the notices go to (ADR-052).</summary>
+    public void ContactAnswers(Guid customer, string email)
+    {
+        JsonObject user = new()
+        {
+            ["id"] = customer.ToString("D"),
+            ["username"] = $"customer-{customer:N}",
+            ["firstName"] = "Aigerim",
+            ["enabled"] = true,
+            ["email"] = email,
+            ["emailVerified"] = true,
+            ["attributes"] = new JsonObject { ["locale"] = new JsonArray("en") }
+        };
+
+        _contacts!
+            .Given(Request.Create().WithPath(NotificationsFixture.UserPath(customer)).UsingGet())
+            .RespondWith(
+                Response
+                    .Create()
+                    .WithStatusCode(200)
+                    .WithHeader("Content-Type", "application/json")
+                    .WithBody(user.ToJsonString()));
+    }
+
+    /// <summary>Whether a query over one service's database returned any row.</summary>
+    public async Task<bool> AnyAsync(string database, string sql, params object[] arguments)
+    {
+        await using SqlConnection connection = new(Sql(database));
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+
+        await using SqlCommand command = new($"SELECT CASE WHEN EXISTS ({sql}) THEN 1 ELSE 0 END", connection);
+        for (int i = 0; i < arguments.Length; i++)
+            command.Parameters.AddWithValue($"@p{i.ToString(CultureInfo.InvariantCulture)}", arguments[i]);
+
+        return (int)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))! == 1;
+    }
+
+    // §12.4's test scheme in place of the JWT one, and for a host that calls a peer a token no provider issued
+    // and the principal the peer's test scheme reads in its place.
+    private static void StandIns(string host, IServiceCollection services)
+    {
+        services.Configure<AuthenticationOptions>(o =>
+        {
+            o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
+            o.DefaultChallengeScheme = TestAuthHandler.SchemeName;
+        });
+
+        services
+            .AddAuthentication()
+            .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+
+        if (!Callers.Contains(host))
+            return;
+
+        services.RemoveAll<ITokenCache>();
+        services.AddSingleton<ITokenCache>(new RecordingTokenCache());
+        services.ConfigureHttpClientDefaults(client => client.AddHttpMessageHandler(() => new CallerPrincipal(host)));
+    }
+
+    // What each unit under deploy/compose/services gives its host, against this world's containers.
+    private IEnumerable<(string Host, string Key, string Value)> HostSettings()
+    {
+        string cache = _cache.GetConnectionString();
+        string coordination = _coordination.GetConnectionString();
+
+        foreach ((string host, string service) in new[]
+        {
+            ("catalog-api", "Catalog"), ("ordering-api", "Ordering"), ("inventory-api", "Inventory"),
+            ("privacy-api", "Privacy")
+        })
+        {
+            yield return (host, $"ConnectionStrings:{service}", Sql(service));
+            yield return (host, "ConnectionStrings:RabbitMq", Account(service.ToLowerInvariant()));
+            yield return (host, "ConnectionStrings:RedisCache", cache);
+            yield return (host, "ConnectionStrings:RedisCoordination", coordination);
+        }
+
+        foreach (string host in new[] { "catalog-api", "web-bff" })
+        {
+            // ADR-106's store, which both validate at start; nothing here stores or signs an image.
+            yield return (host, "ProductImages:Store:Endpoint", "https://store.invalid");
+            yield return (host, "ProductImages:Store:Bucket", "images");
+            yield return (host, "ProductImages:Store:Region", "us-east-1");
+            yield return (host, "ProductImages:Store:AccessKey", "not-a-real-key");
+            yield return (host, "ProductImages:Store:SecretKey", NotASecret);
+        }
+
+        yield return ("catalog-api", "ProductImages:Store:PublicBaseUrl", FakeProductImageStore.PublicBase);
+
+        yield return ("payments-api", "ConnectionStrings:Payments", Sql("Payments"));
+        yield return ("payments-api", "ConnectionStrings:RabbitMq", Account("payments"));
+        yield return ("payments-api", "PaymentProvider:BaseUrl", _provider!.Urls[0] + "/");
+        yield return ("payments-api", "PaymentProvider:ApiKey", LocalPassword("psp"));
+
+        yield return ("web-bff", "ConnectionStrings:Bff", Sql("Bff"));
+        yield return ("web-bff", "ConnectionStrings:RabbitMq", Account("bff"));
+
+        foreach (string host in Callers)
+        {
+            // §15.4's three, which ValidateOnStart needs to boot; RecordingTokenCache never presents them.
+            yield return (host, "Identity:Client:ClientId", $"{host}-composite");
+            yield return (host, "Identity:Client:ClientSecret", NotASecret);
+            yield return (host, "Identity:Client:Scope", "commerce-api");
+        }
+
+        yield return ("shipping-worker", "ConnectionStrings:Shipping", Sql("Shipping"));
+        yield return ("shipping-worker", "ConnectionStrings:RabbitMq", Account("shipping"));
+        yield return ("shipping-worker", "Carrier:BaseUrl", _carrier!.Urls[0] + "/");
+        yield return ("shipping-worker", "Carrier:ApiKey", ShippingWorkerFactory.LocalCarrierApiKey);
+        const string shipping = "shipping-worker";
+        yield return (shipping, "Jurisdiction:AddressRetention", ShippingWorkerFactory.InventedAddressRetention);
+        yield return (shipping, "Jurisdiction:TrackingRetention", ShippingWorkerFactory.InventedTrackingRetention);
+        yield return ("shipping-worker", "Fulfilment:GiveUpAge", ShippingWorkerFactory.InventedGiveUpAge);
+
+        yield return ("notifications-api", "ConnectionStrings:Notifications", Sql("Notifications"));
+
+        string[] responders = ["ordering", "payments", "shipping", "notifications", "bff"];
+        for (int i = 0; i < responders.Length; i++)
+        {
+            string index = i.ToString(CultureInfo.InvariantCulture);
+            yield return ("privacy-api", $"Privacy:Responders:{index}", responders[i]);
+        }
+
+        yield return ("privacy-api", "Privacy:CompletionSlo", "30.00:00:00");
+
+        yield return ("notifications-api", "Jurisdiction:Required:0", "order-placed/email");
+        yield return ("gateway", "Ingress:Enabled", "false");
+
+        const string worker = "notifications-worker";
+        yield return (worker, "ConnectionStrings:Notifications", Sql("Notifications"));
+        yield return (worker, "ConnectionStrings:RabbitMq", Account("notifications"));
+        yield return (worker, "Mail:Host", Relay.Host);
+        yield return (worker, "Mail:Port", Relay.Port.ToString(CultureInfo.InvariantCulture));
+        yield return (worker, "Mail:From", NotificationsWorkerFactory.LocalFrom);
+        yield return (worker, "Mail:Security", "None");
+        yield return (worker, "ContactSource:BaseUrl", _contacts!.Urls[0] + "/");
+        yield return (worker, "ContactSource:Realm", NotificationsWorkerFactory.LocalRealm);
+        yield return (worker, "Jurisdiction:Languages:0", "en");
+        yield return (worker, "Jurisdiction:TimeZone", NotificationsWorkerFactory.InventedTimeZone);
+        yield return (worker, "Jurisdiction:LogRetention", NotificationsWorkerFactory.InventedLogRetention);
+        yield return (worker, "Jurisdiction:ContactRetention", NotificationsWorkerFactory.InventedContactRetention);
+        yield return (worker, "Jurisdiction:OrderRetention", NotificationsWorkerFactory.InventedOrderRetention);
+        yield return (worker, "Jurisdiction:ConsentRetention", NotificationsWorkerFactory.InventedConsentRetention);
+        yield return (worker, "Delivery:GiveUpAge", NotificationsWorkerFactory.InventedGiveUpAge);
+    }
+
+    private const string NotASecret = "not-a-real-secret";
+
+    private string Sql(string database) =>
+        new SqlConnectionStringBuilder(_sql.GetConnectionString()) { InitialCatalog = database }.ConnectionString;
+
+    /// <summary>The broker as one service's account reaches it, under §14.1's local-development password.</summary>
+    private string Account(string service) =>
+        new UriBuilder(_broker!.GetConnectionString())
+        {
+            UserName = $"{service}-svc",
+            Password = LocalPassword(service)
+        }.Uri.ToString();
+
+    private static string LocalPassword(string service) => $"local-dev-{service}";
+
+    private static WireMockServer Simulator(string mappings)
+    {
+        // Loopback, not every interface, which a workstation firewall stops to ask about.
+        WireMockServer server = WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
+        server.ReadStaticMappings(mappings);
+
+        return server;
+    }
+
+    private static string Free(Dictionary<string, int> moved, string port)
+    {
+        if (!moved.TryGetValue(port, out int free))
+        {
+            using TcpListener listener = new(IPAddress.Loopback, 0);
+            listener.Start();
+            free = ((IPEndPoint)listener.LocalEndpoint).Port;
+            moved[port] = free;
+        }
+
+        return free.ToString(CultureInfo.InvariantCulture);
+    }
+
+    // The port of an address: after the host's colon, and before a path or the end.
+    [GeneratedRegex(@"(?<=:)\d{4,5}(?=/|$)")]
+    private static partial Regex Port();
+
+    /// <summary>Stands in for a token's claims, which a peer's test scheme reads from headers (§12.4).</summary>
+    private sealed class CallerPrincipal(string host) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            request.Headers.TryAddWithoutValidation(TestAuthHandler.UserHeader, host);
+            request.Headers.TryAddWithoutValidation(TestAuthHandler.PermissionsHeader, "orders:delivery-address");
+
+            return base.SendAsync(request, ct);
+        }
+    }
+}
+
+/// <summary>One world for the suite, and a category every member class inherits (§12.4).</summary>
+[CollectionDefinition(nameof(CompositeCollection), DisableParallelization = true)]
+[Trait("Category", "Integration")]
+public sealed class CompositeCollection : ICollectionFixture<CompositeWorld>;
