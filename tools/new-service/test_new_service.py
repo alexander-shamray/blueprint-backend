@@ -643,7 +643,7 @@ class RendersInsideTheCommentBudget(unittest.TestCase):
             self.assertEqual([], [message for _, _, message in gate.findings(UNIT, lines, every)])
 
     def test_a_template_that_argues_is_refused(self):
-        run = "app.Run();\n"
+        run = "        return app;\n"
 
         def program(replacement: str):
             patches = (*scaffold.patch.PATCHES[self.PROGRAM], (run, replacement + run))
@@ -651,11 +651,11 @@ class RendersInsideTheCommentBudget(unittest.TestCase):
 
         remarks = "/// <remarks>Kept until it is not.</remarks>\npublic sealed class"
         cases = (
-            (program("// Why.\n" * 6), "/Program.cs:", ": a comment block runs 6 lines, over 5"),
+            (program("        // Why.\n" * 6), "/Program.cs:", ": a comment block runs 6 lines, over 5"),
             (mock.patch.object(scaffold.render, "ASSEMBLY_MARKER",
                                scaffold.render.ASSEMBLY_MARKER.replace("public sealed class", remarks)),
              "/AssemblyMarker.cs:", ": a <remarks> cites no section, ADR or cref"),
-            (program("// §11.4.\n\n" * 800), "the rendered C# is ",
+            (program("        // §11.4.\n\n" * 800), "the rendered C# is ",
              f"% comment, over COMMENT_CEILING's {COMMENT_CEILING}%"),
         )
         for mutation, where, message in cases:
@@ -1504,7 +1504,7 @@ class RendersAWorker(unittest.TestCase):
         self.assertNotIn("AddCommonOpenApi", program)
         # Kestrel stays bound (§15.3), so the host is still a WebApplication
         # and the middleware §11.2 requires is still on it.
-        self.assertIn("WebApplication.CreateBuilder", program)
+        self.assertIn("HostPlacement.CreateBuilder<Program>", program)
         self.assertIn("app.UseAuthentication();", program)
 
     def test_the_host_project_carries_no_openapi_package(self):
