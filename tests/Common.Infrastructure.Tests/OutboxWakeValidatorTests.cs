@@ -14,7 +14,7 @@ public class OutboxWakeValidatorTests
 {
     // Never opened: the options are read and no command is sent.
     private const string Unreachable =
-        "Server=sql.invalid,1433;Database=Wake;User Id=sa;Password=not-a-real-password;Connect Timeout=1";
+        "Server=sql.invalid,1433;Database=Wake;Connect Timeout=1";
 
     private sealed class WakeContext(DbContextOptions<WakeContext> options) : DbContext(options);
 
