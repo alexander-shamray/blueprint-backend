@@ -335,7 +335,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         return product;
     }
 
-    /// <summary>Places an order for one of <paramref name="product"/>, as the buyer of <paramref name="edge"/>.</summary>
+    /// <summary>Places an order for one <paramref name="product"/> as the buyer <paramref name="edge"/> is.</summary>
     public static async Task<Guid> PlacedAsync(HttpClient edge, Guid product, string currency)
     {
         ArgumentNullException.ThrowIfNull(edge);

@@ -98,6 +98,18 @@ public sealed class InProcessGrpcTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_method_no_host_in_the_process_maps_goes_over_the_wire()
+    {
+        RpcException unmapped = await Should.ThrowAsync<RpcException>(
+            async () => await _pair.Client(inProcess: true).AbsentAsync());
+
+        // The answer of the server the address reaches, which is the only one there is to give it.
+        unmapped.StatusCode.ShouldBe(StatusCode.Unimplemented);
+        _pair.Counts.Wire(Probe.Absent.FullName).ShouldBe(1);
+        _pair.Counts.InProcess(Probe.Absent.FullName).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task A_streaming_method_the_process_maps_goes_over_the_wire()
     {
         using AsyncServerStreamingCall<StringValue> call = _pair.Client(inProcess: true).Stream("one");
