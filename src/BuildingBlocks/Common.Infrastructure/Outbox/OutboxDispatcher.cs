@@ -45,7 +45,8 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
     /// <inheritdoc cref="BackoffBaseSeconds"/>
     public const int BackoffAttemptCap = 8;
 
-    /// <summary>How often the dispatcher polls, which §13.7's <c>projection.lag</c> target leaves room for.</summary>
+    /// <summary>The tick a pass falls back on when no commit of this process wakes one (ADR-228), which §13.7's
+    /// <c>projection.lag</c> target leaves room for.</summary>
     public static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
 
     /// <summary>The source of each row's delivery span, which §13.2's tracing registers by this name.</summary>
@@ -75,6 +76,7 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
     private readonly IServiceScopeFactory _scopes;
     private readonly MessagingMetrics _metrics;
     private readonly TimeProvider _clock;
+    private readonly OutboxSignal _signal;
     private readonly ILogger<OutboxDispatcher> _log;
 
     // Composed once from the registered table, which is why these are fields, not consts.
@@ -84,6 +86,7 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
 
     // Written by the timer's pass alone, never by ProcessBatchAsync, which tests run side by side.
     private bool _passFilled;
+    private bool _passStalled;
 
     public OutboxDispatcher(
         IServiceScopeFactory scopes,
@@ -91,6 +94,7 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
         MessagingMetrics metrics,
         TimeProvider clock,
         ILogger<OutboxDispatcher> log,
+        OutboxSignal signal,
         OperatorSwitches? switches = null)
         : base(switches)
     {
@@ -98,6 +102,7 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
         _metrics = metrics;
         _clock = clock;
         _log = log;
+        _signal = signal;
 
         string buckets = string.Join(", ", Enumerable.Range(0, OutboxMessage.ClaimBuckets).Select(b => $"({b})"));
 
@@ -179,14 +184,25 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
 
     protected override bool PassFilled => _passFilled;
 
+    protected override IPassWake Wake => _signal;
+
+    protected override bool PassStalled => _passStalled;
+
+    protected override TimeProvider TimerClock => _clock;
+
     protected override async Task RunPassAsync(CancellationToken stoppingToken)
     {
         _passFilled = false;
+        _passStalled = false;
 
         (int claimed, int delivered) = await PassAsync(stoppingToken);
 
         // A full claim says more rows wait; one that delivered nothing waits the poll out as its backoff (ADR-163).
         _passFilled = claimed == ClaimBatchSize && delivered > 0;
+
+        // Rows claimed and none delivered is a failing lane, which closes the wake until the tick as its backoff
+        // (ADR-163); an empty claim found nothing to fail on and leaves it open (ADR-228).
+        _passStalled = claimed > 0 && delivered == 0;
     }
 
     protected override void OnPassFailed(Exception exception) => ClaimFailed(_log, exception);

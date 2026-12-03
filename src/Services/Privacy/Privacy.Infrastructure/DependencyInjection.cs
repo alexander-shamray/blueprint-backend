@@ -120,6 +120,9 @@ public static class DependencyInjection
         // The bus (§9). AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 
+        // What wakes §9.4's loop at a commit, on the context and checked at start (ADR-228).
+        services.AddOutboxWake<PrivacyDbContext>();
+
         // The poll loop of §9.4, by AddHostedService<T> because §12.4's fixture removes it by ImplementationType.
         // After the bus and before the purge: hosted services stop in reverse, so it drains into a live transport.
         services.AddHostedService<OutboxDispatcher>();

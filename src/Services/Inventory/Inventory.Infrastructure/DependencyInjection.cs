@@ -102,6 +102,9 @@ public static class DependencyInjection
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 
+        // What wakes §9.4's loop at a commit, on the context and checked at start (ADR-228).
+        services.AddOutboxWake<InventoryDbContext>();
+
         // §9.4's poll loop. The generic overload records the ImplementationType §12.4's fixture removes it by.
         // After the bus, since hosted services stop in reverse and the dispatcher drains into a live transport.
         services.AddHostedService<OutboxDispatcher>();

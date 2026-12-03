@@ -22,6 +22,18 @@ public abstract class SwitchedPollingWorker(OperatorSwitches? switches) : Backgr
     /// work it can make progress on; the switch is still read before it.</summary>
     protected virtual bool PassFilled => false;
 
+    /// <summary>A request for a pass before the next tick, read with the tick, whichever comes first; null waits
+    /// for the tick alone (ADR-228).</summary>
+    protected virtual IPassWake? Wake => null;
+
+    /// <summary>Whether the pass just run found work and moved none of it. After such a pass, or one that threw,
+    /// <see cref="Wake"/> is not honoured until the next tick, which keeps ADR-163's backoff (ADR-228).</summary>
+    protected virtual bool PassStalled => false;
+
+    /// <summary>The clock the timer ticks on, so a suite can hold the tick back and see what else starts a
+    /// pass.</summary>
+    protected virtual TimeProvider TimerClock => TimeProvider.System;
+
     /// <summary>How long a pass under way at a stop runs before <see cref="Drain"/> fires; null cancels it at
     /// once.</summary>
     protected virtual TimeSpan? StopDrain => null;
@@ -39,7 +51,7 @@ public abstract class SwitchedPollingWorker(OperatorSwitches? switches) : Backgr
     // stoppingToken, not ct: CA1725 keeps the base's name, an error under ADR-019.
     protected sealed override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using PeriodicTimer timer = new(PassInterval);
+        using PeriodicTimer timer = new(PassInterval, TimerClock);
         using CancellationTokenSource drain = new();
         using CancellationTokenRegistration stopping = stoppingToken.Register(() =>
         {
@@ -50,11 +62,39 @@ public abstract class SwitchedPollingWorker(OperatorSwitches? switches) : Backgr
         Drain = StopDrain is null ? stoppingToken : drain.Token;
 
         bool now = PassAtStart;
+        bool wakeOpen = true;
+        Task<bool>? tick = null;
 
-        // The token again at the head, as a stop can land after a filled pass asked for the next.
-        while ((now && !stoppingToken.IsCancellationRequested) || await TickAsync(timer, stoppingToken))
+        // The token at the head, as a stop can land after a filled pass or a wake asked for the next.
+        while (!stoppingToken.IsCancellationRequested)
         {
+            if (!now)
+            {
+                // Kept when a wake overtakes it, as the timer allows one wait at a time.
+                tick ??= TickAsync(timer, stoppingToken);
+
+                if (wakeOpen && Wake is { } wake)
+                    await Task.WhenAny(tick, wake.Raised);
+                else
+                    await tick;
+
+                if (tick.IsCompleted)
+                {
+                    if (!await tick)
+                        break;
+
+                    tick = null;
+                    wakeOpen = true;
+                }
+
+                if (stoppingToken.IsCancellationRequested)
+                    break;
+            }
+
             now = false;
+
+            // Before the switch is read: a request left standing by a skipped pass would start the next at once.
+            Wake?.Take();
 
             if (switches?.IsOff(SwitchName) == true)
                 continue;
@@ -63,11 +103,13 @@ public abstract class SwitchedPollingWorker(OperatorSwitches? switches) : Backgr
             {
                 await RunPassAsync(stoppingToken);
                 now = PassFilled && !stoppingToken.IsCancellationRequested;
+                wakeOpen = !PassStalled;
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 // The token, not the type: a call's own deadline throws the same type, and an escape stops the host.
                 OnPassFailed(ex);
+                wakeOpen = false;
             }
         }
     }

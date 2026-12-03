@@ -1007,6 +1007,12 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        // message (§13.6).\n",
         ),
         (
+            "        // What wakes §9.4's loop at a commit, on the context and checked at start (ADR-228).\n"
+            "        services.AddOutboxWake<CatalogDbContext>();\n"
+            "\n",
+            "",
+        ),
+        (
             "        // The poll loop of §9.4, by AddHostedService<T> because §12.4's fixture removes it by ImplementationType.\n"
             "        // After the bus and before the purge: hosted services stop in reverse, so it drains into a live transport.\n"
             "        services.AddHostedService<OutboxDispatcher>();\n"
