@@ -65,12 +65,13 @@
     },
     "shipping-worker": {
       "Kestrel": { "Endpoints": { "Health": { "Url": "http://0.0.0.0:5108" } } },
-      // ADR-052's read, on Ordering's gRPC port.
+      // ADR-052's read, on Ordering's gRPC port, on the same terms as the BFF's hops below.
       "AddressSource": { "BaseUrl": "http://127.0.0.1:5111" }
     },
     "web-bff": {
       "Kestrel": { "Endpoints": { "Rest": { "Url": "http://0.0.0.0:5200" } } },
-      // §9.7's hops, by the client name each registers under; ADR-227 is the record that removes them.
+      // §9.7's hops, by the client name each registers under: where a call goes that ADR-227 does not answer in
+      // process, which is one to a host Composite:Run left out.
       "GrpcClients": {
         "catalog-pricing": { "Address": "http://127.0.0.1:5112" },
         "inventory-stock": { "Address": "http://127.0.0.1:5113" },

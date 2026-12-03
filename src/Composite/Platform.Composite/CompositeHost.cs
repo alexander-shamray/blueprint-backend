@@ -16,7 +16,8 @@ public sealed class CompositeHost : IAsyncDisposable
     public const string RunSection = "Composite:Run";
 
     // A hop's address is a literal in the host that makes it (§9.7), so its subtree names the client and this
-    // host sets the address as that host's own suite does, after the host's registration.
+    // host sets the address as that host's own suite does, after the host's registration. It is where a call
+    // goes that ADR-227 does not answer in process.
     private const string GrpcClientsSection = "GrpcClients";
 
     private static readonly TimeSpan ReadyPoll = TimeSpan.FromSeconds(1);
@@ -24,15 +25,22 @@ public sealed class CompositeHost : IAsyncDisposable
     private readonly IConfiguration _configuration;
     private readonly List<KeyValuePair<string, WebApplication>> _hosts;
 
-    private CompositeHost(IConfiguration configuration, List<KeyValuePair<string, WebApplication>> hosts)
+    private CompositeHost(
+        IConfiguration configuration,
+        List<KeyValuePair<string, WebApplication>> hosts,
+        InProcessGrpc grpc)
     {
         _configuration = configuration;
         _hosts = hosts;
         Hosts = hosts.ToDictionary(h => h.Key, h => h.Value, StringComparer.Ordinal);
+        Grpc = grpc;
     }
 
     /// <summary>The built hosts by name, each with the container its own <c>Build</c> gave it.</summary>
     public IReadOnlyDictionary<string, WebApplication> Hosts { get; }
+
+    /// <summary>ADR-227's answer in process to a hop between two of <see cref="Hosts"/>.</summary>
+    public InProcessGrpc Grpc { get; }
 
     /// <summary>The file this host's defaults ship in, beside the assembly.</summary>
     /// <remarks>Not <c>appsettings.json</c>: every host ADR-226 has this one reference copies its own to the one
@@ -91,6 +99,7 @@ public sealed class CompositeHost : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(configuration);
 
         List<KeyValuePair<string, WebApplication>> built = [];
+        InProcessGrpc grpc = new(configuration);
         try
         {
             foreach (string name in Named(configuration))
@@ -125,6 +134,7 @@ public sealed class CompositeHost : IAsyncDisposable
                             registrations.Configure<GrpcClientFactoryOptions>(client.Key, o => o.Address = address);
                         }
 
+                        grpc.Join(name, registrations);
                         services?.Invoke(name, registrations);
                     }
                 };
@@ -132,16 +142,20 @@ public sealed class CompositeHost : IAsyncDisposable
                 HostBuild build = HostTable.All.Single(row => row.Key == name).Value;
                 built.Add(new(name, build(args, placement)));
             }
+
+            grpc.Map(built);
         }
         catch
         {
             foreach (KeyValuePair<string, WebApplication> host in built)
                 ((IDisposable)host.Value).Dispose();
 
+            grpc.Dispose();
+
             throw;
         }
 
-        return new CompositeHost(configuration, built);
+        return new CompositeHost(configuration, built, grpc);
     }
 
     /// <summary>Starts the hosts in order and runs them until one stops or <paramref name="shutdown"/> asks:
@@ -209,6 +223,8 @@ public sealed class CompositeHost : IAsyncDisposable
     {
         foreach (KeyValuePair<string, WebApplication> host in _hosts)
             await host.Value.DisposeAsync();
+
+        Grpc.Dispose();
     }
 
     // A host that ships no appsettings.json has no directory, and takes the parent, which holds no file either.
