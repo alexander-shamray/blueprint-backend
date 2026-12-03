@@ -5,6 +5,9 @@
   <ItemGroup>
     <!-- GrpcClientFactoryOptions, named directly by CompositeHost though Web.Bff carries it. -->
     <PackageReference Include="Grpc.Net.ClientFactory" />
+    <!-- GrpcMethodMetadata and the server's activators, by which ADR-227 invokes a service a host mapped; every
+         host that maps one carries it. -->
+    <PackageReference Include="Grpc.AspNetCore" />
   </ItemGroup>
 
   <ItemGroup>
