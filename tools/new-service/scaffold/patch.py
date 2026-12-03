@@ -268,20 +268,20 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         # anything, which is the same split the permission policy takes.
         (
             "\n"
-            "// §9.7's server half. The interceptor is what keeps a malformed request from\n"
-            "// arriving at the caller as Unknown, which the BFF would report as its own\n"
-            "// 500 rather than the caller's 400.\n"
-            "builder.Services.AddGrpc(o => o.Interceptors.Add<ValidationInterceptor>());\n",
+            "        // §9.7's server half. The interceptor is what keeps a malformed request from\n"
+            "        // arriving at the caller as Unknown, which the BFF would report as its own\n"
+            "        // 500 rather than the caller's 400.\n"
+            "        builder.Services.AddGrpc(o => o.Interceptors.Add<ValidationInterceptor>());\n",
             "",
         ),
         (
             "\n"
-            "// §9.7. Reachable only on the Http2 endpoint appsettings.json declares —\n"
-            "// gRPC needs HTTP/2, and mapping it says nothing about which port serves it.\n"
-            "// The [Authorize] is on the service class, not here, so it travels with the\n"
-            "// type rather than with this line.\n"
-            "app.MapGrpcService<PricingService>().RetrySafe(RetrySafety.ReadOnly);"
-            "   // §9.7 — GetPrices reads, and writes nothing\n",
+            "        // §9.7. Reachable only on the Http2 endpoint appsettings.json declares —\n"
+            "        // gRPC needs HTTP/2, and mapping it says nothing about which port serves it.\n"
+            "        // The [Authorize] is on the service class, not here, so it travels with the\n"
+            "        // type rather than with this line.\n"
+            "        // §9.7 — GetPrices reads, and writes nothing.\n"
+            "        app.MapGrpcService<PricingService>().RetrySafe(RetrySafety.ReadOnly);\n",
             "",
         ),
         # The permission policies leave with the slice that names them. What
@@ -291,21 +291,22 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         # would be a service whose health probes were briefly the only thing
         # anybody had checked.
         (
-            "// Catalog's permission policies (§11.4). Deliberately not inside either helper above: Application knows nothing\n"
-            "// about HTTP, and Common.Web must not know Catalog's names.\n"
-            "builder.Services\n"
-            "    .AddAuthorizationBuilder()\n"
-            "    .AddPolicy(CatalogPermissions.Write, p => p.RequirePermission(CatalogPermissions.Write));\n"
+            "        // Catalog's permission policies (§11.4). Deliberately not inside either helper above: Application knows nothing\n"
+            "        // about HTTP, and Common.Web must not know Catalog's names.\n"
+            "        builder.Services\n"
+            "            .AddAuthorizationBuilder()\n"
+            "            .AddPolicy(CatalogPermissions.Write, p => p.RequirePermission(CatalogPermissions.Write));\n"
             "\n",
-            "// This service registers no permission policy until an endpoint names one (§11.4).\n"
+            "        // This service registers no permission policy until an endpoint names one (§11.4).\n"
             "\n",
         ),
         (
-            "app.MapOpenApi();\n"
-            "app.MapProductEndpoints();        // §11.4\n",
-            "app.MapOpenApi();\n"
+            "        app.MapOpenApi();\n"
+            "        app.MapProductEndpoints();        // §11.4\n",
+            "        app.MapOpenApi();\n"
             "\n"
-            "// This service maps no endpoint of its own yet. The first one goes behind RequireAuthorization at the group (§11.4).\n",
+            "        // This service maps no endpoint of its own yet. The first one goes\n"
+            "        // behind RequireAuthorization at the group (§11.4).\n",
         ),
     ),
     "tests/Catalog.Domain.Tests/ArchitectureTests.cs": (
@@ -821,21 +822,23 @@ WORKER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
     "src/Services/Catalog/Catalog.Api/Program.cs": (
         (
             "\n"
-            "// Appendix C's OpenAPI deliverable: document only, no UI.\n"
-            "builder.Services.AddCommonOpenApi();\n",
+            "        // Appendix C's OpenAPI deliverable: document only, no UI.\n"
+            "        builder.Services.AddCommonOpenApi();\n",
             "",
         ),
         (
-            "// This service registers no permission policy until an endpoint names one (§11.4).\n",
-            "// A worker names no endpoint, so it registers no permission policy (§3.2); the token middleware below stays (§11.2).\n",
+            "        // This service registers no permission policy until an endpoint names one (§11.4).\n",
+            "        // A worker names no endpoint, so it registers no permission policy (§3.2); the token middleware below stays\n"
+            "        // (§11.2).\n",
         ),
         (
-            "app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token\n"
-            "app.MapOpenApi();\n"
+            "        app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token\n"
+            "        app.MapOpenApi();\n"
             "\n"
-            "// This service maps no endpoint of its own yet. The first one goes behind RequireAuthorization at the group (§11.4).\n",
-            "// §13.5's probes are all this host serves, on a port the kubelet reaches directly (§15.3).\n"
-            "app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token\n",
+            "        // This service maps no endpoint of its own yet. The first one goes\n"
+            "        // behind RequireAuthorization at the group (§11.4).\n",
+            "        // §13.5's probes are all this host serves, on a port the kubelet reaches directly (§15.3).\n"
+            "        app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token\n",
         ),
     ),
     # The smoke suite asks the host for the document with a caller and expects
