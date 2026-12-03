@@ -1,0 +1,229 @@
+# ADR-226's composite host: §14.1's baseline with every host in one process.
+# This file in place of docker-compose.yml is the whole switch; README.md gives
+# the command. The infrastructure, the migrators and the simulators are the
+# units' own, by reference, so the two forms cannot drift on them; what this
+# file owns is the one service that takes the ten hosts' place.
+name: commerce
+
+include:
+  - infrastructure.yml
+
+services:
+  # Each migrator and simulator as its unit declares it (§14.1's pair rule).
+  # `extends` does not carry `depends_on`, so the migrators' wait on SQL is
+  # restated.
+  ordering-migrator:
+    extends: { file: services/ordering.yml, service: ordering-migrator }
+    depends_on:
+      sql: { condition: service_healthy }
+  bff-migrator:
+    extends: { file: services/web-bff.yml, service: bff-migrator }
+    depends_on:
+      sql: { condition: service_healthy }
+  payments-migrator:
+    extends: { file: services/payments.yml, service: payments-migrator }
+    depends_on:
+      sql: { condition: service_healthy }
+  psp-simulator:
+    extends: { file: services/payments.yml, service: psp-simulator }
+  privacy-migrator:
+    extends: { file: services/privacy.yml, service: privacy-migrator }
+    depends_on:
+      sql: { condition: service_healthy }
+  notifications-migrator:
+    extends: { file: services/notifications.yml, service: notifications-migrator }
+    depends_on:
+      sql: { condition: service_healthy }
+  mailpit:
+    extends: { file: services/notifications.yml, service: mailpit }
+  push-simulator:
+    extends: { file: services/notifications.yml, service: push-simulator }
+  shipping-migrator:
+    extends: { file: services/shipping.yml, service: shipping-migrator }
+    depends_on:
+      sql: { condition: service_healthy }
+  carrier-simulator:
+    extends: { file: services/shipping.yml, service: carrier-simulator }
+  catalog-migrator:
+    extends: { file: services/catalog.yml, service: catalog-migrator }
+    depends_on:
+      sql: { condition: service_healthy }
+  inventory-migrator:
+    extends: { file: services/inventory.yml, service: inventory-migrator }
+    depends_on:
+      sql: { condition: service_healthy }
+
+  # Every host HostTable names, each on the port composite.json gives it. A key
+  # under no host's name serves them all; one two hosts value differently is
+  # set for each under Hosts__{name}__, so each keeps its own broker account
+  # (ADR-036). The values are the units', §14.1's local defaults, and a host's
+  # block moves when its unit's does; HostTableTests fails on a host with none.
+  composite:
+    image: ${BLUEPRINT_REGISTRY:-blueprint.local}/composite:${BLUEPRINT_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: src/Composite/Platform.Composite/Dockerfile
+    # Read-only like the chart's pods (ADR-082), as every unit's host is.
+    read_only: true
+    tmpfs: [ /tmp ]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Identity__Authority: "http://keycloak:8080/realms/commerce"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
+      # Ordering, under its own broker and Redis accounts (ADR-036, §8.1).
+      Hosts__ordering-api__ConnectionStrings__Ordering: "${ORDERING_CONNECTION:-Server=sql;Database=Ordering;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      Hosts__ordering-api__ConnectionStrings__RabbitMq: "amqp://ordering-svc:local-dev-ordering@rabbitmq:5672"
+      Hosts__ordering-api__ConnectionStrings__RedisCache: "redis-cache:6379,user=ordering-svc,password=local-dev-ordering"
+      Hosts__ordering-api__ConnectionStrings__RedisCoordination: "redis-coordination:6379,user=ordering-svc,password=local-dev-ordering"
+      # The BFF: its projection's store, its client credentials (§11.5) and §10.8's upload store.
+      Hosts__web-bff__ConnectionStrings__Bff: "${BFF_CONNECTION:-Server=sql;Database=Bff;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      Hosts__web-bff__ConnectionStrings__RabbitMq: "amqp://bff-svc:local-dev-bff@rabbitmq:5672"
+      Hosts__web-bff__Identity__Client__ClientId: "web-bff"
+      Hosts__web-bff__Identity__Client__ClientSecret: "${BFF_CLIENT_SECRET:-local-dev-secret}"
+      Hosts__web-bff__Identity__Client__Scope: "commerce-api"
+      Hosts__web-bff__ProductImages__Store__Endpoint: "http://127.0.0.1:8333"
+      Hosts__web-bff__ProductImages__Store__Bucket: "product-images"
+      Hosts__web-bff__ProductImages__Store__Region: "us-east-1"
+      Hosts__web-bff__ProductImages__Store__PathStyle: "true"
+      Hosts__web-bff__ProductImages__Store__AccessKey: "bff-images-svc"
+      Hosts__web-bff__ProductImages__Store__SecretKey: "local-dev-bff-images"
+      Hosts__web-bff__Push__Apps__0__AppId: "com.example.shop"
+      Hosts__web-bff__Push__Apps__0__Platform: "fcm"
+      Hosts__web-bff__Push__Apps__1__AppId: "com.example.shop.ios"
+      Hosts__web-bff__Push__Apps__1__Platform: "apns"
+      Hosts__web-bff__Assistant__Provider: "scripted"
+      # Payments, and the provider simulator it calls (§14.1).
+      Hosts__payments-api__ConnectionStrings__Payments: "${PAYMENTS_CONNECTION:-Server=sql;Database=Payments;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      Hosts__payments-api__ConnectionStrings__RabbitMq: "amqp://payments-svc:local-dev-payments@rabbitmq:5672"
+      Hosts__payments-api__PaymentProvider__BaseUrl: "http://psp-simulator/"
+      Hosts__payments-api__PaymentProvider__ApiKey: "local-dev-psp"
+      # Privacy, and the holders whose answers complete an erasure (§11.7).
+      Hosts__privacy-api__ConnectionStrings__Privacy: "${PRIVACY_CONNECTION:-Server=sql;Database=Privacy;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      Hosts__privacy-api__ConnectionStrings__RabbitMq: "amqp://privacy-svc:local-dev-privacy@rabbitmq:5672"
+      Hosts__privacy-api__ConnectionStrings__RedisCache: "redis-cache:6379,user=privacy-svc,password=local-dev-privacy"
+      Hosts__privacy-api__ConnectionStrings__RedisCoordination: "redis-coordination:6379,user=privacy-svc,password=local-dev-privacy"
+      Hosts__privacy-api__Privacy__Responders__0: "ordering"
+      Hosts__privacy-api__Privacy__Responders__1: "payments"
+      Hosts__privacy-api__Privacy__Responders__2: "shipping"
+      Hosts__privacy-api__Privacy__Responders__3: "notifications"
+      Hosts__privacy-api__Privacy__Responders__4: "bff"
+      Hosts__privacy-api__Privacy__CompletionSlo: "30.00:00:00"
+      # Notifications' API, which holds no broker account (ADR-118).
+      Hosts__notifications-api__ConnectionStrings__Notifications: "${NOTIFICATIONS_CONNECTION:-Server=sql;Database=Notifications;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      Hosts__notifications-api__Jurisdiction__Required__0: "order-placed/email"
+      Hosts__notifications-api__Jurisdiction__Required__1: "order-confirmed/email"
+      Hosts__notifications-api__Jurisdiction__Required__2: "order-cancelled/email"
+      Hosts__notifications-api__Jurisdiction__Required__3: "payment-declined/email"
+      Hosts__notifications-api__Jurisdiction__Required__4: "payment-refunded/email"
+      Hosts__notifications-api__Jurisdiction__Required__5: "shipment-dispatched/email"
+      Hosts__notifications-api__Jurisdiction__Required__6: "shipment-delivered/email"
+      # Notifications' worker: the relay, the push simulator, ADR-052's contact read and its jurisdiction's answers (ADR-053).
+      Hosts__notifications-worker__ConnectionStrings__Notifications: "${NOTIFICATIONS_CONNECTION:-Server=sql;Database=Notifications;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      Hosts__notifications-worker__ConnectionStrings__RabbitMq: "amqp://notifications-svc:local-dev-notifications@rabbitmq:5672"
+      Hosts__notifications-worker__Mail__Host: "mailpit"
+      Hosts__notifications-worker__Mail__Port: "1025"
+      Hosts__notifications-worker__Mail__From: "Commerce <no-reply@commerce.test>"
+      Hosts__notifications-worker__Mail__Security: "None"
+      Hosts__notifications-worker__Push__Apps__0__AppId: "com.example.shop"
+      Hosts__notifications-worker__Push__Apps__0__Platform: "fcm"
+      Hosts__notifications-worker__Push__Apps__1__AppId: "com.example.shop.ios"
+      Hosts__notifications-worker__Push__Apps__1__Platform: "apns"
+      Hosts__notifications-worker__Fcm__BaseUrl: "http://push-simulator/"
+      Hosts__notifications-worker__Fcm__TokenUri: "http://push-simulator/token"
+      Hosts__notifications-worker__Fcm__ProjectId: "commerce-local"
+      Hosts__notifications-worker__Fcm__ClientEmail: "notifications@commerce-local.example.invalid"
+      Hosts__notifications-worker__Apns__BaseUrl: "http://push-simulator/"
+      Hosts__notifications-worker__Apns__TeamId: "LOCALTEAM1"
+      Hosts__notifications-worker__Apns__KeyId: "LOCALKEY01"
+      Hosts__notifications-worker__ContactSource__BaseUrl: "http://keycloak:8080/"
+      Hosts__notifications-worker__ContactSource__Realm: "commerce"
+      Hosts__notifications-worker__Identity__Client__ClientId: "notifications-worker"
+      Hosts__notifications-worker__Identity__Client__ClientSecret: "${NOTIFICATIONS_CLIENT_SECRET:-local-dev-notifications-secret}"
+      Hosts__notifications-worker__Identity__Client__Scope: "roles"
+      Hosts__notifications-worker__Jurisdiction__Languages__0: "en"
+      Hosts__notifications-worker__Jurisdiction__Languages__1: "kk"
+      Hosts__notifications-worker__Jurisdiction__Languages__2: "ru"
+      Hosts__notifications-worker__Jurisdiction__TimeZone: "Asia/Kathmandu"
+      Hosts__notifications-worker__Jurisdiction__LogRetention: "1001.00:00:00"
+      Hosts__notifications-worker__Jurisdiction__ContactRetention: "13.00:00:00"
+      Hosts__notifications-worker__Jurisdiction__OrderRetention: "97.00:00:00"
+      Hosts__notifications-worker__Jurisdiction__ConsentRetention: "1009.00:00:00"
+      Hosts__notifications-worker__Jurisdiction__Required__0: "order-placed/email"
+      Hosts__notifications-worker__Jurisdiction__Required__1: "order-confirmed/email"
+      Hosts__notifications-worker__Jurisdiction__Required__2: "order-cancelled/email"
+      Hosts__notifications-worker__Jurisdiction__Required__3: "payment-declined/email"
+      Hosts__notifications-worker__Jurisdiction__Required__4: "payment-refunded/email"
+      Hosts__notifications-worker__Jurisdiction__Required__5: "shipment-dispatched/email"
+      Hosts__notifications-worker__Jurisdiction__Required__6: "shipment-delivered/email"
+      Hosts__notifications-worker__Delivery__GiveUpAge: "1.00:00:00"
+      # Shipping: the carrier simulator, its client credentials and its jurisdiction's answers. ADR-052's address is composite.json's, a port and not a container.
+      Hosts__shipping-worker__ConnectionStrings__Shipping: "${SHIPPING_CONNECTION:-Server=sql;Database=Shipping;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      Hosts__shipping-worker__ConnectionStrings__RabbitMq: "amqp://shipping-svc:local-dev-shipping@rabbitmq:5672"
+      Hosts__shipping-worker__Carrier__BaseUrl: "http://carrier-simulator/"
+      Hosts__shipping-worker__Carrier__ApiKey: "local-dev-carrier"
+      Hosts__shipping-worker__Identity__Client__ClientId: "shipping-worker"
+      Hosts__shipping-worker__Identity__Client__ClientSecret: "${SHIPPING_CLIENT_SECRET:-local-dev-shipping-secret}"
+      Hosts__shipping-worker__Identity__Client__Scope: "commerce-api"
+      Hosts__shipping-worker__Jurisdiction__AddressRetention: "11.00:00:00"
+      Hosts__shipping-worker__Jurisdiction__TrackingRetention: "23.00:00:00"
+      Hosts__shipping-worker__Fulfilment__GiveUpAge: "3.00:00:00"
+      # Catalog, and ADR-106's store as this service reaches it.
+      Hosts__catalog-api__ConnectionStrings__Catalog: "${CATALOG_CONNECTION:-Server=sql;Database=Catalog;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      Hosts__catalog-api__ConnectionStrings__RabbitMq: "amqp://catalog-svc:local-dev-catalog@rabbitmq:5672"
+      Hosts__catalog-api__ConnectionStrings__RedisCache: "redis-cache:6379,user=catalog-svc,password=local-dev-catalog"
+      Hosts__catalog-api__ConnectionStrings__RedisCoordination: "redis-coordination:6379,user=catalog-svc,password=local-dev-catalog"
+      Hosts__catalog-api__ProductImages__Store__Endpoint: "http://object-store:8333"
+      Hosts__catalog-api__ProductImages__Store__Bucket: "product-images"
+      Hosts__catalog-api__ProductImages__Store__Region: "us-east-1"
+      Hosts__catalog-api__ProductImages__Store__PathStyle: "true"
+      Hosts__catalog-api__ProductImages__Store__AccessKey: "catalog-images-svc"
+      Hosts__catalog-api__ProductImages__Store__SecretKey: "local-dev-catalog-images"
+      Hosts__catalog-api__ProductImages__Store__PublicBaseUrl: "http://127.0.0.1:9000"
+      # Inventory, under its own accounts.
+      Hosts__inventory-api__ConnectionStrings__Inventory: "${INVENTORY_CONNECTION:-Server=sql;Database=Inventory;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      Hosts__inventory-api__ConnectionStrings__RabbitMq: "amqp://inventory-svc:local-dev-inventory@rabbitmq:5672"
+      Hosts__inventory-api__ConnectionStrings__RedisCache: "redis-cache:6379,user=inventory-svc,password=local-dev-inventory"
+      Hosts__inventory-api__ConnectionStrings__RedisCoordination: "redis-coordination:6379,user=inventory-svc,password=local-dev-inventory"
+      # The gateway, which is the edge here as it is in the default form (§10.1).
+      Hosts__gateway__Ingress__Enabled: "false"
+      Hosts__gateway__Cors__Enabled: "true"
+      Hosts__gateway__Cors__Origins__0: "http://localhost:5173"
+      Hosts__gateway__Cors__Origins__1: "https://localhost"
+    # The ports the units publish, so walk-an-order.sh and a client of the
+    # default form reach this one unchanged.
+    ports:
+      - "127.0.0.1:5000:5000"
+      - "127.0.0.1:5101:5101"
+      - "127.0.0.1:5102:5102"
+      - "127.0.0.1:5103:5103"
+      - "127.0.0.1:5104:5104"
+      - "127.0.0.1:5105:5105"
+      - "127.0.0.1:5200:5200"
+    # §13.5's readiness for the process: healthy only when every host's own
+    # probe passes. The hosts start one after another, each ready before the
+    # next, so the start period is ten hosts' and not one's.
+    healthcheck:
+      test: [ "CMD", "dotnet", "Platform.Composite.dll", "--probe" ]
+      interval: 5s
+      timeout: 10s
+      retries: 12
+      start_period: 120s
+    depends_on:
+      ordering-migrator: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      redis-cache: { condition: service_healthy }
+      redis-coordination: { condition: service_healthy }
+      bff-migrator: { condition: service_completed_successfully }
+      object-store-init: { condition: service_completed_successfully }
+      payments-migrator: { condition: service_completed_successfully }
+      psp-simulator: { condition: service_started }
+      privacy-migrator: { condition: service_completed_successfully }
+      notifications-migrator: { condition: service_completed_successfully }
+      mailpit: { condition: service_healthy }
+      push-simulator: { condition: service_started }
+      shipping-migrator: { condition: service_completed_successfully }
+      carrier-simulator: { condition: service_started }
+      catalog-migrator: { condition: service_completed_successfully }
+      image-edge: { condition: service_healthy }
+      inventory-migrator: { condition: service_completed_successfully }
