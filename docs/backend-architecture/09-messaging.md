@@ -3261,6 +3261,13 @@ calls Catalog — it reads a local price projection (§6.4), because a write tha
 depends on another service being up is a write that inherits its downtime.
 "Needs an answer now" is a property of a screen, not of a transaction.
 
+**In the composite host a hop to a service the same process maps never
+reaches a channel.** `InProcessGrpc` answers it with the class the owning
+host mapped, behind that host's own interceptors, and nothing below about
+tokens, timeouts or retries runs for it; a hop to a method no host in the
+process maps is made as this section describes
+([ADR-227](adr/ADR-227-in-the-composite-host-a-grpc-call-to-a-service-the-same-process-maps-is-answered-in-process.md)).
+
 ### The hop budget
 
 > **Decision — maximum one synchronous downstream hop per inbound request.** See

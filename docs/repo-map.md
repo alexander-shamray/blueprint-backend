@@ -495,7 +495,9 @@ src/Composite/               ADR-226's composite host, Platform.Composite:
                              HostTable is the one list a new host joins,
                              composite.json the port each listens on, and
                              it references every host, which no other
-                             project under src/ may
+                             project under src/ may. InProcessGrpc answers
+                             a gRPC hop between two of them in process,
+                             from what each host's endpoints map (ADR-227)
 src/Services/Catalog/        §4.1's project set — Domain, Application,
                              Infrastructure, Migrator, Api. The first real
                              service, the scaffold's template, and the first
@@ -528,7 +530,10 @@ tests/                       per service: .Domain.Tests, .Application.Tests,
                              broker and Redis pair. And
                              Platform.Composite.Tests, which fails on a web
                              host Platform.slnx holds and HostTable does
-                             not, and boots the composite host (ADR-226)
+                             not, boots the composite host (ADR-226), and
+                             fails on a gRPC method a host maps that has
+                             no case comparing its in-process answer with
+                             the wire's (ADR-227)
 ```
 
 **A `.TestSupport` project is not a test project (§4.1), and it exists for a

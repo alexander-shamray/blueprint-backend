@@ -1148,7 +1148,10 @@ workers by
 The gateway forwards the caller's token unchanged rather than exchanging it
 for one of its own; every other service exchanges events over the broker and
 reads local projections ([§6.4](06-cqrs.md), ADR-002), so none of them ever
-presents itself to another.
+presents itself to another. The grant has no in-process form: in the
+composite host a call answered in process fetches no token and reaches its
+owner anonymous
+([ADR-227](adr/ADR-227-in-the-composite-host-a-grpc-call-to-a-service-the-same-process-maps-is-answered-in-process.md)).
 
 **One hop's calls carry no grant at all.** The BFF's device registration and
 its preference read and write forward the buyer's own access token to the

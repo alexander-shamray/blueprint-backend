@@ -169,6 +169,16 @@ A host's keys are its unit's, each under `Hosts__<service name>__`, and
 of them. `CompositeHost` in `src/Composite/Platform.Composite` owns how a
 host reads them, and `HostTableTests` fails on a host this model forgot.
 
+A gRPC hop between two hosts this process runs is answered in process, with
+no token and no connection
+([ADR-227](../../docs/backend-architecture/adr/ADR-227-in-the-composite-host-a-grpc-call-to-a-service-the-same-process-maps-is-answered-in-process.md)).
+`Composite__InProcessGrpc=false` sends every hop over the wire instead, on
+the loopback addresses `composite.json` gives each client, so one image can
+be compared with itself; a hop to a host `Composite__Run` left out takes
+that address either way and needs it overridden to wherever that host runs.
+`InProcessGrpc` owns the key and counts both routes on a meter of its own,
+which no host exports: `dotnet-counters` on the process reads it.
+
 ## Seeded products
 
 `catalog-migrator` and `inventory-migrator` set `Seed__Enabled` and
