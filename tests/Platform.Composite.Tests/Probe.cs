@@ -45,6 +45,10 @@ public static class Probe
     public static readonly Method<StringValue, StringValue> RawAsText =
         new(MethodType.Unary, Service, "Raw", Text, Text);
 
+    /// <summary>A method the contract's caller knows and no host maps, as one of a host left out is.</summary>
+    public static readonly Method<StringValue, StringValue> Absent =
+        new(MethodType.Unary, Service, "Absent", Text, Text);
+
     public static void BindService(ServiceBinderBase binder, ProbeBase? service)
     {
         ArgumentNullException.ThrowIfNull(binder);
@@ -91,6 +95,9 @@ public sealed class ProbeClient : ClientBase<ProbeClient>
 
     public AsyncUnaryCall<StringValue> RawAsync(string text) =>
         CallInvoker.AsyncUnaryCall(Probe.RawAsText, null, default, new StringValue { Value = text });
+
+    public AsyncUnaryCall<StringValue> AbsentAsync() =>
+        CallInvoker.AsyncUnaryCall(Probe.Absent, null, default, new StringValue());
 
     public AsyncServerStreamingCall<StringValue> Stream(string text) =>
         CallInvoker.AsyncServerStreamingCall(Probe.Stream, null, default, new StringValue { Value = text });

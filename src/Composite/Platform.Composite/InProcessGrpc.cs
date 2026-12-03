@@ -95,7 +95,7 @@ public sealed class InProcessGrpc : IDisposable
 
     public void Dispose() => _meter.Dispose();
 
-    /// <summary>The method that answers a call in process, or null for the wire; the call is counted either way.</summary>
+    /// <summary>The method that answers a call in process, or null for the wire; counted either way.</summary>
     internal InProcessMethod? Route(string caller, IMethod called)
     {
         InProcessMethod? method =
