@@ -1,5 +1,5 @@
 {
-  "harness_commit": "690c8f5af6dbb816ca7ecd2f3ec9d907b737e78a",
+  "harness_commit": "571dd75c77b382e3048402ed9253b014a14b1c08",
   "files": {
     ".claude/agents/branch-reviewer.md": "c6bdaa06cfa86d674b80afc2180d58d27e0c277bbc6e2280bf46102339385740",
     ".claude/agents/bug-auditor.md": "6219201313c10252798ff249570298f4de6ad6a66690f3dc40510fd76859b4d7",
@@ -93,7 +93,7 @@
     ".claude/scripts/test_gh_issue_suppresses.py": "5abfed88749baac546d7d9bd38e83c9a339cca60be8a2ecb6cd54f9df6d7ae3e",
     ".claude/scripts/test_gh_label_ensure.py": "b8c73b8f09c4f2d0efe563d719f47b5cdb6aa30bba333829e4a9d13998d982f4",
     ".claude/scripts/test_gh_pr_create.py": "e87ea4467d3fda27247819baa493e0759a58ed56be3195dafb4fa91cad87090d",
-    ".claude/scripts/test_git_argv_guard.py": "7cb35b93ffa522042fe300281e870c084dea8da53711826862ede77ed3c9b829",
+    ".claude/scripts/test_git_argv_guard.py": "d8b234867b1f3dc64d38f7d9bc7626b8e6519f7fbcf4ac85e6f89554d284ad13",
     ".claude/scripts/test_git_branch_drop.py": "969465663e2dbdf2bdc836c795d449951b1375fdec4c3a7453b77d34b310133c",
     ".claude/scripts/test_git_pr_trailer_helpers.py": "59f94d8448dc1101499aa9971e608844f180055aea09a5f24172622855fbdb86",
     ".claude/scripts/test_git_push_force.py": "a50f433be9e54fd350c0c465888926a48b2b3208a5e20f8ac3ceaa6d991dad51",
