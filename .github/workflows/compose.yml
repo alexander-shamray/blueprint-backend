@@ -22,6 +22,7 @@ on:
       - 'src/**/Program.cs'
       - 'src/**/appsettings*.json'
       - 'src/**/Dockerfile'
+      - 'src/Composite/**'
       - '.github/workflows/compose.yml'
   push:
     branches: [main]
@@ -34,6 +35,7 @@ on:
       - 'src/**/Program.cs'
       - 'src/**/appsettings*.json'
       - 'src/**/Dockerfile'
+      - 'src/Composite/**'
       - '.github/workflows/compose.yml'
 
 permissions:
@@ -44,8 +46,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # One leg a form (ADR-226): the default model's host a service, and the
+  # composite file's one service that runs them all. The steps are the same
+  # ones, since both include infrastructure.yml and publish the same ports, so
+  # a step added for one form is asked of the other.
   smoke:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      # Each form's failure is its own to report.
+      fail-fast: false
+      matrix:
+        include:
+          - name: smoke
+            model: deploy/compose/docker-compose.yml
+          - name: smoke (composite)
+            model: deploy/compose/docker-compose.composite.yml
+    env:
+      MODEL: ${{ matrix.model }}
     # Every .NET image builds with its own restore and publish, from the
     # repository's Actions cache (type=gha) where a scope holds its layers and
     # from nothing where it does not, and not from a pulled `main`: this job
@@ -58,7 +76,7 @@ jobs:
       # Syntax and interpolation first — seconds, no pulls, and a YAML error
       # should not cost an image download to find.
       - name: Validate the file
-        run: docker compose -f deploy/compose/docker-compose.yml config -q
+        run: docker compose -f "$MODEL" config -q
 
       # The build comes before `up` so a layer cache can serve it: `up` alone
       # builds with nothing restored, eight of the job's nine minutes. Bake
@@ -68,10 +86,10 @@ jobs:
       - name: Resolve the model and name each built service's cache scope
         id: scopes
         run: |
-          docker compose -f deploy/compose/docker-compose.yml config > "$RUNNER_TEMP/compose-resolved.yml"
+          docker compose -f "$MODEL" config > "$RUNNER_TEMP/compose-resolved.yml"
           {
             echo 'set<<EOF'
-            docker compose -f deploy/compose/docker-compose.yml config --format json |
+            docker compose -f "$MODEL" config --format json |
               jq -r '.name as $project | .services | to_entries[] | select(.value.build) |
                 .key as $svc |
                 "\($svc).tags=\(.value.image // "\($project)-\($svc)")",
@@ -100,7 +118,15 @@ jobs:
       # exiting 0 and fails it by exiting non-zero, so the migrator's exit code
       # is part of what this smoke asserts.
       - name: Start and wait for healthy
-        run: docker compose -f deploy/compose/docker-compose.yml up -d --wait --quiet-pull --no-build
+        run: docker compose -f "$MODEL" up -d --wait --quiet-pull --no-build
+
+      # Healthy says each host answers its own probe, not that a message one
+      # published reaches another. The walk is an order through the gateway to
+      # its despatch, which crosses every host on §3.2's fulfilment path, so it
+      # is what holds the composite form to the default one (ADR-226). Its own
+      # deadline is the most of the job's budget it can spend.
+      - name: Walk an order
+        run: bash deploy/compose/walk-an-order.sh
 
       # --wait proved the grafana service's components are up, not what they
       # loaded. A rule file its Prometheus stopped reading would start green,
@@ -139,7 +165,7 @@ jobs:
         run: |
           # A failed curl must fail the pipe: jq answers an empty input with 0 status.
           set -o pipefail
-          compose="docker compose -f deploy/compose/docker-compose.yml"
+          compose="docker compose -f $MODEL"
           $compose exec -T rabbitmq rabbitmqctl add_user probe probe
           $compose exec -T rabbitmq rabbitmqctl set_user_tags probe administrator
           $compose exec -T rabbitmq rabbitmqctl set_permissions probe '.*' '.*' '.*'
@@ -159,8 +185,8 @@ jobs:
 
       - name: Show state on failure
         if: failure()
-        run: docker compose -f deploy/compose/docker-compose.yml ps -a && docker compose -f deploy/compose/docker-compose.yml logs --tail 50
+        run: docker compose -f "$MODEL" ps -a && docker compose -f "$MODEL" logs --tail 50
 
       - name: Tear down
         if: always()
-        run: docker compose -f deploy/compose/docker-compose.yml down -v
+        run: docker compose -f "$MODEL" down -v
