@@ -520,6 +520,7 @@ jobs:
       privacy: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.privacy }}
       gateway: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.gateway }}
       bff: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.bff }}
+      composite: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.composite }}
       deploy: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.deploy }}
       # Empty on a dispatch, which has no change to read: they gate only the
       # packages job's pull-request check and the push to main (ADR-149, ADR-150).
@@ -629,6 +630,15 @@ jobs:
               - 'src/Services/Catalog/Catalog.Api/Protos/**'
               - 'src/Services/Notifications/Notifications.Api/Protos/**'
               - 'src/Services/Inventory/Inventory.Api/Protos/**'
+            # ADR-226's composite host is every host in one image, so its
+            # filter is every host's tree beside its own. It ships no chart,
+            # so `deploy` below is not its concern.
+            composite:
+              - *inputs
+              - 'src/Composite/**'
+              - 'src/Services/**'
+              - 'src/BFF/**'
+              - 'src/Gateway/**'
             # A chart or values change produces no new image and must still
             # reach the cluster (§15.1's "a config-only deploy needs a tag it
             # did not build"). deploy/compose/** is excluded because it reaches
@@ -1289,6 +1299,9 @@ jobs:
           - filter: bff
             image: bff-migrator
             dockerfile: src/BFF/Web.Bff.Migrator/Dockerfile
+          - filter: composite
+            image: composite
+            dockerfile: src/Composite/Platform.Composite/Dockerfile
     steps:
       # The index has to resolve, and nothing else here would say if it did
       # not. `needs.changes.outputs[matrix.filter]` on a name no filter defines
