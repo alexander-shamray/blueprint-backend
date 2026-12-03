@@ -1,6 +1,8 @@
+using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Switching;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using Xunit;
 
@@ -37,7 +39,12 @@ public class SwitchedPollingWorkerTests
     }
 
     private sealed class Probe(
-        OperatorSwitches? switches, bool passAtStart = false, TimeSpan? drain = null, TimeSpan? interval = null)
+        OperatorSwitches? switches,
+        bool passAtStart = false,
+        TimeSpan? drain = null,
+        TimeSpan? interval = null,
+        IPassWake? wake = null,
+        TimeProvider? clock = null)
         : SwitchedPollingWorker(switches)
     {
         private readonly TaskCompletionSource _firstPass = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -61,6 +68,9 @@ public class SwitchedPollingWorkerTests
 
         public Action? AfterPass { get; init; }
 
+        /// <summary>How many passes, from the first, report work found and none moved, which closes the wake.</summary>
+        public int StalledPasses { get; init; }
+
         public bool Throws { get; init; }
 
         public bool BlockUntilDrained { get; init; }
@@ -82,6 +92,12 @@ public class SwitchedPollingWorkerTests
         protected override TimeSpan? StopDrain => drain;
 
         protected override bool PassFilled => Passes <= FilledPasses;
+
+        protected override IPassWake? Wake => wake;
+
+        protected override bool PassStalled => Passes <= StalledPasses;
+
+        protected override TimeProvider TimerClock => clock ?? TimeProvider.System;
 
         protected override async Task RunPassAsync(CancellationToken stoppingToken)
         {
@@ -341,5 +357,226 @@ public class SwitchedPollingWorkerTests
         await worker.StopAsync(TestContext.Current.CancellationToken);
 
         worker.Drained.ShouldBeTrue();
+    }
+
+    /// <summary>Starts the worker, waits for the task and stops, the stop awaiting the loop as
+    /// <see cref="RunUntilAsync"/>'s does.</summary>
+    private static async Task RunThroughAsync(Probe worker, Func<Task> reached)
+    {
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            await reached().WaitAsync(Budget, TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            await worker.StopAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task A_wake_runs_a_pass_before_the_tick()
+    {
+        // The clock is never advanced, so the timer never ticks and the pass ran on the wake alone (ADR-228).
+        OutboxSignal wake = new();
+        Probe worker = new(null, wake: wake, clock: new FakeTimeProvider());
+
+        wake.Raise();
+        await RunThroughAsync(worker, () => worker.FirstPass);
+
+        worker.Passes.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_wake_with_the_switch_off_runs_no_pass()
+    {
+        OutboxSignal wake = new();
+        Probe worker = new(
+            SwitchesOver(["probe"], out CountedOptions options),
+            wake: wake,
+            clock: new FakeTimeProvider());
+
+        wake.Raise();
+
+        // The one read is the decision about the woken pass; a loop that skips the read runs the pass instead.
+        await RunUntilAsync(worker, () => options.Reads >= 1 || worker.Passes >= 1);
+
+        worker.Passes.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_wake_raised_during_a_pass_that_did_not_stall_runs_the_next_before_the_tick()
+    {
+        // The control for the stalled and thrown passes below: each pass asks for another and the wake stays open.
+        OutboxSignal wake = new();
+        Probe worker = new(null, passAtStart: true, wake: wake, clock: new FakeTimeProvider())
+        {
+            AfterPass = wake.Raise,
+            ReachAt = 3
+        };
+
+        await RunThroughAsync(worker, () => worker.Reached);
+
+        worker.Passes.ShouldBeGreaterThanOrEqualTo(3);
+    }
+
+    [Fact]
+    public async Task A_wake_after_a_stalled_pass_waits_for_the_tick()
+    {
+        // Each pass asks for another and stalls, so a loop that honoured the wake would run passes without end;
+        // this one runs the pass at start and the one the single tick starts, and no other (ADR-228).
+        OutboxSignal wake = new();
+        FakeTimeProvider clock = new();
+        Probe worker = new(null, passAtStart: true, interval: Tick, wake: wake, clock: clock)
+        {
+            StalledPasses = int.MaxValue,
+            AfterPass = wake.Raise,
+            ReachAt = 2
+        };
+
+        await RunThroughAsync(
+            worker,
+            async () =>
+            {
+                await worker.FirstPass;
+                clock.Advance(Tick);
+                await worker.Reached;
+            });
+
+        worker.Passes.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_wake_after_a_pass_that_threw_waits_for_the_tick()
+    {
+        OutboxSignal wake = new();
+        FakeTimeProvider clock = new();
+        Probe worker = new(null, passAtStart: true, interval: Tick, wake: wake, clock: clock)
+        {
+            Throws = true,
+            AfterPass = wake.Raise,
+            ReachAt = 2
+        };
+
+        await RunThroughAsync(
+            worker,
+            async () =>
+            {
+                await worker.FirstPass;
+                clock.Advance(Tick);
+                await worker.Reached;
+            });
+
+        worker.Passes.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_wake_after_a_ticks_pass_that_found_nothing_runs_a_pass_before_the_next_tick()
+    {
+        // The idle outbox: the stalled pass at start closes the wake, the one tick reopens it and its pass finds
+        // nothing, which is no stall. The third pass has only the wake behind it, as the clock moves once.
+        OutboxSignal wake = new();
+        FakeTimeProvider clock = new();
+        Probe worker = new(null, passAtStart: true, interval: Tick, wake: wake, clock: clock)
+        {
+            StalledPasses = 1,
+            ReachAt = 2
+        };
+
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            await worker.FirstPass.WaitAsync(Budget, TestContext.Current.CancellationToken);
+            clock.Advance(Tick);
+            await worker.Reached.WaitAsync(Budget, TestContext.Current.CancellationToken);
+
+            using CancellationTokenSource timeout =
+                CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(Budget);
+
+            // Raised until a pass answers it: the second pass may still be under way and take a single raise.
+            while (worker.Passes < 3)
+            {
+                wake.Raise();
+                await Task.Delay(Tick, timeout.Token);
+            }
+        }
+        finally
+        {
+            await worker.StopAsync(TestContext.Current.CancellationToken);
+        }
+
+        worker.Passes.ShouldBeGreaterThanOrEqualTo(3);
+    }
+
+    [Fact]
+    public async Task A_wake_the_tick_overtook_is_answered_by_the_ticks_pass()
+    {
+        // Raised while a stalled pass had the wake closed and met by the tick's pass: left standing, it would start
+        // a third pass with no commit behind it.
+        OutboxSignal wake = new();
+        FakeTimeProvider clock = new();
+        Probe worker = new(null, passAtStart: true, interval: Tick, wake: wake, clock: clock)
+        {
+            StalledPasses = 1,
+            ReachAt = 2
+        };
+
+        await RunThroughAsync(
+            worker,
+            async () =>
+            {
+                await worker.FirstPass;
+                wake.Raise();
+                clock.Advance(Tick);
+                await worker.Reached;
+            });
+
+        worker.Passes.ShouldBe(2);
+        wake.Raised.IsCompleted.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_stop_ends_a_loop_waiting_on_the_tick_and_the_wake()
+    {
+        // The one wake proves the loop is running; after its pass neither a tick nor a wake comes, so only the stop
+        // can end the wait. Bounded as the filled run's is.
+        OutboxSignal wake = new();
+        Probe worker = new(null, wake: wake, clock: new FakeTimeProvider());
+
+        wake.Raise();
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+        await worker.FirstPass.WaitAsync(Budget, TestContext.Current.CancellationToken);
+
+        using CancellationTokenSource bound =
+            CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        bound.CancelAfter(Budget);
+        await worker.StopAsync(bound.Token);
+
+        worker.ExecuteTask.ShouldNotBeNull().IsCompleted.ShouldBeTrue();
+        worker.Passes.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_stop_ends_a_run_of_woken_passes()
+    {
+        // Every pass asks for another and none stalls, so only the stop can end the run.
+        OutboxSignal wake = new();
+        Probe worker = new(null, passAtStart: true, wake: wake, clock: new FakeTimeProvider())
+        {
+            AfterPass = wake.Raise
+        };
+
+        await worker.StartAsync(TestContext.Current.CancellationToken);
+        await worker.FirstPass.WaitAsync(Budget, TestContext.Current.CancellationToken);
+
+        using CancellationTokenSource bound =
+            CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        bound.CancelAfter(Budget);
+        await worker.StopAsync(bound.Token);
+
+        worker.ExecuteTask.ShouldNotBeNull().IsCompleted.ShouldBeTrue();
     }
 }
