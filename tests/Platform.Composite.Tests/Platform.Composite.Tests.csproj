@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- xUnit v3 test projects are self-executing: the runner is compiled in
+         rather than loaded by a host, so the assembly has to be an Exe. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Shouldly" />
+    <!-- The one SQL Server, broker and Redis pair the composite host's hosts share (§12.1), named by its world. -->
+    <PackageReference Include="Testcontainers.MsSql" />
+    <PackageReference Include="Testcontainers.RabbitMq" />
+    <PackageReference Include="Testcontainers.Redis" />
+    <!-- The world reads a service's rows with plain ADO, as the journey does. -->
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <!-- The provider's, the carrier's and the contact source's simulators, on loopback (§14.1). -->
+    <PackageReference Include="WireMock.Net" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ADR-226's composite host, whose table the guard holds to Platform.slnx and whose Build the world runs. Its
+         defaults and each host's own appsettings.json reach this output by the reference. -->
+    <ProjectReference Include="..\..\src\Composite\Platform.Composite\Platform.Composite.csproj" />
+    <!-- The BFF's §7.4 job, which no test-support project carries. -->
+    <ProjectReference Include="..\..\src\BFF\Web.Bff.Migrator\Web.Bff.Migrator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Each service's migrator run, its simulator mappings, the relay and the test scheme (§12.4), from the
+         harness its own suite uses. No factory of theirs is built here: the hosts are the composite host's. -->
+    <ProjectReference Include="..\Common.TestSupport\Common.TestSupport.csproj" />
+    <ProjectReference Include="..\Catalog.TestSupport\Catalog.TestSupport.csproj" />
+    <ProjectReference Include="..\Ordering.TestSupport\Ordering.TestSupport.csproj" />
+    <ProjectReference Include="..\Inventory.TestSupport\Inventory.TestSupport.csproj" />
+    <ProjectReference Include="..\Payments.TestSupport\Payments.TestSupport.csproj" />
+    <ProjectReference Include="..\Shipping.TestSupport\Shipping.TestSupport.csproj" />
+    <ProjectReference Include="..\Notifications.TestSupport\Notifications.TestSupport.csproj" />
+    <ProjectReference Include="..\Privacy.TestSupport\Privacy.TestSupport.csproj" />
+  </ItemGroup>
+
+</Project>
