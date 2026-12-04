@@ -2,6 +2,7 @@ using Payments.Application.Orders;
 using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
+using Payments.Domain.Intents.Events;
 using Payments.Domain.Orders;
 using Payments.Domain.Refunds;
 using Shouldly;
@@ -116,6 +117,89 @@ public class RecordOrderCancelledHandlerTests
                 new RecordOrderCancelledCommand(order.Value, Now),
                 TestContext.Current.CancellationToken));
         _refunds.Added.ShouldBeEmpty("the unit rolls back and §9.8 retries it whole");
+    }
+
+    private PaymentIntent AwaitingCustomer(OrderId order)
+    {
+        PaymentIntent intent = PaymentIntent.Open(order, 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        intent.RequireAction(
+            "psp_1",
+            new PaymentAction(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15)));
+        _intents.Seed(intent);
+        return intent;
+    }
+
+    [Fact]
+    public async Task A_pending_intent_with_an_action_is_cancelled_at_the_provider_and_declined()
+    {
+        OrderId order = OrderId.New();
+        PaymentIntent intent = AwaitingCustomer(order);
+
+        await Handler().HandleAsync(
+            new RecordOrderCancelledCommand(order.Value, Now),
+            TestContext.Current.CancellationToken);
+
+        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(order.Value, "psp_1"));
+        intent.Status.ShouldBe(PaymentIntentStatus.Cancelled);
+        intent.Action.ShouldBeNull();
+        intent.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(
+                new PaymentDeclinedDomainEvent(order, DeclineReasons.OrderCancelled, Now),
+                "the verdict the saga's compensation waits on (ADR-235)");
+        _refunds.Added.ShouldBeEmpty("nothing was held, so nothing is recorded as moved back");
+    }
+
+    [Fact]
+    public async Task A_pending_intent_not_yet_started_is_cancelled_and_declined_with_no_provider_call()
+    {
+        // The provider is being asked at this moment, with no lock held; its answer finds the intent cancelled.
+        OrderId order = OrderId.New();
+        PaymentIntent intent = PaymentIntent.Open(order, 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        _intents.Seed(intent);
+
+        await Handler().HandleAsync(
+            new RecordOrderCancelledCommand(order.Value, Now),
+            TestContext.Current.CancellationToken);
+
+        _provider.Voids.ShouldBeEmpty("there is no reference to cancel yet");
+        intent.Status.ShouldBe(PaymentIntentStatus.Cancelled);
+        intent.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentDeclinedDomainEvent>();
+    }
+
+    [Fact]
+    public async Task A_cancellation_delivered_twice_declines_once()
+    {
+        OrderId order = OrderId.New();
+        PaymentIntent intent = AwaitingCustomer(order);
+
+        await Handler().HandleAsync(
+            new RecordOrderCancelledCommand(order.Value, Now),
+            TestContext.Current.CancellationToken);
+        intent.ClearDomainEvents();
+
+        await Handler().HandleAsync(
+            new RecordOrderCancelledCommand(order.Value, Now.AddSeconds(1)),
+            TestContext.Current.CancellationToken);
+
+        _provider.Voids.Count.ShouldBe(1);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_void_that_fails_leaves_the_intent_pending()
+    {
+        OrderId order = OrderId.New();
+        PaymentIntent intent = AwaitingCustomer(order);
+        _provider.VoidFault = new PaymentProviderUnavailableException("down");
+
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
+            Handler().HandleAsync(
+                new RecordOrderCancelledCommand(order.Value, Now),
+                TestContext.Current.CancellationToken));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Pending, "the unit rolls back and §9.8 retries it whole");
+        intent.DomainEvents.ShouldBeEmpty();
     }
 
     private sealed class FakeOrderStore : IPaymentOrderStore

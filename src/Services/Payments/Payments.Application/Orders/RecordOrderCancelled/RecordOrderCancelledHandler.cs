@@ -6,7 +6,7 @@ using Payments.Domain.Refunds;
 
 namespace Payments.Application.Orders.RecordOrderCancelled;
 
-/// <summary>Records the cancellation and voids an authorisation it finds (§3.2, §9.6).</summary>
+/// <summary>Records the cancellation, and voids an authorisation or ends a pending payment (§3.2, §9.6).</summary>
 /// <remarks>
 /// The stamp goes first and holds its lock to commit, so an <c>AuthorisePayment</c> for the order sees it or is
 /// voided by it (ADR-049).
@@ -26,6 +26,18 @@ public sealed class RecordOrderCancelledHandler(
         await orders.RecordCancelledAsync(order, command.CancelledAt, ct);
 
         PaymentIntent? intent = await intents.GetAsync(order, ct);
+
+        // ADR-235: a payment still pending is ended here, and its decline is the verdict the saga waits on. With
+        // no reference the provider is being asked at this moment, and its answer finds the intent cancelled.
+        if (intent is { Status: PaymentIntentStatus.Pending })
+        {
+            if (intent.Reference is not null)
+                await channels.For(intent.Channel).VoidAsync(new VoidRequest(order.Value, intent.Reference), ct);
+
+            intent.Cancel(clock.GetUtcNow());
+            return Result.Success();
+        }
+
         if (intent is not { Status: PaymentIntentStatus.Authorised } || await refunds.ExistsAsync(order, ct))
             return Result.Success();
 
