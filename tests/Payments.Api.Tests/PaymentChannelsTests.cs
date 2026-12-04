@@ -4,6 +4,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Payments.Application.Provider;
 using Payments.Infrastructure.Provider;
+using Payments.TestSupport;
 using Polly.CircuitBreaker;
 using Shouldly;
 using WireMock.RequestBuilders;
@@ -160,7 +161,10 @@ public sealed class PaymentChannelsTests : IDisposable
                     .WithStatusCode(201)
                     .WithBody($"{{\"status\":\"authorised\",\"reference\":\"{reference}\"}}"));
 
-    private static Dictionary<string, string?> Channel(string name, string baseUrl, string apiKey = "not-a-real-key") =>
+    private static Dictionary<string, string?> Channel(
+        string name,
+        string baseUrl,
+        string apiKey = PaymentsApiFactory.LocalProviderApiKey) =>
         new()
         {
             ["Payments:DefaultChannel"] = "default",
