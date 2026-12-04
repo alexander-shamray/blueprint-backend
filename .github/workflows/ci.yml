@@ -593,6 +593,8 @@ jobs:
               - *shared
               - 'src/Services/Payments/**'
               - 'tests/Payments.*/**'
+              - 'deploy/compose/psp-simulator/**'
+              - 'docs/protocols/**'
             # Shipping's filter reaches into Ordering's tree for the proto its
             # images copy, on the terms the BFF's entry below argues (§15.1).
             shipping:
