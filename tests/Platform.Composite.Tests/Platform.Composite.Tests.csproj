@@ -24,6 +24,8 @@
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <!-- The provider's, the carrier's and the contact source's simulators, on loopback (§14.1). -->
     <PackageReference Include="WireMock.Net" />
+    <!-- What ADR-230's providers and each host's export, read where they are exported. -->
+    <PackageReference Include="OpenTelemetry.Exporter.InMemory" />
   </ItemGroup>
 
   <ItemGroup>

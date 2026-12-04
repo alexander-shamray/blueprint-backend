@@ -230,14 +230,26 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     /// provider.</summary>
     /// <remarks>The authority is an argument, which every host reads as the process's own (§11.2): .invalid
     /// never resolves, and no request here carries a token.</remarks>
-    public static CompositeHost Build(IConfiguration configuration) =>
+    public static CompositeHost Build(IConfiguration configuration) => Build(configuration, null);
+
+    /// <summary>The same, with a suite's own registrations after the stand-ins: one host's, by its name, and
+    /// those of ADR-230's providers for the process.</summary>
+    public static CompositeHost Build(
+        IConfiguration configuration,
+        Action<string, IServiceCollection>? services,
+        Action<IServiceCollection>? telemetry = null) =>
         CompositeHost.Build(
             configuration,
             [
                 "--environment=Development",
                 $"--{AuthenticationExtensions.AuthorityKey}={CatalogApiFactory.UnreachableAuthority}"
             ],
-            StandIns);
+            (host, registrations) =>
+            {
+                StandIns(host, registrations);
+                services?.Invoke(host, registrations);
+            },
+            telemetry);
 
     /// <summary>Waits until every named host's own probe passes, or fails when the run ended first.</summary>
     public static async Task ReadyAsync(IConfiguration configuration, Task<int> run)
