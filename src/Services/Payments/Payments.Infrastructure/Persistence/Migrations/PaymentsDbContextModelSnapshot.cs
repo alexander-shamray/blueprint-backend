@@ -188,6 +188,18 @@ namespace Payments.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("OrderId");
 
+                    b.Property<DateTimeOffset?>("ActionExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("ActionKind")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("ActionValue")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
                     b.Property<decimal>("Amount")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");

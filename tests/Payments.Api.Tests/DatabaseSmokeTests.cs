@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Net;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Payments.Infrastructure;
 using Payments.Infrastructure.Persistence;
 using Payments.TestSupport;
@@ -31,7 +33,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         // trace-context, sequential-key, random-key, inbox-index and claim-index ones are wiring every service
         // has; the rest are its own (§3.2).
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(19);
+        applied.Length.ShouldBe(20);
         applied[0].ShouldEndWith("_InitialCreate");
         applied[1].ShouldEndWith("_AddOutbox");
         applied[2].ShouldEndWith("_AddInbox");
@@ -50,6 +52,51 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[15].ShouldEndWith("_KeyOutboxOnRandomId");
         applied[16].ShouldEndWith("_DropInboxHandledAtIndex");
         applied[17].ShouldEndWith("_IncludeProcessedAtInClaimIndex");
+        applied[18].ShouldEndWith("_AddIntentChannel");
+        applied[19].ShouldEndWith("_AddIntentAction");
+    }
+
+    [Fact]
+    public async Task A_pending_intent_round_trips_with_its_action_and_loses_it_when_authorised()
+    {
+        OrderId order = OrderId.New();
+        DateTimeOffset now = new(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
+        PaymentAction action = new(PaymentAction.Display, "CODE-" + new string('x', 2000), now.AddMinutes(15));
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            PaymentsDbContext db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            PaymentIntent opened = PaymentIntent.Open(order, 42.10m, "EUR", "default", now);
+            opened.RequireAction("psp_1", action);
+            db.Add(opened);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            PaymentsDbContext db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            PaymentIntent read = await db.Set<PaymentIntent>().SingleAsync(i => i.Id == order, ct);
+
+            read.Status.ShouldBe(PaymentIntentStatus.Pending);
+            read.Action.ShouldBe(action);
+
+            read.Authorise("psp_1", now.AddMinutes(1)).ShouldBeTrue();
+            await db.SaveChangesAsync(ct);
+        }
+
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(*)
+            FROM payments.PaymentIntents
+            WHERE OrderId = {0}
+                AND Status = 'Authorised'
+                AND ActionKind IS NULL
+                AND ActionValue IS NULL
+                AND ActionExpiresAt IS NULL
+            """,
+            order.Value))
+            .ShouldBe(1, "a bearer value is not kept past the status that could use it");
     }
 
     [Fact]
