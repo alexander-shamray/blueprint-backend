@@ -24,8 +24,9 @@ for the first two; this gate is §3 enforced.
   an HTML comment left open is refused as well: a `<!--` outside a fence
   with no `-->` after it on its line leaves one open, and so does a `<?`,
   a `<!` before a letter or a `<![CDATA[` with no `>` after it, since
-  CommonMark passes each through as raw HTML and the HTML parser makes it
-  a comment that runs to the first `>`, which GitHub's sanitiser strips.
+  CommonMark passes each through as raw HTML and the HTML parser drops it
+  up to the first `>`: a DOCTYPE as a token ignored in the body, and the
+  rest as comments, which GitHub's sanitiser strips.
   Every opener on the line is judged, not only the last. One left open is
   never closed, since whether a later closer ends it on GitHub turns on
   block or inline context and paragraph ends, which a line reader cannot
