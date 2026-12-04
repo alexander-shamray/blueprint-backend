@@ -32,7 +32,7 @@ public class RecordOrderCancelledHandlerTests
     public async Task An_authorised_intent_is_voided_under_the_void_key_and_refunded()
     {
         OrderId order = OrderId.New();
-        _intents.Seed(PaymentIntent.Authorise(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
+        _intents.Seed(PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
 
         await Handler().HandleAsync(
             new RecordOrderCancelledCommand(order.Value, Now),
@@ -51,7 +51,7 @@ public class RecordOrderCancelledHandlerTests
     public async Task An_intent_already_refunded_is_not_voided_twice()
     {
         OrderId order = OrderId.New();
-        _intents.Seed(PaymentIntent.Authorise(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
+        _intents.Seed(PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
         _refunds.Existing.Add(order);
 
         await Handler().HandleAsync(
@@ -67,7 +67,7 @@ public class RecordOrderCancelledHandlerTests
     public async Task A_declined_intent_is_stamped_and_nothing_is_voided()
     {
         OrderId order = OrderId.New();
-        _intents.Seed(PaymentIntent.Decline(order, 42.10m, "EUR", "default", "card_declined", Now));
+        _intents.Seed(PaymentIntent.Declined(order, 42.10m, "EUR", "default", "card_declined", Now));
 
         await Handler().HandleAsync(
             new RecordOrderCancelledCommand(order.Value, Now),
@@ -108,7 +108,7 @@ public class RecordOrderCancelledHandlerTests
     public async Task A_provider_that_cannot_void_throws_and_records_no_refund()
     {
         OrderId order = OrderId.New();
-        _intents.Seed(PaymentIntent.Authorise(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
+        _intents.Seed(PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
         _provider.VoidFault = new PaymentProviderUnavailableException("down");
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
@@ -189,7 +189,7 @@ public class RecordOrderCancelledHandlerTests
     public async Task The_void_goes_to_the_channel_the_intent_was_opened_on()
     {
         OrderId order = OrderId.New();
-        _intents.Seed(PaymentIntent.Authorise(order, 42.10m, "EUR", "elsewhere", "psp_1", Now.AddMinutes(-1)));
+        _intents.Seed(PaymentIntent.Authorised(order, 42.10m, "EUR", "elsewhere", "psp_1", Now.AddMinutes(-1)));
 
         await Handler().HandleAsync(
             new RecordOrderCancelledCommand(order.Value, Now),
