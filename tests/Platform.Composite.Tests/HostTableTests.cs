@@ -134,6 +134,39 @@ public sealed partial class HostTableTests
             "its unit under deploy/compose/services gives it (ADR-036).");
     }
 
+    [Fact]
+    public void Every_row_whose_host_ships_settings_carries_them_under_its_own_content_root()
+    {
+        Dictionary<string, string> directories = XDocument
+            .Load(Path.Combine(Root, "Platform.slnx"))
+            .Descendants("Project")
+            .Select(project => project.Attribute("Path")!.Value)
+            .ToDictionary(
+                path => Path.GetFileNameWithoutExtension(path),
+                path => Path.GetDirectoryName(path)!,
+                StringComparer.Ordinal);
+        string[] carried =
+        [
+            .. XDocument
+                .Load(Path.Combine(Root, Project))
+                .Descendants("HostSettings")
+                .Select(item => item.Attribute("Host")!.Value)
+        ];
+
+        // CompositeHost falls back to the shared root for a host with no directory, so a missing line is silent.
+        string[] missing =
+        [
+            .. HostTable.All
+                .Where(row => File.Exists(Path.Combine(Root, directories[AssemblyOf(row)], "appsettings.json")))
+                .Select(row => row.Key)
+                .Except(carried, StringComparer.Ordinal)
+        ];
+
+        missing.ShouldBeEmpty(
+            $"A host with an appsettings.json of its own and no HostSettings line in {Project} runs in the " +
+            "composite host without it. Add the line, with Host set to the row's name.");
+    }
+
     /// <summary>Every project under <c>src/</c> that the Web SDK builds, but for the composite host itself.</summary>
     /// <remarks>The SDK is what makes a project a host: a migrator is a job on the plain one (§15.2).</remarks>
     private static IEnumerable<string> WebHosts() =>
