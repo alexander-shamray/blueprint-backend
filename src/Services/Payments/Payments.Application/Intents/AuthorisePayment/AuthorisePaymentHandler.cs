@@ -70,7 +70,7 @@ public sealed class AuthorisePaymentHandler(
             throw new PaymentOrderNotYetKnownException($"No OrderPlaced has reached Payments for {order}.");
 
         AuthorisationResult verdict = await provider.AuthoriseAsync(
-            new AuthorisationRequest(order, record.CustomerId!.Value, command.Amount, command.Currency),
+            new AuthorisationRequest(order.Value, record.CustomerId!.Value, command.Amount, command.Currency),
             ct);
 
         if (verdict is AuthorisationResult.Authorised authorised)

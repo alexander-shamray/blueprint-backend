@@ -30,7 +30,7 @@ public sealed class RecordOrderCancelledHandler(
             return Result.Success();
 
         // The void key makes a retry of this unit a replay at the provider, not a second void.
-        await provider.VoidAsync(new VoidRequest(order, intent.Reference!), ct);
+        await provider.VoidAsync(new VoidRequest(order.Value, intent.Reference!), ct);
         refunds.Add(Refund.Voided(intent, clock.GetUtcNow()));
 
         return Result.Success();

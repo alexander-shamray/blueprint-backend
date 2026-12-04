@@ -118,7 +118,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     }
 
     private static AuthorisationRequest Authorisation(decimal amount, OrderId? order = null) =>
-        new(order ?? OrderId.New(), Guid.CreateVersion7(), amount, "EUR");
+        new((order ?? OrderId.New()).Value, Guid.CreateVersion7(), amount, "EUR");
 
     private int Calls(string path) => Calls(_server, path);
 
@@ -195,7 +195,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         Guid payer = Guid.CreateVersion7();
 
         await Provider().AuthoriseAsync(
-            new AuthorisationRequest(OrderId.New(), payer, 42.10m, "EUR"),
+            new AuthorisationRequest(Guid.CreateVersion7(), payer, 42.10m, "EUR"),
             TestContext.Current.CancellationToken);
 
         using JsonDocument sent = JsonDocument.Parse(_server.LogEntries.ShouldHaveSingleItem().RequestMessage!.Body!);
@@ -219,7 +219,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         // ADR-067: a yen is its own minor unit and a dinar has a thousand, so a factor of a hundred overcharges one
         // and refuses the other.
         await Provider().AuthoriseAsync(
-            new AuthorisationRequest(OrderId.New(), Guid.CreateVersion7(), amount, currency),
+            new AuthorisationRequest(Guid.CreateVersion7(), Guid.CreateVersion7(), amount, currency),
             TestContext.Current.CancellationToken);
 
         using JsonDocument sent = JsonDocument.Parse(_server.LogEntries.ShouldHaveSingleItem().RequestMessage!.Body!);
@@ -471,7 +471,9 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         using UnavailableCount counted = CountUnavailable();
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
-            Provider().VoidAsync(new VoidRequest(OrderId.New(), "psp_ref"), TestContext.Current.CancellationToken));
+            Provider().VoidAsync(
+                new VoidRequest(Guid.CreateVersion7(), "psp_ref"),
+                TestContext.Current.CancellationToken));
 
         counted.Value.ShouldBe(1, "one attempt, answered with something that is not a void");
     }
@@ -526,7 +528,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     {
         OrderId order = OrderId.New();
 
-        await Provider().VoidAsync(new VoidRequest(order, "psp_ref"), TestContext.Current.CancellationToken);
+        await Provider().VoidAsync(new VoidRequest(order.Value, "psp_ref"), TestContext.Current.CancellationToken);
 
         ILogEntry call = _server.LogEntries.ShouldHaveSingleItem();
         call.RequestMessage!.Path.ShouldBe("/v1/authorisations/psp_ref/void");
@@ -757,7 +759,9 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         using UnavailableCount counted = CountUnavailable();
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
-            Provider().VoidAsync(new VoidRequest(OrderId.New(), "psp_ref"), TestContext.Current.CancellationToken));
+            Provider().VoidAsync(
+                new VoidRequest(Guid.CreateVersion7(), "psp_ref"),
+                TestContext.Current.CancellationToken));
 
         counted.Value.ShouldBe(1, "one attempt, answered with a body this adapter cannot read");
     }
