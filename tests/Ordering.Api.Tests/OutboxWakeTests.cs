@@ -129,10 +129,10 @@ public sealed class OutboxWakeTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_commit_after_an_idle_ticks_pass_is_delivered_without_a_further_tick()
+    public async Task A_commit_after_an_empty_pass_is_delivered_without_a_tick()
     {
-        // The idle service: a tick's pass that claims nothing must leave the wake open, or the next commit waits
-        // for a tick this clock never gives again.
+        // The idle service: a pass that claims nothing must leave the wake open, or the next commit waits for a
+        // tick this clock may never give. The pass here is started by the signal; the ticks only race it.
         CancellationToken ct = TestContext.Current.CancellationToken;
         HeldClock clock = new();
         using OutboxDispatcher dispatcher = DispatcherOn(clock);
@@ -143,8 +143,9 @@ public sealed class OutboxWakeTests(ServiceFixture fixture) : IAsyncLifetime
             using CancellationTokenSource bound = CancellationTokenSource.CreateLinkedTokenSource(ct);
             bound.CancelAfter(Budget);
 
-            // A request standing at the tick is the marker: each pass takes it first, so a pending signal says a
-            // pass has started, and the outbox read after it gives the empty claim its round trip.
+            // The raised signal starts the pass and is its marker: each pass takes it first, so a signal no
+            // longer pending says a pass has started, and the outbox read after it gives the empty claim its
+            // round trip.
             Signal.Raise();
 
             while (Signal.Raised.IsCompleted)
