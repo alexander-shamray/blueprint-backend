@@ -1016,8 +1016,9 @@ precisely because nothing commits.
 > parameters of every `ICommandHandler<,>` in the service, but for a marked
 > command's, and refuses `IDispatcher` — one per service, beside the opt-in
 > gates, and the day a handler takes one the build fails here rather than the
-> hole opening in silence. Without it the paragraph above is a residual nothing re-checks,
-> which this blueprint treats as a decision rather than a deferral. Its reach
+> hole opening in silence. Without it the paragraph above is a residual
+> nothing re-checks, which this blueprint treats as a decision rather than a
+> deferral. Its reach
 > is the constructor: a handler that resolves `IServiceProvider` and asks it
 > for a dispatcher is invisible to it, exactly as a forbidden-but-unused
 > reference is invisible to §4.2's gates — late rather than absent.
