@@ -10,8 +10,9 @@ server interceptors that host registered, and invokes the method with a copy
 of the caller's request, made through each side's own marshaller, and a call
 context that carries the caller's cancellation and deadline. A call to a
 method no host in the process maps, a streaming call, and every call while
-`Composite:InProcessGrpc` is false go over the wire as before. Which methods are mapped is read from each
-host's own endpoints once they are built, so there is no table of hops, no
+`Composite:InProcessGrpc` is false go over the wire as before. Which methods
+are mapped is read from each host's own endpoints once they are built, so
+there is no table of hops, no
 adapter a hop and no port: a service a host maps is reachable in process the
 moment it is mapped, and the default form changes by one line, the
 registration that says a client carries its caller. What the caller sees is
