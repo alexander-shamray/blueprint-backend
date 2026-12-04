@@ -137,7 +137,7 @@
          — and with CentralPackageTransitivePinningEnabled anything lower is a
          package downgrade that fails the restore. The same shape Google.Protobuf
          carries above. -->
-    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
     <!-- Appendix C's OpenAPI deliverable: the framework's own document
          generator — AddOpenApi/MapOpenApi, document only, no UI. -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
