@@ -163,7 +163,7 @@ public sealed class PaymentsCommandEndpointTests(ServiceFixture fixture) : IAsyn
         fault.Fired.ShouldBeTrue("the first unit reached its commit with the intent and the outbox row staged");
         (await StatusAsync(order)).ShouldBe("Authorised");
         (await StagedAsync("PaymentAuthorised")).ShouldBe(1, "the rolled-back unit's outbox row went with it");
-        fixture.Provider.LogEntries.Count(e => e.RequestMessage!.Path == "/v1/authorisations").ShouldBe(
+        fixture.Provider.LogEntries.Count(e => e.RequestMessage!.Path == "/v2/payments").ShouldBe(
             2,
             "the retry replayed the provider call under the same key");
         fixture.Provider.LogEntries
@@ -247,7 +247,7 @@ public sealed class PaymentsCommandEndpointTests(ServiceFixture fixture) : IAsyn
         (await fixture.OutboxAsync()).Count(r => r.MessageType.Contains(type, StringComparison.Ordinal));
 
     private int ProviderCalls() =>
-        fixture.Provider.LogEntries.Count(e => e.RequestMessage!.Path == "/v1/authorisations");
+        fixture.Provider.LogEntries.Count(e => e.RequestMessage!.Path == "/v2/payments");
 
     /// <summary>Polls rather than sleeps, over a budget a redelivery on the ladder's clock can widen.</summary>
     private static async Task Eventually(Func<Task<int>> read, int expected, string because, TimeSpan? budget = null)

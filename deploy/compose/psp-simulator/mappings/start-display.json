@@ -1,0 +1,32 @@
+{
+  "Guid": "5b7e3f0a-0004-4000-8000-000000000004",
+  "Title": "Minor units ending 04 need the customer to scan a code",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v2/payments"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"amountMinor\"\\s*:\\s*(\\d*0)?4\\s*[,}]"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 201,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"status\":\"action_required\",\"reference\":\"psp_04_{{request.headers.Idempotency-Key}}\",\"action\":{\"kind\":\"display\",\"payload\":\"SIMULATED-CODE-psp_04_{{request.headers.Idempotency-Key}}\"},\"expiresAt\":\"2100-01-01T00:00:00Z\"}",
+    "UseTransformer": true
+  }
+}

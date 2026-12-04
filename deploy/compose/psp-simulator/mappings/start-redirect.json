@@ -1,0 +1,32 @@
+{
+  "Guid": "5b7e3f0a-0003-4000-8000-000000000003",
+  "Title": "Minor units ending 03 need the customer to open a URL",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v2/payments"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"amountMinor\"\\s*:\\s*(\\d*0)?3\\s*[,}]"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 201,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"status\":\"action_required\",\"reference\":\"psp_03_{{request.headers.Idempotency-Key}}\",\"action\":{\"kind\":\"redirect\",\"payload\":\"https://psp-simulator.invalid/pay/psp_03_{{request.headers.Idempotency-Key}}\"},\"expiresAt\":\"2100-01-01T00:00:00Z\"}",
+    "UseTransformer": true
+  }
+}
