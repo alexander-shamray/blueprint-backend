@@ -180,9 +180,10 @@ holds where Payments has no record of the order at all — [ADR-049](adr/ADR-049
 **A payment its provider cannot settle without the customer is a wait, and
 not a verdict either.** In the reference domain
 ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)),
-Payments keeps it pending with what the customer has to do, publishes nothing, and lets the order's own
-customer read that action; a cancellation that finds it pending ends it at
-the provider and is answered with the same decline —
+Payments keeps it pending with what the customer has to do, publishes
+nothing, and lets the order's own customer read that action; a cancellation
+that finds it pending ends it at the provider and is answered with the same
+decline —
 [ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md).
 
 **A cell names a message; it does not say what the message means when there is
