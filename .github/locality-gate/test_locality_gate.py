@@ -233,7 +233,7 @@ class TouchSetGrammar(unittest.TestCase):
         ):
             with self.subTest(name=name), self.assertRaisesRegex(InputRefused, "after an HTML comment left open"):
                 read_rows(text)
-        # A `>` on the opener's line ends the comment node, and `<!` before a non-letter is no declaration.
+        # A `>` on the opener's line ends what it drops, and `<!` before a non-letter is no declaration.
         for name, text in (
             ("a closed processing instruction", "<? note ?>\n" + table),
             ("a closed declaration", "<!DOCTYPE html>\n" + table),
