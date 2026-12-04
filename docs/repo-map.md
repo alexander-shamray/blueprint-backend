@@ -726,12 +726,12 @@ discards its checkout.
 python tools/new-service/new_service.py Yankee --port 5199
 dotnet build tests/Yankee.Api.Tests/Yankee.Api.Tests.csproj
 rm -rf src/Services/Yankee tests/Yankee.* deploy/compose/services/yankee.yml
-git checkout -- Platform.slnx deploy/compose/ .github/secret-scan/allowed/
+git checkout -- Platform.slnx deploy/compose/ src/Composite/ .github/secret-scan/allowed/
 ```
 
 **That `git checkout` reverts uncommitted work in `Platform.slnx`, in
-`deploy/compose/` and in the allow-list, including work you did *during* the
-dogfood.** A fix made because
+`deploy/compose/`, in `src/Composite/` and in the allow-list, including work
+you did *during* the dogfood.** A fix made because
 the render exposed something — the case that actually happens — is in that
 tree and is reverted by the cleanup, leaving a commit whose message describes
 it and whose diff does not.
@@ -746,7 +746,8 @@ commit. `git add -p` the intentional hunks and commit them, then run the
 **Start only when those paths hold nothing uncommitted, because the cleanup
 cannot tell whose an edit is.** In a worktree shared by agents working
 disjoint paths (`docs/change-locality.md` §4), another agent's uncommitted
-edit under `deploy/compose/` or the allow-list is reverted with the render.
+edit under `deploy/compose/`, `src/Composite/` or the allow-list is reverted
+with the render.
 `git status --short` over the cleanup's paths, before the render, must print
 nothing; anything it lists waits to be committed by whoever made it.
 
@@ -764,11 +765,11 @@ root — a degraded path that suite therefore cannot assert — and refuses a
 root that has `.github/` but no scanner in it.
 
 The scaffold edits tracked files as well as creating its own — the solution
-file, the compose tree and the allow-list, which is why the `git checkout`
-above names all three — so that cleanup is part of the procedure rather than
-tidying after it. **Commit before dogfooding**, though, if the PR itself
-changes `Platform.slnx`, `deploy/compose/` or that allow-list — the cleanup
-reverts the tree's own changes.
+file, the compose tree, ADR-226's composite host and the allow-list, which is
+why the `git checkout` above names all four — so that cleanup is part of the
+procedure rather than tidying after it. **Commit before dogfooding**, though,
+if the PR itself changes `Platform.slnx`, `deploy/compose/`, `src/Composite/`
+or that allow-list — the cleanup reverts the tree's own changes.
 
 **The probe is `Yankee` at 5199, and must not be a real service's name.** The
 create refuses a taken name and port, and the `rm -rf`, followed literally
