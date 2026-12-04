@@ -10,4 +10,4 @@ FROM otel/opentelemetry-collector-contrib:0.166.0 AS collector
 FROM grafana/otel-lgtm:0.41.2 AS lgtm
 FROM grafana/k6:2.4.0 AS k6
 FROM sheyenrath/wiremock.net:2.31.0 AS wiremock
-FROM axllent/mailpit:v1.34.0 AS mailpit
+FROM axllent/mailpit:v1.34.1 AS mailpit
