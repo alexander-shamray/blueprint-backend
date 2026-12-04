@@ -22,12 +22,17 @@ for the first two; this gate is §3 enforced.
   which a line reader cannot follow; a
   block quote is refused too, as a precaution. A row or a fence line after
   an HTML comment left open is refused as well: a `<!--` outside a fence
-  with no `-->` after it on its line leaves one open, and it is never
-  closed, since whether a later `-->` ends it on GitHub turns on block or
-  inline context and paragraph ends, which a line reader cannot tell. So
-  does such a `<!--` inside a fence opened after a list item, block quote
-  or HTML block, which GitHub may have ended already. Backticks are not
-  read as code spans here, so a quoted `<!--` counts as an opener.
+  with no `-->` after it on its line leaves one open, and so does a `<?`,
+  a `<!` before a letter or a `<![CDATA[` with no `>` after it, since
+  CommonMark passes each through as raw HTML and the HTML parser makes it
+  a comment that runs to the first `>`, which GitHub's sanitiser strips.
+  Every opener on the line is judged, not only the last. One left open is
+  never closed, since whether a later closer ends it on GitHub turns on
+  block or inline context and paragraph ends, which a line reader cannot
+  tell. Such an opener inside a fence opened after a list item, block
+  quote or HTML block leaves one open too, since GitHub may have ended
+  that fence already. Backticks are not read as code spans here, so a
+  quoted opener counts too.
 - [`classes.yml`](classes.yml), the one place the class → tree-set map
   lives. The contract's table states each class in words and cites the file.
   It is read by a parser that accepts the one shape the file's header states
