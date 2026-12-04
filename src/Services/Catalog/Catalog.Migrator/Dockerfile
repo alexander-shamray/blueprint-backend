@@ -40,7 +40,7 @@ RUN dotnet publish src/Services/Catalog/Catalog.Migrator/Catalog.Migrator.csproj
 # Runtime, not aspnet — the migrator has no listener. -extra, because plain
 # chiseled runs globalization-invariant and Microsoft.Data.SqlClient refuses
 # it; ICU and tzdata are the whole difference.
-FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled-extra@sha256:b003a2c0159d1791db7c310a90183fa3348d45dec848f665d8bd572ecc701a83 AS final
+FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled-extra@sha256:0e1af2ea6f4cbf944d533e6bb6bb2dba1be932464d743b1abe7d450ac35749bb AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 USER $APP_UID
