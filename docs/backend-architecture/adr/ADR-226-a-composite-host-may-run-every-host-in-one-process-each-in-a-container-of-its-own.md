@@ -27,8 +27,9 @@ file is named: Compose's baseline
 charts name the hosts one by one as before, the composite host ships as one
 image and a Compose file of its own on the ports the baseline publishes, and
 it has no chart and no canary descriptor, so
-[§15.5](../15-cicd-deployment.md#155-release-strategy) does not release it. `HostTableTests` holds the table to the solution: a web
-host the solution has and the table lacks fails it, naming what to add.
+[§15.5](../15-cicd-deployment.md#155-release-strategy) does not release it.
+`HostTableTests` holds the table to the solution: a web host the solution
+has and the table lacks fails it, naming what to add.
 **Why.** [§1.1](../01-purpose.md#11-read-this-first-should-you-build-microservices-at-all)
 tells an adopter to default to a modular monolith and says the seams are
 already cut, and nothing in the tree showed it: the only form that ran was one

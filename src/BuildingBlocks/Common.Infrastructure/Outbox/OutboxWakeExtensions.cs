@@ -10,7 +10,7 @@ public static class OutboxWakeExtensions
     /// <summary>Registers the signal <see cref="OutboxDispatcher"/> waits on, the interceptor that raises it on
     /// <typeparamref name="TContext"/>, and the check that the context carries it.</summary>
     /// <remarks>A host that registers the dispatcher without this call fails to build it, for want of the
-    /// signal.</remarks>
+    /// signal (ADR-228).</remarks>
     public static IServiceCollection AddOutboxWake<TContext>(this IServiceCollection services)
         where TContext : DbContext
     {
