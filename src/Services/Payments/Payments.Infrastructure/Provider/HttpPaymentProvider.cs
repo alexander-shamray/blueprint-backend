@@ -20,7 +20,7 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
 
     private sealed record VoidAnswer(string Status);
 
-    public async Task<AuthorisationResult> AuthoriseAsync(AuthorisationRequest request, CancellationToken ct)
+    public async Task<StartResult> StartAsync(StartRequest request, CancellationToken ct)
     {
         long amountMinor = ToMinor(request.Amount, request.Currency);
 
@@ -44,7 +44,7 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
         {
             return answer is { Status: "declined", Code: { } code } &&
                 ThirdPartyText.Recordable(code, ProviderLimits.MaxReasonLength)
-                ? new AuthorisationResult.Declined(code)
+                ? new StartResult.Declined(code)
                 : throw Unavailable("The provider declined with a body that is not a decline.");
         }
 
@@ -52,7 +52,7 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
         return answer is { Status: "approved", Reference: { } reference } &&
             ThirdPartyText.Recordable(reference, PaymentLimits.MaxReferenceLength) &&
             PathSegment.Holds(reference)
-            ? new AuthorisationResult.Authorised(reference)
+            ? new StartResult.Authorised(reference)
             : throw Unavailable("The provider approved with a body that is not an approval.");
     }
 

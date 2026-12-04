@@ -189,7 +189,7 @@ public class RecordOrderCancelledHandlerTests
 
         public Exception? VoidFault { get; set; }
 
-        public Task<AuthorisationResult> AuthoriseAsync(AuthorisationRequest request, CancellationToken ct) =>
+        public Task<StartResult> StartAsync(StartRequest request, CancellationToken ct) =>
             throw new NotSupportedException("Not exercised on the cancellation path.");
 
         public Task VoidAsync(VoidRequest request, CancellationToken ct)
