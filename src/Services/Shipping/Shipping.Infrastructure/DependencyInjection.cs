@@ -16,6 +16,7 @@ using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
+using Common.Infrastructure.Switching;
 using Common.Infrastructure.Validation;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -125,6 +126,9 @@ public static class DependencyInjection
         // The fulfilment pass; the generic overload, so a suite can remove it by its ImplementationType (§12.4).
         services.AddScoped<FulfilmentClaims>();
         services.AddHostedService<FulfilmentWorker>();
+
+        // What wakes that pass at a commit that leaves it a row, its tick the fallback (ADR-233).
+        services.AddCommitWake<ShippingDbContext, FulfilmentSignal, FulfilmentCommitInterceptor>();
 
         // ADR-052's give-up age, bound beside its consumer (§15.4); a missing or impossible one refuses the host.
         services

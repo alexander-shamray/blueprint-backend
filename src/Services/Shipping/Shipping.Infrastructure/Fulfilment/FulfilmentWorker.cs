@@ -26,8 +26,13 @@ public sealed class FulfilmentWorker(
     IServiceScopeFactory scopes,
     ILogger<FulfilmentWorker> log,
     IOptions<CarrierPacingOptions> pacing,
+    TimeProvider clock,
+    FulfilmentSignal wake,
     OperatorSwitches? switches = null) : SwitchedPollingWorker(switches)
 {
+    // Written by the timer's pass alone, never by RunOnceAsync, which tests run side by side.
+    private bool _passClaimed;
+
     /// <summary>The name an operator lists to switch the booking pass off (ADR-113).</summary>
     public const string Name = "fulfilment-worker";
 
@@ -105,12 +110,27 @@ public sealed class FulfilmentWorker(
 
     protected override TimeSpan PassInterval => pacing.Value.FulfilmentTick;
 
-    protected override Task RunPassAsync(CancellationToken stoppingToken) => RunOnceAsync(stoppingToken);
+    protected override IPassWake Wake => wake;
+
+    // Any claim, booked or failed: a batch a tick is the pace the carrier is pressed at, so a pass that took rows
+    // has spent the tick's, and a carrier that is down is asked at the tick's pace as before (ADR-157, ADR-233).
+    protected override bool PassStalled => _passClaimed;
+
+    protected override TimeProvider TimerClock => clock;
+
+    protected override async Task RunPassAsync(CancellationToken stoppingToken)
+    {
+        // Before the claim, so a pass whose claim throws does not leave the last pass's answer standing.
+        _passClaimed = false;
+        _passClaimed = (await PassAsync(stoppingToken)).Claimed > 0;
+    }
 
     protected override void OnPassFailed(Exception exception) => ClaimFailed(log, exception);
 
     /// <summary>One claim-and-fulfil pass, public so tests drive it rather than race a timer (§12.4).</summary>
-    public async Task<int> RunOnceAsync(CancellationToken ct)
+    public async Task<int> RunOnceAsync(CancellationToken ct) => (await PassAsync(ct)).Moved;
+
+    private async Task<(int Claimed, int Moved)> PassAsync(CancellationToken ct)
     {
         await using AsyncServiceScope claimScope = scopes.CreateAsyncScope();
         FulfilmentClaims claims = claimScope.ServiceProvider.GetRequiredService<FulfilmentClaims>();
@@ -155,7 +175,7 @@ public sealed class FulfilmentWorker(
             }
         }
 
-        return moved;
+        return (claimed.Count, moved);
     }
 
     /// <summary>One leased row; internal so a suite can hand it the row a repeated commit reloads.</summary>
