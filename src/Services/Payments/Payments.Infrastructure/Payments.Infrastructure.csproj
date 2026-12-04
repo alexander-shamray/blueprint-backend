@@ -13,7 +13,7 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
     <!-- The provider's typed client and its budget (§3.2's anti-corruption layer). -->
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
-    <!-- IHostEnvironment, which AddPaymentProvider takes for the scheme rule. -->
+    <!-- IHostEnvironment, which AddPaymentChannels takes for the scheme rule. -->
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <!-- OutboxStats' brief cache of §13.6's gauge reads. -->
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />

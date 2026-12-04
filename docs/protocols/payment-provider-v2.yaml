@@ -160,7 +160,7 @@ webhooks:
       summary: The channel reports a change to Payments' notification ingress.
       description: >
         Signed as README.md describes. Payments refuses a signature that does
-        not match and a timestamp more than five minutes from its own clock.
+        not match and a timestamp outside the window README.md gives.
       parameters:
         - name: X-Signature-Timestamp
           in: header
