@@ -47,13 +47,22 @@ with an action is voided and recorded as declined with
 `DeclineReasons.ActionUnsupported`. Until a captured payment can be
 refunded on cancellation, one that takes the money in one step is refunded
 in full at once and recorded as declined with
-`DeclineReasons.OneStepUnsupported`, and a refund the provider refuses is a
-fault for a person, never a decline. Neither happens on the reference's
+`DeclineReasons.OneStepUnsupported`, and a refund the provider refuses or
+only accepts is a fault for a person, never a decline. Neither happens on the reference's
 channel. The
 Helm chart still renders one channel, named `default`, from the
 `paymentProvider` values; a deployment with a second sets its keys in its
-own overlay. Capture, refund, get and read notification are served by the
-adapter and called by nothing yet.
+own overlay. Capture, get and read notification are served by the adapter
+and called by nothing yet, and refund by that one path alone; the channel's
+notification secret, return address, description and locale are read and
+optional, and get their rows in Appendix E and `docs/secrets.md` with the
+notification ingress. A payment opened before this decision names the
+channel `default`, so the provider that was `PaymentProvider:*` is
+configured under that name, or its open payments cannot be voided. The
+retry policy does not retry `UnknownPaymentChannelException`.
+`ProviderKillSwitch` is still one per endpoint and counts every channel's
+faults, so one channel's outage stops the endpoint's work for the others
+although their circuits are separate.
 
 ---
 

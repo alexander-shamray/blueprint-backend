@@ -4,4 +4,21 @@ namespace Payments.Application.Provider;
 public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amount, string Currency, string Reason)
 {
     public string IdempotencyKey => $"refund:{RefundId}";
+
+    /// <summary>The id of the refund that returns an order's one-step capture, the same on every retry.</summary>
+    /// <remarks>ADR-233: the order's id under a fixed mask, so no refund keyed by an order's id replays it.</remarks>
+    public static Guid OneStepRefundId(Guid orderId)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        orderId.TryWriteBytes(bytes);
+        ReadOnlySpan<byte> mask = OneStepMask;
+
+        for (int i = 0; i < bytes.Length; i++)
+            bytes[i] ^= mask[i];
+
+        return new Guid(bytes);
+    }
+
+    private static ReadOnlySpan<byte> OneStepMask =>
+        [0x6f, 0x6e, 0x65, 0x2d, 0x73, 0x74, 0x65, 0x70, 0x2d, 0x72, 0x65, 0x66, 0x75, 0x6e, 0x64, 0x21];
 }

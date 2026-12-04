@@ -18,6 +18,7 @@ public static class PaymentAmounts
         decimal.Round(amount, CurrencyMinorUnits.Of(currency), MidpointRounding.ToEven);
 
     /// <summary>The amount in its currency's minor units (ADR-067), or null where no whole <c>long</c> is it.</summary>
+    /// <remarks>A negative amount is none: no operation of §3.1's port moves less than nothing.</remarks>
     public static long? ToMinorUnits(decimal amount, string currency)
     {
         int exponent = CurrencyMinorUnits.Of(currency);
@@ -26,7 +27,9 @@ public static class PaymentAmounts
         for (int place = 0; place < exponent; place++)
             minor *= 10m;
 
-        return minor == decimal.Truncate(minor) && minor <= long.MaxValue ? decimal.ToInt64(minor) : null;
+        return minor >= 0m && minor == decimal.Truncate(minor) && minor <= long.MaxValue
+            ? decimal.ToInt64(minor)
+            : null;
     }
 
     /// <summary>The amount a provider gave in minor units, at its currency's exponent (ADR-067).</summary>
