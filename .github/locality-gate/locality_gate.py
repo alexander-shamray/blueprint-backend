@@ -45,6 +45,9 @@ _FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 _CONTAINER = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)|^ {0,3}[<>]")
 # Any spelling GitHub could render as either row once such a fence ends early: indented, or without its pipe.
 _ROWISH = re.compile(r"^[ \t]*\|?[ \t]*(?:Class|Touch set)[ \t]*\|")
+# What CommonMark passes through as raw HTML and GitHub's sanitiser strips as a comment node: a comment, which
+# `-->` ends, and a processing instruction, declaration or CDATA section, which the HTML parser ends at a `>`.
+_HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
 _MAP_CLASS = re.compile(r"^([A-E]):\s*$")
 _MAP_ITEM = re.compile(r"^  - '([^']+)'\s*$")
 
@@ -134,7 +137,7 @@ def _unfenced(body: str) -> list[str]:
     contained = after_container = comment = False
     for line in body.replace("\r", "").split("\n"):
         if comment:
-            # A comment left open past its line is never closed here: whether a later `-->` ends it turns on block
+            # A comment left open past its line is never closed here: whether a later closer ends it turns on block
             # or inline context and paragraph ends, which a line reader cannot tell, so none is assumed to.
             if _ROWISH.match(line) or _FENCE_OPEN.match(line):
                 raise InputRefused(
@@ -146,7 +149,7 @@ def _unfenced(body: str) -> list[str]:
                 raise InputRefused(
                     "a `| Class |` or `| Touch set |` row sits in a fenced block after a list, block quote or "
                     "HTML block, where GitHub can end the fence sooner than this gate reads it")
-            # GitHub may have ended such a fence already, and then this line's `<!--` hides the rest of the body.
+            # GitHub may have ended such a fence already, and then this line's opener hides the rest of the body.
             comment = comment or (contained and _opens_comment(line))
             close = _FENCE_CLOSE.match(line)
             if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
@@ -163,13 +166,14 @@ def _unfenced(body: str) -> list[str]:
 
 
 def _opens_comment(line: str) -> bool:
-    """Whether an HTML comment is left open by the line: its last `<!--` has no `-->` after it.
+    """Whether one of the line's `_HIDING_OPENER` matches has no closer after it on the line.
 
-    A backtick is not read as a code span, since its run length and escapes decide one, so a quoted `<!--` is
-    read as an opener too.
+    Every opener is judged, not the last, since one CommonMark leaves as text shelters no later one; a backtick is
+    not read as a code span, since its run length and escapes decide one, so a quoted opener counts too.
     """
-    opened = line.rfind("<!--")
-    return opened >= 0 and "-->" not in line[opened + 2:]
+    return any(
+        line.find("-->" if opener.group() == "<!--" else ">", opener.start() + 2) < 0
+        for opener in _HIDING_OPENER.finditer(line))
 
 
 def _cell(rest: str, row: str) -> str:
