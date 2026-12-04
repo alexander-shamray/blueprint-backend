@@ -302,7 +302,7 @@ internal static class JourneyReads
     /// <summary>The authorisations the provider was asked for in the customer's name.</summary>
     public static int AuthorisationsFor(this JourneyWorld world, JourneyOrder order) =>
         world.Provider.LogEntries.Count(e =>
-            e.RequestMessage?.Path == "/v1/authorisations" &&
+            e.RequestMessage?.Path == "/v2/payments" &&
             e.RequestMessage.Body?.Contains(order.Customer.ToString("D"), StringComparison.Ordinal) == true);
 
     /// <summary>The bookings the carrier was asked for at the customer's address.</summary>

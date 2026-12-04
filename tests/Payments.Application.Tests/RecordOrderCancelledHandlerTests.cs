@@ -215,6 +215,19 @@ public class RecordOrderCancelledHandlerTests
             Voids.Add(request);
             return Task.CompletedTask;
         }
+
+        public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct) => throw Unused();
+
+        public Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken ct) => throw Unused();
+
+        public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct) => throw Unused();
+
+        public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) => throw Unused();
+
+        public ProviderNotification ReadNotification(ProviderNotificationRequest request, DateTimeOffset now) =>
+            throw Unused();
+
+        private static NotSupportedException Unused() => new("No handler under test calls this operation.");
     }
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider

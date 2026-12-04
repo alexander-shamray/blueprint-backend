@@ -1,0 +1,24 @@
+{
+  "Guid": "5b7e3f0a-0064-4000-8000-000000000064",
+  "Title": "A read of psp_unknown finds nothing",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "WildcardMatcher",
+          "Pattern": "/v2/payments/psp_unknown"
+        }
+      ]
+    },
+    "Methods": [
+      "GET"
+    ]
+  },
+  "Response": {
+    "StatusCode": 404,
+    "Headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

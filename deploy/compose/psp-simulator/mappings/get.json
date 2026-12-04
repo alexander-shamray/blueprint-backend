@@ -1,0 +1,26 @@
+{
+  "Guid": "5b7e3f0a-0060-4000-8000-000000000060",
+  "Title": "A read answers an authorised payment of fixed figures",
+  "Priority": 10,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "WildcardMatcher",
+          "Pattern": "/v2/payments/*"
+        }
+      ]
+    },
+    "Methods": [
+      "GET"
+    ]
+  },
+  "Response": {
+    "StatusCode": 200,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"reference\":\"{{request.PathSegments.[2]}}\",\"status\":\"authorised\",\"authorisedMinor\":4210,\"capturedMinor\":0,\"currency\":\"EUR\",\"refunds\":[]}",
+    "UseTransformer": true
+  }
+}

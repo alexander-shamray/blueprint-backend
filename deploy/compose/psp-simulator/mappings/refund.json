@@ -1,0 +1,27 @@
+{
+  "Guid": "5b7e3f0a-0050-4000-8000-000000000050",
+  "Title": "A refund succeeds at once",
+  "Priority": 10,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "WildcardMatcher",
+          "Pattern": "/v2/payments/*/refunds"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ]
+  },
+  "Response": {
+    "StatusCode": 201,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "BodyAsJson": {
+      "status": "succeeded"
+    }
+  }
+}

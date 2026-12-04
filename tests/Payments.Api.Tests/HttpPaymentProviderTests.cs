@@ -91,7 +91,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         return own;
     }
 
-    private static string StallMapping() => Path.Combine(SimulatorMappings.Directory(), "authorise-stalled.json");
+    private static string StallMapping() => Path.Combine(SimulatorMappings.Directory(), "start-stalled.json");
 
     /// <summary>The simulator's stall cut to just past one attempt, so a stop does not wait it out.</summary>
     private static void ShortenTheStall(WireMockServer server)
@@ -176,10 +176,10 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         StartResult second = await Provider().StartAsync(request, ct);
 
         StartResult.Authorised authorised = first.ShouldBeOfType<StartResult.Authorised>();
-        authorised.Reference.ShouldBe($"psp_authorise:{order.Value}");
+        authorised.Reference.ShouldBe($"psp_start:{order.Value}");
         second.ShouldBe(first, "section 4: a unit retried after the provider answered receives the same answer");
         _server.LogEntries.ShouldAllBe(e =>
-            e.RequestMessage!.Headers!["Idempotency-Key"].Single() == $"authorise:{order.Value}");
+            e.RequestMessage!.Headers!["Idempotency-Key"].Single() == $"start:{order.Value}");
 
         // The simulator ignores the credential, so only this fails if the adapter stops sending it.
         string configured = _patient.Services
@@ -189,21 +189,23 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     }
 
     [Fact]
-    public async Task The_authorisation_body_carries_the_minor_amount_the_currency_and_the_payer_and_nothing_else()
+    public async Task The_start_body_carries_the_order_the_payer_and_the_money_and_nothing_else()
     {
-        // The simulator matches on the amount alone, so only this reads the
-        // other two fields of the wire format off the request the adapter sent.
+        // The simulator matches on the amount alone, so only this reads the other fields of the wire format off
+        // the request the adapter sent. A channel that configures nothing more sends no empty member for it.
         Guid payer = Guid.CreateVersion7();
+        Guid order = Guid.CreateVersion7();
 
         await Provider().StartAsync(
-            new StartRequest(Guid.CreateVersion7(), payer, 42.10m, "EUR"),
+            new StartRequest(order, payer, 42.10m, "EUR"),
             TestContext.Current.CancellationToken);
 
         using JsonDocument sent = JsonDocument.Parse(_server.LogEntries.ShouldHaveSingleItem().RequestMessage!.Body!);
         sent.RootElement
             .EnumerateObject()
             .Select(p => p.Name)
-            .ShouldBe(["amountMinor", "currency", "payerId"], ignoreOrder: true);
+            .ShouldBe(["orderId", "payerId", "amountMinor", "currency"], ignoreOrder: true);
+        sent.RootElement.GetProperty("orderId").GetGuid().ShouldBe(order);
         sent.RootElement.GetProperty("amountMinor").GetInt64().ShouldBe(4210);
         sent.RootElement.GetProperty("currency").GetString().ShouldBe("EUR");
         sent.RootElement.GetProperty("payerId").GetGuid().ShouldBe(payer);
@@ -239,7 +241,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
             await Provider().StartAsync(Authorisation(amount), TestContext.Current.CancellationToken);
 
         result.ShouldBe(new StartResult.Declined(code));
-        Calls("/v1/authorisations").ShouldBe(1, "a decline is an answer, and the pipeline does not retry a 402");
+        Calls("/v2/payments").ShouldBe(1, "a decline is an answer, and the pipeline does not retry a 402");
     }
 
     [Fact]
@@ -251,7 +253,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
             Provider(own.Factory).StartAsync(Authorisation(10.05m), TestContext.Current.CancellationToken));
 
-        Calls(own.Server, "/v1/authorisations").ShouldBe(ProviderHop.MaxRetryAttempts + 1);
+        Calls(own.Server, "/v2/payments").ShouldBe(ProviderHop.MaxRetryAttempts + 1);
         counted.Value.ShouldBe(ProviderHop.MaxRetryAttempts + 1, "one per failing attempt, not one per call");
     }
 
@@ -263,14 +265,14 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         // spends the total before the retries the budget test counts on.
         using ProviderHost own = OwnHost();
         own.Server
-            .Given(Request.Create().WithPath("/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(Response.Create().WithStatusCode(503).WithHeader("Retry-After", "60"));
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
             Provider(own.Factory).StartAsync(Authorisation(42.10m), TestContext.Current.CancellationToken));
 
-        Calls(own.Server, "/v1/authorisations").ShouldBe(ProviderHop.MaxRetryAttempts + 1);
+        Calls(own.Server, "/v2/payments").ShouldBe(ProviderHop.MaxRetryAttempts + 1);
     }
 
     [Fact]
@@ -301,19 +303,19 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         string padding = new('x', ProviderHop.MaxAnswerBytes);
         using ProviderHost own = OwnHost();
         own.Server
-            .Given(Request.Create().WithPath("/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(
                 Response
                     .Create()
                     .WithStatusCode(201)
-                    .WithBody($"{{\"status\":\"approved\",\"reference\":\"psp_x\",\"padding\":\"{padding}\"}}"));
+                    .WithBody($"{{\"status\":\"authorised\",\"reference\":\"psp_x\",\"padding\":\"{padding}\"}}"));
         using UnavailableCount counted = CountUnavailable(own.Factory);
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
             Provider(own.Factory).StartAsync(Authorisation(42.10m), TestContext.Current.CancellationToken));
 
-        Calls(own.Server, "/v1/authorisations").ShouldBe(ProviderHop.MaxRetryAttempts + 1);
+        Calls(own.Server, "/v2/payments").ShouldBe(ProviderHop.MaxRetryAttempts + 1);
         counted.Value.ShouldBe(ProviderHop.MaxRetryAttempts + 1);
     }
 
@@ -325,14 +327,14 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         // Stubbed, since the simulator scripts neither status the translation table names.
         using ProviderHost own = OwnHost();
         own.Server
-            .Given(Request.Create().WithPath("/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(Response.Create().WithStatusCode(status));
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
             Provider(own.Factory).StartAsync(Authorisation(42.10m), TestContext.Current.CancellationToken));
 
-        Calls(own.Server, "/v1/authorisations")
+        Calls(own.Server, "/v2/payments")
             .ShouldBe(ProviderHop.MaxRetryAttempts + 1, "the pipeline retries both, as it does a 503");
     }
 
@@ -345,20 +347,20 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         CancellationToken ct = TestContext.Current.CancellationToken;
         int needed = ProviderHop.CircuitBreakerMinimumThroughput;
 
-        for (int call = 0; call < needed && Calls(own.Server, "/v1/authorisations") < needed; call++)
+        for (int call = 0; call < needed && Calls(own.Server, "/v2/payments") < needed; call++)
         {
             await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
                 Provider(own.Factory).StartAsync(Authorisation(10.05m), ct));
         }
 
-        Calls(own.Server, "/v1/authorisations").ShouldBeGreaterThanOrEqualTo(needed, "every call reached the provider");
-        int before = Calls(own.Server, "/v1/authorisations");
+        Calls(own.Server, "/v2/payments").ShouldBeGreaterThanOrEqualTo(needed, "every call reached the provider");
+        int before = Calls(own.Server, "/v2/payments");
 
         PaymentProviderUnavailableException refused = await Should.ThrowAsync<PaymentProviderUnavailableException>(
             () => Provider(own.Factory).StartAsync(Authorisation(42.10m), ct));
 
         // Once open, it refuses without a request leaving this process, even for an amount the provider approves.
-        Calls(own.Server, "/v1/authorisations").ShouldBe(before);
+        Calls(own.Server, "/v2/payments").ShouldBe(before);
         refused.InnerException.ShouldBeAssignableTo<BrokenCircuitException>();
     }
 
@@ -392,7 +394,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
             "application/json");
 
         using HttpResponseMessage response =
-            await client.PostAsync("/v1/authorisations", body, TestContext.Current.CancellationToken);
+            await client.PostAsync("/v2/payments", body, TestContext.Current.CancellationToken);
 
         ((int)response.StatusCode).ShouldBe(expected);
     }
@@ -449,13 +451,13 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     {
         // Stubbed here: a stateless simulator cannot know a key was used before.
         _server
-            .Given(Request.Create().WithPath("/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(Response.Create().WithStatusCode(409));
 
         await Should.ThrowAsync<PaymentMismatchException>(() =>
             Provider().StartAsync(Authorisation(42.10m), TestContext.Current.CancellationToken));
-        Calls("/v1/authorisations").ShouldBe(1);
+        Calls("/v2/payments").ShouldBe(1);
     }
 
     [Theory]
@@ -466,7 +468,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     public async Task A_void_answered_with_anything_but_200_voided_is_not_a_void(int status, string body)
     {
         _server
-            .Given(Request.Create().WithPath("/v1/authorisations/*/void").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments/*/void").UsingPost())
             .AtPriority(0)
             .RespondWith(Response.Create().WithStatusCode(status).WithBody(body));
         using UnavailableCount counted = CountUnavailable();
@@ -485,7 +487,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     public async Task A_redirect_is_not_followed_and_is_unavailable(int status)
     {
         _server
-            .Given(Request.Create().WithPath("/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(Response.Create().WithStatusCode(status).WithHeader("Location", "/elsewhere"));
         _server
@@ -495,7 +497,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
                 Response
                     .Create()
                     .WithStatusCode(201)
-                    .WithBody("{\"status\":\"approved\",\"reference\":\"psp_elsewhere\"}"));
+                    .WithBody("{\"status\":\"authorised\",\"reference\":\"psp_elsewhere\"}"));
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
             Provider().StartAsync(Authorisation(42.10m), TestContext.Current.CancellationToken));
@@ -512,7 +514,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         // A 401 is a wrong key: not retried, and not a verdict either, so it is
         // exactly the failing provider the counter exists to show first.
         _server
-            .Given(Request.Create().WithPath("/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(Response.Create().WithStatusCode(status));
         using UnavailableCount counted = CountUnavailable();
@@ -520,7 +522,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
             Provider().StartAsync(Authorisation(42.10m), TestContext.Current.CancellationToken));
 
-        Calls("/v1/authorisations").ShouldBe(1);
+        Calls("/v2/payments").ShouldBe(1);
         counted.Value.ShouldBe(1);
     }
 
@@ -532,7 +534,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         await Provider().VoidAsync(new VoidRequest(order.Value, "psp_ref"), TestContext.Current.CancellationToken);
 
         ILogEntry call = _server.LogEntries.ShouldHaveSingleItem();
-        call.RequestMessage!.Path.ShouldBe("/v1/authorisations/psp_ref/void");
+        call.RequestMessage!.Path.ShouldBe("/v2/payments/psp_ref/void");
         call.RequestMessage.Headers!["Idempotency-Key"].Single().ShouldBe($"void:{order.Value}");
     }
 
@@ -541,13 +543,13 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     {
         using PaymentsApiFactory factory = new(UnreachableSql, UnreachableRabbit, _server.Urls[0] + "/psp");
         _server
-            .Given(Request.Create().WithPath("/psp/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/psp/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(
                 Response
                     .Create()
                     .WithStatusCode(201)
-                    .WithBody("{\"status\":\"approved\",\"reference\":\"psp_p\"}"));
+                    .WithBody("{\"status\":\"authorised\",\"reference\":\"psp_p\"}"));
 
         StartResult result = await factory.Services
             .CreateScope().ServiceProvider
@@ -634,18 +636,18 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
 
     [Theory]
     [InlineData(201, "{\"status\":\"declined\",\"reference\":\"psp_x\"}")]
-    [InlineData(201, "{\"status\":\"approved\"}")]
+    [InlineData(201, "{\"status\":\"authorised\"}")]
     [InlineData(402, "{\"status\":\"declined\"}")]
-    [InlineData(402, "{\"status\":\"approved\",\"code\":\"card_declined\"}")]
+    [InlineData(402, "{\"status\":\"authorised\",\"code\":\"card_declined\"}")]
     [InlineData(201, "not json")]
-    [InlineData(201, "{\"status\":\"approved\",\"reference\":\"   \"}")]
-    [InlineData(201, "{\"status\":\"approved\",\"reference\":\".\"}")]
-    [InlineData(201, "{\"status\":\"approved\",\"reference\":\"..\"}")]
+    [InlineData(201, "{\"status\":\"authorised\",\"reference\":\"   \"}")]
+    [InlineData(201, "{\"status\":\"authorised\",\"reference\":\".\"}")]
+    [InlineData(201, "{\"status\":\"authorised\",\"reference\":\"..\"}")]
     [InlineData(402, "{\"status\":\"declined\",\"code\":\" \"}")]
     public async Task A_body_that_contradicts_its_status_is_unavailable_never_a_verdict(int status, string body)
     {
         _server
-            .Given(Request.Create().WithPath("/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(Response.Create().WithStatusCode(status).WithBody(body));
         using UnavailableCount counted = CountUnavailable();
@@ -663,13 +665,13 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     {
         string reference = new('r', length);
         _server
-            .Given(Request.Create().WithPath("/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(
                 Response
                     .Create()
                     .WithStatusCode(201)
-                    .WithBody($"{{\"status\":\"approved\",\"reference\":\"{reference}\"}}"));
+                    .WithBody($"{{\"status\":\"authorised\",\"reference\":\"{reference}\"}}"));
 
         Func<Task<StartResult>> call = () =>
             Provider().StartAsync(Authorisation(42.10m), TestContext.Current.CancellationToken);
@@ -687,7 +689,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     {
         string code = new('c', length);
         _server
-            .Given(Request.Create().WithPath("/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(
                 Response
@@ -705,8 +707,8 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     }
 
     [Theory]
-    [InlineData(201, "{\"status\":\"approved\",\"reference\":\"psp_\\r\\nforged\"}")]
-    [InlineData(201, "{\"status\":\"approved\",\"reference\":\"psp_\\u202Efer\"}")]
+    [InlineData(201, "{\"status\":\"authorised\",\"reference\":\"psp_\\r\\nforged\"}")]
+    [InlineData(201, "{\"status\":\"authorised\",\"reference\":\"psp_\\u202Efer\"}")]
     [InlineData(402, "{\"status\":\"declined\",\"code\":\"card\\u0000declined\"}")]
     [InlineData(402, "{\"status\":\"declined\",\"code\":\"card\\u2028declined\"}")]
     public async Task A_reference_or_code_holding_a_control_or_bidi_character_is_refused_before_it_is_recorded(
@@ -714,7 +716,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         string body)
     {
         _server
-            .Given(Request.Create().WithPath("/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(Response.Create().WithStatusCode(status).WithBody(body));
         using UnavailableCount counted = CountUnavailable();
@@ -729,14 +731,14 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     public async Task An_authorisation_in_a_charset_nobody_can_decode_is_unavailable_and_counted()
     {
         _server
-            .Given(Request.Create().WithPath("/v1/authorisations").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments").UsingPost())
             .AtPriority(0)
             .RespondWith(
                 Response
                     .Create()
                     .WithStatusCode(201)
                     .WithHeader("Content-Type", "application/json; charset=bogus")
-                    .WithBody("{\"status\":\"approved\",\"reference\":\"psp_x\"}"));
+                    .WithBody("{\"status\":\"authorised\",\"reference\":\"psp_x\"}"));
         using UnavailableCount counted = CountUnavailable();
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
@@ -749,7 +751,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     public async Task A_void_in_a_charset_nobody_can_decode_is_unavailable_and_counted()
     {
         _server
-            .Given(Request.Create().WithPath("/v1/authorisations/*/void").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments/*/void").UsingPost())
             .AtPriority(0)
             .RespondWith(
                 Response
