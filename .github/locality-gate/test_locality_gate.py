@@ -215,7 +215,7 @@ class TouchSetGrammar(unittest.TestCase):
                 self.assertEqual(read_rows(text), (["D"], ["docs/x.md"]))
 
     def test_a_row_after_a_processing_instruction_declaration_or_cdata_left_open_is_refused(self) -> None:
-        # The HTML parser makes each a comment node that runs to the first `>`, which GitHub's sanitiser strips.
+        # The HTML parser drops each up to the first `>`: a DOCTYPE as a token the body ignores, the rest as comments.
         table = "| Class | D |\n| Touch set | docs/x.md |\n"
         hidden = "| Class | E |\n| Touch set | src/y.py |\n"
         for name, text in (

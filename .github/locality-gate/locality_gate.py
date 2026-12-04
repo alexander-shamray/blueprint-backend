@@ -45,8 +45,8 @@ _FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 _CONTAINER = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)|^ {0,3}[<>]")
 # Any spelling GitHub could render as either row once such a fence ends early: indented, or without its pipe.
 _ROWISH = re.compile(r"^[ \t]*\|?[ \t]*(?:Class|Touch set)[ \t]*\|")
-# What CommonMark passes through as raw HTML and GitHub's sanitiser strips as a comment node: a comment, which
-# `-->` ends, and a processing instruction, declaration or CDATA section, which the HTML parser ends at a `>`.
+# What CommonMark passes through as raw HTML and GitHub never shows: a comment, which `-->` ends, and a processing
+# instruction, declaration or CDATA section, which the HTML parser drops up to the first `>`.
 _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
 _MAP_CLASS = re.compile(r"^([A-E]):\s*$")
 _MAP_ITEM = re.compile(r"^  - '([^']+)'\s*$")
