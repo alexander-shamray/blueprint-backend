@@ -1,0 +1,77 @@
+# ADR-235 — A payment intent may be pending on its customer, and Start is called between two units of work, amending ADR-049 and ADR-218
+
+**Decision.** A `PaymentIntent` has four statuses, `Pending`, `Authorised`,
+`Declined` and `Cancelled`, and is opened `Pending` before the provider is
+asked. `AuthorisePaymentCommand` carries `ISpansUnitsOfWork`, so
+`TransactionBehavior` opens no unit for it and refuses it an idempotency
+key; its handler dispatches two commands that each open their own.
+`OpenPaymentCommand` takes the order's lock, checks the command against the
+placed record and commits the pending intent. The handler then calls
+`IPaymentProvider.StartAsync` with no transaction and no lock held.
+`ApplyStartResultCommand` takes the lock again and records the answer by the
+status it finds. An answer that needs the customer leaves the intent
+`Pending` with the provider's reference and a `PaymentAction`, its kind,
+value and expiry, and publishes no verdict. An intent with no recorded
+answer is started again, so a redelivery of the command finishes what a
+crash between the units left, under the same `start:{OrderId}` key.
+
+`OrderCancelled` finding a pending intent cancels the payment at the
+provider when it has a reference, moves the intent to `Cancelled` and
+publishes `PaymentDeclined` with `DeclineReasons.OrderCancelled`, which is
+the verdict the saga's compensation waits on. An answer that finds the
+intent already cancelled is undone at the provider, a void for an
+authorisation or an action and a refund for a capture, and its reference is
+kept so a redelivery does not ask again; it publishes nothing.
+
+The order's own customer reads the action at
+`GET /v1/payments/{orderId}/action`, which answers only while the intent is
+pending, the action unexpired and the caller the customer the order's
+record names. Every other case is 404, another customer's order included,
+and no answer may be cached. The value lets its bearer pay, so it is in no
+log line, no exception's text, no printed record and not in the operator's
+read, which shows the kind and the expiry.
+
+**Why.** [ADR-234](ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)
+voided a payment that needed its customer, because the intent had nowhere
+to wait. A provider that redirects, or shows a code to pay by, is the
+ordinary case for the channels an adopter adds, so the wait has to be a
+state. A wait of minutes cannot hold a transaction, and
+[ADR-218](ADR-218-a-provider-call-inside-the-lock-is-bounded-against-the-connection-pool-2211-amending-adr-049.md)
+bounded the call inside the lock only because it was inside. With the
+intent committed first, the lock is held for two short units and the
+provider's latency holds neither a connection nor the order's row.
+[ADR-049](ADR-049-a-cancellation-payments-has-recorded-declines-the-authorisation-that-follows.md)'s
+ordering survives without the lock spanning the call: a cancellation is
+serialised against each unit, so it either finds the pending intent and
+ends it, or is found by the unit that records the answer.
+
+**Consequences.** A cancellation no longer waits for an authorisation in
+flight, and an authorisation that lands after it is voided without a
+`Refund` row and without `PaymentRefunded`, since the customer was never
+told money was held. `DeclineReasons.ActionUnsupported` is gone. A payment
+that takes the money in one step keeps ADR-234's rule, refunded at once and
+declined with `DeclineReasons.OneStepUnsupported`. The void a cancellation
+makes, and the void or refund that undoes a late answer, are still made
+inside a unit under the lock, so
+[ADR-070](ADR-070-payments-calls-its-provider-inside-its-consumers.md)'s
+grant and ADR-218's bound stand for them. A commit that fails after the
+answer is recorded retries the second unit alone when the retry is in
+process; a redelivery calls the provider again under the same key, which
+the protocol answers as it did.
+
+Nothing tells the customer a payment is waiting on them: no event is
+published when the action is recorded, because no service consumes one
+yet, and a client asks the action read. Nothing completes a pending
+payment either, since the provider's verdict arrives by notification or by
+reconciliation and neither is built; until they are, a payment that needs
+its customer ends when the saga's payment wait lapses, which cancels the
+order and so the payment. Money a customer pays after that cancellation is
+not found by anything in this repository until reconciliation is.
+`No_command_handler_dispatches_a_command` excepts the handler of a command
+that carries the marker, and `ArchitectureTests` holds that such a handler
+takes no repository, so its work is its dispatches and the call between
+them.
+
+---
+
+[Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

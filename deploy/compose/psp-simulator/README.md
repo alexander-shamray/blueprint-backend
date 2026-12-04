@@ -41,5 +41,11 @@ opened, a payment waiting on the customer never gets its verdict, an
 accepted refund never settles, and nothing is ever sent to Payments'
 notification ingress. A reference of `psp_unknown` reads as 404.
 
+So an order whose total ends in `03` or `04` leaves its payment pending in
+Payments, its action readable at `GET /api/v1/payments/{orderId}/action` by
+the customer who placed it, until the saga's payment wait lapses and cancels
+the order
+([ADR-235](../../../docs/backend-architecture/adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)).
+
 The server's own view is at `http://localhost:5190/__admin/mappings` and
 `/__admin/requests`.

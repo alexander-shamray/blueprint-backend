@@ -7,7 +7,7 @@ namespace Payments.Domain.Intents;
 /// <summary>§3.2's payment for one order: pending until its provider answers, then one verdict.</summary>
 /// <remarks>
 /// Every move is guarded by the status and answers whether it was made, so the second report of an outcome
-/// changes nothing and raises nothing.
+/// changes nothing and raises nothing (ADR-235).
 /// </remarks>
 public sealed class PaymentIntent : AggregateRoot<OrderId>
 {

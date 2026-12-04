@@ -9,8 +9,8 @@ namespace Payments.Application.Intents.ApplyStartResult;
 
 /// <summary>Applies the provider's answer to Start under the order's lock, by the intent's status (ADR-235).</summary>
 /// <remarks>
-/// The order may have been cancelled while the provider was asked. The cancellation raised the verdict, so an
-/// answer found then is undone at the provider and raises nothing.
+/// The order may have been cancelled while the provider was asked. The cancellation raised the verdict
+/// (ADR-049), so an answer found then is undone at the provider and raises nothing.
 /// </remarks>
 public sealed class ApplyStartResultHandler(
     IPaymentOrderStore orders,

@@ -3,7 +3,7 @@ using Common.Domain;
 namespace Payments.Domain.Intents;
 
 /// <summary>What the customer does to pay at the provider, kept while the intent is pending.</summary>
-/// <remarks>The value is a bearer's, so it is left out of what the record prints.</remarks>
+/// <remarks>The value is a bearer's, so it is left out of what the record prints (ADR-235).</remarks>
 public sealed record PaymentAction
 {
     /// <summary>An address the client opens.</summary>

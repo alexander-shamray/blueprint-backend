@@ -7,8 +7,8 @@ namespace Payments.Application.Intents.AuthorisePayment;
 
 /// <summary>Opens the payment, asks the provider with no transaction open, and applies the answer (ADR-235).</summary>
 /// <remarks>
-/// It holds no repository: each of its two commands is a unit of work of its own, and the provider's answer may
-/// be a wait on a person, which no lock is held across.
+/// It holds no repository: each of its two commands is a unit of work of its own (§6.3), and the provider's
+/// answer may be a wait on a person, which no lock is held across.
 /// </remarks>
 public sealed class AuthorisePaymentHandler(IDispatcher dispatcher, IPaymentChannels channels)
     : ICommandHandler<AuthorisePaymentCommand, Result>

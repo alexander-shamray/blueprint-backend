@@ -3,7 +3,7 @@
 namespace Payments.Infrastructure.Persistence.Migrations;
 
 /// <summary>Keeps what a pending intent's provider asks of the customer (ADR-235).</summary>
-/// <remarks>All three are null but while an intent waits on its customer; the version before reads past them.</remarks>
+/// <remarks>All three are null but while an intent waits on its customer; ADR-007's old version ignores them.</remarks>
 public partial class AddIntentAction : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
