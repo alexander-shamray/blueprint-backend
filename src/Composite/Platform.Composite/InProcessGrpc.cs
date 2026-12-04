@@ -27,6 +27,8 @@ public sealed class InProcessGrpc : IDisposable
     private readonly IConfiguration _configuration;
     private readonly Meter _meter = new(MeterName);
     private readonly Counter<long> _calls;
+    private readonly Dictionary<(string Host, string Client), InProcessCredentials> _credentials = [];
+    private bool _disposed;
     private volatile FrozenDictionary<string, InProcessMethod> _methods =
         FrozenDictionary<string, InProcessMethod>.Empty;
 
@@ -88,7 +90,37 @@ public sealed class InProcessGrpc : IDisposable
         _methods = found.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
-    public void Dispose() => _meter.Dispose();
+    public void Dispose()
+    {
+        lock (_credentials)
+        {
+            _disposed = true;
+            foreach (InProcessCredentials built in _credentials.Values)
+                built.Dispose();
+
+            _credentials.Clear();
+        }
+
+        _meter.Dispose();
+    }
+
+    /// <summary>The credential chain of one client of one host (ADR-231), built at its first call answered in
+    /// process and kept until <see cref="Dispose"/>; a build that throws keeps nothing, and is tried again.</summary>
+    internal InProcessCredentials Credentials(string host, string client, IServiceProvider caller)
+    {
+        lock (_credentials)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
+            if (!_credentials.TryGetValue((host, client), out InProcessCredentials? built))
+            {
+                built = InProcessCredentials.Of(client, caller);
+                _credentials.Add((host, client), built);
+            }
+
+            return built;
+        }
+    }
 
     /// <summary>The method that answers a call in process, or null for the wire; counted either way.</summary>
     internal InProcessMethod? Route(string caller, IMethod called)

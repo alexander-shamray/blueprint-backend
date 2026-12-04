@@ -3,6 +3,7 @@ extern alias WebBff;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Runtime.CompilerServices;
 using Common.Application;
 using Common.Infrastructure.Identity;
 using Common.Web;
@@ -20,6 +21,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -214,6 +216,11 @@ public sealed class ProbeService(ICurrentUser user, IHttpContextAccessor accesso
             case "trace":
                 return Reply($"{Activity.Current?.TraceId}");
 
+            case "bearer":
+                IEnumerable<string> shown = context.RequestHeaders.GetAll("authorization").Select(e => e.Value);
+
+                return Reply($"context={string.Join(',', shown)};request={http.Request.Headers.Authorization}");
+
             case "subject":
                 return Reply(user.Id.ToString("D"));
 
@@ -312,6 +319,41 @@ public sealed class ProbeService(ICurrentUser user, IHttpContextAccessor accesso
     private static StringValue Reply(string text) => new() { Value = text };
 }
 
+/// <summary>A handler that says when it is built and when it is disposed, and does nothing else.</summary>
+public class TrackedHandler : DelegatingHandler
+{
+    private readonly string _name;
+    private readonly List<string>? _record;
+
+    public TrackedHandler(string name, List<string>? record)
+    {
+        _name = name;
+        _record = record;
+        Note("built");
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        Note("disposed");
+        base.Dispose(disposing);
+    }
+
+    private void Note(string what)
+    {
+        if (_record is null)
+            return;
+
+        lock (_record)
+        {
+            _record.Add($"{what} {_name}");
+        }
+    }
+}
+
+/// <summary>The same, marked as a credential handler is and sending no credential.</summary>
+[OutboundCredential]
+public sealed class TrackedCredential(List<string>? record) : TrackedHandler("marked", record);
+
 /// <summary>Two hosts of a container each, one mapping <see cref="ProbeService"/> on a loopback HTTP/2 port
 /// behind §11.3's own JWT scheme, and one holding its clients, joined as <see cref="CompositeHost.Build"/> joins
 /// the hosts it builds.</summary>
@@ -329,6 +371,13 @@ public sealed class ProbePair : IAsyncDisposable
     /// <summary>A client that forwards its caller's token, through ADR-117's handler.</summary>
     public const string Carrying = "probe-carrying";
 
+    /// <summary><see cref="Own"/> with a registration that throws while <see cref="BuildFails"/> says so.</summary>
+    public const string Flaky = "probe-flaky";
+
+    /// <summary>A client with one unmarked handler and one marked, each recorded in
+    /// <see cref="Lifetimes"/>.</summary>
+    public const string Tracked = "probe-tracked";
+
     /// <summary>The client a token of the calling host's own names.</summary>
     public const string OwnClient = "probe-caller";
 
@@ -337,6 +386,8 @@ public sealed class ProbePair : IAsyncDisposable
         InProcessGrpc grpc,
         TestIssuer issuer,
         IssuedTokens tokens,
+        List<string> lifetimes,
+        StrongBox<bool> buildFails,
         WebApplication owner,
         WebApplication caller)
     {
@@ -344,6 +395,8 @@ public sealed class ProbePair : IAsyncDisposable
         Grpc = grpc;
         Issuer = issuer;
         Tokens = tokens;
+        Lifetimes = lifetimes;
+        BuildFails = buildFails;
         Owner = owner;
         Caller = caller;
         Counts = new CallCounts(grpc);
@@ -357,6 +410,13 @@ public sealed class ProbePair : IAsyncDisposable
 
     /// <summary>The subject of the token the calling host presents until a test replaces it.</summary>
     public Guid Account { get; } = Guid.CreateVersion7();
+
+    /// <summary>What became of each handler <see cref="Tracked"/>'s registrations built for a chain ADR-231
+    /// runs in process, in order.</summary>
+    public List<string> Lifetimes { get; }
+
+    /// <summary>While true, a registration of <see cref="Flaky"/>'s throws when its handlers are built.</summary>
+    public StrongBox<bool> BuildFails { get; }
 
     public IConfigurationRoot Configuration { get; }
 
@@ -442,6 +502,30 @@ public sealed class ProbePair : IAsyncDisposable
             .AddGrpcClient<ProbeClient>(Own, o => o.Address = address)
             .AddHttpMessageHandler<ClientCredentialsHandler>();
 
+        StrongBox<bool> buildFails = new();
+        calling.Services
+            .AddGrpcClient<ProbeClient>(Flaky, o => o.Address = address)
+            .AddHttpMessageHandler<ClientCredentialsHandler>();
+        calling.Services.Configure<HttpClientFactoryOptions>(
+            Flaky,
+            client => client.HttpMessageHandlerBuilderActions.Add(_ =>
+            {
+                if (buildFails.Value)
+                    throw new InvalidOperationException("no handlers today");
+            }));
+
+        // Only what the composite host's own builder is handed, and not what the client factory builds beside it.
+        List<string> lifetimes = [];
+        calling.Services.AddGrpcClient<ProbeClient>(Tracked, o => o.Address = address);
+        calling.Services.Configure<HttpClientFactoryOptions>(
+            Tracked,
+            client => client.HttpMessageHandlerBuilderActions.Add(builder =>
+            {
+                List<string>? record = builder.GetType().Assembly == typeof(InProcessGrpc).Assembly ? lifetimes : null;
+                builder.AdditionalHandlers.Add(new TrackedHandler("unmarked", record));
+                builder.AdditionalHandlers.Add(new TrackedCredential(record));
+            }));
+
         // Last, so it is the one an injected ProbeClient is.
         calling.Services.AddGrpcClient<ProbeClient>(Plain, o => o.Address = address);
         grpc.Join(CallerName, calling.Services);
@@ -449,7 +533,7 @@ public sealed class ProbePair : IAsyncDisposable
         WebApplication caller = calling.Build();
         grpc.Map([new(CallerName, caller), new(OwnerName, owner)]);
 
-        ProbePair pair = new(configuration, grpc, issuer, tokens, owner, caller);
+        ProbePair pair = new(configuration, grpc, issuer, tokens, lifetimes, buildFails, owner, caller);
         tokens.Issue = () => issuer.Token(pair.Account, OwnClient);
 
         return pair;

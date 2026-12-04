@@ -24,9 +24,9 @@ internal readonly record struct InProcessAnswer(int Http, StatusCode Status);
 /// <summary>The credential a client would have sent over the wire, put on a call answered in process by the
 /// handlers that client itself registered (ADR-231).</summary>
 /// <remarks>The client's own <see cref="OutboundCredentialAttribute"/> handlers and none of its others, so §9.7's
-/// resilience pipeline stays off the path (ADR-227): the token is fetched, cached, forwarded and evicted by the
-/// code the wire runs, in front of a last handler that is the owner.</remarks>
-internal static class InProcessCredentials
+/// resilience pipeline stays off the path (ADR-227), in front of a last handler that is the owner. One a client
+/// of a host, kept by <see cref="InProcessGrpc"/> and disposed with it, however often its channel is rebuilt.</remarks>
+internal sealed class InProcessCredentials : IDisposable
 {
     // Grpc.Net.Client's text for a call that one of its client's handlers threw out of.
     private const string NotStarted = "Error starting gRPC call.";
@@ -34,35 +34,60 @@ internal static class InProcessCredentials
 
     private static readonly HttpRequestOptionsKey<Hop> HopKey = new("Platform.Composite.Hop");
 
-    /// <summary>The named client's credential handlers, in the order it registered them, over the owner.</summary>
-    public static HttpMessageInvoker Of(string client, IServiceProvider caller)
+    private readonly IServiceScope _scope;
+    private readonly HttpMessageInvoker _chain;
+
+    private InProcessCredentials(IServiceScope scope, DelegatingHandler[] marked)
     {
-        // A scope the chain keeps for as long as its channel lives, as IHttpClientFactory keeps one a handler.
-        IServiceProvider services = caller.GetRequiredService<IServiceScopeFactory>().CreateScope().ServiceProvider;
-
-        Registered registered = new(client, services);
-        HttpClientFactoryOptions options =
-            caller.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get(client);
-
-        foreach (Action<HttpMessageHandlerBuilder> configure in options.HttpMessageHandlerBuilderActions)
-            configure(registered);
+        _scope = scope;
 
         HttpMessageHandler chain = new Owner();
-        foreach (DelegatingHandler handler in registered.AdditionalHandlers.Reverse())
+        foreach (DelegatingHandler handler in marked.Reverse())
         {
-            if (!handler.GetType().IsDefined(typeof(OutboundCredentialAttribute), inherit: false))
-                continue;
-
             handler.InnerHandler = chain;
             chain = handler;
         }
 
-        return new HttpMessageInvoker(chain, disposeHandler: false);
+        _chain = new HttpMessageInvoker(chain, disposeHandler: true);
     }
 
-    /// <summary>Sends <paramref name="hop"/> through <paramref name="credentials"/> to its owner, which ends the
-    /// call; a handler that throws ends it as the wire's client ends a call that never started.</summary>
-    public static async Task SendAsync(HttpMessageInvoker credentials, Hop hop)
+    /// <summary>The named client's credential handlers, in the order it registered them, over the owner; every
+    /// other handler its registrations build is disposed here, and one that throws leaves nothing behind.</summary>
+    public static InProcessCredentials Of(string client, IServiceProvider caller)
+    {
+        // A scope of the chain's own, as IHttpClientFactory gives the handlers it builds, disposed with it.
+        IServiceScope scope = caller.GetRequiredService<IServiceScopeFactory>().CreateScope();
+        Registered registered = new(client, scope.ServiceProvider);
+        try
+        {
+            HttpClientFactoryOptions options =
+                caller.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get(client);
+
+            foreach (Action<HttpMessageHandlerBuilder> configure in options.HttpMessageHandlerBuilderActions)
+                configure(registered);
+
+            ILookup<bool, DelegatingHandler> handlers = registered.AdditionalHandlers.ToLookup(
+                handler => handler.GetType().IsDefined(typeof(OutboundCredentialAttribute), inherit: false));
+
+            foreach (DelegatingHandler unmarked in handlers[false])
+                unmarked.Dispose();
+
+            return new InProcessCredentials(scope, [.. handlers[true]]);
+        }
+        catch
+        {
+            foreach (DelegatingHandler built in registered.AdditionalHandlers)
+                built.Dispose();
+
+            scope.Dispose();
+
+            throw;
+        }
+    }
+
+    /// <summary>Sends <paramref name="hop"/> through the chain to its owner, which ends the call; a handler that
+    /// throws ends it as the wire's client ends a call that never started.</summary>
+    public async Task SendAsync(Hop hop)
     {
         try
         {
@@ -72,7 +97,7 @@ internal static class InProcessCredentials
             carrier.Version = HttpVersion.Version20;
             carrier.Options.Set(HopKey, hop);
 
-            using HttpResponseMessage answered = await credentials.SendAsync(carrier, hop.Call.Cancellation);
+            using HttpResponseMessage answered = await _chain.SendAsync(carrier, hop.Call.Cancellation);
         }
         catch (RpcException thrown)
         {
@@ -85,13 +110,17 @@ internal static class InProcessCredentials
         }
         catch (Exception thrown)
         {
-            hop.Call.Fail(new Status(Code(thrown), $"{NotStarted} {Described(thrown)}", thrown), []);
+            hop.Call.Fail(Unstarted(thrown), []);
         }
         finally
         {
             hop.Call.Release();
         }
     }
+
+    /// <summary>The status of a call that never reached its owner, as Grpc.Net.Client words one.</summary>
+    public static Status Unstarted(Exception thrown) =>
+        new(Code(thrown), $"{NotStarted} {Described(thrown)}", thrown);
 
     /// <summary>Each exception of a chain, outermost first, as both gRPC libraries word one in a status.</summary>
     public static string Described(Exception thrown)
@@ -101,6 +130,13 @@ internal static class InProcessCredentials
             chain.Add($"{each.GetType().Name}: {each.Message}");
 
         return string.Join(' ', chain);
+    }
+
+    public void Dispose()
+    {
+        // The chain disposes each handler through the one before it: one a registration made is no scope's.
+        _chain.Dispose();
+        _scope.Dispose();
     }
 
     // Grpc.Net.Client's reading of a handler's exception: a connection that failed, or a defect.
@@ -147,19 +183,25 @@ internal static class InProcessCredentials
         }
     }
 
+    /// <summary>A connection's place in <see cref="Registered"/>, which holds nothing and connects to
+    /// nothing.</summary>
+    private sealed class Unconnected : HttpMessageHandler
+    {
+        // cancellationToken rather than ct: CA1725 keeps the base parameter name (ADR-019).
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("A call answered in process has no connection (ADR-231).");
+    }
+
     /// <summary>What a client's registrations add to, in place of the builder its factory hands them.</summary>
     private sealed class Registered(string name, IServiceProvider services) : HttpMessageHandlerBuilder
     {
-        private HttpMessageHandler? _primary;
-
         public override string? Name { get; set; } = name;
 
-        // Asked for by a registration that configures the connection, and never sent through.
-        public override HttpMessageHandler PrimaryHandler
-        {
-            get => _primary ??= new SocketsHttpHandler();
-            set => _primary = value;
-        }
+        // No socket handler is made for a registration to configure, and one a registration sets is left to
+        // whoever made it, since nothing here can tell a shared one from a fresh one.
+        public override HttpMessageHandler PrimaryHandler { get; set; } = new Unconnected();
 
         public override IList<DelegatingHandler> AdditionalHandlers { get; } = [];
 
