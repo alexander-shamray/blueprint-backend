@@ -962,7 +962,10 @@ including a no-op one
 ([ADR-024](adr/ADR-024-a-release-answers-for-the-order-not-for-the-reservation.md),
 [ADR-029](adr/ADR-029-inventory-releases-on-the-cancellation-not-on-the-sagas-word.md)).
 Payments consumes `OrderCancelled` too and voids an authorisation already
-taken; no service accepts a refund command, so the saga escalates through
+taken, or ends a payment still pending on its customer and answers with the
+decline `Compensating` waits on
+([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md));
+no service accepts a refund command, so the saga escalates through
 `FlagOrderForReview` instead. `PaymentAuthorised` is produced by Payments, so
 a missing instance for it always faults. The saga's endpoint takes
 MassTransit's own outbox on `OrderingDbContext`
@@ -1015,7 +1018,10 @@ which is why the worker reads it from Ordering. The one consumer call granted
 is Payments' provider call
 ([ADR-070](adr/ADR-070-payments-calls-its-provider-inside-its-consumers.md)),
 and `ProviderKillSwitch` in `Payments.Infrastructure/Messaging` stops its
-receive endpoints when the provider is unavailable. Catalog's `Money` refuses a
+receive endpoints when the provider is unavailable. The call that opens a
+payment is made between two units of work, with neither a transaction nor the
+order's lock held, and the voids and refunds inside one
+([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)). Catalog's `Money` refuses a
 negative amount, which the BFF's quote does not rely on. The consumer-driven
 contract's two suites are `tests/Web.Bff.Tests` (`UpstreamRetryTests`,
 `ResilienceHierarchyTests`) and Catalog's own, and the stock hop of
@@ -1070,7 +1076,7 @@ nothing leaves it open
 
 The route file is the `ReverseProxy` section of
 `src/Gateway/Gateway.Api/appsettings.json`, and it is the owner of the list;
-this section says only what the chapter's rules were drawn from. Its nine
+this section says only what the chapter's rules were drawn from. Its
 routes, by cluster and policy:
 
 | Route | Cluster | Policy | Matches |
@@ -1081,6 +1087,7 @@ routes, by cluster and policy:
 | `ordering` | `ordering` | `authenticated` | `/api/v1/orders/{**catch-all}` |
 | `inventory-admin` | `inventory` | `inventory:admin` | `/api/v1/inventory/{**catch-all}` |
 | `payments-admin` | `payments` | `payments:admin` | `/api/v1/payments/{**catch-all}` |
+| `payments-action` | `payments` | `authenticated` | `GET /api/v1/payments/{orderId}/action` |
 | `privacy-erase` | `privacy` | `privacy:erase` | `/api/v1/privacy/{**catch-all}` |
 | `web-bff` | `web-bff` | `authenticated` | `/bff/v1/{**catch-all}` |
 | `web-bff-assistant` | `web-bff-assistant` | `authenticated` | `/bff/v1/assistant/{**catch-all}` |
@@ -1092,6 +1099,10 @@ routes, by cluster and policy:
 ([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)).
 **Catalog's write side is `catalog-write`**: the endpoint still requires
 `catalog:write`, and the route's `authenticated` is the edge's coarser check.
+**The action of a pending payment is `payments-action`**, the one Payments
+path a customer may reach, since a customer holds no permission; Payments
+answers only the customer the order's record names
+([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)).
 
 **The BFF makes two synchronous calls on a request path, to Catalog and to
 Notifications.Api**

@@ -995,8 +995,11 @@ precisely because nothing commits.
 > cannot see it. `IdempotencyBehavior` is registered outside
 > `TransactionBehavior` (§6.3), so a nested idempotent command genuinely lands
 > inside its parent's transaction. Nothing in this blueprint dispatches a
-> command from inside a **command** handler, so the case is **unreached rather
-> than handled**.
+> command from inside a **command** handler that has a transaction open, so
+> the case is **unreached rather than handled**. The handler of a command
+> marked `ISpansUnitsOfWork` does dispatch, and is not this case: §6.3 opens
+> no transaction for it and refuses it a key, so each command it dispatches
+> is an entry point.
 >
 > `StockReservedHandler` (§9.6) is the near miss, and naming it is
 > cheaper than letting a reader find it: it does dispatch
@@ -1010,8 +1013,8 @@ precisely because nothing commits.
 >
 > **"Unreached" is a claim about an assembly, so a gate makes it, not this
 > sentence.** `No_command_handler_dispatches_a_command` reads the constructor
-> parameters of every `ICommandHandler<,>` in the service and refuses
-> `IDispatcher` — one per service, beside the opt-in gates, and the day a
+> parameters of every `ICommandHandler<,>` in the service, but for a marked
+> command's, and refuses `IDispatcher` — one per service, beside the opt-in gates, and the day a
 > handler takes one the build fails here rather than the hole opening in
 > silence. Without it the paragraph above is a residual nothing re-checks,
 > which this blueprint treats as a decision rather than a deferral. Its reach
