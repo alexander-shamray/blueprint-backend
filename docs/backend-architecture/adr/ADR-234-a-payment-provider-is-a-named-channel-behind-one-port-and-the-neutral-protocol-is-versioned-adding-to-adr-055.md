@@ -1,4 +1,4 @@
-# ADR-233 — A payment provider is a named channel behind one port, and the neutral protocol is versioned, adding to ADR-055
+# ADR-234 — A payment provider is a named channel behind one port, and the neutral protocol is versioned, adding to ADR-055
 
 **Decision.** Payments reaches a provider through `IPaymentProvider`, whose
 operations are capabilities, start, capture, void, refund, get and read

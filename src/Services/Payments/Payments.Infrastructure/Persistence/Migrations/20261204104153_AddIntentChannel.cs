@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Payments.Infrastructure.Persistence.Migrations;
 
-/// <summary>Records the channel each payment intent was opened on (ADR-233).</summary>
+/// <summary>Records the channel each payment intent was opened on (ADR-234).</summary>
 /// <remarks>
 /// Compatible with the version before (§7.4) only while the default below stands, so a host of that version can
 /// still insert; the default goes in the release after.

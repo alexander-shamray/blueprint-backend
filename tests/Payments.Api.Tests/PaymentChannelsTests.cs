@@ -15,7 +15,7 @@ using Xunit;
 
 namespace Payments.Api.Tests;
 
-/// <summary>ADR-233's registration: channels by name, each validated at start and each with its own pipeline.</summary>
+/// <summary>ADR-234's registration: channels by name, each validated at start and each with its own pipeline.</summary>
 public sealed class PaymentChannelsTests : IDisposable
 {
     private static readonly Guid Order = Guid.Parse("7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");

@@ -18,7 +18,7 @@ using Xunit;
 namespace Payments.Api.Tests;
 
 /// <summary>The adapter's version 2 operations over the simulator's own mappings, and what it refuses.</summary>
-/// <remarks><c>docs/protocols/payment-provider-v2.yaml</c> owns the format (ADR-233).</remarks>
+/// <remarks><c>docs/protocols/payment-provider-v2.yaml</c> owns the format (ADR-234).</remarks>
 public sealed class NeutralProtocolTests : IDisposable
 {
     private const string Secret = "not-a-real-secret";

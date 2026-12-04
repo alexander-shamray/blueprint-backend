@@ -2,7 +2,7 @@ using Payments.Application.Provider;
 
 namespace Payments.Infrastructure.Provider;
 
-/// <summary>Resolves a channel's adapter over its own named client, and so its own pipeline (ADR-233).</summary>
+/// <summary>Resolves a channel's adapter over its own named client, and so its own pipeline (ADR-234).</summary>
 internal sealed class PaymentChannels(
     IHttpClientFactory clients,
     ProviderMetrics metrics,

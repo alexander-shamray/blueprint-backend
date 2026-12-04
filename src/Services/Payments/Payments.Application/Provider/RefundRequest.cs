@@ -6,7 +6,7 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
     public string IdempotencyKey => $"refund:{RefundId}";
 
     /// <summary>The id of the refund that returns an order's one-step capture, the same on every retry.</summary>
-    /// <remarks>ADR-233: the order's id under a fixed mask, so no refund keyed by an order's id replays it.</remarks>
+    /// <remarks>ADR-234: the order's id under a fixed mask, so no refund keyed by an order's id replays it.</remarks>
     public static Guid OneStepRefundId(Guid orderId)
     {
         Span<byte> bytes = stackalloc byte[16];

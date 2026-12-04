@@ -11,7 +11,7 @@ using Polly;
 namespace Payments.Infrastructure.Provider;
 
 /// <summary>The one place that knows the neutral protocol's wire format (§3.1's anti-corruption layer).</summary>
-/// <remarks>Version 2, which <c>docs/protocols/payment-provider-v2.yaml</c> owns (ADR-233).</remarks>
+/// <remarks>Version 2, which <c>docs/protocols/payment-provider-v2.yaml</c> owns (ADR-234).</remarks>
 internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metrics, PaymentChannelSettings channel)
     : IPaymentProvider
 {

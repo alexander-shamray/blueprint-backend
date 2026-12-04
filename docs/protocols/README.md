@@ -2,7 +2,7 @@
 
 The wire formats this platform speaks to a third party's stand-in, written
 down once. A simulator in this repository serves each one; an adopter's
-connector serves it in front of a real system (ADR-233). This file owns the
+connector serves it in front of a real system (ADR-234). This file owns the
 rules every protocol here shares; each protocol's document owns its routes
 and bodies.
 
