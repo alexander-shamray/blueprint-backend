@@ -326,7 +326,9 @@ public sealed class SupersededBookingTests
         FulfilmentWorker worker = new(
             provider.GetRequiredService<IServiceScopeFactory>(),
             log,
-            Options.Create(new CarrierPacingOptions()));
+            Options.Create(new CarrierPacingOptions()),
+            TimeProvider.System,
+            new FulfilmentSignal());
 
         Shipment first = loads[0];
         FulfilmentWork work = new(
