@@ -10,47 +10,104 @@ namespace Payments.Infrastructure.Provider;
 /// <summary>Apart from <c>AddPaymentsInfrastructure</c>: the scheme rule needs the host's environment.</summary>
 public static class DependencyInjection
 {
-    // ApiKeyKey is the setting's name, never its value.
-    private const string Section = "PaymentProvider";
-    public const string BaseUrlKey = $"{Section}:BaseUrl";
-    public const string ApiKeyKey = $"{Section}:ApiKey";
+    private const string Section = "Payments";
+    private const string RetiredSection = "PaymentProvider";
 
-    public static IServiceCollection AddPaymentProvider(
+    public const string DefaultChannelKey = $"{Section}:DefaultChannel";
+    public const string ChannelsKey = $"{Section}:Channels";
+
+    public static string BaseUrlKey(string channel) => $"{ChannelsKey}:{channel}:BaseUrl";
+
+    // The setting's name, never its value.
+    public static string ApiKeyKey(string channel) => $"{ChannelsKey}:{channel}:ApiKey";
+
+    internal static string ClientName(string channel) => $"payment-channel:{channel}";
+
+    public static IServiceCollection AddPaymentChannels(
         this IServiceCollection services,
         IConfiguration configuration,
         IHostEnvironment environment)
     {
-        // Eager: a host that cannot name its provider does not start.
-        string? configured = configuration[BaseUrlKey];
+        // Eager: a host that cannot name its providers does not start.
+        if (configuration.GetSection(RetiredSection).Exists())
+        {
+            throw new InvalidOperationException(
+                $"{RetiredSection} is no longer read. Configure {BaseUrlKey("default")}, " +
+                $"{ApiKeyKey("default")} and {DefaultChannelKey} (ADR-233).");
+        }
+
+        string[] names = [.. configuration.GetSection(ChannelsKey).GetChildren().Select(child => child.Key)];
+        if (names.Length == 0)
+            throw new InvalidOperationException($"{ChannelsKey} names no channel. Payments cannot reach a provider.");
+
+        Dictionary<string, PaymentChannelSettings> channels = new(StringComparer.Ordinal);
+        foreach (string name in names)
+        {
+            // Not echoed: a refused name is whatever someone typed into configuration.
+            if (!IsChannelName(name))
+            {
+                throw new InvalidOperationException(
+                    $"{ChannelsKey} holds a channel name that is not ASCII letters, digits, '-' and '_', " +
+                    $"at most {ProviderLimits.MaxChannelNameLength} characters.");
+            }
+
+            channels.Add(name, Read(configuration, environment, name));
+        }
+
+        string? chosen = configuration[DefaultChannelKey];
+        if (string.IsNullOrWhiteSpace(chosen) || !channels.ContainsKey(chosen))
+            throw new InvalidOperationException($"{DefaultChannelKey} does not name a channel under {ChannelsKey}.");
+
+        services.AddSingleton<ProviderMetrics>();
+        services.AddSingleton(new PaymentChannelsSettings(chosen, channels));
+        services.AddSingleton<IPaymentChannels, PaymentChannels>();
+
+        foreach (PaymentChannelSettings channel in channels.Values)
+            AddClient(services, channel);
+
+        return services;
+    }
+
+    // Narrower than ADR-212's path segment, which it must also be: the name is a metric tag and a client's name too.
+    private static bool IsChannelName(string name) =>
+        name.Length is > 0 and <= ProviderLimits.MaxChannelNameLength &&
+        name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    private static PaymentChannelSettings Read(IConfiguration configuration, IHostEnvironment environment, string name)
+    {
+        string baseUrlKey = BaseUrlKey(name);
+        string apiKeyKey = ApiKeyKey(name);
+
+        string? configured = configuration[baseUrlKey];
         if (string.IsNullOrWhiteSpace(configured))
-            throw new InvalidOperationException($"{BaseUrlKey} is not configured. Payments cannot reach a provider.");
+            throw new InvalidOperationException($"{baseUrlKey} is not configured. Payments cannot reach a provider.");
 
         // No message echoes the configured value, since an address can carry user information.
         if (!Uri.TryCreate(configured, UriKind.Absolute, out Uri? parsed) ||
             (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp))
         {
-            throw new InvalidOperationException($"{BaseUrlKey} is not an absolute HTTP(S) address.");
+            throw new InvalidOperationException($"{baseUrlKey} is not an absolute HTTP(S) address.");
         }
 
         // The key is the credential; one in the address would travel wherever the address is printed.
         if (parsed.UserInfo.Length > 0)
         {
             throw new InvalidOperationException(
-                $"{BaseUrlKey} carries user information; the provider's credential is {ApiKeyKey} alone.");
+                $"{baseUrlKey} carries user information; the provider's credential is {apiKeyKey} alone.");
         }
 
         // A relative request keeps the address's path but drops its query and fragment.
         if (parsed.Query.Length > 0 || parsed.Fragment.Length > 0)
         {
             throw new InvalidOperationException(
-                $"{BaseUrlKey} carries a query or fragment, which no request to the provider would keep.");
+                $"{baseUrlKey} carries a query or fragment, which no request to the provider would keep.");
         }
 
         // HTTPS outside Development, as for the identity provider: the key is a bearer credential.
         if (!environment.IsDevelopment() && parsed.Scheme != Uri.UriSchemeHttps)
         {
             throw new InvalidOperationException(
-                $"{BaseUrlKey} names {parsed.Host} over plain HTTP outside Development; " +
+                $"{baseUrlKey} names {parsed.Host} over plain HTTP outside Development; " +
                 "the provider key would travel in the clear.");
         }
 
@@ -58,21 +115,23 @@ public static class DependencyInjection
         Uri baseAddress = parsed.AbsoluteUri.EndsWith('/') ? parsed : new Uri(parsed.AbsoluteUri + "/");
 
         // Required (§15.4): a host must not start and then call a provider unauthenticated.
-        string? apiKey = configuration[ApiKeyKey];
+        string? apiKey = configuration[apiKeyKey];
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new InvalidOperationException(
-                $"{ApiKeyKey} is not configured. Payments does not call a provider unauthenticated.");
+                $"{apiKeyKey} is not configured. Payments does not call a provider unauthenticated.");
         }
 
-        services.AddSingleton<ProviderMetrics>();
-        services.AddTransient<ProviderAttemptCounter>();
-        services.AddTransient<ProviderAnswerBuffer>();
+        return new PaymentChannelSettings(name, baseAddress, apiKey);
+    }
 
-        IHttpClientBuilder client = services.AddHttpClient<IPaymentProvider, HttpPaymentProvider>(http =>
+    // One pipeline per channel: one provider's outage opens its own circuit and no other's.
+    private static void AddClient(IServiceCollection services, PaymentChannelSettings channel)
+    {
+        IHttpClientBuilder client = services.AddHttpClient(ClientName(channel.Name), http =>
         {
-            http.BaseAddress = baseAddress;
-            http.DefaultRequestHeaders.Authorization = new("Bearer", apiKey);
+            http.BaseAddress = channel.BaseAddress;
+            http.DefaultRequestHeaders.Authorization = new("Bearer", channel.ApiKey);
         });
 
         // A followed redirect would replay the payer and amount wherever it pointed and take that as the verdict.
@@ -101,15 +160,14 @@ public static class DependencyInjection
             ProviderMetrics metrics = sp.GetRequiredService<ProviderMetrics>();
             options.AttemptTimeout.OnTimeout = _ =>
             {
-                metrics.Unavailable();
+                metrics.Unavailable(channel.Name);
                 return ValueTask.CompletedTask;
             };
         });
-        client.AddHttpMessageHandler<ProviderAttemptCounter>();
+        client.AddHttpMessageHandler(sp =>
+            new ProviderAttemptCounter(sp.GetRequiredService<ProviderMetrics>(), channel.Name));
 
         // Inside the counter, so a body that breaks off or runs over is a counted, retried attempt.
-        client.AddHttpMessageHandler<ProviderAnswerBuffer>();
-
-        return services;
+        client.AddHttpMessageHandler(() => new ProviderAnswerBuffer());
     }
 }

@@ -1,7 +1,7 @@
 using Common.TestSupport;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
-using Payments.Application.Provider;
+using Payments.Infrastructure.Provider;
 using Payments.TestSupport;
 using Shouldly;
 using Xunit;
@@ -36,7 +36,7 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
 
     /// <summary>The provider call ADR-070 grants, inside the consumers that authorise and cancel.</summary>
     private static readonly ConsumerCallException ProviderCall = new(
-        typeof(IPaymentProvider),
+        typeof(PaymentChannels),
         GrantedBy: "ADR-070",
         WhenUnreachable: "the message is retried and then faulted, and ProviderKillSwitch stops the endpoint; " +
             "no verdict is recorded",
@@ -58,7 +58,7 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
         ConsumerCallRule.Consumers(factory.Composition, Host).ShouldNotBeEmpty();
 
         // Named, so a client this host gains is seen here before a consumer can reach it.
-        Names(ConsumerCallRule.Clients(factory.Composition, Host)).ShouldBe(["HttpClient", "IPaymentProvider"]);
+        Names(ConsumerCallRule.Clients(factory.Composition, Host)).ShouldBe(["HttpClient", "PaymentChannels"]);
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
         // The handlers are reached through the dispatcher, so this fails if the walk stops at it.
         ConsumerCallRule
             .Offenders(factory.Composition, Host, [])
-            .ShouldContain(offender => offender.Contains("reaches IPaymentProvider", StringComparison.Ordinal));
+            .ShouldContain(offender => offender.Contains("reaches PaymentChannels", StringComparison.Ordinal));
     }
 
     private static string[] Names(IEnumerable<Type> types) => [.. types.Select(type => type.Name)];

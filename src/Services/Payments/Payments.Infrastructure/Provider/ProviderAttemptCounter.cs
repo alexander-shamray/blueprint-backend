@@ -2,7 +2,7 @@ using System.Net;
 
 namespace Payments.Infrastructure.Provider;
 
-internal sealed class ProviderAttemptCounter(ProviderMetrics metrics) : DelegatingHandler
+internal sealed class ProviderAttemptCounter(ProviderMetrics metrics, string channel) : DelegatingHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
@@ -11,14 +11,14 @@ internal sealed class ProviderAttemptCounter(ProviderMetrics metrics) : Delegati
             HttpResponseMessage response = await base.SendAsync(request, ct);
 
             if (IsTransient(response.StatusCode))
-                metrics.Unavailable();
+                metrics.Unavailable(channel);
 
             return response;
         }
         catch (HttpRequestException)
         {
             // Not a cancellation, which may be the caller's; timeouts are counted in the pipeline's OnTimeout.
-            metrics.Unavailable();
+            metrics.Unavailable(channel);
             throw;
         }
     }

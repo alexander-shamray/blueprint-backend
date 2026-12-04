@@ -10,7 +10,7 @@ namespace Payments.Application.Intents.AuthorisePayment;
 public sealed class AuthorisePaymentHandler(
     IPaymentOrderStore orders,
     IPaymentIntentRepository intents,
-    IPaymentProvider provider,
+    IPaymentChannels channels,
     TimeProvider clock,
     ILogger<AuthorisePaymentHandler> log)
     : ICommandHandler<AuthorisePaymentCommand, Result>
@@ -60,6 +60,7 @@ public sealed class AuthorisePaymentHandler(
                     order,
                     command.Amount,
                     command.Currency,
+                    channels.Default,
                     DeclineReasons.OrderCancelled,
                     clock.GetUtcNow()));
             return Result.Success();
@@ -69,7 +70,9 @@ public sealed class AuthorisePaymentHandler(
         if (record is not { IsPlaced: true })
             throw new PaymentOrderNotYetKnownException($"No OrderPlaced has reached Payments for {order}.");
 
-        StartResult verdict = await provider.StartAsync(
+        // Chosen once: the intent keeps it, and every later call for this payment goes where this one went.
+        string channel = channels.Default;
+        StartResult verdict = await channels.For(channel).StartAsync(
             new StartRequest(order.Value, record.CustomerId!.Value, command.Amount, command.Currency),
             ct);
 
@@ -80,9 +83,9 @@ public sealed class AuthorisePaymentHandler(
         intents.Add(verdict switch
         {
             StartResult.Authorised a =>
-                PaymentIntent.Authorise(order, command.Amount, command.Currency, a.Reference, now),
+                PaymentIntent.Authorise(order, command.Amount, command.Currency, channel, a.Reference, now),
             StartResult.Declined d =>
-                PaymentIntent.Decline(order, command.Amount, command.Currency, d.Reason, now),
+                PaymentIntent.Decline(order, command.Amount, command.Currency, channel, d.Reason, now),
             _ => throw new InvalidOperationException($"Unknown verdict {verdict.GetType().Name}.")
         });
 

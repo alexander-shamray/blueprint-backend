@@ -1,4 +1,4 @@
-{{- /* Payments registers its provider unconditionally (AddPaymentProvider), so on
+{{- /* Payments registers its provider unconditionally (AddPaymentChannels), so on
 this chart the capability is a fact about the code: switched off, with its
 settings cleared, the library chart's coherence guard has nothing to refuse
 and the pod does not start. So this chart refuses the switch itself. */}}

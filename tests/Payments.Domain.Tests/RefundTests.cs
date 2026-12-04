@@ -16,7 +16,7 @@ public class RefundTests
     public void A_void_of_an_authorised_intent_carries_its_reference_and_money_and_raises_the_refund()
     {
         OrderId order = OrderId.New();
-        PaymentIntent intent = PaymentIntent.Authorise(order, 42.10m, "EUR", "psp_1", Now.AddMinutes(-5));
+        PaymentIntent intent = PaymentIntent.Authorise(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-5));
 
         Refund refund = Refund.Voided(intent, Now);
 
@@ -33,7 +33,7 @@ public class RefundTests
     [Fact]
     public void A_declined_intent_has_nothing_to_refund()
     {
-        PaymentIntent intent = PaymentIntent.Decline(OrderId.New(), 42.10m, "EUR", "card_declined", Now);
+        PaymentIntent intent = PaymentIntent.Decline(OrderId.New(), 42.10m, "EUR", "default", "card_declined", Now);
 
         Should.Throw<DomainException>(
             () => Refund.Voided(intent, Now),
