@@ -160,7 +160,7 @@ public class AuthorisePaymentHandlerTests
     {
         OrderId order = OrderId.New();
         _orders.Record = Placed(order);
-        _intents.Seed(PaymentIntent.Authorise(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
+        _intents.Seed(PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
 
         await Should.ThrowAsync<PaymentMismatchException>(() =>
             Handler().HandleAsync(
@@ -174,7 +174,7 @@ public class AuthorisePaymentHandlerTests
     {
         OrderId order = OrderId.New();
         _orders.Record = Placed(order, cancelledAt: Now);
-        PaymentIntent existing = PaymentIntent.Authorise(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1));
+        PaymentIntent existing = PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1));
         existing.ClearDomainEvents();
         _intents.Seed(existing);
 

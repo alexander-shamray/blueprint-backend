@@ -56,7 +56,7 @@ public sealed class AuthorisePaymentHandler(
         if (record is { IsCancelled: true })
         {
             intents.Add(
-                PaymentIntent.Decline(
+                PaymentIntent.Declined(
                     order,
                     command.Amount,
                     command.Currency,
@@ -116,9 +116,9 @@ public sealed class AuthorisePaymentHandler(
         intents.Add(verdict switch
         {
             StartResult.Authorised a =>
-                PaymentIntent.Authorise(order, command.Amount, command.Currency, channel, a.Reference, now),
+                PaymentIntent.Authorised(order, command.Amount, command.Currency, channel, a.Reference, now),
             StartResult.Declined d =>
-                PaymentIntent.Decline(order, command.Amount, command.Currency, channel, d.Reason, now),
+                PaymentIntent.Declined(order, command.Amount, command.Currency, channel, d.Reason, now),
             _ => throw new InvalidOperationException($"Unknown verdict {verdict.GetType().Name}.")
         });
 

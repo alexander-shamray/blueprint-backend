@@ -4,7 +4,11 @@ using Payments.Domain.Orders;
 
 namespace Payments.Domain.Intents;
 
-/// <summary>§3.2's verdict on one order, created terminal since the provider answers inside the unit.</summary>
+/// <summary>§3.2's payment for one order: pending until its provider answers, then one verdict.</summary>
+/// <remarks>
+/// Every move is guarded by the status and answers whether it was made, so the second report of an outcome
+/// changes nothing and raises nothing.
+/// </remarks>
 public sealed class PaymentIntent : AggregateRoot<OrderId>
 {
     public PaymentIntentStatus Status { get; private set; }
@@ -16,6 +20,15 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     public string? Reference { get; private set; }
     public string? DeclineReason { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+
+    // Three columns rather than an owned type, so an intent with no action has no dependent to materialise.
+    private string? ActionKind { get; set; }
+    private string? ActionValue { get; set; }
+    private DateTimeOffset? ActionExpiresAt { get; set; }
+
+    /// <summary>What the customer is asked to do, while the intent is pending and the provider asked for it.</summary>
+    public PaymentAction? Action =>
+        ActionKind is null ? null : new PaymentAction(ActionKind, ActionValue!, ActionExpiresAt!.Value);
 
     private PaymentIntent() { }
 
@@ -38,7 +51,11 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         CreatedAt = now;
     }
 
-    public static PaymentIntent Authorise(
+    /// <summary>The intent as it is committed before its provider is asked.</summary>
+    public static PaymentIntent Open(OrderId id, decimal amount, string currency, string channel, DateTimeOffset now) =>
+        new(id, PaymentIntentStatus.Pending, amount, currency, channel, now);
+
+    public static PaymentIntent Authorised(
         OrderId id,
         decimal amount,
         string currency,
@@ -46,18 +63,13 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         string reference,
         DateTimeOffset now)
     {
-        if (string.IsNullOrWhiteSpace(reference))
-            throw new DomainException("An authorisation needs the provider's reference.");
-
-        PaymentIntent intent = new(id, PaymentIntentStatus.Authorised, amount, currency, channel, now)
-        {
-            Reference = reference
-        };
-        intent.Raise(new PaymentAuthorisedDomainEvent(id, reference, amount, currency, now));
+        PaymentIntent intent = Open(id, amount, currency, channel, now);
+        intent.Authorise(reference, now);
         return intent;
     }
 
-    public static PaymentIntent Decline(
+    /// <summary>A decline with no provider behind it, which is ADR-049's for a cancelled order.</summary>
+    public static PaymentIntent Declined(
         OrderId id,
         decimal amount,
         string currency,
@@ -65,14 +77,87 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         string reason,
         DateTimeOffset now)
     {
+        PaymentIntent intent = Open(id, amount, currency, channel, now);
+        intent.Decline(reason, now);
+        return intent;
+    }
+
+    /// <summary>Keeps what the provider asks of the customer; the intent stays pending.</summary>
+    public bool RequireAction(string reference, PaymentAction action)
+    {
+        if (string.IsNullOrWhiteSpace(reference))
+            throw new DomainException("A payment awaiting its customer needs the provider's reference.");
+
+        if (Status != PaymentIntentStatus.Pending || Reference is not null)
+            return false;
+
+        Reference = reference;
+        ActionKind = action.Kind;
+        ActionValue = action.Value;
+        ActionExpiresAt = action.ExpiresAt;
+        return true;
+    }
+
+    public bool Authorise(string reference, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(reference))
+            throw new DomainException("An authorisation needs the provider's reference.");
+
+        if (Status != PaymentIntentStatus.Pending)
+            return false;
+
+        Status = PaymentIntentStatus.Authorised;
+        Reference = reference;
+        ClearAction();
+        Raise(new PaymentAuthorisedDomainEvent(Id, reference, Amount, Currency, now));
+        return true;
+    }
+
+    public bool Decline(string reason, DateTimeOffset now)
+    {
         if (string.IsNullOrWhiteSpace(reason))
             throw new DomainException("A decline needs a reason.");
 
-        PaymentIntent intent = new(id, PaymentIntentStatus.Declined, amount, currency, channel, now)
-        {
-            DeclineReason = reason
-        };
-        intent.Raise(new PaymentDeclinedDomainEvent(id, reason, now));
-        return intent;
+        if (Status != PaymentIntentStatus.Pending)
+            return false;
+
+        Status = PaymentIntentStatus.Declined;
+        DeclineReason = reason;
+        ClearAction();
+        Raise(new PaymentDeclinedDomainEvent(Id, reason, now));
+        return true;
+    }
+
+    /// <summary>The order was cancelled while the payment waited, which is the verdict its saga waits on.</summary>
+    public bool Cancel(DateTimeOffset now)
+    {
+        if (Status != PaymentIntentStatus.Pending)
+            return false;
+
+        Status = PaymentIntentStatus.Cancelled;
+        DeclineReason = DeclineReasons.OrderCancelled;
+        ClearAction();
+        Raise(new PaymentDeclinedDomainEvent(Id, DeclineReasons.OrderCancelled, now));
+        return true;
+    }
+
+    /// <summary>The provider's payment that was undone after the cancellation, so it is not undone twice.</summary>
+    public bool RecordSettledReference(string reference)
+    {
+        if (string.IsNullOrWhiteSpace(reference))
+            throw new DomainException("A settled payment needs the provider's reference.");
+
+        if (Status != PaymentIntentStatus.Cancelled || Reference is not null)
+            return false;
+
+        Reference = reference;
+        return true;
+    }
+
+    private void ClearAction()
+    {
+        ActionKind = null;
+        ActionValue = null;
+        ActionExpiresAt = null;
     }
 }
