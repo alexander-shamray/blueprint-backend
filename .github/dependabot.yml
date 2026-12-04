@@ -64,6 +64,12 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    groups:
+      # A re-pushed 10.0 base tag moves every Dockerfile's aspnet or runtime digest at once (ADR-229).
+      dotnet-images:
+        applies-to: version-updates
+        group-by: dependency-name
+        patterns: ['*dotnet/aspnet', '*dotnet/runtime']
     ignore:
       # The SDK image moves with global.json, which disables roll-forward (§4.4), and a runtime
       # major moves with the target framework: each is a deliberate edit, not a bump.

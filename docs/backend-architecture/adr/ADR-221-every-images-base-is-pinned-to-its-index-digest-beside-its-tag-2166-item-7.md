@@ -41,6 +41,12 @@ that stage ships nothing. A pinned `FROM` runs past the 120-column budget,
 which no analyser measures for a Dockerfile, and it stays on one line
 because the check refuses a continued one.
 
+**Amended by
+[ADR-229](ADR-229-a-re-pushed-net-runtime-tag-is-one-pull-request-per-image-across-every-dockerfile-amending-adr-221.md)**:
+a re-push of the `aspnet` or `runtime` tag is one pull request per image
+across every Dockerfile, not one per directory. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
