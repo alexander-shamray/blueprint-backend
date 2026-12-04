@@ -21,7 +21,8 @@ publishes `PaymentDeclined` with `DeclineReasons.OrderCancelled`, which is
 the verdict the saga's compensation waits on. An answer that finds the
 intent already cancelled is undone at the provider, a void for an
 authorisation or an action and a refund for a capture, and its reference is
-kept so a redelivery does not ask again; it publishes nothing.
+kept so a redelivery does not ask again; it publishes nothing. A decline has
+no reference, so a redelivery asks again and the key answers as before.
 
 The order's own customer reads the action at
 `GET /v1/payments/{orderId}/action`, which answers only while the intent is
@@ -59,6 +60,24 @@ answer is recorded retries the second unit alone when the retry is in
 process; a redelivery calls the provider again under the same key, which
 the protocol answers as it did.
 
+The version before this one cannot read `Pending` or `Cancelled`, and every
+payment is `Pending` between its two units. So the release that carries this
+is not a rolling one for Payments: it is made as
+[`docs/protocols/README.md`](../../protocols/README.md) makes a release
+that changes a key, with the consuming endpoints stopped until none of
+their messages is in flight and no replica of the version before left to
+consume, and it is not rolled back while an intent holds either status.
+
+A cancelled intent with no reference cannot say whether the provider was
+reached, so a redelivery starts it again to learn what to undo. Where the
+first Start never arrived, that opens a payment for a cancelled order and
+undoes it at once, which ADR-049's rule did not allow and this decision
+accepts over leaving an authorisation nobody recorded. A one-step payment
+whose refund the provider refuses or only accepts still faults for a
+person, as ADR-234 has it, and leaves the intent pending with no reference;
+a cancellation that follows then declines it with the money not yet
+returned, so the fault, not the decline, is what says where the money is.
+
 Nothing tells the customer a payment is waiting on them: no event is
 published when the action is recorded, because no service consumes one
 yet, and a client asks the action read. Nothing completes a pending
@@ -69,8 +88,9 @@ order and so the payment. Money a customer pays after that cancellation is
 not found by anything in this repository until reconciliation is.
 `No_command_handler_dispatches_a_command` excepts the handler of a command
 that carries the marker, and `ArchitectureTests` holds that such a handler
-takes no repository, so its work is its dispatches and the call between
-them.
+takes the dispatcher and the channels and nothing else, so its work is its
+dispatches and the call between them. `TransactionBehavior` refuses a
+marked command dispatched inside a unit already open.
 
 ---
 

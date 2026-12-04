@@ -13,6 +13,12 @@ public sealed class TransactionBehavior<TCommand, TResult>(
         // Its handler dispatches the commands that open units, and a key belongs to one of those (§6.3).
         if (command is ISpansUnitsOfWork)
         {
+            if (unitOfWork.HasActiveTransaction)
+            {
+                throw new InvariantViolationException(
+                    $"{typeof(TCommand).Name} spans units of work and was dispatched inside one.");
+            }
+
             if (idempotency.Key is not null)
             {
                 throw new InvariantViolationException(

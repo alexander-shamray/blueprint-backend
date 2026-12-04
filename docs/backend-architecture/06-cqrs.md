@@ -537,6 +537,12 @@ public sealed class TransactionBehavior<TCommand, TResult>(
         // Its handler dispatches the commands that open units, and a key belongs to one of those (§6.3).
         if (command is ISpansUnitsOfWork)
         {
+            if (unitOfWork.HasActiveTransaction)
+            {
+                throw new InvariantViolationException(
+                    $"{typeof(TCommand).Name} spans units of work and was dispatched inside one.");
+            }
+
             if (idempotency.Key is not null)
             {
                 throw new InvariantViolationException(
@@ -666,7 +672,7 @@ and are not miscounted.
 > above lets take a dispatcher, because no outer transaction exists for an
 > inner command to land in; it may carry no idempotency key, since no unit of
 > its own could commit the marker, and the behaviour refuses one rather than
-> drop it. Its recovery is its own design: whatever a crash between the units
+> drop it, as it refuses the command itself inside a unit already open. Its recovery is its own design: whatever a crash between the units
 > leaves has to be finished by running the command again. The one in the
 > reference domain is `AuthorisePaymentCommand`
 > ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)).

@@ -130,42 +130,31 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
     public async Task A_void_after_a_cancellation_that_fails_is_retried_under_the_same_start_key()
     {
         // The retry finds a cancelled intent with no reference and cannot tell whether the provider was reached,
-        // so it starts again under the same key, which the provider answers as it did, and undoes that.
+        // so it starts again under the same key, which the provider answers as it did, and undoes that. The
+        // fault is short of the wire, so the hop's breaker, which the collection's host shares, counts nothing.
         Guid order = Guid.CreateVersion7();
         await PublishAsync(Placed(order, 42.10m));
         Guid command = Guid.CreateVersion7();
-        Guid down = Guid.CreateVersion7();
         using ProviderGate gate = fixture.PauseNextStart();
 
         await SendAsync(new AuthorisePayment(order, 42.10m, "EUR"), drain: false, messageId: command);
         await gate.Reached.WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken);
         await PublishAsync(Cancelled(order));
-        fixture.Provider
-            .Given(Request.Create().WithPath("/v2/payments/*/void").UsingPost())
-            .WithGuid(down)
-            .AtPriority(0)
-            .RespondWith(Response.Create().WithStatusCode(503));
+        fixture.ProviderGates.FailNextVoid();
 
         gate.Release();
-        await Eventually(
-            () => Task.FromResult(VoidCalls() > 0 ? 1 : 0),
-            expected: 1,
-            because: "the answer found the intent cancelled and the void was tried");
-        (await ReferenceAsync(order)).ShouldBeNull("the unit that would record the reference rolled back");
-        fixture.Provider.DeleteMapping(down);
-
         await Eventually(
             async () => (await fixture.InboxAsync(command)).Count,
             expected: 1,
             because: "the retry starts again, voids, and is consumed");
 
+        fixture.ProviderGates.FaultsFired.ShouldBe(1, "the first void failed and its unit rolled back");
         (await ReferenceAsync(order)).ShouldNotBeNull();
         fixture.Provider.LogEntries
             .Where(e => e.RequestMessage!.Path == "/v2/payments")
             .Select(e => e.RequestMessage!.Headers!["Idempotency-Key"].Single())
-            .Distinct()
-            .ShouldHaveSingleItem()
-            .ShouldBe($"start:{order}");
+            .ShouldBe([$"start:{order}", $"start:{order}"], "the retry asks again under the same key");
+        VoidCalls().ShouldBe(1, "the one void that reached the provider");
         (await StagedAsync("PaymentAuthorised")).ShouldBe(0);
         (await StagedAsync("PaymentDeclined")).ShouldBe(1);
     }

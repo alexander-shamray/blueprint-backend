@@ -194,37 +194,21 @@ public sealed class PaymentsCommandEndpointTests(ServiceFixture fixture) : IAsyn
     [Fact]
     public async Task A_start_that_fails_is_retried_and_finishes_the_pending_intent()
     {
+        // Short of the wire, so the hop's breaker, which the collection's host shares, counts nothing.
         Guid order = Guid.CreateVersion7();
         await PublishAsync(Placed(order, 42.10m));
-        Guid down = Guid.CreateVersion7();
-        fixture.Provider
-            .Given(WireMock.RequestBuilders.Request.Create().WithPath("/v2/payments").UsingPost())
-            .WithGuid(down)
-            .AtPriority(0)
-            .RespondWith(WireMock.ResponseBuilders.Response.Create().WithStatusCode(503));
+        fixture.ProviderGates.FailNextStart();
 
-        await SendAsync(new AuthorisePayment(order, 42.10m, "EUR"), drain: false);
+        await SendAsync(new AuthorisePayment(order, 42.10m, "EUR"));
 
-        await Eventually(
-            () => Task.FromResult(ProviderCalls() > 0 ? 1 : 0),
-            expected: 1,
-            because: "the first unit committed and the provider was asked");
-        (await StatusAsync(order)).ShouldBe("Pending", "the intent is committed before the provider is asked");
-        (await ColumnAsync(order, "Reference")).ShouldBeNull();
-
-        fixture.Provider.DeleteMapping(down);
-
-        await Eventually(
-            async () => await StatusAsync(order) == "Authorised" ? 1 : 0,
-            expected: 1,
-            because: "the retry finds the pending intent with no answer and asks again");
+        fixture.ProviderGates.FaultsFired.ShouldBe(1, "the first attempt committed the intent and then failed");
+        (await StatusAsync(order)).ShouldBe("Authorised", "the retry found the pending intent and asked again");
         (await StagedAsync("PaymentAuthorised")).ShouldBe(1);
         fixture.Provider.LogEntries
             .Where(e => e.RequestMessage!.Path == "/v2/payments")
             .Select(e => e.RequestMessage!.Headers!["Idempotency-Key"].Single())
-            .Distinct()
             .ShouldHaveSingleItem()
-            .ShouldBe($"start:{order}", "every attempt is the same payment at the provider");
+            .ShouldBe($"start:{order}");
     }
 
     [Fact]

@@ -18,6 +18,40 @@ public sealed class ProviderGateSeam
         return gate;
     }
 
+    private int _startFaults;
+    private int _voidFaults;
+    private int _faultsFired;
+
+    /// <summary>How many armed faults a call has taken.</summary>
+    public int FaultsFired => Volatile.Read(ref _faultsFired);
+
+    /// <summary>Fails the next Start before it reaches the wire, so the hop's breaker counts nothing.</summary>
+    public void FailNextStart() => Interlocked.Exchange(ref _startFaults, 1);
+
+    /// <summary>Fails the next void on the same terms.</summary>
+    public void FailNextVoid() => Interlocked.Exchange(ref _voidFaults, 1);
+
+    /// <summary>Drops a fault no call took and the count; the fixture's reset calls it.</summary>
+    public void Reset()
+    {
+        Interlocked.Exchange(ref _startFaults, 0);
+        Interlocked.Exchange(ref _voidFaults, 0);
+        Interlocked.Exchange(ref _faultsFired, 0);
+    }
+
+    internal void ThrowIfStartFails() => ThrowIfArmed(ref _startFaults);
+
+    internal void ThrowIfVoidFails() => ThrowIfArmed(ref _voidFaults);
+
+    private void ThrowIfArmed(ref int armed)
+    {
+        if (Interlocked.Exchange(ref armed, 0) == 0)
+            return;
+
+        Interlocked.Increment(ref _faultsFired);
+        throw new PaymentProviderUnavailableException("Injected provider fault.");
+    }
+
     internal void Disarm(ProviderGate gate) => Interlocked.CompareExchange(ref _armed, null, gate);
 
     /// <summary>Takes the arm rather than reading it, so the gate is one call's, not the seam's.</summary>
@@ -37,6 +71,8 @@ public sealed class PausingPaymentProvider(IPaymentProvider inner, ProviderGateS
 {
     public async Task<StartResult> StartAsync(StartRequest request, CancellationToken ct)
     {
+        seam.ThrowIfStartFails();
+
         StartResult result = await inner.StartAsync(request, ct);
 
         ProviderGate? gate = seam.Take();
@@ -46,7 +82,12 @@ public sealed class PausingPaymentProvider(IPaymentProvider inner, ProviderGateS
         return result;
     }
 
-    public Task VoidAsync(VoidRequest request, CancellationToken ct) => inner.VoidAsync(request, ct);
+    public Task VoidAsync(VoidRequest request, CancellationToken ct)
+    {
+        seam.ThrowIfVoidFails();
+
+        return inner.VoidAsync(request, ct);
+    }
 
     public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct) => inner.CapabilitiesAsync(ct);
 

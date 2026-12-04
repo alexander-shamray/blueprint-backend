@@ -27,6 +27,9 @@ public sealed class ServiceFixture()
     /// <summary>Holds the next Start after the provider answers, between its two units; disposing releases.</summary>
     public ProviderGate PauseNextStart() => Factory.ProviderGates.PauseNextStart();
 
+    /// <summary>The host's provider seam, for a fault a test injects short of the wire.</summary>
+    public ProviderGateSeam ProviderGates => Factory.ProviderGates;
+
     /// <summary>Every line the host has logged since the last reset.</summary>
     public CapturedLogs CapturedLogs => Factory.CapturedLogs;
 
@@ -79,6 +82,7 @@ public sealed class ServiceFixture()
         Provider.ResetScenarios();
         Provider.ResetLogEntries();
         CapturedLogs.Clear();
+        Factory.ProviderGates.Reset();
     }
 
     protected override ValueTask DisposeStubsAsync()
