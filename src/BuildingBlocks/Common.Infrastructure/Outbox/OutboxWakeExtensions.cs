@@ -1,6 +1,6 @@
+using Common.Infrastructure.Switching;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Common.Infrastructure.Outbox;
 
@@ -14,12 +14,7 @@ public static class OutboxWakeExtensions
     public static IServiceCollection AddOutboxWake<TContext>(this IServiceCollection services)
         where TContext : DbContext
     {
-        services.TryAddSingleton<OutboxSignal>();
-        services.TryAddSingleton<OutboxCommitInterceptor>();
-
-        services.ConfigureDbContext<TContext>((provider, options) =>
-            options.AddInterceptors(provider.GetRequiredService<OutboxCommitInterceptor>()));
-
+        services.AttachCommitWake<TContext, OutboxSignal, OutboxCommitInterceptor>();
         services.AddHostedService<OutboxWakeValidator<TContext>>();
 
         return services;
