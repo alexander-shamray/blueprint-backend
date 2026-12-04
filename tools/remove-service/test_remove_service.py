@@ -18,6 +18,7 @@ from unittest import mock
 import remove_service  # first: it puts tools/new-service on sys.path
 import new_service
 from new_service import Names, ScaffoldError, plan as render_plan, apply as render_apply
+from scaffold import composite
 from scaffold.verify import SCAN_GATE
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -295,6 +296,146 @@ class RoundTripTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ScaffoldError, r"found \['api', 'worker'\] for zulu"):
             remove_service.plan(root, PROBE)
+
+
+class CompositeHostTests(unittest.TestCase):
+    """ADR-226's composite form: a removed service leaves it as a render found it, and builds without it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._directory = tempfile.TemporaryDirectory()
+        cls.base = template_root(Path(cls._directory.name) / "base")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._directory.cleanup()
+
+    def rendered_root(self, shape: str = "api") -> Path:
+        copy = Path(tempfile.mkdtemp(dir=self._directory.name)) / "root"
+        shutil.copytree(self.base, copy)
+        self.addCleanup(shutil.rmtree, copy.parent, ignore_errors=True)
+        render_into(copy, PROBE, SHAPES[shape])
+        return copy
+
+    def test_every_file_of_the_form_is_restored_byte_for_byte_in_every_shape(self):
+        for label in SHAPES:
+            for relative in composite.COMPOSITE_FILES:
+                with self.subTest(shape=label, file=relative):
+                    root = self.rendered_root(label)
+                    self.assertNotEqual(
+                        (root / relative).read_bytes(), (self.base / relative).read_bytes(),
+                        "the render did not edit the file, so this proves nothing")
+
+                    remove_service.apply(root, remove_service.plan(root, PROBE))
+
+                    self.assertEqual((root / relative).read_bytes(), (self.base / relative).read_bytes())
+
+    def test_a_tree_without_the_composite_host_is_removed_from_without_it(self):
+        root = self.rendered_root()
+        shutil.rmtree(root / composite.COMPOSITE_ROOT)
+
+        rendered = remove_service.plan(root, PROBE)
+
+        self.assertEqual([path for path in rendered.updated if "omposite" in path], [])
+        self.assertEqual([note for note in rendered.absent if "omposite" in note], [])
+
+    def test_a_form_missing_one_of_its_files_is_refused_naming_it(self):
+        for relative in composite.COMPOSITE_FILES:
+            with self.subTest(file=relative):
+                root = self.rendered_root()
+                (root / relative).unlink()
+
+                with self.assertRaisesRegex(ScaffoldError, re.escape(relative)):
+                    remove_service.plan(root, PROBE)
+
+    def test_a_service_that_never_joined_the_form_is_skipped_and_reported_file_by_file(self):
+        """A service scaffolded before the scaffold learned the form has no row to take out."""
+        root = self.rendered_root()
+        for relative in composite.COMPOSITE_FILES:
+            shutil.copy2(self.base / relative, root / relative)
+
+        rendered = remove_service.plan(root, PROBE)
+
+        for relative in composite.COMPOSITE_FILES:
+            with self.subTest(file=relative):
+                self.assertNotIn(relative, rendered.updated)
+                self.assertTrue([note for note in rendered.absent if note.startswith(f"{relative}: no ")])
+
+    def test_a_splice_found_twice_is_refused_naming_its_file(self):
+        doubled = (
+            (composite.COMPOSITE_PROJECT, rb'(?m)^.*Aliases="ZuluApi".*\r?\n'),
+            (composite.HOST_TABLE, rb'(?m)^ *new\("zulu-api".*\r?\n'),
+        )
+        for relative, line in doubled:
+            with self.subTest(file=relative):
+                root = self.rendered_root()
+                text = (root / relative).read_bytes()
+                (root / relative).write_bytes(re.sub(line, lambda found: found.group(0) * 2, text))
+
+                with self.assertRaisesRegex(ScaffoldError, re.escape(relative) + ": 2 "):
+                    remove_service.plan(root, PROBE)
+
+    def test_the_last_row_and_the_last_subtree_give_up_the_comma_above_them(self):
+        """A removed host need not be where a render puts it: the table and the defaults stay well formed."""
+        root = self.rendered_root()
+        table = root / composite.HOST_TABLE
+        text = table.read_bytes().decode("utf-8")
+        row = '        new("zulu-api", ZuluApi::Program.Build),'
+        last = '        new("gateway", GatewayApi::Program.Build)'
+        self.assertIn(row, text)
+        table.write_bytes(
+            text.replace(row, "\0").replace(last, row.removesuffix(",")).replace("\0", f"{last},").encode("utf-8"))
+
+        rendered = remove_service.plan(root, PROBE)
+
+        self.assertEqual(
+            rendered.updated[composite.HOST_TABLE], (self.base / composite.HOST_TABLE).read_bytes().decode("utf-8"))
+        # A render appends the subtree, so the defaults' last is the removed one as rendered.
+        defaults = rendered.updated[composite.COMPOSITE_DEFAULTS].replace("\r\n", "\n")
+        self.assertTrue(defaults.endswith("\n    }\n  }\n}\n"))
+
+    def test_a_reference_service_leaves_the_form_whole(self):
+        """The real tree: every host of the service, its settings, and each service extended from its unit."""
+        services = sorted(
+            path.name for path in (REPO_ROOT / "src" / "Services").iterdir()
+            if path.is_dir() and path.name != "Catalog")
+        for name in services:
+            with self.subTest(service=name):
+                rendered = remove_service.plan(REPO_ROOT, name)
+                for relative in composite.COMPOSITE_FILES:
+                    self.assertIn(relative, rendered.updated)
+                    self.assertNotIn(f"Services\\{name}\\", rendered.updated[relative])
+                    self.assertNotIn(f"Services/{name}/", rendered.updated[relative])
+                    self.assertNotIn(f"services/{name.lower()}.yml,", rendered.updated[relative])
+                    self.assertNotRegex(rendered.updated[relative], rf"\b{name}(Api|Worker)\b")
+                    self.assertNotRegex(rendered.updated[relative], rf'(Hosts__|    "){name.lower()}-(api|worker)')
+                self.assertEqual([note for note in rendered.absent if "omposite" in note], [])
+
+                # What is left is still a list of rows, and the defaults still parse.
+                table = rendered.updated[composite.HOST_TABLE].replace("\r\n", "\n")
+                rows = re.findall(r'(?m)^        new\("[a-z-]+", \w+::Program\.Build\)(,?)$', table)
+                self.assertEqual(rows, [","] * (len(rows) - 1) + [""])
+                json.loads("\n".join(
+                    line for line in rendered.updated[composite.COMPOSITE_DEFAULTS].replace("\r\n", "\n").split("\n")
+                    if not line.lstrip().startswith("//")))
+
+                # The waits that went are the services that went: none left on one the file no longer declares.
+                before = (REPO_ROOT / composite.COMPOSITE_COMPOSE).read_text(encoding="utf-8").split("\n")
+                after = rendered.updated[composite.COMPOSITE_COMPOSE].replace("\r\n", "\n").split("\n")
+                gone = self.declared(before) - self.declared(after)
+                self.assertIn(f"{name.lower()}-migrator", gone)
+                self.assertEqual(self.waits(before) - self.waits(after), gone)
+
+    @staticmethod
+    def declared(compose: list[str]) -> set[str]:
+        return {line.strip().removesuffix(":") for line in compose if new_service.SERVICE_KEY.fullmatch(line)}
+
+    @staticmethod
+    def waits(compose: list[str]) -> set[str]:
+        start, _ = composite.service_block(compose, composite.COMPOSITE_SERVICE, "the composite file")
+        return {
+            wait.group(1) for line in compose[start:]
+            if (wait := re.fullmatch(r"      ([a-z0-9-]+): \{ condition: \w+ \}", line)) is not None}
 
 
 class RefusalTests(unittest.TestCase):

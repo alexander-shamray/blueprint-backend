@@ -19,6 +19,7 @@ from pathlib import Path, PurePosixPath
 from unittest import mock
 
 import new_service
+import scaffold.composite
 import scaffold.patch
 import scaffold.render
 import scaffold.reproduce
@@ -868,7 +869,12 @@ class EditsTheSharedFiles(unittest.TestCase):
             if path.startswith("deploy/compose/") and path.endswith(".yml")
         ]
         self.assertEqual(
-            sorted([COMPOSE_INDEX, "deploy/compose/docker-compose.infra-only.yml", UNIT]),
+            sorted([
+                COMPOSE_INDEX,
+                "deploy/compose/docker-compose.infra-only.yml",
+                scaffold.composite.COMPOSITE_COMPOSE,
+                UNIT,
+            ]),
             sorted(compose_written),
         )
 
@@ -1023,6 +1029,7 @@ class EditsTheSharedFiles(unittest.TestCase):
                 UNIT,
                 COMPOSE_INDEX,
                 "deploy/compose/docker-compose.infra-only.yml",
+                scaffold.composite.COMPOSITE_COMPOSE,
                 "deploy/compose/.env.example",
                 "deploy/compose/rabbitmq/definitions.json",
                 "deploy/compose/redis/users.conf",
@@ -1113,6 +1120,289 @@ class EditsTheSharedFiles(unittest.TestCase):
             stripped = text.replace(expected, "")
             self.assertNotIn("\n", stripped, path)
             self.assertNotIn("\r", stripped, path)
+
+
+def template_copy_with_composite(destination: Path) -> Path:
+    """The same tree, and ADR-226's composite form beside it, which `template_copy` leaves out."""
+    root = template_copy(destination)
+    for relative in scaffold.composite.COMPOSITE_FILES:
+        (root / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / relative, root / relative)
+    return root
+
+
+def composite_defaults(text: str) -> dict:
+    """composite.json as .NET's reader takes it: JSON, with the comment lines it carries set aside."""
+    import json
+
+    return json.loads("\n".join(
+        line for line in text.replace("\r\n", "\n").split("\n") if not line.lstrip().startswith("//")))
+
+
+def endpoint_ports(defaults: dict) -> list[int]:
+    """Every port a host listens on in the defaults, a port two hosts share twice."""
+    return [
+        int(endpoint["Url"].rsplit(":", 1)[1])
+        for host in defaults["Hosts"].values()
+        for endpoint in host["Kestrel"]["Endpoints"].values()
+    ]
+
+
+class JoinsTheCompositeHost(unittest.TestCase):
+    """ADR-226's second form names its hosts in files nothing else reads; a render joins each.
+
+    `HostTableTests` in `tests/Platform.Composite.Tests` is the guard these follow, test for test.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.shapes = {"api": render(), "worker": worker(), "pure consumer": pure_consumer()}
+        cls.hosts = {"api": "Api", "worker": "Worker", "pure consumer": "Worker"}
+
+    def updated(self, shape: str, relative: str) -> str:
+        return self.shapes[shape].updated[relative].replace("\r\n", "\n")
+
+    def test_every_file_of_the_form_is_written_in_every_shape(self):
+        for shape, rendered in self.shapes.items():
+            for relative in scaffold.composite.COMPOSITE_FILES:
+                with self.subTest(shape=shape, file=relative):
+                    self.assertIn(relative, rendered.updated)
+                    self.assertNotEqual(
+                        rendered.updated[relative], (REPO_ROOT / relative).read_bytes().decode("utf-8"))
+
+    def test_every_file_keeps_its_own_line_endings(self):
+        for relative in scaffold.composite.COMPOSITE_FILES:
+            with self.subTest(file=relative):
+                source = (REPO_ROOT / relative).read_bytes().decode("utf-8")
+                expected = "\r\n" if "\r\n" in source else "\n"
+                stripped = self.shapes["api"].updated[relative].replace(expected, "")
+                self.assertNotIn("\n", stripped)
+                self.assertNotIn("\r", stripped)
+
+    def test_the_reference_carries_an_alias_of_its_own_among_the_services(self):
+        for shape, host in self.hosts.items():
+            with self.subTest(shape=shape):
+                project = self.updated(shape, scaffold.composite.COMPOSITE_PROJECT).split("\n")
+                reference = (
+                    f'    <ProjectReference Include="..\\..\\Services\\{PROBE}\\{PROBE}.{host}\\'
+                    f'{PROBE}.{host}.csproj" Aliases="{PROBE}{host}" />')
+                self.assertEqual(project.count(reference), 1)
+                services = [
+                    match.group(1) for line in project
+                    if (match := scaffold.composite.HOST_REFERENCE.fullmatch(line))]
+                self.assertEqual(services, sorted(services))
+
+    def test_the_row_is_under_the_units_name_and_ahead_of_the_gateways(self):
+        for shape, host in self.hosts.items():
+            with self.subTest(shape=shape):
+                table = self.updated(shape, scaffold.composite.HOST_TABLE).split("\n")
+                self.assertEqual(table.count(f"extern alias {PROBE}{host};"), 1)
+                row = f'        new("{PROBE.lower()}-{host.lower()}", {PROBE}{host}::Program.Build),'
+                self.assertEqual(table.count(row), 1)
+                self.assertEqual(table[table.index(row) + 1], '        new("gateway", GatewayApi::Program.Build)')
+                # The row's name is a service the rendered unit declares, which is what the guard reads.
+                self.assertIn(
+                    f"  {PROBE.lower()}-{host.lower()}:",
+                    self.shapes[shape].created[UNIT].replace("\r\n", "\n").split("\n"))
+
+    def test_an_api_listens_on_the_port_its_unit_publishes(self):
+        defaults = composite_defaults(self.updated("api", scaffold.composite.COMPOSITE_DEFAULTS))
+        self.assertEqual(
+            defaults["Hosts"][f"{PROBE.lower()}-api"],
+            {"Kestrel": {"Endpoints": {"Rest": {"Url": f"http://0.0.0.0:{PORT}"}}}})
+        self.assertIn(f'ports: [ "127.0.0.1:{PORT}:8080" ]', self.shapes["api"].created[UNIT])
+
+    def test_every_host_listens_on_a_port_of_its_own(self):
+        for shape in self.shapes:
+            with self.subTest(shape=shape):
+                ports = endpoint_ports(composite_defaults(self.updated(shape, scaffold.composite.COMPOSITE_DEFAULTS)))
+                self.assertEqual(len(ports), len(set(ports)))
+
+    def test_a_worker_is_allotted_a_port_no_unit_publishes(self):
+        defaults = composite_defaults(self.updated("worker", scaffold.composite.COMPOSITE_DEFAULTS))
+        (name, endpoint), = defaults["Hosts"][f"{PROBE.lower()}-worker"]["Kestrel"]["Endpoints"].items()
+        self.assertEqual(name, "Health")
+        self.assertNotIn(
+            int(endpoint["Url"].rsplit(":", 1)[1]), scaffold.composite.published_ports(REPO_ROOT))
+
+    def test_the_hosts_environment_is_its_units(self):
+        for shape, host in self.hosts.items():
+            with self.subTest(shape=shape):
+                key = f"{PROBE.lower()}-{host.lower()}"
+                compose = self.updated(shape, scaffold.composite.COMPOSITE_COMPOSE).split("\n")
+                unit = self.shapes[shape].created[UNIT].replace("\r\n", "\n").split("\n")
+                given = scaffold.composite.environment(
+                    unit, *scaffold.composite.service_block(unit, f"  {key}:", UNIT), UNIT)
+                self.assertTrue(given, "the unit gave its host nothing, so this proves nothing")
+                own = 0
+                for name, value in given:
+                    mine = f"      Hosts__{key}__{name}: {value}"
+                    shared = f"      {name}: {value}"
+                    self.assertEqual(compose.count(mine) + compose.count(shared), 1, name)
+                    own += compose.count(mine)
+                self.assertGreater(own, 0, "the guard asks for a key under the host's own name")
+
+    def test_the_composite_service_waits_on_the_migrator_it_extends(self):
+        compose = self.updated("api", scaffold.composite.COMPOSITE_COMPOSE)
+        self.assertEqual(compose.count(
+            f"  {PROBE.lower()}-migrator:\n"
+            f"    extends: {{ file: services/{PROBE.lower()}.yml, service: {PROBE.lower()}-migrator }}\n"
+            f"    depends_on:\n"
+            f"      sql: {{ condition: service_healthy }}\n"), 1)
+        lines = compose.split("\n")
+        start, end = scaffold.composite.service_block(lines, "  composite:", "the rendered file")
+        self.assertIn(
+            f"      {PROBE.lower()}-migrator: {{ condition: service_completed_successfully }}", lines[start:end])
+        self.assertLess(lines.index(f"  {PROBE.lower()}-migrator:"), start)
+
+    def test_an_api_s_port_is_published_and_exposed_and_a_worker_has_neither(self):
+        published = f'      - "127.0.0.1:{PORT}:{PORT}"'
+        self.assertEqual(self.updated("api", scaffold.composite.COMPOSITE_COMPOSE).split("\n").count(published), 1)
+        exposed = [
+            line for line in self.updated("api", scaffold.composite.COMPOSITE_DOCKERFILE).split("\n")
+            if line.startswith("EXPOSE ")]
+        self.assertEqual(len(exposed), 1)
+        ports = [int(port) for port in exposed[0].split()[1:]]
+        self.assertIn(PORT, ports)
+        self.assertEqual(ports, sorted(ports))
+
+        for relative in (scaffold.composite.COMPOSITE_COMPOSE, scaffold.composite.COMPOSITE_DOCKERFILE):
+            before = (REPO_ROOT / relative).read_bytes().decode("utf-8").replace("\r\n", "\n").split("\n")
+            after = self.updated("worker", relative).split("\n")
+            for line in ("    ports:", "EXPOSE"):
+                self.assertEqual(
+                    [found for found in after if found.startswith(("      - ", line))],
+                    [found for found in before if found.startswith(("      - ", line))])
+
+    def test_the_image_copies_every_project_the_host_references(self):
+        # The closure, read from the rendered project files rather than listed: a reference the template
+        # gains is a line the image owes, and its restore fails without it.
+        for shape, host in self.hosts.items():
+            with self.subTest(shape=shape):
+                created = self.shapes[shape].created
+                root = f"src/Services/{PROBE}"
+                closure, pending = set(), [f"{root}/{PROBE}.{host}/{PROBE}.{host}.csproj"]
+                while pending:
+                    project = pending.pop()
+                    if project in closure:
+                        continue
+                    closure.add(project)
+                    for reference in re.findall(r'<ProjectReference Include="([^"]+)"', created[project]):
+                        path = PurePosixPath(project).parent
+                        for part in reference.replace("\\", "/").split("/"):
+                            path = path.parent if part == ".." else path / part
+                        if path.as_posix() in created:
+                            pending.append(path.as_posix())
+                self.assertGreater(len(closure), 1, "the host references nothing, so this proves nothing")
+
+                dockerfile = self.updated(shape, scaffold.composite.COMPOSITE_DOCKERFILE).split("\n")
+                copied = {
+                    f"src/Services/{match.group(1)}" for line in dockerfile
+                    if (match := scaffold.composite.PROJECT_COPY.fullmatch(line)) and match.group(1).startswith(PROBE)}
+                self.assertEqual(copied, closure)
+
+    def test_a_second_and_a_third_host_join_beside_the_first(self):
+        # CI's `scaffold-build` renders all three shapes into one checkout.
+        with tempfile.TemporaryDirectory() as directory:
+            root = template_copy_with_composite(Path(directory))
+            apply(root, plan(root, PROBE, PORT, MIGRATION_ID))
+            apply(root, plan(root, SECOND_PROBE, None, MIGRATION_ID, host=new_service.WORKER_HOST))
+            apply(root, plan(
+                root, "Xray", None, MIGRATION_ID, host=new_service.WORKER_HOST, pure_consumer=True))
+
+            defaults = composite_defaults(
+                (root / scaffold.composite.COMPOSITE_DEFAULTS).read_bytes().decode("utf-8"))
+            for host in ("zulu-api", "yankee-worker", "xray-worker"):
+                self.assertIn(host, defaults["Hosts"])
+            ports = endpoint_ports(defaults)
+            self.assertEqual(len(ports), len(set(ports)))
+            table = (root / scaffold.composite.HOST_TABLE).read_bytes().decode("utf-8")
+            aliases = re.findall(r"(?m)^extern alias (\w+);", table)
+            self.assertEqual(aliases, sorted(aliases))
+            self.assertEqual(len(aliases), len(re.findall(r'(?m)^        new\("', table)))
+
+    def test_a_host_already_in_the_form_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = template_copy_with_composite(Path(directory))
+            first = plan(root, PROBE, PORT, MIGRATION_ID)
+            for relative in scaffold.composite.COMPOSITE_FILES:
+                with self.subTest(file=relative):
+                    original = (root / relative).read_bytes()
+                    (root / relative).write_bytes(first.updated[relative].encode("utf-8"))
+                    with self.assertRaises(ScaffoldError) as raised:
+                        plan(root, PROBE, PORT, MIGRATION_ID)
+                    self.assertIn(relative, str(raised.exception))
+                    (root / relative).write_bytes(original)
+
+    def test_a_port_another_host_listens_on_is_refused(self):
+        # A gRPC port is in the defaults and in no unit, so the unit check alone would pass it.
+        text = (REPO_ROOT / scaffold.composite.COMPOSITE_DEFAULTS).read_bytes().decode("utf-8")
+        unpublished = sorted(
+            {int(port) for port in scaffold.composite.ENDPOINT_PORT.findall(text)}
+            - scaffold.composite.published_ports(REPO_ROOT))
+        self.assertTrue(unpublished, "every endpoint's port is published, so this proves nothing")
+        with self.assertRaises(ScaffoldError) as raised:
+            render(port=unpublished[0])
+        self.assertIn(scaffold.composite.COMPOSITE_DEFAULTS, str(raised.exception))
+
+    def test_a_tree_without_the_composite_host_renders_without_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            rendered = render(repo_root=template_copy(Path(directory)))
+        self.assertEqual([path for path in rendered.updated if "omposite" in path], [])
+
+    def test_a_form_missing_one_of_its_files_is_refused_naming_it(self):
+        for relative in scaffold.composite.COMPOSITE_FILES:
+            with self.subTest(file=relative), tempfile.TemporaryDirectory() as directory:
+                root = template_copy_with_composite(Path(directory))
+                (root / relative).unlink()
+                with self.assertRaises(ScaffoldError) as raised:
+                    render(repo_root=root)
+                self.assertIn(relative, str(raised.exception))
+
+    def test_a_moved_anchor_is_refused_naming_its_file(self):
+        composite = scaffold.composite
+        moved = (
+            (composite.COMPOSITE_PROJECT, 'Aliases="CatalogApi"', 'Aliases="Catalogue"'),
+            (composite.HOST_TABLE, "extern alias CatalogApi;", "extern alias Catalogue;"),
+            (composite.HOST_TABLE, 'new("catalog-api", CatalogApi::', 'new("catalogue", CatalogApi::'),
+            (composite.HOST_TABLE, "GatewayApi::Program.Build)", "GatewayApi::Program.Build),"),
+            # Appended, since the anchor is the file's end: the last host's subtree closing `Hosts`.
+            (composite.COMPOSITE_DEFAULTS, None, "// A line after the last brace.\n"),
+            (composite.COMPOSITE_DEFAULTS, '"Health"', '"Probe"'),
+            (composite.COMPOSITE_DOCKERFILE, "COPY src/Services/Catalog/Catalog.Infrastructure/", "COPY src/Catalog/"),
+            (composite.COMPOSITE_DOCKERFILE, "EXPOSE ", "# EXPOSE "),
+            (composite.COMPOSITE_COMPOSE, "  composite:", "  everything:"),
+            (composite.COMPOSITE_COMPOSE, "service: catalog-migrator }", "service: catalogue-migrator }"),
+            (composite.COMPOSITE_COMPOSE, "      catalog-migrator: { condition:", "      catalogue: { condition:"),
+            (composite.COMPOSITE_COMPOSE, "Hosts__gateway__", "Hosts__edge__"),
+            (composite.COMPOSITE_COMPOSE, "    ports:", "    expose:"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            base = template_copy_with_composite(Path(directory) / "base")
+            for number, (relative, old, new) in enumerate(moved):
+                with self.subTest(file=relative, anchor=old):
+                    root = Path(directory) / str(number)
+                    shutil.copytree(base, root)
+                    text = (root / relative).read_bytes().decode("utf-8")
+                    if old is not None:
+                        self.assertIn(old, text, "the case, not the render")
+                    (root / relative).write_bytes(
+                        (text + new if old is None else text.replace(old, new)).encode("utf-8"))
+
+                    # A worker, whose port the `Health` endpoints allot; every other anchor is any shape's.
+                    with self.assertRaises(ScaffoldError) as raised:
+                        worker(repo_root=root) if old == '"Health"' else render(repo_root=root)
+                    self.assertIn(relative, str(raised.exception))
+
+    def test_a_host_that_ships_settings_is_refused(self):
+        # The render omits the template's appsettings.json; one that kept it owes a HostSettings line.
+        created = dict(self.shapes["api"].created)
+        settings = f"src/Services/{PROBE}/{PROBE}.Api/appsettings.json"
+        self.assertNotIn(settings, created)
+        created[settings] = "{}"
+        with self.assertRaises(ScaffoldError) as raised:
+            scaffold.composite.update_project(REPO_ROOT, Names(PROBE), created)
+        self.assertIn("HostSettings", str(raised.exception))
 
 
 class RendersOnEitherCheckout(unittest.TestCase):
@@ -1563,7 +1853,7 @@ class EveryGateSeesTheWorkerRender(unittest.TestCase):
     def test_the_render_is_the_nine_projects_the_suite_is_about(self):
         # The floor. A render that produced no project file would satisfy every
         # assertion below by having nothing for a gate to miss.
-        projects = [p for p in self.paths if p.endswith(".csproj")]
+        projects = [p for p in self.rendered.created if p.endswith(".csproj")]
         self.assertEqual(len(projects), 9, projects)
 
     def test_the_licence_gate_walks_every_rendered_project_file(self):
@@ -1765,7 +2055,7 @@ class EveryGateSeesThePureConsumerRender(unittest.TestCase):
         cls.paths = sorted({**cls.rendered.created, **cls.rendered.updated})
 
     def test_the_render_is_the_seven_projects_the_suite_is_about(self):
-        projects = [p for p in self.paths if p.endswith(".csproj")]
+        projects = [p for p in self.rendered.created if p.endswith(".csproj")]
         self.assertEqual(len(projects), 7, projects)
 
     def test_the_licence_gate_walks_every_rendered_project_file(self):
