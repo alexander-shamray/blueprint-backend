@@ -1,0 +1,119 @@
+using Payments.Application.Orders;
+using Payments.Application.Provider;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
+
+namespace Payments.Application.Tests;
+
+/// <summary>The order store as an authorisation's two units use it: one record, and a count of its locks.</summary>
+internal sealed class LockingOrderStore : IPaymentOrderStore
+{
+    public PaymentOrderRecord? Record { get; set; }
+
+    public int LockCalls { get; private set; }
+
+    public Task<PaymentOrderRecord?> LockAsync(OrderId id, CancellationToken ct)
+    {
+        LockCalls++;
+        return Task.FromResult(Record);
+    }
+
+    public Task RecordPlacedAsync(
+        OrderId id,
+        Guid customerId,
+        decimal total,
+        string currency,
+        DateTimeOffset placedAt,
+        IReadOnlyList<Guid> erasedUnder,
+        CancellationToken ct) =>
+        throw new NotSupportedException("Not exercised on the authorise path.");
+
+    public Task RecordCancelledAsync(OrderId id, DateTimeOffset cancelledAt, CancellationToken ct) =>
+        throw new NotSupportedException("Not exercised on the authorise path.");
+
+    public Task<int> AnonymiseCustomerAsync(Guid subjectId, Guid requestId, CancellationToken ct) =>
+        throw new NotSupportedException("Not exercised on the authorise path.");
+
+    public Task<int> AnonymiseOrderAsync(OrderId id, Guid customerId, CancellationToken ct) =>
+        throw new NotSupportedException("Not exercised on the authorise path.");
+}
+
+/// <summary>Tells a read made before the lock from one made after, through the store it is handed.</summary>
+internal sealed class RecordingIntents(LockingOrderStore orders) : IPaymentIntentRepository
+{
+    private readonly Dictionary<OrderId, PaymentIntent> _byOrder = [];
+
+    public List<PaymentIntent> Added { get; } = [];
+
+    public int GetCallsBeforeLock { get; private set; }
+
+    public void Seed(PaymentIntent intent) => _byOrder[intent.Id] = intent;
+
+    public Task<PaymentIntent?> GetAsync(OrderId id, CancellationToken ct)
+    {
+        if (orders.LockCalls == 0)
+            GetCallsBeforeLock++;
+
+        return Task.FromResult(_byOrder.GetValueOrDefault(id));
+    }
+
+    public void Add(PaymentIntent intent)
+    {
+        Added.Add(intent);
+        _byOrder[intent.Id] = intent;
+    }
+}
+
+internal sealed class RecordingProvider : IPaymentProvider
+{
+    public StartResult Answer { get; set; } = new StartResult.Authorised("psp_default");
+
+    public Exception? StartFault { get; set; }
+
+    public Exception? VoidFault { get; set; }
+
+    public RefundResult RefundAnswer { get; set; } = new RefundResult.Succeeded();
+
+    public List<StartRequest> Requests { get; } = [];
+
+    public List<VoidRequest> Voids { get; } = [];
+
+    public List<RefundRequest> Refunds { get; } = [];
+
+    public Task<StartResult> StartAsync(StartRequest request, CancellationToken ct)
+    {
+        Requests.Add(request);
+        return StartFault is null ? Task.FromResult(Answer) : Task.FromException<StartResult>(StartFault);
+    }
+
+    public Task VoidAsync(VoidRequest request, CancellationToken ct)
+    {
+        if (VoidFault is not null)
+            return Task.FromException(VoidFault);
+
+        Voids.Add(request);
+        return Task.CompletedTask;
+    }
+
+    public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct)
+    {
+        Refunds.Add(request);
+        return Task.FromResult(RefundAnswer);
+    }
+
+    public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct) => throw Unused();
+
+    public Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken ct) => throw Unused();
+
+    public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) => throw Unused();
+
+    public ProviderNotification ReadNotification(ProviderNotificationRequest request, DateTimeOffset now) =>
+        throw Unused();
+
+    private static NotSupportedException Unused() => new("No handler under test calls this operation.");
+}
+
+internal sealed class FixedClock(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
+}

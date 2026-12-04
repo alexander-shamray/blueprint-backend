@@ -22,6 +22,19 @@ public class StartResultTests
     }
 
     [Fact]
+    public void An_action_required_answer_prints_without_its_payload()
+    {
+        // A record prints its members, and a record that holds one prints it too: a log line or an exception
+        // message built from either would carry a bearer value (ADR-235).
+        ProviderAction action = new(ProviderAction.Redirect, "https://pay.invalid/secret-path");
+        StartResult answer = new StartResult.ActionRequired("psp_1", action, DateTimeOffset.UnixEpoch);
+
+        action.ToString().ShouldNotContain("secret-path");
+        answer.ToString().ShouldNotContain("secret-path");
+        answer.ToString().ShouldContain("psp_1");
+    }
+
+    [Fact]
     public void The_four_results_are_the_only_four()
     {
         // Every type in the assembly, public or not: a record's copy

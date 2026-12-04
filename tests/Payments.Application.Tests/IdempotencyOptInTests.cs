@@ -113,8 +113,13 @@ public class IdempotencyOptInTests
     {
         // §8.5: a command dispatched from a command handler lands in its parent's open transaction. An integration
         // event handler may dispatch, since §9.5's InboxFilter opens no transaction before the consumer returns.
-        // Reach is constructor parameters only.
+        // Reach is constructor parameters only. The handler of a command that spans units of work is the one
+        // that may: no transaction is open around it, and TransactionBehavior refuses it a key (§6.3).
         IEnumerable<string> offenders = CommandHandlers()
+            .Where(t => !t.GetInterfaces().Any(i =>
+                i.IsGenericType &&
+                i.GetGenericTypeDefinition() == typeof(ICommandHandler<,>) &&
+                typeof(ISpansUnitsOfWork).IsAssignableFrom(i.GetGenericArguments()[0])))
             .Where(t => t
                 .GetConstructors()
                 .SelectMany(c => c.GetParameters())

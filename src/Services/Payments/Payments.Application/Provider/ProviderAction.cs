@@ -6,4 +6,7 @@ public sealed record ProviderAction(string Kind, string Payload)
 {
     public const string Redirect = "redirect";
     public const string Display = "display";
+
+    // Left out of what the record prints, and so of whatever prints a record that holds one (ADR-235).
+    public override string ToString() => $"{nameof(ProviderAction)} {{ Kind = {Kind} }}";
 }
