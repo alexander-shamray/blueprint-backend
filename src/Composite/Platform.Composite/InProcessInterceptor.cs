@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
 
@@ -15,13 +16,23 @@ internal sealed class InProcessInterceptor(InProcessGrpc grpc, string host, stri
     {
         ArgumentNullException.ThrowIfNull(continuation);
 
+        long started = Stopwatch.GetTimestamp();
         if (grpc.Route(host, context.Method) is not { } method)
-            return continuation(request, context);
+        {
+            AsyncUnaryCall<TResponse> sent = continuation(request, context);
+
+            return new AsyncUnaryCall<TResponse>(
+                SentAsync(sent.ResponseAsync, context.Method, started),
+                sent.ResponseHeadersAsync,
+                sent.GetStatus,
+                sent.GetTrailers,
+                sent.Dispose);
+        }
 
         InProcessCall call = Start(method, request, context);
 
         return new AsyncUnaryCall<TResponse>(
-            ReplyAsync(call, context.Method),
+            ReplyAsync(call, context.Method, started),
             call.Headers,
             () => call.Status,
             () => call.Trailers,
@@ -35,11 +46,28 @@ internal sealed class InProcessInterceptor(InProcessGrpc grpc, string host, stri
     {
         ArgumentNullException.ThrowIfNull(continuation);
 
+        long started = Stopwatch.GetTimestamp();
         if (grpc.Route(host, context.Method) is not { } method)
-            return continuation(request, context);
+        {
+            StatusCode status = StatusCode.OK;
+            try
+            {
+                return continuation(request, context);
+            }
+            catch (Exception thrown)
+            {
+                status = StatusOf(thrown);
+
+                throw;
+            }
+            finally
+            {
+                grpc.Ended(host, context.Method, InProcessGrpc.WireRoute, started, status);
+            }
+        }
 
         // Blocked on, as Grpc.Net.Client's own blocking call is.
-        return ReplyAsync(Start(method, request, context), context.Method).GetAwaiter().GetResult();
+        return ReplyAsync(Start(method, request, context), context.Method, started).GetAwaiter().GetResult();
     }
 
     public override AsyncServerStreamingCall<TResponse> AsyncServerStreamingCall<TRequest, TResponse>(
@@ -121,8 +149,47 @@ internal sealed class InProcessInterceptor(InProcessGrpc grpc, string host, stri
         await credentials.SendAsync(hop);
     }
 
-    private static async Task<TResponse> ReplyAsync<TRequest, TResponse>(
+    // Recorded before the caller resumes, so a caller that has its reply finds the call measured.
+    private async Task<TResponse> ReplyAsync<TRequest, TResponse>(
         InProcessCall call,
-        Method<TRequest, TResponse> method) =>
-        Payload.Read(method.ResponseMarshaller, await call.Reply);
+        Method<TRequest, TResponse> method,
+        long started)
+    {
+        try
+        {
+            return Payload.Read(method.ResponseMarshaller, await call.Reply);
+        }
+        finally
+        {
+            grpc.Ended(host, method, InProcessGrpc.InProcessRoute, started, call.Status.StatusCode);
+        }
+    }
+
+    private async Task<TResponse> SentAsync<TResponse>(Task<TResponse> reply, IMethod called, long started)
+    {
+        StatusCode status = StatusCode.OK;
+        try
+        {
+            return await reply;
+        }
+        catch (Exception thrown)
+        {
+            status = StatusOf(thrown);
+
+            throw;
+        }
+        finally
+        {
+            grpc.Ended(host, called, InProcessGrpc.WireRoute, started, status);
+        }
+    }
+
+    // What Grpc.Net.Client ends a call with: a status, or the caller's own cancellation where the channel throws it.
+    private static StatusCode StatusOf(Exception thrown) =>
+        thrown switch
+        {
+            RpcException ended => ended.StatusCode,
+            OperationCanceledException => StatusCode.Cancelled,
+            _ => StatusCode.Unknown
+        };
 }

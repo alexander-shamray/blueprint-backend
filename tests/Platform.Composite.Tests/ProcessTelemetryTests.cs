@@ -118,8 +118,8 @@ public sealed class ProcessTelemetryTests(CompositeWorld world)
             composite.Telemetry.Meters
         ];
 
-        // §13.2's shared meter, as each host's own RequestMetrics makes it, and one no factory made, as
-        // MassTransit's is.
+        // §13.2's shared meter, as each host's own RequestMetrics makes it, one no factory made, as
+        // MassTransit's is, and the composite host's own, which no host's prefix names.
         composite.Hosts[Service].Services
             .GetRequiredService<IMeterFactory>()
             .Create("Commerce.Requests")
@@ -128,12 +128,14 @@ public sealed class ProcessTelemetryTests(CompositeWorld world)
 
         using Meter unscoped = new("MassTransit");
         unscoped.CreateCounter<long>("probe.unscoped").Add(1);
+        composite.Grpc.Meter.CreateCounter<long>("probe.composite").Add(1);
 
         foreach (MeterProvider provider in providers)
             provider.ForceFlush();
 
         Exporters(metrics, "probe.scoped").ShouldBe([Service]);
         Exporters(metrics, "probe.unscoped").ShouldBe([Process]);
+        Exporters(metrics, "probe.composite").ShouldBe([Process]);
 
         // Each under its own name: the host's is its assembly's, as in a process of its own (§13.2).
         WebApplication service = composite.Hosts[Service];
