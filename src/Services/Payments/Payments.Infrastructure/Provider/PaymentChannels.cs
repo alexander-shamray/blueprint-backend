@@ -12,7 +12,7 @@ internal sealed class PaymentChannels(
     public string Default => settings.Default;
 
     public IPaymentProvider For(string channel) =>
-        settings.Channels.ContainsKey(channel)
-            ? new HttpPaymentProvider(clients.CreateClient(DependencyInjection.ClientName(channel)), metrics, channel)
+        settings.Channels.TryGetValue(channel, out PaymentChannelSettings? found)
+            ? new HttpPaymentProvider(clients.CreateClient(DependencyInjection.ClientName(channel)), metrics, found)
             : throw new UnknownPaymentChannelException(channel);
 }

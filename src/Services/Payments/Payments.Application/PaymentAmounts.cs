@@ -28,4 +28,15 @@ public static class PaymentAmounts
 
         return minor == decimal.Truncate(minor) && minor <= long.MaxValue ? decimal.ToInt64(minor) : null;
     }
+
+    /// <summary>The amount a provider gave in minor units, at its currency's exponent (ADR-067).</summary>
+    public static decimal FromMinorUnits(long minor, string currency)
+    {
+        decimal amount = minor;
+
+        for (int place = CurrencyMinorUnits.Of(currency); place > 0; place--)
+            amount /= 10m;
+
+        return amount;
+    }
 }

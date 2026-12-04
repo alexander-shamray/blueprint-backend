@@ -1,0 +1,26 @@
+{
+  "Guid": "5b7e3f0a-0061-4000-8000-000000000061",
+  "Title": "A read of an 03 payment is still waiting on the customer",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "WildcardMatcher",
+          "Pattern": "/v2/payments/psp_03_*"
+        }
+      ]
+    },
+    "Methods": [
+      "GET"
+    ]
+  },
+  "Response": {
+    "StatusCode": 200,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"reference\":\"{{request.PathSegments.[2]}}\",\"status\":\"pending\",\"authorisedMinor\":4210,\"capturedMinor\":0,\"currency\":\"EUR\",\"refunds\":[]}",
+    "UseTransformer": true
+  }
+}

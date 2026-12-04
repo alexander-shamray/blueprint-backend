@@ -47,6 +47,19 @@ public sealed class PausingPaymentProvider(IPaymentProvider inner, ProviderGateS
     }
 
     public Task VoidAsync(VoidRequest request, CancellationToken ct) => inner.VoidAsync(request, ct);
+
+    public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct) => inner.CapabilitiesAsync(ct);
+
+    public Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken ct) =>
+        inner.CaptureAsync(request, ct);
+
+    public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct) =>
+        inner.RefundAsync(request, ct);
+
+    public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) => inner.GetAsync(reference, ct);
+
+    public ProviderNotification ReadNotification(ProviderNotificationRequest request, DateTimeOffset now) =>
+        inner.ReadNotification(request, now);
 }
 
 /// <summary>One armed pause; disposing releases it, so a failing test cannot leave a consumer parked.</summary>

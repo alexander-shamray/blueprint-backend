@@ -72,18 +72,29 @@ public sealed class AuthorisePaymentHandler(
 
         // Chosen once: the intent keeps it, and every later call for this payment goes where this one went.
         string channel = channels.Default;
-        StartResult verdict = await channels.For(channel).StartAsync(
+        IPaymentProvider provider = channels.For(channel);
+        StartResult verdict = await provider.StartAsync(
             new StartRequest(order.Value, record.CustomerId!.Value, command.Amount, command.Currency),
             ct);
 
         if (verdict is StartResult.Authorised authorised)
             Authorised(log, order.Value, authorised.Reference, null);
 
+        // ADR-233: an intent cannot yet wait on a customer, so the payment is cancelled before it is declined.
+        if (verdict is StartResult.ActionRequired waiting)
+        {
+            await provider.VoidAsync(new VoidRequest(order.Value, waiting.Reference), ct);
+            verdict = new StartResult.Declined(DeclineReasons.ActionUnsupported);
+        }
+
         DateTimeOffset now = clock.GetUtcNow();
         intents.Add(verdict switch
         {
             StartResult.Authorised a =>
                 PaymentIntent.Authorise(order, command.Amount, command.Currency, channel, a.Reference, now),
+            // Money already taken is recorded as held: the order's later steps are the same either way (ADR-233).
+            StartResult.Captured c =>
+                PaymentIntent.Authorise(order, command.Amount, command.Currency, channel, c.Reference, now),
             StartResult.Declined d =>
                 PaymentIntent.Decline(order, command.Amount, command.Currency, channel, d.Reason, now),
             _ => throw new InvalidOperationException($"Unknown verdict {verdict.GetType().Name}.")

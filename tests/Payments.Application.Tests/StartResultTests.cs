@@ -16,13 +16,13 @@ public class StartResultTests
         string authorise = new StartRequest(order, Guid.CreateVersion7(), 1m, "EUR").IdempotencyKey;
         string @void = new VoidRequest(order, "psp_x").IdempotencyKey;
 
-        authorise.ShouldBe("authorise:7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
+        authorise.ShouldBe("start:7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
         @void.ShouldBe("void:7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
         authorise.ShouldNotBe(@void, "a void replayed under the authorisation's key would return the authorisation");
     }
 
     [Fact]
-    public void The_two_results_are_the_only_two()
+    public void The_four_results_are_the_only_four()
     {
         // Every type in the assembly, public or not: a record's copy
         // constructor is protected, so a nested type is not the only one
@@ -32,7 +32,7 @@ public class StartResultTests
             .Where(t => t.IsSubclassOf(typeof(StartResult)))
             .Select(t => t.Name)
             .ShouldBe(
-                ["Authorised", "Declined"],
+                ["Authorised", "Captured", "Declined", "ActionRequired"],
                 ignoreOrder: true,
                 "a transient fault is an exception, so it can never reach the saga as a decline");
     }

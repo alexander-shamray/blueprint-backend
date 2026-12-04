@@ -96,7 +96,7 @@ public abstract class FulfilmentJourney(JourneyWorld world)
                 $"{asked.Length} requests under key {keys[0]}; {Describe(asked, world.Provider)}; " +
                 world.PaymentsHost.Sends.Describe());
 
-        if (asked.Length == 0 || keys.Length != 1 || keys[0] != $"authorise:{order.Id}")
+        if (asked.Length == 0 || keys.Length != 1 || keys[0] != $"start:{order.Id}")
             Assert.Fail(
                 "one order is one charge, however many times a message was delivered; " +
                 Describe(asked, world.Provider) + "; " + world.PaymentsHost.Sends.Describe());

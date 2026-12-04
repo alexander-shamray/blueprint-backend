@@ -21,6 +21,15 @@ public static class DependencyInjection
     // The setting's name, never its value.
     public static string ApiKeyKey(string channel) => $"{ChannelsKey}:{channel}:ApiKey";
 
+    // The setting's name, never its value.
+    public static string NotificationSecretKey(string channel) => $"{ChannelsKey}:{channel}:NotificationSecret";
+
+    public static string ReturnUrlKey(string channel) => $"{ChannelsKey}:{channel}:ReturnUrl";
+
+    public static string DescriptionKey(string channel) => $"{ChannelsKey}:{channel}:Description";
+
+    public static string LocaleKey(string channel) => $"{ChannelsKey}:{channel}:Locale";
+
     internal static string ClientName(string channel) => $"payment-channel:{channel}";
 
     public static IServiceCollection AddPaymentChannels(
@@ -122,8 +131,17 @@ public static class DependencyInjection
                 $"{apiKeyKey} is not configured. Payments does not call a provider unauthenticated.");
         }
 
-        return new PaymentChannelSettings(name, baseAddress, apiKey);
+        return new PaymentChannelSettings(
+            name,
+            baseAddress,
+            apiKey,
+            Optional(configuration[NotificationSecretKey(name)]),
+            Optional(configuration[ReturnUrlKey(name)]),
+            Optional(configuration[DescriptionKey(name)]),
+            Optional(configuration[LocaleKey(name)]));
     }
+
+    private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     // One pipeline per channel: one provider's outage opens its own circuit and no other's.
     private static void AddClient(IServiceCollection services, PaymentChannelSettings channel)

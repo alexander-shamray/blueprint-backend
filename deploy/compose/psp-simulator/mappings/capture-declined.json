@@ -1,0 +1,28 @@
+{
+  "Guid": "5b7e3f0a-0041-4000-8000-000000000041",
+  "Title": "A capture of an 07 payment is declined as capture_expired",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "WildcardMatcher",
+          "Pattern": "/v2/payments/psp_07_*/capture"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ]
+  },
+  "Response": {
+    "StatusCode": 402,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "BodyAsJson": {
+      "status": "declined",
+      "code": "capture_expired"
+    }
+  }
+}

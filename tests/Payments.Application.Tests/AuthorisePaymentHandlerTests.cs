@@ -275,6 +275,43 @@ public class AuthorisePaymentHandlerTests
         _intents.Added.ShouldHaveSingleItem().Channel.ShouldBe("second");
     }
 
+    [Fact]
+    public async Task A_start_that_captured_in_one_step_is_recorded_as_authorised()
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = Placed(order);
+        _provider.Answer = new StartResult.Captured("psp_1");
+
+        await Handler().HandleAsync(
+            new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
+            TestContext.Current.CancellationToken);
+
+        PaymentIntent intent = _intents.Added.ShouldHaveSingleItem();
+        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
+        intent.Reference.ShouldBe("psp_1");
+        _provider.Voids.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_start_that_needs_the_customer_is_cancelled_at_the_provider_and_declined()
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = Placed(order);
+        _provider.Answer = new StartResult.ActionRequired(
+            "psp_1",
+            new ProviderAction(ProviderAction.Redirect, "https://psp.example/pay/1"),
+            Now.AddMinutes(15));
+
+        await Handler().HandleAsync(
+            new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
+            TestContext.Current.CancellationToken);
+
+        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(order.Value, "psp_1"));
+        PaymentIntent intent = _intents.Added.ShouldHaveSingleItem();
+        intent.Status.ShouldBe(PaymentIntentStatus.Declined);
+        intent.DeclineReason.ShouldBe(DeclineReasons.ActionUnsupported);
+    }
+
     private sealed class FakeProvider : IPaymentProvider
     {
         public StartResult Answer { get; set; } = new StartResult.Authorised("psp_default");
@@ -287,8 +324,26 @@ public class AuthorisePaymentHandlerTests
             return Task.FromResult(Answer);
         }
 
-        public Task VoidAsync(VoidRequest request, CancellationToken ct) =>
-            throw new NotSupportedException("Not exercised on the authorise path.");
+        public List<VoidRequest> Voids { get; } = [];
+
+        public Task VoidAsync(VoidRequest request, CancellationToken ct)
+        {
+            Voids.Add(request);
+            return Task.CompletedTask;
+        }
+
+        public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct) => throw Unused();
+
+        public Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken ct) => throw Unused();
+
+        public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct) => throw Unused();
+
+        public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) => throw Unused();
+
+        public ProviderNotification ReadNotification(ProviderNotificationRequest request, DateTimeOffset now) =>
+            throw Unused();
+
+        private static NotSupportedException Unused() => new("No handler under test calls this operation.");
     }
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider

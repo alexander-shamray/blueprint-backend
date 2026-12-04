@@ -1,0 +1,32 @@
+{
+  "Guid": "5b7e3f0a-0008-4000-8000-000000000008",
+  "Title": "Minor units ending 08 are authorised, and their refund is only accepted",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v2/payments"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"amountMinor\"\\s*:\\s*(\\d*0)?8\\s*[,}]"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 201,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"status\":\"authorised\",\"reference\":\"psp_08_{{request.headers.Idempotency-Key}}\"}",
+    "UseTransformer": true
+  }
+}

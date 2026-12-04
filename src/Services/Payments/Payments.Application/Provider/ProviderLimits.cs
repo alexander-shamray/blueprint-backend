@@ -7,4 +7,7 @@ public static class ProviderLimits
 
     /// <summary>A channel's configured name, which an intent keeps and a route later carries.</summary>
     public const int MaxChannelNameLength = 64;
+
+    /// <summary>A URL or a code's payload; what a provider sends beyond it is not an action a client can use.</summary>
+    public const int MaxActionPayloadLength = 2048;
 }

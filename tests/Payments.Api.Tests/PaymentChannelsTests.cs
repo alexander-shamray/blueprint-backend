@@ -158,7 +158,7 @@ public sealed class PaymentChannelsTests : IDisposable
                 Response
                     .Create()
                     .WithStatusCode(201)
-                    .WithBody($"{{\"status\":\"approved\",\"reference\":\"{reference}\"}}"));
+                    .WithBody($"{{\"status\":\"authorised\",\"reference\":\"{reference}\"}}"));
 
     private static Dictionary<string, string?> Channel(string name, string baseUrl, string apiKey = "not-a-real-key") =>
         new()

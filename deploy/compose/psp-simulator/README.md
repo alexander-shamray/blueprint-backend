@@ -3,26 +3,43 @@
 [§3.1](../../../docs/backend-architecture/03-bounded-contexts.md)'s payment
 provider, simulated: a WireMock.Net server loaded with the mappings in
 `mappings/`, which the adapter's own tests and this Compose unit both read.
-Section 9 of [the service design
-spec](../../../docs/superpowers/specs/2026-09-18-payments-service-design.md)
-is the specification; this file is what a person at the keyboard needs.
+It serves the neutral payment protocol, version 2, which
+[`docs/protocols/payment-provider-v2.yaml`](../../../docs/protocols/payment-provider-v2.yaml)
+owns; this file is what a person at the keyboard needs.
 
 ## Scripted amounts
 
-The verdict is scripted by the amount's minor units:
+A payment's course is scripted by the last two digits of the amount's minor
+units when it is opened, and `ProtocolDocumentTests` holds this table to
+the mappings:
 
-| Minor units | Answer |
-|---|---|
-| `.01` | 402 `card_declined` |
-| `.02` | 402 `insufficient_funds` |
-| `.05` | 503 |
-| `.09` | a delay past the adapter's total |
-| any other | 201 `approved` |
-| a void | 200 |
+| Minor units | Opening a payment answers | Later |
+|---|---|---|
+| `01` | 402 `card_declined` | |
+| `02` | 402 `insufficient_funds` | |
+| `03` | 201 `action_required`, a `redirect` | a read answers `pending` |
+| `04` | 201 `action_required`, a `display` | a read answers `pending` |
+| `05` | 503 | |
+| `06` | 201 `captured` | a read answers `captured` |
+| `07` | 201 `authorised` | a capture is declined, `capture_expired` |
+| `08` | 201 `authorised` | a refund is only `accepted` |
+| `09` | 201 `authorised`, after a delay past the adapter's total | |
+| any other | 201 `authorised` | |
 
-The reference is `psp_` followed by the request's `Idempotency-Key` header,
-templated from the request, so a replay of the same key answers the same
-reference.
+Every other call succeeds: a capture and a void answer 200, a refund 201
+`succeeded`, and `GET /v2/capabilities` offers every capability.
+
+The reference is `psp_`, the two digits and `_` where the scenario has a
+later step, and the request's `Idempotency-Key` header, templated from the
+request, so a replay of the same key answers the same reference and the
+later routes can tell the scenario from the reference alone.
+
+## What it does not do
+
+The server keeps no state. A read answers fixed figures whatever was
+opened, a payment waiting on the customer never gets its verdict, an
+accepted refund never settles, and nothing is ever sent to Payments'
+notification ingress. A reference of `psp_unknown` reads as 404.
 
 The server's own view is at `http://localhost:5190/__admin/mappings` and
 `/__admin/requests`.

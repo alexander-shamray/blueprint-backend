@@ -163,7 +163,7 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
         await PublishAsync(Placed(order, 42.10m));
         await SendAsync(new AuthorisePayment(order, 42.10m, "EUR"));
         fixture.Provider
-            .Given(Request.Create().WithPath("/v1/authorisations/*/void").UsingPost())
+            .Given(Request.Create().WithPath("/v2/payments/*/void").UsingPost())
             .AtPriority(0)
             .RespondWith(Response.Create().WithStatusCode(409));
 
@@ -259,7 +259,7 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
             e.RequestMessage!.Path.EndsWith("/void", StringComparison.Ordinal));
 
     private int AuthoriseCalls() =>
-        fixture.Provider.LogEntries.Count(e => e.RequestMessage!.Path == "/v1/authorisations");
+        fixture.Provider.LogEntries.Count(e => e.RequestMessage!.Path == "/v2/payments");
 
     /// <summary>Polls rather than sleeps, over a budget a redelivery on the ladder's clock can widen.</summary>
     private static async Task Eventually(Func<Task<int>> read, int expected, string because, TimeSpan? budget = null)
