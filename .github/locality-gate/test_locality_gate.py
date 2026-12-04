@@ -227,6 +227,7 @@ class TouchSetGrammar(unittest.TestCase):
             ("a closer before the opener", "> <?\n" + hidden + "?>\n" + table),
             # CommonMark can leave a closed opener as text, so a later one it closes does not shelter is judged.
             ("an open comment after a closed one", "t <? <!-- x >\n" + hidden + "-->\n" + table),
+            ("an open comment before a closed one", "<!-- x <? y >\n" + hidden + "-->\n" + table),
             ("a fence line inside one", "<?\n```\n?>\n" + table + "```\n" + hidden + "```\n"),
             ("in a fence GitHub may have ended", "- note\n\n  ```\n<![CDATA[\n```\n" + hidden),
         ):
