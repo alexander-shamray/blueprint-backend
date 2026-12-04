@@ -84,6 +84,9 @@ public sealed class ProcessTelemetry : IDisposable
                 foreach (string prefix in prefixes)
                     meters.SubscribeMeters(prefix);
 
+                // The process's own, which no host's prefix names (ADR-227).
+                meters.AddMeter(InProcessGrpc.MeterName);
+
                 meters.AddView(instrument => Kept(instrument.Meter.Scope is null));
             })
             .WithTracing(tracing => tracing

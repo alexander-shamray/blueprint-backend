@@ -177,8 +177,9 @@ the token the wire would carry and no connection
 the loopback addresses `composite.json` gives each client, so one image can
 be compared with itself; a hop to a host `Composite__Run` left out takes
 that address either way and needs it overridden to wherever that host runs.
-`InProcessGrpc` owns the key and counts both routes on a meter of its own,
-which no host exports: `dotnet-counters` on the process reads it.
+`InProcessGrpc` owns the key, and counts and times both routes on a meter of
+its own, which `ProcessTelemetry` exports under the process's name
+([ADR-230](../../docs/backend-architecture/adr/ADR-230-in-the-composite-host-one-provider-owns-every-span-and-each-meter-no-hosts-factory-made-adding-to-adr-226.md)).
 
 ## Seeded products
 

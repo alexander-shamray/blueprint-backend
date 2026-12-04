@@ -83,6 +83,45 @@ public sealed class InProcessGrpcTests : IAsyncLifetime
         inProcess.ShouldBe(wire);
     }
 
+    [Theory]
+    [InlineData(true, InProcessGrpc.InProcessRoute)]
+    [InlineData(false, InProcessGrpc.WireRoute)]
+    public async Task A_unary_call_is_timed_once_on_the_route_it_took_with_the_status_it_ended_with(
+        bool inProcess,
+        string route)
+    {
+        ProbeClient client = _pair.Client(inProcess);
+
+        await client.DoAsync("say");
+        await Should.ThrowAsync<RpcException>(async () => await client.DoAsync("rpc"));
+        client.Do("say");
+        Should.Throw<RpcException>(() => client.Do("rpc"));
+
+        IReadOnlyList<CallCounts.Timed> timed = _pair.Counts.Durations(route, DoMethod);
+
+        timed.Select(call => call.Status)
+            .ShouldBe([StatusCode.OK, StatusCode.NotFound, StatusCode.OK, StatusCode.NotFound]);
+        timed.ShouldAllBe(call => call.Unit == "s" && call.Seconds > 0 && call.Caller == ProbePair.CallerName);
+
+        // One measurement a call the counter counted, and none on the route it did not take.
+        (_pair.Counts.InProcess(DoMethod) + _pair.Counts.Wire(DoMethod)).ShouldBe(timed.Count);
+        _pair.Counts.Durations(inProcess ? InProcessGrpc.WireRoute : InProcessGrpc.InProcessRoute, DoMethod)
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_call_its_deadline_ended_is_timed_as_its_caller_waited_and_not_as_its_owner_ran()
+    {
+        TimeSpan allowed = TimeSpan.FromMilliseconds(200);
+
+        await Should.ThrowAsync<RpcException>(async () => await _pair.Client(inProcess: true)
+            .DoAsync("wait", new CallOptions(deadline: DateTime.UtcNow.Add(allowed))));
+
+        CallCounts.Timed timed = _pair.Counts.Durations(InProcessGrpc.InProcessRoute, DoMethod).ShouldHaveSingleItem();
+        timed.Status.ShouldBe(StatusCode.DeadlineExceeded);
+        timed.Seconds.ShouldBeGreaterThan(allowed.TotalSeconds / 2);
+    }
+
     [Fact]
     public async Task A_client_made_by_name_and_one_injected_are_both_answered_in_process()
     {
@@ -123,6 +162,9 @@ public sealed class InProcessGrpcTests : IAsyncLifetime
 
         _pair.Counts.Wire(Probe.Stream.FullName).ShouldBe(1);
         _pair.Counts.InProcess(Probe.Stream.FullName).ShouldBe(0);
+
+        // Counted and not timed: the histogram is of the calls that have one reply to wait on.
+        _pair.Counts.Durations(InProcessGrpc.WireRoute, Probe.Stream.FullName).ShouldBeEmpty();
     }
 
     [Fact]
