@@ -32,8 +32,11 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
     where TEntryPoint : class
     where TDbContext : DbContext
 {
-    /// <summary>SQL Server's deadlock-victim error, the one fault <see cref="ResetAsync"/> retries.</summary>
+    /// <summary>SQL Server's deadlock-victim error, one face of the race <see cref="ResetAsync"/> retries.</summary>
     private const int DeadlockVictim = 1205;
+
+    /// <summary>A delete a reference refuses, the other: a row committed behind the delete of its own table.</summary>
+    private const int ReferenceConflict = 547;
 
     /// <summary>Attempts, not retries.</summary>
     private const int ResetAttempts = 3;
@@ -274,7 +277,7 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
                 await _respawner.ResetAsync(connection);
                 break;
             }
-            catch (SqlException e) when (e.Number == DeadlockVictim && attempt < ResetAttempts)
+            catch (SqlException e) when (e.Number is DeadlockVictim or ReferenceConflict && attempt < ResetAttempts)
             {
                 await Task.Delay(
                     TimeSpan.FromMilliseconds(100 * attempt),
