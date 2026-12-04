@@ -1183,7 +1183,11 @@ excludes both halves of the pair, `.env.example`
 ([§14.1](14-local-development.md)), the broker definitions that grant the new
 service an account of its own — without which it renders a service that starts
 and cannot authenticate, since the broker holds no shared principal
-([ADR-036](adr/ADR-036-the-broker-has-a-per-service-identity.md)) — and, under
+([ADR-036](adr/ADR-036-the-broker-has-a-per-service-identity.md)) — the files
+that name the hosts of the composite host, where the tree has one, so the
+rendered host is a row of its table
+([ADR-226](adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md))
+— and, under
 `.github/secret-scan/allowed/`, the file covering each
 entry's tree, one accepted-finding line per
 **distinct** finding the render produces — two lines carrying one value under
