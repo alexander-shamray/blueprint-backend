@@ -1054,6 +1054,16 @@ travels in the poll's trace, one link from the order's. Notifications'
 intake. All three read `StagedTrace` and map `StagedTraceColumns` in
 `Common.Infrastructure/Tracing`.
 
+Shipping's two passes start on their ticks, `CarrierPacingOptions`'
+`FulfilmentTick` and `TrackingTick`, and at a commit that leaves them a row
+due at once: the fulfilment pass when a shipment is recorded or a booked
+one's cancellation is requested, the tracking pass when a booking schedules
+a shipment's first poll. A pass that claimed a row closes the wake until the
+next tick, whatever became of the row, so the carrier is still pressed at a
+batch a tick and a failing one is asked no more often; a pass that claimed
+nothing leaves it open
+([ADR-233](adr/ADR-233-a-commit-that-leaves-a-carrier-pass-a-row-wakes-it-and-a-pass-that-claimed-is-its-ticks-allowance-adding-to-adr-228-and-adr-157.md)).
+
 ## E.6 §10 and §11: the gateway routes and the identity realms
 
 ### E.6.1 The gateway routes
