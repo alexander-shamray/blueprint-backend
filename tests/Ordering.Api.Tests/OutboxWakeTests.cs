@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Common.Infrastructure.Outbox;
+using Common.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Application;
 using Ordering.Application.Orders;
@@ -21,42 +22,6 @@ public sealed class OutboxWakeTests(ServiceFixture fixture) : IAsyncLifetime
     private static readonly Guid Caller = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
-
-    /// <summary>A clock whose timers fire only when the test says, so the dispatcher's tick is the test's.</summary>
-    private sealed class HeldClock : TimeProvider
-    {
-        private readonly List<Action> _timers = [];
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            lock (_timers)
-                _timers.Add(() => callback(state));
-
-            return new Held();
-        }
-
-        public void Tick()
-        {
-            Action[] timers;
-
-            lock (_timers)
-                timers = [.. _timers];
-
-            foreach (Action timer in timers)
-                timer();
-        }
-
-        private sealed class Held : ITimer
-        {
-            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
-
-            public void Dispose()
-            {
-            }
-
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        }
-    }
 
     public async ValueTask InitializeAsync() => await fixture.ResetAsync();
 
