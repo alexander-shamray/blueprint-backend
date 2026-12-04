@@ -69,19 +69,19 @@ public sealed class AuthorisePaymentHandler(
         if (record is not { IsPlaced: true })
             throw new PaymentOrderNotYetKnownException($"No OrderPlaced has reached Payments for {order}.");
 
-        AuthorisationResult verdict = await provider.AuthoriseAsync(
-            new AuthorisationRequest(order.Value, record.CustomerId!.Value, command.Amount, command.Currency),
+        StartResult verdict = await provider.StartAsync(
+            new StartRequest(order.Value, record.CustomerId!.Value, command.Amount, command.Currency),
             ct);
 
-        if (verdict is AuthorisationResult.Authorised authorised)
+        if (verdict is StartResult.Authorised authorised)
             Authorised(log, order.Value, authorised.Reference, null);
 
         DateTimeOffset now = clock.GetUtcNow();
         intents.Add(verdict switch
         {
-            AuthorisationResult.Authorised a =>
+            StartResult.Authorised a =>
                 PaymentIntent.Authorise(order, command.Amount, command.Currency, a.Reference, now),
-            AuthorisationResult.Declined d =>
+            StartResult.Declined d =>
                 PaymentIntent.Decline(order, command.Amount, command.Currency, d.Reason, now),
             _ => throw new InvalidOperationException($"Unknown verdict {verdict.GetType().Name}.")
         });

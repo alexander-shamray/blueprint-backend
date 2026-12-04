@@ -7,7 +7,7 @@ namespace Payments.Application.Provider;
 /// </remarks>
 public interface IPaymentProvider
 {
-    Task<AuthorisationResult> AuthoriseAsync(AuthorisationRequest request, CancellationToken ct);
+    Task<StartResult> StartAsync(StartRequest request, CancellationToken ct);
 
     Task VoidAsync(VoidRequest request, CancellationToken ct);
 }

@@ -25,7 +25,7 @@ public sealed class ServiceFixture()
     public CommitFault FailNextCommit() => Factory.CommitFaults.Arm();
 
     /// <summary>Holds the next authorisation open after the provider answers; disposing the gate releases it.</summary>
-    public ProviderGate PauseNextAuthorisation() => Factory.ProviderGates.PauseNextAuthorisation();
+    public ProviderGate PauseNextStart() => Factory.ProviderGates.PauseNextStart();
 
     /// <summary>Messages a queue holds, read from the broker, or zero when the queue does not exist yet.</summary>
     public async Task<int> QueueDepthAsync(string queue)

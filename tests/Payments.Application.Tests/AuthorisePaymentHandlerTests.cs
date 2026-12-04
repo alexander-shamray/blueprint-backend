@@ -36,14 +36,14 @@ public class AuthorisePaymentHandlerTests
     {
         OrderId order = OrderId.New();
         _orders.Record = Placed(order);
-        _provider.Answer = new AuthorisationResult.Authorised("psp_1");
+        _provider.Answer = new StartResult.Authorised("psp_1");
 
         Result result = await Handler().HandleAsync(
             new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
             TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
-        _provider.Requests.ShouldHaveSingleItem().ShouldBe(new AuthorisationRequest(order.Value, Payer, 42.10m, "EUR"));
+        _provider.Requests.ShouldHaveSingleItem().ShouldBe(new StartRequest(order.Value, Payer, 42.10m, "EUR"));
         _intents.Added.ShouldHaveSingleItem().Status.ShouldBe(PaymentIntentStatus.Authorised);
     }
 
@@ -54,7 +54,7 @@ public class AuthorisePaymentHandlerTests
         // a closed-vocabulary addition that ships to consumers first (§9.2). Pinned so a change is a decision.
         OrderId order = OrderId.New();
         _orders.Record = Placed(order) with { CustomerId = Guid.Empty };
-        _provider.Answer = new AuthorisationResult.Authorised("psp_1");
+        _provider.Answer = new StartResult.Authorised("psp_1");
 
         Result result = await Handler().HandleAsync(
             new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
@@ -69,7 +69,7 @@ public class AuthorisePaymentHandlerTests
     {
         OrderId order = OrderId.New();
         _orders.Record = Placed(order);
-        _provider.Answer = new AuthorisationResult.Declined("card_declined");
+        _provider.Answer = new StartResult.Declined("card_declined");
 
         await Handler().HandleAsync(
             new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
@@ -261,11 +261,11 @@ public class AuthorisePaymentHandlerTests
 
     private sealed class FakeProvider : IPaymentProvider
     {
-        public AuthorisationResult Answer { get; set; } = new AuthorisationResult.Authorised("psp_default");
+        public StartResult Answer { get; set; } = new StartResult.Authorised("psp_default");
 
-        public List<AuthorisationRequest> Requests { get; } = [];
+        public List<StartRequest> Requests { get; } = [];
 
-        public Task<AuthorisationResult> AuthoriseAsync(AuthorisationRequest request, CancellationToken ct)
+        public Task<StartResult> StartAsync(StartRequest request, CancellationToken ct)
         {
             Requests.Add(request);
             return Task.FromResult(Answer);

@@ -9,7 +9,7 @@ public sealed class ProviderGateSeam
     private ProviderGate? _armed;
 
     /// <summary>Arms the next authorisation, one gate at a time.</summary>
-    public ProviderGate PauseNextAuthorisation()
+    public ProviderGate PauseNextStart()
     {
         ProviderGate gate = new(this);
         if (Interlocked.CompareExchange(ref _armed, gate, null) is not null)
@@ -27,9 +27,9 @@ public sealed class ProviderGateSeam
 /// <summary>The registered adapter, paused after it answers by <see cref="ProviderGateSeam"/>.</summary>
 public sealed class PausingPaymentProvider(IPaymentProvider inner, ProviderGateSeam seam) : IPaymentProvider
 {
-    public async Task<AuthorisationResult> AuthoriseAsync(AuthorisationRequest request, CancellationToken ct)
+    public async Task<StartResult> StartAsync(StartRequest request, CancellationToken ct)
     {
-        AuthorisationResult result = await inner.AuthoriseAsync(request, ct);
+        StartResult result = await inner.StartAsync(request, ct);
 
         ProviderGate? gate = seam.Take();
         if (gate is not null)
