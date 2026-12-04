@@ -152,11 +152,10 @@ fails rather than skips.
 A retry cannot reach one failure: Testcontainers' `ResourceReaper` initialiser
 parses an image tag under a one-second regex timeout, and a type initialiser
 that threw never runs again in the process, so every fixture after it fails
-alike. `TestcontainersWarmUp` in `Common.TestSupport` runs it before a
-fixture builds its first container and names that failure, and only a new
-process recovers. It first matches the same pattern once outside that timeout,
-so the regex engine's first-use cost is already paid. Every fixture that
-builds a container calls it before the first builder, through
+alike. `TestcontainersWarmUp` in `Common.TestSupport` runs that initialiser
+and `TestcontainersSettings`' before the first builder and names their
+failure, and only a new process recovers. Every fixture that builds a
+container calls it there, through
 `TestcontainersWarmUp.Build` where that builder is a field initialiser, and a
 new fixture does the same. CI's integration shards take the new process: a
 shard whose first attempt fails with that named failure runs once more, with
