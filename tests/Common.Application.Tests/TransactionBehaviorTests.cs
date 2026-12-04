@@ -226,6 +226,33 @@ public class TransactionBehaviorTests
             "no longer names it by the time the handler has returned");
     }
 
+    [Fact]
+    public async Task A_command_that_spans_units_of_work_is_handled_with_no_transaction_open()
+    {
+        using ServiceProvider provider = BuildProvider();
+        using IServiceScope scope = provider.CreateScope();
+
+        Result result = await Dispatch(scope, new Orchestrate());
+
+        result.IsSuccess.ShouldBeTrue();
+        Log(scope).Entries.ShouldBeEmpty(
+            "its handler dispatches the commands that open units, so a unit here would swallow them as nested");
+    }
+
+    [Fact]
+    public async Task A_command_that_spans_units_of_work_and_carries_a_key_is_refused()
+    {
+        using ServiceProvider provider = BuildProvider();
+        using IServiceScope scope = provider.CreateScope();
+        Claim(scope);
+
+        InvariantViolationException thrown =
+            await Should.ThrowAsync<InvariantViolationException>(() => Dispatch(scope, new Orchestrate()));
+
+        thrown.Message.ShouldContain(nameof(Orchestrate));
+        Markers(scope).Written.ShouldBeEmpty("no unit commits here, so no marker could commit with one");
+    }
+
     private static ServiceProvider BuildProvider() =>
         TestContainer.Build(services =>
         {
