@@ -201,6 +201,18 @@ The shared meters are not service-prefixed. Every service emits the same
 for all of them, and a new service appears on it without anyone editing a
 panel.
 
+**The composite host builds one provider more, and takes one from each
+host.** A source's name, and the name of a meter no container made, are the
+process's, so where every host shares one
+([ADR-226](adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md))
+each host's providers would hear what every other recorded. `ProcessTelemetry`
+there owns every span and the meters no host's `IMeterFactory` made, through
+`SubscribeSources` and `SubscribeMeters` above and under the composite host's
+own `service.name`, and each host keeps its log pipeline and the meters its
+own factory made, under its own. `AddObservability` is the same call in both
+forms and reads nothing to tell them apart
+([ADR-230](adr/ADR-230-in-the-composite-host-one-provider-owns-every-span-and-each-meter-no-hosts-factory-made-adding-to-adr-226.md)).
+
 One piece of §13.2's telemetry, and one block beside it, are not in
 `AddObservability`, and neither absence is a mistake.
 The rule is that an instrumentation lands with the package it instruments —

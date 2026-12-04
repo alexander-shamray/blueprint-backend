@@ -236,6 +236,7 @@ decision looks wrong.
 | **ADR-227** | [In the composite host a gRPC call to a service the same process maps is answered in process, by that service's own class](adr/ADR-227-in-the-composite-host-a-grpc-call-to-a-service-the-same-process-maps-is-answered-in-process.md) |
 | **ADR-228** | [A commit that stages an outbox row wakes the dispatcher, and the tick is its fallback, adding to ADR-163 and ADR-131](adr/ADR-228-a-commit-that-stages-an-outbox-row-wakes-the-dispatcher-and-the-tick-is-its-fallback-adding-to-adr-163-and-adr-131.md) |
 | **ADR-229** | [A re-pushed .NET runtime tag is one pull request per image across every Dockerfile, amending ADR-221](adr/ADR-229-a-re-pushed-net-runtime-tag-is-one-pull-request-per-image-across-every-dockerfile-amending-adr-221.md) |
+| **ADR-230** | [In the composite host one provider owns every span and each meter no host's factory made, adding to ADR-226](adr/ADR-230-in-the-composite-host-one-provider-owns-every-span-and-each-meter-no-hosts-factory-made-adding-to-adr-226.md) |
 
 ---
 
