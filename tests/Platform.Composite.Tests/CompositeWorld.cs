@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -13,13 +14,13 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Images;
 using Grpc.Net.ClientFactory;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
@@ -45,7 +46,6 @@ using OrderingFixture = Ordering.TestSupport.ServiceFixture;
 using PaymentsFixture = Payments.TestSupport.ServiceFixture;
 using PaymentsMappings = Payments.TestSupport.SimulatorMappings;
 using PrivacyFixture = Privacy.TestSupport.ServiceFixture;
-using RecordingTokenCache = Shipping.TestSupport.RecordingTokenCache;
 using ShippingFixture = Shipping.TestSupport.ServiceFixture;
 using ShippingMappings = Shipping.TestSupport.SimulatorMappings;
 using ShippingWorkerFactory = Shipping.TestSupport.ShippingWorkerFactory;
@@ -56,8 +56,8 @@ namespace Platform.Composite.Tests;
 /// <summary>ADR-226's composite host over one SQL Server, one broker and one Redis pair (§12.1).</summary>
 /// <remarks>The hosts are the ones <see cref="CompositeHost.Build"/> returns, on Kestrel and on the defaults
 /// file's wiring with its port numbers replaced by free ones. The identity provider is what is stood in for:
-/// §12.4's test scheme in every host, and a token source that asks no one in each host that calls a peer.
-/// </remarks>
+/// §12.4's test scheme for a request that states its principal in headers, and for every other each host's own
+/// JWT scheme over <see cref="Issuer"/>, whose tokens a hop carries on either route (ADR-231).</remarks>
 public sealed partial class CompositeWorld : IAsyncLifetime
 {
     /// <summary>How long the composite host may take to have every host ready, one after another.</summary>
@@ -66,8 +66,23 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     private static readonly string[] Databases =
         ["Catalog", "Ordering", "Inventory", "Payments", "Shipping", "Notifications", "Privacy", "Bff"];
 
-    // The hosts that mint a token to call a peer (§11.5), which no identity provider is here to issue.
+    /// <summary>The permission ADR-052's read asks of its caller, as the realm names it.</summary>
+    public const string DeliveryAddress = "orders:delivery-address";
+
+    // The hosts that fetch a token to call a peer (§11.5), which Issuer signs in the identity provider's place.
     private static readonly string[] Callers = ["web-bff", "shipping-worker", "notifications-worker"];
+
+    // What the realm grants each calling host's service account (§11.5), which Grant narrows for a case.
+    private static readonly ConcurrentDictionary<string, string[]> Granted = new()
+    {
+        ["shipping-worker"] = [DeliveryAddress]
+    };
+
+    /// <summary>The issuer every host's JWT scheme trusts in this suite.</summary>
+    public static TestIssuer Issuer { get; } = new();
+
+    /// <summary>Replaces what <paramref name="host"/>'s service account is granted, from its next token on.</summary>
+    public static void Grant(string host, params string[] permissions) => Granted[host] = permissions;
 
     private readonly MsSqlContainer _sql = TestcontainersWarmUp.Build(
         () => new MsSqlBuilder(ComposeImage.Of("sql")).Build());
@@ -229,7 +244,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     /// <summary>Builds the composite host as its entry point does, with the stand-ins for the identity
     /// provider.</summary>
     /// <remarks>The authority is an argument, which every host reads as the process's own (§11.2): .invalid
-    /// never resolves, and no request here carries a token.</remarks>
+    /// never resolves, and no host asks it, because <see cref="Issuer"/> hands each its key.</remarks>
     public static CompositeHost Build(IConfiguration configuration) => Build(configuration, null);
 
     /// <summary>The same, with a suite's own registrations after the stand-ins: one host's, by its name, and
@@ -268,8 +283,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     }
 
     /// <summary>A client of the gateway, as a person holding <paramref name="permissions"/> is (§12.4).</summary>
-    /// <remarks>With a bearer value no one validates, which ADR-117's handler needs to find before it forwards
-    /// it, and the client a token would name.</remarks>
+    /// <remarks>With the token that person holds beside the headers: a host that is sent both reads the
+    /// headers, and ADR-117's handler forwards the token alone to the host that validates it.</remarks>
     public HttpClient Edge(Guid user, string permissions)
     {
         int port = HealthProbe.PortOf(CompositeHost.EndpointsOf(Running, "gateway"))!.Value;
@@ -283,8 +298,11 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         return client;
     }
 
-    /// <summary>A client of the BFF's to Notifications that nothing registered as carrying its caller.</summary>
-    public const string UnmarkedDevices = "notifications-devices-unmarked";
+    /// <summary>A client of the BFF's to Notifications with no credential handler, which sends no token.</summary>
+    public const string BareDevices = "notifications-devices-bare";
+
+    // The policy scheme that chooses between §12.4's and §11.3's by what a request carries.
+    private const string EitherScheme = "TestOrToken";
 
     /// <summary>The client a buyer's token names in this suite (ADR-120).</summary>
     public const string BuyerClient = "web";
@@ -395,7 +413,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         return new Seed(buyer, product, await PlacedAsync(edge, product, currency), currency);
     }
 
-    private static string BuyerToken(Guid buyer) => $"Bearer buyer-{buyer:N}";
+    private static string BuyerToken(Guid buyer) => Issuer.Bearer(buyer, BuyerClient);
 
     /// <summary>Keycloak answering one user, with the mailbox the notices go to (ADR-052).</summary>
     public void ContactAnswers(Guid customer, string email)
@@ -434,39 +452,45 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         return (int)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))! == 1;
     }
 
-    // §12.4's test scheme in place of the JWT one, and for a host that calls a peer a token no provider issued
-    // and the principal the peer's test scheme reads in its place.
+    // §12.4's test scheme for a request that states its principal in headers and the host's own JWT scheme, told
+    // Issuer's key, for any other; and for a host that calls a peer, Issuer's token for its service account.
     private static void StandIns(string host, IServiceCollection services)
     {
+        Issuer.Trust(services);
+
         services.Configure<AuthenticationOptions>(o =>
         {
-            o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
-            o.DefaultChallengeScheme = TestAuthHandler.SchemeName;
+            o.DefaultAuthenticateScheme = EitherScheme;
+            o.DefaultChallengeScheme = EitherScheme;
         });
 
         services
             .AddAuthentication()
-            .AddScheme<AuthenticationSchemeOptions, TestPrincipal>(TestAuthHandler.SchemeName, _ => { });
+            .AddScheme<AuthenticationSchemeOptions, TestPrincipal>(TestAuthHandler.SchemeName, _ => { })
+            .AddPolicyScheme(
+                EitherScheme,
+                displayName: null,
+                either => either.ForwardDefaultSelector = request =>
+                    request.Request.Headers.ContainsKey(TestAuthHandler.UserHeader)
+                        ? TestAuthHandler.SchemeName
+                        : JwtBearerDefaults.AuthenticationScheme);
 
         if (!Callers.Contains(host))
             return;
 
-        // The address the defaults file gives the BFF's device client, under a name its marker was never given.
+        // The address the defaults file gives the BFF's device client, under a name no handler was added to.
         services
-            .AddOptions<GrpcClientFactoryOptions>(UnmarkedDevices)
-            .Configure<IConfiguration>((unmarked, own) =>
+            .AddOptions<GrpcClientFactoryOptions>(BareDevices)
+            .Configure<IConfiguration>((bare, own) =>
             {
                 if (own["GrpcClients:notifications-devices:Address"] is { } address)
-                    unmarked.Address = new Uri(address);
+                    bare.Address = new Uri(address);
             });
 
+        Guid account = Guid.CreateVersion7();
         services.RemoveAll<ITokenCache>();
-        services.AddSingleton<ITokenCache>(new RecordingTokenCache());
-
-        // Registered last and so innermost, where the credential the host's own handler chose is on the request.
-        services.ConfigureAll<HttpClientFactoryOptions>(client => client.HttpMessageHandlerBuilderActions.Add(
-            builder => builder.AdditionalHandlers.Add(
-                new CallerPrincipal(host, builder.Services.GetService<IHttpContextAccessor>()))));
+        services.AddSingleton<ITokenCache>(
+            new IssuedTokens(() => Issuer.Token(account, $"{host}-composite", Granted.GetValueOrDefault(host))));
     }
 
     // What each unit under deploy/compose/services gives its host, against this world's containers.
@@ -509,7 +533,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         foreach (string host in Callers)
         {
-            // §15.4's three, which ValidateOnStart needs to boot; RecordingTokenCache never presents them.
+            // §15.4's three, which ValidateOnStart needs to boot; IssuedTokens never presents them.
             yield return (host, "Identity:Client:ClientId", $"{host}-composite");
             yield return (host, "Identity:Client:ClientSecret", NotASecret);
             yield return (host, "Identity:Client:Scope", "commerce-api");
@@ -597,31 +621,6 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     [GeneratedRegex(@"(?<=:)\d{4,5}(?=/|$)")]
     private static partial Regex Port();
 
-    /// <summary>Stands in for a token's claims, which a peer's test scheme reads from headers (§12.4).</summary>
-    /// <remarks>The caller's claims where the host forwarded the caller's own credential (ADR-117), and the
-    /// host's service account's where it presented its own (§11.5).</remarks>
-    private sealed class CallerPrincipal(string host, IHttpContextAccessor? inbound) : DelegatingHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            IHeaderDictionary? caller = inbound?.HttpContext?.Request.Headers;
-            string? forwarded = caller?.Authorization.FirstOrDefault();
-
-            if (forwarded is not null && request.Headers.TryGetValues(HeaderNames.Authorization, out var sent) &&
-                sent.SequenceEqual([forwarded]))
-            {
-                foreach (string header in new[] { TestAuthHandler.UserHeader, TestPrincipal.ClientHeader })
-                    request.Headers.TryAddWithoutValidation(header, caller![header].ToArray());
-            }
-            else
-            {
-                request.Headers.TryAddWithoutValidation(TestAuthHandler.UserHeader, host);
-                request.Headers.TryAddWithoutValidation(TestAuthHandler.PermissionsHeader, "orders:delivery-address");
-            }
-
-            return base.SendAsync(request, ct);
-        }
-    }
 }
 
 /// <summary>§12.4's test scheme with the client a token names, which a preference write records (ADR-120).</summary>

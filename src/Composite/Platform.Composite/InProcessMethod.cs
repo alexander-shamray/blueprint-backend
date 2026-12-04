@@ -1,11 +1,15 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
-using System.Security.Claims;
 using Grpc.AspNetCore.Server;
 using Grpc.AspNetCore.Server.Model;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
 using GrpcStatus = Grpc.Core.Status;
 
 namespace Platform.Composite;
@@ -33,11 +37,14 @@ public abstract class InProcessMethod
     /// <summary>Whether a call is answered in process; a method of any other shape goes over the wire.</summary>
     public abstract bool Answerable { get; }
 
-    internal abstract InProcessCall Start(
+    /// <summary>Answers <paramref name="call"/> in the owner's scope, behind the owner's own authentication
+    /// and authorisation of <paramref name="authorization"/> (ADR-231), and says how it ended.</summary>
+    internal abstract Task<InProcessAnswer> AnswerAsync(
+        InProcessCall call,
         ReadOnlyMemory<byte> request,
-        CallOptions options,
+        Metadata? headers,
         string caller,
-        ClaimsPrincipal? carried);
+        StringValues authorization);
 
     internal static InProcessMethod Of(string host, WebApplication owner, Endpoint endpoint, GrpcMethodMetadata mapped)
     {
@@ -60,11 +67,12 @@ public abstract class InProcessMethod
     {
         public override bool Answerable => false;
 
-        internal override InProcessCall Start(
+        internal override Task<InProcessAnswer> AnswerAsync(
+            InProcessCall call,
             ReadOnlyMemory<byte> request,
-            CallOptions options,
+            Metadata? headers,
             string caller,
-            ClaimsPrincipal? carried) =>
+            StringValues authorization) =>
             throw new NotSupportedException($"{FullName} is not a unary method, and goes over the wire (ADR-227).");
     }
 }
@@ -109,44 +117,31 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
 
     public override bool Answerable => true;
 
-    internal override InProcessCall Start(
-        ReadOnlyMemory<byte> request,
-        CallOptions options,
-        string caller,
-        ClaimsPrincipal? carried)
-    {
-        InProcessCall call = new(options);
-        if (call.Ended)
-        {
-            call.Release();
-
-            return call;
-        }
-
-        // An execution context of the owner's own, as a request off the wire has: the caller's ambient state,
-        // its HttpContext among it, stays the caller's. The trace is the one thing carried (ADR-227).
-        Activity? trace = Activity.Current;
-        Task Work() => AnswerAsync(call, request, options.Headers, caller, carried, trace);
-
-        if (ExecutionContext.IsFlowSuppressed())
-        {
-            _ = Task.Run(Work, CancellationToken.None);
-
-            return call;
-        }
-
-        using (ExecutionContext.SuppressFlow())
-            _ = Task.Run(Work, CancellationToken.None);
-
-        return call;
-    }
-
-    private async Task AnswerAsync(
+    internal override Task<InProcessAnswer> AnswerAsync(
         InProcessCall call,
         ReadOnlyMemory<byte> request,
         Metadata? headers,
         string caller,
-        ClaimsPrincipal? carried,
+        StringValues authorization)
+    {
+        // An execution context of the owner's own, as a request off the wire has: the caller's ambient state,
+        // its HttpContext among it, stays the caller's. The trace is the one thing carried (ADR-227).
+        Activity? trace = Activity.Current;
+        Task<InProcessAnswer> Work() => AnswerAsync(call, request, headers, caller, authorization, trace);
+
+        if (ExecutionContext.IsFlowSuppressed())
+            return Task.Run(Work, CancellationToken.None);
+
+        using (ExecutionContext.SuppressFlow())
+            return Task.Run(Work, CancellationToken.None);
+    }
+
+    private async Task<InProcessAnswer> AnswerAsync(
+        InProcessCall call,
+        ReadOnlyMemory<byte> request,
+        Metadata? headers,
+        string caller,
+        StringValues authorization,
         Activity? trace)
     {
         Activity.Current = trace;
@@ -160,32 +155,46 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
             {
                 call.Fail(new GrpcStatus(StatusCode.Unavailable, $"Host '{Host}' is not running."), trailers);
 
-                return;
+                return new InProcessAnswer(StatusCodes.Status200OK, StatusCode.Unavailable);
             }
 
             Served served = _served.Value;
             await using AsyncServiceScope scope = _owner.Services.CreateAsyncScope();
 
-            DefaultHttpContext http = Request(scope.ServiceProvider, headers, carried, call.Cancellation);
+            DefaultHttpContext http = Request(scope.ServiceProvider, headers, authorization, call.Cancellation);
             InProcessCallContext context = new(call, http, FullName, Host, $"in-process:{caller}", headers ?? []);
             trailers = context.ResponseTrailers;
+
+            Invocation invocation = new(context, request);
+            http.Features.Set(invocation);
 
             // Set for the owner's ICurrentUser (§11.4) and cleared after, in the context the owner's work has.
             served.Accessor?.HttpContext = http;
             try
             {
-                TResponse reply = await served.Pipeline(Payload.Read(_method.RequestMarshaller, request), context) ??
-                    throw new RpcException(new GrpcStatus(StatusCode.Cancelled, NoMessage));
-
-                if (context.Status.StatusCode == StatusCode.OK)
-                    call.Succeed(Payload.Write(_method.ResponseMarshaller, reply), trailers);
-                else
-                    call.Fail(context.Status, trailers);
+                await served.Admitted(http);
             }
             finally
             {
                 served.Accessor?.HttpContext = null;
             }
+
+            if (!invocation.Reached)
+            {
+                // The owner's authentication or authorisation answered, with an HTTP status and no gRPC one
+                // (ADR-231).
+                GrpcStatus refused = Refusal(http.Response.StatusCode);
+                call.Fail(refused, trailers);
+
+                return new InProcessAnswer(http.Response.StatusCode, refused.StatusCode);
+            }
+
+            if (context.Status.StatusCode == StatusCode.OK)
+                call.Succeed(Payload.Write(_method.ResponseMarshaller, invocation.Reply!), trailers);
+            else
+                call.Fail(context.Status, trailers);
+
+            return new InProcessAnswer(StatusCodes.Status200OK, context.Status.StatusCode);
         }
         catch (RpcException thrown)
         {
@@ -193,6 +202,8 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
                 trailers.Add(trailer);
 
             call.Fail(new GrpcStatus(thrown.StatusCode, thrown.Status.Detail), trailers);
+
+            return new InProcessAnswer(StatusCodes.Status200OK, thrown.StatusCode);
         }
         catch (Exception thrown)
         {
@@ -203,21 +214,30 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
                 InProcessLog.Failed(log, FullName, thrown);
 
             string detail = _served.IsValueCreated && _served.Value.DetailedErrors
-                ? $"{Unhandled} {Described(thrown)}"
+                ? $"{Unhandled} {InProcessCredentials.Described(thrown)}"
                 : Unhandled;
 
             call.Fail(new GrpcStatus(StatusCode.Unknown, detail), trailers);
-        }
-        finally
-        {
-            call.Release();
+
+            return new InProcessAnswer(StatusCodes.Status200OK, StatusCode.Unknown);
         }
     }
+
+    // Grpc.Net.Client's reading of a response that is no gRPC one, which is what a challenge and a forbid are.
+    private static GrpcStatus Refusal(int http) =>
+        new(
+            http switch
+            {
+                StatusCodes.Status401Unauthorized => StatusCode.Unauthenticated,
+                StatusCodes.Status403Forbidden => StatusCode.PermissionDenied,
+                _ => StatusCode.Unknown
+            },
+            $"Bad gRPC response. HTTP status code: {http.ToString(CultureInfo.InvariantCulture)}");
 
     private DefaultHttpContext Request(
         IServiceProvider services,
         Metadata? headers,
-        ClaimsPrincipal? carried,
+        StringValues authorization,
         CancellationToken aborted)
     {
         DefaultHttpContext http = new() { RequestServices = services, RequestAborted = aborted };
@@ -235,15 +255,16 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
                 http.Request.Headers.Append(header.Key, header.Value);
         }
 
-        // Anonymous unless the client carries its caller, and then the principal the calling host
-        // authenticated and nothing a header says (ADR-227).
-        if (carried is not null)
-            http.User = carried;
+        // The credential the client's own handler chose, over anything the call's metadata said, as that
+        // handler overwrites the header on the wire. The owner's scheme makes the principal of it (ADR-231).
+        if (authorization.Count > 0)
+            http.Request.Headers.Authorization = authorization;
 
         return http;
     }
 
-    // The owner's global interceptors, then this service's, outermost first, around the service class.
+    // The owner's authentication and authorisation, then its global interceptors and this service's, outermost
+    // first, around the service class.
     private Served Serve()
     {
         IServiceProvider services = _owner.Services;
@@ -255,9 +276,47 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
             pipeline = Through(services, registration, pipeline);
 
         return new Served(
-            pipeline,
+            Admission(services, http => ReachedAsync(pipeline, http)),
             services.GetService<IHttpContextAccessor>(),
             own.EnableDetailedErrors ?? global.EnableDetailedErrors ?? false);
+    }
+
+    // The two middlewares a WebApplication runs in front of an endpoint whenever their services are registered,
+    // built over the owner's own services and run against the endpoint the owner mapped (ADR-231).
+    private RequestDelegate Admission(IServiceProvider services, RequestDelegate reached)
+    {
+        RequestDelegate admitted = reached;
+
+        if (services.GetService<IAuthorizationHandlerProvider>() is not null)
+        {
+            admitted = new AuthorizationMiddleware(
+                admitted,
+                services.GetRequiredService<IAuthorizationPolicyProvider>(),
+                services,
+                services.GetRequiredService<ILogger<AuthorizationMiddleware>>()).Invoke;
+        }
+        else if (_endpoint.Metadata.GetMetadata<IAuthorizeData>() is not null ||
+            _endpoint.Metadata.GetMetadata<AuthorizationPolicy>() is not null)
+        {
+            // Closed, as the wire's endpoint middleware is to an endpoint guarded by nothing that ran.
+            admitted = _ => throw new InvalidOperationException(
+                $"{FullName} carries authorisation metadata and host '{Host}' registers no authorisation (ADR-231).");
+        }
+
+        if (services.GetService<IAuthenticationSchemeProvider>() is { } schemes)
+            admitted = new AuthenticationMiddleware(admitted, schemes).Invoke;
+
+        return admitted;
+    }
+
+    private async Task ReachedAsync(UnaryServerMethod<TRequest, TResponse> pipeline, HttpContext http)
+    {
+        Invocation invocation = http.Features.GetRequiredFeature<Invocation>();
+        invocation.Reached = true;
+
+        invocation.Reply =
+            await pipeline(Payload.Read(_method.RequestMarshaller, invocation.Request), invocation.Context) ??
+            throw new RpcException(new GrpcStatus(StatusCode.Cancelled, NoMessage));
     }
 
     private static UnaryServerMethod<TRequest, TResponse> Through(
@@ -298,20 +357,20 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
         }
     }
 
-    // Grpc.AspNetCore.Server's text under EnableDetailedErrors: each exception of the chain, outermost first.
-    private static string Described(Exception thrown)
+    private sealed record Served(RequestDelegate Admitted, IHttpContextAccessor? Accessor, bool DetailedErrors);
+
+    /// <summary>One call on the owner's request, where the owner's middleware hands it on or does not.</summary>
+    private sealed class Invocation(InProcessCallContext context, ReadOnlyMemory<byte> request)
     {
-        List<string> chain = [];
-        for (Exception? each = thrown; each is not null; each = each.InnerException)
-            chain.Add($"{each.GetType().Name}: {each.Message}");
+        public InProcessCallContext Context { get; } = context;
 
-        return string.Join(' ', chain);
+        public ReadOnlyMemory<byte> Request { get; } = request;
+
+        /// <summary>Whether the owner's authorisation let the call through to the service class.</summary>
+        public bool Reached { get; set; }
+
+        public TResponse? Reply { get; set; }
     }
-
-    private sealed record Served(
-        UnaryServerMethod<TRequest, TResponse> Pipeline,
-        IHttpContextAccessor? Accessor,
-        bool DetailedErrors);
 }
 
 internal static partial class InProcessLog

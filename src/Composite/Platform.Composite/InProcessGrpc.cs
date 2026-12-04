@@ -57,8 +57,6 @@ public sealed class InProcessGrpc : IDisposable
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        // The marker's options, for a host that registers no HTTP client and so has none.
-        services.AddOptions();
         services.AddSingleton<IConfigureOptions<GrpcClientFactoryOptions>>(new EveryClient(this, host));
     }
 
