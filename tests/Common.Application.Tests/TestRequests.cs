@@ -92,6 +92,15 @@ public sealed class ApproveHandler : ICommandHandler<Approve, Result>
         Task.FromResult(Result.Success());
 }
 
+/// <summary>A command that runs its own units of work, as <see cref="ISpansUnitsOfWork"/> allows.</summary>
+public sealed record Orchestrate : ICommand<Result>, ISpansUnitsOfWork;
+
+public sealed class OrchestrateHandler : ICommandHandler<Orchestrate, Result>
+{
+    public Task<Result> HandleAsync(Orchestrate command, CancellationToken ct) =>
+        Task.FromResult(Result.Success());
+}
+
 /// <summary>Replaces the scope's idempotency key inside §6.3's transaction, as a nested dispatch would.</summary>
 public sealed record Reclaim(string Key) : ICommand<Result>;
 
