@@ -1,4 +1,5 @@
 using System.Reflection;
+using Common.Application;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
 using NetArchTest.Rules;
@@ -72,6 +73,40 @@ public class ArchitectureTests
 
         result.IsSuccessful.ShouldBeTrue(
             $"leaked: {string.Join(", ", result.FailingTypeNames ?? [])}");
+    }
+
+    [Fact]
+    public void A_command_that_spans_units_of_work_has_a_handler_that_holds_no_repository()
+    {
+        // No unit is open around such a handler (§6.3), so a repository in its hands would read and write outside
+        // one; it is given the dispatcher, and the units are its commands'.
+        Type[] spanning = typeof(DependencyInjection).Assembly
+            .GetTypes()
+            .Where(t => typeof(ISpansUnitsOfWork).IsAssignableFrom(t) && !t.IsAbstract)
+            .ToArray();
+
+        spanning.ShouldNotBeEmpty("a rule over no types holds nothing");
+
+        foreach (Type command in spanning)
+        {
+            Type handler = typeof(DependencyInjection).Assembly
+                .GetTypes()
+                .Single(t => t.GetInterfaces().Any(i =>
+                    i.IsGenericType &&
+                    i.GetGenericTypeDefinition() == typeof(ICommandHandler<,>) &&
+                    i.GetGenericArguments()[0] == command));
+
+            string[] held = handler
+                .GetConstructors()
+                .SelectMany(c => c.GetParameters())
+                .Select(p => p.ParameterType.Name)
+                .Where(n => n.EndsWith("Repository", StringComparison.Ordinal) ||
+                    n.EndsWith("Store", StringComparison.Ordinal) ||
+                    n == nameof(IUnitOfWork))
+                .ToArray();
+
+            held.ShouldBeEmpty($"{handler.Name} runs with no unit of work open");
+        }
     }
 
     [Fact]
