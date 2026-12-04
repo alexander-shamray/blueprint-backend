@@ -98,7 +98,7 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
         await PublishAsync(Placed(order, 42.10m));
         Guid command = Guid.CreateVersion7();
         OrderCancelled cancelled = Cancelled(order);
-        using ProviderGate gate = fixture.PauseNextAuthorisation();
+        using ProviderGate gate = fixture.PauseNextStart();
 
         await SendAsync(new AuthorisePayment(order, 42.10m, "EUR"), drain: false, messageId: command);
         await gate.Reached.WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken);
