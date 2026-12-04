@@ -75,6 +75,18 @@ public sealed class OutboxWakeTests(ServiceFixture fixture) : IAsyncLifetime
             await Task.Delay(TimeSpan.FromMilliseconds(20), bound.Token);
     }
 
+    /// <summary>Waits until a pass has taken the request standing, which says one has begun since the raise; the
+    /// budget's cancellation is the failure.</summary>
+    private async Task TakenAsync()
+    {
+        using CancellationTokenSource bound =
+            CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        bound.CancelAfter(Budget);
+
+        while (Signal.Raised.IsCompleted)
+            await Task.Delay(TimeSpan.FromMilliseconds(20), bound.Token);
+    }
+
     [Fact]
     public async Task A_commands_row_is_delivered_with_the_timer_never_ticking()
     {
@@ -96,27 +108,20 @@ public sealed class OutboxWakeTests(ServiceFixture fixture) : IAsyncLifetime
     [Fact]
     public async Task A_commit_after_an_empty_pass_is_delivered_without_a_tick()
     {
-        // A pass that claims nothing must leave the wake open (ADR-228); the signal starts this pass, not a tick.
+        // A pass that claims nothing must leave the wake open (ADR-228). The clock is never ticked, so no pass here
+        // is a tick's.
         CancellationToken ct = TestContext.Current.CancellationToken;
-        HeldClock clock = new();
-        using OutboxDispatcher dispatcher = DispatcherOn(clock);
+        using OutboxDispatcher dispatcher = DispatcherOn(new HeldClock());
         await dispatcher.StartAsync(ct);
 
         try
         {
-            using CancellationTokenSource bound = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            bound.CancelAfter(Budget);
-
-            // A request standing at the tick is the marker: each pass takes it first, so a pending signal says a
-            // pass has started, and the outbox read after it gives the empty claim its round trip.
             Signal.Raise();
+            await TakenAsync();
 
-            while (Signal.Raised.IsCompleted)
-            {
-                clock.Tick();
-                await Task.Delay(TimeSpan.FromMilliseconds(20), bound.Token);
-            }
-
+            // Taken only by the loop back at its wait, so the first pass has ended and left the wake open.
+            Signal.Raise();
+            await TakenAsync();
             (await fixture.OutboxAsync()).ShouldBeEmpty();
 
             await PlaceAnOrderAsync();
