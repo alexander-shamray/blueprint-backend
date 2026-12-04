@@ -1,3 +1,4 @@
+using Common.Infrastructure.Identity;
 using Microsoft.Net.Http.Headers;
 
 namespace Web.Bff;
@@ -7,6 +8,7 @@ namespace Web.Bff;
 /// In place of <c>ClientCredentialsHandler</c>, so Notifications takes the subject from the buyer's token and no
 /// credential this host holds can register a device to anyone else (§11.5).
 /// </remarks>
+[OutboundCredential]
 internal sealed class CallerTokenHandler(IHttpContextAccessor context) : DelegatingHandler
 {
     // cancellationToken rather than ct: CA1725 keeps the base parameter name (ADR-019).
