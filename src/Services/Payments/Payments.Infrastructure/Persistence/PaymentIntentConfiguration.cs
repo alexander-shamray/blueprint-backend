@@ -34,6 +34,12 @@ internal sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paym
         builder.Property(i => i.Reference).HasMaxLength(PaymentLimits.MaxReferenceLength);
         builder.Property(i => i.DeclineReason).HasMaxLength(ProviderLimits.MaxReasonLength);
 
+        // The domain keeps the action as three private values and hands it out whole.
+        builder.Property<string?>("ActionKind").HasMaxLength(PaymentAction.MaxKindLength).IsUnicode(false);
+        builder.Property<string?>("ActionValue").HasMaxLength(PaymentAction.MaxValueLength);
+        builder.Property<DateTimeOffset?>("ActionExpiresAt");
+        builder.Ignore(i => i.Action);
+
         builder.Property(i => i.Version).HasColumnName("RowVersion").IsRowVersion();
 
         builder.Ignore(i => i.DomainEvents);
