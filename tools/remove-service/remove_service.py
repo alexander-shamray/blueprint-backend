@@ -19,7 +19,23 @@ NEW_SERVICE = Path(__file__).resolve().parents[1] / "new-service"
 sys.path.insert(0, str(NEW_SERVICE))
 
 from new_service import NAME  # noqa: E402
-from scaffold import TEMPLATE, Names, ScaffoldError, read, restore  # noqa: E402
+from scaffold import HOSTS, TEMPLATE, Names, ScaffoldError, read, restore  # noqa: E402
+from scaffold.composite import (  # noqa: E402
+    COMPOSITE_COMPOSE,
+    COMPOSITE_DEFAULTS,
+    COMPOSITE_DOCKERFILE,
+    COMPOSITE_FILES,
+    COMPOSITE_PROJECT,
+    COMPOSITE_ROOT,
+    COMPOSITE_SERVICE,
+    ENDPOINT_PORT,
+    EXPOSE,
+    HOST_CLOSE,
+    HOST_OPEN,
+    HOST_PREFIX,
+    HOST_TABLE,
+    service_block,
+)
 from scaffold.render import (  # noqa: E402
     COMPOSE_INDEX,
     ENV_MARKER,
@@ -184,6 +200,161 @@ def without_redis_user(repo_root: Path, names: Names, plan: Plan) -> str | None:
     return restore("\n".join(lines), newline)
 
 
+def service_hosts(repo_root: Path, names: Names) -> list[str]:
+    """The service's web hosts as the tree has them: §4.1 gives one an Api, a Worker or both (ADR-118)."""
+    return [host for host in HOSTS if (repo_root / f"src/Services/{names.pascal}/{names.pascal}.{host}").is_dir()]
+
+
+def without_host_references(repo_root: Path, names: Names, hosts: list[str], plan: Plan) -> str | None:
+    """Each host's aliased reference out of the composite project, and its HostSettings line if it has one."""
+    text, newline = read(repo_root, COMPOSITE_PROJECT)
+    lines = text.split("\n")
+    found = False
+    for host in hosts:
+        project = f"..\\..\\Services\\{names.pascal}\\{names.pascal}.{host}\\"
+        reference = f'    <ProjectReference Include="{project}{names.pascal}.{host}.csproj" Aliases="'
+        at = [i for i, line in enumerate(lines) if line.startswith(reference)]
+        if once(at, f"reference to {names.pascal}.{host}", COMPOSITE_PROJECT, required=False, plan=plan):
+            del lines[at[0]]
+            found = True
+        # A host with no appsettings.json has no such line, so its absence is not a skipped splice.
+        lines = [line for line in lines if not line.startswith(f'    <HostSettings Include="{project}')]
+    return restore("\n".join(lines), newline) if found else None
+
+
+def without_host_rows(repo_root: Path, names: Names, hosts: list[str], plan: Plan) -> str | None:
+    """Each host's alias and its row out of HostTable."""
+    text, newline = read(repo_root, HOST_TABLE)
+    lines = text.split("\n")
+    found = False
+    for host in hosts:
+        alias = f"{names.pascal}{host}"
+        row = f'        new("{names.lower}-{host.lower()}", {alias}::Program.Build)'
+        at = [i for i, line in enumerate(lines) if line in (row, f"{row},")]
+        if not once(at, f"row for {names.lower}-{host.lower()}", HOST_TABLE, required=False, plan=plan):
+            continue
+        found = True
+        # The last row carries no comma, so the row above it gives its own up.
+        if lines[at[0]] == row and lines[at[0] - 1].endswith(","):
+            lines[at[0] - 1] = lines[at[0] - 1].removesuffix(",")
+        del lines[at[0]]
+        lines = [line for line in lines if line != f"extern alias {alias};"]
+    return restore("\n".join(lines), newline) if found else None
+
+
+def without_host_defaults(
+    repo_root: Path, names: Names, hosts: list[str], plan: Plan, ports: set[int],
+) -> str | None:
+    """Each host's subtree out of composite.json, its ports collected for the files that restate them."""
+    text, newline = read(repo_root, COMPOSITE_DEFAULTS)
+    lines = text.split("\n")
+    found = False
+    for host in hosts:
+        key = f"{names.lower}-{host.lower()}"
+        at = [i for i, line in enumerate(lines) if line == HOST_OPEN.format(host=key)]
+        if not once(at, f"`{key}` subtree", COMPOSITE_DEFAULTS, required=False, plan=plan):
+            continue
+        end = next((i for i in range(at[0], len(lines)) if lines[i] in (HOST_CLOSE, f"{HOST_CLOSE},")), None)
+        if end is None:
+            raise ScaffoldError(f"{COMPOSITE_DEFAULTS}: the `{key}` subtree is not closed at its own indent")
+        found = True
+        ports.update(int(port) for port in ENDPOINT_PORT.findall("\n".join(lines[at[0]:end])))
+        # The last subtree carries no comma, so the one above it gives its own up.
+        if lines[end] == HOST_CLOSE:
+            if lines[at[0] - 1] != f"{HOST_CLOSE},":
+                raise ScaffoldError(
+                    f"{COMPOSITE_DEFAULTS}: `{key}` is the last subtree and the line above it does not close "
+                    f"another, so this script cannot tell which comma goes with it")
+            lines[at[0] - 1] = HOST_CLOSE
+        del lines[at[0]:end + 1]
+    return restore("\n".join(lines), newline) if found else None
+
+
+def without_host_closure(repo_root: Path, names: Names, plan: Plan, ports: set[int]) -> str | None:
+    """The service's project files out of the composite image's restore layer, and its ports off EXPOSE."""
+    text, newline = read(repo_root, COMPOSITE_DOCKERFILE)
+    copy = f"COPY src/Services/{names.pascal}/"
+    lines = text.split("\n")
+    kept = [line for line in lines if not line.startswith(copy)]
+    if len(kept) == len(lines):
+        plan.absent.append(f"{COMPOSITE_DOCKERFILE}: no {copy.strip()} lines")
+        return None
+    return restore("\n".join(
+        "EXPOSE " + " ".join(port for port in line.split()[1:] if int(port) not in ports)
+        if EXPOSE.fullmatch(line) else line
+        for line in kept), newline)
+
+
+def without_composite_block(
+    repo_root: Path, names: Names, hosts: list[str], plan: Plan, ports: set[int],
+) -> str | None:
+    """Every service the composite file extends from the unit, and each host's keys, port and waits.
+
+    A simulator goes with the migrator: the unit both are extended from is deleted (§14.1's pair rule).
+    """
+    text, newline = read(repo_root, COMPOSITE_COMPOSE)
+    lines = text.split("\n")
+    extended = f"    extends: {{ file: services/{names.lower}.yml, service: "
+    found = False
+
+    start, end = service_block(lines, COMPOSITE_SERVICE, COMPOSITE_COMPOSE)
+    for host in hosts:
+        prefix = f"      {HOST_PREFIX.format(host=f'{names.lower}-{host.lower()}')}"
+        keys = [i for i in range(start, end) if lines[i].startswith(prefix)]
+        if not keys:
+            plan.absent.append(f"{COMPOSITE_COMPOSE}: no {prefix.strip()} keys")
+            continue
+        found = True
+        # The comment above a host's first key is that host's, as the scaffold writes it.
+        first = keys[0]
+        while lines[first - 1].startswith("      #"):
+            first -= 1
+        gone = {*range(first, keys[0]), *keys}
+        lines = [line for i, line in enumerate(lines) if i not in gone]
+        end -= len(gone)
+
+    services = [lines[i - 1] for i in range(1, start) if lines[i].startswith(extended)]
+    if services:
+        found = True
+    else:
+        plan.absent.append(f"{COMPOSITE_COMPOSE}: no service extended from services/{names.lower}.yml")
+    published = {f'      - "127.0.0.1:{port}:{port}"' for port in ports}
+    waits = tuple(f"    {key} {{ condition: " for key in services)
+    kept: list[str] = []
+    skipping = False
+    for line in lines:
+        if line in services:
+            skipping = True
+        elif skipping and line.startswith("    "):
+            continue
+        else:
+            skipping = False
+            if line not in published and not (waits and line.startswith(waits)):
+                kept.append(line)
+    return restore("\n".join(kept), newline) if found else None
+
+
+def without_composite_host(repo_root: Path, names: Names, plan: Plan) -> dict[str, str]:
+    """The service out of ADR-226's composite form, where the tree has one."""
+    if not (repo_root / COMPOSITE_ROOT).is_dir():
+        return {}
+    for relative in COMPOSITE_FILES:
+        if not (repo_root / relative).is_file():
+            raise ScaffoldError(
+                f"{relative} is missing beside {COMPOSITE_ROOT}; the composite form is its files together (ADR-226)")
+    hosts = service_hosts(repo_root, names)
+    ports: set[int] = set()
+    # The defaults first: the Dockerfile and the Compose file restate the ports they give.
+    edits = {
+        COMPOSITE_DEFAULTS: without_host_defaults(repo_root, names, hosts, plan, ports),
+        COMPOSITE_PROJECT: without_host_references(repo_root, names, hosts, plan),
+        HOST_TABLE: without_host_rows(repo_root, names, hosts, plan),
+        COMPOSITE_DOCKERFILE: without_host_closure(repo_root, names, plan, ports),
+        COMPOSITE_COMPOSE: without_composite_block(repo_root, names, hosts, plan, ports),
+    }
+    return {relative: text for relative, text in edits.items() if text is not None}
+
+
 def lead(lines: list[str], index: int) -> int:
     """Back over the two blank lines the scaffold writes above a heading."""
     start = index
@@ -261,6 +432,7 @@ def plan(repo_root: Path, name: str) -> Plan:
     ):
         if (text := edit(repo_root, names, rendered)) is not None:
             rendered.updated[relative] = text
+    rendered.updated.update(without_composite_host(repo_root, names, rendered))
     rendered.updated.update(without_allowed_entries(repo_root, names))
 
     rendered.deleted = [*roots, *([unit] if (repo_root / unit).exists() else [])]

@@ -11,7 +11,7 @@ python tools/new-service/new_service.py Yankee --port 5199
 | | |
 |---|---|
 | `name` | The service, PascalCase. It becomes the namespace root, the project names, the database, the SQL schema, both connection-string keys and both Compose service names |
-| `--port` | The host port the API publishes. **Required for an API render and refused for a worker** — a port is an allocation recorded in the service's own Compose unit, and a script that derived one would quietly disagree with a printed chapter. The run refuses a port another service already publishes |
+| `--port` | The host port the API publishes. **Required for an API render and refused for a worker** — a port is an allocation recorded in the service's own Compose unit, and a script that derived one would quietly disagree with a printed chapter. The run refuses a port another service already publishes, and one a host already listens on in the composite host's `composite.json` |
 | `--worker` | Render §4.1's Worker host in place of an Api: `<Name>.Worker`, no OpenAPI document, no route group and no published port |
 | `--pure-consumer` | Render §4.1's pure consumer, and imply `--worker`: seven projects, no Domain project, no outbox and no mapper |
 | `--migration-id` | The `InitialCreate` id, and the base every later template migration is spaced from — one minute per entry in `TEMPLATE_MIGRATIONS`, in the order they apply. Defaults to the current UTC timestamp; the tests pass a fixed one |
@@ -33,6 +33,11 @@ table matches `plan()`.
 | `deploy/compose/.env.example` | the two §7.1 connection variables |
 | `deploy/compose/rabbitmq/definitions.json` | the broker account the service authenticates as, since #44 |
 | `deploy/compose/redis/users.conf` | the §8.1 Redis user the unit's connection strings name, its key pattern the host's `ApplicationName` |
+| `src/Composite/Platform.Composite/Platform.Composite.csproj` | the host's aliased reference, since ADR-226's composite host runs every host from one table |
+| `src/Composite/Platform.Composite/HostTable.cs` | the alias and the host's row, ahead of the gateway's |
+| `src/Composite/Platform.Composite/composite.json` | the host's endpoint under `Hosts`, on the port its unit publishes; a worker's is allotted, as *The composite host* says |
+| `src/Composite/Platform.Composite/Dockerfile` | the host's project files in the restore layer, and an API's port on `EXPOSE` |
+| `deploy/compose/docker-compose.composite.yml` | the migrator by reference, and in the `composite` service the host's environment under `Hosts__<name>-<host>__`, an API's published port and the wait on the migrator |
 | `.github/secret-scan/allowed/<tree>.txt` | one accepted-finding entry per credential-shaped literal the render carries, in the file covering that entry's tree, since #161 |
 
 **The last one is the difference between a service that renders and a service
@@ -57,7 +62,7 @@ leaves it exactly where it was written:
 
 ```bash
 rm -rf src/Services/Yankee tests/Yankee.* deploy/compose/services/yankee.yml
-git checkout -- Platform.slnx deploy/compose/ .github/secret-scan/allowed/
+git checkout -- Platform.slnx deploy/compose/ src/Composite/ .github/secret-scan/allowed/
 ```
 
 (`Yankee` rather than a `<Name>` placeholder because this is a `bash` fence and
@@ -187,10 +192,11 @@ deleted before the real aggregate can be written.
 Not in scope, and not silently missing: the gateway route (PR-17 builds the
 gateway) and the Helm chart (PR-23).
 
-**Nor does it give the host its row in ADR-226's composite host, and that is
-not silent either**: `HostTableTests` in `tests/Platform.Composite.Tests` fails
-on a web host `Platform.slnx` holds and `HostTable` does not, and its message
-names the four places the row is written.
+**Nor does it wire the host into the composite host's own suite.** The render
+joins the composite form, as *The composite host* below says, and
+`CompositeWorld` in `tests/Platform.Composite.Tests` configures each host it
+boots by hand: a rendered host has no entry there, so the suites that boot
+every row of `HostTable` fail on it until it is given one.
 
 **`--worker` renders §4.1's other host shape**: the same nine projects with
 `<Name>.Worker` in place of `<Name>.Api` and `<Name>.Worker.Tests` in place
@@ -215,6 +221,43 @@ is four tables in `scaffold/`: `PURE_CONSUMER_OMITTED`, `PURE_CONSUMER_PATCHES`,
 bound exactly once — and `PURE_CONSUMER_MIGRATIONS`, the six outbox
 migrations it skips, with the outbox entity cut from the designers and
 snapshot.
+
+## The composite host
+
+[ADR-226](../../docs/backend-architecture/adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md)'s
+composite host runs every host from one table, and names them in files nothing
+else reads. A render joins each, in every shape, because a worker is a web
+host too: `HostTableTests` in `tests/Platform.Composite.Tests` owns what a host
+there needs, and each edit in `scaffold/composite.py` answers one of its tests.
+
+- **The row goes ahead of the gateway's.** `HostTable` starts its rows in
+  order, as the units' `depends_on` gives the default form. A rendered unit
+  waits on no host and no host waits on it, so the order asks for nothing but
+  that the edge comes last.
+- **An API listens on the port its unit publishes**, which the `composite`
+  service publishes too. **A worker's port is allotted**, because it publishes
+  none and `--port` is refused for it: the first above the highest port
+  `composite.json` gives a worker's `Health` endpoint that no endpoint there
+  and no unit takes. It is that file's own, as the ports of the workers
+  already there are, and no chapter prints it.
+- **The environment is read off the unit just rendered.** A key the
+  `composite` service sets for every host with the unit's value is left to it;
+  the rest are set under `Hosts__<name>-<host>__`, so the host keeps its own
+  accounts (ADR-036) and the two forms cannot disagree on the day of the
+  render. A unit edited afterwards moves its block by hand, as every host's
+  does.
+- **The migrator is the unit's own, by reference**, and the `composite`
+  service waits on it.
+- **The image's restore layer gains the host's project files**, which are the
+  references its closure holds and never the migrator.
+
+**A tree without `src/Composite/Platform.Composite` has no such form, and the
+step writes nothing there and says nothing**: ADR-226 makes the host an
+option, and an adopter may have removed it. A tree with the project and
+without one of the files above is refused, naming the file, and so is a
+render that ships an `appsettings.json` for its host, which would owe a
+`HostSettings` line and a port for each endpoint the file declares, and this
+step was never shown how to allot those.
 
 ## What a rendered comment may say
 

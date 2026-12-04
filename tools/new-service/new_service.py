@@ -62,6 +62,7 @@ from scaffold.render import (
     update_redis_users,
     update_solution,
 )
+from scaffold.composite import update_composite
 from scaffold.verify import SCAN_REASONS, TOOL_ROOT, update_allowed_secrets
 
 # The rest of the package's surface, named here so that importing this module
@@ -338,6 +339,8 @@ def plan(repo_root: Path, name: str, port: int | None, migration_id: str,
             update_broker_definitions(repo_root, names),
         REDIS_USERS: update_redis_users(repo_root, names),
     }
+    # ADR-226's second form, which names its hosts in files nothing else reads.
+    updated.update(update_composite(repo_root, names, port, created))
     # Last, because it is the only update whose input is every other one. The
     # gate runs over the whole render — the generated tree AND the shared files
     # as they will stand — so it can only be asked once both maps are complete,

@@ -1,10 +1,7 @@
-"""What the scaffold's modules share: the template's name, the rename, the
-refusal, and the one way a template file is read and written back.
-
-`new_service.py` is the command line and the only entry point, and these
-modules are what it composes: `patch` holds the anchored edits, `render` the
-files a run creates and the shared files it edits, and `verify` §15.1's secret
-scan over the result.
+"""What the scaffold's modules share: the template's name, the rename, the refusal, and the one way a template
+file is read and written back. `new_service.py` is the only entry point, and it composes `patch`, the anchored
+edits, `render`, the files a run creates and the shared files it edits, `composite`, ADR-226's composite host's
+among them, and `verify`, §15.1's secret scan over the result.
 """
 
 from __future__ import annotations
