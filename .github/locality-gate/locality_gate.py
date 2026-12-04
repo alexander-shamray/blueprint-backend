@@ -168,8 +168,8 @@ def _unfenced(body: str) -> list[str]:
 def _opens_comment(line: str) -> bool:
     """Whether one of the line's `_HIDING_OPENER` matches has no closer after it on the line.
 
-    Every opener is judged, not the last, since one CommonMark leaves as text shelters no later one; a backtick is
-    not read as a code span, since its run length and escapes decide one, so a quoted opener counts too.
+    Every opener is judged, not only the last, since one CommonMark leaves as text shelters no later one; a backtick
+    is not read as a code span, since its run length and escapes decide one, so a quoted opener counts too.
     """
     return any(
         line.find("-->" if opener.group() == "<!--" else ">", opener.start() + 2) < 0
