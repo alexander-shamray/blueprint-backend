@@ -117,8 +117,9 @@ moves, moves there.
 Notes that decide the edge cases:
 
 - Crossing two building-block projects in one PR is Class B, not A.
-- The gateway and the BFF are hosts, not services, and the table's rows
-  name neither. A change inside one of them is Class A for its own tree,
+- The gateway, the BFF and ADR-226's composite host are hosts, not
+  services, and the table's rows name none of them. A change inside one of
+  them is Class A for its own tree,
   and `classes.yml` says so; leaving them out would give a gateway fix no
   class at all.
 - Catalog is the scaffold's template and the script reads it at run time, so
