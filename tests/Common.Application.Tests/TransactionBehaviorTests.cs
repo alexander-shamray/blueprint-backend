@@ -253,6 +253,20 @@ public class TransactionBehaviorTests
         Markers(scope).Written.ShouldBeEmpty("no unit commits here, so no marker could commit with one");
     }
 
+    [Fact]
+    public async Task A_command_that_spans_units_of_work_is_refused_inside_a_unit()
+    {
+        // Dispatched from inside a unit, its commands would join that transaction and its call would hold it.
+        using ServiceProvider provider = BuildProvider();
+        using IServiceScope scope = provider.CreateScope();
+        scope.ServiceProvider.GetRequiredService<FakeUnitOfWork>().HasActiveTransaction = true;
+
+        InvariantViolationException thrown =
+            await Should.ThrowAsync<InvariantViolationException>(() => Dispatch(scope, new Orchestrate()));
+
+        thrown.Message.ShouldContain(nameof(Orchestrate));
+    }
+
     private static ServiceProvider BuildProvider() =>
         TestContainer.Build(services =>
         {

@@ -99,12 +99,12 @@ public class ArchitectureTests
             string[] held = handler
                 .GetConstructors()
                 .SelectMany(c => c.GetParameters())
-                .Select(p => p.ParameterType.Name)
-                .Where(n => n.EndsWith("Repository", StringComparison.Ordinal) ||
-                    n.EndsWith("Store", StringComparison.Ordinal) ||
-                    n == nameof(IUnitOfWork))
+                .Select(p => p.ParameterType)
+                .Where(t => t != typeof(IDispatcher) && t != typeof(IPaymentChannels))
+                .Select(t => t.Name)
                 .ToArray();
 
+            // An allow-list, since anything that reads or writes would do so with no unit open, whatever its name.
             held.ShouldBeEmpty($"{handler.Name} runs with no unit of work open");
         }
     }
