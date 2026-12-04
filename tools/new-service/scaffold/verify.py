@@ -187,6 +187,41 @@ SCAN_REASONS = (
         "user=catalog-svc,password=",
         "Section 14.1's local Redis default for Catalog's own ACL user, on both instances.",
     ),
+    # ADR-226's composite service restates the unit's values under the host's name, so each of the
+    # unit's findings but the database password, one fingerprint for every service, is found there
+    # again. The markers are the unit rows' own, and the file's earlier findings are subtracted.
+    (
+        "deploy/compose/docker-compose.composite.yml",
+        "credential-assignment",
+        "Database=Catalog",
+        "Catalog's local connection default, in-cluster hostname. Restated from catalog.yml.",
+    ),
+    (
+        "deploy/compose/docker-compose.composite.yml",
+        "credential-assignment",
+        "amqp://",
+        "Section 14.1's broker default for Catalog, the per-service account "
+        "that replaced guest. Restated from catalog.yml.",
+    ),
+    (
+        "deploy/compose/docker-compose.composite.yml",
+        "credential-assignment",
+        "redis-cache:",
+        "Catalog's local Redis cache default, under its own ACL user. Restated from catalog.yml.",
+    ),
+    (
+        "deploy/compose/docker-compose.composite.yml",
+        "credential-assignment",
+        "redis-coordination:",
+        "Catalog's local Redis coordination default, the same ACL user. Restated from catalog.yml.",
+    ),
+    (
+        "deploy/compose/docker-compose.composite.yml",
+        "connection-string-password",
+        "user=catalog-svc,password=",
+        "Section 14.1's local Redis default for Catalog's own ACL user, on both instances. "
+        "Restated from catalog.yml.",
+    ),
     (
         "deploy/compose/rabbitmq/definitions.json",
         "credential-assignment",

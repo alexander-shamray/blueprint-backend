@@ -17,7 +17,8 @@ python tools/remove-service/remove_service.py Yankee
 
 It deletes `src/Services/<Name>`, every `tests/<Name>.*` directory and the
 service's Compose unit, and it reverts each edit the scaffold makes to a
-shared file. **Which files those are is the scaffold README's table**, and the
+shared file, ADR-226's composite host's among them. **Which files those are
+is the scaffold README's table**, and the
 suite reads that table: it renders a service, removes it, and compares the
 whole tree. A shared file the scaffold learns to edit fails that comparison
 until this tool learns to revert it. The tool holds its own list in code, and
@@ -48,6 +49,17 @@ line is read as complete when files went unread.
   rather than failing.
 - **Half of a Compose pair is refused**, because §14.1's rule is a migrator
   and its hosts, one or both, gated on it (ADR-118).
+- **The composite host loses every host the service has**, an Api, a Worker
+  or both: each one's reference, `HostSettings` line, alias, row, subtree in
+  `composite.json`, keys, published port and project files in the image.
+  **Every service the composite Compose file extends from the unit goes with
+  them**, a simulator as well as the migrator, and the `composite` service's
+  wait on each, because the unit they are read from is deleted. A tree
+  without `src/Composite/Platform.Composite` has no such form and nothing is
+  looked for; a tree with it and without one of its files is refused. What a
+  peer still holds for the removed host, a gateway cluster's destination or a
+  caller's hop in `composite.json`, stays and is in the list of mentions, and
+  so are the allow-list entries a person wrote for the composite file.
 
 ## What it does not do
 
