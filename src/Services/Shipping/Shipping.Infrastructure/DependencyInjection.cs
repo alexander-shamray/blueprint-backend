@@ -151,6 +151,9 @@ public static class DependencyInjection
         services.AddScoped<TrackingClaims>();
         services.AddHostedService<TrackingWorker>();
 
+        // What wakes that pass at the commit that books a shipment, whose first poll is due then (ADR-233).
+        services.AddCommitWake<ShippingDbContext, TrackingSignal, TrackingCommitInterceptor>();
+
         // ADR-053's windows, bound beside ShippingRetentionService (§15.4); a missing or impossible one refuses
         // the host at start.
         services
