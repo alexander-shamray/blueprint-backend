@@ -97,19 +97,18 @@ public sealed class FulfilmentWakeTests : IAsyncLifetime
     private Task BecomesAsync(Guid order, string status) =>
         FulfilmentSteps.WaitUntil(async () => await _steps.StatusAsync(order) == status);
 
-    /// <summary>Ticks until a pass has taken a request left standing, which says the tick's pass has begun, and
-    /// then gives its claim a round trip.</summary>
+    /// <summary>Waits until a pass has taken the request standing, which says one has begun since the raise; what
+    /// started it is the caller's to settle.</summary>
+    private Task TakenAsync() => FulfilmentSteps.WaitUntil(() => Task.FromResult(!Signal.Raised.IsCompleted));
+
+    /// <summary>Fires the one tick that a closed wake leaves as a pass's only start, waits until that pass has
+    /// taken a request left standing, and then gives its claim a round trip.</summary>
     private async Task TickAPassAsync(HeldClock clock)
     {
         Signal.Raise();
+        clock.Tick();
 
-        await FulfilmentSteps.WaitUntil(() =>
-        {
-            clock.Tick();
-
-            return Task.FromResult(!Signal.Raised.IsCompleted);
-        });
-
+        await TakenAsync();
         await _steps.DatabaseNowAsync();
     }
 
@@ -155,15 +154,20 @@ public sealed class FulfilmentWakeTests : IAsyncLifetime
     [Fact]
     public async Task A_commit_after_an_empty_pass_is_booked_without_a_tick()
     {
-        // A pass that claims nothing must leave the wake open, as an idle worker's every tick is such a pass.
+        // A pass that claims nothing must leave the wake open, as an idle worker's every tick is such a pass. The
+        // clock is never ticked, so no pass here is a tick's.
         CancellationToken ct = TestContext.Current.CancellationToken;
-        HeldClock clock = new();
-        using FulfilmentWorker worker = WorkerOn(clock);
+        using FulfilmentWorker worker = WorkerOn(new HeldClock());
         await worker.StartAsync(ct);
 
         try
         {
-            await TickAPassAsync(clock);
+            Signal.Raise();
+            await TakenAsync();
+
+            // Taken only by the loop back at its wait, so the first pass has ended and left the wake open.
+            Signal.Raise();
+            await TakenAsync();
             (await _fixture.ShipmentCountAsync()).ShouldBe(0);
 
             Guid order = await RecordAsync("SIM-TRANSIT");
@@ -269,7 +273,7 @@ public sealed class FulfilmentWakeTests : IAsyncLifetime
             for (int wake = 0; wake < 5; wake++)
             {
                 Signal.Raise();
-                await FulfilmentSteps.WaitUntil(() => Task.FromResult(!Signal.Raised.IsCompleted));
+                await TakenAsync();
                 await _steps.DatabaseNowAsync();
             }
 
