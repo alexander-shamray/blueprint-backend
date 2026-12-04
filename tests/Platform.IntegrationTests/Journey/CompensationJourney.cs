@@ -23,6 +23,9 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
     /// <summary>A price whose minor units end in 01, which the provider's simulator declines (§14.1).</summary>
     private const decimal DeclinedPrice = 10.01m;
 
+    /// <summary>A price whose minor units end in 03, for which the simulator wants the customer (§14.1).</summary>
+    private const decimal RedirectPrice = 10.03m;
+
     private const int Quantity = 2;
     private const int Stocked = 10;
 
@@ -340,6 +343,54 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
     }
 
     [Fact]
+    public async Task A_payment_that_waits_on_its_customer_lapses_and_the_order_is_cancelled_with_nothing_held()
+    {
+        // ADR-235: the provider wants the customer, so there is no verdict; the saga's own wait ends the payment.
+        JourneyOrder order = await PlaceAsync(RedirectPrice, 1, Stocked);
+        await using OrderTrace trace = OrderTrace.Start(world, order, Stocked);
+        await trace.UntilAsync(
+            s => s is { SagaState: "AwaitingPayment", PaymentStatus: "Pending" },
+            Deadlines.Legs(5),
+            "the payment pending on its customer");
+        await Convergence.UntilAsync(
+            async () => (await ActionAsync(order, order.Customer)).StatusCode == HttpStatusCode.OK,
+            Deadlines.Legs(2),
+            "the action readable by the customer who placed the order");
+
+        using (HttpResponseMessage action = await ActionAsync(order, order.Customer))
+            (await action.Content.ReadAsStringAsync(Ct)).ShouldContain("\"kind\":\"redirect\"");
+
+        using (HttpResponseMessage stranger = await ActionAsync(order, Guid.CreateVersion7()))
+            stranger.StatusCode.ShouldBe(HttpStatusCode.NotFound, "another customer's order is not there to be found");
+
+        await world.ExpireAsync(new PaymentAuthorisationExpired(order.Id));
+        await trace.UntilAsync(
+            s => Cancelled(s) && s is { Reserved: 0, PaymentStatus: "Cancelled" },
+            Deadlines.Compensated,
+            "the order cancelled, the payment ended, the stock released and the saga finished");
+
+        using (HttpResponseMessage gone = await ActionAsync(order, order.Customer))
+            gone.StatusCode.ShouldBe(HttpStatusCode.NotFound, "a payment that has ended asks nothing of its customer");
+
+        world.AuthorisationsFor(order).ShouldBe(1);
+        world.Provider.LogEntries
+            .Count(e => e.RequestMessage?.Headers?["Idempotency-Key"].Single() == $"void:{order.Id}")
+            .ShouldBe(1, "the payment the customer could still have completed was cancelled at the provider");
+        (await world.RefundsAsync(order)).ShouldBe(0, "nothing was held, so nothing moved back");
+        (await world.ReviewsAsync(order)).ShouldBeEmpty("a wait that lapses with no money held is an outcome");
+
+        // ADR-049 withholds a decline only from a customer who cancelled, and this cancellation is the workflow's.
+        await NoticesAsync(
+            order,
+            Sent(TemplateKeys.OrderPlaced),
+            Sent(TemplateKeys.PaymentDeclined),
+            Sent(TemplateKeys.OrderCancelled));
+        await AssertToldWhyAsync(order, CancelReasons.PaymentTimeout);
+        trace.ShouldHaveBeenLegal();
+        await AssertNothingDeadLetteredAsync();
+    }
+
+    [Fact]
     [Covers("AwaitingConfirmation", "ConfirmationTimeout.Received")]
     public async Task An_order_never_acknowledged_after_the_card_is_charged_is_escalated_and_not_compensated()
     {
@@ -459,6 +510,14 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
             async () => await world.RefundsAsync(order) == 1,
             Deadlines.Legs(2),
             "the authorisation voided once");
+
+    /// <summary>The action read as <paramref name="caller"/>, who holds no permission, as no customer does.</summary>
+    private async Task<HttpResponseMessage> ActionAsync(JourneyOrder order, Guid caller)
+    {
+        using HttpClient payments = JourneyWorld.ClientFor(world.PaymentsHost, caller, string.Empty);
+
+        return await payments.GetAsync($"/v1/payments/{order.Id}/action", Ct);
+    }
 
     private static string Sent(string key) => $"{key}:Sent";
 
