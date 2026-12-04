@@ -534,6 +534,18 @@ public sealed class TransactionBehavior<TCommand, TResult>(
 {
     public async Task<TResult> HandleAsync(TCommand command, NextDelegate<TResult> next, CancellationToken ct)
     {
+        // Its handler dispatches the commands that open units, and a key belongs to one of those (§6.3).
+        if (command is ISpansUnitsOfWork)
+        {
+            if (idempotency.Key is not null)
+            {
+                throw new InvariantViolationException(
+                    $"{typeof(TCommand).Name} spans units of work, so no unit here could commit its key.");
+            }
+
+            return await next();
+        }
+
         // Already inside a transaction (nested dispatch) — do not open another.
         if (unitOfWork.HasActiveTransaction)
             return await next();
@@ -642,10 +654,22 @@ and are not miscounted.
 > `IdempotencyBehavior`, which overwrites the context while this transaction is
 > still open; a behaviour re-reading it afterwards would mark the inner
 > command's key against the outer command's rows. Nothing in this document
-> dispatches a command from a command handler and
+> dispatches a command from a command handler that runs inside a unit, and
 > `No_command_handler_dispatches_a_command` asserts so per service — the
 > capture is what keeps the day that gate fails a stopped build rather than a
 > wrong row.
+>
+> **A command that must make a slow call between two commits says so with
+> `ISpansUnitsOfWork`, and the behaviour then opens nothing for it.** Its
+> handler dispatches the commands that each open a unit and makes the call
+> between them, with no transaction held. It is the one handler the gate
+> above lets take a dispatcher, because no outer transaction exists for an
+> inner command to land in; it may carry no idempotency key, since no unit of
+> its own could commit the marker, and the behaviour refuses one rather than
+> drop it. Its recovery is its own design: whatever a crash between the units
+> leaves has to be finished by running the command again. The one in the
+> reference domain is `AuthorisePaymentCommand`
+> ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)).
 
 > **Nothing inside this transaction may make a network call to another
 > service.** The behaviour wraps the whole handler, so any remote call a handler
@@ -668,7 +692,8 @@ and are not miscounted.
 > call [ADR-070](adr/ADR-070-payments-calls-its-provider-inside-its-consumers.md)
 > grants, and
 > [ADR-218](adr/ADR-218-a-provider-call-inside-the-lock-is-bounded-against-the-connection-pool-2211-amending-adr-049.md)
-> is its bound.
+> is its bound. A call that can wait on a person is not one of these: it is
+> made between two units, by the marker above.
 
 ### One aggregate per transaction
 

@@ -6,8 +6,8 @@ namespace Payments.Application.Intents.GetPaymentAction;
 
 /// <summary>§6.5's read of one pending payment's action, for the customer the order's record names (ADR-235).</summary>
 /// <remarks>
-/// Ownership is the statement's, so another customer's order and an order that does not exist are one answer. The
-/// statement reads the status and the expiry itself rather than trusting the columns to have been cleared.
+/// Ownership is the statement's, so another customer's order and one that does not exist are one answer (§11.4).
+/// The statement reads the status and the expiry itself rather than trusting the columns to have been cleared.
 /// </remarks>
 public sealed class GetPaymentActionHandler(IDbConnectionFactory connections, ICurrentUser user, TimeProvider clock)
     : IQueryHandler<GetPaymentActionQuery, PaymentActionView?>
