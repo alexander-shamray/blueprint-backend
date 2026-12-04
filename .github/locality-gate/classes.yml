@@ -30,15 +30,14 @@
 # A -- local. The owning slice, one building block and its tests, a
 # migration in the slice, the runbook an alert maps to, and tools/new-service
 # when a Catalog file was added or removed (section 3's edge-case notes). The
-# gateway and the BFF are hosts and not services, and the contract's table
-# names neither; they are here because a change inside one of them is the
-# local class by every other measure, and leaving them out would give a
-# gateway fix no class at all.
+# gateway, the BFF and ADR-226's composite host are hosts the contract's table
+# does not name: a change inside one is local by every other measure.
 A:
   - 'src/Services/**'
   - 'src/BuildingBlocks/**'
   - 'src/Gateway/**'
   - 'src/BFF/**'
+  - 'src/Composite/**'
   - 'tests/**'
   - 'tools/new-service/**'
   - 'docs/runbooks/**'
@@ -52,6 +51,7 @@ B:
   - 'src/Services/**'
   - 'src/Gateway/**'
   - 'src/BFF/**'
+  - 'src/Composite/**'
   - 'tests/**'
   - 'tools/new-service/**'
   - 'docs/backend-architecture/**'
