@@ -80,6 +80,10 @@ public sealed class TrackingWakeTests(ServiceFixture fixture) : IAsyncLifetime
     private Task BecomesAsync(Guid order, string status) =>
         FulfilmentSteps.WaitUntil(async () => await _steps.StatusAsync(order) == status);
 
+    /// <summary>Waits until a pass has taken the request standing, which says one has begun since the raise; what
+    /// started it is the caller's to settle.</summary>
+    private Task TakenAsync() => FulfilmentSteps.WaitUntil(() => Task.FromResult(!Raised));
+
     private Task<int> PollAttemptsAsync(Guid order) =>
         fixture.ScalarAsync<int>("SELECT Value = PollAttempts FROM shipping.Shipments WHERE OrderId = {0}", order);
 
@@ -168,25 +172,21 @@ public sealed class TrackingWakeTests(ServiceFixture fixture) : IAsyncLifetime
     [Fact]
     public async Task A_booking_after_an_empty_pass_is_polled_without_a_tick()
     {
-        // A pass that claims nothing must leave the wake open, as an idle worker's every tick is such a pass.
+        // A pass that claims nothing must leave the wake open, as an idle worker's every tick is such a pass. The
+        // clock is never ticked, so no pass here is a tick's.
         CancellationToken ct = TestContext.Current.CancellationToken;
-        HeldClock clock = new();
-        using TrackingWorker worker = WorkerOn(clock);
+        using TrackingWorker worker = WorkerOn(new HeldClock());
         await worker.StartAsync(ct);
 
         try
         {
-            // A request standing at the tick is the marker: each pass takes it first.
             Signal.Raise();
+            await TakenAsync();
 
-            await FulfilmentSteps.WaitUntil(() =>
-            {
-                clock.Tick();
-
-                return Task.FromResult(!Raised);
-            });
-
-            await _steps.DatabaseNowAsync();
+            // Taken only by the loop back at its wait, so the first pass has ended and left the wake open.
+            Signal.Raise();
+            await TakenAsync();
+            (await fixture.ShipmentCountAsync()).ShouldBe(0);
 
             Guid order = await BookDueAsync("SIM-TRANSIT");
 
