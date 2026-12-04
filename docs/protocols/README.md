@@ -27,7 +27,7 @@ either direction, or that carries either header more than once. It compares
 in constant time and gives the caller no reason. A channel with no secret
 configured accepts nothing.
 
-One worked example, which `NotificationSignatureTests` asserts:
+One worked example, which `NeutralProtocolTests` asserts:
 
 | | |
 |---|---|
