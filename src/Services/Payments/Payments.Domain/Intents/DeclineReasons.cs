@@ -6,9 +6,9 @@ public static class DeclineReasons
     /// <summary>ADR-049's.</summary>
     public const string OrderCancelled = "order_cancelled";
 
-    /// <summary>ADR-233's: the channel wanted the customer to act, which an intent cannot yet wait for.</summary>
+    /// <summary>ADR-234's: the channel wanted the customer to act, which an intent cannot yet wait for.</summary>
     public const string ActionUnsupported = "action_unsupported";
 
-    /// <summary>ADR-233's: the channel took the money in one step, which was returned at once.</summary>
+    /// <summary>ADR-234's: the channel took the money in one step, which was returned at once.</summary>
     public const string OneStepUnsupported = "one_step_unsupported";
 }

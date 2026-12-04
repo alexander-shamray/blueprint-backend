@@ -1,6 +1,6 @@
 namespace Payments.Application.Provider;
 
-/// <summary>The providers this host can reach, each a named registration of the port (ADR-233).</summary>
+/// <summary>The providers this host can reach, each a named registration of the port (ADR-234).</summary>
 public interface IPaymentChannels
 {
     /// <summary>The channel a new intent is opened on.</summary>

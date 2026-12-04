@@ -97,7 +97,7 @@ public static class DependencyInjection
                             // and different figures is a defect no retry fixes (§9.8).
                             r.Ignore<PaymentMismatchException>();
 
-                            // No retry restores a channel the configuration no longer names (ADR-233).
+                            // No retry restores a channel the configuration no longer names (ADR-234).
                             r.Ignore<UnknownPaymentChannelException>();
 
                             RetryPolicy.Standard(r);

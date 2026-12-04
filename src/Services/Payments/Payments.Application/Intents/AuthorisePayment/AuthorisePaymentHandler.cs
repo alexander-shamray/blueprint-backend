@@ -80,14 +80,14 @@ public sealed class AuthorisePaymentHandler(
         if (verdict is StartResult.Authorised authorised)
             Authorised(log, order.Value, authorised.Reference, null);
 
-        // ADR-233: an intent cannot yet wait on a customer, so the payment is cancelled before it is declined.
+        // ADR-234: an intent cannot yet wait on a customer, so the payment is cancelled before it is declined.
         if (verdict is StartResult.ActionRequired waiting)
         {
             await provider.VoidAsync(new VoidRequest(order.Value, waiting.Reference), ct);
             verdict = new StartResult.Declined(DeclineReasons.ActionUnsupported);
         }
 
-        // ADR-233: nothing here can yet refund a cancelled order, so money taken in one step goes back at once.
+        // ADR-234: nothing here can yet refund a cancelled order, so money taken in one step goes back at once.
         if (verdict is StartResult.Captured taken)
         {
             RefundResult returned = await provider.RefundAsync(
