@@ -6,7 +6,7 @@ using Payments.Application.Provider;
 namespace Payments.Infrastructure.Provider;
 
 /// <summary>The neutral protocol's signing rule, which <c>docs/protocols/README.md</c> owns (ADR-233).</summary>
-/// <remarks>HMAC-SHA256 over the timestamp, a full stop and the raw body, in lower-case hexadecimal.</remarks>
+/// <remarks>ADR-233: HMAC-SHA256 over the timestamp, a full stop and the raw body, in lower-case hex.</remarks>
 internal static class NotificationSignature
 {
     public const string TimestampHeader = "X-Signature-Timestamp";

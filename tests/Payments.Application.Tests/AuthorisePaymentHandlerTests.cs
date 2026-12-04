@@ -276,8 +276,9 @@ public class AuthorisePaymentHandlerTests
     }
 
     [Fact]
-    public async Task A_start_that_captured_in_one_step_is_recorded_as_authorised()
+    public async Task A_start_that_took_the_money_in_one_step_is_refunded_in_full_and_declined()
     {
+        // Recorded as authorised, a later cancellation would send a void and leave the money with the provider.
         OrderId order = OrderId.New();
         _orders.Record = Placed(order);
         _provider.Answer = new StartResult.Captured("psp_1");
@@ -286,10 +287,44 @@ public class AuthorisePaymentHandlerTests
             new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
             TestContext.Current.CancellationToken);
 
-        PaymentIntent intent = _intents.Added.ShouldHaveSingleItem();
-        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
-        intent.Reference.ShouldBe("psp_1");
+        _provider.Refunds.ShouldHaveSingleItem().ShouldBe(
+            new RefundRequest(order.Value, "psp_1", 42.10m, "EUR", DeclineReasons.OneStepUnsupported));
         _provider.Voids.ShouldBeEmpty();
+        PaymentIntent intent = _intents.Added.ShouldHaveSingleItem();
+        intent.Status.ShouldBe(PaymentIntentStatus.Declined);
+        intent.DeclineReason.ShouldBe(DeclineReasons.OneStepUnsupported);
+    }
+
+    [Fact]
+    public async Task A_one_step_refund_the_provider_only_accepted_still_declines()
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = Placed(order);
+        _provider.Answer = new StartResult.Captured("psp_1");
+        _provider.RefundAnswer = new RefundResult.Accepted();
+
+        await Handler().HandleAsync(
+            new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
+            TestContext.Current.CancellationToken);
+
+        _intents.Added.ShouldHaveSingleItem().DeclineReason.ShouldBe(DeclineReasons.OneStepUnsupported);
+    }
+
+    [Fact]
+    public async Task A_one_step_refund_the_provider_refused_is_a_fault_and_records_nothing()
+    {
+        // Money taken and not returned is for a person: a recorded decline would tell the saga nothing was charged.
+        OrderId order = OrderId.New();
+        _orders.Record = Placed(order);
+        _provider.Answer = new StartResult.Captured("psp_1");
+        _provider.RefundAnswer = new RefundResult.Declined("refund_window_closed");
+
+        await Should.ThrowAsync<PaymentMismatchException>(() =>
+            Handler().HandleAsync(
+                new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
+                TestContext.Current.CancellationToken));
+
+        _intents.Added.ShouldBeEmpty();
     }
 
     [Fact]
@@ -336,7 +371,15 @@ public class AuthorisePaymentHandlerTests
 
         public Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken ct) => throw Unused();
 
-        public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct) => throw Unused();
+        public List<RefundRequest> Refunds { get; } = [];
+
+        public RefundResult RefundAnswer { get; set; } = new RefundResult.Succeeded();
+
+        public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct)
+        {
+            Refunds.Add(request);
+            return Task.FromResult(RefundAnswer);
+        }
 
         public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) => throw Unused();
 

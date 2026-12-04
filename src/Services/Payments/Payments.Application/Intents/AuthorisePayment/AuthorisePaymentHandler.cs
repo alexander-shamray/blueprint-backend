@@ -87,14 +87,34 @@ public sealed class AuthorisePaymentHandler(
             verdict = new StartResult.Declined(DeclineReasons.ActionUnsupported);
         }
 
+        // ADR-233: nothing here can yet refund a cancelled order, so money taken in one step goes back at once.
+        if (verdict is StartResult.Captured taken)
+        {
+            RefundResult returned = await provider.RefundAsync(
+                new RefundRequest(
+                    order.Value,
+                    taken.Reference,
+                    command.Amount,
+                    command.Currency,
+                    DeclineReasons.OneStepUnsupported),
+                ct);
+
+            // Taken and not returned is for a person: a decline would tell the saga nothing was charged.
+            if (returned is RefundResult.Declined refused)
+            {
+                throw new PaymentMismatchException(
+                    $"The {channel} channel took {command.Amount} {command.Currency} for {order} in one step as " +
+                    $"{taken.Reference} and refused to return it: {refused.Reason}.");
+            }
+
+            verdict = new StartResult.Declined(DeclineReasons.OneStepUnsupported);
+        }
+
         DateTimeOffset now = clock.GetUtcNow();
         intents.Add(verdict switch
         {
             StartResult.Authorised a =>
                 PaymentIntent.Authorise(order, command.Amount, command.Currency, channel, a.Reference, now),
-            // Money already taken is recorded as held: the order's later steps are the same either way (ADR-233).
-            StartResult.Captured c =>
-                PaymentIntent.Authorise(order, command.Amount, command.Currency, channel, c.Reference, now),
             StartResult.Declined d =>
                 PaymentIntent.Decline(order, command.Amount, command.Currency, channel, d.Reason, now),
             _ => throw new InvalidOperationException($"Unknown verdict {verdict.GetType().Name}.")
