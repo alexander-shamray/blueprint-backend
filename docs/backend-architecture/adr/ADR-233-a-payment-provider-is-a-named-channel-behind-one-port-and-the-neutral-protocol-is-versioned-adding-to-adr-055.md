@@ -44,8 +44,12 @@ from `authorise:{OrderId}` to `start:{OrderId}`, so the release that
 carries this is made by the protocols README's rule for changing a key.
 Until the intent can wait on a customer, a channel that answers a start
 with an action is voided and recorded as declined with
-`DeclineReasons.ActionUnsupported`, and one that captures in one step is
-recorded as authorised; neither happens on the reference's channel. The
+`DeclineReasons.ActionUnsupported`. Until a captured payment can be
+refunded on cancellation, one that takes the money in one step is refunded
+in full at once and recorded as declined with
+`DeclineReasons.OneStepUnsupported`, and a refund the provider refuses is a
+fault for a person, never a decline. Neither happens on the reference's
+channel. The
 Helm chart still renders one channel, named `default`, from the
 `paymentProvider` values; a deployment with a second sets its keys in its
 own overlay. Capture, refund, get and read notification are served by the
