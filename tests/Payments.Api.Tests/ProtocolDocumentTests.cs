@@ -19,7 +19,7 @@ public sealed partial class ProtocolDocumentTests
     {
         string document = File.ReadAllText(Path.Combine(Root, "docs", "protocols", "payment-provider-v2.yaml"));
 
-        // The adapter's own request lines, read from its source: a route added there and not here fails this.
+        // The adapter's own request lines, read from its source. Routes only: methods and bodies are not compared.
         string adapter = File.ReadAllText(
             Path.Combine(
                 Root, "src", "Services", "Payments", "Payments.Infrastructure", "Provider", "HttpPaymentProvider.cs"));
@@ -34,6 +34,8 @@ public sealed partial class ProtocolDocumentTests
             .Select(m => m.Groups["path"].Value)
             .Order(StringComparer.Ordinal)];
 
+        // Every request the adapter builds is one the pattern read, so a route spelt another way fails here.
+        AdapterRoute().Count(adapter).ShouldBe(RequestBuilt().Count(adapter));
         called.Length.ShouldBe(6, "the pattern below has stopped finding the adapter's requests");
         declared.ShouldBe(called);
     }
@@ -97,6 +99,9 @@ public sealed partial class ProtocolDocumentTests
 
     [GeneratedRegex("""new\(HttpMethod\.(Get|Post), \$?"(?<route>v2/[^"]*)"\)""")]
     private static partial Regex AdapterRoute();
+
+    [GeneratedRegex(@"\bHttpRequestMessage\s+\w+\s*=\s*new\b")]
+    private static partial Regex RequestBuilt();
 
     [GeneratedRegex(@"\{[^}]+\}")]
     private static partial Regex Placeholder();

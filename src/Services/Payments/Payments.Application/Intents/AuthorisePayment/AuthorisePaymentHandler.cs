@@ -92,19 +92,21 @@ public sealed class AuthorisePaymentHandler(
         {
             RefundResult returned = await provider.RefundAsync(
                 new RefundRequest(
-                    order.Value,
+                    RefundRequest.OneStepRefundId(order.Value),
                     taken.Reference,
                     command.Amount,
                     command.Currency,
                     DeclineReasons.OneStepUnsupported),
                 ct);
 
-            // Taken and not returned is for a person: a decline would tell the saga nothing was charged.
-            if (returned is RefundResult.Declined refused)
+            // Taken and not yet returned is for a person: a decline would tell the saga nothing was charged, and
+            // nothing here would learn that an accepted refund later failed.
+            if (returned is not RefundResult.Succeeded)
             {
+                string outcome = returned is RefundResult.Declined refused ? $"refused: {refused.Reason}" : "pending";
                 throw new PaymentMismatchException(
                     $"The {channel} channel took {command.Amount} {command.Currency} for {order} in one step as " +
-                    $"{taken.Reference} and refused to return it: {refused.Reason}.");
+                    $"{taken.Reference}, and its return is {outcome}.");
             }
 
             verdict = new StartResult.Declined(DeclineReasons.OneStepUnsupported);

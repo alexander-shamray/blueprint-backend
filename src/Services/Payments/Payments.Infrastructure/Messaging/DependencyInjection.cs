@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Payments.Application;
 using Payments.Application.Intents;
 using Payments.Application.Intents.AuthorisePayment;
+using Payments.Application.Provider;
 
 namespace Payments.Infrastructure.Messaging;
 
@@ -96,6 +97,9 @@ public static class DependencyInjection
                             // and different figures is a defect no retry fixes (§9.8).
                             r.Ignore<PaymentMismatchException>();
 
+                            // No retry restores a channel the configuration no longer names (ADR-233).
+                            r.Ignore<UnknownPaymentChannelException>();
+
                             RetryPolicy.Standard(r);
                         });
 
@@ -143,6 +147,7 @@ public static class DependencyInjection
                             r.Ignore<ContractMappingException>();
                             r.Ignore<PaymentMismatchException>();
                             r.Ignore<PaymentOrderNotYetKnownException>();
+                            r.Ignore<UnknownPaymentChannelException>();
 
                             RetryPolicy.Standard(r);
                         });

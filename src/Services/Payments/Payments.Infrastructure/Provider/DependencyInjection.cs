@@ -41,7 +41,8 @@ public static class DependencyInjection
         if (configuration.GetSection(RetiredSection).Exists())
         {
             throw new InvalidOperationException(
-                $"{RetiredSection} is no longer read. Configure {BaseUrlKey("default")}, " +
+                $"{RetiredSection} is no longer read, and payments opened under it name the channel 'default'. " +
+                $"Configure {BaseUrlKey("default")}, " +
                 $"{ApiKeyKey("default")} and {DefaultChannelKey} (ADR-233).");
         }
 

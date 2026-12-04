@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,6 +12,8 @@ internal static class NotificationSignature
 {
     public const string TimestampHeader = "X-Signature-Timestamp";
     public const string SignatureHeader = "X-Signature";
+
+    private static readonly SearchValues<char> LowerHex = SearchValues.Create("0123456789abcdef");
 
     /// <summary>How far a timestamp may sit from now, either way, before a replay is assumed.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
@@ -28,16 +31,12 @@ internal static class NotificationSignature
         if (string.IsNullOrEmpty(secret))
             throw new NotificationRejectedException(NotificationRejectedException.Signature);
 
-        byte[] expected = Compute(secret, stamp, request.Body.Span);
-        byte[] given;
-        try
-        {
-            given = Convert.FromHexString(signature);
-        }
-        catch (FormatException)
-        {
+        // Lower case only, as the protocol's document says: one signature has one spelling.
+        if (signature.Length != 64 || signature.AsSpan().ContainsAnyExcept(LowerHex))
             throw new NotificationRejectedException(NotificationRejectedException.Malformed);
-        }
+
+        byte[] expected = Compute(secret, stamp, request.Body.Span);
+        byte[] given = Convert.FromHexString(signature);
 
         // The signature before the clock, so an unsigned caller learns nothing about the window.
         if (!CryptographicOperations.FixedTimeEquals(expected, given))
@@ -58,19 +57,24 @@ internal static class NotificationSignature
         return HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), signed);
     }
 
-    // Exactly one value: a repeated header is two claims, and choosing between them is the sender's to do.
+    // Exactly one value under every spelling of the name: a repeated header is two claims, and choosing between
+    // them is the sender's to do.
     private static string Single(ProviderNotificationRequest request, string header)
     {
+        string? found = null;
+        int count = 0;
+
         foreach ((string name, IReadOnlyList<string> values) in request.Headers)
         {
-            if (string.Equals(name, header, StringComparison.OrdinalIgnoreCase))
-            {
-                return values.Count == 1 && !string.IsNullOrWhiteSpace(values[0])
-                    ? values[0]
-                    : throw new NotificationRejectedException(NotificationRejectedException.Malformed);
-            }
+            if (!string.Equals(name, header, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            count += values.Count;
+            found = values.Count > 0 ? values[0] : null;
         }
 
-        throw new NotificationRejectedException(NotificationRejectedException.Malformed);
+        return count == 1 && !string.IsNullOrWhiteSpace(found)
+            ? found
+            : throw new NotificationRejectedException(NotificationRejectedException.Malformed);
     }
 }

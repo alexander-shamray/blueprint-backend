@@ -278,6 +278,17 @@ public sealed class NeutralProtocolTests : IDisposable
         _server.LogEntries.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task A_negative_amount_is_refused_before_any_call()
+    {
+        await Should.ThrowAsync<PaymentMismatchException>(() =>
+            Provider.CaptureAsync(new CaptureRequest(Order, "psp_1", -1.00m, "EUR"), Ct));
+        await Should.ThrowAsync<PaymentMismatchException>(() =>
+            Provider.RefundAsync(new RefundRequest(RefundId, "psp_1", -1m, "JPY", "r"), Ct));
+
+        _server.LogEntries.ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData(".")]
     [InlineData("..")]
@@ -352,6 +363,40 @@ public sealed class NeutralProtocolTests : IDisposable
     }
 
     [Fact]
+    public void A_header_repeated_under_another_case_is_malformed()
+    {
+        // Two keys in a case-sensitive dictionary are still one header sent twice.
+        Dictionary<string, IReadOnlyList<string>> headers = new(StringComparer.Ordinal)
+        {
+            ["X-Signature-Timestamp"] = [ExampleStamp],
+            ["X-Signature"] = [ExampleSignature],
+            ["x-signature"] = [new string('0', 64)]
+        };
+
+        Rejection(new ProviderNotificationRequest(Encoding.UTF8.GetBytes(ExampleBody), headers), ExampleNow)
+            .ShouldBe(NotificationRejectedException.Malformed);
+    }
+
+    [Fact]
+    public void A_signature_in_upper_case_is_malformed()
+    {
+        // The protocol's document says lower case; a second spelling of one signature is not accepted.
+        Rejection(Request(ExampleBody, ExampleStamp, ExampleSignature.ToUpperInvariant()), ExampleNow)
+            .ShouldBe(NotificationRejectedException.Malformed);
+    }
+
+    [Fact]
+    public void A_refund_notification_carries_its_refund_id()
+    {
+        string body =
+            "{\"eventId\":\"evt_2\",\"reference\":\"psp_1\",\"kind\":\"refund_succeeded\",\"amountMinor\":1000," +
+            "\"currency\":\"EUR\",\"occurredAt\":\"2026-12-04T10:00:00Z\"," +
+            $"\"refundId\":\"{RefundId}\"}}";
+
+        Provider.ReadNotification(Signed(body), ExampleNow).RefundId.ShouldBe(RefundId);
+    }
+
+    [Fact]
     public void A_missing_repeated_or_unreadable_header_is_malformed()
     {
         byte[] body = Encoding.UTF8.GetBytes(ExampleBody);
@@ -376,6 +421,8 @@ public sealed class NeutralProtocolTests : IDisposable
     [InlineData("{\"eventId\":\"evt_1\",\"reference\":\"..\",\"kind\":\"captured\",\"amountMinor\":1," +
         "\"currency\":\"EUR\",\"occurredAt\":\"2026-12-04T10:00:00Z\"}")]
     [InlineData("{\"eventId\":\"evt_1\",\"reference\":\"psp_1\",\"kind\":\"captured\",\"amountMinor\":-1," +
+        "\"currency\":\"EUR\",\"occurredAt\":\"2026-12-04T10:00:00Z\"}")]
+    [InlineData("{\"eventId\":\"evt_1\",\"reference\":\"psp_1\",\"kind\":\"refund_succeeded\",\"amountMinor\":1," +
         "\"currency\":\"EUR\",\"occurredAt\":\"2026-12-04T10:00:00Z\"}")]
     public void A_correctly_signed_body_outside_the_protocol_is_malformed(string body)
     {

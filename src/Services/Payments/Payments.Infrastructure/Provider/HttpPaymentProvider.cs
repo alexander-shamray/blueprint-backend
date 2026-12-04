@@ -330,6 +330,7 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
             ThirdPartyText.Recordable(reference, PaymentLimits.MaxReferenceLength) &&
             PathSegment.Holds(reference) &&
             NotificationKinds.Contains(kind) &&
+            IsRefundKind(kind) == body.RefundId.HasValue &&
             IsCurrencyCode(currency)
             ? new ProviderNotification(
                 eventId,
@@ -341,6 +342,10 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
                 body.RefundId)
             : throw new NotificationRejectedException(NotificationRejectedException.Malformed);
     }
+
+    // A refund's notification names the refund, and no other kind does.
+    private static bool IsRefundKind(string kind) =>
+        kind is ProviderNotification.RefundSucceeded or ProviderNotification.RefundFailed;
 
     // The code's shape only: which codes exist is not this adapter's to know (ADR-067).
     private static bool IsCurrencyCode(string currency) =>

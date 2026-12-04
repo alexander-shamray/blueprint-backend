@@ -287,8 +287,13 @@ public class AuthorisePaymentHandlerTests
             new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
             TestContext.Current.CancellationToken);
 
+        // An id of its own, the same on a retry: a caller's refund keyed by the order's id must not replay this one.
+        Guid refund = RefundRequest.OneStepRefundId(order.Value);
+        refund.ShouldNotBe(order.Value);
+        refund.ShouldBe(RefundRequest.OneStepRefundId(order.Value));
+        refund.ShouldNotBe(RefundRequest.OneStepRefundId(Guid.CreateVersion7()));
         _provider.Refunds.ShouldHaveSingleItem().ShouldBe(
-            new RefundRequest(order.Value, "psp_1", 42.10m, "EUR", DeclineReasons.OneStepUnsupported));
+            new RefundRequest(refund, "psp_1", 42.10m, "EUR", DeclineReasons.OneStepUnsupported));
         _provider.Voids.ShouldBeEmpty();
         PaymentIntent intent = _intents.Added.ShouldHaveSingleItem();
         intent.Status.ShouldBe(PaymentIntentStatus.Declined);
@@ -296,18 +301,20 @@ public class AuthorisePaymentHandlerTests
     }
 
     [Fact]
-    public async Task A_one_step_refund_the_provider_only_accepted_still_declines()
+    public async Task A_one_step_refund_the_provider_only_accepted_is_a_fault_and_records_nothing()
     {
+        // Accepted is not returned: nothing here would learn that it later failed.
         OrderId order = OrderId.New();
         _orders.Record = Placed(order);
         _provider.Answer = new StartResult.Captured("psp_1");
         _provider.RefundAnswer = new RefundResult.Accepted();
 
-        await Handler().HandleAsync(
-            new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
-            TestContext.Current.CancellationToken);
+        await Should.ThrowAsync<PaymentMismatchException>(() =>
+            Handler().HandleAsync(
+                new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
+                TestContext.Current.CancellationToken));
 
-        _intents.Added.ShouldHaveSingleItem().DeclineReason.ShouldBe(DeclineReasons.OneStepUnsupported);
+        _intents.Added.ShouldBeEmpty();
     }
 
     [Fact]
