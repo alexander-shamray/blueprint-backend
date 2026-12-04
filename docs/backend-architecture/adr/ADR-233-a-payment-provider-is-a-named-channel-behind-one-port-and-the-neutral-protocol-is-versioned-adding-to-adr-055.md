@@ -48,9 +48,9 @@ with an action is voided and recorded as declined with
 refunded on cancellation, one that takes the money in one step is refunded
 in full at once and recorded as declined with
 `DeclineReasons.OneStepUnsupported`, and a refund the provider refuses or
-only accepts is a fault for a person, never a decline. Neither happens on the reference's
-channel. The
-Helm chart still renders one channel, named `default`, from the
+only accepts is a fault for a person, never a decline. Neither happens on
+the reference's channel. The Helm chart still renders one channel, named
+`default`, from the
 `paymentProvider` values; a deployment with a second sets its keys in its
 own overlay. Capture, get and read notification are served by the adapter
 and called by nothing yet, and refund by that one path alone; the channel's
