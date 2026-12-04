@@ -258,7 +258,8 @@ Identity__Client__Scope: {{ include "commerce.require" (list .Values.identity.sc
 credential, and refused at render because the host refuses it at start.
 `(.Values.paymentProvider)` reads a missing map as empty on the charts with
 no such block, where the dotted form fails the render. */}}
-PaymentProvider__BaseUrl: {{ include "commerce.requireUrl" (list .Values.paymentProvider.baseUrl "paymentProvider.baseUrl is required when paymentProvider.enabled: AddPaymentProvider reads it eagerly and throws naming the key, so the host does not start (§15.4).") | quote }}
+Payments__DefaultChannel: "default"
+Payments__Channels__default__BaseUrl: {{ include "commerce.requireUrl" (list .Values.paymentProvider.baseUrl "paymentProvider.baseUrl is required when paymentProvider.enabled: AddPaymentChannels reads it eagerly and throws naming the key, so the host does not start (§15.4).") | quote }}
 {{- end }}
 {{- if (.Values.carrier).enabled }}
 {{- /* §3.2's carrier, on the provider's terms above; HTTPS unconditionally, which
@@ -516,7 +517,7 @@ it. */}}
 {{- fail "identity.clientCredentials is false but identity.clientId is set. The hosts that declare it bind ServiceIdentityOptions unconditionally and ValidateOnStart refuses to boot without all three values (§15.4) — so this is a render that succeeds and a pod that never starts." }}
 {{- end }}
 {{- if and (or (.Values.paymentProvider).apiKeySecretRef (.Values.paymentProvider).baseUrl) (not (.Values.paymentProvider).enabled) }}
-{{- fail "paymentProvider.enabled is false but a paymentProvider setting is set. AddPaymentProvider reads both provider keys eagerly (§15.4), so this renders cleanly and the host does not start. A capability is a fact about the code, not an environment setting." }}
+{{- fail "paymentProvider.enabled is false but a paymentProvider setting is set. AddPaymentChannels reads both provider keys eagerly (§15.4), so this renders cleanly and the host does not start. A capability is a fact about the code, not an environment setting." }}
 {{- end }}
 {{- if and (or (.Values.carrier).apiKeySecretRef (.Values.carrier).baseUrl) (not (.Values.carrier).enabled) }}
 {{- fail "carrier.enabled is false but a carrier setting is set. Shipping reads both carrier keys eagerly (§15.4), so this renders cleanly and the host does not start. A capability is a fact about the code, not an environment setting." }}
@@ -631,7 +632,7 @@ the guard above refuses one key for both. */}}
       key: {{ include "commerce.require" (list .Values.identity.clientSecretRef.key "identity.clientSecretRef.key is required when identity.clientCredentials.") | quote }}
 {{- end }}
 {{- if (.Values.paymentProvider).enabled }}
-- name: PaymentProvider__ApiKey
+- name: Payments__Channels__default__ApiKey
   valueFrom:
     secretKeyRef:
       name: {{ include "commerce.require" (list .Values.paymentProvider.apiKeySecretRef.name "paymentProvider.apiKeySecretRef.name is required when paymentProvider.enabled. The key is a reference, never a value (§15.3).") | quote }}

@@ -66,9 +66,11 @@ services:
       # requires them only of a host that does.
       Identity__Authority: "http://keycloak:8080/realms/commerce"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
-      PaymentProvider__BaseUrl: "http://psp-simulator/"
+      # One channel, named as ADR-233 names the reference's; a new intent is opened on it.
+      Payments__DefaultChannel: "default"
+      Payments__Channels__default__BaseUrl: "http://psp-simulator/"
       # §14.1's local-development exception: the simulator ignores it.
-      PaymentProvider__ApiKey: "local-dev-psp"
+      Payments__Channels__default__ApiKey: "local-dev-psp"
     ports: [ "127.0.0.1:5104:8080" ]
     # §13.5's readiness, asked by the host itself through HealthProbe, because
     # the image has no shell or HTTP client; the timeout outlasts the probe's.

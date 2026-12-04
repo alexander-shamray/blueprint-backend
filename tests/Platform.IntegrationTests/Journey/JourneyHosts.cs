@@ -16,6 +16,7 @@ using Shipping.Infrastructure.Addresses;
 using Shipping.Infrastructure.Fulfilment;
 using Shipping.Infrastructure.Tracking;
 using Shipping.TestSupport;
+using ProviderRegistration = Payments.Infrastructure.Provider.DependencyInjection;
 
 
 namespace Platform.IntegrationTests.Journey;
@@ -96,8 +97,8 @@ internal sealed class JourneyPaymentsFactory(string sql, string broker, string p
         {
             services.RunsOutboxBehind(gate);
 
-            // Named as the typed client is, and added last, so the recorder is inside the retry.
-            services.AddHttpClient(nameof(IPaymentProvider))
+            // Named as the channel's client is, and added last, so the recorder is inside the retry.
+            services.AddHttpClient(ProviderRegistration.ClientName(Channel))
                 .AddHttpMessageHandler(() => new ProviderSendRecorder(Sends));
         });
     }

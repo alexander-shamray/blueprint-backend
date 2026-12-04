@@ -24,6 +24,14 @@ public sealed class ProviderGateSeam
     internal ProviderGate? Take() => Interlocked.Exchange(ref _armed, null);
 }
 
+/// <summary>The registered channels, each handed out behind <see cref="PausingPaymentProvider"/>.</summary>
+public sealed class PausingPaymentChannels(IPaymentChannels inner, ProviderGateSeam seam) : IPaymentChannels
+{
+    public string Default => inner.Default;
+
+    public IPaymentProvider For(string channel) => new PausingPaymentProvider(inner.For(channel), seam);
+}
+
 /// <summary>The registered adapter, paused after it answers by <see cref="ProviderGateSeam"/>.</summary>
 public sealed class PausingPaymentProvider(IPaymentProvider inner, ProviderGateSeam seam) : IPaymentProvider
 {

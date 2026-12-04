@@ -559,8 +559,9 @@ export ASPNETCORE_URLS='http://localhost:5104'
 export ConnectionStrings__Payments='Server=localhost;Database=Payments;User Id=sa;Password=Local_Dev_Pa55w0rd!;TrustServerCertificate=True'
 export ConnectionStrings__RabbitMq='amqp://payments-svc:local-dev-payments@localhost:5672'
 export Identity__Authority='http://localhost:8080/realms/commerce'
-export PaymentProvider__BaseUrl='http://localhost:5190/'
-export PaymentProvider__ApiKey='local-dev-psp'
+export Payments__DefaultChannel='default'
+export Payments__Channels__default__BaseUrl='http://localhost:5190/'
+export Payments__Channels__default__ApiKey='local-dev-psp'
 dotnet run --project src/Services/Payments/Payments.Api
 ```
 

@@ -910,7 +910,7 @@ check 'a store address padded before its scheme opens its scheme port' \
 # --------------------------------------------------------------------------
 section 'paymentProvider is a capability, and its address is required'
 # --------------------------------------------------------------------------
-# Both keys are read eagerly by AddPaymentProvider, so every state below that
+# Both keys are read eagerly by AddPaymentChannels, so every state below that
 # renders cleanly is a pod that will not start. Asserted in both directions:
 # supplied, the two keys land in the right Kind; absent or contradicted, the
 # render is refused rather than deferred to the cluster.
@@ -923,20 +923,24 @@ printf '%s\n' "$PAYMENTS_RENDER" >"$OUT/payments-capability.yaml"
 # satisfy one that moved it into the pod environment, and the credential would
 # satisfy one that rendered it as a literal. A gate watching only the name
 # stops covering the thing it was added for the moment the value moves.
-check 'payments: PaymentProvider__BaseUrl is in the ConfigMap' \
+check 'payments: Payments__Channels__default__BaseUrl is in the ConfigMap' \
     awk '/^kind: ConfigMap$/ { in_cm = 1 }
          /^---$/ { in_cm = 0 }
-         in_cm && /^ *PaymentProvider__BaseUrl: "https:\/\/psp\.example\.invalid\/"$/ { found = 1 }
+         in_cm && /^ *Payments__Channels__default__BaseUrl: "https:\/\/psp\.example\.invalid\/"$/ { found = 1 }
          END { exit found ? 0 : 1 }' "$OUT/payments-capability.yaml"
-check 'payments: PaymentProvider__ApiKey comes from a secretKeyRef, not a literal' \
-    awk '/^ *- name: PaymentProvider__ApiKey$/ { at = NR }
+check 'payments: Payments__DefaultChannel names the channel the two keys configure'     awk '/^kind: ConfigMap$/ { in_cm = 1 }
+         /^---$/ { in_cm = 0 }
+         in_cm && /^ *Payments__DefaultChannel: "default"$/ { found = 1 }
+         END { exit found ? 0 : 1 }' "$OUT/payments-capability.yaml"
+check 'payments: Payments__Channels__default__ApiKey comes from a secretKeyRef, not a literal' \
+    awk '/^ *- name: Payments__Channels__default__ApiKey$/ { at = NR }
          at && NR == at + 1 && /^ *valueFrom:$/ { vf = 1 }
          vf && NR == at + 2 && /^ *secretKeyRef:$/ { found = 1 }
          END { exit found ? 0 : 1 }' "$OUT/payments-capability.yaml"
-check 'payments: no ConfigMap carries PaymentProvider__ApiKey' \
+check 'payments: no ConfigMap carries Payments__Channels__default__ApiKey' \
     awk '/^kind: ConfigMap$/ { in_cm = 1 }
          /^---$/ { in_cm = 0 }
-         in_cm && /PaymentProvider__ApiKey/ { found = 1 }
+         in_cm && /Payments__Channels__default__ApiKey/ { found = 1 }
          END { exit found ? 1 : 0 }' "$OUT/payments-capability.yaml"
 if "$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" >/dev/null 2>&1; then
     fail 'payments: rendered with no paymentProvider.baseUrl; a deploy that forgot it must fail here, not at start'

@@ -81,7 +81,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     private IPaymentProvider Provider() => Provider(_patient);
 
     private static IPaymentProvider Provider(PaymentsApiFactory factory) =>
-        factory.Services.CreateScope().ServiceProvider.GetRequiredService<IPaymentProvider>();
+        factory.Services.GetRequiredService<IPaymentChannels>().For(PaymentsApiFactory.Channel);
 
     /// <summary>A host of its own: a stall is logged only when its delay ends, and faults fill its breaker.</summary>
     private static ProviderHost OwnHost()
@@ -182,7 +182,8 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
             e.RequestMessage!.Headers!["Idempotency-Key"].Single() == $"authorise:{order.Value}");
 
         // The simulator ignores the credential, so only this fails if the adapter stops sending it.
-        string configured = _patient.Services.GetRequiredService<IConfiguration>()[ProviderRegistration.ApiKeyKey]!;
+        string configured = _patient.Services
+            .GetRequiredService<IConfiguration>()[ProviderRegistration.ApiKeyKey(PaymentsApiFactory.Channel)]!;
         _server.LogEntries.ShouldAllBe(e =>
             e.RequestMessage!.Headers!["Authorization"].Single() == $"Bearer {configured}");
     }
@@ -286,7 +287,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
             factory.Services
                 .CreateScope().ServiceProvider
-                .GetRequiredService<IPaymentProvider>()
+                .GetRequiredService<IPaymentChannels>().For(PaymentsApiFactory.Channel)
                 .StartAsync(Authorisation(42.10m), TestContext.Current.CancellationToken));
 
         counted.Value.ShouldBe(ProviderHop.MaxRetryAttempts + 1, "one per refused attempt, not one per call");
@@ -550,7 +551,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
 
         StartResult result = await factory.Services
             .CreateScope().ServiceProvider
-            .GetRequiredService<IPaymentProvider>()
+            .GetRequiredService<IPaymentChannels>().For(PaymentsApiFactory.Channel)
             .StartAsync(Authorisation(42.10m), TestContext.Current.CancellationToken);
 
         result.ShouldBe(new StartResult.Authorised("psp_p"));
@@ -568,7 +569,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
 
         if (starts)
         {
-            production.Services.GetRequiredService<IPaymentProvider>().ShouldNotBeNull();
+            production.Services.GetRequiredService<IPaymentChannels>().ShouldNotBeNull();
         }
         else
         {
@@ -585,7 +586,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
 
         Should
             .Throw<InvalidOperationException>(() => factory.Services)
-            .Message.ShouldContain("PaymentProvider:BaseUrl");
+            .Message.ShouldContain("Payments:Channels:default:BaseUrl");
     }
 
     [Theory]
@@ -597,7 +598,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
 
         string message = Should.Throw<InvalidOperationException>(() => factory.Services).Message;
 
-        message.ShouldContain("PaymentProvider:BaseUrl");
+        message.ShouldContain("Payments:Channels:default:BaseUrl");
         message.ShouldNotContain("not-the-key", Case.Insensitive, "a startup message is logged; a credential is not");
     }
 
@@ -610,7 +611,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
 
         string message = Should.Throw<InvalidOperationException>(() => factory.Services).Message;
 
-        message.ShouldContain("PaymentProvider:BaseUrl");
+        message.ShouldContain("Payments:Channels:default:BaseUrl");
         message.ShouldNotContain("private-tenant", Case.Insensitive, "a query can carry what a log must not");
     }
 
@@ -626,7 +627,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         Should
             .Throw<InvalidOperationException>(() => factory.Services)
             .Message.ShouldContain(
-                "PaymentProvider:ApiKey",
+                "Payments:Channels:default:ApiKey",
                 Case.Sensitive,
                 "§15.4 marks the key required; a host must not call a provider unauthenticated");
     }

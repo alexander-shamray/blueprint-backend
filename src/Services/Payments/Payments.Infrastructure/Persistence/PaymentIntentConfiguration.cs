@@ -27,6 +27,9 @@ internal sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paym
         builder.Property(i => i.Amount).HasPrecision(PaymentAmounts.Precision, PaymentAmounts.Scale);
         builder.Property(i => i.Currency).HasMaxLength(3).IsFixedLength().IsUnicode(false);
 
+        // A configured name, held to ADR-212's set at start, so plain ASCII.
+        builder.Property(i => i.Channel).HasMaxLength(ProviderLimits.MaxChannelNameLength).IsUnicode(false);
+
         // Both widths are enforced by the adapter before a verdict exists, so nothing these columns refuse arrives.
         builder.Property(i => i.Reference).HasMaxLength(PaymentLimits.MaxReferenceLength);
         builder.Property(i => i.DeclineReason).HasMaxLength(ProviderLimits.MaxReasonLength);

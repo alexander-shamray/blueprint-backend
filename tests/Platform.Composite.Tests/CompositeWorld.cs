@@ -525,8 +525,9 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         yield return ("payments-api", "ConnectionStrings:Payments", Sql("Payments"));
         yield return ("payments-api", "ConnectionStrings:RabbitMq", Account("payments"));
-        yield return ("payments-api", "PaymentProvider:BaseUrl", _provider!.Urls[0] + "/");
-        yield return ("payments-api", "PaymentProvider:ApiKey", LocalPassword("psp"));
+        yield return ("payments-api", "Payments:DefaultChannel", "default");
+        yield return ("payments-api", "Payments:Channels:default:BaseUrl", _provider!.Urls[0] + "/");
+        yield return ("payments-api", "Payments:Channels:default:ApiKey", LocalPassword("psp"));
 
         yield return ("web-bff", "ConnectionStrings:Bff", Sql("Bff"));
         yield return ("web-bff", "ConnectionStrings:RabbitMq", Account("bff"));
