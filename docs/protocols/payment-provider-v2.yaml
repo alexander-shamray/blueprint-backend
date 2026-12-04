@@ -1,0 +1,328 @@
+openapi: 3.1.0
+info:
+  title: Neutral payment provider protocol
+  version: "2"
+  summary: What Payments speaks to a payment channel (ADR-233).
+  description: >
+    A channel is anything that serves these routes: the simulator in this
+    repository, or an adopter's connector in front of a real provider. Every
+    amount is in the currency's minor units with an ISO 4217 code. Every write
+    carries an Idempotency-Key, and a repeat of a key with the same figures
+    returns the first answer; with different figures it is refused with 409.
+    README.md beside this file owns the signing rule for notifications and the
+    rule for changing a version or a key.
+servers:
+  - url: "{channel}"
+    description: The channel's configured base address.
+    variables:
+      channel:
+        default: http://psp-simulator
+security:
+  - channelKey: []
+paths:
+  /v2/capabilities:
+    get:
+      operationId: readCapabilities
+      summary: What the channel can do.
+      responses:
+        "200":
+          description: Every capability, stated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Capabilities" }
+  /v2/payments:
+    post:
+      operationId: startPayment
+      summary: Open a payment.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartRequest" }
+      responses:
+        "201":
+          description: Authorised, captured in one step, or waiting on the customer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Payment" }
+        "402":
+          description: Declined.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Decline" }
+        "409": { $ref: "#/components/responses/KeyReused" }
+  /v2/payments/{reference}:
+    parameters:
+      - $ref: "#/components/parameters/Reference"
+    get:
+      operationId: readPayment
+      summary: The channel's current view of a payment and its refunds.
+      responses:
+        "200":
+          description: The payment.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentView" }
+        "404":
+          description: The channel holds no payment under the reference.
+  /v2/payments/{reference}/capture:
+    parameters:
+      - $ref: "#/components/parameters/Reference"
+    post:
+      operationId: capturePayment
+      summary: Capture an amount, at most the amount authorised.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Amount" }
+      responses:
+        "200":
+          description: Captured.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: captured }
+        "402":
+          description: Declined.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Decline" }
+        "409": { $ref: "#/components/responses/KeyReused" }
+  /v2/payments/{reference}/void:
+    parameters:
+      - $ref: "#/components/parameters/Reference"
+    post:
+      operationId: voidPayment
+      summary: Release an authorisation, or cancel a payment with no verdict yet.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Voided.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: voided }
+        "409": { $ref: "#/components/responses/KeyReused" }
+  /v2/payments/{reference}/refunds:
+    parameters:
+      - $ref: "#/components/parameters/Reference"
+    post:
+      operationId: refundPayment
+      summary: Start a refund under the caller's refund id.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefundRequest" }
+      responses:
+        "201":
+          description: Succeeded at once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: succeeded }
+        "202":
+          description: Accepted; a notification or a read settles it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: accepted }
+        "402":
+          description: Declined.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Decline" }
+        "409": { $ref: "#/components/responses/KeyReused" }
+webhooks:
+  notification:
+    post:
+      operationId: notify
+      summary: The channel reports a change to Payments' notification ingress.
+      description: >
+        Signed as README.md describes. Payments refuses a signature that does
+        not match and a timestamp more than five minutes from its own clock.
+      parameters:
+        - name: X-Signature-Timestamp
+          in: header
+          required: true
+          description: Unix time in seconds, as decimal digits.
+          schema: { type: string, pattern: "^[0-9]+$" }
+        - name: X-Signature
+          in: header
+          required: true
+          description: Lower-case hexadecimal HMAC-SHA256.
+          schema: { type: string, pattern: "^[0-9a-f]{64}$" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Notification" }
+      responses:
+        "204":
+          description: Taken. A repeat of an event id is taken again and changes nothing.
+        "401":
+          description: Refused, with no reason given.
+components:
+  securitySchemes:
+    channelKey:
+      type: http
+      scheme: bearer
+      description: The channel's configured key.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, maxLength: 100 }
+    Reference:
+      name: reference
+      in: path
+      required: true
+      description: The reference the channel gave when the payment was opened.
+      schema: { $ref: "#/components/schemas/Reference" }
+  responses:
+    KeyReused:
+      description: The key was used before with different figures.
+  schemas:
+    Reference:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: >
+        One path segment of visible characters, never "." or "..". Payments
+        records it and uses it in every later route.
+    Currency:
+      type: string
+      pattern: "^[A-Z]{3}$"
+    Minor:
+      type: integer
+      format: int64
+      minimum: 0
+    Capabilities:
+      type: object
+      required: [holdBeforeCapture, partialCapture, partialRefund, void]
+      properties:
+        holdBeforeCapture:
+          type: boolean
+          description: False for a channel that charges in one step.
+        partialCapture: { type: boolean }
+        partialRefund: { type: boolean }
+        void: { type: boolean }
+    StartRequest:
+      type: object
+      required: [orderId, payerId, amountMinor, currency]
+      properties:
+        orderId: { type: string, format: uuid }
+        payerId:
+          type: string
+          format: uuid
+          description: An identifier, never a name or a contact.
+        amountMinor: { $ref: "#/components/schemas/Minor" }
+        currency: { $ref: "#/components/schemas/Currency" }
+        returnUrl:
+          type: string
+          description: Where the customer is sent after acting, from the channel's configuration.
+        description:
+          type: string
+          description: What the customer is shown, from the channel's configuration.
+        locale: { type: string }
+    Action:
+      type: object
+      required: [kind, payload]
+      properties:
+        kind:
+          enum: [redirect, display]
+          description: redirect — a URL the client opens; display — what the client renders as a code.
+        payload: { type: string, maxLength: 2048 }
+    Payment:
+      type: object
+      required: [status, reference]
+      properties:
+        status: { enum: [authorised, captured, action_required] }
+        reference: { $ref: "#/components/schemas/Reference" }
+        action:
+          $ref: "#/components/schemas/Action"
+          description: Present with action_required.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Present with action_required; no verdict comes after it.
+    Decline:
+      type: object
+      required: [status, code]
+      properties:
+        status: { const: declined }
+        code:
+          type: string
+          maxLength: 100
+          description: A stable code of visible characters, recorded as the reason.
+    Amount:
+      type: object
+      required: [amountMinor, currency]
+      properties:
+        amountMinor: { $ref: "#/components/schemas/Minor" }
+        currency: { $ref: "#/components/schemas/Currency" }
+    RefundRequest:
+      type: object
+      required: [refundId, amountMinor, currency, reason]
+      properties:
+        refundId: { type: string, format: uuid }
+        amountMinor: { $ref: "#/components/schemas/Minor" }
+        currency: { $ref: "#/components/schemas/Currency" }
+        reason: { type: string, maxLength: 100 }
+    RefundView:
+      type: object
+      required: [refundId, status, amountMinor]
+      properties:
+        refundId: { type: string, format: uuid }
+        status: { enum: [accepted, succeeded, failed] }
+        amountMinor: { $ref: "#/components/schemas/Minor" }
+    PaymentView:
+      type: object
+      required: [reference, status, authorisedMinor, capturedMinor, currency]
+      properties:
+        reference: { $ref: "#/components/schemas/Reference" }
+        status: { enum: [pending, authorised, captured, declined, voided] }
+        authorisedMinor: { $ref: "#/components/schemas/Minor" }
+        capturedMinor: { $ref: "#/components/schemas/Minor" }
+        currency: { $ref: "#/components/schemas/Currency" }
+        refunds:
+          type: array
+          items: { $ref: "#/components/schemas/RefundView" }
+    Notification:
+      type: object
+      required: [eventId, reference, kind, amountMinor, currency, occurredAt]
+      properties:
+        eventId:
+          type: string
+          maxLength: 100
+          description: The channel's own id for this event, the same on every redelivery.
+        reference: { $ref: "#/components/schemas/Reference" }
+        kind: { enum: [authorised, captured, declined, refund_succeeded, refund_failed] }
+        amountMinor: { $ref: "#/components/schemas/Minor" }
+        currency: { $ref: "#/components/schemas/Currency" }
+        occurredAt: { type: string, format: date-time }
+        refundId:
+          type: string
+          format: uuid
+          description: Present with the two refund kinds.

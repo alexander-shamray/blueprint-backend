@@ -104,6 +104,12 @@ docs/commands/               the argument for each long command under
                              is — read when a command is disputed or edited,
                              never while it runs; the runbook wins where the
                              two differ
+docs/protocols/              the wire formats spoken to a third party's
+                             stand-in, one OpenAPI document each, and a
+                             README that owns what they share: the signing
+                             rule and the rules for changing a version or
+                             a key (ADR-233). ProtocolDocumentTests holds
+                             the adapter to the document
 docs/runbooks/               NOT one per alert: a procedure two alerts share
                              is declared, with its reason, in check.py's
                              SHARED_RUNBOOKS. Plus a README that is
