@@ -86,6 +86,9 @@ touched: whether a notice should leave at its intake's commit is its own
 decision. Nothing is written to need the wake: a shipment that reaches one of
 [ADR-054](ADR-054-a-shipment-stops-waiting-on-its-carrier-at-an-age.md)'s
 ages has no commit behind it, and the tick is what finds it.
+[ADR-052](ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s
+"slower by a tick" now holds only of a shipment recorded while the pass has
+this tick's claim behind it.
 
 ---
 
