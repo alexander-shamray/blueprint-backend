@@ -66,7 +66,7 @@ services:
       # requires them only of a host that does.
       Identity__Authority: "http://keycloak:8080/realms/commerce"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
-      # One channel, named as ADR-233 names the reference's; a new intent is opened on it.
+      # One channel, named as ADR-234 names the reference's; a new intent is opened on it.
       Payments__DefaultChannel: "default"
       Payments__Channels__default__BaseUrl: "http://psp-simulator/"
       # §14.1's local-development exception: the simulator ignores it.

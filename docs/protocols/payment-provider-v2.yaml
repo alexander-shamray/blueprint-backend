@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Neutral payment provider protocol
   version: "2"
-  summary: What Payments speaks to a payment channel (ADR-233).
+  summary: What Payments speaks to a payment channel (ADR-234).
   description: >
     A channel is anything that serves these routes: the simulator in this
     repository, or an adopter's connector in front of a real provider. Every

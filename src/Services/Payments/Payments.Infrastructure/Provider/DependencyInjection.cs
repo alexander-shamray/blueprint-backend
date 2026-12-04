@@ -43,7 +43,7 @@ public static class DependencyInjection
             throw new InvalidOperationException(
                 $"{RetiredSection} is no longer read, and payments opened under it name the channel 'default'. " +
                 $"Configure {BaseUrlKey("default")}, " +
-                $"{ApiKeyKey("default")} and {DefaultChannelKey} (ADR-233).");
+                $"{ApiKeyKey("default")} and {DefaultChannelKey} (ADR-234).");
         }
 
         string[] names = [.. configuration.GetSection(ChannelsKey).GetChildren().Select(child => child.Key)];

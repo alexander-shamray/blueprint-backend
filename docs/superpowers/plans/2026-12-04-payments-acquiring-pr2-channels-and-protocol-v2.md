@@ -94,7 +94,7 @@ plan must use are in
    payments queue's in-flight count is zero. The rule goes in
    `docs/protocols/README.md` under *Changing a key* and in the ADR's
    Consequences; the canary descriptor is not changed.
-8. **ADR number.** ADR-233, *Payment providers are named channels behind
+8. **ADR number.** ADR-234, *Payment providers are named channels behind
    one port, and the neutral protocol is versioned*, adding to ADR-055
    and noting ADR-053 and ADR-218's renamed symbols. Check the number is
    still free at the time of writing.
@@ -398,7 +398,7 @@ plan must use are in
 **Files:**
 - Create: `docs/protocols/payment-provider-v2.yaml`,
   `docs/protocols/README.md`,
-  `docs/backend-architecture/adr/ADR-233-payment-channels-and-the-neutral-protocol.md`
+  `docs/backend-architecture/adr/ADR-234-payment-channels-and-the-neutral-protocol.md`
 - Modify: `docs/backend-architecture/appendix-a-adrs.md` (one row),
   §9.6 in `09-messaging.md` (the hop's description at `:3373,3424`),
   §13 and §15 where they name the provider's values and secret,
@@ -424,11 +424,11 @@ plan must use are in
   `NotificationSignatureTests` asserts), the versioning rule (a breaking
   change is a new version beside the old for one release, unless no
   caller exists), and *Changing a key* (ruling 7).
-- [ ] **Step 4:** Write ADR-233 in the house shape (Decision, Why,
+- [ ] **Step 4:** Write ADR-234 in the house shape (Decision, Why,
   Consequences, footer). Consequences names: `AuthorisationRequest` in
   ADR-053 and the type in ADR-218 are now `StartRequest`; `PaymentProvider:*`
   became `Payments:Channels:*`; version 1 is gone; the rollout rule.
-- [ ] **Step 5:** Amend the chapters listed, citing ADR-233 and the
+- [ ] **Step 5:** Amend the chapters listed, citing ADR-234 and the
   document by path, never restating a value they own.
 - [ ] **Step 6:** Run `py -3.12 .github/comment-gate/comment_gate.py
   --base origin/main`, the domain-name and messaging gates as `/ship`
@@ -436,7 +436,7 @@ plan must use are in
   0 findings; test passes. Run `/check-links` and `/validate-blueprint`
   from a subagent, last.
 - [ ] **Step 7:** Commit `docs(payments): the neutral protocol, written
-  down, and ADR-233`.
+  down, and ADR-234`.
 
 ## After the last task
 

@@ -698,7 +698,7 @@ jobs:
               - '.github/workflows/ci.yml'
               - 'docs/backend-architecture/13-observability.md'
               - 'docs/personal-data.md'
-              # ProtocolDocumentTests reads the protocol's document (ADR-233).
+              # ProtocolDocumentTests reads the protocol's document (ADR-234).
               - 'docs/protocols/**'
 
   # What IDE0055 cannot read — the byte-order mark and the final newline —

@@ -1,6 +1,6 @@
 namespace Payments.Application.Provider;
 
-/// <summary>§3.1's anti-corruption layer: one channel's provider in this service's vocabulary (ADR-233).</summary>
+/// <summary>§3.1's anti-corruption layer: one channel's provider in this service's vocabulary (ADR-234).</summary>
 /// <remarks>
 /// A transient fault throws <see cref="PaymentProviderUnavailableException"/>, never a decline. Each write carries
 /// an idempotency key, so the caller's unit can be retried whole after the provider has answered.

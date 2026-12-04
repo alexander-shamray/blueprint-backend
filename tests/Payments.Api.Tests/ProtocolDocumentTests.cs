@@ -9,7 +9,7 @@ using Xunit;
 namespace Payments.Api.Tests;
 
 /// <summary>The protocol's document, the simulator's mappings and its README name the same things.</summary>
-/// <remarks>ADR-233: a document nothing reads is the one that falls behind the adapter.</remarks>
+/// <remarks>ADR-234: a document nothing reads is the one that falls behind the adapter.</remarks>
 public sealed partial class ProtocolDocumentTests
 {
     private static readonly string Root = SimulatorMappings.RepositoryRoot();
