@@ -1,8 +1,13 @@
 namespace Payments.Domain.Intents;
 
-/// <summary>The two terminal verdicts a <see cref="PaymentIntent"/> is created in.</summary>
+/// <summary>Where a <see cref="PaymentIntent"/> stands; every status but the first is final.</summary>
 public enum PaymentIntentStatus
 {
+    /// <summary>Committed, with no verdict yet: the provider is being asked, or the customer is.</summary>
+    Pending,
     Authorised,
     Declined,
+
+    /// <summary>The order was cancelled while the payment was pending.</summary>
+    Cancelled,
 }
