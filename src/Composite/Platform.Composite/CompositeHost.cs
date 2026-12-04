@@ -1,5 +1,7 @@
 using Common.Web;
 using Grpc.Net.ClientFactory;
+using OpenTelemetry;
+using OpenTelemetry.Context.Propagation;
 
 namespace Platform.Composite;
 
@@ -28,12 +30,14 @@ public sealed class CompositeHost : IAsyncDisposable
     private CompositeHost(
         IConfiguration configuration,
         List<KeyValuePair<string, WebApplication>> hosts,
-        InProcessGrpc grpc)
+        InProcessGrpc grpc,
+        ProcessTelemetry telemetry)
     {
         _configuration = configuration;
         _hosts = hosts;
         Hosts = hosts.ToDictionary(h => h.Key, h => h.Value, StringComparer.Ordinal);
         Grpc = grpc;
+        Telemetry = telemetry;
     }
 
     /// <summary>The built hosts by name, each with the container its own <c>Build</c> gave it.</summary>
@@ -41,6 +45,9 @@ public sealed class CompositeHost : IAsyncDisposable
 
     /// <summary>ADR-227's answer in process to a hop between two of <see cref="Hosts"/>.</summary>
     public InProcessGrpc Grpc { get; }
+
+    /// <summary>ADR-230's providers for what no one of <see cref="Hosts"/> can own.</summary>
+    public ProcessTelemetry Telemetry { get; }
 
     /// <summary>The file this host's defaults ship in, beside the assembly.</summary>
     /// <remarks>Not <c>appsettings.json</c>: every host ADR-226 has this one reference copies its own to the one
@@ -91,19 +98,26 @@ public sealed class CompositeHost : IAsyncDisposable
     /// <param name="configuration">This host's configuration, whose <c>Hosts</c> subtrees the hosts read.</param>
     /// <param name="args">The process's arguments, which every host reads as its own entry point would.</param>
     /// <param name="services">Registrations made in one host's container after its own, by its name.</param>
+    /// <param name="telemetry">Registrations made in <see cref="Telemetry"/>'s container after its own.</param>
     public static CompositeHost Build(
         IConfiguration configuration,
         string[] args,
-        Action<string, IServiceCollection>? services = null)
+        Action<string, IServiceCollection>? services = null,
+        Action<IServiceCollection>? telemetry = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
         List<KeyValuePair<string, WebApplication>> built = [];
         InProcessGrpc grpc = new(configuration);
+        TextMapPropagator sdk = HostPropagator.SdkDefault();
+        TextMapPropagator entered = Propagators.DefaultTextMapPropagator;
         try
         {
             foreach (string name in Named(configuration))
             {
+                // What a process of its own starts a host's Build with, whichever host was built before it.
+                Sdk.SetDefaultTextMapPropagator(sdk);
+
                 // The image's ASPNETCORE_HTTP_PORTS is one value for the process, so a host with no endpoint of
                 // its own would take the port its neighbour took.
                 if (HealthProbe.PortOf(EndpointsOf(configuration, name)) is null)
@@ -134,6 +148,11 @@ public sealed class CompositeHost : IAsyncDisposable
                             registrations.Configure<GrpcClientFactoryOptions>(client.Key, o => o.Address = address);
                         }
 
+                        // ADR-230: what the process owns leaves the host, and the default propagator its
+                        // Build has just left stays with it.
+                        ProcessTelemetry.Join(registrations);
+                        registrations.AddSingleton(new HostPropagator.Choice(Propagators.DefaultTextMapPropagator));
+
                         grpc.Join(name, registrations);
                         services?.Invoke(name, registrations);
                     }
@@ -144,6 +163,13 @@ public sealed class CompositeHost : IAsyncDisposable
             }
 
             grpc.Map(built);
+
+            ProcessTelemetry process = ProcessTelemetry.Build(configuration, built, telemetry);
+
+            // Last, once every host's own choice is in its container for this one to answer by.
+            Sdk.SetDefaultTextMapPropagator(new HostPropagator(sdk));
+
+            return new CompositeHost(configuration, built, grpc, process);
         }
         catch
         {
@@ -151,11 +177,10 @@ public sealed class CompositeHost : IAsyncDisposable
                 ((IDisposable)host.Value).Dispose();
 
             grpc.Dispose();
+            Sdk.SetDefaultTextMapPropagator(entered);
 
             throw;
         }
-
-        return new CompositeHost(configuration, built, grpc);
     }
 
     /// <summary>Starts the hosts in order and runs them until one stops or <paramref name="shutdown"/> asks:
@@ -225,6 +250,9 @@ public sealed class CompositeHost : IAsyncDisposable
             await host.Value.DisposeAsync();
 
         Grpc.Dispose();
+
+        // Last, so what a host recorded while it stopped is still exported.
+        Telemetry.Dispose();
     }
 
     // A host that ships no appsettings.json has no directory, and takes the parent, which holds no file either.

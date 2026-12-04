@@ -322,6 +322,41 @@ public class ObservabilityTests
         exported.ShouldContain(a => a.Source.Name == EfCoreActivitySource);
     }
 
+    [Fact]
+    public void A_host_in_a_process_of_its_own_exports_its_spans_and_a_meter_no_factory_made()
+    {
+        // ADR-230 gives both to the composite host's one provider, and only there: ADR-226's default form builds
+        // a host with no placement, and its own providers hear what the process has.
+        List<Activity> spans = [];
+        List<Metric> exported = [];
+
+        HostApplicationBuilder builder = TelemetryHost.Builder();
+        builder.AddObservability();
+        builder.Services
+            .AddOpenTelemetry()
+            .WithTracing(t => t.AddInMemoryExporter(spans))
+            .WithMetrics(m => m.AddInMemoryExporter(exported));
+
+        using IHost host = builder.Build();
+
+        TracerProvider tracing = host.Services.GetRequiredService<TracerProvider>();
+        MeterProvider provider = host.Services.GetRequiredService<MeterProvider>();
+
+        using ActivitySource source = new("Commerce.Outbox");
+        using Activity? activity = source.StartActivity("probe");
+        activity?.Stop();
+
+        // As MassTransit makes its own: by no host's IMeterFactory, so under no scope.
+        using Meter unscoped = new("MassTransit");
+        unscoped.CreateCounter<long>("probe.unscoped").Add(1);
+
+        tracing.ForceFlush();
+        provider.ForceFlush();
+
+        spans.Count(span => span.OperationName == "probe").ShouldBe(1);
+        exported.ShouldContain(metric => metric.Name == "probe.unscoped");
+    }
+
     [Theory]
     [InlineData("Commerce.Outbox")]
     [InlineData("Commerce.Claims")]

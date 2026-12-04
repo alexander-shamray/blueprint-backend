@@ -497,7 +497,9 @@ src/Composite/               ADR-226's composite host, Platform.Composite:
                              it references every host, which no other
                              project under src/ may. InProcessGrpc answers
                              a gRPC hop between two of them in process,
-                             from what each host's endpoints map (ADR-227)
+                             from what each host's endpoints map (ADR-227),
+                             and ProcessTelemetry owns the spans and the
+                             meters no one host can (ADR-230)
 src/Services/Catalog/        §4.1's project set — Domain, Application,
                              Infrastructure, Migrator, Api. The first real
                              service, the scaffold's template, and the first
