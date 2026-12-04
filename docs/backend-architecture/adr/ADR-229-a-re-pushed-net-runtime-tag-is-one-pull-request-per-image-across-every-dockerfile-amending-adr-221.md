@@ -16,9 +16,9 @@ so the review is one decision, and a split one lets the services run
 different bases for as long as the stragglers wait.
 **Consequences.** A grouped pull request builds every image whose base it
 moves, so one service whose build the new base breaks holds the move back
-for all of them, where a pull request per directory let the others land. Cross-directory
-grouping applies to version updates only, so a security update still opens
-per directory.
+for all of them, where a pull request per directory let the others land.
+Cross-directory grouping applies to version updates only, so a security
+update still opens per directory.
 
 ---
 
