@@ -22,8 +22,13 @@ public sealed class TrackingWorker(
     IServiceScopeFactory scopes,
     ILogger<TrackingWorker> log,
     IOptions<CarrierPacingOptions> pacing,
+    TimeProvider clock,
+    TrackingSignal wake,
     OperatorSwitches? switches = null) : SwitchedPollingWorker(switches)
 {
+    // Written by the timer's pass alone, never by ProcessBatchAsync, which tests run side by side.
+    private bool _passClaimed;
+
     /// <summary>The name an operator lists to switch the carrier poll off (ADR-113).</summary>
     public const string Name = "tracking-worker";
 
@@ -69,12 +74,26 @@ public sealed class TrackingWorker(
     // Shorter than the poll interval, since NextPollAt falls part-way into a tick; it bounds how late a row is.
     protected override TimeSpan PassInterval => pacing.Value.TrackingTick;
 
-    protected override Task RunPassAsync(CancellationToken stoppingToken) => ProcessBatchAsync(stoppingToken);
+    protected override IPassWake Wake => wake;
+
+    // Any claim, as the fulfilment pass has it: a batch a tick is the carrier's pace (ADR-157, ADR-233).
+    protected override bool PassStalled => _passClaimed;
+
+    protected override TimeProvider TimerClock => clock;
+
+    protected override async Task RunPassAsync(CancellationToken stoppingToken)
+    {
+        // Before the claim, so a pass whose claim throws does not leave the last pass's answer standing.
+        _passClaimed = false;
+        _passClaimed = (await PassAsync(stoppingToken)).Claimed > 0;
+    }
 
     protected override void OnPassFailed(Exception exception) => ClaimFailed(log, exception);
 
     /// <summary>One claim-and-poll pass, public so tests drive it rather than race a timer (§12.4).</summary>
-    public async Task<int> ProcessBatchAsync(CancellationToken ct)
+    public async Task<int> ProcessBatchAsync(CancellationToken ct) => (await PassAsync(ct)).Applied;
+
+    private async Task<(int Claimed, int Applied)> PassAsync(CancellationToken ct)
     {
         await using AsyncServiceScope claimScope = scopes.CreateAsyncScope();
 
@@ -88,7 +107,7 @@ public sealed class TrackingWorker(
         // leaves the others to finish and still reaches ExecuteAsync.
         bool[] applied = await Task.WhenAll(claimed.Select(work => PollOrBackOffAsync(claims, work, ct)));
 
-        return applied.Count(isApplied => isApplied);
+        return (claimed.Count, applied.Count(isApplied => isApplied));
     }
 
     private async Task<bool> PollOrBackOffAsync(TrackingClaims claims, TrackingWork work, CancellationToken ct)

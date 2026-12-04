@@ -373,8 +373,11 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         using IDisposable shippingHeld = await world.OutboxOf(JourneyWorld.Shipping).HoldAsync(Ct);
         JourneyOrder order = await PlaceAsync(UnitPrice, Quantity, Stocked);
         await using OrderTrace trace = OrderTrace.Start(world, order, Stocked);
+
+        // Booked or past it: the first poll follows the booking's commit (ADR-233), and the held outbox alone keeps
+        // the despatch from the saga.
         await trace.UntilAsync(
-            s => s is { SagaState: "Confirmed", ShipmentStatus: "Booked" },
+            s => s is { SagaState: "Confirmed", ShipmentStatus: "Booked" or "Dispatched" or "Delivered" },
             Deadlines.Confirmed + Deadlines.Dispatched,
             "the order confirmed and its parcel booked");
 
