@@ -152,24 +152,103 @@ public sealed class PaymentsCommandEndpointTests(ServiceFixture fixture) : IAsyn
     }
 
     [Fact]
-    public async Task A_commit_that_fails_after_the_verdict_is_staged_rolls_back_and_the_retry_charges_once()
+    public async Task A_commit_that_fails_after_the_verdict_is_staged_is_retried_without_a_second_charge()
     {
+        // ADR-235: the provider is asked between the two units, so the retry of the second is not a second call.
         Guid order = Guid.CreateVersion7();
         await PublishAsync(Placed(order, 42.10m));
         using CommitFault fault = fixture.FailNextCommit();
 
         await SendAsync(new AuthorisePayment(order, 42.10m, "EUR"));
 
-        fault.Fired.ShouldBeTrue("the first unit reached its commit with the intent and the outbox row staged");
+        fault.Fired.ShouldBeTrue("the second unit reached its commit with the verdict's outbox row staged");
         (await StatusAsync(order)).ShouldBe("Authorised");
         (await StagedAsync("PaymentAuthorised")).ShouldBe(1, "the rolled-back unit's outbox row went with it");
-        fixture.Provider.LogEntries.Count(e => e.RequestMessage!.Path == "/v2/payments").ShouldBe(
-            2,
-            "the retry replayed the provider call under the same key");
+        ProviderCalls().ShouldBe(1, "the answer was in hand, and only the unit that records it ran again");
+    }
+
+    [Theory]
+    [InlineData(42.03, "redirect", "https://psp-simulator.invalid/pay/")]
+    [InlineData(42.04, "display", "SIMULATED-CODE-")]
+    public async Task An_amount_that_needs_the_customer_leaves_a_pending_intent_and_publishes_no_verdict(
+        decimal amount,
+        string kind,
+        string valuePrefix)
+    {
+        Guid order = Guid.CreateVersion7();
+        await PublishAsync(Placed(order, amount));
+
+        await SendAsync(new AuthorisePayment(order, amount, "EUR"));
+
+        (await StatusAsync(order)).ShouldBe("Pending");
+        (await ColumnAsync(order, "ActionKind")).ShouldBe(kind);
+        (await ColumnAsync(order, "ActionValue")).ShouldStartWith(valuePrefix, Case.Sensitive);
+        (await ColumnAsync(order, "Reference")).ShouldNotBeNull();
+        (await StagedAsync("PaymentAuthorised")).ShouldBe(0);
+        (await StagedAsync("PaymentDeclined")).ShouldBe(0, "the saga waits on a verdict, and this is not one");
         fixture.Provider.LogEntries
+            .Count(e => e.RequestMessage!.Path.EndsWith("/void", StringComparison.Ordinal))
+            .ShouldBe(0, "ADR-235: a payment that waits on its customer is no longer cancelled");
+    }
+
+    [Fact]
+    public async Task A_start_that_fails_is_retried_and_finishes_the_pending_intent()
+    {
+        Guid order = Guid.CreateVersion7();
+        await PublishAsync(Placed(order, 42.10m));
+        Guid down = Guid.CreateVersion7();
+        fixture.Provider
+            .Given(WireMock.RequestBuilders.Request.Create().WithPath("/v2/payments").UsingPost())
+            .WithGuid(down)
+            .AtPriority(0)
+            .RespondWith(WireMock.ResponseBuilders.Response.Create().WithStatusCode(503));
+
+        await SendAsync(new AuthorisePayment(order, 42.10m, "EUR"), drain: false);
+
+        await Eventually(
+            () => Task.FromResult(ProviderCalls() > 0 ? 1 : 0),
+            expected: 1,
+            because: "the first unit committed and the provider was asked");
+        (await StatusAsync(order)).ShouldBe("Pending", "the intent is committed before the provider is asked");
+        (await ColumnAsync(order, "Reference")).ShouldBeNull();
+
+        fixture.Provider.DeleteMapping(down);
+
+        await Eventually(
+            async () => await StatusAsync(order) == "Authorised" ? 1 : 0,
+            expected: 1,
+            because: "the retry finds the pending intent with no answer and asks again");
+        (await StagedAsync("PaymentAuthorised")).ShouldBe(1);
+        fixture.Provider.LogEntries
+            .Where(e => e.RequestMessage!.Path == "/v2/payments")
             .Select(e => e.RequestMessage!.Headers!["Idempotency-Key"].Single())
             .Distinct()
-            .ShouldHaveSingleItem();
+            .ShouldHaveSingleItem()
+            .ShouldBe($"start:{order}", "every attempt is the same payment at the provider");
+    }
+
+    [Fact]
+    public async Task No_log_line_holds_the_action()
+    {
+        // ADR-235: the value is a bearer's. The reference is searched for first, so an empty capture cannot pass.
+        Guid redirect = Guid.CreateVersion7();
+        Guid display = Guid.CreateVersion7();
+        await PublishAsync(Placed(redirect, 42.03m));
+        await PublishAsync(Placed(display, 42.04m));
+
+        await SendAsync(new AuthorisePayment(redirect, 42.03m, "EUR"));
+        await SendAsync(new AuthorisePayment(display, 42.04m, "EUR"));
+
+        IReadOnlyCollection<string> lines = fixture.CapturedLogs.Everything;
+        string reference = (await ColumnAsync(redirect, "Reference"))!;
+        lines.ShouldContain(l => l.Contains(reference, StringComparison.Ordinal), "the capture sees this consume");
+
+        string url = (await ColumnAsync(redirect, "ActionValue"))!;
+        string code = (await ColumnAsync(display, "ActionValue"))!;
+        lines.ShouldNotContain(l => l.Contains(url, StringComparison.Ordinal));
+        lines.ShouldNotContain(l => l.Contains(code, StringComparison.Ordinal));
+        lines.ShouldNotContain(l => l.Contains("psp-simulator.invalid/pay", StringComparison.Ordinal));
+        lines.ShouldNotContain(l => l.Contains("SIMULATED-CODE", StringComparison.Ordinal));
     }
 
     /// <summary>Sends and, when draining, waits for the inbox row under the transport id (§9.5).</summary>
@@ -241,6 +320,12 @@ public sealed class PaymentsCommandEndpointTests(ServiceFixture fixture) : IAsyn
     private Task<string?> StatusAsync(Guid order) =>
         fixture.ScalarAsync<string?>(
             "SELECT Value = (SELECT Status FROM payments.PaymentIntents WHERE OrderId = {0})",
+            order);
+
+    // The column is the test's own literal, never a caller's text.
+    private Task<string?> ColumnAsync(Guid order, string column) =>
+        fixture.ScalarAsync<string?>(
+            $"SELECT Value = (SELECT {column} FROM payments.PaymentIntents WHERE OrderId = {{0}})",
             order);
 
     private async Task<int> StagedAsync(string type) =>
