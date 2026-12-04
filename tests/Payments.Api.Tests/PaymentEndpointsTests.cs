@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Payments.Application.Admin.GetPayment;
 using Payments.Domain.Intents;
 using Payments.TestSupport;
@@ -39,6 +40,8 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         view.Intent!.Status.ShouldBe("Authorised");
         view.Intent.Reference.ShouldBe("psp_x");
         view.Intent.DeclineReason.ShouldBeNull();
+        view.Intent.ActionKind.ShouldBeNull();
+        view.Intent.ActionExpiresAt.ShouldBeNull();
         view.Refund!.Reference.ShouldBe("psp_x");
 
         // The money, and the currency the char(3) column round-trips.
@@ -101,6 +104,36 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
 
         body.ShouldNotContain("customer", Case.Insensitive);
         body.ShouldNotContain("payer", Case.Insensitive);
+    }
+
+    [Fact]
+    public async Task The_admin_read_shows_the_action_kind_and_never_its_value()
+    {
+        // ADR-235: the value is the payer's to use, so an operator sees that an action is owed and until when.
+        Guid order = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt)
+            VALUES ({0}, NEWID(), 42.10, 'EUR', {1});
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Status, Amount, Currency, Reference, ActionKind, ActionValue, ActionExpiresAt, CreatedAt)
+            VALUES ({0}, 'Pending', 42.10, 'EUR', 'psp_x', 'redirect', 'https://pay.invalid/secret-path', {3}, {2});
+            """,
+            order,
+            Placed,
+            IntentCreated,
+            Voided);
+
+        using HttpClient client = Admin();
+
+        string body = await client.GetStringAsync($"/v1/payments/{order}", TestContext.Current.CancellationToken);
+        PaymentView? view = JsonSerializer.Deserialize<PaymentView>(body, JsonSerializerOptions.Web);
+
+        view!.Intent!.Status.ShouldBe("Pending");
+        view.Intent.ActionKind.ShouldBe("redirect");
+        view.Intent.ActionExpiresAt.ShouldBe(Voided);
+        body.ShouldNotContain("secret-path");
+        body.ShouldNotContain("pay.invalid");
     }
 
     [Fact]

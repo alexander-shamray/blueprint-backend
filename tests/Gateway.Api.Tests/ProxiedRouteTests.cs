@@ -227,6 +227,63 @@ public sealed class ProxiedRouteTests(StubDestination stub) : IClassFixture<Stub
         stub.ReceivedPaths.Last().ShouldBe($"/v1/payments/{order}");
     }
 
+    /// <summary>A customer holds no permission, so the action read is not <c>payments-admin</c>'s (ADR-235).</summary>
+    [Fact]
+    public async Task An_authenticated_get_of_a_payment_action_reaches_payments_action()
+    {
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+
+        Guid order = Guid.CreateVersion7();
+
+        using HttpRequestMessage request = new(HttpMethod.Get, $"/api/v1/payments/{order}/action");
+        request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
+
+        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        stub.ReceivedPaths.Last().ShouldBe($"/v1/payments/{order}/action");
+    }
+
+    [Fact]
+    public async Task An_anonymous_get_of_a_payment_action_is_refused_at_the_edge()
+    {
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+
+        int before = stub.ReceivedPaths.Count;
+
+        HttpResponseMessage response = await client.GetAsync(
+            $"/api/v1/payments/{Guid.CreateVersion7()}/action",
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        stub.ReceivedPaths.Count.ShouldBe(before);
+    }
+
+    /// <summary>The action route is one path and one method, so nothing else under the group rides it.</summary>
+    [Theory]
+    [InlineData("GET", "")]
+    [InlineData("POST", "/action")]
+    [InlineData("GET", "/action/more")]
+    public async Task Everything_else_under_payments_still_asks_for_the_permission(string method, string suffix)
+    {
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+
+        int before = stub.ReceivedPaths.Count;
+
+        using HttpRequestMessage request = new(
+            new HttpMethod(method),
+            $"/api/v1/payments/{Guid.CreateVersion7()}{suffix}");
+        request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
+
+        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        stub.ReceivedPaths.Count.ShouldBe(before);
+    }
+
     [Fact]
     public async Task The_privacy_route_forwards_the_stripped_path_to_its_cluster()
     {

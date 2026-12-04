@@ -74,6 +74,18 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
         Endpoints.Count(e => names.Contains(Name(e))).ShouldBe(names.Length);
     }
 
+    [Fact]
+    public void The_action_read_asks_for_a_caller_and_for_no_permission()
+    {
+        // ADR-235: the order's own customer reads it, and a customer holds no permission; ownership is the query's.
+        Endpoint endpoint = Endpoints.Single(e => Name(e) == "GetPaymentAction");
+
+        endpoint.Metadata.GetMetadata<IAllowAnonymous>().ShouldBeNull();
+        IAuthorizeData authorize = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().ShouldHaveSingleItem();
+        authorize.Policy.ShouldBeNull();
+        authorize.Roles.ShouldBeNull();
+    }
+
     private static string? Name(Endpoint endpoint) =>
         endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
 }
