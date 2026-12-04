@@ -77,7 +77,8 @@ public sealed class DistributedLockTests
         _database
             .ScriptEvaluateAsync(Arg.Any<string>(), Arg.Any<RedisKey[]>(), Arg.Any<RedisValue[]>())
             .Returns(
-                _ => throw new RedisConnectionException(ConnectionFailureType.SocketFailure, "down"),
+                _ => throw new RedisConnectionException(
+                    ConnectionFailureType.SocketFailure, CommandFlags.None, "down", null, CommandStatus.Unknown),
                 _ => Task.FromResult(RedisResult.Create((RedisValue)1)));
 
         IDistributedLock held = (await Factory().TryAcquireAsync(
