@@ -43,7 +43,7 @@ public class AuthorisePaymentHandlerTests
             TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
-        _provider.Requests.ShouldHaveSingleItem().ShouldBe(new AuthorisationRequest(order, Payer, 42.10m, "EUR"));
+        _provider.Requests.ShouldHaveSingleItem().ShouldBe(new AuthorisationRequest(order.Value, Payer, 42.10m, "EUR"));
         _intents.Added.ShouldHaveSingleItem().Status.ShouldBe(PaymentIntentStatus.Authorised);
     }
 

@@ -1,4 +1,5 @@
 using System.Reflection;
+using Payments.Application.Provider;
 using Payments.Domain.Intents;
 using NetArchTest.Rules;
 using Shouldly;
@@ -52,6 +53,20 @@ public class ArchitectureTests
         TestResult result = Types
             .InAssembly(typeof(DependencyInjection).Assembly)
             .ShouldNot().HaveDependencyOn("Microsoft.EntityFrameworkCore")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue(
+            $"leaked: {string.Join(", ", result.FailingTypeNames ?? [])}");
+    }
+
+    [Fact]
+    public void The_provider_port_has_no_dependency_on_the_domain()
+    {
+        // The port is the seam an adapter outside this service is written against, so it carries primitives only.
+        TestResult result = Types
+            .InAssembly(typeof(IPaymentProvider).Assembly)
+            .That().ResideInNamespace("Payments.Application.Provider")
+            .ShouldNot().HaveDependencyOn("Payments.Domain")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(
