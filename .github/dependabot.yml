@@ -51,6 +51,10 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: 'System.Security.Cryptography.*'
         update-types: [version-update:semver-major]
+      # Microsoft.AspNetCore.OpenApi 10 requires Microsoft.OpenApi below 3, so its
+      # major moves with that package's, not on its own: a lone bump fails NU1608.
+      - dependency-name: 'Microsoft.OpenApi'
+        update-types: [version-update:semver-major]
 
   # Every service image, the broker's, and the mirror of the Compose stack's third-party images, which the
   # docker-compose ecosystem cannot reach through `include`.
