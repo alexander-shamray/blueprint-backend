@@ -435,6 +435,59 @@ public sealed class InProcessGrpcTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_owners_call_context_and_its_request_show_the_one_token_the_handler_sent_as_the_wire_does()
+    {
+        string own = Token(Valid, _pair.Account, ProbePair.OwnClient);
+        _pair.Tokens.Issue = () => own;
+        Metadata supplied = new() { { "authorization", $"Bearer {Token(Valid, Guid.CreateVersion7(), "cli")}" } };
+
+        Outcome inProcess = await OutcomeAsync(
+            _pair.Client(inProcess: true, ProbePair.Own).DoAsync("bearer", new CallOptions(supplied)));
+        Outcome wire = await OutcomeAsync(
+            _pair.Client(inProcess: false, ProbePair.Own).DoAsync("bearer", new CallOptions(supplied)));
+
+        inProcess.Reply.ShouldBe($"context=Bearer {own};request=Bearer {own}");
+        inProcess.ShouldBe(wire);
+
+        // The caller's own metadata is the caller's still.
+        supplied.Single().Value.ShouldNotContain(own);
+    }
+
+    [Fact]
+    public async Task A_credential_chain_that_could_not_be_built_is_built_again_at_the_next_call()
+    {
+        ProbeClient client = _pair.Client(inProcess: true, ProbePair.Flaky);
+
+        _pair.BuildFails.Value = true;
+        Outcome failed = await OutcomeAsync(client.GuardedAsync());
+
+        failed.Code.ShouldBe(StatusCode.Internal);
+        failed.Detail.ShouldBe("Error starting gRPC call. InvalidOperationException: no handlers today");
+
+        _pair.BuildFails.Value = false;
+        (await client.GuardedAsync()).Value.ShouldContain($"subject={_pair.Account:D};");
+
+        _pair.Counts.InProcess(Probe.Guarded.FullName).ShouldBe(2);
+        _pair.Counts.Wire(Probe.Guarded.FullName).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_clients_other_handlers_are_disposed_once_read_and_its_credential_handlers_with_the_host()
+    {
+        ProbeClient client = _pair.Client(inProcess: true, ProbePair.Tracked);
+
+        await client.DoAsync("say");
+        await client.DoAsync("say");
+
+        // Built once for both calls: the unmarked handler gone at once, the marked one kept.
+        _pair.Lifetimes.ShouldBe(["built unmarked", "built marked", "disposed unmarked"]);
+
+        _pair.Grpc.Dispose();
+
+        _pair.Lifetimes.ShouldBe(["built unmarked", "built marked", "disposed unmarked", "disposed marked"]);
+    }
+
+    [Fact]
     public async Task The_callers_trace_is_the_owners()
     {
         using Activity trace = new Activity("caller").Start();

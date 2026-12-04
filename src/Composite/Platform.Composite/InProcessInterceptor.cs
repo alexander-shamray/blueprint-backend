@@ -8,9 +8,6 @@ namespace Platform.Composite;
 internal sealed class InProcessInterceptor(InProcessGrpc grpc, string host, string client, IServiceProvider caller)
     : Interceptor
 {
-    // Built at the first call answered in process, which a host that only ever uses the wire never makes.
-    private readonly Lazy<HttpMessageInvoker> _credentials = new(() => InProcessCredentials.Of(client, caller));
-
     public override AsyncUnaryCall<TResponse> AsyncUnaryCall<TRequest, TResponse>(
         TRequest request,
         ClientInterceptorContext<TRequest, TResponse> context,
@@ -107,22 +104,21 @@ internal sealed class InProcessInterceptor(InProcessGrpc grpc, string host, stri
 
     private async Task SendAsync(Hop hop)
     {
-        HttpMessageInvoker credentials;
+        InProcessCredentials credentials;
         try
         {
-            credentials = _credentials.Value;
+            credentials = grpc.Credentials(host, client, caller);
         }
         catch (Exception thrown)
         {
-            hop.Call.Fail(
-                new Status(StatusCode.Internal, $"No credential for client '{client}' (ADR-231).", thrown),
-                []);
+            // Nothing was kept, so the next call builds the chain again.
+            hop.Call.Fail(InProcessCredentials.Unstarted(thrown), []);
             hop.Call.Release();
 
             return;
         }
 
-        await InProcessCredentials.SendAsync(credentials, hop);
+        await credentials.SendAsync(hop);
     }
 
     private static async Task<TResponse> ReplyAsync<TRequest, TResponse>(

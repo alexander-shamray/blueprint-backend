@@ -88,6 +88,9 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
     private const string Unhandled = "Exception was thrown by handler.";
     private const string NoMessage = "No message returned from method.";
 
+    // The header's name as Metadata keeps every key, in lower case.
+    private const string AuthorizationKey = "authorization";
+
     private readonly WebApplication _owner;
     private readonly Endpoint _endpoint;
     private readonly Method<TRequest, TResponse> _method;
@@ -161,8 +164,11 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
             Served served = _served.Value;
             await using AsyncServiceScope scope = _owner.Services.CreateAsyncScope();
 
-            DefaultHttpContext http = Request(scope.ServiceProvider, headers, authorization, call.Cancellation);
-            InProcessCallContext context = new(call, http, FullName, Host, $"in-process:{caller}", headers ?? []);
+            // One set of headers for the request and for the call context, as the wire's server reads both from
+            // the one request it received.
+            Metadata sent = Sent(headers, authorization);
+            DefaultHttpContext http = Request(scope.ServiceProvider, sent, call.Cancellation);
+            InProcessCallContext context = new(call, http, FullName, Host, $"in-process:{caller}", sent);
             trailers = context.ResponseTrailers;
 
             Invocation invocation = new(context, request);
@@ -234,11 +240,27 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
             },
             $"Bad gRPC response. HTTP status code: {http.ToString(CultureInfo.InvariantCulture)}");
 
-    private DefaultHttpContext Request(
-        IServiceProvider services,
-        Metadata? headers,
-        StringValues authorization,
-        CancellationToken aborted)
+    // The call's metadata with the credential the client's own handler chose over anything the metadata said,
+    // as that handler overwrites the header on the wire; a copy, so the caller's own is not touched (ADR-231).
+    private static Metadata Sent(Metadata? headers, StringValues authorization)
+    {
+        if (authorization.Count == 0)
+            return headers ?? [];
+
+        Metadata sent = [];
+        foreach (Metadata.Entry header in headers ?? [])
+        {
+            if (header.Key != AuthorizationKey)
+                sent.Add(header);
+        }
+
+        foreach (string? value in authorization)
+            sent.Add(AuthorizationKey, value ?? string.Empty);
+
+        return sent;
+    }
+
+    private DefaultHttpContext Request(IServiceProvider services, Metadata headers, CancellationToken aborted)
     {
         DefaultHttpContext http = new() { RequestServices = services, RequestAborted = aborted };
         http.Request.Method = HttpMethods.Post;
@@ -249,16 +271,12 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
         http.Request.ContentType = "application/grpc";
         http.SetEndpoint(_endpoint);
 
-        foreach (Metadata.Entry header in headers ?? [])
+        // The owner's scheme makes the principal of the Authorization among them (ADR-231).
+        foreach (Metadata.Entry header in headers)
         {
             if (!header.IsBinary)
                 http.Request.Headers.Append(header.Key, header.Value);
         }
-
-        // The credential the client's own handler chose, over anything the call's metadata said, as that
-        // handler overwrites the header on the wire. The owner's scheme makes the principal of it (ADR-231).
-        if (authorization.Count > 0)
-            http.Request.Headers.Authorization = authorization;
 
         return http;
     }
