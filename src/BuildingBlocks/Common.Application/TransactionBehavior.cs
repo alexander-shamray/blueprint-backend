@@ -10,6 +10,18 @@ public sealed class TransactionBehavior<TCommand, TResult>(
 {
     public async Task<TResult> HandleAsync(TCommand command, NextDelegate<TResult> next, CancellationToken ct)
     {
+        // Its handler dispatches the commands that open units, and a key belongs to one of those (§6.3).
+        if (command is ISpansUnitsOfWork)
+        {
+            if (idempotency.Key is not null)
+            {
+                throw new InvariantViolationException(
+                    $"{typeof(TCommand).Name} spans units of work, so no unit here could commit its key.");
+            }
+
+            return await next();
+        }
+
         // Already inside a transaction (nested dispatch) — do not open another.
         if (unitOfWork.HasActiveTransaction)
             return await next();
