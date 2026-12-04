@@ -74,8 +74,8 @@ series did. The names below are fixed here so the plans agree.
 
 | PR | Delivers | Names it fixes |
 |---|---|---|
-| 1 (this plan) | Domain-free port, `StartAsync` | `StartRequest`, `StartResult`, `VoidRequest` |
-| 2 | Channels, protocol version 2, the remaining port operations, simulator mappings, protocol document, the ADR for channels and the protocol | `ProviderCapabilities`, `CaptureAsync`, `RefundAsync`, `GetAsync`, `ReadNotification`, `Payments:DefaultChannel`, `Payments:Channels:<name>:*` |
+| 1 (this plan) | Domain-free port (the rename moved to PR 2; see *Amended during execution*) | — |
+| 2 | The rename to `StartAsync`, `StartRequest` and `StartResult`; channels, protocol version 2, the remaining port operations, simulator mappings, protocol document, the ADR for channels and the protocol | `ProviderCapabilities`, `CaptureAsync`, `RefundAsync`, `GetAsync`, `ReadNotification`, `Payments:DefaultChannel`, `Payments:Channels:<name>:*` |
 | 3 | `Pending` intent, Start outside the lock, the action read and its gateway route, the ADR superseding ADR-218 | `PaymentActionRequired`, `GET /v1/payments/{orderId}/action` |
 | 4 | Notification ingress, notification log, the stateful simulator | `POST /v1/payments/notifications/{channel}` |
 | 5 | `Payments.Worker`, reconciliation, the worker's ADR | — |
@@ -88,6 +88,9 @@ protocol version; its plan owns the rollout rule for redeliveries in
 flight.
 
 ## File structure
+
+As first written. *Amended during execution* says which rows did not
+happen: no file was renamed and no `Start*` type exists after this PR.
 
 | File | Change |
 |---|---|

@@ -63,11 +63,12 @@ public class ArchitectureTests
     public void The_provider_port_has_no_dependency_on_the_domain()
     {
         // The port is the seam an adapter outside this service is written against, so it carries primitives only.
-        TestResult result = Types
+        PredicateList port = Types
             .InAssembly(typeof(IPaymentProvider).Assembly)
-            .That().ResideInNamespace("Payments.Application.Provider")
-            .ShouldNot().HaveDependencyOn("Payments.Domain")
-            .GetResult();
+            .That().ResideInNamespace(typeof(IPaymentProvider).Namespace!);
+
+        port.GetTypes().ShouldNotBeEmpty("a rule over no types holds nothing");
+        TestResult result = port.ShouldNot().HaveDependencyOn("Payments.Domain").GetResult();
 
         result.IsSuccessful.ShouldBeTrue(
             $"leaked: {string.Join(", ", result.FailingTypeNames ?? [])}");
