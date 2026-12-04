@@ -229,14 +229,19 @@ public sealed class RedisIdempotencyStoreTests(RedisFixture fixture)
     public async Task A_release_that_times_out_is_logged_and_not_thrown()
     {
         await Should.NotThrowAsync(() => ReleaseFailingWithAsync(
-            new RedisTimeoutException("Timeout awaiting response", CommandStatus.Sent)));
+            new RedisTimeoutException(CommandFlags.None, "Timeout awaiting response", CommandStatus.Sent)));
     }
 
     [Fact]
     public async Task A_release_that_loses_the_connection_is_logged_and_not_thrown()
     {
         await Should.NotThrowAsync(() => ReleaseFailingWithAsync(
-            new RedisConnectionException(ConnectionFailureType.UnableToConnect, "No connection is available")));
+            new RedisConnectionException(
+                ConnectionFailureType.UnableToConnect,
+                CommandFlags.None,
+                "No connection is available",
+                null,
+                CommandStatus.Unknown)));
     }
 
     [Fact]
