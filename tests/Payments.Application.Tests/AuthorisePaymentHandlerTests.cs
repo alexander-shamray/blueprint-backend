@@ -19,14 +19,16 @@ public class AuthorisePaymentHandlerTests
     private readonly FakeOrderStore _orders = new();
     private readonly FakeIntents _intents;
     private readonly FakeProvider _provider = new();
+    private readonly OneChannel _channels;
 
     public AuthorisePaymentHandlerTests()
     {
         _intents = new FakeIntents(_orders);
+        _channels = new OneChannel(_provider, "second");
     }
 
     private AuthorisePaymentHandler Handler() =>
-        new(_orders, _intents, _provider, new FixedClock(Now), NullLogger<AuthorisePaymentHandler>.Instance);
+        new(_orders, _intents, _channels, new FixedClock(Now), NullLogger<AuthorisePaymentHandler>.Instance);
 
     private static PaymentOrderRecord Placed(OrderId id, decimal total = 42.10m, DateTimeOffset? cancelledAt = null) =>
         new(id, Payer, total, "EUR", Now.AddMinutes(-1), cancelledAt);
@@ -158,7 +160,7 @@ public class AuthorisePaymentHandlerTests
     {
         OrderId order = OrderId.New();
         _orders.Record = Placed(order);
-        _intents.Seed(PaymentIntent.Authorise(order, 42.10m, "EUR", "psp_1", Now.AddMinutes(-1)));
+        _intents.Seed(PaymentIntent.Authorise(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
 
         await Should.ThrowAsync<PaymentMismatchException>(() =>
             Handler().HandleAsync(
@@ -172,7 +174,7 @@ public class AuthorisePaymentHandlerTests
     {
         OrderId order = OrderId.New();
         _orders.Record = Placed(order, cancelledAt: Now);
-        PaymentIntent existing = PaymentIntent.Authorise(order, 42.10m, "EUR", "psp_1", Now.AddMinutes(-1));
+        PaymentIntent existing = PaymentIntent.Authorise(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1));
         existing.ClearDomainEvents();
         _intents.Seed(existing);
 
@@ -257,6 +259,20 @@ public class AuthorisePaymentHandlerTests
             Added.Add(intent);
             _byOrder[intent.Id] = intent;
         }
+    }
+
+    [Fact]
+    public async Task A_new_intent_is_opened_on_the_default_channel_and_keeps_its_name()
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = Placed(order);
+
+        await Handler().HandleAsync(
+            new AuthorisePaymentCommand(order.Value, 42.10m, "EUR"),
+            TestContext.Current.CancellationToken);
+
+        _channels.Asked.ShouldBe(["second"]);
+        _intents.Added.ShouldHaveSingleItem().Channel.ShouldBe("second");
     }
 
     private sealed class FakeProvider : IPaymentProvider

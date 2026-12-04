@@ -21,5 +21,6 @@ public sealed class ProviderMetrics
                 "the error queue sees only exhausted units.");
     }
 
-    public void Unavailable() => _unavailable.Add(1);
+    public void Unavailable(string channel) =>
+        _unavailable.Add(1, new KeyValuePair<string, object?>("channel", channel));
 }

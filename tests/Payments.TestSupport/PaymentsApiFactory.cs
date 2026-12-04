@@ -30,6 +30,9 @@ public class PaymentsApiFactory(
     /// <summary>The provider a host names when a test gives none; <c>.invalid</c> never resolves.</summary>
     public const string UnreachableProvider = "http://psp.invalid/";
 
+    /// <summary>The one channel a test host configures, named as the reference deployment names it.</summary>
+    public const string Channel = "default";
+
     /// <summary>§14.1's local-development placeholder for the provider key, which the simulator ignores.</summary>
     public const string LocalProviderApiKey = "local-dev-psp";
 
@@ -48,8 +51,9 @@ public class PaymentsApiFactory(
             .UseSetting("ConnectionStrings:Payments", connectionString)
             .UseSetting("ConnectionStrings:RabbitMq", rabbitConnectionString)
             .UseSetting(AuthenticationExtensions.AuthorityKey, UnreachableAuthority)
-            .UseSetting(ProviderRegistration.BaseUrlKey, providerBaseUrl)
-            .UseSetting(ProviderRegistration.ApiKeyKey, providerApiKey ?? LocalProviderApiKey)
+            .UseSetting(ProviderRegistration.DefaultChannelKey, Channel)
+            .UseSetting(ProviderRegistration.BaseUrlKey(Channel), providerBaseUrl)
+            .UseSetting(ProviderRegistration.ApiKeyKey(Channel), providerApiKey ?? LocalProviderApiKey)
             .ConfigureServices(services =>
             {
                 ConfigureAuthentication(services);
@@ -92,11 +96,13 @@ public class PaymentsApiFactory(
                     Orders.Wrap((IPaymentOrderStore)ActivatorUtilities.CreateInstance(sp, store.ImplementationType!)));
 
                 // Decorated on the same terms, so the simulator's journal counts every charge and void.
-                ServiceDescriptor provider = services.Single(d => d.ServiceType == typeof(IPaymentProvider));
-                services.Remove(provider);
+                ServiceDescriptor channels = services.Single(d => d.ServiceType == typeof(IPaymentChannels));
+                services.Remove(channels);
                 services.AddSingleton(ProviderGates);
-                services.AddTransient<IPaymentProvider>(sp =>
-                    new PausingPaymentProvider((IPaymentProvider)provider.ImplementationFactory!(sp), ProviderGates));
+                services.AddSingleton<IPaymentChannels>(sp =>
+                    new PausingPaymentChannels(
+                        (IPaymentChannels)ActivatorUtilities.CreateInstance(sp, channels.ImplementationType!),
+                        ProviderGates));
             });
 
     /// <summary>Swaps the JWT scheme for <see cref="TestAuthHandler"/> (§12.4); a host may override it.</summary>

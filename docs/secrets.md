@@ -117,7 +117,7 @@ host §15.4's rows name — the BFF, which calls a peer on a request path
 [ADR-052](backend-architecture/adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)
 gives a read of its own
 ([§11.5](backend-architecture/11-identity-authorization.md)),
-`PaymentProvider__ApiKey`, for Payments' provider behind §3.2's
+`Payments__Channels__default__ApiKey`, for Payments' provider behind §3.2's
 anti-corruption layer, `Carrier__ApiKey`, for Shipping's carrier behind the
 same, `Mail__Password`, for Notifications' relay, `Fcm__PrivateKey` and
 `Apns__PrivateKey`, for its push providers, and `ANTHROPIC_API_KEY`, for the
@@ -227,7 +227,7 @@ that claims an idempotency key (§8.5).
 
 ### A provider, carrier or relay credential
 
-`PaymentProvider__ApiKey`, `Carrier__ApiKey`, `Mail__Password`,
+`Payments__Channels__default__ApiKey`, `Carrier__ApiKey`, `Mail__Password`,
 `Fcm__PrivateKey`, `Apns__PrivateKey` and `ANTHROPIC_API_KEY`, each in a
 Secret its own chart names: `paymentProvider.apiKeySecretRef` in Payments'
 (`payments-provider` by default), `carrier.apiKeySecretRef` in Shipping's

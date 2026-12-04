@@ -227,7 +227,7 @@ public class MetricsRegistrationTests
     }
 
     /// <summary>All three registration helpers, over configuration that reaches nothing (§12.4).</summary>
-    /// <remarks>With <c>AddPaymentProvider</c>, since <see cref="ProviderMetrics"/> is registered there.</remarks>
+    /// <remarks>With <c>AddPaymentChannels</c>, since <see cref="ProviderMetrics"/> is registered there.</remarks>
     private static ServiceCollection BuildServices()
     {
         IConfiguration configuration = new ConfigurationBuilder()
@@ -237,16 +237,17 @@ public class MetricsRegistrationTests
                     ["ConnectionStrings:Payments"] =
                         "Server=payments-sql.invalid;Database=Payments;User Id=sa;Password=not-a-real-password",
                     ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@payments-rabbit.invalid:5672",
-                    // Both read eagerly by AddPaymentProvider; HTTPS because the environment below is not Development.
-                    ["PaymentProvider:BaseUrl"] = "https://payments-provider.invalid",
-                    ["PaymentProvider:ApiKey"] = "not-a-real-key"
+                    // Both read eagerly by AddPaymentChannels; HTTPS because the environment below is not Development.
+                    ["Payments:DefaultChannel"] = "default",
+                    ["Payments:Channels:default:BaseUrl"] = "https://payments-provider.invalid",
+                    ["Payments:Channels:default:ApiKey"] = "not-a-real-key"
                 })
             .Build();
 
         ServiceCollection services = new();
         services.AddPaymentsApplication();
         services.AddPaymentsInfrastructure(configuration);
-        services.AddPaymentProvider(configuration, new TestEnvironment());
+        services.AddPaymentChannels(configuration, new TestEnvironment());
 
         return services;
     }

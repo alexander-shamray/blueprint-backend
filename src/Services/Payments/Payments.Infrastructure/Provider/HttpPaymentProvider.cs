@@ -10,7 +10,8 @@ using Polly;
 namespace Payments.Infrastructure.Provider;
 
 /// <summary>The one place that knows the provider's wire format (§3.1's anti-corruption layer).</summary>
-internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metrics) : IPaymentProvider
+internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metrics, string channel)
+    : IPaymentProvider
 {
     private const string KeyHeader = "Idempotency-Key";
 
@@ -91,7 +92,7 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
     // Counts an answer the pipeline passed but the adapter cannot read; the pipeline counts its own failures.
     private PaymentProviderUnavailableException Unavailable(string message, Exception? inner = null)
     {
-        metrics.Unavailable();
+        metrics.Unavailable(channel);
         return inner is null ? new(message) : new(message, inner);
     }
 

@@ -4,4 +4,7 @@ namespace Payments.Application.Provider;
 public static class ProviderLimits
 {
     public const int MaxReasonLength = 100;
+
+    /// <summary>A channel's configured name, which an intent keeps and a route later carries.</summary>
+    public const int MaxChannelNameLength = 64;
 }

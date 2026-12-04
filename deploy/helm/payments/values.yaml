@@ -127,7 +127,7 @@ redis:
 # §3.2's provider. The address is an environment value with no default a
 # cluster could use — the simulator is Compose's, never a cluster's — so the
 # capability refuses to render without one. Both keys are read eagerly by
-# AddPaymentProvider, which is why the chart beside this file refuses the
+# AddPaymentChannels, which is why the chart beside this file refuses the
 # capability being switched off at all.
 paymentProvider:
   enabled: true

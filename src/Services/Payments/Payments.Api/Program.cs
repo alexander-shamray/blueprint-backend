@@ -30,7 +30,7 @@ public partial class Program
         builder.Services.AddPaymentsInfrastructure(builder.Configuration);   // §4.2, §7.1
 
         // §3.1's anti-corruption layer; its address is read, and its scheme checked, eagerly.
-        builder.Services.AddPaymentProvider(builder.Configuration, builder.Environment);
+        builder.Services.AddPaymentChannels(builder.Configuration, builder.Environment);
 
         // Appendix C's OpenAPI deliverable: document only, no UI.
         builder.Services.AddCommonOpenApi();

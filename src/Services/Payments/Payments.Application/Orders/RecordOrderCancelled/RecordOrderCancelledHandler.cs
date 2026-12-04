@@ -15,7 +15,7 @@ public sealed class RecordOrderCancelledHandler(
     IPaymentOrderStore orders,
     IPaymentIntentRepository intents,
     IRefundRepository refunds,
-    IPaymentProvider provider,
+    IPaymentChannels channels,
     TimeProvider clock)
     : ICommandHandler<RecordOrderCancelledCommand, Result>
 {
@@ -30,7 +30,7 @@ public sealed class RecordOrderCancelledHandler(
             return Result.Success();
 
         // The void key makes a retry of this unit a replay at the provider, not a second void.
-        await provider.VoidAsync(new VoidRequest(order.Value, intent.Reference!), ct);
+        await channels.For(intent.Channel).VoidAsync(new VoidRequest(order.Value, intent.Reference!), ct);
         refunds.Add(Refund.Voided(intent, clock.GetUtcNow()));
 
         return Result.Success();

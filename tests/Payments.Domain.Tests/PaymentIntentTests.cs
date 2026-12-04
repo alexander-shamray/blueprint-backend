@@ -16,7 +16,7 @@ public class PaymentIntentTests
     {
         OrderId order = OrderId.New();
 
-        PaymentIntent intent = PaymentIntent.Authorise(order, 42.10m, "EUR", "psp_1", Now);
+        PaymentIntent intent = PaymentIntent.Authorise(order, 42.10m, "EUR", "default", "psp_1", Now);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
         intent.Reference.ShouldBe("psp_1");
@@ -30,7 +30,7 @@ public class PaymentIntentTests
     {
         OrderId order = OrderId.New();
 
-        PaymentIntent intent = PaymentIntent.Decline(order, 42.10m, "EUR", "card_declined", Now);
+        PaymentIntent intent = PaymentIntent.Decline(order, 42.10m, "EUR", "default", "card_declined", Now);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Declined);
         intent.Reference.ShouldBeNull();
@@ -42,7 +42,17 @@ public class PaymentIntentTests
     [Fact]
     public void An_authorisation_needs_a_reference_and_a_decline_a_reason()
     {
-        Should.Throw<DomainException>(() => PaymentIntent.Authorise(OrderId.New(), 1m, "EUR", " ", Now));
-        Should.Throw<DomainException>(() => PaymentIntent.Decline(OrderId.New(), 1m, "EUR", "", Now));
+        Should.Throw<DomainException>(() => PaymentIntent.Authorise(OrderId.New(), 1m, "EUR", "default", " ", Now));
+        Should.Throw<DomainException>(() => PaymentIntent.Decline(OrderId.New(), 1m, "EUR", "default", "", Now));
+    }
+
+    [Fact]
+    public void An_intent_names_and_keeps_its_channel()
+    {
+        PaymentIntent.Authorise(OrderId.New(), 1m, "EUR", "second", "psp_1", Now).Channel.ShouldBe("second");
+        PaymentIntent.Decline(OrderId.New(), 1m, "EUR", "second", "card_declined", Now).Channel.ShouldBe("second");
+
+        Should.Throw<DomainException>(() => PaymentIntent.Authorise(OrderId.New(), 1m, "EUR", " ", "psp_1", Now));
+        Should.Throw<DomainException>(() => PaymentIntent.Decline(OrderId.New(), 1m, "EUR", "", "card_declined", Now));
     }
 }
