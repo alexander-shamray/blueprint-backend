@@ -125,4 +125,5 @@ tests/Web.Bff.Tests/SigV4PresignerTests.cs | credential-assignment | 78314b11be2
 tests/Catalog.Api.Tests/ProductImageStoreOptionsTests.cs | credential-assignment | ed24bc0bb03d | A placeholder key for an options object the suite validates and never uses against a store.
 tests/Common.Assistant.Anthropic.Tests/Support.cs | credential-assignment | cdba95a3170e | An invented Anthropic key the SDK client is built with, sent only to the suite's own HTTP handler fake.
 tests/Platform.Composite.Tests/CompositeWorld.cs | credential-assignment | ed24bc0bb03d | A placeholder for the store key and the client secret the hosts validate at start and the suite never presents to a store or a provider.
+tests/Payments.Api.Tests/NeutralProtocolTests.cs | credential-assignment | ed24bc0bb03d | The invented signing secret of docs/protocols/README.md's worked example, which the suite asserts and no channel uses.
 tests/Platform.Composite.Tests/CompositeWorld.cs | connection-string-password | c0df0ec81214 | A call that composes Section 14.1's local broker password for the suite's own container, not a literal.
