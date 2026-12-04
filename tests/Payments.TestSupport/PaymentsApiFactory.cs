@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Payments.Application.Orders;
 using Payments.Application.Provider;
 using Payments.Infrastructure.Persistence;
@@ -45,6 +46,9 @@ public class PaymentsApiFactory(
     /// <summary>The host's provider seam, unarmed until a test arms it.</summary>
     public ProviderGateSeam ProviderGates { get; } = new();
 
+    /// <summary>Every line the host logs, for a test that a value is in none of them.</summary>
+    public CapturedLogs CapturedLogs { get; } = new();
+
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>PaymentsMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
@@ -54,6 +58,7 @@ public class PaymentsApiFactory(
             .UseSetting(ProviderRegistration.DefaultChannelKey, Channel)
             .UseSetting(ProviderRegistration.BaseUrlKey(Channel), providerBaseUrl)
             .UseSetting(ProviderRegistration.ApiKeyKey(Channel), providerApiKey ?? LocalProviderApiKey)
+            .ConfigureLogging(logging => logging.AddProvider(CapturedLogs))
             .ConfigureServices(services =>
             {
                 ConfigureAuthentication(services);
