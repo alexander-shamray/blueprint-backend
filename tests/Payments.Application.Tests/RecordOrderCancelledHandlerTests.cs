@@ -37,7 +37,7 @@ public class RecordOrderCancelledHandlerTests
             TestContext.Current.CancellationToken);
 
         _orders.Cancelled.ShouldBe([(order, Now)]);
-        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(order, "psp_1"));
+        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(order.Value, "psp_1"));
 
         Refund refund = _refunds.Added.ShouldHaveSingleItem();
         refund.Reference.ShouldBe("psp_1");
