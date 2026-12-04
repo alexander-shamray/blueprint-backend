@@ -26,8 +26,9 @@ public abstract class SwitchedPollingWorker(OperatorSwitches? switches) : Backgr
     /// for the tick alone (ADR-228).</summary>
     protected virtual IPassWake? Wake => null;
 
-    /// <summary>Whether the pass just run found work and moved none of it. After such a pass, or one that threw,
-    /// <see cref="Wake"/> is not honoured until the next tick, which keeps ADR-163's backoff (ADR-228).</summary>
+    /// <summary>Whether <see cref="Wake"/> stays closed until the next tick, as it does after a pass that threw:
+    /// a pass that found work and moved none of it, which keeps ADR-163's backoff (ADR-228), or one that has spent
+    /// its tick's claim (ADR-233).</summary>
     protected virtual bool PassStalled => false;
 
     /// <summary>The clock the timer ticks on, so a suite can hold the tick back and see what else starts a
