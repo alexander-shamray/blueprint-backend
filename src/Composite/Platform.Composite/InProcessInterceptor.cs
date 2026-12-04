@@ -1,8 +1,5 @@
-using System.Security.Claims;
-using Common.Web;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
-using Microsoft.Extensions.Options;
 
 namespace Platform.Composite;
 
@@ -11,10 +8,8 @@ namespace Platform.Composite;
 internal sealed class InProcessInterceptor(InProcessGrpc grpc, string host, string client, IServiceProvider caller)
     : Interceptor
 {
-    private readonly IHttpContextAccessor? _request = caller.GetService<IHttpContextAccessor>();
-
-    private readonly IOptionsMonitor<CallerCarriage> _carriage =
-        caller.GetRequiredService<IOptionsMonitor<CallerCarriage>>();
+    // Built at the first call answered in process, which a host that only ever uses the wire never makes.
+    private readonly Lazy<HttpMessageInvoker> _credentials = new(() => InProcessCredentials.Of(client, caller));
 
     public override AsyncUnaryCall<TResponse> AsyncUnaryCall<TRequest, TResponse>(
         TRequest request,
@@ -88,10 +83,46 @@ internal sealed class InProcessInterceptor(InProcessGrpc grpc, string host, stri
         where TRequest : class
         where TResponse : class
     {
-        // The principal this host authenticated, for a client registered as carrying it and for no other.
-        ClaimsPrincipal? carried = _carriage.Get(client).CarriesCaller ? _request?.HttpContext?.User : null;
+        InProcessCall call = new(context.Options);
+        if (call.Ended)
+        {
+            call.Release();
 
-        return method.Start(Payload.Write(context.Method.RequestMarshaller, request), context.Options, host, carried);
+            return call;
+        }
+
+        Hop hop = new(
+            call,
+            method,
+            Payload.Write(context.Method.RequestMarshaller, request),
+            context.Options.Headers,
+            host);
+
+        // In this caller's own context, where its credential handlers find the request they forward from
+        // (ADR-117); the owner's work leaves it (ADR-227).
+        _ = SendAsync(hop);
+
+        return call;
+    }
+
+    private async Task SendAsync(Hop hop)
+    {
+        HttpMessageInvoker credentials;
+        try
+        {
+            credentials = _credentials.Value;
+        }
+        catch (Exception thrown)
+        {
+            hop.Call.Fail(
+                new Status(StatusCode.Internal, $"No credential for client '{client}' (ADR-231).", thrown),
+                []);
+            hop.Call.Release();
+
+            return;
+        }
+
+        await InProcessCredentials.SendAsync(credentials, hop);
     }
 
     private static async Task<TResponse> ReplyAsync<TRequest, TResponse>(

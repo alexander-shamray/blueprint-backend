@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Claims;
+using Common.Web;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Grpc.Net.ClientFactory;
@@ -26,7 +27,10 @@ public sealed class InProcessGrpcTests : IAsyncLifetime
     public void What_a_host_maps_is_read_from_its_endpoints_with_its_owner_and_its_class()
     {
         _pair.Grpc.Methods.Keys.ShouldBe(
-            [Probe.Do.FullName, Probe.Raw.FullName, Probe.Stream.FullName],
+            [
+                Probe.Do.FullName, Probe.Guarded.FullName, Probe.Permitted.FullName, Probe.Raw.FullName,
+                Probe.Stream.FullName
+            ],
             ignoreOrder: true);
 
         InProcessMethod mapped = _pair.Grpc.Methods[DoMethod];
@@ -281,52 +285,161 @@ public sealed class InProcessGrpcTests : IAsyncLifetime
         wire.Code.ShouldBe(StatusCode.Unavailable);
     }
 
-    [Fact]
-    public async Task A_client_not_registered_as_carrying_its_caller_reaches_the_owner_anonymous()
+    /// <summary>ADR-231's cases: the client that calls, the method it calls, the token it would send over the
+    /// wire, and the status both routes end the call with.</summary>
+    public static TheoryData<string, string, string, StatusCode> Admissions => new()
     {
-        HttpContext request = Authenticated(out _);
-        IHttpContextAccessor accessor = _pair.Caller.Services.GetRequiredService<IHttpContextAccessor>();
-        accessor.HttpContext = request;
+        { ProbePair.Plain, Guarded, NoToken, StatusCode.Unauthenticated },
+        { ProbePair.Own, Guarded, Valid, StatusCode.OK },
+        { ProbePair.Own, Permitted, Valid, StatusCode.PermissionDenied },
+        { ProbePair.Own, Permitted, Granted, StatusCode.OK },
+        { ProbePair.Own, Guarded, "expired", StatusCode.Unauthenticated },
+        { ProbePair.Own, Guarded, "another audience", StatusCode.Unauthenticated },
+        { ProbePair.Own, Guarded, "another issuer's key", StatusCode.Unauthenticated },
+        { ProbePair.Own, Guarded, "longer lived than ADR-040 allows", StatusCode.Unauthenticated },
+        { ProbePair.Own, Guarded, "a value that is no token", StatusCode.Unauthenticated },
+        { ProbePair.Carrying, Guarded, Valid, StatusCode.OK },
+        { ProbePair.Carrying, Permitted, Valid, StatusCode.PermissionDenied },
+        { ProbePair.Carrying, Permitted, Granted, StatusCode.OK },
+        { ProbePair.Carrying, Guarded, "expired", StatusCode.Unauthenticated },
+        { ProbePair.Plain, Open, NoToken, StatusCode.OK },
+        { ProbePair.Own, Open, "expired", StatusCode.OK },
+        { ProbePair.Own, Open, Valid, StatusCode.OK }
+    };
 
-        StringValue who = await _pair.Client(inProcess: true, ProbePair.Plain).DoAsync("who");
-        Outcome subject = await OutcomeAsync(_pair.Client(inProcess: true, ProbePair.Plain).DoAsync("subject"));
+    [Theory]
+    [MemberData(nameof(Admissions))]
+    public async Task The_owner_admits_or_refuses_a_call_in_process_as_it_does_the_same_call_over_the_wire(
+        string client,
+        string method,
+        string token,
+        StatusCode expected)
+    {
+        Guid subject = Guid.CreateVersion7();
+        string azp = client == ProbePair.Carrying ? "web" : ProbePair.OwnClient;
+        string presented = Token(token, subject, azp);
 
-        who.Value.ShouldStartWith("authenticated=False;request=False;subject=;azp=;own=True;");
+        // The token §11.5's handler is handed, and the one ADR-117's handler finds on its caller's request.
+        _pair.Tokens.Issue = () => presented;
+        _pair.Caller.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = Inbound(presented);
 
-        // ICurrentUser.Id's throw, which is the wire's text for a handler that threw: loud, and closed.
-        subject.Code.ShouldBe(StatusCode.Unknown);
-        subject.Detail.ShouldBe("Exception was thrown by handler.");
-        _pair.Counts.InProcess(DoMethod).ShouldBe(2);
+        Outcome inProcess = await OutcomeAsync(Call(_pair.Client(inProcess: true, client), method));
+        Outcome wire = await OutcomeAsync(Call(_pair.Client(inProcess: false, client), method));
+
+        string name = method == Open ? DoMethod : $"/{Probe.Service}/{method}";
+        _pair.Counts.InProcess(name).ShouldBe(1);
+        _pair.Counts.Wire(name).ShouldBe(1);
+        inProcess.Code.ShouldBe(expected);
+        inProcess.ShouldBe(wire);
+
+        if (expected != StatusCode.OK)
+            return;
+
+        // The owner's ICurrentUser and its request hold what its own scheme made of the token, or nobody.
+        inProcess.Reply.ShouldBe(
+            token is Valid or Granted
+                ? $"authenticated=True;request=True;subject={subject:D};azp={azp};permission={token == Granted};" +
+                  "own=True"
+                : "authenticated=False;request=False;subject=;azp=;permission=False;own=True");
     }
 
     [Fact]
-    public async Task A_client_registered_as_carrying_its_caller_gives_the_owner_the_callers_principal()
+    public async Task A_token_the_owner_refuses_is_evicted_by_the_clients_own_handler_on_both_routes()
     {
-        HttpContext request = Authenticated(out Guid subject);
+        string expired = Token("expired", Guid.CreateVersion7(), ProbePair.OwnClient);
+        _pair.Tokens.Issue = () => expired;
+
+        foreach (bool inProcess in new[] { true, false })
+        {
+            Outcome refused = await OutcomeAsync(_pair.Client(inProcess, ProbePair.Own).GuardedAsync());
+
+            refused.Code.ShouldBe(StatusCode.Unauthenticated, $"in process: {inProcess}");
+        }
+
+        _pair.Tokens.Asked.ShouldBe(2);
+        _pair.Tokens.Evicted.ShouldBe([expired, expired]);
+    }
+
+    [Fact]
+    public async Task A_served_call_asks_the_clients_token_source_once_and_evicts_nothing()
+    {
+        (await _pair.Client(inProcess: true, ProbePair.Own).GuardedAsync()).Value
+            .ShouldContain($"subject={_pair.Account:D};azp={ProbePair.OwnClient};");
+
+        _pair.Tokens.Asked.ShouldBe(1);
+        _pair.Tokens.Evicted.ShouldBeEmpty();
+
+        // A client with no credential handler asks for none.
+        await _pair.Client(inProcess: true, ProbePair.Plain).DoAsync("who");
+
+        _pair.Tokens.Asked.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_owner_holds_the_principal_its_own_scheme_made_and_not_the_one_its_caller_held()
+    {
+        Guid subject = Guid.CreateVersion7();
         IHttpContextAccessor accessor = _pair.Caller.Services.GetRequiredService<IHttpContextAccessor>();
+
+        // A calling host whose own principal names somebody else: only the token crosses (ADR-231).
+        DefaultHttpContext request = Inbound(Token(Valid, subject, "web"));
+        request.User = new ClaimsPrincipal(
+            new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, Guid.CreateVersion7().ToString("D"))],
+                "Test"));
         accessor.HttpContext = request;
-        using Activity trace = new Activity("caller").Start();
 
-        StringValue who = await _pair.Client(inProcess: true, ProbePair.Carrying).DoAsync("who");
+        StringValue who = await _pair.Client(inProcess: true, ProbePair.Carrying).GuardedAsync();
 
-        who.Value.ShouldBe(
-            $"authenticated=True;request=True;subject={subject:D};azp=web;own=True;trace={trace.TraceId}");
+        who.Value.ShouldStartWith($"authenticated=True;request=True;subject={subject:D};azp=web;");
 
         // The owner's request is its own object in its own scope, and the caller's is still the caller's.
         _pair.Seen.Context.ShouldNotBeNull();
         _pair.Seen.Context.ShouldNotBeSameAs(request);
-        _pair.Seen.Context.User.ShouldBeSameAs(request.User);
+        _pair.Seen.Context.User.ShouldNotBeSameAs(request.User);
         accessor.HttpContext.ShouldBeSameAs(request);
     }
 
     [Fact]
-    public async Task A_carrying_client_outside_a_request_reaches_the_owner_anonymous()
+    public async Task A_carrying_client_outside_a_request_ends_before_the_owner_as_the_wires_does()
     {
         _pair.Caller.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = null;
+        _pair.Seen.Context = null;
 
-        StringValue who = await _pair.Client(inProcess: true, ProbePair.Carrying).DoAsync("who");
+        Outcome inProcess = await OutcomeAsync(_pair.Client(inProcess: true, ProbePair.Carrying).GuardedAsync());
+        Outcome wire = await OutcomeAsync(_pair.Client(inProcess: false, ProbePair.Carrying).GuardedAsync());
 
-        who.Value.ShouldStartWith("authenticated=False;request=False;subject=;azp=;own=True;");
+        // ADR-117's handler's own throw, as Grpc.Net.Client words a handler that threw.
+        inProcess.Code.ShouldBe(StatusCode.Internal);
+        inProcess.Detail.ShouldContain("ADR-117");
+        inProcess.ShouldBe(wire);
+        _pair.Seen.Context.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_token_in_a_calls_own_metadata_is_read_where_no_handler_sends_one_and_replaced_where_one_does()
+    {
+        Guid named = Guid.CreateVersion7();
+
+        foreach (bool inProcess in new[] { true, false })
+        {
+            CallOptions supplied =
+                new(new Metadata { { "authorization", $"Bearer {Token(Valid, named, "cli")}" } });
+
+            StringValue plain = await _pair.Client(inProcess, ProbePair.Plain).GuardedAsync(supplied);
+            StringValue own = await _pair.Client(inProcess, ProbePair.Own).GuardedAsync(supplied);
+
+            plain.Value.ShouldContain($"subject={named:D};azp=cli;", customMessage: $"in process: {inProcess}");
+            own.Value.ShouldContain($"subject={_pair.Account:D};", customMessage: $"in process: {inProcess}");
+        }
+    }
+
+    [Fact]
+    public async Task The_callers_trace_is_the_owners()
+    {
+        using Activity trace = new Activity("caller").Start();
+
+        (await _pair.Client(inProcess: true).DoAsync("trace")).Value.ShouldBe(trace.TraceId.ToString());
     }
 
     private async Task<Outcome> CancelledAsync(bool inProcess)
@@ -356,12 +469,53 @@ public sealed class InProcessGrpcTests : IAsyncLifetime
 
     private static CallOptions Headers() => new(new Metadata { { ProbeService.Header, "asked" } });
 
-    private static DefaultHttpContext Authenticated(out Guid subject)
-    {
-        subject = Guid.CreateVersion7();
-        Claim[] claims = [new(ClaimTypes.NameIdentifier, subject.ToString("D")), new("azp", "web")];
+    private const string Guarded = "Guarded";
+    private const string Permitted = "Permitted";
 
-        return new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test")) };
+    /// <summary><see cref="Probe.Do"/>, which <c>[AllowAnonymous]</c> opens under the class's attribute.</summary>
+    private const string Open = "Do";
+
+    private const string NoToken = "none";
+    private const string Valid = "valid";
+    private const string Granted = "valid, with the permission";
+
+    private static AsyncUnaryCall<StringValue> Call(ProbeClient client, string method) =>
+        method switch
+        {
+            Guarded => client.GuardedAsync(),
+            Permitted => client.PermittedAsync(),
+            _ => client.DoAsync("who")
+        };
+
+    // Each made a call, so nothing here is a credential a scan could find or a clock could outlive.
+    private string Token(string kind, Guid subject, string client)
+    {
+        using TestIssuer another = new();
+
+        return kind switch
+        {
+            NoToken => string.Empty,
+            Valid => _pair.Issuer.Token(subject, client),
+            Granted => _pair.Issuer.Token(subject, client, [ProbeService.Permission]),
+            "expired" => _pair.Issuer.Token(subject, client, expiresIn: TimeSpan.FromMinutes(-5)),
+            "another audience" => _pair.Issuer.Token(subject, client, audience: "another-api"),
+            "another issuer's key" => another.Token(subject, client),
+            "longer lived than ADR-040 allows" => _pair.Issuer.Token(
+                subject,
+                client,
+                expiresIn: AuthenticationExtensions.RevocationBound + TimeSpan.FromMinutes(5)),
+            _ => "not-a-token"
+        };
+    }
+
+    /// <summary>The request a calling host is serving, with the token its caller sent it.</summary>
+    private static DefaultHttpContext Inbound(string token)
+    {
+        DefaultHttpContext request = new();
+        if (token.Length > 0)
+            request.Request.Headers.Authorization = $"Bearer {token}";
+
+        return request;
     }
 
     private static async Task<Outcome> OutcomeAsync(AsyncUnaryCall<StringValue> call)

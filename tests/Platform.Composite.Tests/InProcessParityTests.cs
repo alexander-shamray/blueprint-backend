@@ -95,6 +95,15 @@ public sealed class InProcessParityTests(CompositeWorld world)
             (world, _, run) => RegisterAsync(world, run, run.Installation.ToString("D"), "carrier-pigeon")),
 
         new(
+            RegisterDevice,
+            "a client that sends no token is refused before the owner's class",
+            "Unauthenticated: ",
+            (world, _, run) => world.AsBuyerAsync(run.Buyer, async bff => Shown(
+                await bff.GetRequiredService<GrpcClientFactory>()
+                    .CreateClient<DevicesClient>(CompositeWorld.BareDevices)
+                    .RegisterAsync(Registration(run.Installation.ToString("D"), "fcm"))))),
+
+        new(
             SignOutDevice,
             "a registered device is signed out",
             Applied,
@@ -140,9 +149,29 @@ public sealed class InProcessParityTests(CompositeWorld world)
 
         new(
             GetDeliveryAddress,
-            "a placed order's address is read under no caller",
+            "a placed order's address is read by the service account the realm gave the permission",
             "1 Test Street",
             (world, seed, _) => AddressAsync(world, seed.Order)),
+        new(
+            GetDeliveryAddress,
+            "a service account the realm gave no permission is refused by the owner's policy",
+            "PermissionDenied: ",
+            async (world, seed, _) =>
+            {
+                CompositeWorld.Grant("shipping-worker");
+                try
+                {
+                    return await AddressAsync(world, seed.Order);
+                }
+                catch (AddressSourceRefusedException refused) when (refused.InnerException is RpcException ended)
+                {
+                    return $"{ended.StatusCode}: {ended.Status.Detail}";
+                }
+                finally
+                {
+                    CompositeWorld.Grant("shipping-worker", CompositeWorld.DeliveryAddress);
+                }
+            }),
         new(
             GetDeliveryAddress,
             "an order that does not exist is not found",
@@ -204,24 +233,37 @@ public sealed class InProcessParityTests(CompositeWorld world)
     }
 
     [Fact]
-    public async Task A_caller_carrying_client_without_its_marker_reaches_the_owner_with_no_subject()
+    public async Task A_client_that_sends_no_token_is_refused_in_process_and_writes_nothing()
     {
         Guid buyer = Guid.CreateVersion7();
         RegisterRequest request = Registration(Guid.CreateVersion7().ToString("D"), "fcm");
 
         RpcException refused = await Should.ThrowAsync<RpcException>(() => world.AsBuyerAsync(buyer, async bff =>
             await bff.GetRequiredService<GrpcClientFactory>()
-                .CreateClient<DevicesClient>(CompositeWorld.UnmarkedDevices)
+                .CreateClient<DevicesClient>(CompositeWorld.BareDevices)
                 .RegisterAsync(request)));
 
-        // ICurrentUser.Id's throw in Notifications, as the wire words a handler that threw.
-        refused.StatusCode.ShouldBe(StatusCode.Unknown);
-        refused.Status.Detail.ShouldBe("Exception was thrown by handler.");
+        // Notifications' own [Authorize], which the calling host's authenticated buyer does not satisfy (ADR-231).
+        refused.StatusCode.ShouldBe(StatusCode.Unauthenticated);
 
         (await world.AnyAsync(
             "Notifications",
             "SELECT 1 FROM notifications.DeviceInstallations WHERE InstallationId = @p0",
             Guid.Parse(request.InstallationId))).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_device_registered_in_process_belongs_to_the_subject_of_the_token_the_bff_forwarded()
+    {
+        Run run = new(Guid.CreateVersion7(), Guid.CreateVersion7());
+
+        (await RegisterAsync(world, run, run.Installation.ToString("D"), "fcm")).ShouldContain(Applied);
+
+        (await world.AnyAsync(
+            "Notifications",
+            "SELECT 1 FROM notifications.DeviceInstallations WHERE InstallationId = @p0 AND SubjectId = @p1",
+            run.Installation,
+            run.Buyer)).ShouldBeTrue();
     }
 
     [Fact]

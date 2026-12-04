@@ -6,6 +6,7 @@ namespace Common.Infrastructure.Identity;
 
 /// <summary>§11.5's handler, attached to every outbound client so that no call site has to remember it.</summary>
 /// <remarks>Inside the resilience pipeline, so a retry asks <see cref="ITokenCache"/> again (§9.7).</remarks>
+[OutboundCredential]
 public sealed class ClientCredentialsHandler(ITokenCache tokens, IOptions<ServiceIdentityOptions> identity)
     : DelegatingHandler
 {
