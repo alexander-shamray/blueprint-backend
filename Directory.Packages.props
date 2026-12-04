@@ -198,7 +198,7 @@
          purpose. Same version line as the three above: the Testcontainers
          modules ship as one release. -->
     <PackageVersion Include="Testcontainers.Keycloak" Version="4.17.0" />
-    <PackageVersion Include="Respawn" Version="6.2.1" />
+    <PackageVersion Include="Respawn" Version="7.0.0" />
     <!-- 2.12.0 is the first release whose Scriban.Signed carries no advisory.
          The 1.x releases resolve Scriban.Signed 5.5.0, whose critical and high
          advisories fail §4.4's restores through NU1904 and NU1903. The version is
