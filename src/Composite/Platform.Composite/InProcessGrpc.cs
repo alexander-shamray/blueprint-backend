@@ -18,9 +18,6 @@ public sealed class InProcessGrpc : IDisposable
 
     public const string MeterName = "Platform.Composite";
 
-    /// <summary>The count of calls a host's clients made, by <see cref="RouteTag"/>.</summary>
-    public const string CallsInstrument = "composite.grpc.calls";
-
     public const string RouteTag = "route";
     public const string InProcessRoute = "in-process";
     public const string WireRoute = "wire";
@@ -42,7 +39,7 @@ public sealed class InProcessGrpc : IDisposable
 
         _configuration = configuration;
         _calls = _meter.CreateCounter<long>(
-            CallsInstrument,
+            "composite.grpc.calls",
             unit: "{call}",
             description: "gRPC calls a host's client made, answered in process or sent over the wire.");
     }
