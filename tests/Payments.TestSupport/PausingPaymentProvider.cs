@@ -2,7 +2,7 @@ using Payments.Application.Provider;
 
 namespace Payments.TestSupport;
 
-/// <summary>Holds one authorisation open after the provider answers and before its unit commits.</summary>
+/// <summary>Holds one Start after the provider answers, between the two units with no lock held (ADR-235).</summary>
 /// <remarks>The arm lives here because each scope builds its own <see cref="PausingPaymentProvider"/>.</remarks>
 public sealed class ProviderGateSeam
 {

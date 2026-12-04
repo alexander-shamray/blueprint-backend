@@ -24,8 +24,11 @@ public sealed class ServiceFixture()
     /// <summary>Fails the host's next commit with an outbox row staged, once; disposing the fault disarms it.</summary>
     public CommitFault FailNextCommit() => Factory.CommitFaults.Arm();
 
-    /// <summary>Holds the next authorisation open after the provider answers; disposing the gate releases it.</summary>
+    /// <summary>Holds the next Start after the provider answers, between its two units; disposing releases.</summary>
     public ProviderGate PauseNextStart() => Factory.ProviderGates.PauseNextStart();
+
+    /// <summary>Every line the host has logged since the last reset.</summary>
+    public CapturedLogs CapturedLogs => Factory.CapturedLogs;
 
     /// <summary>Messages a queue holds, read from the broker, or zero when the queue does not exist yet.</summary>
     public async Task<int> QueueDepthAsync(string queue)
@@ -75,6 +78,7 @@ public sealed class ServiceFixture()
         Provider.ReadStaticMappings(SimulatorMappings.Directory());
         Provider.ResetScenarios();
         Provider.ResetLogEntries();
+        CapturedLogs.Clear();
     }
 
     protected override ValueTask DisposeStubsAsync()

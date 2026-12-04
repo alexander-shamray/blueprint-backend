@@ -92,46 +92,106 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
-    public async Task A_cancellation_arriving_mid_authorisation_waits_for_it_and_then_voids_it()
+    public async Task A_cancellation_arriving_mid_start_does_not_wait_and_the_answer_is_voided()
     {
+        // ADR-235: no lock is held while the provider is asked, so the cancellation is consumed at once and the
+        // answer that follows finds the intent cancelled.
         Guid order = Guid.CreateVersion7();
         await PublishAsync(Placed(order, 42.10m));
         Guid command = Guid.CreateVersion7();
-        OrderCancelled cancelled = Cancelled(order);
         using ProviderGate gate = fixture.PauseNextStart();
 
         await SendAsync(new AuthorisePayment(order, 42.10m, "EUR"), drain: false, messageId: command);
         await gate.Reached.WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken);
-        await PublishAsync(cancelled, drain: false);
-        await fixture.Orders.Stamping(order).WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken);
+        (await StatusAsync(order)).ShouldBe("Pending", "the first unit committed before the provider was asked");
 
-        // Read from the server's own view, since a cancellation that did not wait would have no blocker to name.
-        await Eventually(
-            () => fixture.ScalarAsync<int>(
-                """
-                SELECT Value = COUNT(*)
-                FROM sys.dm_exec_requests r
-                CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t
-                WHERE r.blocking_session_id <> 0
-                    AND t.text LIKE N'%SET CancelledAt%'
-                """),
-            expected: 1,
-            because: "the cancellation's stamp waits on the record lock the paused authorisation holds");
+        await PublishAsync(Cancelled(order));
 
-        (await fixture.InboxAsync(cancelled.MessageId)).ShouldBeEmpty(
-            "the cancellation entered its stamp and is waiting on the record lock the paused authorisation holds");
+        (await StatusAsync(order)).ShouldBe("Cancelled", "the cancellation did not wait for the provider's answer");
+        (await StagedAsync("PaymentDeclined")).ShouldBe(1, "the verdict the saga's compensation waits on");
+        VoidCalls().ShouldBe(0, "there was no reference to cancel yet");
 
         gate.Release();
         await Eventually(
-            async () => (await fixture.InboxAsync(command)).Count +
-                (await fixture.InboxAsync(cancelled.MessageId)).Count,
-            expected: 2,
-            because: "both deliveries are consumed, the cancellation after the authorisation commits");
+            async () => (await fixture.InboxAsync(command)).Count,
+            expected: 1,
+            because: "the authorisation is consumed once its answer has been undone");
 
-        (await StatusAsync(order)).ShouldBe("Authorised");
-        (await RefundCount(order)).ShouldBe(1, "the cancellation saw the committed authorisation and voided it");
+        (await StatusAsync(order)).ShouldBe("Cancelled");
+        (await ReferenceAsync(order)).ShouldNotBeNull("so a redelivery finds the payment already undone");
+        VoidCalls().ShouldBe(1, "the authorisation the provider gave was released");
         AuthoriseCalls().ShouldBe(1);
-        VoidCalls().ShouldBe(1);
+        (await StagedAsync("PaymentAuthorised")).ShouldBe(0, "a cancelled order is never reported authorised");
+        (await StagedAsync("PaymentDeclined")).ShouldBe(1);
+        (await RefundCount(order)).ShouldBe(0, "nothing was held when the cancellation was recorded");
+    }
+
+    [Fact]
+    public async Task A_void_after_a_cancellation_that_fails_is_retried_under_the_same_start_key()
+    {
+        // The retry finds a cancelled intent with no reference and cannot tell whether the provider was reached,
+        // so it starts again under the same key, which the provider answers as it did, and undoes that.
+        Guid order = Guid.CreateVersion7();
+        await PublishAsync(Placed(order, 42.10m));
+        Guid command = Guid.CreateVersion7();
+        Guid down = Guid.CreateVersion7();
+        using ProviderGate gate = fixture.PauseNextStart();
+
+        await SendAsync(new AuthorisePayment(order, 42.10m, "EUR"), drain: false, messageId: command);
+        await gate.Reached.WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken);
+        await PublishAsync(Cancelled(order));
+        fixture.Provider
+            .Given(Request.Create().WithPath("/v2/payments/*/void").UsingPost())
+            .WithGuid(down)
+            .AtPriority(0)
+            .RespondWith(Response.Create().WithStatusCode(503));
+
+        gate.Release();
+        await Eventually(
+            () => Task.FromResult(VoidCalls() > 0 ? 1 : 0),
+            expected: 1,
+            because: "the answer found the intent cancelled and the void was tried");
+        (await ReferenceAsync(order)).ShouldBeNull("the unit that would record the reference rolled back");
+        fixture.Provider.DeleteMapping(down);
+
+        await Eventually(
+            async () => (await fixture.InboxAsync(command)).Count,
+            expected: 1,
+            because: "the retry starts again, voids, and is consumed");
+
+        (await ReferenceAsync(order)).ShouldNotBeNull();
+        fixture.Provider.LogEntries
+            .Where(e => e.RequestMessage!.Path == "/v2/payments")
+            .Select(e => e.RequestMessage!.Headers!["Idempotency-Key"].Single())
+            .Distinct()
+            .ShouldHaveSingleItem()
+            .ShouldBe($"start:{order}");
+        (await StagedAsync("PaymentAuthorised")).ShouldBe(0);
+        (await StagedAsync("PaymentDeclined")).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_cancellation_of_a_payment_awaiting_its_customer_voids_it_and_declines()
+    {
+        Guid order = Guid.CreateVersion7();
+        await PublishAsync(Placed(order, 42.03m));
+        await SendAsync(new AuthorisePayment(order, 42.03m, "EUR"));
+        (await StatusAsync(order)).ShouldBe("Pending");
+
+        await PublishAsync(Cancelled(order));
+
+        (await StatusAsync(order)).ShouldBe("Cancelled");
+        VoidCalls().ShouldBe(1, "the payment the customer could still complete is cancelled at the provider");
+        (await StagedAsync("PaymentDeclined")).ShouldBe(1);
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(*)
+            FROM payments.PaymentIntents
+            WHERE OrderId = {0} AND ActionValue IS NULL AND DeclineReason = 'order_cancelled'
+            """,
+            order))
+            .ShouldBe(1, "the action goes with the status that could use it");
+        (await RefundCount(order)).ShouldBe(0, "ADR-047: PaymentRefunded means money moved back, and none was held");
     }
 
     [Fact]
@@ -246,6 +306,11 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
     private Task<string?> StatusAsync(Guid order) =>
         fixture.ScalarAsync<string?>(
             "SELECT Value = (SELECT Status FROM payments.PaymentIntents WHERE OrderId = {0})",
+            order);
+
+    private Task<string?> ReferenceAsync(Guid order) =>
+        fixture.ScalarAsync<string?>(
+            "SELECT Value = (SELECT Reference FROM payments.PaymentIntents WHERE OrderId = {0})",
             order);
 
     private async Task<int> StagedAsync(string type) =>
