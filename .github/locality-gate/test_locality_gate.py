@@ -225,7 +225,7 @@ class TouchSetGrammar(unittest.TestCase):
             ("a cdata section", "<![CDATA[\n" + hidden + "]]>\n" + table),
             ("opened mid-line", table + "text <? note\n" + hidden + "?>\n"),
             ("a closer before the opener", "> <?\n" + hidden + "?>\n" + table),
-            # CommonMark can leave a closed opener as text, so a later one it closes does not shelter is judged.
+            # Each opener is judged on its own, even where an earlier or later opener's closer lies past it.
             ("an open comment after a closed one", "t <? <!-- x >\n" + hidden + "-->\n" + table),
             ("an open comment before a closed one", "<!-- x <? y >\n" + hidden + "-->\n" + table),
             ("a fence line inside one", "<?\n```\n?>\n" + table + "```\n" + hidden + "```\n"),
