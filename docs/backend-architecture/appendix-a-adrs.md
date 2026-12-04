@@ -238,6 +238,7 @@ decision looks wrong.
 | **ADR-229** | [A re-pushed .NET runtime tag is one pull request per image across every Dockerfile, amending ADR-221](adr/ADR-229-a-re-pushed-net-runtime-tag-is-one-pull-request-per-image-across-every-dockerfile-amending-adr-221.md) |
 | **ADR-230** | [In the composite host one provider owns every span and each meter no host's factory made, adding to ADR-226](adr/ADR-230-in-the-composite-host-one-provider-owns-every-span-and-each-meter-no-hosts-factory-made-adding-to-adr-226.md) |
 | **ADR-231** | [A gRPC call answered in process carries the wire's token, and its owner authenticates and authorises it, amending ADR-227](adr/ADR-231-a-grpc-call-answered-in-process-carries-the-wires-token-and-its-owner-authenticates-and-authorises-it-amending-adr-227.md) |
+| **ADR-232** | [The scaffold joins a rendered service to the composite host, and its removal takes it out, adding to ADR-226](adr/ADR-232-the-scaffold-joins-a-rendered-service-to-the-composite-host-and-its-removal-takes-it-out-adding-to-adr-226.md) |
 
 ---
 
