@@ -112,12 +112,16 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         set => Running[InProcessGrpc.EnabledKey] = value.ToString(CultureInfo.InvariantCulture);
     }
 
+    // Named as the broker permission gate reads it: a fixture that builds §14.1's image from its own context.
+    private static string BrokerContextPath() =>
+        Path.Combine(PaymentsMappings.RepositoryRoot(), "deploy", "compose", "rabbitmq");
+
     public async ValueTask InitializeAsync()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
 
         IFutureDockerImage image = new ImageFromDockerfileBuilder()
-            .WithDockerfileDirectory(Path.Combine(PaymentsMappings.RepositoryRoot(), "deploy", "compose", "rabbitmq"))
+            .WithDockerfileDirectory(BrokerContextPath())
             .WithDockerfile("Dockerfile")
             // A name of this suite's own: Testcontainers writes the build context to a file named after the image.
             .WithName("ashamray-test-broker-composite:4.1-delayed")
