@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Grpc.AspNetCore.Server;
 using Grpc.Core;
@@ -23,10 +24,19 @@ public sealed class InProcessGrpc : IDisposable
     public const string WireRoute = "wire";
     public const string MethodTag = "rpc.method";
     public const string CallerTag = "caller";
+    public const string StatusTag = "rpc.grpc.status_code";
+
+    // Seconds-scale bounds from a call answered in process up to one that waited on a deadline.
+    private static readonly InstrumentAdvice<double> DurationBuckets = new()
+    {
+        HistogramBucketBoundaries =
+            [0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
+    };
 
     private readonly IConfiguration _configuration;
     private readonly Meter _meter = new(MeterName);
     private readonly Counter<long> _calls;
+    private readonly Histogram<double> _duration;
     private readonly Dictionary<(string Host, string Client), InProcessCredentials> _credentials = [];
     private bool _disposed;
     private volatile FrozenDictionary<string, InProcessMethod> _methods =
@@ -44,6 +54,12 @@ public sealed class InProcessGrpc : IDisposable
             "composite.grpc.calls",
             unit: "{call}",
             description: "gRPC calls a host's client made, answered in process or sent over the wire.");
+        _duration = _meter.CreateHistogram<double>(
+            "composite.grpc.call.duration",
+            unit: "s",
+            description: "A unary gRPC call as its caller waited on it, by route and the status it ended with.",
+            tags: null,
+            advice: DurationBuckets);
     }
 
     /// <summary>This instance's meter, which a listener tells from another composite host's by reference.</summary>
@@ -138,6 +154,16 @@ public sealed class InProcessGrpc : IDisposable
 
         return method;
     }
+
+    /// <summary>Records a unary call <see cref="Route"/> counted, once its caller has its ending.</summary>
+    /// <param name="started">The <see cref="Stopwatch"/> timestamp read before the call was routed.</param>
+    internal void Ended(string caller, IMethod called, string route, long started, StatusCode status) =>
+        _duration.Record(
+            Stopwatch.GetElapsedTime(started).TotalSeconds,
+            new KeyValuePair<string, object?>(RouteTag, route),
+            new KeyValuePair<string, object?>(MethodTag, called.FullName),
+            new KeyValuePair<string, object?>(CallerTag, caller),
+            new KeyValuePair<string, object?>(StatusTag, (int)status));
 
     // A configuration of every name, which is what reaches a client registered after this and one created by name.
     private sealed class EveryClient(InProcessGrpc grpc, string host) : IConfigureNamedOptions<GrpcClientFactoryOptions>
