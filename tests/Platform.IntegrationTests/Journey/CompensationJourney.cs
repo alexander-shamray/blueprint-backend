@@ -374,7 +374,9 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
 
         world.AuthorisationsFor(order).ShouldBe(1);
         world.Provider.LogEntries
-            .Count(e => e.RequestMessage?.Headers?["Idempotency-Key"].Single() == $"void:{order.Id}")
+            .Count(e =>
+                e.RequestMessage?.Path.EndsWith("/void", StringComparison.Ordinal) == true &&
+                e.RequestMessage.Headers?["Idempotency-Key"].Single() == $"void:{order.Id}")
             .ShouldBe(1, "the payment the customer could still have completed was cancelled at the provider");
         (await world.RefundsAsync(order)).ShouldBe(0, "nothing was held, so nothing moved back");
         (await world.ReviewsAsync(order)).ShouldBeEmpty("a wait that lapses with no money held is an outcome");

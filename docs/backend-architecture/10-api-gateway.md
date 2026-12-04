@@ -130,7 +130,8 @@ The route file is the `ReverseProxy` section of
 `src/Gateway/Gateway.Api/appsettings.json`. Four of its routes carry the
 rules below; `catalog-write` and `catalog-own` are described after them,
 `payments-admin` and `privacy-erase` have `inventory-admin`'s shape, and
-`payments-action` has `catalog-own`'s:
+`payments-action` is one path and method under `authenticated`, as
+`catalog-own` is:
 
 ```json
 "Routes": {
