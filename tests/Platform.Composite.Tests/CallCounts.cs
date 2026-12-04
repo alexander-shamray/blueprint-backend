@@ -16,7 +16,7 @@ public sealed class CallCounts : IDisposable
         // By reference, since a second composite host in the process publishes a meter of the same name.
         _listener.InstrumentPublished = (instrument, listener) =>
         {
-            if (ReferenceEquals(instrument.Meter, grpc.Meter) && instrument.Name == InProcessGrpc.CallsInstrument)
+            if (ReferenceEquals(instrument.Meter, grpc.Meter) && instrument.Name == "composite.grpc.calls")
                 listener.EnableMeasurementEvents(instrument);
         };
         _listener.SetMeasurementEventCallback<long>(Record);
