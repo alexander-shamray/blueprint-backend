@@ -214,6 +214,35 @@ class TouchSetGrammar(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(read_rows(text), (["D"], ["docs/x.md"]))
 
+    def test_a_row_after_a_processing_instruction_declaration_or_cdata_left_open_is_refused(self) -> None:
+        # The HTML parser makes each a comment node that runs to the first `>`, which GitHub's sanitiser strips.
+        table = "| Class | D |\n| Touch set | docs/x.md |\n"
+        hidden = "| Class | E |\n| Touch set | src/y.py |\n"
+        for name, text in (
+            ("a processing instruction", "<?\n" + hidden + "?>\n" + table),
+            ("a declaration", "<!X\n" + hidden + ">\n" + table),
+            ("a lower-case declaration", table + "<!doctype\n" + hidden),
+            ("a cdata section", "<![CDATA[\n" + hidden + "]]>\n" + table),
+            ("opened mid-line", table + "text <? note\n" + hidden + "?>\n"),
+            ("a closer before the opener", "> <?\n" + hidden + "?>\n" + table),
+            # CommonMark can leave a closed opener as text, so a later one it closes does not shelter is judged.
+            ("an open comment after a closed one", "t <? <!-- x >\n" + hidden + "-->\n" + table),
+            ("a fence line inside one", "<?\n```\n?>\n" + table + "```\n" + hidden + "```\n"),
+            ("in a fence GitHub may have ended", "- note\n\n  ```\n<![CDATA[\n```\n" + hidden),
+        ):
+            with self.subTest(name=name), self.assertRaisesRegex(InputRefused, "after an HTML comment left open"):
+                read_rows(text)
+        # A `>` on the opener's line ends the comment node, and `<!` before a non-letter is no declaration.
+        for name, text in (
+            ("a closed processing instruction", "<? note ?>\n" + table),
+            ("a closed declaration", "<!DOCTYPE html>\n" + table),
+            ("a closed cdata section", "<![CDATA[ note ]]>\n" + table),
+            ("no declaration", "<!1 and <! note\n" + table),
+            ("a marker in a fence", "```\n<?\n```\n" + table),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(read_rows(text), (["D"], ["docs/x.md"]))
+
     def test_a_class_letter_outside_a_to_e_is_refused(self) -> None:
         with self.assertRaisesRegex(InputRefused, "Class row is not a class"):
             read_rows(body("Z", "`docs/**`"))
