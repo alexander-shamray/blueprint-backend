@@ -38,16 +38,24 @@ for the first two; this gate is §3 enforced.
   element, a closing tag, a processing instruction, a CDATA section or a
   declaration opening a line. A start is never closed, as an open comment
   is not, since GitHub folds a `<details>` and drops a `<script>` past
-  blank lines. A row the row patterns do not read is refused too, indented,
-  without its leading pipe or with a tab beside its label, since GitHub may
-  still show it as the table. The payload's `.claude/scripts/pr-locality.sh`
-  refuses both the same way, from the harness sync that brings it here;
-  only this gate also counts a start inside a fence
-  opened after a list item, block quote or HTML block, which GitHub may
-  have ended already, so there the helper passes a body CI refuses. Not
-  every hiding form is seen: a tag opened mid-line whose quoted attribute
-  runs past its line, and a decoy row the patterns never match, in another
-  case or a block quote, still pass, and #2357 tracks them.
+  blank lines. A tag opened mid-line counts as a start from the next line
+  on when its `>` is not on its line outside quotes, since inline raw HTML
+  lets a quoted attribute value run past it, or when it is not a void
+  element and no `</name` follows it on the line, since GitHub may keep the
+  element open past the paragraph; an autolink is no tag. A row after a
+  link reference definition is refused too, since CommonMark lets its
+  title run across lines. A row the row patterns do not read is refused
+  too, indented, without its leading pipe, with a tab beside its label, in
+  another case, emphasised, or in a block quote or list item, since GitHub
+  may still show it as the table while the rows read are elsewhere. The
+  payload's `.claude/scripts/pr-locality.sh` refuses the forms that open a
+  line the same way, from the harness sync that brings it here. Only this
+  gate refuses a start inside a fence opened after a list item, block
+  quote or HTML block, which GitHub may have ended already; a tag,
+  processing instruction, declaration or CDATA section opened mid-line; a
+  link reference definition; and a row in another case, emphasised, quoted
+  or listed. There the helper passes a body CI refuses until
+  blueprint-harness mirrors them.
 - [`classes.yml`](classes.yml), the one place the class → tree-set map
   lives. The contract's table states each class in words and cites the file.
   It is read by a parser that accepts the one shape the file's header states
