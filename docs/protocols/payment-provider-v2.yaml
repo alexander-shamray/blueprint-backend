@@ -189,7 +189,9 @@ webhooks:
         "413":
           description: The body is larger than Payments reads.
         "429":
-          description: The channel is over its budget for the moment. Send the same event again later.
+          description: >
+            The address sending, or the channel once a request is signed, has
+            used its window. Send the same event again later.
 components:
   securitySchemes:
     channelKey:
