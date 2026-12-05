@@ -6,11 +6,13 @@ What it reads and judges is `README.md`'s, beside this file; `docs/testing.md` h
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import re
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
@@ -43,11 +45,11 @@ _FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 # container ends, and opens none in an HTML block, which a line reader cannot follow; so a row in a fence after one
 # is refused rather than skipped, since GitHub may show it as the table.
 _CONTAINER = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)|^ {0,3}[<>]")
-# Any spelling GitHub could render as either row: indented, without its pipe, in another case, emphasised, or in
-# a block quote or list item. Outside a fence only the exact row patterns are read, so a shown decoy is refused.
-_ROWISH = re.compile(
-    r"^[ \t]*(?:(?:>|[-+*]|[0-9]{1,9}[.)])[ \t]*)*\|?[ \t]*[*_`~]*[ \t]*(?:class|touch[ \t]+set)[ \t]*[*_`~]*[ \t]*\|",
-    re.IGNORECASE)
+# What may stand before a row's label, in any spelling GitHub could render as either row: indentation, block quote
+# and list markers, and the leading pipe. `_rowish` reads the label after it.
+_ROW_LEAD = re.compile(r"^\s*(?:(?:>|[-+*]|[0-9]{1,9}[.)])\s*)*\|?")
+_LABEL_MARKUP = re.compile(r"<!--.*?-->|<[^>]*>|[*_`~\\]", re.DOTALL)
+_LABELS = ("class", "touch set")
 # What CommonMark passes through as raw HTML and GitHub never shows: a comment, which `-->` ends, and a processing
 # instruction, declaration or CDATA section, which the HTML parser drops up to the first `>`.
 _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
@@ -60,8 +62,9 @@ _HTML_START = re.compile(r"^ {0,3}<(?:[A-Za-z/?]|![A-Za-z\[])")
 # so an autolink such as `<https://x>` is none. A void element holds nothing, so only its quotes count.
 _TAG_OPEN = re.compile(r"<([A-Za-z][A-Za-z0-9-]*)(?=[ \t/>]|$)")
 _VOID = frozenset("area base br col embed hr img input link meta source track wbr".split())
-# A link reference definition, whose title CommonMark lets run across lines, its destination too; never closed here.
-_REFERENCE = re.compile(r"^ {0,3}\[[^\]]+\]:")
+# A link reference definition's mark. Its label, destination and title may each run across lines, and it may sit in
+# a container, so any line holding the mark outside a fence counts as one, never closed here.
+_REFERENCE = "]:"
 _MAP_CLASS = re.compile(r"^([A-E]):\s*$")
 _MAP_ITEM = re.compile(r"^  - '([^']+)'\s*$")
 
@@ -152,13 +155,13 @@ def _unfenced(body: str) -> list[str]:
         if comment:
             # A comment left open past its line is never closed here: whether a later closer ends it turns on block
             # or inline context and paragraph ends, which a line reader cannot tell, so none is assumed to.
-            if _ROWISH.match(line) or _FENCE_OPEN.match(line):
+            if _rowish(line) or _FENCE_OPEN.match(line):
                 raise InputRefused(
                     "a `| Class |` or `| Touch set |` row, or a fence line, sits after an HTML comment left open, "
                     "which GitHub may hide")
             continue
         if fence:
-            if contained and _ROWISH.match(line):
+            if contained and _rowish(line):
                 raise InputRefused(
                     "a `| Class |` or `| Touch set |` row sits in a fenced block after a list, block quote or "
                     "HTML block, where GitHub can end the fence sooner than this gate reads it")
@@ -177,8 +180,8 @@ def _unfenced(body: str) -> list[str]:
         # The rows read are the ones the page shows as the table: one after an HTML block start may be hidden, and
         # one the row patterns do not read may still be shown, so both are refused, as the payload's helper does.
         html = html or bool(_HTML_START.match(line))
-        reference = reference or bool(_REFERENCE.match(line))
-        if _ROWISH.match(line):
+        reference = reference or _REFERENCE in line
+        if _rowish(line):
             if html:
                 raise InputRefused("a Class or Touch set row sits after an HTML block start, which GitHub may hide")
             if reference:
@@ -187,8 +190,9 @@ def _unfenced(body: str) -> list[str]:
                     "past its line")
             if not (_CLASS_ROW.match(line) or _TOUCH_ROW.match(line)):
                 raise InputRefused(
-                    "a Class or Touch set row is indented, quoted, listed, emphasised, in another case, has no "
-                    "leading pipe or has a tab beside its label, which GitHub may still show as the table")
+                    "a Class or Touch set row is indented, quoted, listed, marked up, in another case or in look-alike "
+                    "letters, has no leading pipe or has a tab beside its label, which GitHub may still show as the "
+                    "table")
         comment = _opens_comment(line)
         # Past this line: a tag opened mid-line may hold the lines after it, as `_opens_element` says.
         html = html or _opens_element(line)
@@ -211,25 +215,68 @@ def _opens_element(line: str) -> bool:
     """Whether a tag on the line may hold the lines after it on GitHub; like a block start it is never closed here.
 
     One whose `>` is not on the line outside quotes may carry a quoted attribute value past it, as inline raw HTML
-    allows, and a non-void element with no `</name` after it may stay open past the paragraph, as `<details>` can.
+    allows, and a non-void element with no `</name>` after it may stay open past the paragraph, as `<details>` can.
     A backtick is no code span here."""
     for tag in _TAG_OPEN.finditer(line):
-        quote, end = "", -1
-        for at in range(tag.end(), len(line)):
-            if quote:
-                quote = "" if line[at] == quote else quote
-            elif line[at] in "\"'":
-                quote = line[at]
-            elif line[at] == ">":
-                end = at
-                break
+        end = _tag_end(line, tag.end())
         if end < 0:
             return True
         name = tag.group(1).lower()
-        if (name not in _VOID and line[end - 1] != "/"
-                and f"</{name}" not in line[end:].lower()):
+        if name not in _VOID and line[end - 1] != "/" and not _closed_after(line, end + 1, name):
             return True
     return False
+
+
+def _tag_end(line: str, start: int) -> int:
+    """The index of the `>` ending the tag whose name ends before `start`, outside quotes, or -1."""
+    quote = ""
+    for at in range(start, len(line)):
+        if quote:
+            quote = "" if line[at] == quote else quote
+        elif line[at] in "\"'":
+            quote = line[at]
+        elif line[at] == ">":
+            return at
+    return -1
+
+
+def _closed_after(line: str, start: int, name: str) -> bool:
+    """Whether an end tag `</name>` follows on the line outside another tag's quotes and outside a comment."""
+    closer = re.compile(rf"</{re.escape(name)}[ \t]*>", re.IGNORECASE)
+    at = start
+    while (at := line.find("<", at)) >= 0:
+        if closer.match(line, at):
+            return True
+        if line.startswith("<!--", at):
+            close = line.find("-->", at + 4)
+            if close < 0:
+                return False
+            at = close + 3
+            continue
+        tag = _TAG_OPEN.match(line, at)
+        if tag:
+            end = _tag_end(line, tag.end())
+            if end < 0:
+                return False
+            at = end + 1
+            continue
+        at += 1
+    return False
+
+
+def _rowish(line: str) -> bool:
+    """Whether GitHub could render the line as a Class or Touch set row, in any spelling.
+
+    The label is read as the page shows it: character references decoded, tags, comments, emphasis and escapes
+    dropped, compatibility forms folded, format characters and runs of blanks squeezed, and case ignored. A label of
+    the same length with a non-ASCII letter where the row's has an ASCII one is a look-alike and counts too."""
+    rest = line[_ROW_LEAD.match(line).end():]
+    if "|" not in rest:
+        return False
+    label = unicodedata.normalize("NFKC", _LABEL_MARKUP.sub("", html.unescape(rest.split("|", 1)[0])))
+    label = " ".join("".join(c for c in label if unicodedata.category(c) != "Cf").split()).casefold()
+    return any(len(label) == len(want) and all(a == b or not a.isascii() for a, b in zip(label, want))
+               for want in _LABELS)
 
 
 def _cell(rest: str, row: str) -> str:
