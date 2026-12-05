@@ -55,7 +55,7 @@ Notifications' hosts are no longer the one such pair. This record is otherwise
 unchanged.
 
 **Amended by
-[ADR-244](ADR-244-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)**,
+[ADR-250](ADR-250-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)**,
 which adds a third pair: the `payments-worker` release runs on the schema
 `payments`' hook migrates, and its descriptor's `migratedBy` names
 `payments-api`, so the two roll in lockstep on these terms.

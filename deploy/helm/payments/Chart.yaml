@@ -3,7 +3,7 @@ name: payments
 description: >-
   Payments (§4.1) — its API and migrator hook, behind the payments-admin
   route (§10.2), and one of the services that call a third party (§3.2). Its
-  worker is the payments-worker chart's (ADR-244).
+  worker is the payments-worker chart's (ADR-250).
 type: application
 version: 0.1.0
 dependencies:
