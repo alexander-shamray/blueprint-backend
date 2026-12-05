@@ -48,8 +48,12 @@ _CONTAINER = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)|^ {0,3}[<>]
 # What may stand before a row's label, in any spelling GitHub could render as either row: indentation, block quote
 # and list markers, and the leading pipe. `_rowish` reads the label after it.
 _ROW_LEAD = re.compile(r"^\s*(?:(?:>|[-+*]|[0-9]{1,9}[.)])\s*)*\|?")
-_LABEL_MARKUP = re.compile(r"<!--.*?-->|<[^>]*>|[*_`~\\]", re.DOTALL)
-_LABELS = ("class", "touch set")
+# Markup the page does not show as the label's letters: comments, tags, and a link's or image's destination.
+_LABEL_MARKUP = re.compile(r"<!--.*?-->|<[^>]*>|\]\([^)]*\)|\]\[[^\]]*\]", re.DOTALL)
+# Letters that draw as nothing, and ASCII letters and digits that draw as another: a label's skeleton folds both.
+_INVISIBLE = frozenset("ᅟᅠ⠀ㅤﾠ")
+_SKELETON = str.maketrans("1i0", "llo")
+_LABELS = ("class", "touchset")
 # What CommonMark passes through as raw HTML and GitHub never shows: a comment, which `-->` ends, and a processing
 # instruction, declaration or CDATA section, which the HTML parser drops up to the first `>`.
 _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
@@ -241,12 +245,17 @@ def _tag_end(line: str, start: int) -> int:
 
 
 def _closed_after(line: str, start: int, name: str) -> bool:
-    """Whether an end tag `</name>` follows on the line outside another tag's quotes and outside a comment."""
+    """Whether the element's own end tag `</name>` follows on the line, nested ones of its name counted, outside
+    another tag's quotes and outside a comment."""
     closer = re.compile(rf"</{re.escape(name)}[ \t]*>", re.IGNORECASE)
-    at = start
+    at, depth = start, 1
     while (at := line.find("<", at)) >= 0:
         if closer.match(line, at):
-            return True
+            depth -= 1
+            if depth == 0:
+                return True
+            at += 1
+            continue
         if line.startswith("<!--", at):
             close = line.find("-->", at + 4)
             if close < 0:
@@ -258,6 +267,7 @@ def _closed_after(line: str, start: int, name: str) -> bool:
             end = _tag_end(line, tag.end())
             if end < 0:
                 return False
+            depth += tag.group(1).lower() == name and line[end - 1] != "/"
             at = end + 1
             continue
         at += 1
@@ -267,14 +277,14 @@ def _closed_after(line: str, start: int, name: str) -> bool:
 def _rowish(line: str) -> bool:
     """Whether GitHub could render the line as a Class or Touch set row, in any spelling.
 
-    The label is read as the page shows it: character references decoded, tags, comments, emphasis and escapes
-    dropped, compatibility forms folded, format characters and runs of blanks squeezed, and case ignored. A label of
-    the same length with a non-ASCII letter where the row's has an ASCII one is a look-alike and counts too."""
+    The label is read as its skeleton: references decoded, markup dropped, forms folded, case ignored, letters and
+    digits alone kept, invisible ones dropped, look-alike ASCII folded. A non-ASCII letter where the row's has an
+    ASCII one counts as a look-alike, failing closed where only a confusables table could tell them apart."""
     rest = line[_ROW_LEAD.match(line).end():]
     if "|" not in rest:
         return False
-    label = unicodedata.normalize("NFKC", _LABEL_MARKUP.sub("", html.unescape(rest.split("|", 1)[0])))
-    label = " ".join("".join(c for c in label if unicodedata.category(c) != "Cf").split()).casefold()
+    label = unicodedata.normalize("NFKC", _LABEL_MARKUP.sub("", html.unescape(rest.split("|", 1)[0]))).casefold()
+    label = "".join(c for c in label if c.isalnum() and c not in _INVISIBLE).translate(_SKELETON)
     return any(len(label) == len(want) and all(a == b or not a.isascii() for a, b in zip(label, want))
                for want in _LABELS)
 
