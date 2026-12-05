@@ -108,6 +108,10 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     /// <summary>The running composite host, for a host's own container and what ADR-227 read from them.</summary>
     public CompositeHost Composite => _composite!;
 
+    /// <summary>Each line MassTransit has logged in the running composite host, with the host whose logger
+    /// factory it reached.</summary>
+    public ConcurrentQueue<(string Host, string Line)> BusLog { get; } = [];
+
     /// <summary>The calls the running composite host's clients have made, by route (ADR-227).</summary>
     public CallCounts Counts { get; private set; } = null!;
 
@@ -160,7 +164,16 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             throw new InvalidOperationException($"A migrator failed: {string.Join(", ", databases.Zip(exits))}.");
 
         Running = Configuration();
-        _composite = Build(Running);
+        _composite = Build(
+            Running,
+            (host, registrations) =>
+            {
+                registrations.AddSingleton<ILoggerProvider>(new BusLines(host, BusLog));
+
+                // The line for a message consumed is a debug one, which the host's own providers still drop.
+                registrations.Configure<LoggerFilterOptions>(
+                    filters => filters.AddFilter<BusLines>(BusLines.Library, LogLevel.Debug));
+            });
         Counts = new CallCounts(_composite.Grpc);
         _run = _composite.RunAsync(_shutdown.Token);
 

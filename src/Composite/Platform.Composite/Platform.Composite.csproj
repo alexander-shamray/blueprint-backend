@@ -15,6 +15,9 @@
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="OpenTelemetry.Instrumentation.StackExchangeRedis" />
     <PackageReference Include="StackExchange.Redis" />
+    <!-- LogContext, MassTransit's ambient one, which CompositeHost clears before each host so a bus logs
+         through its own host; every host with a bus carries it. -->
+    <PackageReference Include="MassTransit" />
   </ItemGroup>
 
   <ItemGroup>
