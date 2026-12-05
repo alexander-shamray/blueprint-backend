@@ -40,6 +40,13 @@ internal sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paym
         builder.Property<DateTimeOffset?>("ActionExpiresAt");
         builder.Ignore(i => i.Action);
 
+        // ADR-236: a notification names its payment by reference. Not unique: what a provider repeats is not this
+        // table's to refuse, and the lookup matches a reference only when one intent holds it.
+        builder
+            .HasIndex(i => new { i.Channel, i.Reference })
+            .HasFilter("[Reference] IS NOT NULL")
+            .HasDatabaseName("IX_PaymentIntents_Channel_Reference");
+
         builder.Property(i => i.Version).HasColumnName("RowVersion").IsRowVersion();
 
         builder.Ignore(i => i.DomainEvents);

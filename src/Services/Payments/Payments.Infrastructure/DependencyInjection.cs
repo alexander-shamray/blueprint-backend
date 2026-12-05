@@ -2,6 +2,7 @@ using Common.Infrastructure.Transport;
 using Payments.Application.Orders;
 using Payments.Application.Privacy;
 using Payments.Domain.Intents;
+using Payments.Domain.Notifications;
 using Payments.Domain.Refunds;
 using Payments.Infrastructure.Messaging;
 using Payments.Infrastructure.Observability;
@@ -49,6 +50,7 @@ public static class DependencyInjection
         // §5.6's repository registration for each aggregate.
         services.AddScoped<IPaymentIntentRepository, PaymentIntentRepository>();
         services.AddScoped<IRefundRepository, RefundRepository>();
+        services.AddScoped<IPaymentNotificationLog, PaymentNotificationLog>();                 // ADR-236
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
         services.AddScoped<IErasureReporter, ErasureReporter>();                               // ADR-094
 

@@ -7,5 +7,8 @@ public interface IPaymentIntentRepository
 {
     Task<PaymentIntent?> GetAsync(OrderId id, CancellationToken ct);
 
+    /// <summary>The order whose intent a channel knows by this reference (ADR-236); no intent is tracked.</summary>
+    Task<OrderId?> FindOrderAsync(string channel, string reference, CancellationToken ct);
+
     void Add(PaymentIntent intent);
 }
