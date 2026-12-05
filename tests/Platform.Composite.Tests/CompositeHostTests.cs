@@ -102,13 +102,21 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
     {
         // MassTransit's log context is ambient and set only where none is, so the first bus built would
         // otherwise speak for every later one, and a consumer's retry be filed under another host's name.
-        List<IGrouping<string, string>> started = world.BusLog
+        List<string> started = world.BusLog
             .Where(entry => entry.Line.StartsWith(BusLines.Started, StringComparison.Ordinal))
-            .GroupBy(entry => entry.Host, entry => entry.Line)
+            .Select(entry => entry.Host)
+            .Order(StringComparer.Ordinal)
             .ToList();
 
-        started.Count.ShouldBeGreaterThan(1, "fewer than two hosts logged a bus's start, so nothing was compared");
-        started.ShouldAllBe(host => host.Count() == 1);
+        // A host with a bus is one given the broker, read from its own configuration and not from the library.
+        List<string> buses = world.Composite.Hosts
+            .Where(host => host.Value.Configuration.GetConnectionString("RabbitMq") is not null)
+            .Select(host => host.Key)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        buses.Count.ShouldBeGreaterThan(1, "fewer than two hosts have a bus, so nothing was compared");
+        started.ShouldBe(buses);
     }
 
     [Fact]
@@ -132,7 +140,11 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
 
         queues.SelectMany(queue => queue).Distinct().Count()
             .ShouldBeGreaterThan(1, "fewer than two hosts logged a message consumed, so nothing was compared");
-        queues.ShouldAllBe(queue => queue.Distinct().Count() == 1);
+
+        // ADR-036 names a queue for the service that owns it, and a row for its Compose service, so the
+        // queue's first word is in the name of the one host its lines may reach.
+        foreach (IGrouping<string, string> queue in queues)
+            queue.Distinct().ShouldAllBe(host => host.Contains(queue.Key.Split('-')[0], StringComparison.Ordinal));
     }
 
     [Fact]

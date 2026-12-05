@@ -1,6 +1,7 @@
 using Common.Web;
 using Grpc.Net.ClientFactory;
 using MassTransit;
+using MassTransit.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Context.Propagation;
 
@@ -112,6 +113,7 @@ public sealed class CompositeHost : IAsyncDisposable
         InProcessGrpc grpc = new(configuration);
         TextMapPropagator sdk = HostPropagator.SdkDefault();
         TextMapPropagator entered = Propagators.DefaultTextMapPropagator;
+        ILogContext? logged = LogContext.Current;
         try
         {
             foreach (string name in Named(configuration))
@@ -168,8 +170,8 @@ public sealed class CompositeHost : IAsyncDisposable
                 built.Add(new(name, build(args, placement)));
             }
 
-            // The last host's is not the caller's either, on whose flow every host is then started.
-            LogContext.Current = null;
+            // The last host's is not the caller's, on whose flow every host is then started.
+            LogContext.Current = logged;
 
             grpc.Map(built);
 
@@ -187,7 +189,7 @@ public sealed class CompositeHost : IAsyncDisposable
 
             grpc.Dispose();
             Sdk.SetDefaultTextMapPropagator(entered);
-            LogContext.Current = null;
+            LogContext.Current = logged;
 
             throw;
         }
