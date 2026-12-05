@@ -1,4 +1,4 @@
-# ADR-244 — Payments gains a worker host that rolls in place and purges the notification log, amending ADR-153 and ADR-241
+# ADR-245 — Payments gains a worker host that rolls in place and purges the notification log, amending ADR-153 and ADR-241
 
 **Decision.** Payments has a second host, `Payments.Worker`, for the loops
 that pace themselves. The service's Application and Infrastructure layers

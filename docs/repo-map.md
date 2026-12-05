@@ -588,7 +588,7 @@ it, because a contract copied to a service no consumer calls is an
 expectation nobody holds.
 
 `src/Services/` holds Inventory and Privacy with the same project set,
-Payments with a Worker beside its Api (ADR-244), Shipping with a Worker in
+Payments with a Worker beside its Api (ADR-245), Shipping with a Worker in
 place of the Api, and Notifications with no Domain and both a Worker and an
 Api, the second added after its render (ADR-118). Planned, per §4.1 — do
 not invent a different shape for it: `deploy/` still owes `k8s/`, and

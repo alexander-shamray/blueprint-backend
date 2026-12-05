@@ -2304,7 +2304,7 @@ telemetry every host reaches, the identity provider and the database; it
 holds no broker account and no grant.
 
 Payments' second host has its own chart too, `deploy/helm/payments-worker/`
-([ADR-244](adr/ADR-244-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)):
+([ADR-245](adr/ADR-245-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)):
 §15.3's worker fence on the API's database, under the API's
 `connectionName` and runtime Secret, with no broker, no migrator image and
 no Job. Its descriptor's `migratedBy` is `payments-api`, and it declares no
@@ -2369,7 +2369,7 @@ host's code reads it, and the host refuses to start without a required one.
 | `Payments__Channels__default__NotificationSecret` | Secret | External Secrets | **Payments only**; what a channel signs its notifications with, and unset the host refuses every one (ADR-241) |
 | `Payments__Channels__default__NotificationSecretPrevious` | Secret | External Secrets | **Payments only**; stated only while the secret above is rotated (`docs/secrets.md`) |
 | `Payments__Notifications__PermitLimit`, `Payments__Notifications__WindowSeconds` | Config | ConfigMap | **Payments only**; the ingress's budget for one channel, defaulting in `NotificationIngressOptions` |
-| `Payments__NotificationLog__Retention` | Config | ConfigMap | **Payments' worker only**; how long the notification log keeps a row, defaulting in `NotificationLogOptions`, and the host refuses to start on one under its minimum (ADR-244) |
+| `Payments__NotificationLog__Retention` | Config | ConfigMap | **Payments' worker only**; how long the notification log keeps a row, defaulting in `NotificationLogOptions`, and the host refuses to start on one under its minimum (ADR-245) |
 | `Carrier__BaseUrl` | Config | Helm `carrier.baseUrl` → ConfigMap | ✓ — **Shipping only**; the carrier's address, and the host refuses to start without it |
 | `Carrier__ApiKey` | Secret | Helm `carrier.apiKeySecretRef` → External Secrets | ✓ — **Shipping only**; the carrier's credential, and the host refuses to start without it |
 | `AddressSource__BaseUrl` | Config | Helm `addressSource.baseUrl` → ConfigMap | ✓ — **Shipping only**; the owner's address for [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s read, and the host refuses to start without it |

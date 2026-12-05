@@ -66,7 +66,7 @@ class SignalTests(unittest.TestCase):
         self.assertTrue(any("declares no signal" in f and "offLadder" in f for f in failures), failures)
 
     def test_a_workload_with_no_signal_may_roll_in_place(self) -> None:
-        """ADR-244: nothing arrives at it, so no rung could judge it, and it never climbs one."""
+        """ADR-245: nothing arrives at it, so no rung could judge it, and it never climbs one."""
         worker = self.document["workloads"]["payments-worker"]
         self.assertEqual([], worker["signals"])
         self.assertIn("offLadder", worker)

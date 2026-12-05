@@ -256,7 +256,7 @@ fi
 # ladder's charts alone and hold the others to the release's own shape.
 LADDER_CHARTS="$(charts_where ladder yes)"
 OFF_LADDER_CHARTS="$(charts_where ladder no)"
-# ADR-244's third class: off the ladder because nothing arrives at the host to
+# ADR-245's third class: off the ladder because nothing arrives at the host to
 # judge it on, and otherwise an ordinary worker, so it keeps the default
 # rolling update and its disruption budget and is asked for no canary.
 UNJUDGED_CHARTS="$(charts_where ladder unjudged)"

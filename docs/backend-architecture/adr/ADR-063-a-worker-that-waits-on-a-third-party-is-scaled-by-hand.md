@@ -46,7 +46,7 @@ autoscaled because a person waits on its requests and no third party paces
 it. The decision above holds of Notifications' worker chart alone.
 
 **Amended by
-[ADR-244](ADR-244-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)**,
+[ADR-245](ADR-245-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)**,
 which gives Payments a worker chart, `payments-worker`, that runs no
 autoscaler either: its loops are paced by their options, and a signal an
 autoscaler could follow says nothing about them.

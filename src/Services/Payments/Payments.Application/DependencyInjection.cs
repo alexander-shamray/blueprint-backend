@@ -9,7 +9,7 @@ namespace Payments.Application;
 public static class DependencyInjection
 {
     /// <param name="host">
-    /// The worker keeps no handler (ADR-244): each needs the channels only the API registers, which
+    /// The worker keeps no handler (ADR-245): each needs the channels only the API registers, which
     /// <c>ValidateOnBuild</c> would refuse to find in the second process.
     /// </param>
     public static IServiceCollection AddPaymentsApplication(this IServiceCollection services, PaymentsHost host)

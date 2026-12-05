@@ -21,7 +21,7 @@ notifications-api/ the same, with no migrate-job.yaml: the worker's chart
                    migrates the schema it reads, and is rolled first (ADR-118)
 payments-worker/   the same on the payments chart's schema, a worker with no
                    Service and no broker, rolled in place because nothing
-                   arrives at it for a rung to judge (ADR-244)
+                   arrives at it for a rung to judge (ADR-245)
 web-bff-assistant/ the same over web-bff's image and schema, one replica under
                    Recreate with the model provider on, rolled in place and
                    never up the canary ladder (ADR-153)
@@ -83,7 +83,7 @@ already serves, because the two roll in lockstep and the rollout refuses the
 worker's next tag otherwise
 ([ADR-122](../../docs/backend-architecture/adr/ADR-122-notifications-two-hosts-roll-in-lockstep-so-a-migrations-previous-release-is-the-one-both-hosts-run-1038.md)).
 `payments-worker` is installed at the tag `payments-api` serves on the same
-terms (ADR-244).
+terms (ADR-245).
 `web-bff-assistant` is installed at the tag `web-bff` serves on the same
 terms, and the rollout upgrades it in place rather than through a canary
 ([ADR-153](../../docs/backend-architecture/adr/ADR-153-the-deployed-bff-runs-the-assistant-on-a-single-replica-release-behind-its-own-gateway-route-1451-amending-adr-151-and-adr-065.md)).
@@ -304,7 +304,7 @@ The order is the descriptors' `migratedBy` (`deploy/canary/deployables/`):
    hook migrates its schema, and the rollout refuses it at any other revision
    (ADR-122).
 3. `payments-worker` after `payments-api`, at the same tag, for the same
-   reason (ADR-244). It rolls in place and climbs no rung.
+   reason (ADR-245). It rolls in place and climbs no rung.
 4. `web-bff-assistant` after `web-bff`, at the same tag: one image on one
    schema (ADR-153), which `web-bff`'s hook migrates, so the two roll in
    lockstep as §15.3's two hosts on one database do (ADR-122). The values its

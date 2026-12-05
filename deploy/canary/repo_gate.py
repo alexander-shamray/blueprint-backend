@@ -344,7 +344,7 @@ def _workloads_declare_what_they_receive(workloads: dict, signals: dict,
     failures = []
     for name, workload in sorted(workloads.items()):
         declared = workload.get("signals", [])
-        # ADR-244: a workload nothing arrives at has no series to read, so it
+        # ADR-245: a workload nothing arrives at has no series to read, so it
         # never climbs a rung; on the ladder, analyse() could only roll it back.
         if not declared and "offLadder" not in workload:
             failures.append(
@@ -729,7 +729,7 @@ def _chart_values(chart: object, root: Path) -> str | None:
 
 
 def _ladder_reads(name: str, entry: dict, root: Path) -> list[str]:
-    """Check 4 for `offLadder`: an argument, and a chart under Recreate (ADR-153) or no signal at all (ADR-244)."""
+    """Check 4 for `offLadder`: an argument, and a chart under Recreate (ADR-153) or no signal at all (ADR-245)."""
     failures = []
     argued = entry.get("offLadder")
     if "offLadder" in entry and (not isinstance(argued, str) or not argued.strip()):
@@ -748,7 +748,7 @@ def _ladder_reads(name: str, entry: dict, root: Path) -> list[str]:
         failures.append(
             f"workloads.{name} is off the ladder and its chart states no `strategy: Recreate`, so the rollout's "
             "in-place upgrade starts a second pod before the first stops (ADR-153). Only a workload that "
-            "declares no signal leaves the ladder under a rolling update (ADR-244)"
+            "declares no signal leaves the ladder under a rolling update (ADR-245)"
         )
     if "offLadder" in entry and not recreate and not entry.get("signals", []):
         open_doors = [block for block in ("service", "broker") if not _chart_switches_off(values, block)]
@@ -756,7 +756,7 @@ def _ladder_reads(name: str, entry: dict, root: Path) -> list[str]:
             failures.append(
                 f"workloads.{name} leaves the ladder as a workload nothing arrives at, and its chart does not "
                 f"state `enabled: false` under {' and '.join(open_doors)}: what arrives there is what a rung "
-                "judges (ADR-244)"
+                "judges (ADR-245)"
             )
     return failures
 

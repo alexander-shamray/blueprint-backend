@@ -3,9 +3,9 @@
   "chart": "payments-worker",
   "source": "src/Services/Payments/Payments.Worker",
   "signals": [],
-  "httpExemption": "ADR-244: the host serves §13.5's probes and nothing else. Its chart renders no Service, no route reaches it, and the http templates exclude the probe routes, so a declared http signal would read a series that is empty by construction and an empty result rolls every rung back.",
-  "consumeExemption": "The consumers check 9 finds are the API's: Payments' two hosts share one service tree, and this one composes it as PaymentsHost.Worker, which registers no bus and no consumer (ADR-244). A declared consume signal would read a series this host never emits.",
-  "offLadder": "ADR-244: nothing arrives at this host, so it declares no signal and no rung could judge it. The release rolls in place under a rolling update, which its loops tolerate: each pass deletes or claims its own rows, so a pod of the new revision beside one of the old repeats nothing. What a bad revision does is watched outside the rollout, by the host's readiness and its logs.",
+  "httpExemption": "ADR-245: the host serves §13.5's probes and nothing else. Its chart renders no Service, no route reaches it, and the http templates exclude the probe routes, so a declared http signal would read a series that is empty by construction and an empty result rolls every rung back.",
+  "consumeExemption": "The consumers check 9 finds are the API's: Payments' two hosts share one service tree, and this one composes it as PaymentsHost.Worker, which registers no bus and no consumer (ADR-245). A declared consume signal would read a series this host never emits.",
+  "offLadder": "ADR-245: nothing arrives at this host, so it declares no signal and no rung could judge it. The release rolls in place under a rolling update, which its loops tolerate: each pass deletes or claims its own rows, so a pod of the new revision beside one of the old repeats nothing. What a bad revision does is watched outside the rollout, by the host's readiness and its logs.",
   "migratedBy": "payments-api",
   "smoke": {
     "migrator": false,

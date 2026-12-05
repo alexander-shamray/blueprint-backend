@@ -42,7 +42,7 @@ account in this PR.
   migration hook and the new chart states `migratedBy: payments`.
 - ADRs are superseded or amended by a new ADR, never rewritten. The next
   free number is read from `origin/main` at Task 7 and again before the
-  PR opens; ADR-244 below is a placeholder for it.
+  PR opens; ADR-245 below is a placeholder for it.
 - `py -3.12` for every Python gate; `PYTHON="py -3.12"` for `smoke.sh`.
 - A gate with a suite is tested, seen red, then run.
 
@@ -277,7 +277,7 @@ account in this PR.
 ### Task 7: The decision and the blueprint
 
 **Files:**
-- Create: `docs/backend-architecture/adr/ADR-244-…md` — Payments has a
+- Create: `docs/backend-architecture/adr/ADR-245-…md` — Payments has a
   worker host; it is composed by `PaymentsHost`; it has no bus; a
   workload with no signal rolls in place (amending ADR-153's reading of
   `offLadder`); the notification log is purged after a configured age
@@ -287,13 +287,13 @@ account in this PR.
   E.8's configuration row for `Payments:NotificationLog`); §4.1's
   project list; §15's workload list; `docs/repo-map.md`;
   `deploy/canary/README.md` if Task 1 left anything; the ADRs that list
-  charts or hosts by name are cited from ADR-244, not edited
+  charts or hosts by name are cited from ADR-245, not edited
 
 - [ ] Step 1: read the next free ADR number from `origin/main`.
 - [ ] Step 2: write the ADR and each amendment.
 - [ ] Step 3: run the gates script and the link, wrap and comment
   gates; expected: green.
-- [ ] Step 4: commit `docs(payments): ADR-244 and the chapters the worker moves`.
+- [ ] Step 4: commit `docs(payments): ADR-245 and the chapters the worker moves`.
 
 ### Task 8: Verification, review and the pull request
 

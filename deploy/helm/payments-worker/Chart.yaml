@@ -1,7 +1,7 @@
 apiVersion: v2
 name: payments-worker
 description: >-
-  Payments' second host (ADR-244) — the loops that pace themselves, on
+  Payments' second host (ADR-245) — the loops that pace themselves, on
   Payments' database, with no route, no broker and no migration Job of its
   own: the payments chart migrates the schema, and is rolled first.
 type: application

@@ -90,7 +90,7 @@ services:
       # service_healthy since infrastructure.yml's keycloak declares a healthcheck; the host itself does not need it.
       keycloak: { condition: service_healthy }
 
-  # ADR-244's second host: the loops that pace themselves, on the API's
+  # ADR-245's second host: the loops that pace themselves, on the API's
   # database and no broker, since it consumes and publishes nothing.
   payments-worker:
     image: ${BLUEPRINT_REGISTRY:-blueprint.local}/payments-worker:${BLUEPRINT_TAG:-local}

@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Payments.Api.Tests;
 
-/// <summary>ADR-244: what the API's half of the service's composition holds, over a <c>ServiceCollection</c>.</summary>
+/// <summary>ADR-245: what the API's half of the service's composition holds, over a <c>ServiceCollection</c>.</summary>
 public class HostCompositionTests
 {
     [Fact]

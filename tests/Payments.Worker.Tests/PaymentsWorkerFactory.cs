@@ -9,7 +9,7 @@ using Microsoft.Extensions.Hosting;
 namespace Payments.Worker.Tests;
 
 /// <summary>The real worker host over a caller-supplied database (§12.4).</summary>
-/// <remarks>Here and not in the support project, which already holds the API's <c>Program</c> (ADR-244).</remarks>
+/// <remarks>Here and not in the support project, which already holds the API's <c>Program</c> (ADR-245).</remarks>
 public class PaymentsWorkerFactory(string connectionString) : WebApplicationFactory<Worker::Program>
 {
     /// <summary>The authority every host must name (§11.3); <c>.invalid</c> never resolves.</summary>

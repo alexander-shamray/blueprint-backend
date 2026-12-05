@@ -90,7 +90,7 @@ entries in lists kept separately, which §15.3 names with their owners.
 | `migratedBy` | The workload whose chart's hook migrates this one's schema, named exactly when `smoke.database` is true and `smoke.migrator` false; the rollout refuses a tag whose revision is not the one that release serves (ADR-118, ADR-122), and that release's tag while this one serves any revision but its own (ADR-122) |
 | `sharesValues` | The workloads whose release is given a value this one is too, each with the dotted values paths both read, declared on one of the two descriptors; the rollout refuses either release while the two differ (ADR-125) |
 | `emptyUntil` | Each dotted values path whose rows a revision older than the one named, a whole commit object name, misreads; the rollout refuses this release while the path names anything and either track serves an older revision (ADR-126), and refuses an older tag while the stable track serves that revision or later (ADR-127) |
-| `offLadder` | The argument for a release that rolls in place under its chart's `Recreate` rather than up the ladder, named when the chart states `strategy: Recreate`, or under a rolling update for a workload that declares no signal (ADR-244); `canary.py ladder` answers `off` for it, `required`, `plan` and `analyse` refuse it, and `smoke.sh` renders it no canary, with no disruption budget under `Recreate` (ADR-153) and with one under a rolling update (ADR-244) |
+| `offLadder` | The argument for a release that rolls in place under its chart's `Recreate` rather than up the ladder, named when the chart states `strategy: Recreate`, or under a rolling update for a workload that declares no signal (ADR-245); `canary.py ladder` answers `off` for it, `required`, `plan` and `analyse` refuse it, and `smoke.sh` renders it no canary, with no disruption budget under `Recreate` (ADR-153) and with one under a rolling update (ADR-245) |
 | `smoke.migrator` | Whether the chart renders §7.4's migration Job |
 | `smoke.database` | Whether the chart mounts a database connection, with a Job or, under `migratedBy`, without one |
 | `smoke.autoscaled` | Whether the chart runs an HPA or a fixed replica count (§15.3) |
@@ -125,7 +125,7 @@ because a branch driven by the file it judges asserts nothing. Every value
    present, names other workloads, each with dotted values paths, and a pair
    is declared on one of its two descriptors alone. Its `offLadder` argues,
    and is present whenever its chart states `strategy: Recreate`, and
-   otherwise only where it declares no signal (ADR-244); its
+   otherwise only where it declares no signal (ADR-245); its
    `telemetryName` is the name its chart sets and not its `serviceName`; its
    `serviceName` is the one its chart states as `observability.serviceName`
    (ADR-224); and no two descriptors report one service name (ADR-153).
@@ -147,7 +147,7 @@ because a branch driven by the file it judges asserts nothing. Every value
    `canary.py smoke-cases`, with no hand list in a form
    [the descriptor section](#a-deployable-is-one-descriptor) says it finds.
 9. Every workload on the ladder declares at least one signal `analysis.py`
-   defines, and one that declares none is off it (ADR-244); and a
+   defines, and one that declares none is off it (ADR-245); and a
    service whose tree registers a MassTransit
    consumer declares `consume`, and one that registers a saga declares `saga`,
    or carries a non-empty `consumeExemption` or `sagaExemption` — which fails
