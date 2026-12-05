@@ -20,6 +20,11 @@ host's subtree closing `Hosts` at the end of the file, is one more thing a
 hand edit can move, and a render refuses until the scaffold follows.
 ADR-232's decision is otherwise as it was.
 
+**Amended by
+[ADR-240](ADR-240-no-record-says-what-kinds-of-line-anchor-the-scaffolds-edits-to-the-composite-host-amending-adr-238.md)**:
+the anchors are of more kinds than the two this record names, and no record
+names them. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
