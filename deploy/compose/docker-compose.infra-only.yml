@@ -25,6 +25,8 @@ services:
     profiles: [ "excluded" ]
   payments-api:
     profiles: [ "excluded" ]
+  payments-worker:
+    profiles: [ "excluded" ]
   shipping-migrator:
     profiles: [ "excluded" ]
   shipping-worker:

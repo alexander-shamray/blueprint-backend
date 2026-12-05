@@ -89,3 +89,31 @@ services:
       rabbitmq: { condition: service_healthy }
       # service_healthy since infrastructure.yml's keycloak declares a healthcheck; the host itself does not need it.
       keycloak: { condition: service_healthy }
+
+  # ADR-242's second host: the loops that pace themselves, on the API's
+  # database and no broker, since it consumes and publishes nothing.
+  payments-worker:
+    image: ${BLUEPRINT_REGISTRY:-blueprint.local}/payments-worker:${BLUEPRINT_TAG:-local}
+    build:
+      context: ../../..
+      dockerfile: src/Services/Payments/Payments.Worker/Dockerfile
+    # Read-only like the chart's pods (ADR-082), so compose.yml's `up --wait` proves it.
+    read_only: true
+    tmpfs: [ /tmp ]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      # Runtime identity (DML only) — never the migrator connection.
+      ConnectionStrings__Payments: "${PAYMENTS_CONNECTION:-Server=sql;Database=Payments;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      # Read eagerly by AddJwtAuthentication, as the API's is; no token ever
+      # reaches this host, whose only endpoints are §13.5's probes.
+      Identity__Authority: "http://keycloak:8080/realms/commerce"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
+    # No published port: nothing dials a worker (§15.3).
+    healthcheck:
+      test: [ "CMD", "dotnet", "Payments.Worker.dll", "--probe" ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    depends_on:
+      payments-migrator: { condition: service_completed_successfully }
