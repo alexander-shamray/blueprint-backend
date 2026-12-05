@@ -63,6 +63,8 @@ public sealed class PausingPaymentChannels(IPaymentChannels inner, ProviderGateS
 {
     public string Default => inner.Default;
 
+    public bool Holds(string channel) => inner.Holds(channel);
+
     public IPaymentProvider For(string channel) => new PausingPaymentProvider(inner.For(channel), seam);
 }
 

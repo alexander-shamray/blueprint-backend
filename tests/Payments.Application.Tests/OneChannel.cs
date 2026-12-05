@@ -9,6 +9,8 @@ internal sealed class OneChannel(IPaymentProvider provider, string @default = "d
 
     public string Default => @default;
 
+    public bool Holds(string channel) => true;
+
     public IPaymentProvider For(string channel)
     {
         Asked.Add(channel);
