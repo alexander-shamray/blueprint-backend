@@ -37,6 +37,7 @@ COPY src/Services/Payments/Payments.Domain/Payments.Domain.csproj src/Services/P
 COPY src/Services/Payments/Payments.Application/Payments.Application.csproj src/Services/Payments/Payments.Application/
 COPY src/Services/Payments/Payments.Infrastructure/Payments.Infrastructure.csproj src/Services/Payments/Payments.Infrastructure/
 COPY src/Services/Payments/Payments.Api/Payments.Api.csproj src/Services/Payments/Payments.Api/
+COPY src/Services/Payments/Payments.Worker/Payments.Worker.csproj src/Services/Payments/Payments.Worker/
 COPY src/Services/Privacy/Privacy.Domain/Privacy.Domain.csproj src/Services/Privacy/Privacy.Domain/
 COPY src/Services/Privacy/Privacy.Application/Privacy.Application.csproj src/Services/Privacy/Privacy.Application/
 COPY src/Services/Privacy/Privacy.Infrastructure/Privacy.Infrastructure.csproj src/Services/Privacy/Privacy.Infrastructure/
