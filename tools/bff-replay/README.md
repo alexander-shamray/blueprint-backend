@@ -171,7 +171,7 @@ rows it left unsent because the inbox had handled them.
   contract's exchange.
 - It sends no unprocessed row: those are still the publisher's dispatcher's,
   and reach the queue that way.
-- It sends nothing outside ADR-051's eight, whatever else the outboxes hold.
+- It sends nothing outside ADR-051's nine, whatever else the outboxes hold.
 - It is not built into an image. It runs where an operator can reach the six
   connections, and its suite is the BFF's, because the proof that it works is
   the BFF's own consumers rebuilding the projection they built the first time.
