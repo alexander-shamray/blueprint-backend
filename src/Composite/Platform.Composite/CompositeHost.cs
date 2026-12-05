@@ -151,6 +151,7 @@ public sealed class CompositeHost : IAsyncDisposable
                         // ADR-230: what the process owns leaves the host, and the default propagator its
                         // Build has just left stays with it.
                         ProcessTelemetry.Join(registrations);
+                        SpanHost.Join(registrations);
                         registrations.AddSingleton(new HostPropagator.Choice(Propagators.DefaultTextMapPropagator));
 
                         grpc.Join(name, registrations);
@@ -204,7 +205,7 @@ public sealed class CompositeHost : IAsyncDisposable
                     break;
 
                 started.Add(host);
-                await host.StartAsync(shutdown);
+                await SpanHost.WithinAsync(host, () => host.StartAsync(shutdown));
 
                 // Ready before the next starts, which is what a unit's `depends_on` gives the default form.
                 IConfiguration endpoints = EndpointsOf(_configuration, name);
@@ -228,7 +229,8 @@ public sealed class CompositeHost : IAsyncDisposable
                 await listener.DisposeAsync();
 
             // Together, since a container's stop grace is one budget and not one a host (§15.3).
-            await Task.WhenAll(started.Select(host => host.StopAsync(CancellationToken.None)));
+            await Task.WhenAll(
+                started.Select(host => SpanHost.WithinAsync(host, () => host.StopAsync(CancellationToken.None))));
         }
     }
 
