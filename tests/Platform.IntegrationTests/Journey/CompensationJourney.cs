@@ -5,6 +5,7 @@ using Notifications.Application.Rendering;
 using Notifications.TestSupport;
 using Ordering.Application.Tests;
 using Ordering.Infrastructure.Messaging;
+using Payments.TestSupport;
 using Shouldly;
 using Xunit;
 
@@ -338,6 +339,65 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
             Sent(TemplateKeys.PaymentRefunded));
         await AssertTotalToldAsync(order, TemplateKeys.PaymentRefunded);
         await AssertToldWhyAsync(order, CancelReasons.PaymentTimeout);
+        trace.ShouldHaveBeenLegal();
+        await AssertNothingDeadLetteredAsync();
+    }
+
+    [Fact]
+    public async Task A_payment_that_waits_on_its_customer_is_approved_by_a_notification_and_the_order_is_confirmed()
+    {
+        // ADR-236: the simulator sends nothing, so the test is the provider reporting what the customer did.
+        // The parcel is held, or the order is shipped before its confirmation can be read.
+        using IDisposable parcels = world.CarrierHoldsParcels();
+        JourneyOrder order = await PlaceAsync(RedirectPrice, 1, Stocked);
+        await using OrderTrace trace = OrderTrace.Start(world, order, Stocked);
+        await trace.UntilAsync(
+            s => s is { SagaState: "AwaitingPayment", PaymentStatus: "Pending" },
+            Deadlines.Legs(5),
+            "the payment pending on its customer");
+        await Convergence.UntilAsync(
+            async () => (await ActionAsync(order, order.Customer)).StatusCode == HttpStatusCode.OK,
+            Deadlines.Legs(2),
+            "the action readable, and so the provider's reference recorded");
+
+        string reference = await world.ScalarAsync<string>(
+            JourneyWorld.Payments,
+            "SELECT Reference FROM payments.PaymentIntents WHERE OrderId = @p0",
+            order.Id);
+        // The deployment's own currency, which a jurisdiction chooses and the body must repeat.
+        string currency = await world.ScalarAsync<string>(
+            JourneyWorld.Payments,
+            "SELECT Currency FROM payments.PaymentIntents WHERE OrderId = @p0",
+            order.Id);
+        string body = NotificationSigner.Body(
+            $"evt_{order.Id:N}",
+            reference,
+            "authorised",
+            amountMinor: (long)(order.Total * 100),
+            currency: currency);
+
+        using HttpClient provider = world.PaymentsHost.CreateClient();
+        foreach (string delivery in (string[])["the first delivery", "its repeat"])
+        {
+            using HttpRequestMessage request = NotificationSigner.Request(
+                PaymentsApiFactory.Channel,
+                PaymentsApiFactory.LocalNotificationSecret,
+                body);
+            using HttpResponseMessage answer = await provider.SendAsync(request, Ct);
+            answer.StatusCode.ShouldBe(HttpStatusCode.NoContent, delivery);
+        }
+
+        await trace.UntilAsync(
+            s => s is { SagaState: "Confirmed", OrderStatus: "Confirmed", PaymentStatus: "Authorised" },
+            Deadlines.Confirmed + Deadlines.Dispatched,
+            "the order confirmed off the verdict the notification gave");
+
+        using (HttpResponseMessage gone = await ActionAsync(order, order.Customer))
+            gone.StatusCode.ShouldBe(HttpStatusCode.NotFound, "a payment that is authorised asks nothing more");
+
+        world.AuthorisationsFor(order).ShouldBe(1, "the notification approved the one payment the provider holds");
+        (await world.RefundsAsync(order)).ShouldBe(0);
+        (await world.ReviewsAsync(order)).ShouldBeEmpty("a payment approved in time is the ordinary outcome");
         trace.ShouldHaveBeenLegal();
         await AssertNothingDeadLetteredAsync();
     }
