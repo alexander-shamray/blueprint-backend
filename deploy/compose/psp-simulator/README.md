@@ -69,7 +69,8 @@ and posts it to Payments' own port, since the ingress is not the gateway's
 ([ADR-241](../../../docs/backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
 Once Payments answers `204`, a read of that reference here answers the
 verdict too. It exits 0 when the notification was taken, 1 when it was not
-or nothing was found to report on, and 2 on a line it does not take.
+or nothing was found to report on, and 2 on a line or an address it does
+not take.
 
 It defaults to Compose's published ports and secret, and reads
 `PSP_SIMULATOR_URL`, `PAYMENTS_URL`, `PSP_CHANNEL` and

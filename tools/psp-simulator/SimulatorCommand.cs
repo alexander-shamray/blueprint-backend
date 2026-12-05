@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 
 namespace PspSimulator;
 
@@ -41,8 +42,15 @@ public static class SimulatorCommand
             return Usage;
         }
 
-        using HttpClient simulator = new() { BaseAddress = Address(environment, SimulatorKey, LocalSimulator) };
-        using HttpClient payments = new() { BaseAddress = Address(environment, PaymentsKey, LocalPayments) };
+        if (Address(environment, SimulatorKey, LocalSimulator) is not { } simulatorAddress
+            || Address(environment, PaymentsKey, LocalPayments) is not { } paymentsAddress)
+        {
+            await error.WriteLineAsync($"{SimulatorKey} and {PaymentsKey} must be absolute http or https addresses.");
+            return Usage;
+        }
+
+        using HttpClient simulator = new() { BaseAddress = simulatorAddress };
+        using HttpClient payments = new() { BaseAddress = paymentsAddress };
         ProviderSide side = new(
             simulator,
             payments,
@@ -85,7 +93,7 @@ public static class SimulatorCommand
             await error.WriteLineAsync($"{said}, {Meaning(answer)}");
             return NotTaken;
         }
-        catch (HttpRequestException e)
+        catch (Exception e) when (Unanswered(e, ct))
         {
             await error.WriteLineAsync($"No answer: {e.Message}");
             return NotTaken;
@@ -104,7 +112,7 @@ public static class SimulatorCommand
         {
             await side.PinReadAsync(payment, kind, ct);
         }
-        catch (HttpRequestException e)
+        catch (Exception e) when (Unanswered(e, ct))
         {
             await error.WriteLineAsync($"The simulator's read was not pinned: {e.Message}");
         }
@@ -150,8 +158,16 @@ public static class SimulatorCommand
             _ => "not taken."
         };
 
-    private static Uri Address(Func<string, string?> environment, string key, string local) =>
-        new(Setting(environment, key, local).TrimEnd('/') + "/");
+    private static Uri? Address(Func<string, string?> environment, string key, string local) =>
+        Uri.TryCreate(Setting(environment, key, local).TrimEnd('/') + "/", UriKind.Absolute, out Uri? address)
+        && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps)
+            ? address
+            : null;
+
+    // What a peer that is down, slow or not the simulator raises; a cancellation the caller asked for is not one.
+    private static bool Unanswered(Exception e, CancellationToken ct) =>
+        e is HttpRequestException or JsonException or InvalidOperationException
+        || (e is OperationCanceledException && !ct.IsCancellationRequested);
 
     private static string Setting(Func<string, string?> environment, string key, string local) =>
         environment(key) is { Length: > 0 } value ? value : local;

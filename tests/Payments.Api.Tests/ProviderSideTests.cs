@@ -138,6 +138,39 @@ public sealed class ProviderSideTests : IDisposable
     }
 
     [Fact]
+    public async Task A_log_that_is_not_the_simulators_fails_rather_than_crashing()
+    {
+        IngressAnswers(HttpStatusCode.NoContent);
+        using HttpClient notJson = new(new AnswersEverything("<html>not the simulator</html>"))
+        {
+            BaseAddress = _toSimulator.BaseAddress
+        };
+        ProviderSide side = new(notJson, _toIngress, PaymentsApiFactory.Channel, Secret);
+
+        (await SimulatorCommand.RunAsync(
+                side,
+                new CommandLine(ProviderSide.Authorised, null, null),
+                TextWriter.Null,
+                TextWriter.Null,
+                Ct))
+            .ShouldBe(SimulatorCommand.NotTaken);
+
+        _ingress.LogEntries.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(SimulatorCommand.SimulatorKey, "not an address")]
+    [InlineData(SimulatorCommand.PaymentsKey, "ftp://localhost/")]
+    public async Task An_address_it_cannot_call_is_usage(string key, string value) =>
+        (await SimulatorCommand.RunAsync(
+                ["authorise"],
+                name => name == key ? value : null,
+                TextWriter.Null,
+                TextWriter.Null,
+                Ct))
+            .ShouldBe(SimulatorCommand.Usage);
+
+    [Fact]
     public async Task With_no_start_waiting_on_its_payer_nothing_is_sent()
     {
         IngressAnswers(HttpStatusCode.NoContent);
@@ -175,6 +208,13 @@ public sealed class ProviderSideTests : IDisposable
             && request.RequestUri!.AbsolutePath.EndsWith("/mappings", StringComparison.Ordinal)
                 ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError))
                 : base.SendAsync(request, ct);
+    }
+
+    // Whatever is asked, a 200 with the same body: a port that is something other than the simulator.
+    private sealed class AnswersEverything(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
     }
 
     private void IngressAnswers(HttpStatusCode status) =>
