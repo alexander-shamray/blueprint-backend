@@ -4,6 +4,14 @@
     "Currency": "required System.String",
     "OrderId": "required System.Guid"
   },
+  "Common.Contracts.Payments.V1.PaymentActionRequired": {
+    "CorrelationId": "required System.Guid",
+    "ExpiresAt": "required System.DateTimeOffset",
+    "Kind": "required System.String",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid"
+  },
   "Common.Contracts.Payments.V1.PaymentAuthorised": {
     "Amount": "required System.Decimal",
     "CorrelationId": "required System.Guid",

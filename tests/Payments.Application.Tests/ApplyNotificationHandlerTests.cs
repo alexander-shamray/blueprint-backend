@@ -333,7 +333,8 @@ public class ApplyNotificationHandlerTests
     private PaymentIntent Waiting(string reference = Reference)
     {
         PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now.AddMinutes(-1));
-        intent.RequireAction(reference, Redirect);
+        intent.RequireAction(reference, Redirect, Now.AddMinutes(-1));
+        intent.ClearDomainEvents();
         _intents.Seed(intent);
         return intent;
     }

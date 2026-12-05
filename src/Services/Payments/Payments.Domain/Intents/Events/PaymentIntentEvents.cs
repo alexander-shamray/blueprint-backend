@@ -22,3 +22,10 @@ public sealed record PaymentDeclinedDomainEvent(
     OrderId OrderId,
     string Reason,
     DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <summary>Raised when a pending <see cref="PaymentIntent"/> first waits on its customer (ADR-248).</summary>
+public sealed record PaymentActionRequiredDomainEvent(
+    OrderId OrderId,
+    string Kind,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset OccurredAt) : IDomainEvent;

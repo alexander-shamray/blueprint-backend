@@ -96,6 +96,25 @@ public class PaymentsIntegrationEventMapperTests
     }
 
     [Fact]
+    public void An_action_reaches_its_contract_with_the_kind_and_the_expiry_alone()
+    {
+        OrderId order = OrderId.New();
+        DateTimeOffset expires = Raised.AddMinutes(15);
+
+        PaymentActionRequired contract = Mapper()
+            .Map([new PaymentActionRequiredDomainEvent(order, "redirect", expires, Raised)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<PaymentActionRequired>();
+
+        contract.OrderId.ShouldBe(order.Value);
+        contract.CorrelationId.ShouldBe(order.Value);
+        contract.Kind.ShouldBe("redirect");
+        contract.ExpiresAt.ShouldBe(expires);
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+    }
+
+    [Fact]
     public void One_commit_raising_all_three_stages_each_events_own_contract()
     {
         // Mapped together, each event reaches its own contract, none swallowed and none duplicated.

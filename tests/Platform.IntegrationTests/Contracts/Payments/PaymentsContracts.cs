@@ -38,6 +38,15 @@ internal sealed class PaymentsContracts : ContractContext
             Amount = 999.98m,
             Currency = "EUR"
         },
+        [typeof(PaymentActionRequired)] = () => new PaymentActionRequired
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Kind = "redirect",
+            ExpiresAt = Occurred.AddMinutes(15)
+        },
         [typeof(PaymentReportedAfterCancellation)] = () => new PaymentReportedAfterCancellation
         {
             MessageId = Message,

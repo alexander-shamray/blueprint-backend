@@ -92,7 +92,9 @@ public class ApplyStartResultHandlerTests
         intent.Status.ShouldBe(PaymentIntentStatus.Pending);
         intent.Reference.ShouldBe("psp_1");
         intent.Action.ShouldBe(new PaymentAction(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15)));
-        intent.DomainEvents.ShouldBeEmpty("the saga waits on a verdict, and this is not one");
+        intent.DomainEvents
+            .ShouldHaveSingleItem("the saga waits on a verdict, and this is not one: it tells the customer alone")
+            .ShouldBe(new PaymentActionRequiredDomainEvent(intent.Id, PaymentAction.Redirect, Now.AddMinutes(15), Now));
         _provider.Voids.ShouldBeEmpty("ADR-235: a payment that waits on its customer is no longer cancelled");
     }
 

@@ -96,6 +96,8 @@ public sealed class ProjectionSchemaTests(BffServiceFixture fixture) : IAsyncLif
     [InlineData("Currency", "N'GBP'", "CK_Orders_Total")]
     [InlineData("AuthorisedAmount, PaymentCurrency", "59.97, N'GBP'", "CK_Orders_Authorisation")]
     [InlineData("RefundedAt", "SYSDATETIMEOFFSET()", "CK_Orders_Refund")]
+    [InlineData("PaymentActionKind", "N'redirect'", "CK_Orders_PaymentAction")]
+    [InlineData("PaymentActionExpiresAt", "SYSDATETIMEOFFSET()", "CK_Orders_PaymentAction")]
     public async Task Half_of_a_pair_is_refused_by_the_constraint_that_holds_it(
         string columns,
         string values,
@@ -112,6 +114,21 @@ public sealed class ProjectionSchemaTests(BffServiceFixture fixture) : IAsyncLif
 
         refused.Number.ShouldBe(ConstraintViolation);
         refused.Message.ShouldContain(constraint);
+    }
+
+    [Fact]
+    public async Task A_payment_action_kind_outside_the_two_is_refused()
+    {
+        SqlException refused = await Should.ThrowAsync<SqlException>(() =>
+            fixture.ExecuteAsync(
+                """
+                INSERT INTO bff.Orders (OrderId, PaymentActionKind, PaymentActionExpiresAt, FirstSeenAt, AsOf)
+                VALUES ({0}, N'qr', SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET());
+                """,
+                Guid.CreateVersion7()));
+
+        refused.Number.ShouldBe(ConstraintViolation);
+        refused.Message.ShouldContain("CK_Orders_PaymentActionKind");
     }
 
     [Fact]

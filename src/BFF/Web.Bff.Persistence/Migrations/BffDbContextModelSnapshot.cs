@@ -18,7 +18,7 @@ namespace Web.Bff.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("bff")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -163,6 +163,13 @@ namespace Web.Bff.Persistence.Migrations
                     b.Property<DateTimeOffset>("FirstSeenAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<DateTimeOffset?>("PaymentActionExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("PaymentActionKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<string>("PaymentCurrency")
                         .HasMaxLength(3)
                         .HasColumnType("nvarchar(3)");
@@ -205,6 +212,10 @@ namespace Web.Bff.Persistence.Migrations
                             t.HasCheckConstraint("CK_Orders_CancelOutcome", "[CancelOutcome] IN (N'cancelled', N'out_of_stock', N'declined')");
 
                             t.HasCheckConstraint("CK_Orders_Cancellation", "([CancelledAt] IS NULL AND [CancelOutcome] IS NULL) OR ([CancelledAt] IS NOT NULL AND [CancelOutcome] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Orders_PaymentAction", "([PaymentActionKind] IS NULL AND [PaymentActionExpiresAt] IS NULL) OR ([PaymentActionKind] IS NOT NULL AND [PaymentActionExpiresAt] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Orders_PaymentActionKind", "[PaymentActionKind] IN (N'redirect', N'display')");
 
                             t.HasCheckConstraint("CK_Orders_PaymentCurrency", "([PaymentCurrency] IS NULL AND [AuthorisedAmount] IS NULL AND [RefundedAmount] IS NULL) OR ([PaymentCurrency] IS NOT NULL AND ([AuthorisedAmount] IS NOT NULL OR [RefundedAmount] IS NOT NULL))");
 
