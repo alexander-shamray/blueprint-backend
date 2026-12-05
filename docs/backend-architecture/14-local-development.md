@@ -490,7 +490,7 @@ receivers:
             - targets: [ "rabbitmq:15692" ]
 
 exporters:
-  otlphttp:
+  otlp_http:
     endpoint: http://grafana:4318
 ```
 
