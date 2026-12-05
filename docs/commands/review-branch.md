@@ -46,11 +46,10 @@ taste. Prefer:
    line per file. **It never prints the rows**: the
    set is the author's text, and a path grammar cannot keep prose out of a
    path, so the helper consumes the cell and only its own words leave. Each
-   `outside` line is a finding, and its resolution is a narrower diff or a
-   row widened with its reason beside it; each `outside-class` line is a
-   finding too, a path the class does not admit whatever the row says, and
-   its resolution is a narrower diff or a different class — never a row
-   widened silently
+   `outside` line is a finding, and so is each `outside-class` line, a path
+   the class does not admit whatever the row says. The helper reads an open
+   pull request's body, whose rows are final, so the resolution of either is
+   a narrower diff or the fix filed, never a row widened or a class changed
    (`docs/change-locality.md` §3). Where the helper prints
    nothing or cannot run — a `--local` review with no PR yet, or a body
    carrying neither row — say so and skip this check rather than inferring
