@@ -84,10 +84,9 @@ request is one of two things: inside the class's tree set, in which case it
 is **added to the row with its reason beside it** — a test needed it — and
 the widening is on the record rather than rewritten out; or outside the
 class's tree set, in which case the class is wrong, so change the class, not
-the set. Once the pull request is open both rows are final, and a file
-outside them, a review's finding included, is answered by a narrower diff or
-its fix filed, as `.claude/commands/pr.md` *The class and the touch set*
-says. A change
+the set. Once the pull request is open both rows are final, since no helper
+or grant edits its body, and a file outside them, a review's finding
+included, is answered by a narrower diff or its fix filed. A change
 that genuinely needs two classes names both — `C+E` for a rule that brings
 a package — and its touch set is the union.
 

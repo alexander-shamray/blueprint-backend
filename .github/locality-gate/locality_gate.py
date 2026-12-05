@@ -49,7 +49,7 @@ _ROWISH = re.compile(r"^[ \t]*\|?[ \t]*(?:Class|Touch set)[ \t]*\|")
 # instruction, declaration or CDATA section, which the HTML parser drops up to the first `>`.
 _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
 # An HTML block start other than a comment, whose own refusal is `_opens_comment`'s: an element, a closing tag, a
-# processing instruction, a CDATA section or a declaration, as pr-locality.sh's `html_start` reads one. Like an open
+# processing instruction, a CDATA section or a declaration, as the payload's pr-locality.sh reads one. Like an open
 # comment it is never closed: GitHub folds or drops what a `<details>` or `<script>` holds past blank lines, and
 # where one ends turns on nesting, quoted attributes and inline context a line reader cannot see.
 _HTML_START = re.compile(r"^ {0,3}<(?:[A-Za-z/?]|![A-Za-z\[])")
@@ -166,7 +166,7 @@ def _unfenced(body: str) -> list[str]:
             fence, contained = opener.group(1), after_container
             continue
         # The rows read are the ones the page shows as the table: one after an HTML block start may be hidden, and
-        # one the row patterns do not read may still be shown, so both are refused, as pr-locality.sh refuses them.
+        # one the row patterns do not read may still be shown, so both are refused, as the payload's helper does.
         html = html or bool(_HTML_START.match(line))
         if _ROWISH.match(line):
             if html:
