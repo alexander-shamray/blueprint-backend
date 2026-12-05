@@ -59,7 +59,6 @@ public static class DependencyInjection
         services.AddScoped<IRefundRepository, RefundRepository>();
         services.AddScoped<IPaymentNotificationLog, PaymentNotificationLog>();                 // ADR-241
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
-        services.AddScoped<IErasureReporter, ErasureReporter>();                               // ADR-094
 
         // §8.5's durable half, in EfUnitOfWork's transaction through the alias above. A missing line fails the
         // first command, not startup: ValidateOnBuild never constructs TransactionBehavior's open generic.
@@ -96,21 +95,6 @@ public static class DependencyInjection
         // §13.3's messaging instruments.
         services.AddSingleton<MessagingMetrics>();
 
-        // §13.6's outbox gauges, singletons so one meter holds one set of instruments. OutboxStats runs in gauge
-        // callbacks, so it gets the runtime key (§7.1) with its own bounded connect timeout, which no query inherits.
-        string metricsConnectionString =
-            new SqlConnectionStringBuilder(configuration.GetConnectionString("Payments"))
-            {
-                ConnectTimeout = OutboxStats.ConnectTimeoutSeconds
-            }.ConnectionString;
-
-        services.AddSingleton<IOutboxStats>(sp =>
-            new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
-        services.AddSingleton<OutboxMetrics>();
-
-        // Constructs the metrics singletons at start, before the bus, so they exist for the first message (§13.6).
-        services.AddHostedService<MetricsInitialiser>();
-
         // §2: no Redis, yet RetentionPurgeService resolves IIdempotencyStore for ADR-039's marker purge.
         services.AddSingleton<IIdempotencyStore, NoClaimsIdempotencyStore>();
 
@@ -131,6 +115,24 @@ public static class DependencyInjection
 
     private static void AddApiHalf(this IServiceCollection services, IConfiguration configuration)
     {
+        // §13.6's outbox gauges, singletons so one meter holds one set of instruments. OutboxStats runs in gauge
+        // callbacks, so it gets the runtime key (§7.1) with its own bounded connect timeout, which no query inherits.
+        string metricsConnectionString =
+            new SqlConnectionStringBuilder(configuration.GetConnectionString("Payments"))
+            {
+                ConnectTimeout = OutboxStats.ConnectTimeoutSeconds
+            }.ConnectionString;
+
+        services.AddSingleton<IOutboxStats>(sp =>
+            new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
+        services.AddSingleton<OutboxMetrics>();
+
+        // Constructs the metrics singletons at start, before the bus, so they exist for the first message (§13.6).
+        services.AddHostedService<MetricsInitialiser>();
+
+        // ADR-094's report, which sends on the bus and so is the API's alone.
+        services.AddScoped<IErasureReporter, ErasureReporter>();
+
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 

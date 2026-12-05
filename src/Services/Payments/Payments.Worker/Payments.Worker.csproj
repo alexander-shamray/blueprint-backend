@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Settings from Directory.Build.props (§4.1); Program.cs is the composition root (§4.2).
+    The Web SDK, as §15.3 requires §13.5's health endpoint of a host that serves nothing else (ADR-242).
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Payments.Application\Payments.Application.csproj" />
+    <ProjectReference Include="..\Payments.Infrastructure\Payments.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Common.Web\Common.Web.csproj" />
+  </ItemGroup>
+
+</Project>

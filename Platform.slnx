@@ -55,6 +55,7 @@
     <Project Path="src/Services/Payments/Payments.Domain/Payments.Domain.csproj" />
     <Project Path="src/Services/Payments/Payments.Infrastructure/Payments.Infrastructure.csproj" />
     <Project Path="src/Services/Payments/Payments.Migrator/Payments.Migrator.csproj" />
+    <Project Path="src/Services/Payments/Payments.Worker/Payments.Worker.csproj" />
   </Folder>
   <Folder Name="/src/Services/Privacy/">
     <Project Path="src/Services/Privacy/Privacy.Api/Privacy.Api.csproj" />
@@ -99,6 +100,7 @@
     <Project Path="tests/Payments.Application.Tests/Payments.Application.Tests.csproj" />
     <Project Path="tests/Payments.Domain.Tests/Payments.Domain.Tests.csproj" />
     <Project Path="tests/Payments.TestSupport/Payments.TestSupport.csproj" />
+    <Project Path="tests/Payments.Worker.Tests/Payments.Worker.Tests.csproj" />
     <Project Path="tests/Platform.Composite.Tests/Platform.Composite.Tests.csproj" />
     <Project Path="tests/Platform.IntegrationTests/Platform.IntegrationTests.csproj" />
     <Project Path="tests/Privacy.Api.Tests/Privacy.Api.Tests.csproj" />
