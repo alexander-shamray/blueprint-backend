@@ -462,6 +462,8 @@ limit, which only the stress override sets
 ([ADR-162](adr/ADR-162-the-stress-override-bounds-the-observer-and-the-collector-sheds-within-its-bound-1534.md)),
 a batch processor — and on metrics the `transform/canary-track` processor
 [ADR-022](adr/ADR-022-the-canary-is-a-second-release-weighted-by-replicas.md)
+asks for, and on traces the `groupbyattrs/span-host` processor
+[ADR-237](adr/ADR-237-in-the-composite-host-a-span-carries-the-host-whose-work-started-it-adding-to-adr-230.md)
 asks for — and OTLP out to the LGTM container, which ingests OTLP directly.
 The scrape is what puts `rabbitmq_queue_messages` in front of §13.6's queue
 alerts: the LGTM container's own Prometheus scrapes nothing but itself, and
