@@ -245,8 +245,8 @@ public class MetricsRegistrationTests
             .Build();
 
         ServiceCollection services = new();
-        services.AddPaymentsApplication();
-        services.AddPaymentsInfrastructure(configuration);
+        services.AddPaymentsApplication(PaymentsHost.Api);
+        services.AddPaymentsInfrastructure(configuration, PaymentsHost.Api);
         services.AddPaymentChannels(configuration, new TestEnvironment());
 
         return services;
