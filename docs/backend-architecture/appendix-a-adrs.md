@@ -243,6 +243,7 @@ decision looks wrong.
 | **ADR-234** | [A payment provider is a named channel behind one port, and the neutral protocol is versioned, adding to ADR-055](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md) |
 | **ADR-235** | [A payment intent may be pending on its customer, and Start is called between two units of work, amending ADR-049 and ADR-218](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md) |
 | **ADR-236** | [The composite host's fixture reads what the scaffold writes, and CI proves a rendered service in that form, adding to ADR-232](adr/ADR-236-the-composite-fixture-reads-what-the-scaffold-writes-and-ci-proves-a-rendered-service-in-that-form-adding-to-adr-232.md) |
+| **ADR-237** | [In the composite host a span carries the host whose work started it, adding to ADR-230](adr/ADR-237-in-the-composite-host-a-span-carries-the-host-whose-work-started-it-adding-to-adr-230.md) |
 
 ---
 
