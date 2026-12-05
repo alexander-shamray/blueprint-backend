@@ -1,7 +1,7 @@
 namespace Payments.Application;
 
 /// <summary>
-/// The service's two hosts, which compose its Application and Infrastructure layers differently (ADR-244).
+/// The service's two hosts, which compose its Application and Infrastructure layers differently (ADR-250).
 /// </summary>
 public enum PaymentsHost
 {

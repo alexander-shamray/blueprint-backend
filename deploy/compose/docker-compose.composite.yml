@@ -99,7 +99,7 @@ services:
       Hosts__payments-api__Payments__Channels__default__BaseUrl: "http://psp-simulator/"
       Hosts__payments-api__Payments__Channels__default__ApiKey: "local-dev-psp"
       Hosts__payments-api__Payments__Channels__default__NotificationSecret: "local-dev-notification-secret"
-      # ADR-244's worker, on the API's database and no broker.
+      # ADR-250's worker, on the API's database and no broker.
       Hosts__payments-worker__ConnectionStrings__Payments: "${PAYMENTS_CONNECTION:-Server=sql;Database=Payments;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
       # Privacy, and the holders whose answers complete an erasure (§11.7).
       Hosts__privacy-api__ConnectionStrings__Privacy: "${PRIVACY_CONNECTION:-Server=sql;Database=Privacy;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"

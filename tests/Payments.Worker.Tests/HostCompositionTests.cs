@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Payments.Worker.Tests;
 
-/// <summary>ADR-244: what the worker's half of the service's composition holds, and what it leaves the API.</summary>
+/// <summary>ADR-250: what the worker's half of the service's composition holds, and what it leaves the API.</summary>
 public class HostCompositionTests(HostCompositionTests.Factory factory) : IClassFixture<HostCompositionTests.Factory>
 {
     /// <summary>The production registrations, read before the base factory takes the loops off the timer.</summary>

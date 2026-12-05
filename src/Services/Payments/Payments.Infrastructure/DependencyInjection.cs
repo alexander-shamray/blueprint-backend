@@ -26,7 +26,7 @@ namespace Payments.Infrastructure;
 public static class DependencyInjection
 {
     /// <param name="host">
-    /// Which of the service's two hosts is composing (ADR-244): the worker shares the database and none of the
+    /// Which of the service's two hosts is composing (ADR-250): the worker shares the database and none of the
     /// API's bus, consumers or outbox loops, so a second process never runs a second set of them.
     /// </param>
     public static IServiceCollection AddPaymentsInfrastructure(
@@ -118,7 +118,7 @@ public static class DependencyInjection
 
     private static void AddWorkerHalf(this IServiceCollection services)
     {
-        // ADR-244's window over the notification log, read at start as every host's options are (§15.4).
+        // ADR-250's window over the notification log, read at start as every host's options are (§15.4).
         services
             .AddOptions<NotificationLogOptions>()
             .BindConfiguration(NotificationLogOptions.SectionName)

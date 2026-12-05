@@ -27,7 +27,7 @@ public partial class Program
         builder.Services.AddPaymentsApplication(PaymentsHost.Worker);       // §6.2
         builder.Services.AddPaymentsInfrastructure(builder.Configuration, PaymentsHost.Worker);   // §4.2, §7.1
 
-        // No permission policy, as ADR-244 gives this host no API; the auth middleware stays, per §11.2 and ADR-030.
+        // No permission policy, as ADR-250 gives this host no API; the auth middleware stays, per §11.2 and ADR-030.
 
         WebApplication app = HostPlacement.Build(builder, placement);
 
