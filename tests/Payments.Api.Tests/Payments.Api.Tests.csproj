@@ -33,6 +33,8 @@
     <ProjectReference Include="..\..\src\Services\Payments\Payments.Api\Payments.Api.csproj" />
     <!-- The fixtures, in their own project since test projects cannot reference each other (§4.1). -->
     <ProjectReference Include="..\..\tests\Payments.TestSupport\Payments.TestSupport.csproj" />
+    <!-- ADR-249's provider side, proved against the ingress it reports to, which is why its suite is this one. -->
+    <ProjectReference Include="..\..\tools\psp-simulator\PspSimulator.csproj" />
   </ItemGroup>
 
 </Project>

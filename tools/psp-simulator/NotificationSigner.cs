@@ -3,10 +3,10 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Payments.TestSupport;
+namespace PspSimulator;
 
 /// <summary>Signs a notification as a channel would, from <c>docs/protocols/README.md</c>, not the adapter.</summary>
-/// <remarks>ADR-241: the simulator sends nothing, so a test is the provider side of the ingress.</remarks>
+/// <remarks>ADR-249: the simulator's provider side and the tests sign with this one copy.</remarks>
 public static class NotificationSigner
 {
     public const string TimestampHeader = "X-Signature-Timestamp";
