@@ -38,6 +38,14 @@ internal sealed class PaymentsContracts : ContractContext
             Amount = 999.98m,
             Currency = "EUR"
         },
+        [typeof(PaymentReportedAfterCancellation)] = () => new PaymentReportedAfterCancellation
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Reference = "psp_ref_9f21"
+        },
         [typeof(AuthorisePayment)] = () => new AuthorisePayment(Order, 999.98m, "EUR")
     };
 

@@ -154,6 +154,17 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         return true;
     }
 
+    /// <summary>A provider reported this payment authorised or taken after its order's cancellation ended it.</summary>
+    /// <remarks>ADR-236: nothing about the intent changes; the event is for a person, through Ordering.</remarks>
+    public bool ReportPaidAfterCancellation(DateTimeOffset now)
+    {
+        if (Status != PaymentIntentStatus.Cancelled || Reference is null)
+            return false;
+
+        Raise(new PaymentReportedAfterCancellationDomainEvent(Id, Reference, now));
+        return true;
+    }
+
     private void ClearAction()
     {
         ActionKind = null;

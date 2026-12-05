@@ -41,7 +41,7 @@ public class OutboxSerialisationTests
     }
 
     [Fact]
-    public void All_three_domain_events_are_stageable()
+    public void All_four_domain_events_are_stageable()
     {
         // Named rather than counted, so an empty map fails and an added event is a decision.
         using ServiceProvider provider = Registered();
@@ -50,7 +50,8 @@ public class OutboxSerialisationTests
             [
                 typeof(PaymentAuthorisedDomainEvent),
                 typeof(PaymentDeclinedDomainEvent),
-                typeof(PaymentRefundedDomainEvent)
+                typeof(PaymentRefundedDomainEvent),
+                typeof(PaymentReportedAfterCancellationDomainEvent)
             ],
             ignoreOrder: true);
     }
@@ -81,6 +82,8 @@ public class OutboxSerialisationTests
                 new PaymentAuthorisedDomainEvent(Order, "psp_1", 42.10m, "EUR", Raised),
             [typeof(PaymentDeclinedDomainEvent)] =
                 new PaymentDeclinedDomainEvent(Order, "card_declined", Raised),
+            [typeof(PaymentReportedAfterCancellationDomainEvent)] =
+                new PaymentReportedAfterCancellationDomainEvent(Order, "psp_1", Raised),
             [typeof(PaymentRefundedDomainEvent)] =
                 new PaymentRefundedDomainEvent(Order, "psp_1", 42.10m, "EUR", Raised)
         };

@@ -8,4 +8,7 @@ public static class DeclineReasons
 
     /// <summary>ADR-234's: the channel took the money in one step, which was returned at once.</summary>
     public const string OneStepUnsupported = "one_step_unsupported";
+
+    /// <summary>ADR-236's: a channel reported a decline and gave no code of its own.</summary>
+    public const string DeclinedByProvider = "declined_by_provider";
 }

@@ -1,0 +1,308 @@
+using Common.Application;
+using Microsoft.Extensions.Logging.Abstractions;
+using Payments.Application.Notifications.ApplyNotification;
+using Payments.Application.Provider;
+using Payments.Domain.Intents;
+using Payments.Domain.Intents.Events;
+using Payments.Domain.Notifications;
+using Payments.Domain.Orders;
+using Shouldly;
+using Xunit;
+
+namespace Payments.Application.Tests;
+
+/// <summary>ADR-236: what a reported event does to the intent, by its status, and that it does it once.</summary>
+public class ApplyNotificationHandlerTests
+{
+    private const string Reference = "psp_1";
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+
+    private static readonly PaymentAction Redirect =
+        new(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15));
+
+    private readonly LockingOrderStore _orders = new();
+    private readonly RecordingIntents _intents;
+    private readonly RecordingNotificationLog _log;
+
+    public ApplyNotificationHandlerTests()
+    {
+        _intents = new RecordingIntents(_orders);
+        _log = new RecordingNotificationLog(_orders);
+    }
+
+    [Fact]
+    public async Task A_pending_intent_is_authorised_by_its_notification()
+    {
+        PaymentIntent intent = Waiting();
+
+        (await Apply(Reported(ProviderNotification.Authorised))).ShouldBe(NotificationVerdict.Taken);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
+        intent.Action.ShouldBeNull();
+        intent.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Id, Reference, 42.10m, "EUR", Now));
+        Row().Outcome.ShouldBe(NotificationOutcomes.Applied);
+    }
+
+    [Fact]
+    public async Task A_pending_intent_is_declined_with_the_reported_reason()
+    {
+        PaymentIntent intent = Waiting();
+
+        await Apply(Reported(ProviderNotification.Declined, reason: "insufficient_funds"));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Declined);
+        intent.DeclineReason.ShouldBe("insufficient_funds");
+        intent.Action.ShouldBeNull();
+        intent.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentDeclinedDomainEvent(intent.Id, "insufficient_funds", Now));
+        Row().Outcome.ShouldBe(NotificationOutcomes.Applied);
+    }
+
+    [Fact]
+    public async Task A_decline_with_no_reason_records_the_services_own()
+    {
+        PaymentIntent intent = Waiting();
+
+        await Apply(Reported(ProviderNotification.Declined));
+
+        intent.DeclineReason.ShouldBe(DeclineReasons.DeclinedByProvider);
+    }
+
+    [Theory]
+    [InlineData(42.11, "EUR")]
+    [InlineData(42.10, "USD")]
+    [InlineData(42.10, "ZZZ")]
+    public async Task An_authorisation_for_other_money_is_logged_and_not_applied(decimal amount, string currency)
+    {
+        PaymentIntent intent = Waiting();
+
+        await Apply(Reported(ProviderNotification.Authorised, amount: amount, currency: currency));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Pending);
+        intent.DomainEvents.ShouldBeEmpty();
+        Row().Outcome.ShouldBe(NotificationOutcomes.Mismatch);
+    }
+
+    [Fact]
+    public async Task A_verdict_already_recorded_is_a_repeat()
+    {
+        PaymentIntent authorised = Waiting();
+        authorised.Authorise(Reference, Now.AddSeconds(-1));
+        authorised.ClearDomainEvents();
+
+        await Apply(Reported(ProviderNotification.Authorised));
+
+        authorised.DomainEvents.ShouldBeEmpty();
+        Row().Outcome.ShouldBe(NotificationOutcomes.Repeat);
+    }
+
+    [Fact]
+    public async Task A_decline_reported_for_a_declined_or_a_cancelled_intent_is_a_repeat()
+    {
+        PaymentIntent declined = Waiting();
+        declined.Decline("card_declined", Now.AddSeconds(-1));
+        declined.ClearDomainEvents();
+
+        await Apply(Reported(ProviderNotification.Declined));
+        Row().Outcome.ShouldBe(NotificationOutcomes.Repeat);
+
+        PaymentIntent cancelled = Cancelled("psp_2");
+        await Apply(Reported(ProviderNotification.Declined, eventId: "evt_2", reference: "psp_2"));
+
+        _log.Rows[1].Outcome.ShouldBe(NotificationOutcomes.Repeat);
+        declined.DomainEvents.ShouldBeEmpty();
+        cancelled.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_verdict_that_contradicts_the_recorded_one_is_a_conflict()
+    {
+        PaymentIntent authorised = Waiting();
+        authorised.Authorise(Reference, Now.AddSeconds(-1));
+        authorised.ClearDomainEvents();
+
+        await Apply(Reported(ProviderNotification.Declined));
+
+        authorised.Status.ShouldBe(PaymentIntentStatus.Authorised);
+        authorised.DomainEvents.ShouldBeEmpty();
+        Row().Outcome.ShouldBe(NotificationOutcomes.Conflict);
+
+        PaymentIntent declined = Waiting("psp_2");
+        declined.Decline("card_declined", Now.AddSeconds(-1));
+        declined.ClearDomainEvents();
+
+        await Apply(Reported(ProviderNotification.Authorised, eventId: "evt_2", reference: "psp_2"));
+
+        declined.Status.ShouldBe(PaymentIntentStatus.Declined);
+        declined.DomainEvents.ShouldBeEmpty();
+        _log.Rows[1].Outcome.ShouldBe(NotificationOutcomes.Conflict);
+    }
+
+    [Theory]
+    [InlineData(ProviderNotification.Authorised)]
+    [InlineData(ProviderNotification.Captured)]
+    public async Task A_payment_reported_for_a_cancelled_intent_is_flagged_and_logged_late(string kind)
+    {
+        PaymentIntent cancelled = Cancelled();
+
+        await Apply(Reported(kind));
+
+        cancelled.Status.ShouldBe(PaymentIntentStatus.Cancelled);
+        cancelled.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(cancelled.Id, Reference, Now));
+        Row().Outcome.ShouldBe(NotificationOutcomes.Late);
+    }
+
+    [Fact]
+    public async Task A_late_payment_delivered_twice_is_flagged_once()
+    {
+        PaymentIntent cancelled = Cancelled();
+
+        await Apply(Reported(ProviderNotification.Authorised));
+        cancelled.ClearDomainEvents();
+        await Apply(Reported(ProviderNotification.Authorised));
+
+        cancelled.DomainEvents.ShouldBeEmpty();
+        _log.Rows.ShouldHaveSingleItem();
+    }
+
+    [Theory]
+    [InlineData(ProviderNotification.Captured)]
+    [InlineData(ProviderNotification.RefundSucceeded)]
+    [InlineData(ProviderNotification.RefundFailed)]
+    public async Task A_kind_nothing_applies_yet_is_logged_and_changes_nothing(string kind)
+    {
+        PaymentIntent intent = Waiting();
+
+        await Apply(Reported(kind));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Pending);
+        intent.Action.ShouldBe(Redirect);
+        intent.DomainEvents.ShouldBeEmpty();
+        Row().Outcome.ShouldBe(NotificationOutcomes.Unapplied);
+    }
+
+    [Fact]
+    public async Task An_event_already_logged_changes_nothing()
+    {
+        PaymentIntent intent = Waiting();
+        await Apply(Reported(ProviderNotification.Declined, reason: "card_declined"));
+        intent.ClearDomainEvents();
+
+        // The same event id with another verdict: the id is what was taken, not the body.
+        (await Apply(Reported(ProviderNotification.Authorised))).ShouldBe(NotificationVerdict.Taken);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Declined);
+        intent.DomainEvents.ShouldBeEmpty();
+        _log.Rows.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task An_unknown_reference_writes_no_row_and_takes_no_lock()
+    {
+        Waiting();
+
+        (await Apply(Reported(ProviderNotification.Authorised, reference: "psp_unknown")))
+            .ShouldBe(NotificationVerdict.UnknownReference);
+
+        _log.Rows.ShouldBeEmpty();
+        _orders.LockCalls.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_reference_under_another_channel_is_unknown()
+    {
+        Waiting();
+
+        (await Apply(Reported(ProviderNotification.Authorised), channel: "second"))
+            .ShouldBe(NotificationVerdict.UnknownReference);
+    }
+
+    [Fact]
+    public async Task The_log_and_the_intent_are_read_after_the_lock_is_taken()
+    {
+        Waiting();
+
+        await Apply(Reported(ProviderNotification.Authorised));
+
+        _orders.LockCalls.ShouldBe(1);
+        _log.AskedBeforeLock.ShouldBe(0);
+        _intents.GetCallsBeforeLock.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task The_row_records_what_was_reported_and_when_it_was_taken()
+    {
+        PaymentIntent intent = Waiting();
+        ProviderNotification reported = Reported(ProviderNotification.Authorised);
+
+        await Apply(reported);
+
+        PaymentNotification row = Row();
+        row.Channel.ShouldBe("default");
+        row.EventId.ShouldBe("evt_1");
+        row.OrderId.ShouldBe(intent.Id);
+        row.Reference.ShouldBe(Reference);
+        row.Kind.ShouldBe(ProviderNotification.Authorised);
+        row.Amount.ShouldBe(42.10m);
+        row.Currency.ShouldBe("EUR");
+        row.OccurredAt.ShouldBe(reported.OccurredAt);
+        row.ReceivedAt.ShouldBe(Now);
+    }
+
+    private PaymentNotification Row() => _log.Rows[0];
+
+    private async Task<NotificationVerdict> Apply(ProviderNotification reported, string channel = "default")
+    {
+        Result<NotificationVerdict> result = await new ApplyNotificationHandler(
+                _orders,
+                _intents,
+                _log,
+                new FixedClock(Now),
+                NullLogger<ApplyNotificationHandler>.Instance)
+            .HandleAsync(new ApplyNotificationCommand(channel, reported), TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue();
+        return result.Value;
+    }
+
+    private static ProviderNotification Reported(
+        string kind,
+        string eventId = "evt_1",
+        string reference = Reference,
+        decimal amount = 42.10m,
+        string currency = "EUR",
+        string? reason = null) =>
+        new(
+            eventId,
+            reference,
+            kind,
+            amount,
+            currency,
+            Now.AddSeconds(-5),
+            kind is ProviderNotification.RefundSucceeded or ProviderNotification.RefundFailed
+                ? Guid.CreateVersion7()
+                : null,
+            reason);
+
+    private PaymentIntent Waiting(string reference = Reference)
+    {
+        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        intent.RequireAction(reference, Redirect);
+        _intents.Seed(intent);
+        return intent;
+    }
+
+    private PaymentIntent Cancelled(string reference = Reference)
+    {
+        PaymentIntent intent = Waiting(reference);
+        intent.Cancel(Now.AddSeconds(-1));
+        intent.ClearDomainEvents();
+        return intent;
+    }
+}
