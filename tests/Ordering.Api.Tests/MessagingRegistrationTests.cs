@@ -1,6 +1,7 @@
 using Common.Contracts.Catalog.V1;
 using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
 using Common.Infrastructure.Messaging;
 using Ordering.Application.Orders.CancelOrder;
@@ -142,6 +143,9 @@ public class MessagingRegistrationTests
                 typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),
                 typeof(IntegrationEventConsumer<PersonalDataDeleteClosed>),
 
+                // ADR-236: money reported after a cancellation, read beside the saga and raised as a review.
+                typeof(IntegrationEventConsumer<PaymentReportedAfterCancellation>),
+
                 // §3.2's Accepts column: a type missing here is sent into a queue that ignores it.
                 typeof(CommandConsumer<CancelOrder, CancelOrderCommand>),
                 typeof(CommandConsumer<ConfirmOrder, ConfirmOrderCommand>),
@@ -149,7 +153,7 @@ public class MessagingRegistrationTests
                 typeof(CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>)
             ],
             ignoreOrder: true,
-            "these nine are every event and command §3.2 gives Ordering a CONSUMER for — a tenth is a " +
+            "these are every event and command §3.2 gives Ordering a CONSUMER for — one more is a " +
             "subscription no chapter grants, and a missing one is a handler that silently stops being " +
             "invoked. §3.2's Consumes column is longer: the seven fulfilment events reach the saga through " +
             "its own correlation rather than through an IConsumer<>, which is why they are absent here " +

@@ -3,6 +3,7 @@ using System.Diagnostics.Metrics;
 using Common.Application;
 using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Payments.V1;
 using System.Text.Json;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
@@ -64,6 +65,28 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
             "AwaitingPayment",
             because: "the binding, the consumer, the handler's dispatch and the aggregate transition are " +
                 "four links, and this is the only test that crosses all four");
+    }
+
+    [Fact]
+    public async Task A_payment_reported_after_a_cancellation_raises_one_review_and_needs_no_saga()
+    {
+        // ADR-236: an order seeded with no saga instance, as one whose workflow has finalised is.
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+
+        await PublishLatePaymentAsync(orderId);
+        await Eventually(
+            () => ReviewCountAsync(orderId, ReviewReasons.PaymentAfterCancellation),
+            expected: 1,
+            because: "the type's exchange, the commands' queue, the handler and the review's insert are four links");
+
+        // A second report of the same order is a second event, and the review's own insert absorbs it.
+        await PublishLatePaymentAsync(orderId);
+        await Eventually(
+            async () => (await fixture.InboxAsync()).Count(r => r.Endpoint == MessagingRegistration.CommandsQueue),
+            expected: 2,
+            because: "both deliveries were handled");
+
+        (await ReviewCountAsync(orderId, ReviewReasons.PaymentAfterCancellation)).ShouldBe(1);
     }
 
     [Fact]
@@ -451,6 +474,38 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         fixture.ScalarAsync<int>(
             "SELECT Value = COUNT(*) FROM ordering.OrderReviews WHERE OrderId = {0}",
             orderId);
+
+    private Task<int> ReviewCountAsync(Guid orderId, string reason) =>
+        fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM ordering.OrderReviews WHERE OrderId = {0} AND Reason = {1}",
+            orderId,
+            reason);
+
+    /// <summary>Publishes as Payments would, to the type's exchange.</summary>
+    private async Task PublishLatePaymentAsync(Guid orderId)
+    {
+        PaymentReportedAfterCancellation late = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = orderId,
+            OccurredAt = DateTimeOffset.UtcNow,
+            OrderId = orderId,
+            Reference = "psp_late"
+        };
+
+        _published.Add((late.MessageId, MessagingRegistration.CommandsQueue));
+
+        await fixture.Factory.Services
+            .GetRequiredService<IBus>()
+            .Publish(
+                late,
+                c =>
+                {
+                    c.MessageId = late.MessageId;
+                    c.CorrelationId = late.CorrelationId;
+                },
+                TestContext.Current.CancellationToken);
+    }
 
     private async Task<string> StatusAsync(Guid orderId) =>
         await fixture.ScalarAsync<string>(

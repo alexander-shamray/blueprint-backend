@@ -32,6 +32,21 @@ public sealed record PaymentDeclined : IIntegrationEvent
     public required string Reason { get; init; }
 }
 
+/// <summary>A provider reported a payment for an order whose cancellation had ended it (ADR-236).</summary>
+/// <remarks>ADR-236: Ordering consumes it and raises a review; no workflow is waiting on it.</remarks>
+public sealed record PaymentReportedAfterCancellation : IIntegrationEvent
+{
+    public required Guid MessageId { get; init; }
+
+    public required Guid CorrelationId { get; init; }
+
+    public required DateTimeOffset OccurredAt { get; init; }
+
+    public required Guid OrderId { get; init; }
+
+    public required string Reference { get; init; }
+}
+
 /// <summary>Published because Notifications consumes it, and §3.2 closes in both directions.</summary>
 public sealed record PaymentRefunded : IIntegrationEvent
 {

@@ -79,6 +79,23 @@ public class PaymentsIntegrationEventMapperTests
     }
 
     [Fact]
+    public void A_payment_after_a_cancellation_becomes_its_contract_correlated_on_the_order()
+    {
+        OrderId order = OrderId.New();
+
+        PaymentReportedAfterCancellation contract = Mapper()
+            .Map([new PaymentReportedAfterCancellationDomainEvent(order, "psp_1", Raised)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<PaymentReportedAfterCancellation>();
+
+        contract.OrderId.ShouldBe(order.Value);
+        contract.CorrelationId.ShouldBe(order.Value);
+        contract.Reference.ShouldBe("psp_1");
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+    }
+
+    [Fact]
     public void One_commit_raising_all_three_stages_each_events_own_contract()
     {
         // Mapped together, each event reaches its own contract, none swallowed and none duplicated.
