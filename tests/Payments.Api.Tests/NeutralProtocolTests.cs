@@ -440,6 +440,80 @@ public sealed class NeutralProtocolTests : IDisposable
             .Reason.ShouldBe(NotificationRejectedException.Signature);
     }
 
+    [Fact]
+    public void A_notification_signed_with_the_previous_secret_is_read()
+    {
+        // A rotation: the sender still signs with the old secret while the new one is already configured.
+        using ServiceProvider rotating = Build(_server.Urls[0], "the-new-secret", previous: Secret);
+        IPaymentProvider provider = rotating.GetRequiredService<IPaymentChannels>().For("default");
+
+        provider.ReadNotification(Signed(ExampleBody), ExampleNow).EventId.ShouldBe("evt_1");
+        provider
+            .ReadNotification(Request(ExampleBody, ExampleStamp, Sign("the-new-secret", ExampleBody)), ExampleNow)
+            .EventId.ShouldBe("evt_1");
+    }
+
+    [Fact]
+    public void A_notification_signed_with_neither_secret_is_refused()
+    {
+        using ServiceProvider rotating = Build(_server.Urls[0], "the-new-secret", previous: "the-old-secret");
+        IPaymentProvider provider = rotating.GetRequiredService<IPaymentChannels>().For("default");
+
+        Should
+            .Throw<NotificationRejectedException>(() => provider.ReadNotification(Signed(ExampleBody), ExampleNow))
+            .Reason.ShouldBe(NotificationRejectedException.Signature);
+    }
+
+    [Fact]
+    public void A_previous_secret_alone_still_reads()
+    {
+        // The list is whatever is configured: clearing the current one first does not close the channel.
+        using ServiceProvider rotating = Build(_server.Urls[0], secret: null, previous: Secret);
+        IPaymentProvider provider = rotating.GetRequiredService<IPaymentChannels>().For("default");
+
+        provider.ReadNotification(Signed(ExampleBody), ExampleNow).EventId.ShouldBe("evt_1");
+    }
+
+    [Fact]
+    public void A_declined_notification_carries_its_reason()
+    {
+        Provider.ReadNotification(Signed(Declined("\"reason\":\"insufficient_funds\"")), ExampleNow)
+            .Reason.ShouldBe("insufficient_funds");
+    }
+
+    [Fact]
+    public void A_declined_notification_may_give_no_reason()
+    {
+        string body =
+            "{\"eventId\":\"evt_3\",\"reference\":\"psp_1\",\"kind\":\"declined\",\"amountMinor\":4210," +
+            "\"currency\":\"EUR\",\"occurredAt\":\"2026-12-04T10:00:00Z\"}";
+
+        Provider.ReadNotification(Signed(body), ExampleNow).Reason.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_reason_outside_the_recordable_set_is_malformed()
+    {
+        Rejection(Signed(Declined("\"reason\":\"line\\u0007bell\"")), ExampleNow)
+            .ShouldBe(NotificationRejectedException.Malformed);
+        Rejection(Signed(Declined($"\"reason\":\"{new string('r', ProviderLimits.MaxReasonLength + 1)}\"")), ExampleNow)
+            .ShouldBe(NotificationRejectedException.Malformed);
+    }
+
+    [Fact]
+    public void A_reason_on_a_kind_that_is_not_a_decline_is_ignored()
+    {
+        string body =
+            "{\"eventId\":\"evt_4\",\"reference\":\"psp_1\",\"kind\":\"authorised\",\"amountMinor\":4210," +
+            "\"currency\":\"EUR\",\"occurredAt\":\"2026-12-04T10:00:00Z\",\"reason\":\"line\\u0007bell\"}";
+
+        Provider.ReadNotification(Signed(body), ExampleNow).Reason.ShouldBeNull();
+    }
+
+    private static string Declined(string reason) =>
+        "{\"eventId\":\"evt_3\",\"reference\":\"psp_1\",\"kind\":\"declined\",\"amountMinor\":4210," +
+        $"\"currency\":\"EUR\",\"occurredAt\":\"2026-12-04T10:00:00Z\",{reason}}}";
+
     private static StartRequest Start(decimal amount) => new(Order, Guid.CreateVersion7(), amount, "EUR");
 
     private string Rejection(ProviderNotificationRequest request, DateTimeOffset now) =>
@@ -476,7 +550,7 @@ public sealed class NeutralProtocolTests : IDisposable
             .RespondWith(Response.Create().WithStatusCode(status).WithBody(body));
     }
 
-    private static ServiceProvider Build(string baseUrl, string? secret)
+    private static ServiceProvider Build(string baseUrl, string? secret, string? previous = null)
     {
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(
@@ -486,6 +560,7 @@ public sealed class NeutralProtocolTests : IDisposable
                     ["Payments:Channels:default:BaseUrl"] = baseUrl,
                     ["Payments:Channels:default:ApiKey"] = "not-a-real-key",
                     ["Payments:Channels:default:NotificationSecret"] = secret,
+                    ["Payments:Channels:default:NotificationSecretPrevious"] = previous,
                     ["Payments:Channels:default:ReturnUrl"] = "https://shop.example/orders/{orderId}",
                     ["Payments:Channels:default:Description"] = "Order {orderId}",
                     ["Payments:Channels:default:Locale"] = "en"

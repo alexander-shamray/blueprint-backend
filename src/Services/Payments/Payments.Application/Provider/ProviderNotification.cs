@@ -1,6 +1,7 @@
 namespace Payments.Application.Provider;
 
 /// <summary>What a provider reported, once the channel has authenticated it.</summary>
+/// <remarks>ADR-236: <paramref name="Reason"/> is a decline's code, and absent from every other kind.</remarks>
 public sealed record ProviderNotification(
     string EventId,
     string Reference,
@@ -8,7 +9,8 @@ public sealed record ProviderNotification(
     decimal Amount,
     string Currency,
     DateTimeOffset OccurredAt,
-    Guid? RefundId)
+    Guid? RefundId,
+    string? Reason = null)
 {
     public const string Authorised = "authorised";
     public const string Captured = "captured";

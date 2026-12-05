@@ -182,6 +182,10 @@ webhooks:
           description: Taken. A repeat of an event id is taken again and changes nothing.
         "401":
           description: Refused, with no reason given.
+        "409":
+          description: >
+            The reference is not one Payments holds yet. Send the same event
+            again; nothing was recorded.
 components:
   securitySchemes:
     channelKey:
@@ -326,3 +330,9 @@ components:
           type: string
           format: uuid
           description: Present with the two refund kinds.
+        reason:
+          type: string
+          maxLength: 100
+          description: >
+            Why a payment was declined, as a code; read with kind declined
+            and ignored with any other.

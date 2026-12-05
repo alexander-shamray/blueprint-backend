@@ -97,6 +97,23 @@ public sealed partial class ProtocolDocumentTests
         documented.ShouldBe(scripted);
     }
 
+    [Fact]
+    public void The_webhook_documents_every_answer_the_ingress_gives_a_sender()
+    {
+        string document = File.ReadAllText(Path.Combine(Root, "docs", "protocols", "payment-provider-v2.yaml"));
+        int from = document.IndexOf("\nwebhooks:", StringComparison.Ordinal);
+        int to = document.IndexOf("\ncomponents:", StringComparison.Ordinal);
+        from.ShouldBeGreaterThan(0);
+        to.ShouldBeGreaterThan(from);
+
+        // ADR-236: taken, refused, and a reference Payments does not hold yet, which the sender sends again.
+        string[] answers = [.. WebhookAnswer().Matches(document[from..to]).Select(m => m.Groups["status"].Value)];
+        answers.ShouldBe(["204", "401", "409"]);
+    }
+
+    [GeneratedRegex("""^        "(?<status>\d{3})":""", RegexOptions.Multiline)]
+    private static partial Regex WebhookAnswer();
+
     [GeneratedRegex("""new\(HttpMethod\.(Get|Post), \$?"(?<route>v2/[^"]*)"\)""")]
     private static partial Regex AdapterRoute();
 

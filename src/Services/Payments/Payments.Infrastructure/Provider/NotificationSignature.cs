@@ -18,8 +18,8 @@ internal static class NotificationSignature
     /// <summary>How far a timestamp may sit from now, either way, before a replay is assumed.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
 
-    /// <exception cref="NotificationRejectedException">It is not signed with the secret, or not now.</exception>
-    public static void Verify(ProviderNotificationRequest request, string? secret, DateTimeOffset now)
+    /// <exception cref="NotificationRejectedException">It is signed with none of the secrets, or not now.</exception>
+    public static void Verify(ProviderNotificationRequest request, IReadOnlyList<string> secrets, DateTimeOffset now)
     {
         string stamp = Single(request, TimestampHeader);
         string signature = Single(request, SignatureHeader);
@@ -28,18 +28,22 @@ internal static class NotificationSignature
             throw new NotificationRejectedException(NotificationRejectedException.Malformed);
 
         // A channel with no secret accepts nothing: an unsigned notification is anyone's.
-        if (string.IsNullOrEmpty(secret))
+        if (secrets.Count == 0)
             throw new NotificationRejectedException(NotificationRejectedException.Signature);
 
         // Lower case only, as the protocol's document says: one signature has one spelling.
         if (signature.Length != 64 || signature.AsSpan().ContainsAnyExcept(LowerHex))
             throw new NotificationRejectedException(NotificationRejectedException.Malformed);
 
-        byte[] expected = Compute(secret, stamp, request.Body.Span);
         byte[] given = Convert.FromHexString(signature);
 
+        // Every secret is tried, with no early exit: the time taken does not say which one matched (ADR-236).
+        bool matched = false;
+        foreach (string secret in secrets)
+            matched |= CryptographicOperations.FixedTimeEquals(Compute(secret, stamp, request.Body.Span), given);
+
         // The signature before the clock, so an unsigned caller learns nothing about the window.
-        if (!CryptographicOperations.FixedTimeEquals(expected, given))
+        if (!matched)
             throw new NotificationRejectedException(NotificationRejectedException.Signature);
 
         long age = now.ToUnixTimeSeconds() - seconds;
