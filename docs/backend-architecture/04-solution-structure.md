@@ -59,7 +59,7 @@ reviewable.
 │           │   └── DependencyInjection.cs   Add<Service>Infrastructure(config)
 │           ├── <Service>.Migrator/          Migration job host (§7.4)
 │           └── <Service>.Api/
-│               └── Program.cs               Its process's ONLY composition root (§4.2)
+│               └── Program.cs               Its host's ONLY composition root (§4.2)
 │
 ├── tests/
 │   ├── Common.Domain.Tests/            The building blocks, under the same
@@ -196,7 +196,7 @@ reviewable.
 the roster. A service whose host is a worker has `<Service>.Worker` where
 `<Service>.Api` would be, and a pure consumer has no `<Service>.Domain`
 either (§4.5). A service may have both hosts, each `Program.cs` the only
-composition root of its own process and both composing the one
+composition root of its own host and both composing the one
 Infrastructure project
 ([ADR-118](adr/ADR-118-notifications-gains-an-api-host-for-device-registration-and-preferences-and-the-push-adapters-stay-in-the-worker-474.md)).
 Which services have which shape is in [E.2.1](appendix-e-reference-domain.md#e21-the-services-and-their-host-shapes).
@@ -1186,7 +1186,7 @@ and cannot authenticate, since the broker holds no shared principal
 ([ADR-036](adr/ADR-036-the-broker-has-a-per-service-identity.md)) — the files
 that name the hosts of the composite host, where the tree has one, so the
 rendered host is a row of its table
-([ADR-226](adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md))
+([ADR-232](adr/ADR-232-the-scaffold-joins-a-rendered-service-to-the-composite-host-and-its-removal-takes-it-out-adding-to-adr-226.md))
 — and, under
 `.github/secret-scan/allowed/`, the file covering each
 entry's tree, one accepted-finding line per

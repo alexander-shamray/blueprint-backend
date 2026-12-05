@@ -80,6 +80,15 @@ is the record that removes the last of those. A second form is a second
 surface for every gate to miss: the composite host needs a smoke of its own
 that walks an order, or it rots unseen while the default form stays green.
 
+**Amended by
+[ADR-230](ADR-230-in-the-composite-host-one-provider-owns-every-span-and-each-meter-no-hosts-factory-made-adding-to-adr-226.md)**:
+one provider of the process's own hears every span and each meter no host's
+factory made, and the propagator is the process's by `HostPropagator`'s
+rule. **Amended by
+[ADR-232](ADR-232-the-scaffold-joins-a-rendered-service-to-the-composite-host-and-its-removal-takes-it-out-adding-to-adr-226.md)**:
+the scaffold adds a rendered service's row. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
