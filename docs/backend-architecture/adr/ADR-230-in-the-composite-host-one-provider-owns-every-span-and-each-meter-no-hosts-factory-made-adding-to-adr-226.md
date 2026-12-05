@@ -73,8 +73,9 @@ itself, so the process holds an exporter a host and one more.
 **Amended by
 [ADR-237](ADR-237-in-the-composite-host-a-span-carries-the-host-whose-work-started-it-adding-to-adr-230.md)**:
 a span says which host it came from, as an attribute the collector makes its
-resource's name, so a service graph and a search by service hold where it
-does, and nothing under `deploy/observability/` selects a span by service.
+resource's name, so a search by service holds where it does, and a service
+graph for every hop but one answered in process, and nothing under
+`deploy/observability/` selects a span by service.
 This record is otherwise unchanged.
 
 ---
