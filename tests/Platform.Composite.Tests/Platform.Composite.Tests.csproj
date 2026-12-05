@@ -44,7 +44,8 @@
          harness its own suite uses. No factory of theirs is built here: the hosts are the composite host's.
          Every one the tree holds, by pattern: the world runs the migrator of each database the composite
          Compose file names, so a rendered service's arrives with its directory (ADR-232). -->
-    <ProjectReference Include="..\*.TestSupport\*.TestSupport.csproj" />
+    <ProjectReference Include="..\*.TestSupport\*.TestSupport.csproj"
+                      Exclude="..\Web.Bff.TestSupport\Web.Bff.TestSupport.csproj" />
   </ItemGroup>
 
 </Project>

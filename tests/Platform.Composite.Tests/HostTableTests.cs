@@ -137,13 +137,11 @@ public sealed partial class HostTableTests
     [Fact]
     public void Every_database_a_row_is_given_has_a_migrator_the_world_runs()
     {
-        string[] rows = [.. HostTable.All.Select(row => row.Key)];
-
         string[] missing =
         [
             .. UnitConnections
                 .Read(Root)
-                .Where(unit => unit.IsSql && rows.Contains(unit.Host))
+                .Where(unit => unit.IsSql)
                 .Select(unit => unit.Database())
                 .Distinct()
                 .Where(database => UnitConnections.MigratorOf(database) is null)
