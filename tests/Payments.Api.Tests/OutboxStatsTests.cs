@@ -1,3 +1,4 @@
+using Payments.Application;
 using Payments.Infrastructure;
 using Payments.Infrastructure.Observability;
 using Payments.TestSupport;
@@ -155,7 +156,7 @@ public sealed class OutboxStatsTests(ServiceFixture fixture) : IAsyncLifetime
                             ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@payments-rabbit.invalid:5672",
                             ["Payments:Channels:default:BaseUrl"] = "https://payments-provider.invalid"
                         })
-                    .Build())
+                    .Build(), PaymentsHost.Api)
             .BuildServiceProvider();
 
         _providers.Add(provider);

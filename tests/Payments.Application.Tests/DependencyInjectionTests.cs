@@ -1,3 +1,4 @@
+using Payments.Application;
 using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +19,7 @@ public class DependencyInjectionTests
     {
         ServiceCollection services = new();
 
-        services.AddPaymentsApplication();
+        services.AddPaymentsApplication(PaymentsHost.Api);
 
         ServiceDescriptor dispatcher = services
             .Where(d => d.ServiceType == typeof(IDispatcher))
@@ -31,7 +32,7 @@ public class DependencyInjectionTests
     {
         ServiceCollection services = new();
 
-        services.AddPaymentsApplication();
+        services.AddPaymentsApplication(PaymentsHost.Api);
 
         ServiceDescriptor clock = services
             .Where(d => d.ServiceType == typeof(TimeProvider))
@@ -45,7 +46,7 @@ public class DependencyInjectionTests
     {
         ServiceCollection services = new();
 
-        services.AddPaymentsApplication();
+        services.AddPaymentsApplication(PaymentsHost.Api);
 
         ServiceDescriptor metrics = services
             .Where(d => d.ServiceType == typeof(RequestMetrics))
@@ -59,7 +60,7 @@ public class DependencyInjectionTests
         // §4.2 registers IDomainEventDispatcher in Application, beside AddDispatcher.
         ServiceCollection services = new();
 
-        services.AddPaymentsApplication();
+        services.AddPaymentsApplication(PaymentsHost.Api);
 
         ServiceDescriptor dispatcher = services
             .Where(d => d.ServiceType == typeof(IDomainEventDispatcher))
@@ -76,7 +77,7 @@ public class DependencyInjectionTests
         // Scoped, not singleton: the registry resolves scoped handlers (§7.5).
         ServiceCollection services = new();
 
-        services.AddPaymentsApplication();
+        services.AddPaymentsApplication(PaymentsHost.Api);
 
         services
             .Where(d => d.ServiceType == typeof(IProjectionRegistry))
@@ -90,7 +91,7 @@ public class DependencyInjectionTests
         // Explicit rather than scanned, since this registration decides what Payments publishes (§9.3).
         ServiceCollection services = new();
 
-        services.AddPaymentsApplication();
+        services.AddPaymentsApplication(PaymentsHost.Api);
 
         services
             .Where(d => d.ServiceType == typeof(IIntegrationEventMapper))
@@ -103,7 +104,7 @@ public class DependencyInjectionTests
     {
         ServiceCollection services = new();
 
-        services.AddPaymentsApplication();
+        services.AddPaymentsApplication(PaymentsHost.Api);
 
         IEnumerable<Type?> behaviours = services
             .Where(d => d.ServiceType == typeof(IPipelineBehavior<,>))
@@ -126,7 +127,7 @@ public class DependencyInjectionTests
     {
         ServiceCollection services = new();
 
-        services.AddPaymentsApplication();
+        services.AddPaymentsApplication(PaymentsHost.Api);
 
         ServiceDescriptor carrier = services
             .Where(d => d.ServiceType == typeof(IdempotencyContext))
@@ -143,7 +144,7 @@ public class DependencyInjectionTests
         // The scan is public-only (§6.2), and a handler it misses registers as nothing.
         ServiceCollection services = new();
 
-        services.AddPaymentsApplication();
+        services.AddPaymentsApplication(PaymentsHost.Api);
 
         services.ShouldContain(d =>
             d.ServiceType == typeof(ICommandHandler<RecordOrderPlacedCommand, Result>));

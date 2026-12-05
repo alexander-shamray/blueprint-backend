@@ -1,3 +1,4 @@
+using Payments.Application;
 using Common.Application;
 using Common.Contracts.Payments.V1;
 using Common.Domain;
@@ -17,7 +18,7 @@ public class PaymentsIntegrationEventMapperTests
     private static IIntegrationEventMapper Mapper()
     {
         ServiceCollection services = new();
-        services.AddPaymentsApplication();
+        services.AddPaymentsApplication(PaymentsHost.Api);
         return services
             .BuildServiceProvider()
             .CreateScope()

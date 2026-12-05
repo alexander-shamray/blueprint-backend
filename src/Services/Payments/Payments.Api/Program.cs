@@ -26,8 +26,8 @@ public partial class Program
         });
 
         builder.AddCommonWebDefaults();                 // §13.2
-        builder.Services.AddPaymentsApplication();       // §6.2
-        builder.Services.AddPaymentsInfrastructure(builder.Configuration);   // §4.2, §7.1
+        builder.Services.AddPaymentsApplication(PaymentsHost.Api);       // §6.2
+        builder.Services.AddPaymentsInfrastructure(builder.Configuration, PaymentsHost.Api);   // §4.2, §7.1
 
         // §3.1's anti-corruption layer; its address is read, and its scheme checked, eagerly.
         builder.Services.AddPaymentChannels(builder.Configuration, builder.Environment);
