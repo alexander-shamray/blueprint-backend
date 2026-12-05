@@ -170,7 +170,8 @@ def _unfenced(body: str) -> list[str]:
         raise InputRefused("the body carries a carriage return that is not part of a CRLF line ending")
     lines: list[str] = []
     fence = ""
-    contained = after_container = comment = html = reference = False
+    indent = 0
+    contained = after_container = comment = html = reference = reopened = False
     for line in body.replace("\r", "").split("\n"):
         if comment:
             # A comment left open past its line is never closed here: whether a later closer ends it turns on block
@@ -190,12 +191,15 @@ def _unfenced(body: str) -> list[str]:
             html = html or (contained and (bool(_HTML_START.match(line)) or _opens_element(line)))
             close = _FENCE_CLOSE.match(line)
             if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
+                # A closer less indented than such a fence's opener may stand outside the container, where GitHub
+                # reads it as a new opener; which one it is turns on the container's content indent.
+                reopened = reopened or (contained and len(line) - len(line.lstrip(" ")) < indent)
                 fence = ""
             continue
         after_container = after_container or bool(_CONTAINER.match(line))
         opener = _FENCE_OPEN.match(line)
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
-            fence, contained = opener.group(1), after_container
+            fence, contained, indent = opener.group(1), after_container, len(line) - len(line.lstrip(" "))
             continue
         # The rows read are the ones the page shows as the table: one after an HTML block start may be hidden, and
         # one the row patterns do not read may still be shown, so both are refused; README.md says which the helper
@@ -209,6 +213,10 @@ def _unfenced(body: str) -> list[str]:
                 raise InputRefused(
                     "a Class or Touch set row sits after a link reference definition, whose title GitHub may carry "
                     "past its line")
+            if reopened:
+                raise InputRefused(
+                    "a Class or Touch set row sits after a fence opened after a list or block quote and closed less "
+                    "indented than it opened, which GitHub may read as a new fence")
             if not (_CLASS_ROW.match(line) or _TOUCH_ROW.match(line)):
                 raise InputRefused(
                     "a Class or Touch set row is indented, quoted, listed, marked up, in another case or in look-alike "
