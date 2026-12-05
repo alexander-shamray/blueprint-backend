@@ -1,7 +1,8 @@
 # ADR-236 — The composite host's fixture reads what the scaffold writes, and CI proves a rendered service in that form, adding to ADR-232
 
 **Decision.** `CompositeWorld`, the fixture that starts every row of
-`HostTable` in one process, names no service. It takes each host's
+`HostTable` in one process, names no host's connections and no database's
+migrator. It takes each host's
 connections from the composite form's Compose file, the lines
 [ADR-232](ADR-232-the-scaffold-joins-a-rendered-service-to-the-composite-host-and-its-removal-takes-it-out-adding-to-adr-226.md)'s
 render already writes and `HostTableTests` already holds each row to, points
@@ -25,10 +26,12 @@ to anchor on and the files it now reads are ones the render is already held
 to.
 **Consequences.** The migrator is found by a naming convention, so a
 service whose test-support project is shaped otherwise is refused by the
-guard and not by the compiler. The BFF, which has no such project, keeps
-the one entry written by hand. The fixture parses a Compose file's lines,
-so a connection written there in another form is a host started against
-the Compose names; `HostTableTests` holds the form. The scaffold build is
+guard and not by the compiler. The BFF, whose test-support project carries
+no migrator, keeps the one entry written by hand, and a key a host needs
+beyond its connections is still written in the fixture, as the reference
+hosts' are. The fixture parses a Compose file's lines, and refuses one that
+names a connection in a form it does not read, since that host would start
+with none. The scaffold build is
 longer by a build of the composite host's tests and the start of every
 host, containers included, which is most of what it now costs; the start
 is its own step and is the part to cut if the job's time is wanted back.
