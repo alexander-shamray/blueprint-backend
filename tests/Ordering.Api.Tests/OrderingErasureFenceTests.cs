@@ -256,6 +256,12 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
 
         public Guid Id => Subject;
 
+        public bool TryGetId(out Guid id)
+        {
+            id = Subject;
+            return true;
+        }
+
         public bool HasPermission(string permission) => true;
     }
 

@@ -913,6 +913,9 @@ public interface ICurrentUser
     /// <summary>Throws, rather than returning <see cref="Guid.Empty"/>, when there is no subject.</summary>
     Guid Id { get; }
 
+    /// <summary>False, rather than throwing, when there is no subject or it is not a GUID (§11.4).</summary>
+    bool TryGetId(out Guid id);
+
     /// <summary>Reads the claim the endpoint policies read (§11.4).</summary>
     bool HasPermission(string permission);
 }
@@ -953,6 +956,8 @@ public sealed class HttpContextCurrentUser(IHttpContextAccessor accessor) : ICur
                 "the identity provider is not issuing 'sub' (§11.5), or MapInboundClaims " +
                 "is off and the raw 'sub' was never translated (§11.3)."));
 
+    public bool TryGetId(out Guid id) => Guid.TryParse(Caller?.FindFirstValue(ClaimTypes.NameIdentifier), out id);
+
     public bool HasPermission(string permission) =>
         Caller?.HasClaim(PermissionClaim.Type, permission) == true;
 }
@@ -963,7 +968,7 @@ public sealed class HttpContextCurrentUser(IHttpContextAccessor accessor) : ICur
 > authentication type carries whatever claims it was given and still reports
 > `IsAuthenticated` false; a member reading `HttpContext.User` directly would
 > therefore answer a subject and grant a permission for a principal this
-> interface says is not a caller. Routing all three through one authenticated
+> interface says is not a caller. Routing every member through one authenticated
 > projection is what makes the contract above true rather than merely
 > documented.
 >
@@ -977,7 +982,7 @@ public sealed class HttpContextCurrentUser(IHttpContextAccessor accessor) : ICur
 > keeps only the identities that answer for themselves.
 
 > **Both types are common, not per-service, and the paths above say so.**
-> Nothing in either type names a service: the port has three members about a
+> Nothing in either type names a service: the port has four members about a
 > principal, and the implementation reads `HttpContext`.
 >
 > The implementation could not go in `Common.Infrastructure` even if one wanted
@@ -1018,11 +1023,11 @@ vocabulary either way.
 
 > **A subject identifier is bound from the principal, never from the request.**
 > On any operation that arrives with a principal behind it — every HTTP command
-> and query in this blueprint — `ICurrentUser.Id` is the only source of "whose
-> order is this". A `CustomerId` sitting in a command record, a query record, a
-> request DTO or a query string is a field any authenticated caller sets to
-> somebody else's subject, and no validator catches it, because `NotEmpty()` is
-> true of another customer's GUID.
+> and query in this blueprint — `ICurrentUser`'s subject, read by `Id` or by
+> `TryGetId`, is the only source of "whose order is this". A `CustomerId`
+> sitting in a command record, a query record, a request DTO or a query string
+> is a field any authenticated caller sets to somebody else's subject, and no
+> validator catches it, because `NotEmpty()` is true of another customer's GUID.
 
 > **The message path is covered too, and the rule there is one word
 > different: re-derived, never bound.** A command arriving over the broker has
