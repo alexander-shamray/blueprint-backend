@@ -78,7 +78,7 @@ class GhShim:
         if timeout_program is not None:
             env["GH_READ_TIMEOUT"] = timeout_program
         return subprocess.run(
-            [BASH, str(scripts / helper), arg],
+            [BASH, str(scripts / helper), *([] if arg is None else [arg])],
             capture_output=True, text=True, encoding="utf-8", env=env,
         )
 
@@ -689,6 +689,65 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
                 self.assertEqual(0, r.returncode, r.stderr)
                 self.assertEqual(["class D", "inside docs/x.md"], r.stdout.splitlines())
 
+    def test_a_row_spelled_another_way_outside_a_fence_is_refused(self):
+        # GitHub renders an indented or pipeless row, or one with a tab beside its label, as a table row the row
+        # patterns never read, so a hidden `| Class | E |` beside a visible ` | Class | D |` was judged as E. The CI
+        # gate refuses such a row, and a verdict here would pass a body CI refuses.
+        table = "| Class | D |\n| Touch set | docs/x.md |\n"
+        refusal = ("a Class or Touch set row is indented, has no leading pipe or has a tab beside its label, "
+                   "which GitHub may still show as the table\n")
+        for row in (" | Class | E |", "   | Touch set | src/y.py |", "Class | E |", "Touch set | src/y.py |",
+                    "|\tClass | E |", "\t| Class | E |", "| Touch set\t| src/y.py |"):
+            with self.subTest(row=row):
+                r = self._run_locality_with_gh(self._gh_printing(table + row + "\n"))
+                self.assertEqual((3, "", refusal), (r.returncode, r.stdout, r.stderr))
+        # The same spelling inside a fence is an example, and is still skipped.
+        r = self._run_locality_with_gh(self._gh_printing("```\n | Class | E |\nClass | E |\n```\n" + table))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual(["class D", "inside docs/x.md"], r.stdout.splitlines())
+
+    def test_a_row_after_an_html_block_start_is_refused(self):
+        # GitHub folds a `<details>` element away and drops a `<script>` one, markdown inside included and past
+        # blank lines, and where one ends turns on nesting, quoted attributes and inline context a line reader cannot
+        # see. So, as after an HTML comment left open and as the CI gate refuses it, every row after a start other
+        # than a comment's is refused, closed or not.
+        table = "| Class | D |\n| Touch set | docs/x.md |\n"
+        hidden = "| Class | E |\n"
+        refusal = "a Class or Touch set row sits after an HTML block start, which GitHub may hide\n"
+        for name, body in (
+            ("details", "<details>\n" + hidden + "</details>\n\n" + table),
+            ("indented div", "   <div hidden>\n" + table),
+            ("row lines after the start", "<div>\ntext\n" + table),
+            ("script past a blank line", "<script>\n\n" + hidden + "</script>\n\n" + table),
+            ("upper-case style", "<STYLE>\n\n" + table + "</STYLE>\n"),
+            ("details past a blank line", "<details>\n\n" + hidden + "\n</details>\n\n" + table),
+            ("nested details", "<details>\n<details>\n</details>\n\n" + hidden + "\n</details>\n\n" + table),
+            ("end tag in an attribute", "<div title=\"</div>\">\n\n" + hidden + "\n</div>\n\n" + table),
+            ("details closed before the table", "<details>\n\nnote\n\n</details>\n\n" + table),
+            ("void element", "<br>\n\n" + table),
+            ("closing tag", "</div>\n\n" + table),
+            ("processing instruction", "<?x\n\n" + hidden + "?>\n\n" + table),
+            ("declaration", "<!DOCTYPE html>\n" + table),
+            ("cdata", "<![CDATA[\n\n" + hidden + "]]>\n\n" + table),
+            ("an indented row after the start", "<div>\n | Class | D |\n"),
+        ):
+            with self.subTest(name=name):
+                r = self._run_locality_with_gh(self._gh_printing(body))
+                self.assertEqual((3, "", refusal), (r.returncode, r.stdout, r.stderr))
+        # HTML that starts no block before the table, or one inside a fence, hides nothing the table holds.
+        for name, body in (
+            ("comment closed on its line", "<!-- note -->\n" + table),
+            ("html after the table", table + "<div>\n"),
+            ("indented four", "    <div>\n\n" + table),
+            ("inline html in prose", "Prose with <b>bold</b>.\n\n" + table),
+            ("a lone angle bracket", "< 3 items\n\n" + table),
+            ("an element in a fence", "```\n<details>\n```\n\n" + table),
+        ):
+            with self.subTest(name=name):
+                r = self._run_locality_with_gh(self._gh_printing(body))
+                self.assertEqual(0, r.returncode, r.stderr)
+                self.assertEqual(["class D", "inside docs/x.md"], r.stdout.splitlines())
+
     def test_a_lone_carriage_return_is_refused(self):
         # A lone CR ends a line for GitHub and not for this helper, so `note` + CR + an opener fences the table on
         # the page and not here; the CI gate refuses it, and so does the helper. CRLF endings are still read. printf
@@ -1051,12 +1110,15 @@ class AStalledGhReadEndsAtTheBound(GhShim, unittest.TestCase):
         helpers = sorted(p.name for p in SCRIPTS.glob("pr-*.sh"))
         # Named, so a glob that stopped finding one fails rather than passing on fewer.
         self.assertLessEqual(
-            {"pr-closure-input.sh", "pr-for-branch.sh", "pr-locality.sh", "pr-state.sh"},
+            {"pr-closure-input.sh", "pr-dependabot-list.sh", "pr-for-branch.sh", "pr-locality.sh",
+             "pr-main-checks.sh", "pr-state.sh"},
             set(helpers),
         )
         # Under GNU `timeout`, and under the watchdog a host without it runs, as macOS, which ships none.
         for helper, program in itertools.product(helpers, (None, "no-such-timeout")):
-            arg = "some-branch" if helper == "pr-for-branch.sh" else "187"
+            # A helper that takes no argument refuses one before its first read, which would leave the bound unasked.
+            arg = {"pr-for-branch.sh": "some-branch", "pr-dependabot-list.sh": None,
+                   "pr-main-checks.sh": None}.get(helper, "187")
             with self.subTest(helper=helper, timeout=program or "timeout"):
                 start = time.monotonic()
                 r = self._run_helper_with_gh(helper, arg, "exec sleep 30\n", bound="1", timeout_program=program)
