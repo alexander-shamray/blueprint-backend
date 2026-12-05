@@ -111,7 +111,7 @@ public sealed class ApplyStartResultHandler(
             return Result.Success(StartApplied.Recorded);
 
         // The void key and the refund id make a retry of this unit a replay at the provider. The cancellation's
-        // decline is already out, so a return that fails rolls back and the redelivery asks again.
+        // decline is already out, so a failed return rolls back and faults; a replay from the error queue asks again.
         if (command.Answer is StartResult.Captured captured)
         {
             if (await ReturnAsync(provider, intent, captured, ct) is { } unreturned)
