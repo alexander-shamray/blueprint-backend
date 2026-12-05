@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 namespace Payments.Infrastructure.Retention;
 
-/// <summary>ADR-244's window over ADR-241's notification log, the worker's alone.</summary>
+/// <summary>ADR-250's window over ADR-241's notification log, the worker's alone.</summary>
 /// <remarks>
 /// Apart from <c>RetentionPurgeService</c>, whose tables are every service's and whose windows are §9.5's. A row
 /// that goes takes the memory of its event with it: a resend after that finds the intent already moved.

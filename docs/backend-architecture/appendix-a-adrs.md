@@ -256,7 +256,7 @@ decision looks wrong.
 | **ADR-247** | [A provider channel whose circuit is open holds back its own messages, and no Payments endpoint stops, amending ADR-070 and ADR-234](adr/ADR-247-a-provider-channel-whose-circuit-is-open-holds-back-its-own-messages-and-no-payments-endpoint-stops.md) |
 | **ADR-248** | [A payment that waits on its customer is published, and the buyer's order detail carries what it asks, amending ADR-051 and ADR-235](adr/ADR-248-a-payment-that-waits-on-its-customer-is-published-and-the-buyers-order-detail-carries-what-it-asks.md) |
 | **ADR-249** | [The payment simulator calls back through a console that reads its log and signs a verdict, amending ADR-241](adr/ADR-249-the-payment-simulator-calls-back-through-a-console-that-reads-its-log-and-signs-a-verdict.md) |
-| **ADR-244** | [Payments gains a worker host that rolls in place and purges the notification log, amending ADR-153 and ADR-241](adr/ADR-244-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md) |
+| **ADR-250** | [Payments gains a worker host that rolls in place and purges the notification log, amending ADR-153 and ADR-241](adr/ADR-250-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md) |
 
 ---
 
