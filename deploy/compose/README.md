@@ -422,6 +422,15 @@ A stress run whose k6 is on a second machine adds
 Keycloak and Grafana on a LAN address as well; that README's *Running it from
 a second machine* brings it up and takes it down (ADR-172).
 
+The composite form has its own, `docker-compose.composite.stress.yml`, since
+the one above names services that model does not have. It repeats that file's
+keys under each host's prefix, and `StressOverrideTests` in
+`tests/Platform.Composite.Tests` holds the two alike (ADR-242):
+
+```bash
+docker compose -f deploy/compose/docker-compose.composite.yml -f deploy/compose/docker-compose.composite.stress.yml up -d --build --wait
+```
+
 The host process reads none of the `environment:` blocks above, so every key
 Catalog and Ordering refuse to start without, which §14.1 names, has to reach
 them another way. Same values, host names in place of service names, and the

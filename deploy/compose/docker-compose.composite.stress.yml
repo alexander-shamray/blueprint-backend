@@ -1,0 +1,49 @@
+# ADR-242's stress override for ADR-226's composite form, added after
+# docker-compose.composite.yml and never alone. It owns no value: each host's
+# keys are docker-compose.stress.yml's under the host's Hosts__{name}__
+# prefix, which Platform.Composite.Tests holds key for key, and the observer's
+# bounds and the generator are that file's services, extended.
+
+# One process exports every host's spans (ADR-230), so the share is set
+# once, on it, and no host merges it. The anchor is the baseline override's,
+# repeated because a YAML anchor does not cross a file; the same suite holds
+# the two alike.
+x-trace-sampling: &trace-sampling
+  OTEL_TRACES_SAMPLER: "parentbased_traceidratio"
+  OTEL_TRACES_SAMPLER_ARG: "0.1"
+
+services:
+  # No replicas: the form runs one of each host, so ADR-158's floor for
+  # Ordering is the default form's alone, and a figure from here is read
+  # against one dispatcher.
+  composite:
+    environment:
+      <<: *trace-sampling
+      Hosts__gateway__RateLimits__AnonymousPermitLimit: "1000000"
+      Hosts__gateway__RateLimits__AuthenticatedTokenLimit: "1000000"
+      Hosts__gateway__RateLimits__AuthenticatedTokensPerPeriod: "1000000"
+      Hosts__gateway__Logging__LogLevel__Microsoft.AspNetCore.Hosting: "Warning"
+      Hosts__gateway__Logging__LogLevel__Yarp.ReverseProxy.Forwarder: "Warning"
+      Hosts__shipping-worker__CarrierPacing__FulfilmentClaimBatchSize: "50"
+      Hosts__shipping-worker__CarrierPacing__FulfilmentLeaseSeconds: "2160"
+      Hosts__shipping-worker__CarrierPacing__FulfilmentTick: "00:00:01"
+      Hosts__shipping-worker__CarrierPacing__TrackingClaimBatchSize: "200"
+      Hosts__shipping-worker__CarrierPacing__TrackingTick: "00:00:01"
+      Hosts__shipping-worker__CarrierPacing__TrackingPollInterval: "00:00:05"
+      Hosts__notifications-worker__SendPacing__SendClaimBatchSize: "200"
+      Hosts__notifications-worker__SendPacing__SendTick: "00:00:01"
+      Hosts__notifications-worker__SendPacing__PushClaimBatchSize: "200"
+      Hosts__notifications-worker__SendPacing__PushTick: "00:00:01"
+
+  grafana:
+    extends: { file: docker-compose.stress.yml, service: grafana }
+
+  otel-collector:
+    extends: { file: docker-compose.stress.yml, service: otel-collector }
+
+  # The gateway is a port of the one container here, the one composite.json
+  # gives it, where the default form's is a container of its own.
+  k6:
+    extends: { file: docker-compose.stress.yml, service: k6 }
+    environment:
+      - BASE_URL=http://composite:5000

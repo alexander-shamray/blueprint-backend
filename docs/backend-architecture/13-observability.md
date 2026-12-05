@@ -274,13 +274,16 @@ Filtering health checks out of traces is not cosmetic — at a ten-second probe
 interval across a dozen pods they would otherwise dominate both trace volume and
 storage cost.
 
-**Every trace is kept, except under the stress override.** No line above sets
+**Every trace is kept, except under a stress override.** No line above sets
 a sampler, so the SDK reads its own `OTEL_TRACES_SAMPLER` and
 `OTEL_TRACES_SAMPLER_ARG`, and their absence means parent-based always-on.
-Only `deploy/compose/docker-compose.stress.yml` sets them, from its
-`x-trace-sampling` anchor: every host that exports telemetry keeps the share
-of traces the anchor names, parent-based, so a trace is kept or dropped whole
-across hosts. Under that load, tracing every request
+Only the stress overrides set them. `deploy/compose/docker-compose.stress.yml`
+does from its `x-trace-sampling` anchor: every host that exports telemetry
+keeps the share of traces the anchor names, parent-based, so a trace is kept
+or dropped whole across hosts. The composite form's override repeats the
+anchor on its one process, held equal to that one
+([ADR-242](adr/ADR-242-the-composite-form-has-a-stress-override-of-its-own-held-to-the-default-forms.md)).
+Under that load, tracing every request
 made the trace store the observer's largest cost, and nothing the stress run
 reads comes from a trace
 ([ADR-160](adr/ADR-160-the-stress-override-samples-traces-parent-based-1533.md)).
