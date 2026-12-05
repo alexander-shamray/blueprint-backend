@@ -1205,6 +1205,7 @@ peer's authorization middleware answers a gRPC call too, or a `grpc-status`
 of `Unauthenticated` should a method ever raise one:
 
 ```csharp
+[OutboundCredential]
 public sealed class ClientCredentialsHandler(ITokenCache tokens, IOptions<ServiceIdentityOptions> identity)
     : DelegatingHandler
 {
