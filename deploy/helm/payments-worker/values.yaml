@@ -1,0 +1,136 @@
+# Payments' worker host, per §15.3 and ADR-245: §15.3's worker shape on the
+# API's database, migrated by the API's chart. Nothing arrives at it, so what
+# is specific here is how much is switched off.
+
+workload:
+  # Nothing dials this workload; every object the chart renders is named from
+  # it (_helpers.tpl).
+  name: payments-worker
+
+# Two, for availability across a node drain. Every pass claims or deletes its
+# own rows, so a second replica repeats nothing; CPU says nothing about a host
+# that waits, so no autoscaler sets this (ADR-063).
+replicaCount: 2
+
+# §15.5's canary track, off, and nothing turns it on: the release declares no
+# signal a rung could read, so the rollout rolls it in place (ADR-245).
+canary:
+  enabled: false
+
+image:
+  # Registry namespace only; each workload appends its own name (§7.4).
+  registry: registry.example.com/commerce
+  # `-worker`, not `-api`: the image is the host, and this host is a worker.
+  api: payments-worker
+  # No migrator key, and no templates/migrate-job.yaml: the schema is the
+  # payments chart's to migrate, since two hooks over one schema race
+  # (ADR-118). smoke.sh asserts the two halves agree.
+
+  # Supplied by CI, never "latest", and empty rather than defaulted: a deploy
+  # that cannot name its tag must fail, not roll something (§15.3).
+  tag: ""
+  pullPolicy: IfNotPresent
+
+ports:
+  # §13.5's health endpoint and nothing else. Declared because the kubelet
+  # reaches a container port without a Service in front of it (§15.3).
+  - name: http
+    containerPort: 8080
+
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits:   { memory: 512Mi }          # No CPU limit — §15.3.
+
+# Off, which is the other half of replicaCount above. Written down rather than
+# omitted (§15.3): a capability is a claim a chart makes.
+autoscaling:
+  enabled: false
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Spread across nodes as a rule and across zones as a preference (§15.3).
+topologySpread:
+  maxSkew: 1
+  whenUnsatisfiable:
+    node: DoNotSchedule
+    zone: ScheduleAnyway
+
+# One hosted loop to drain, whose statement in flight is a bounded delete.
+# Must exceed the host's own shutdown timeout — §15.3 carries the argument.
+terminationGracePeriodSeconds: 45
+
+probes:
+  probePort: http
+  liveness:  { path: /health/live,  initialDelaySeconds: 10, periodSeconds: 10 }
+  readiness: { path: /health/ready, initialDelaySeconds: 5,  periodSeconds: 5 }
+  startup:   { path: /health/startup, failureThreshold: 30,  periodSeconds: 2 }
+
+service:
+  # False: a worker's safety comes from having no route (§15.3).
+  enabled: false
+
+ingress:
+  # False, and refused with the Service off anyway (_ingress.tpl).
+  enabled: false
+
+identity:
+  # The authority alone, which the host reads eagerly at start (§11.3). No
+  # token reaches it and it calls no peer, so it holds no grant (§11.5).
+  authority: https://id.example.com/realms/commerce
+  clientCredentials: false
+
+database:
+  enabled: true
+  # GetConnectionString("Payments"), the API's database and its runtime
+  # login. No migrator Secret: the hook that would mount it is the payments
+  # chart's.
+  connectionName: Payments
+  runtimeSecretRef:
+    name: payments-database
+    key: connection-string
+
+# No bus: the host registers no consumer and publishes nothing (ADR-245), so
+# the broker account is the API's alone. Declared rather than omitted (§15.3).
+broker:
+  enabled: false
+
+# No Redis (§8.1), as for the API.
+redis:
+  enabled: false
+
+observability:
+  otlpEndpoint: http://otel-collector.observability:4317
+  # The host's own service.name (§13.2). The pod's annotation states it, and
+  # the deployed collector overwrites the name a sender reports with it
+  # (ADR-224).
+  serviceName: Payments.Worker
+
+extraConfigMaps: []
+
+# ADR-065's fence. Nothing in: the kubelet's probes are not a NetworkPolicy
+# peer. Out to the identity provider and the database beside every host's DNS
+# and telemetry; an empty list is refused wherever a capability above dials
+# it, since a rule with no peer admits all.
+networkPolicy:
+  ingressFrom: []
+  egressTo: []
+  dns:
+    to:
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+        podSelector: { matchLabels: { k8s-app: kube-dns } }
+  telemetry:
+    to:
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: observability } }
+  identity: { to: [] }
+  database: { port: 1433, to: [] }
+
+# ADR-079's opt-out: the connection names this deployment runs in plaintext.
+# Empty, the host refuses every hop not encrypted and verified.
+transport:
+  plaintext: []
+
+# ADR-104 gives Payments no switch, and this host reads none.
+suspendable: false
+suspended: false

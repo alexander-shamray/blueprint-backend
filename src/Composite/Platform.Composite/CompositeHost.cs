@@ -142,7 +142,7 @@ public sealed class CompositeHost : IAsyncDisposable
                     Services = registrations =>
                     {
                         // A signal stops the process once, through RunAsync, and not each host through a
-                        // listener of its own, which would read as ten hosts failing.
+                        // listener of its own, which would read as every host failing.
                         registrations.AddSingleton<IHostLifetime, ProcessOwnedLifetime>();
 
                         foreach (IConfigurationSection client in own.GetSection(GrpcClientsSection).GetChildren())

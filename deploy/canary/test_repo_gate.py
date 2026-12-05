@@ -53,6 +53,54 @@ class SignalTests(unittest.TestCase):
 
         self.assertTrue(any("declares no signal" in f for f in failures), failures)
 
+    def _unjudged_gateway(self, **fields) -> dict:
+        document = json.loads(json.dumps(self.document))
+        gateway = document["workloads"]["gateway"]
+        gateway["signals"] = []
+        gateway.update(fields)
+        return document
+
+    def test_a_workload_with_no_signal_is_told_to_leave_the_ladder(self) -> None:
+        failures = repo_gate.check(self._unjudged_gateway(httpExemption="nothing reaches it"))
+
+        self.assertTrue(any("declares no signal" in f and "offLadder" in f for f in failures), failures)
+
+    def test_a_workload_with_no_signal_may_roll_in_place(self) -> None:
+        """ADR-245: nothing arrives at it, so no rung could judge it, and it never climbs one."""
+        worker = self.document["workloads"]["payments-worker"]
+        self.assertEqual([], worker["signals"])
+        self.assertIn("offLadder", worker)
+
+        failures = repo_gate.check(self.document)
+
+        self.assertEqual([], [f for f in failures if "workloads.payments-worker" in f], failures)
+
+    def test_a_workload_something_arrives_at_cannot_argue_its_way_off_the_ladder(self) -> None:
+        """The premise is the chart's to state: a Service or a broker account is somewhere work arrives."""
+        document = self._unjudged_gateway(httpExemption="nothing reaches it", offLadder="nothing to judge it on")
+
+        failures = repo_gate.check(document)
+
+        self.assertTrue(
+            any("workloads.gateway" in f and "nothing arrives at" in f and "service" in f for f in failures),
+            failures)
+
+    def test_a_worker_with_a_broker_account_cannot_leave_the_ladder_unjudged(self) -> None:
+        document = json.loads(json.dumps(self.document))
+        shipping = document["workloads"]["shipping"]
+        shipping["signals"] = []
+        shipping["offLadder"] = "nothing to judge it on"
+
+        failures = repo_gate.check(document)
+
+        self.assertTrue(
+            any("workloads.shipping" in f and "under broker:" in f for f in failures), failures)
+
+    def test_a_workload_with_no_signal_still_argues_its_http_exemption(self) -> None:
+        failures = repo_gate.check(self._unjudged_gateway(offLadder="nothing to judge it on"))
+
+        self.assertTrue(any("workloads.gateway" in f and "httpExemption" in f for f in failures), failures)
+
     def test_a_workload_declaring_an_unknown_signal_fails(self) -> None:
         document = json.loads(json.dumps(self.document))
         document["workloads"]["gateway"]["signals"] = ["grpc"]

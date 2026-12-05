@@ -256,13 +256,23 @@ fi
 # ladder's charts alone and hold the others to the release's own shape.
 LADDER_CHARTS="$(charts_where ladder yes)"
 OFF_LADDER_CHARTS="$(charts_where ladder no)"
+# ADR-245's third class: off the ladder because nothing arrives at the host to
+# judge it on, and otherwise an ordinary worker, so it keeps the default
+# rolling update and its disruption budget and is asked for no canary.
+UNJUDGED_CHARTS="$(charts_where ladder unjudged)"
+ROLLING_CHARTS="$LADDER_CHARTS $UNJUDGED_CHARTS"
 on_ladder() { case " $LADDER_CHARTS " in *" $1 "*) return 0 ;; esac; return 1; }
 
-laddered="$(printf '%s\n' $LADDER_CHARTS $OFF_LADDER_CHARTS | sort | tr '\n' ' ' | sed 's/ *$//')"
+laddered="$(printf '%s\n' $LADDER_CHARTS $OFF_LADDER_CHARTS $UNJUDGED_CHARTS | sort | tr '\n' ' ' | sed 's/ *$//')"
 if [ "$laddered" = "$listed" ]; then
-    pass 'every chart is classified as on the ladder or off it'
+    pass 'every chart is classified as on the ladder, off it under Recreate, or off it unjudged'
 else
-    fail "LADDER_CHARTS + OFF_LADDER_CHARTS ($laddered) do not partition SERVICE_CHARTS ($listed)"
+    fail "LADDER_CHARTS + OFF_LADDER_CHARTS + UNJUDGED_CHARTS ($laddered) do not partition SERVICE_CHARTS ($listed)"
+fi
+if [ -n "$UNJUDGED_CHARTS" ]; then
+    pass "the unjudged class is read from the descriptors ($UNJUDGED_CHARTS)"
+else
+    fail 'no chart is classified unjudged, so the sections that ask it of one ask nothing'
 fi
 
 # The charts whose host calls out under a grant of its own (ADR-052), named by
@@ -1702,7 +1712,7 @@ for chart in $FIXED_REPLICA_CHARTS; do
     check "$chart carries a replica count of its own" test "$(count '^ *replicas:' "$OUT/$chart.yaml")" -eq 1
 done
 
-for chart in $LADDER_CHARTS; do
+for chart in $ROLLING_CHARTS; do
     check "$chart renders a PodDisruptionBudget" \
         test "$(count '^kind: PodDisruptionBudget$' "$OUT/$chart.yaml")" -eq 1
 done
@@ -1727,7 +1737,7 @@ for chart in $OFF_LADDER_CHARTS; do
         "strategy is not Recreate on the $chart chart" --set strategy=null
 done
 check 'every other chart rolls by the default RollingUpdate' \
-    test "$(cat $(for chart in $LADDER_CHARTS; do printf '%s ' "$OUT/$chart.yaml"; done) | count '^  strategy:$' /dev/stdin)" -eq 0
+    test "$(cat $(for chart in $ROLLING_CHARTS; do printf '%s ' "$OUT/$chart.yaml"; done) | count '^  strategy:$' /dev/stdin)" -eq 0
 refuses_chart catalog 'a strategy other than Recreate fails the render' \
     'strategy is "RollingUpdate", and a chart states Recreate or nothing' --set-string strategy=RollingUpdate
 refuses_chart catalog 'Recreate over three replicas fails the render' \

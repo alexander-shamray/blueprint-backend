@@ -168,11 +168,11 @@ jobs:
         env:
           WORKLOAD: ${{ inputs.workload }}
 
-      # ADR-153: a release whose one replica holds what it serves in memory is
-      # off the ladder, since a rung's canary is a second pod. The two steps
-      # that climb run only `on` and the in-place upgrade only `off`; `required`
-      # and `plan` refuse such a workload too, so a condition lost here stops
-      # the climb before it scales anything rather than running it.
+      # Off the ladder: a release whose one replica holds what it serves, since
+      # a canary is a second pod (ADR-153), and one nothing arrives at, which no
+      # rung can judge (ADR-245). The steps that climb run only `on`, the
+      # in-place upgrade only `off`; `required` and `plan` refuse such a workload
+      # too, so a condition lost here stops the climb before it scales anything.
       - name: Whether the workload climbs the ladder
         id: ladder
         run: |
@@ -806,11 +806,11 @@ jobs:
           WORKLOAD: ${{ inputs.workload }}
           TAG: ${{ inputs.tag }}
 
-      # ADR-153's release off the ladder is upgraded where it stands, under
-      # its chart's Recreate, so the old pod stops before the new one starts.
-      # The promotion's terms otherwise: its own overrides over the checked-out
-      # chart, the verified digests and the checked authority, and `--atomic`
-      # because this mutates the one release there is.
+      # A release off the ladder is upgraded where it stands: ADR-153's under
+      # Recreate, the old pod stopped before the new starts, and ADR-245's under
+      # its rolling update. The promotion's terms otherwise: its own overrides
+      # over the checked-out chart, the verified digests and the checked
+      # authority, and `--atomic` because this mutates the one release there is.
       - name: Roll a release off the ladder in place
         if: steps.ladder.outputs.ladder == 'off'
         run: |

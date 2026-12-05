@@ -174,7 +174,9 @@ def _smoke_case(name: str, entry: dict) -> list[str]:
             )
         lines.append(f"{chart} {key} {'yes' if smoke[key] else 'no'}")
     # ADR-153's release off the ladder renders no canary and no disruption budget, which smoke.sh asks of the rest.
-    lines.append(f"{chart} ladder {'no' if 'offLadder' in entry else 'yes'}")
+    # ADR-245's is off it for want of a signal and keeps a rolling update and its budget, so it is a class of its own.
+    ladder = "yes" if "offLadder" not in entry else "no" if entry.get("signals") else "unjudged"
+    lines.append(f"{chart} ladder {ladder}")
     if smoke["migrator"] and not smoke["database"]:
         raise PlanError(
             f"workloads.{name}.smoke says the chart {chart!r} migrates a database "

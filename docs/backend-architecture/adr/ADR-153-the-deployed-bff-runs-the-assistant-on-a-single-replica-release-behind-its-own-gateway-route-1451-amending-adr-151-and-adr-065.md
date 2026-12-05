@@ -71,6 +71,13 @@ no upload signer, so it holds `web-bff`'s client and runtime login and no
 longer its broker account or store pair, and the store's allow-list no longer
 names it. This record is otherwise unchanged.
 
+**Amended by
+[ADR-245](ADR-245-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)**,
+under which `offLadder` is argued by a second kind of release too: one that
+declares no signal because nothing arrives at it, which keeps its chart's
+rolling update and its disruption budget. What this record says of
+`Recreate` holds of a release that declares a signal.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

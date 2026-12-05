@@ -1,3 +1,4 @@
+using Payments.Application;
 using System.Text.Json;
 using Common.Infrastructure.Outbox;
 using Common.TestSupport;
@@ -67,7 +68,7 @@ public class OutboxSerialisationTests
             .Build();
 
         ServiceCollection services = new();
-        services.AddPaymentsInfrastructure(configuration);
+        services.AddPaymentsInfrastructure(configuration, PaymentsHost.Api);
         return services.BuildServiceProvider();
     }
 

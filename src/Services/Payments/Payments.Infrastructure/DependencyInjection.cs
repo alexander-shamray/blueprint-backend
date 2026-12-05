@@ -1,4 +1,5 @@
 using Common.Infrastructure.Transport;
+using Payments.Application;
 using Payments.Application.Orders;
 using Payments.Application.Privacy;
 using Payments.Domain.Intents;
@@ -7,6 +8,7 @@ using Payments.Domain.Refunds;
 using Payments.Infrastructure.Messaging;
 using Payments.Infrastructure.Observability;
 using Payments.Infrastructure.Persistence;
+using Payments.Infrastructure.Retention;
 using Common.Application;
 using Common.Contracts;
 using Common.Infrastructure.Idempotency;
@@ -23,9 +25,14 @@ namespace Payments.Infrastructure;
 /// <summary>The one registration method this layer exposes (§4.2), and the assembly's <c>typeof</c> anchor.</summary>
 public static class DependencyInjection
 {
+    /// <param name="host">
+    /// Which of the service's two hosts is composing (ADR-245): the worker shares the database and none of the
+    /// API's bus, consumers or outbox loops, so a second process never runs a second set of them.
+    /// </param>
     public static IServiceCollection AddPaymentsInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        PaymentsHost host)
     {
         // ADR-079, before any connection below is opened.
         services.AddTransportSecurity();
@@ -41,7 +48,8 @@ public static class DependencyInjection
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<PaymentsDbContext>());
 
         // Each layer scans itself (§6.2); scanning only Application would skip this layer's command mappers.
-        services.AddPluggableFrom(typeof(DependencyInjection).Assembly);
+        if (host == PaymentsHost.Api)
+            services.AddPluggableFrom(typeof(DependencyInjection).Assembly);
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3
         services.AddScoped<IPaymentOrderStore, SqlPaymentOrderStore>();      // §3.2, §6.3
@@ -52,7 +60,6 @@ public static class DependencyInjection
         services.AddScoped<IRefundRepository, RefundRepository>();
         services.AddScoped<IPaymentNotificationLog, PaymentNotificationLog>();                 // ADR-241
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
-        services.AddScoped<IErasureReporter, ErasureReporter>();                               // ADR-094
 
         // §8.5's durable half, in EfUnitOfWork's transaction through the alias above. A missing line fails the
         // first command, not startup: ValidateOnBuild never constructs TransactionBehavior's open generic.
@@ -89,6 +96,43 @@ public static class DependencyInjection
         // §13.3's messaging instruments.
         services.AddSingleton<MessagingMetrics>();
 
+        // §2: no Redis, yet RetentionPurgeService resolves IIdempotencyStore for ADR-039's marker purge.
+        services.AddSingleton<IIdempotencyStore, NoClaimsIdempotencyStore>();
+
+        if (host == PaymentsHost.Api)
+            services.AddApiHalf(configuration);
+        else
+            services.AddWorkerHalf();
+
+        // §6.5's read side, singleton as E.2.6's sample has it, on the runtime key rather than the migrator's (§7.1).
+        services.AddSingleton<IDbConnectionFactory>(
+            new SqlConnectionFactory(configuration.GetConnectionString("Payments")!));
+
+        // Readiness lives here, not in Common.Web, because it needs the connection string (§13.5).
+        services
+            .AddHealthChecks()
+            .AddSqlServer(configuration.GetConnectionString("Payments")!, name: "sql", tags: ["ready"]);
+
+        return services;
+    }
+
+    private static void AddWorkerHalf(this IServiceCollection services)
+    {
+        // ADR-245's window over the notification log, read at start as every host's options are (§15.4).
+        services
+            .AddOptions<NotificationLogOptions>()
+            .BindConfiguration(NotificationLogOptions.SectionName)
+            .Validate(
+                o => o.Retention >= NotificationLogOptions.MinimumRetention,
+                $"{NotificationLogOptions.SectionName}:Retention is shorter than a day, and a channel that resends " +
+                "would find its event forgotten.")
+            .ValidateOnStart();
+
+        services.AddHostedService<PaymentsRetentionService>();
+    }
+
+    private static void AddApiHalf(this IServiceCollection services, IConfiguration configuration)
+    {
         // §13.6's outbox gauges, singletons so one meter holds one set of instruments. OutboxStats runs in gauge
         // callbacks, so it gets the runtime key (§7.1) with its own bounded connect timeout, which no query inherits.
         string metricsConnectionString =
@@ -104,8 +148,8 @@ public static class DependencyInjection
         // Constructs the metrics singletons at start, before the bus, so they exist for the first message (§13.6).
         services.AddHostedService<MetricsInitialiser>();
 
-        // §2: no Redis, yet RetentionPurgeService resolves IIdempotencyStore for ADR-039's marker purge.
-        services.AddSingleton<IIdempotencyStore, NoClaimsIdempotencyStore>();
+        // ADR-094's report, which sends on the bus and so is the API's alone.
+        services.AddScoped<IErasureReporter, ErasureReporter>();
 
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
@@ -119,16 +163,5 @@ public static class DependencyInjection
 
         // §9.4's, §9.5's and §8.5's retention. Last, so first stopped: an interrupted purge loses nothing.
         services.AddHostedService<RetentionPurgeService>();
-
-        // §6.5's read side, singleton as E.2.6's sample has it, on the runtime key rather than the migrator's (§7.1).
-        services.AddSingleton<IDbConnectionFactory>(
-            new SqlConnectionFactory(configuration.GetConnectionString("Payments")!));
-
-        // Readiness lives here, not in Common.Web, because it needs the connection string (§13.5).
-        services
-            .AddHealthChecks()
-            .AddSqlServer(configuration.GetConnectionString("Payments")!, name: "sql", tags: ["ready"]);
-
-        return services;
     }
 }

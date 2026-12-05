@@ -2,7 +2,7 @@
 # This file in place of docker-compose.yml is the whole switch; README.md gives
 # the command. The infrastructure, the migrators and the simulators are the
 # units' own, by reference, so the two forms cannot drift on them; what this
-# file owns is the one service that takes the ten hosts' place.
+# file owns is the one service that takes every host's place.
 name: commerce
 
 include:
@@ -99,6 +99,8 @@ services:
       Hosts__payments-api__Payments__Channels__default__BaseUrl: "http://psp-simulator/"
       Hosts__payments-api__Payments__Channels__default__ApiKey: "local-dev-psp"
       Hosts__payments-api__Payments__Channels__default__NotificationSecret: "local-dev-notification-secret"
+      # ADR-245's worker, on the API's database and no broker.
+      Hosts__payments-worker__ConnectionStrings__Payments: "${PAYMENTS_CONNECTION:-Server=sql;Database=Payments;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
       # Privacy, and the holders whose answers complete an erasure (§11.7).
       Hosts__privacy-api__ConnectionStrings__Privacy: "${PRIVACY_CONNECTION:-Server=sql;Database=Privacy;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
       Hosts__privacy-api__ConnectionStrings__RabbitMq: "amqp://privacy-svc:local-dev-privacy@rabbitmq:5672"
@@ -203,7 +205,7 @@ services:
       - "127.0.0.1:5200:5200"
     # §13.5's readiness for the process: healthy only when every host's own
     # probe passes. The hosts start one after another, each ready before the
-    # next, so the start period is ten hosts' and not one's.
+    # next, so the start period is every host's and not one's.
     healthcheck:
       test: [ "CMD", "dotnet", "Platform.Composite.dll", "--probe" ]
       interval: 5s
