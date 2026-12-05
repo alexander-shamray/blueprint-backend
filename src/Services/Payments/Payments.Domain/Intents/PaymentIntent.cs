@@ -4,7 +4,7 @@ using Payments.Domain.Orders;
 
 namespace Payments.Domain.Intents;
 
-/// <summary>§3.2's payment for one order: pending until its provider answers, then one verdict.</summary>
+/// <summary>§3.2's payment for one order: pending until its provider answers, then at most one verdict.</summary>
 /// <remarks>
 /// Every move is guarded by the status and answers whether it was made, so the second report of an outcome
 /// changes nothing and raises nothing (ADR-235).
@@ -125,6 +125,24 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         DeclineReason = reason;
         ClearAction();
         Raise(new PaymentDeclinedDomainEvent(Id, reason, now));
+        return true;
+    }
+
+    /// <summary>The provider took the money in one step and its refund was refused or is still in flight.</summary>
+    /// <remarks>
+    /// ADR-246: no verdict is raised, since a decline would say nothing was charged, and the reference is kept so a
+    /// cancellation that follows finds the money rather than a payment still to be declined.
+    /// </remarks>
+    public bool HoldUnreturned(string reference)
+    {
+        if (string.IsNullOrWhiteSpace(reference))
+            throw new DomainException("Money not returned needs the provider's reference.");
+
+        if (Status != PaymentIntentStatus.Pending || Reference is not null)
+            return false;
+
+        Status = PaymentIntentStatus.Unreturned;
+        Reference = reference;
         return true;
     }
 

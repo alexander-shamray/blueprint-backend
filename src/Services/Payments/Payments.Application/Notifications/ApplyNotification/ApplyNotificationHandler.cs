@@ -97,7 +97,7 @@ public sealed class ApplyNotificationHandler(
             (PaymentIntentStatus.Authorised, ProviderNotification.Captured) when orderCancelled =>
                 intent.ReportCapturedAfterVoid(now) ? NotificationOutcomes.Late : NotificationOutcomes.Conflict,
 
-            // The intent has no status for money taken in one step until capture exists.
+            // No report records money taken in one step until capture exists; only Start's answer does (ADR-246).
             (_, ProviderNotification.Captured) => NotificationOutcomes.Unapplied,
 
             (PaymentIntentStatus.Pending, ProviderNotification.Authorised) when !SameMoney(intent, reported) =>
