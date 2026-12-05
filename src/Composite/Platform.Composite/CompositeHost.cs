@@ -1,5 +1,6 @@
 using Common.Web;
 using Grpc.Net.ClientFactory;
+using MassTransit;
 using OpenTelemetry;
 using OpenTelemetry.Context.Propagation;
 
@@ -117,6 +118,10 @@ public sealed class CompositeHost : IAsyncDisposable
             {
                 // What a process of its own starts a host's Build with, whichever host was built before it.
                 Sdk.SetDefaultTextMapPropagator(sdk);
+
+                // MassTransit's log context is ambient and a bus takes one only where none is, so the first
+                // host's would log every later host's bus, and each of their consumers' retries, as its own.
+                LogContext.Current = null;
 
                 // The image's ASPNETCORE_HTTP_PORTS is one value for the process, so a host with no endpoint of
                 // its own would take the port its neighbour took.

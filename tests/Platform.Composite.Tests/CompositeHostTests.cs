@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Shouldly;
 using Xunit;
@@ -10,7 +11,7 @@ namespace Platform.Composite.Tests;
 /// walked through them from the gateway.</summary>
 [Collection(nameof(CompositeCollection))]
 [Trait("Category", "Integration")]
-public sealed class CompositeHostTests(CompositeWorld world)
+public sealed partial class CompositeHostTests(CompositeWorld world)
 {
     private const string Currency = "EUR";
 
@@ -97,6 +98,44 @@ public sealed class CompositeHostTests(CompositeWorld world)
     }
 
     [Fact]
+    public void Each_hosts_bus_says_it_started_through_that_hosts_own_logger()
+    {
+        // MassTransit's log context is ambient and set only where none is, so the first bus built would
+        // otherwise speak for every later one, and a consumer's retry be filed under another host's name.
+        List<IGrouping<string, string>> started = world.BusLog
+            .Where(entry => entry.Line.StartsWith("Bus started", StringComparison.Ordinal))
+            .GroupBy(entry => entry.Host, entry => entry.Line)
+            .ToList();
+
+        started.Count.ShouldBeGreaterThan(1, "fewer than two hosts logged a bus's start, so nothing was compared");
+        started.ShouldAllBe(host => host.Count() == 1);
+    }
+
+    [Fact]
+    public async Task A_message_consumed_is_logged_through_the_host_that_consumed_it()
+    {
+        await world.SeededAsync();
+
+        // Read where a message is consumed, long after any bus was built: an endpoint logs through the context
+        // its bus took, so one that took another host's files every message of its queue under that host.
+        List<IGrouping<string, string>> queues = [];
+        DateTimeOffset until = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
+        while (queues.SelectMany(queue => queue).Distinct().Count() < 2 && DateTimeOffset.UtcNow < until)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+            queues = world.BusLog
+                .Select(entry => (entry.Host, Consumed: Consumed().Match(entry.Line)))
+                .Where(entry => entry.Consumed.Success)
+                .GroupBy(entry => entry.Consumed.Groups["queue"].Value, entry => entry.Host)
+                .ToList();
+        }
+
+        queues.SelectMany(queue => queue).Distinct().Count()
+            .ShouldBeGreaterThan(1, "fewer than two hosts logged a message consumed, so nothing was compared");
+        queues.ShouldAllBe(queue => queue.Distinct().Count() == 1);
+    }
+
+    [Fact]
     public async Task A_host_that_stops_stops_every_other_and_the_process_exits_non_zero()
     {
         // Two hosts that hold no queue, so the world's own are the only consumers.
@@ -158,4 +197,8 @@ public sealed class CompositeHostTests(CompositeWorld world)
             await Task.Delay(TimeSpan.FromMilliseconds(250), TestContext.Current.CancellationToken);
         }
     }
+
+    // MassTransit's line for a message a consumer has finished, which names the queue it came from.
+    [GeneratedRegex(@"^RECEIVE rabbitmq://[^/]+/(?<queue>\S+) ")]
+    private static partial Regex Consumed();
 }
