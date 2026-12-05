@@ -87,22 +87,6 @@ public class ApplyNotificationHandlerTests
         Row().Outcome.ShouldBe(NotificationOutcomes.Mismatch);
     }
 
-    [Theory]
-    [InlineData("PSP_1")]
-    [InlineData("psp_1 ")]
-    public async Task An_authorisation_keeps_the_reference_the_intent_already_holds(string spelled)
-    {
-        // The lookup is the engine's, which matches these; what Start recorded is what a void is later sent.
-        PaymentIntent intent = Waiting();
-        string held = intent.Reference!;
-        held.ShouldBe(Reference);
-
-        await Apply(Reported(ProviderNotification.Authorised, reference: spelled));
-
-        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
-        intent.Reference.ShouldBe(held);
-    }
-
     [Fact]
     public async Task A_verdict_already_recorded_is_a_repeat()
     {

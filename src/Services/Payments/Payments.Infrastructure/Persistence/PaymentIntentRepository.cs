@@ -15,7 +15,11 @@ internal sealed class PaymentIntentRepository(PaymentsDbContext db) : IPaymentIn
     {
         List<OrderId> found = await db.PaymentIntents
             .AsNoTracking()
-            .Where(i => i.Channel == channel && i.Reference == reference)
+            // The column is binary (ADR-244), and `=` pads trailing spaces under every collation, so lengths too.
+            .Where(i =>
+                i.Channel == channel &&
+                i.Reference == reference &&
+                EF.Functions.DataLength(i.Reference) == EF.Functions.DataLength(reference))
             .Select(i => i.Id)
             .Take(2)
             .ToListAsync(ct);

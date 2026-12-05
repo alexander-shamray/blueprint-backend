@@ -63,8 +63,7 @@ internal sealed class RecordingIntents(LockingOrderStore orders) : IPaymentInten
         PaymentIntent? found = _byOrder.Values
             .SingleOrDefault(i =>
                 i.Channel == channel &&
-                // As the engine's default collation compares: case and trailing spaces do not tell two apart.
-                string.Equals(i.Reference?.TrimEnd(), reference.TrimEnd(), StringComparison.OrdinalIgnoreCase));
+                string.Equals(i.Reference, reference, StringComparison.Ordinal));
 
         return Task.FromResult(found?.Id);
     }
