@@ -186,6 +186,25 @@ public sealed class SendWorkerTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(CancelReasons.PaymentTimeout)]
+    [InlineData(CancelReasons.OutOfStock)]
+    [InlineData(CancelReasons.StockTimeout)]
+    public async Task A_decline_beside_the_saga_s_cancellation_for_another_reason_is_suppressed(string reason)
+    {
+        (Guid order, Guid customer) = Ids();
+        fixture.ContactAnswers(customer, Mailbox, "en");
+        await fixture.DeliverAsync(OrderEvents.Placed(order, customer, At));
+        await fixture.DeliverAsync(OrderEvents.Cancelled(order, customer, At, reason, CancelOrigins.Workflow));
+        await fixture.DeliverAsync(OrderEvents.Declined(order, At));
+
+        await fixture.SendUntilSettledAsync();
+
+        (await DeclineAsync(order)).Status.ShouldBe(
+            NotificationStatus.Suppressed,
+            "ADR-244: the cancellation notice gives the reason");
+    }
+
+    [Theory]
     [InlineData(CancelReasons.PaymentTimeout, null)]
     [InlineData(CancelReasons.PaymentDeclined, null)]
     [InlineData(CancelReasons.PaymentDeclined, "system")]

@@ -22,22 +22,24 @@ public static class SendRules
     public static bool AwaitsOrderRecord(string templateKey, [NotNullWhen(false)] OrderRecord? order) =>
         order is null || (templateKey == TemplateKeys.PaymentDeclined && order.CancelledAt is null);
 
-    /// <summary>A decline is never sent to a customer who cancelled; nothing else is held back (ADR-049).</summary>
+    /// <summary>A decline is sent only beside the cancellation it caused; nothing else is withheld (ADR-244).</summary>
     public static bool Suppresses(string templateKey, OrderRecord order)
     {
         ArgumentNullException.ThrowIfNull(order);
 
-        return templateKey == TemplateKeys.PaymentDeclined && CustomerCancelled(order);
+        return templateKey == TemplateKeys.PaymentDeclined && !CancelledForTheDecline(order);
     }
 
-    /// <summary>Whether the customer cancelled: any origin but the workflow's, never the reason (ADR-049).</summary>
-    public static bool CustomerCancelled(OrderRecord order)
+    /// <summary>Whether the workflow cancelled the order for a declined payment (ADR-244).</summary>
+    public static bool CancelledForTheDecline(OrderRecord order)
     {
         ArgumentNullException.ThrowIfNull(order);
 
-        // The reason is what somebody asserted (§9.6), so an absent or third origin is the customer's; a workflow
-        // cancellation from an older publisher loses only the decline, as the cancellation notice gives the reason.
-        return order.CancelledAt is not null && order.CancelOrigin != CancelOrigins.Workflow;
+        // Only the workflow's origin makes the reason a fact (ADR-087); an absent or third one is somebody's assertion,
+        // and loses only the decline, as the cancellation notice gives the reason.
+        return order.CancelledAt is not null &&
+               order.CancelOrigin == CancelOrigins.Workflow &&
+               order.CancelReason == CancelReasons.PaymentDeclined;
     }
 
     /// <summary>Whether a delivery's device still reaches its customer on the platform it was fanned out for.</summary>

@@ -25,13 +25,19 @@ public class SendRulesTests
     public static TheoryData<string> EveryKeyButTheDecline() =>
         [.. TemplateKeys.Placeholders.Keys.Where(k => k != TemplateKeys.PaymentDeclined)];
 
-    /// <summary>ADR-049's reading: the workflow's origin, and no other, is not the customer's.</summary>
+    /// <summary>ADR-244's reading: the origin first, and the reason only once the workflow stated it.</summary>
     public static TheoryData<string?, string?, bool> Readings() => new()
     {
-        // The workflow's, whatever the reason.
+        // The workflow's for a declined payment, and only that, is the cancellation the decline caused.
         { CancelReasons.PaymentDeclined, CancelOrigins.Workflow, false },
-        { CancelReasons.PaymentTimeout, CancelOrigins.Workflow, false },
-        { CancelReasons.OutOfStock, CancelOrigins.Workflow, false },
+
+        // The workflow's for anything else: the cancellation notice already gives the reason.
+        { CancelReasons.PaymentTimeout, CancelOrigins.Workflow, true },
+        { CancelReasons.OutOfStock, CancelOrigins.Workflow, true },
+        { CancelReasons.StockTimeout, CancelOrigins.Workflow, true },
+        { CancelReasons.CustomerRequest, CancelOrigins.Workflow, true },
+        { "a_newer_code", CancelOrigins.Workflow, true },
+        { null, CancelOrigins.Workflow, true },
 
         // The customer's, whatever the reason: a caller may assert a payment one (§9.6).
         { CancelReasons.CustomerRequest, CancelOrigins.User, true },
@@ -83,15 +89,15 @@ public class SendRulesTests
 
     [Theory]
     [MemberData(nameof(Readings))]
-    public void A_decline_is_suppressed_exactly_when_the_customer_cancelled(
+    public void A_decline_is_suppressed_unless_the_workflow_cancelled_for_it(
         string? reason,
         string? origin,
-        bool customers)
+        bool suppressed)
     {
         OrderRecord record = Cancelled(reason, origin);
 
-        SendRules.CustomerCancelled(record).ShouldBe(customers);
-        SendRules.Suppresses(TemplateKeys.PaymentDeclined, record).ShouldBe(customers);
+        SendRules.CancelledForTheDecline(record).ShouldBe(!suppressed);
+        SendRules.Suppresses(TemplateKeys.PaymentDeclined, record).ShouldBe(suppressed);
     }
 
     [Theory]
@@ -104,9 +110,9 @@ public class SendRulesTests
     }
 
     [Fact]
-    public void An_order_nobody_cancelled_was_not_cancelled_by_the_customer()
+    public void An_order_nobody_cancelled_was_not_cancelled_for_a_decline()
     {
-        SendRules.CustomerCancelled(Placed()).ShouldBeFalse();
+        SendRules.CancelledForTheDecline(Placed()).ShouldBeFalse();
     }
 
     [Theory]
