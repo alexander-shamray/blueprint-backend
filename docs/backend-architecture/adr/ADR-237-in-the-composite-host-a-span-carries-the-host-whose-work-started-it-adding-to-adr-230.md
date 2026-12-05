@@ -103,6 +103,11 @@ states.
 `InProcessGrpcTests` holds that the caller's context does not flow into the
 owner of a call in process. This record is otherwise unchanged.
 
+**Amended by
+[ADR-243](ADR-243-in-adr-237-a-hosts-name-is-its-service-name-and-the-hosts-subtree-is-keyed-by-its-row-amending-adr-237.md)**:
+the name `SpanHost` holds is the host's service name, and the `<name>` of
+`Hosts:<name>` is its key in `HostTable`. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

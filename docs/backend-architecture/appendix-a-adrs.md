@@ -249,6 +249,7 @@ decision looks wrong.
 | **ADR-240** | [No record says what kinds of line anchor the scaffold's edits to the composite host, amending ADR-238](adr/ADR-240-no-record-says-what-kinds-of-line-anchor-the-scaffolds-edits-to-the-composite-host-amending-adr-238.md) |
 | **ADR-241** | [A payment notification is authenticated by its channel and applied once](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md) |
 | **ADR-242** | [The composite form has a stress override of its own, held to the default form's](adr/ADR-242-the-composite-form-has-a-stress-override-of-its-own-held-to-the-default-forms.md) |
+| **ADR-243** | [In ADR-237 a host's name is its service name, and the Hosts subtree is keyed by its row, amending ADR-237](adr/ADR-243-in-adr-237-a-hosts-name-is-its-service-name-and-the-hosts-subtree-is-keyed-by-its-row-amending-adr-237.md) |
 
 ---
 
