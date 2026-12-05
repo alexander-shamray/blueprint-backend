@@ -1,7 +1,7 @@
 """The rendered host's place in ADR-226's composite host, the form that runs every host from one table.
 `HostTableTests` in `tests/Platform.Composite.Tests` owns what a host there needs, and each edit here answers
-one of its tests. Every anchor is the template's own line in the file edited, so what is written is that line
-renamed, as `update_infra_only` in `render` does it.
+one of its tests. An anchor is the template's own line in the file edited, so what is written is that line
+renamed, as `update_infra_only` in `render` does it; the defaults file's is its closing lines (ADR-238).
 """
 
 from __future__ import annotations
