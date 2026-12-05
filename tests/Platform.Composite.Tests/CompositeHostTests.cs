@@ -100,8 +100,7 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
     [Fact]
     public void Each_hosts_bus_says_it_started_through_that_hosts_own_logger()
     {
-        // MassTransit's log context is ambient and set only where none is, so the first bus built would
-        // otherwise speak for every later one, and a consumer's retry be filed under another host's name.
+        // What CompositeHost.Build clears the library's log context before each host for (ADR-226).
         List<string> started = world.BusLog
             .Where(entry => entry.Line.StartsWith(BusLines.Started, StringComparison.Ordinal))
             .Select(entry => entry.Host)
@@ -124,8 +123,7 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
     {
         await world.SeededAsync();
 
-        // Read where a message is consumed, long after any bus was built: an endpoint logs through the context
-        // its bus took, so one that took another host's files every message of its queue under that host.
+        // The same clear, read where a message is consumed, long after any bus was built.
         List<IGrouping<string, string>> queues = [];
         DateTimeOffset until = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
         while (queues.SelectMany(queue => queue).Distinct().Count() < 2 && DateTimeOffset.UtcNow < until)
