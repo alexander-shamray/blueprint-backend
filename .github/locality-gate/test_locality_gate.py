@@ -265,7 +265,7 @@ class TouchSetGrammar(unittest.TestCase):
                     "| Touch set | src/y.py |", "| Cla​ss | E |", "> - | Class | E |",
                     "| Class: | E |", "| [Class](x) | E |", "| CIass | E |", "| C1ass | E |",
                     "| Cláss | E |", "| Clㅤass | E |", "| Touch-set | src/y.py |",
-                    "| \\| Class | E |", "| Cl\\|ass | E |"):
+                    "| \\| Class | E |", "| Cl\\|ass | E |", "| Class \\\\| E |", "| Cl\\\\|ass | E |"):
             for text in (table + row + "\n", row + "\n\n" + table):
                 with self.subTest(row=row, first=text.startswith(row)), self.assertRaisesRegex(
                         InputRefused, "^a Class or Touch set row is indented, quoted, listed, marked up, in another "
@@ -316,6 +316,9 @@ class TouchSetGrammar(unittest.TestCase):
             ("an element left open, indented four", "    <details>\n\n" + table),
             ("an element hidden by an attribute", "text <span hidden>\n\n" + table),
             ("an element hidden by a style", "text <div style=\"display:none\">\n\n" + table),
+            ("a hiding element self-closed", "text <details/>\n\n" + table),
+            ("a hidden element self-closed", "text <span hidden/>\n\n" + table),
+            ("an element not known to show", "text <form>\n\n" + table),
             # Only an exact end tag outside another tag's quotes and outside a comment closes the element.
             ("a longer end tag", "x <details>y</detailsx>\n\n" + table),
             ("an end tag in an attribute", "x <details><a title=\"</details>\">z</a>\n\n" + table),
