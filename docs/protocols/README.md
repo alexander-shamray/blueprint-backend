@@ -69,6 +69,6 @@ release that changes how a key is built can send one operation twice under
 two keys, when a message whose first attempt reached the peer under the old
 key is redelivered to the new version. Such a release is made with the
 consuming endpoint stopped until none of its messages is in flight. For
-Payments that is the endpoint `ProviderChannelRedelivery` guards. Version 2
-changed the key that opens a payment from `authorise:{OrderId}` to
-`start:{OrderId}`.
+Payments those are the endpoints whose consumers call the provider
+(ADR-070), `payments-events` and `payments-commands`. Version 2 changed the
+key that opens a payment from `authorise:{OrderId}` to `start:{OrderId}`.
