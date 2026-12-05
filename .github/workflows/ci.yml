@@ -441,6 +441,30 @@ jobs:
             fi
           done
 
+      # ADR-232's join, proved in ADR-226's second form: the composite host
+      # compiled with a row for each mode. The test project, as above, whose
+      # fixture takes each rendered host's connections from the composite
+      # Compose file and its migrator from its test-support project.
+      - name: Compile the composite host with what it rendered
+        run: dotnet build tests/Platform.Composite.Tests/Platform.Composite.Tests.csproj
+
+      # The guard on the rendered tree, which starts no container, and then
+      # the one test that starts every row, the three among them, on SQL
+      # Server, the broker and Redis: the runner has the daemon. The filter
+      # must select each, for the reason the architecture tests' loop gives.
+      - name: Run the composite host's guard, then start every host
+        run: |
+          set -euo pipefail
+          for selects in HostTableTests Every_host_in_the_table_is_ready_in_the_one_process; do
+            dotnet test tests/Platform.Composite.Tests/Platform.Composite.Tests.csproj --no-build \
+              --filter "FullyQualifiedName~$selects" \
+              --logger "trx;LogFileName=$selects.trx" --results-directory TestResults/scaffold
+            if ! grep -Eq 'executed="[1-9][0-9]*"' "TestResults/scaffold/$selects.trx"; then
+              echo "::error::Platform.Composite.Tests ran no $selects"
+              exit 1
+            fi
+          done
+
       # No cleanup step. The scaffold both creates untracked files and edits
       # tracked ones, so undoing it locally takes the commands
       # `tools/new-service/README.md` gives; here the checkout is discarded
