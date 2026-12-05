@@ -41,6 +41,11 @@ migrator, with no entry written for a rendered host, and CI's scaffold
 build compiles and starts the composite host on a rendered tree. This record is
 otherwise unchanged.
 
+**Amended by
+[ADR-238](ADR-238-the-scaffolds-edits-to-the-composite-host-are-anchored-a-file-at-a-time-and-no-record-counts-them-amending-adr-232.md)**:
+an edit's anchor is the script's to say, the defaults file's is its closing
+lines, and the anchors are not five. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
