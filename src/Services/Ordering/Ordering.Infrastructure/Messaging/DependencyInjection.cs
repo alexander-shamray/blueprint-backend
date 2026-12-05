@@ -4,6 +4,7 @@ using Common.Application;
 using Common.Contracts.Catalog.V1;
 using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
@@ -96,6 +97,9 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>();
             x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteClosed>>();
 
+            // ADR-236: Payments' report of money after a cancellation, which becomes a review and nothing else.
+            x.AddConsumer<IntegrationEventConsumer<PaymentReportedAfterCancellation>>();
+
             // §3.2's Accepts column.
             x.AddConsumer<CommandConsumer<CancelOrder, CancelOrderCommand>>();
             x.AddConsumer<CommandConsumer<ConfirmOrder, ConfirmOrderCommand>>();
@@ -179,6 +183,10 @@ public static class DependencyInjection
                         e.ConfigureConsumer<CommandConsumer<ConfirmOrder, ConfirmOrderCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>(context);
+
+                        // An event on the commands' queue, since all it does is raise the command above (ADR-236);
+                        // off the saga's, whose instance for a cancelled order may be gone.
+                        e.ConfigureConsumer<IntegrationEventConsumer<PaymentReportedAfterCancellation>>(context);
                     });
 
                 // Off the saga endpoint, for the reason StockEventsQueue states.

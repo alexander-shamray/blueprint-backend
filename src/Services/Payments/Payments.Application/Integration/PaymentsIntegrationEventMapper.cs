@@ -14,7 +14,9 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
     {
         [typeof(PaymentAuthorisedDomainEvent)] = e => ToContract((PaymentAuthorisedDomainEvent)e),
         [typeof(PaymentDeclinedDomainEvent)] = e => ToContract((PaymentDeclinedDomainEvent)e),
-        [typeof(PaymentRefundedDomainEvent)] = e => ToContract((PaymentRefundedDomainEvent)e)
+        [typeof(PaymentRefundedDomainEvent)] = e => ToContract((PaymentRefundedDomainEvent)e),
+        [typeof(PaymentReportedAfterCancellationDomainEvent)] =
+            e => ToContract((PaymentReportedAfterCancellationDomainEvent)e)
     };
 
     public IReadOnlyList<object> Map(IReadOnlyList<IDomainEvent> domainEvents)
@@ -51,6 +53,15 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         OccurredAt = e.OccurredAt,
         OrderId = e.OrderId.Value,
         Reason = e.Reason
+    };
+
+    private static PaymentReportedAfterCancellation ToContract(PaymentReportedAfterCancellationDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        Reference = e.Reference
     };
 
     private static PaymentRefunded ToContract(PaymentRefundedDomainEvent e) => new()
