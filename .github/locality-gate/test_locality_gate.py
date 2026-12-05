@@ -250,10 +250,10 @@ class TouchSetGrammar(unittest.TestCase):
     def test_a_row_spelled_another_way_outside_a_fence_is_refused(self) -> None:
         # GitHub renders an indented or pipeless row, or one with a tab beside its label, as a table row the row
         # patterns never read, so a hidden `| Class | E |` beside a shown ` | Class | D |` would be judged as E. The
-        # rows are the payload's test_pr_helpers.py's, since pr-locality.sh refuses the same.
+        # first seven rows are the payload's test_pr_helpers.py's, since pr-locality.sh refuses the same.
         table = "| Class | D |\n| Touch set | docs/x.md |\n"
-        # A decoy in another case, emphasised, or in a block quote or list item is shown as the table while the
-        # rows read are elsewhere, so it is refused on either side of them.
+        # The rest only this gate refuses: a decoy in another case, marked up, look-alike, quoted or listed is shown
+        # as the table while the rows read are elsewhere, so it is refused on either side of them.
         for row in (" | Class | E |", "   | Touch set | src/y.py |", "Class | E |", "Touch set | src/y.py |",
                     "|\tClass | E |", "\t| Class | E |", "| Touch set\t| src/y.py |", "| class | E |",
                     "| CLASS | E |", "| Touch Set | src/y.py |", "| Touch  set | src/y.py |", "> | Class | E |",
@@ -264,7 +264,8 @@ class TouchSetGrammar(unittest.TestCase):
                     "| Cl\\ass | E |", "| Сlass | E |", "| Ｃｌａｓｓ | E |",
                     "| Touch set | src/y.py |", "| Cla​ss | E |", "> - | Class | E |",
                     "| Class: | E |", "| [Class](x) | E |", "| CIass | E |", "| C1ass | E |",
-                    "| Cláss | E |", "| Clㅤass | E |", "| Touch-set | src/y.py |"):
+                    "| Cláss | E |", "| Clㅤass | E |", "| Touch-set | src/y.py |",
+                    "| \\| Class | E |", "| Cl\\|ass | E |"):
             for text in (table + row + "\n", row + "\n\n" + table):
                 with self.subTest(row=row, first=text.startswith(row)), self.assertRaisesRegex(
                         InputRefused, "^a Class or Touch set row is indented, quoted, listed, marked up, in another "
@@ -312,7 +313,9 @@ class TouchSetGrammar(unittest.TestCase):
             ("a quoted tag counts", "the `<details>` element\n\n" + table),
             ("mid-line in a fence after a list", "- note\n\n  ```\ntext <details>\n```\n" + table),
             # Indented four it may continue a paragraph rather than be code, so an open element refuses there too.
-            ("an element left open, indented four", "    <div>\n\n" + table),
+            ("an element left open, indented four", "    <details>\n\n" + table),
+            ("an element hidden by an attribute", "text <span hidden>\n\n" + table),
+            ("an element hidden by a style", "text <div style=\"display:none\">\n\n" + table),
             # Only an exact end tag outside another tag's quotes and outside a comment closes the element.
             ("a longer end tag", "x <details>y</detailsx>\n\n" + table),
             ("an end tag in an attribute", "x <details><a title=\"</details>\">z</a>\n\n" + table),
@@ -333,6 +336,9 @@ class TouchSetGrammar(unittest.TestCase):
             ("a quoted closer in an attribute", "one <span title=\"a>b\">c</span>\n\n" + table),
             ("an end tag in another case, with a blank", "one <b>two</B >\n\n" + table),
             ("nested and closed", "one <b>two <b>three</b> four</b>\n\n" + table),
+            # An element GitHub shows the content of hides nothing however long it stays open; a generic type is one.
+            ("a generic type in prose", "Binds `IOptions<RabbitOptions>` and Task<T> for <T>.\n\n" + table),
+            ("a showing element left open", "text <span>open\n\n" + table),
             ("an autolink", "See <https://example.com> and <a@b.c>.\n\n" + table),
             ("a less-than in prose", "a <3 and x < y\n\n" + table),
             ("an element left open after the table", table + "text <details>\n"),
