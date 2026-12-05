@@ -114,7 +114,7 @@ public sealed class Notification
         return true;
     }
 
-    /// <summary>A decline beside a cancellation it did not cause is never sent (ADR-244).</summary>
+    /// <summary>A decline whose order the customer cancelled, or whose payment wait lapsed, is never sent.</summary>
     public bool Suppress(DateTimeOffset now)
     {
         if (Status != NotificationStatus.Pending)

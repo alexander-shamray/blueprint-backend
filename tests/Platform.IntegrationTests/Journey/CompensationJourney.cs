@@ -583,7 +583,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
 
     private static string Sent(string key) => $"{key}:Sent";
 
-    /// <summary>A decline beside a cancellation it did not cause is withheld, and the row says so (ADR-244).</summary>
+    /// <summary>A decline withheld from a customer who cancelled or let the payment lapse (ADR-049, ADR-244).</summary>
     private static string Suppressed(string key) => $"{key}:Suppressed";
 
     /// <summary>Exactly these notices in exactly these states: the ones the order owes and no others.</summary>

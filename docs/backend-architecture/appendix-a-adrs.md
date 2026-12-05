@@ -250,7 +250,7 @@ decision looks wrong.
 | **ADR-241** | [A payment notification is authenticated by its channel and applied once](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md) |
 | **ADR-242** | [The composite form has a stress override of its own, held to the default form's](adr/ADR-242-the-composite-form-has-a-stress-override-of-its-own-held-to-the-default-forms.md) |
 | **ADR-243** | [In ADR-237 a host's name is its service name, and the Hosts subtree is keyed by its row, amending ADR-237](adr/ADR-243-in-adr-237-a-hosts-name-is-its-service-name-and-the-hosts-subtree-is-keyed-by-its-row-amending-adr-237.md) |
-| **ADR-244** | [Notifications sends a decline only beside the workflow's cancellation for a declined payment, amending ADR-049](adr/ADR-244-notifications-sends-a-decline-only-beside-the-workflows-cancellation-for-a-declined-payment-amending-adr-049.md) |
+| **ADR-244** | [Notifications withholds a decline beside the workflow's cancellation for a lapsed payment wait, amending ADR-049](adr/ADR-244-notifications-sends-a-decline-only-beside-the-workflows-cancellation-for-a-declined-payment-amending-adr-049.md) |
 
 ---
 

@@ -103,8 +103,8 @@ public sealed class SendWorker(
         LoggerMessage.Define<Guid, Guid, Guid>(
             LogLevel.Information,
             new EventId(9, nameof(Suppressed)),
-            "Notification {NotificationId} on order {OrderId} declined a payment of customer {CustomerId} beside a " +
-            "cancellation it did not cause; it is suppressed (ADR-244).");
+            "Notification {NotificationId} on order {OrderId} declined a payment customer {CustomerId} had " +
+            "cancelled or let lapse; it is suppressed (ADR-049, ADR-244).");
 
     private static readonly Action<ILogger, Guid, Guid, Guid, Exception?> NoSuchCustomer =
         LoggerMessage.Define<Guid, Guid, Guid>(
