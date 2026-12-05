@@ -443,6 +443,17 @@ public sealed class InProcessGrpcTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_owner_finds_none_of_its_callers_ambient_state_as_a_request_off_the_wire_finds_none()
+    {
+        // Whatever the caller's context holds, not only the request its accessor names.
+        Probe.Ambient.Value = "the caller's";
+
+        (await _pair.Client(inProcess: true).DoAsync("ambient")).Value.ShouldBe("ambient=");
+        (await _pair.Client(inProcess: false).DoAsync("ambient")).Value.ShouldBe("ambient=");
+        Probe.Ambient.Value.ShouldBe("the caller's");
+    }
+
+    [Fact]
     public async Task A_carrying_client_outside_a_request_ends_before_the_owner_as_the_wires_does()
     {
         _pair.Caller.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = null;
