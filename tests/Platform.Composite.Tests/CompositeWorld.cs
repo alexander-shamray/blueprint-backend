@@ -205,10 +205,20 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         Dictionary<string, int> moved = [];
         Dictionary<string, string?> settings = [];
-        foreach ((string key, string? value) in defaults.AsEnumerable())
+
+        // Held until every port is chosen: a listener closed at once hands its port to the next one asked for.
+        List<TcpListener> held = [];
+        try
         {
-            if (value is not null)
-                settings[key] = Port().Replace(value, port => Free(moved, port.Value));
+            foreach ((string key, string? value) in defaults.AsEnumerable())
+            {
+                if (value is not null)
+                    settings[key] = Port().Replace(value, port => Free(moved, held, port.Value));
+            }
+        }
+        finally
+        {
+            held.ForEach(listener => listener.Dispose());
         }
 
         for (int i = 0; i < run.Length; i++)
@@ -584,11 +594,12 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         return server;
     }
 
-    private static string Free(Dictionary<string, int> moved, string port)
+    private static string Free(Dictionary<string, int> moved, List<TcpListener> held, string port)
     {
         if (!moved.TryGetValue(port, out int free))
         {
-            using TcpListener listener = new(IPAddress.Loopback, 0);
+            TcpListener listener = new(IPAddress.Loopback, 0);
+            held.Add(listener);
             listener.Start();
             free = ((IPEndPoint)listener.LocalEndpoint).Port;
             moved[port] = free;
