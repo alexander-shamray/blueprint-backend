@@ -170,17 +170,18 @@ class TouchSetGrammar(unittest.TestCase):
         # A fence after a container that holds no row hides nothing a reviewer reads as the declaration.
         self.assertEqual(read_rows("- item\n\n```\ncode\n```\n" + table), (["D"], ["docs/x.md"]))
         self.assertEqual(read_rows(table + "\n- item\n\n```\ncode\n```\n"), (["D"], ["docs/x.md"]))
-        # A closer less indented than a fence opened in a list item ends the list on GitHub and opens a new fence,
-        # which shows the table after it as code; the gate cannot tell the container's indent, so any row after one
-        # is refused. One as indented as the opener closes it on both.
+        # A line less indented than a fence opened in a list item ends the list on GitHub, so the next fence line
+        # opens a new fence, which shows the table after it as code; the gate cannot tell the container's indent,
+        # so any row after such a line is refused. A fence whose lines all keep the opener's indent passes.
         for name, text in (
-            ("list item", "- note\n\n  ```\ncode\n```\n" + table),
-            ("numbered item", "1. note\n\n   ```\ncode\n ```\n" + table),
-            ("prose between", "- note\n\n  ~~~\ncode\n~~~\ntext\n\n" + table),
+            ("list item", "- note\n\n  ```\n  code\n```\n" + table),
+            ("numbered item", "1. note\n\n   ```\n   code\n ```\n" + table),
+            ("content less indented", "- note\n\n  ```\ncode\n  ```\n" + table),
+            ("prose between", "- note\n\n  ~~~\n  code\n~~~\ntext\n\n" + table),
         ):
-            with self.subTest(name=name), self.assertRaisesRegex(InputRefused, "closed less indented"):
+            with self.subTest(name=name), self.assertRaisesRegex(InputRefused, "less indented than its opener"):
                 read_rows(text)
-        self.assertEqual(read_rows("- note\n\n  ```\ncode\n  ```\n" + table), (["D"], ["docs/x.md"]))
+        self.assertEqual(read_rows("- note\n\n  ```\n  code\n\n  ```\n" + table), (["D"], ["docs/x.md"]))
         # A lone carriage return ends a line for GitHub and not for pr-locality.sh, so it is refused, not read.
         with self.assertRaisesRegex(InputRefused, "carriage return"):
             read_rows("note\r```\n" + table + "```\n" + example)
