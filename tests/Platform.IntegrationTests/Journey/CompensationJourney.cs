@@ -346,7 +346,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
     [Fact]
     public async Task A_payment_that_waits_on_its_customer_is_approved_by_a_notification_and_the_order_is_confirmed()
     {
-        // ADR-236: the simulator sends nothing, so the test is the provider reporting what the customer did.
+        // ADR-241: the simulator sends nothing, so the test is the provider reporting what the customer did.
         // The parcel is held, or the order is shipped before its confirmation can be read.
         using IDisposable parcels = world.CarrierHoldsParcels();
         JourneyOrder order = await PlaceAsync(RedirectPrice, 1, Stocked);

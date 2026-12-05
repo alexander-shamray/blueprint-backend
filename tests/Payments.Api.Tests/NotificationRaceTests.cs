@@ -10,8 +10,8 @@ using Xunit;
 
 namespace Payments.Api.Tests;
 
-/// <summary>ADR-236's ingress against its own repeat and against a cancellation, on a real engine's locks.</summary>
-/// <remarks>ADR-236: the log is asked after the order's lock is taken; these catch it moving.</remarks>
+/// <summary>ADR-241's ingress against its own repeat and against a cancellation, on a real engine's locks.</summary>
+/// <remarks>ADR-241: the log is asked after the order's lock is taken; these catch it moving.</remarks>
 [Collection(nameof(IntegrationCollection))]
 public sealed class NotificationRaceTests(ServiceFixture fixture) : IAsyncLifetime
 {

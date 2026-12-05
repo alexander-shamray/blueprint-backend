@@ -50,7 +50,7 @@ public static class DependencyInjection
         // §5.6's repository registration for each aggregate.
         services.AddScoped<IPaymentIntentRepository, PaymentIntentRepository>();
         services.AddScoped<IRefundRepository, RefundRepository>();
-        services.AddScoped<IPaymentNotificationLog, PaymentNotificationLog>();                 // ADR-236
+        services.AddScoped<IPaymentNotificationLog, PaymentNotificationLog>();                 // ADR-241
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
         services.AddScoped<IErasureReporter, ErasureReporter>();                               // ADR-094
 

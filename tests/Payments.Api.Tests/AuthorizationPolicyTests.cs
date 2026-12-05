@@ -89,7 +89,7 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
     [Fact]
     public void The_notification_ingress_is_the_one_named_route_a_caller_reaches_without_a_token()
     {
-        // ADR-236: its caller's proof is the channel's signature. A second anonymous route is named here or refused.
+        // ADR-241: its caller's proof is the channel's signature. A second anonymous route is named here or refused.
         string?[] anonymous =
         [
             .. Endpoints

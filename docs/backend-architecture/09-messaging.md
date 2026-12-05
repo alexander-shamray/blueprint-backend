@@ -2233,6 +2233,7 @@ public static class ReviewReasons
     public const string PaymentAuthorisedDuringCompensation = "payment_authorised_during_compensation";
     public const string CancelledAfterConfirmation = "cancelled_after_confirmation";
     public const string NotConfirmed = "not_confirmed";
+    public const string PaymentAfterCancellation = "payment_after_cancellation";
 }
 
 /// <summary>The wire codes for CancelOrder.Reason and OrderCancelled.Reason.</summary>
@@ -2796,6 +2797,14 @@ genuinely has not moved. `cancelled_after_confirmation` and
 gives the saga's service no refund command to answer that with. A single
 "the process
 stalled" would describe the second pair backwards.
+
+`payment_after_cancellation` belongs with the money codes and is the one
+reason no saga raises. The payment service publishes
+`PaymentReportedAfterCancellation` when a provider reports a payment for an
+intent a cancellation already ended, and this service consumes it on its
+commands queue and writes the row
+([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)),
+so it can arrive long after the instance is gone.
 
 `not_confirmed` joins the first group and is the only one of the three whose
 far end is **this service**: the other two wait on the stock and despatch

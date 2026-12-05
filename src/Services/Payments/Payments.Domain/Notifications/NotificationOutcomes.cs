@@ -1,6 +1,6 @@
 namespace Payments.Domain.Notifications;
 
-/// <summary>What Payments did with a reported event, as the log records it (ADR-236).</summary>
+/// <summary>What Payments did with a reported event, as the log records it (ADR-241).</summary>
 public static class NotificationOutcomes
 {
     public const int MaxLength = 16;

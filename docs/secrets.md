@@ -281,6 +281,38 @@ leak, the overlap is the leak's window**: §15.3's order keeps the old key live
 until the restart, so run the two-key route's steps without pause, or take the
 one-key route's outage to close it sooner.
 
+### A payment notification secret
+
+`Payments__Channels__default__NotificationSecret` is the secret a channel
+signs its notifications with
+([ADR-241](backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)),
+in the Secret `paymentProvider.notificationSecretRef` names. It is the
+reverse of every credential above: the provider holds it to prove itself to
+this host, so a rotation is finished when the *provider* signs with the new
+value, which this repository cannot observe from a restart.
+
+That is why the host accepts two at once.
+`Payments__Channels__default__NotificationSecretPrevious`, named by
+`paymentProvider.notificationSecretPreviousRef`, is tried beside the current
+one, so neither order of the two changes refuses a delivery:
+
+1. Put the old value in the vault under the previous key, and the new value
+   under the current one.
+2. State `paymentProvider.notificationSecretPreviousRef` and upgrade the
+   release, which rolls the pods onto both.
+3. Change the secret at the provider.
+4. Confirm: `payments.notifications` with `outcome=refused` stays flat for
+   the channel while `outcome=taken` keeps counting.
+5. Remove `notificationSecretPreviousRef`, upgrade again, and delete the
+   previous key from the vault.
+
+**Step 5 is the one that gets skipped**, and a previous secret left in place
+is a second, older credential that still opens the ingress. A leaked secret
+is rotated in the other order: change it at the provider and in the vault at
+once and state no previous one, since the point is that the old value stops
+working. Deliveries signed in the gap are refused and the provider sends
+them again.
+
 ### A realm-check credential
 
 `KEYCLOAK_CHECK_CLIENT_SECRET`, and it is the first credential in this
@@ -516,6 +548,7 @@ to be tidied away:
 | Redis | one `<name>-svc` / `local-dev-<name>` per service that calls `AddRedisConnections`, in `deploy/compose/redis/users.conf` |
 | Object store | one `<service>-images-svc` / `local-dev-<service>-images` per service that touches the store (the BFF and Catalog), in `deploy/compose/object-store/s3.json` ([ADR-106](backend-architecture/adr/ADR-106-an-s3-compatible-object-store-for-product-images-the-bff-issues-a-pre-signed-upload-url-472.md)) |
 | Payment provider key | `local-dev-psp` |
+| Payment notification secret | `local-dev-notification-secret` |
 | Carrier key | `local-dev-carrier` |
 | Shipping worker client secret | `${SHIPPING_CLIENT_SECRET:-local-dev-shipping-secret}` |
 | Notifications worker client secret | `${NOTIFICATIONS_CLIENT_SECRET:-local-dev-notifications-secret}` |

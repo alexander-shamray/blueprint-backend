@@ -47,5 +47,27 @@ the customer who placed it, until the saga's payment wait lapses and cancels
 the order
 ([ADR-235](../../../docs/backend-architecture/adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)).
 
+To see that payment approved instead, be the provider: post a signed
+notification to Payments' own port, since the ingress is not the gateway's
+([ADR-241](../../../docs/backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
+The reference is the `Reference` column of the order's row in
+`payments.PaymentIntents`, the secret is Compose's
+`local-dev-notification-secret`, and the signature is the one
+[`docs/protocols/README.md`](../../../docs/protocols/README.md) describes:
+
+```bash
+body='{"eventId":"evt_local_1","reference":"<reference>","kind":"authorised","amountMinor":<minor units>,"currency":"<currency>","occurredAt":"2026-12-05T10:00:00Z"}'
+stamp=$(date +%s)
+signature=$(printf '%s.%s' "$stamp" "$body" \
+    | openssl dgst -sha256 -hmac local-dev-notification-secret -r | cut -d' ' -f1)
+curl -i http://localhost:5104/v1/payments/notifications/default \
+    -H "X-Signature-Timestamp: $stamp" -H "X-Signature: $signature" \
+    -H 'Content-Type: application/json' --data-binary "$body"
+```
+
+A `204` is the notification taken; the same request again is a `204` too
+and changes nothing. An amount or currency that is not the intent's is
+taken, logged as `mismatch` and applied to nothing.
+
 The server's own view is at `http://localhost:5190/__admin/mappings` and
 `/__admin/requests`.

@@ -5,9 +5,9 @@ using Payments.Application.Provider;
 
 namespace Payments.Api.Endpoints;
 
-/// <summary>ADR-236's bound on the notification ingress, a fixed window partitioned by the channel.</summary>
+/// <summary>ADR-241's bound on the notification ingress, a fixed window partitioned by the channel.</summary>
 /// <remarks>
-/// ADR-236: the route is anonymous until the signature is read, so the limit is taken first. Every name that is
+/// ADR-241: the route is anonymous until the signature is read, so the limit is taken first. Every name that is
 /// no configured channel shares one partition, or a caller could open as many windows as it can spell names.
 /// </remarks>
 public sealed class NotificationRatePolicy(

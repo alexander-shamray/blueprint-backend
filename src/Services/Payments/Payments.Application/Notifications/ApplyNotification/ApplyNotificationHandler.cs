@@ -10,7 +10,7 @@ namespace Payments.Application.Notifications.ApplyNotification;
 
 /// <summary>Moves a pending intent to the verdict its channel reported, once, under the order's lock.</summary>
 /// <remarks>
-/// ADR-236: no provider is called here. The log is asked after the lock is taken, so two deliveries of one event
+/// ADR-241: no provider is called here. The log is asked after the lock is taken, so two deliveries of one event
 /// are applied one after the other and the second finds the first's row.
 /// </remarks>
 public sealed class ApplyNotificationHandler(

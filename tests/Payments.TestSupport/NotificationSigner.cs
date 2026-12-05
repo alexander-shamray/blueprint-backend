@@ -6,7 +6,7 @@ using System.Text;
 namespace Payments.TestSupport;
 
 /// <summary>Signs a notification as a channel would, from <c>docs/protocols/README.md</c>, not the adapter.</summary>
-/// <remarks>ADR-236: the simulator sends nothing, so a test is the provider side of the ingress.</remarks>
+/// <remarks>ADR-241: the simulator sends nothing, so a test is the provider side of the ingress.</remarks>
 public static class NotificationSigner
 {
     public const string TimestampHeader = "X-Signature-Timestamp";
