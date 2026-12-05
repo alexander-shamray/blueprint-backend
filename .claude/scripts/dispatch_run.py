@@ -188,15 +188,24 @@ def _start_values(pairs, lang):
         raise Refusal(f"--lang {lang!r} is not a language code")
 
 
-def new_run(root, pairs, lang, now, flag=False):
+def new_run(root, pairs, lang, now, flag=False, **fields):
+    """A new run's directory and state; `fields` go in the first save, so no reader sees the run without them."""
     _start_values(pairs, lang)
     name = now.strftime("%Y%m%d-%H%M%S")
     directory = run_dir(root, name)
     if directory.exists():
         raise Refusal(f"{directory} already exists")
     save_state(directory, {"run": name, "pairs": pairs, "lang": lang, "berserk": flag, "started": now.isoformat(),
-                           "groups": {}})
+                           "groups": {}, **fields})
     return name
+
+
+def _deps_run(directory):
+    """Whether a run is a Dependabot night's, which deps_run.py resumes and `start` never does."""
+    try:
+        return load_state(directory).get("kind") == "deps"
+    except Refusal:
+        return False
 
 
 def open_run(root, tasks_path):
@@ -214,6 +223,8 @@ def open_run(root, tasks_path):
             read.append(_in_progress_keys(tasks_path))
         return read[0]
     for path in runs:
+        if _deps_run(path):
+            continue
         if not (path / "report.md").exists():
             return path.name, None
         held, why = _holds_rows(path, listed)
