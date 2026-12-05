@@ -441,11 +441,11 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         (await world.RefundsAsync(order)).ShouldBe(0, "nothing was held, so nothing moved back");
         (await world.ReviewsAsync(order)).ShouldBeEmpty("a wait that lapses with no money held is an outcome");
 
-        // ADR-049 withholds a decline only from a customer who cancelled, and this cancellation is the workflow's.
+        // ADR-244: the cancellation is for the lapsed wait, which its own notice gives, so the decline says nothing.
         await NoticesAsync(
             order,
             Sent(TemplateKeys.OrderPlaced),
-            Sent(TemplateKeys.PaymentDeclined),
+            Suppressed(TemplateKeys.PaymentDeclined),
             Sent(TemplateKeys.OrderCancelled));
         await AssertToldWhyAsync(order, CancelReasons.PaymentTimeout);
         trace.ShouldHaveBeenLegal();
@@ -583,7 +583,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
 
     private static string Sent(string key) => $"{key}:Sent";
 
-    /// <summary>A decline is withheld from a customer who cancelled, and the row says so (ADR-049).</summary>
+    /// <summary>A decline beside a cancellation it did not cause is withheld, and the row says so (ADR-244).</summary>
     private static string Suppressed(string key) => $"{key}:Suppressed";
 
     /// <summary>Exactly these notices in exactly these states: the ones the order owes and no others.</summary>
