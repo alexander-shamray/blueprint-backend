@@ -262,7 +262,9 @@ class TouchSetGrammar(unittest.TestCase):
                     # As the page shows the label: references decoded, markup dropped, forms folded, look-alikes.
                     "| Cl&#97;ss | E |", "| &#67;lass | E |", "| <b>Class</b> | E |", "| Class<!-- x --> | E |",
                     "| Cl\\ass | E |", "| Сlass | E |", "| Ｃｌａｓｓ | E |",
-                    "| Touch set | src/y.py |", "| Cla​ss | E |", "> - | Class | E |"):
+                    "| Touch set | src/y.py |", "| Cla​ss | E |", "> - | Class | E |",
+                    "| Class: | E |", "| [Class](x) | E |", "| CIass | E |", "| C1ass | E |",
+                    "| Cláss | E |", "| Clㅤass | E |", "| Touch-set | src/y.py |"):
             for text in (table + row + "\n", row + "\n\n" + table):
                 with self.subTest(row=row, first=text.startswith(row)), self.assertRaisesRegex(
                         InputRefused, "^a Class or Touch set row is indented, quoted, listed, marked up, in another "
@@ -315,6 +317,7 @@ class TouchSetGrammar(unittest.TestCase):
             ("a longer end tag", "x <details>y</detailsx>\n\n" + table),
             ("an end tag in an attribute", "x <details><a title=\"</details>\">z</a>\n\n" + table),
             ("an end tag in a comment", "x <details><!-- </details> -->\n\n" + table),
+            ("a nested element's end tag", "x <details><details></details>\n\n" + table),
         ):
             with self.subTest(name=name), self.assertRaisesRegex(
                     InputRefused, "^a Class or Touch set row sits after an HTML block start, which GitHub may hide$"):
@@ -329,6 +332,7 @@ class TouchSetGrammar(unittest.TestCase):
             ("a self-closed tag", "one <x-note/> two\n\n" + table),
             ("a quoted closer in an attribute", "one <span title=\"a>b\">c</span>\n\n" + table),
             ("an end tag in another case, with a blank", "one <b>two</B >\n\n" + table),
+            ("nested and closed", "one <b>two <b>three</b> four</b>\n\n" + table),
             ("an autolink", "See <https://example.com> and <a@b.c>.\n\n" + table),
             ("a less-than in prose", "a <3 and x < y\n\n" + table),
             ("an element left open after the table", table + "text <details>\n"),
