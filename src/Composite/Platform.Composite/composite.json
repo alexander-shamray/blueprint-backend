@@ -63,6 +63,9 @@
     "notifications-worker": {
       "Kestrel": { "Endpoints": { "Health": { "Url": "http://0.0.0.0:5107" } } }
     },
+    "payments-worker": {
+      "Kestrel": { "Endpoints": { "Health": { "Url": "http://0.0.0.0:5109" } } }
+    },
     "shipping-worker": {
       "Kestrel": { "Endpoints": { "Health": { "Url": "http://0.0.0.0:5108" } } },
       // ADR-052's read, on Ordering's gRPC port, on the same terms as the BFF's hops below.
