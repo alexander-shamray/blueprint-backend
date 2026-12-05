@@ -65,7 +65,8 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
         long? AmountMinor,
         string? Currency,
         DateTimeOffset? OccurredAt,
-        Guid? RefundId);
+        Guid? RefundId,
+        string? Reason);
 
     // An absent optional member is absent on the wire, never null: the protocol's document defines no null.
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web)
@@ -305,7 +306,7 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
     public ProviderNotification ReadNotification(ProviderNotificationRequest request, DateTimeOffset now)
     {
         // Before the body is parsed: nothing unauthenticated reaches the parser.
-        NotificationSignature.Verify(request, channel.NotificationSecret, now);
+        NotificationSignature.Verify(request, channel.NotificationSecrets, now);
 
         NotificationBody? body;
         try
@@ -331,7 +332,8 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
             PathSegment.Holds(reference) &&
             NotificationKinds.Contains(kind) &&
             IsRefundKind(kind) == body.RefundId.HasValue &&
-            IsCurrencyCode(currency)
+            IsCurrencyCode(currency) &&
+            ReasonHolds(kind, body.Reason)
             ? new ProviderNotification(
                 eventId,
                 reference,
@@ -339,9 +341,16 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
                 FromMinor(amount, currency),
                 currency,
                 occurredAt,
-                body.RefundId)
+                body.RefundId,
+                kind == ProviderNotification.Declined ? body.Reason : null)
             : throw new NotificationRejectedException(NotificationRejectedException.Malformed);
     }
+
+    // Read with a decline alone, and held to what a synchronous decline's code is held to (ADR-084, ADR-236).
+    private static bool ReasonHolds(string kind, string? reason) =>
+        kind != ProviderNotification.Declined ||
+        reason is null ||
+        ThirdPartyText.Recordable(reason, ProviderLimits.MaxReasonLength);
 
     // A refund's notification names the refund, and no other kind does.
     private static bool IsRefundKind(string kind) =>
