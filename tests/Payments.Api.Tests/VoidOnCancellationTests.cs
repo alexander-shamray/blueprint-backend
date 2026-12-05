@@ -216,11 +216,15 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
             .AtPriority(0)
             .RespondWith(Response.Create().WithStatusCode(409));
 
+        // The error queue outlives the fixture's reset, so another test's fault may already be in it.
+        string errors = $"{MessagingRegistration.EventsQueue}_error";
+        int before = await fixture.QueueDepthAsync(errors);
+
         await PublishAsync(Cancelled(order), drain: false);
 
         await Eventually(
-            () => fixture.QueueDepthAsync($"{MessagingRegistration.EventsQueue}_error"),
-            expected: 1,
+            () => fixture.QueueDepthAsync(errors),
+            expected: before + 1,
             because: "a 409 on the void key is excluded from retry and faults straight to the error queue");
         VoidCalls().ShouldBe(1, "one consumer attempt, and the provider was asked once");
         (await RefundCount(order)).ShouldBe(0);
