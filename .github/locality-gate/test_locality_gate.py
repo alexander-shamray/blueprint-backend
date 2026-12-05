@@ -265,7 +265,8 @@ class TouchSetGrammar(unittest.TestCase):
                     "| Touch set | src/y.py |", "| Cla​ss | E |", "> - | Class | E |",
                     "| Class: | E |", "| [Class](x) | E |", "| CIass | E |", "| C1ass | E |",
                     "| Cláss | E |", "| Clㅤass | E |", "| Touch-set | src/y.py |",
-                    "| \\| Class | E |", "| Cl\\|ass | E |", "| Class \\\\| E |", "| Cl\\\\|ass | E |"):
+                    "| \\| Class | E |", "| Cl\\|ass | E |", "| Class \\\\| E |", "| Cl\\\\|ass | E |",
+                    "| Cl<span title=\">x\">a</span>ss | E |"):
             for text in (table + row + "\n", row + "\n\n" + table):
                 with self.subTest(row=row, first=text.startswith(row)), self.assertRaisesRegex(
                         InputRefused, "^a Class or Touch set row is indented, quoted, listed, marked up, in another "
@@ -324,6 +325,10 @@ class TouchSetGrammar(unittest.TestCase):
             ("an end tag in an attribute", "x <details><a title=\"</details>\">z</a>\n\n" + table),
             ("an end tag in a comment", "x <details><!-- </details> -->\n\n" + table),
             ("a nested element's end tag", "x <details><details></details>\n\n" + table),
+            # CommonMark may leave a closer as text, which a line reader cannot tell, so none after such marks counts.
+            ("an end tag in a code span", "x <details>`</details>`\n\n" + table),
+            ("an escaped end tag", "x <details>\\</details>\n\n" + table),
+            ("an end tag in a link destination", "x <details>[a](</details>)\n\n" + table),
         ):
             with self.subTest(name=name), self.assertRaisesRegex(
                     InputRefused, "^a Class or Touch set row sits after an HTML block start, which GitHub may hide$"):

@@ -45,7 +45,9 @@ for the first two; this gate is §3 enforced.
   `<script>`, or one carrying a `hidden` or `style` attribute, a slash
   before its `>` changing nothing, and its own
   `</name>`, nested ones of its name counted, does not follow it on the
-  line outside another tag's quotes and outside a comment, since GitHub
+  line outside another tag's quotes and outside a comment, with no
+  backtick, backslash or link destination before it that could make it
+  text, since GitHub
   may keep the element open past the paragraph. Any other element shows
   what it holds, so a generic type such as `IOptions<T>` in prose passes,
   and an autolink is no tag. A row after any line holding `]:` is refused
