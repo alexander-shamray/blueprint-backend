@@ -65,22 +65,28 @@ cannot add a tag from one.
 **Consequences.** A trace names its hosts again: a request to one host's
 port, a consumer, a background pass, a query, an outgoing call, a Redis
 command and the two sides of a call answered in process each carry the host
-that did it, and a service graph and a search by service read as in the
-other form wherever the collector regroups. A collector that does not sees
-one resource and the attribute on the span. Every span the provider records
+that did it, and a search by service reads as in the other form wherever
+the collector regroups. A service graph does so only for a hop that still
+crosses a wire or the broker: a call answered in process has no client or
+server span to draw an edge from
+([ADR-227](ADR-227-in-the-composite-host-a-grpc-call-to-a-service-the-same-process-maps-is-answered-in-process.md)),
+so its owner's work shows inside the caller's. A collector that does not
+regroup sees one resource and the attribute on the span. Every span the
+provider records
 pays one read of the context and one tag, measured at some fifty
 nanoseconds and eighty bytes beside the three hundred nanoseconds a span
 with nothing on it takes to start and stop; an unrecorded span pays
 nothing, as the SDK calls no processor for it. Setting the Redis
 instrumentation's `Enrich` keeps a session's commands until their parent
 span ends, which is that instrumentation's documented older behaviour and
-holds a little more for a little longer. The rule rests on three things a
+holds a little more for a little longer. The rule rests on two things a
 library could move, each held by `SpanHostTests`: that a hosted service's
-work inherits the context
-of `StartAsync`, MassTransit's receive loop among it; that the server's span
-is the one the hosting layer hands a request's first middleware; and that
-the owner of a call in process starts in a context the caller's does not
-flow into. A span started on a thread a host made before it was started, or
+work inherits the context of `StartAsync`, MassTransit's receive loop among
+it, and that the server's span is the one the hosting layer hands a
+request's first middleware. That the owner of a call in process is entered
+under its own name is held there too; that the caller's context does not
+flow into it is ADR-227's and no test here holds it. A span started on a
+thread a host made before it was started, or
 across a flow some library suppresses, is unstamped, and none was found in a
 walked order. `OTEL_SERVICE_NAME` set for the process names every host
 alike, as it already does their logs and meters, and so the attribute too; a
@@ -88,8 +94,9 @@ host's own is set under its `Hosts:<name>` subtree. The other attributes of
 a regrouped span's resource stay the process's. The rules, panels and SLO
 queries under `deploy/observability/` select by service only series a host's
 own meter factory made, so they read in this form what they read in the
-other; what does not is the stress summary's use of the two process-owned
-meters, which that tree's README states.
+other, which ADR-226 declined to claim; what does not is the stress
+summary's use of the two process-owned meters, which that tree's README
+states.
 
 ---
 
