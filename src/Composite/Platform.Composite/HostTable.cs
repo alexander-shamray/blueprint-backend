@@ -5,6 +5,7 @@ extern alias NotificationsApi;
 extern alias NotificationsWorker;
 extern alias OrderingApi;
 extern alias PaymentsApi;
+extern alias PaymentsWorker;
 extern alias PrivacyApi;
 extern alias ShippingWorker;
 extern alias WebBff;
@@ -28,6 +29,7 @@ public static class HostTable
         new("ordering-api", OrderingApi::Program.Build),
         new("web-bff", WebBff::Program.Build),
         new("payments-api", PaymentsApi::Program.Build),
+        new("payments-worker", PaymentsWorker::Program.Build),
         new("privacy-api", PrivacyApi::Program.Build),
         new("notifications-api", NotificationsApi::Program.Build),
         new("notifications-worker", NotificationsWorker::Program.Build),

@@ -1309,6 +1309,9 @@ jobs:
             image: payments-api
             dockerfile: src/Services/Payments/Payments.Api/Dockerfile
           - filter: payments
+            image: payments-worker
+            dockerfile: src/Services/Payments/Payments.Worker/Dockerfile
+          - filter: payments
             image: payments-migrator
             dockerfile: src/Services/Payments/Payments.Migrator/Dockerfile
           - filter: shipping
