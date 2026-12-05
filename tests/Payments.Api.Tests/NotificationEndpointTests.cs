@@ -127,6 +127,19 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
         (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM payments.PaymentNotifications")).ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData("PSP_N9")]
+    [InlineData("psp_n9 ")]
+    public async Task A_reference_spelled_another_way_is_not_the_one_held(string spelled)
+    {
+        await SeedPendingAsync("psp_n9");
+
+        (await PostAsync(NotificationSigner.Body("evt_1", spelled, ProviderNotification.Authorised)))
+            .ShouldBe(HttpStatusCode.Conflict);
+        (await PostAsync(NotificationSigner.Body("evt_2", "psp_n9", ProviderNotification.Authorised)))
+            .ShouldBe(HttpStatusCode.NoContent);
+    }
+
     [Fact]
     public async Task A_body_over_the_cap_answers_413_whether_or_not_it_states_its_length()
     {
