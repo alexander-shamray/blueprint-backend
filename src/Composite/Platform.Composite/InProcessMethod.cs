@@ -96,11 +96,13 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
     private readonly Method<TRequest, TResponse> _method;
     private readonly UnaryServerMethod<TService, TRequest, TResponse> _implementation;
     private readonly Lazy<Served> _served;
+    private readonly string _answers;
 
     public UnaryMethod(string host, WebApplication owner, Endpoint endpoint, GrpcMethodMetadata mapped)
         : base(host, mapped)
     {
         _owner = owner;
+        _answers = SpanHost.NameOf(owner);
         _endpoint = endpoint;
         _method = (Method<TRequest, TResponse>)mapped.Method;
 
@@ -128,7 +130,8 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
         StringValues authorization)
     {
         // An execution context of the owner's own, as a request off the wire has: the caller's ambient state,
-        // its HttpContext among it, stays the caller's. The trace is the one thing carried (ADR-227).
+        // its HttpContext among it, stays the caller's. The trace is the one thing carried (ADR-227), and what
+        // the owner starts in it is the owner's (ADR-237).
         Activity? trace = Activity.Current;
         Task<InProcessAnswer> Work() => AnswerAsync(call, request, headers, caller, authorization, trace);
 
@@ -148,6 +151,7 @@ internal sealed class UnaryMethod<TService, TRequest, TResponse> : InProcessMeth
         Activity? trace)
     {
         Activity.Current = trace;
+        SpanHost.Enter(_answers);
         Metadata trailers = [];
 
         try
