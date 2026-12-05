@@ -25,19 +25,13 @@ public class SendRulesTests
     public static TheoryData<string> EveryKeyButTheDecline() =>
         [.. TemplateKeys.Placeholders.Keys.Where(k => k != TemplateKeys.PaymentDeclined)];
 
-    /// <summary>ADR-244's reading: the origin first, and the reason only once the workflow stated it.</summary>
+    /// <summary>ADR-049's reading: the workflow's origin, and no other, is not the customer's.</summary>
     public static TheoryData<string?, string?, bool> Readings() => new()
     {
-        // The workflow's for a declined payment, and only that, is the cancellation the decline caused.
+        // The workflow's, whatever the reason.
         { CancelReasons.PaymentDeclined, CancelOrigins.Workflow, false },
-
-        // The workflow's for anything else: the cancellation notice already gives the reason.
-        { CancelReasons.PaymentTimeout, CancelOrigins.Workflow, true },
-        { CancelReasons.OutOfStock, CancelOrigins.Workflow, true },
-        { CancelReasons.StockTimeout, CancelOrigins.Workflow, true },
-        { CancelReasons.CustomerRequest, CancelOrigins.Workflow, true },
-        { "a_newer_code", CancelOrigins.Workflow, true },
-        { null, CancelOrigins.Workflow, true },
+        { CancelReasons.PaymentTimeout, CancelOrigins.Workflow, false },
+        { CancelReasons.OutOfStock, CancelOrigins.Workflow, false },
 
         // The customer's, whatever the reason: a caller may assert a payment one (§9.6).
         { CancelReasons.CustomerRequest, CancelOrigins.User, true },
@@ -51,6 +45,23 @@ public class SendRulesTests
         { null, null, true },
         { CancelReasons.PaymentDeclined, "system", true },
         { CancelReasons.CustomerRequest, "system", true },
+    };
+
+    /// <summary>ADR-244's reading: the workflow's origin first, and only then its reason.</summary>
+    public static TheoryData<string?, string?, bool> Lapses() => new()
+    {
+        { CancelReasons.PaymentTimeout, CancelOrigins.Workflow, true },
+
+        // The workflow's for anything else sends the decline, as ADR-049 did.
+        { CancelReasons.PaymentDeclined, CancelOrigins.Workflow, false },
+        { CancelReasons.OutOfStock, CancelOrigins.Workflow, false },
+        { CancelReasons.StockTimeout, CancelOrigins.Workflow, false },
+        { null, CancelOrigins.Workflow, false },
+
+        // A timeout nobody but the workflow states as a fact; these suppress as the customer's instead.
+        { CancelReasons.PaymentTimeout, CancelOrigins.User, false },
+        { CancelReasons.PaymentTimeout, null, false },
+        { CancelReasons.PaymentTimeout, "system", false },
     };
 
     /// <summary>A stored contact's age in minutes: ADR-052's fifteen fresh, a day served stale.</summary>
@@ -89,15 +100,27 @@ public class SendRulesTests
 
     [Theory]
     [MemberData(nameof(Readings))]
-    public void A_decline_is_suppressed_unless_the_workflow_cancelled_for_it(
+    public void A_cancellation_is_the_customer_s_exactly_when_its_origin_is_not_the_workflow_s(
         string? reason,
         string? origin,
-        bool suppressed)
+        bool customers)
+    {
+        SendRules.CustomerCancelled(Cancelled(reason, origin)).ShouldBe(customers);
+    }
+
+    [Theory]
+    [MemberData(nameof(Lapses))]
+    public void A_decline_is_suppressed_exactly_when_the_customer_cancelled_or_the_payment_wait_lapsed(
+        string? reason,
+        string? origin,
+        bool lapsed)
     {
         OrderRecord record = Cancelled(reason, origin);
 
-        SendRules.CancelledForTheDecline(record).ShouldBe(!suppressed);
-        SendRules.Suppresses(TemplateKeys.PaymentDeclined, record).ShouldBe(suppressed);
+        SendRules.PaymentWaitLapsed(record).ShouldBe(lapsed);
+        SendRules
+            .Suppresses(TemplateKeys.PaymentDeclined, record)
+            .ShouldBe(lapsed || SendRules.CustomerCancelled(record));
     }
 
     [Theory]
@@ -110,9 +133,10 @@ public class SendRulesTests
     }
 
     [Fact]
-    public void An_order_nobody_cancelled_was_not_cancelled_for_a_decline()
+    public void An_order_nobody_cancelled_was_not_cancelled_by_the_customer_nor_for_a_lapsed_wait()
     {
-        SendRules.CancelledForTheDecline(Placed()).ShouldBeFalse();
+        SendRules.CustomerCancelled(Placed()).ShouldBeFalse();
+        SendRules.PaymentWaitLapsed(Placed()).ShouldBeFalse();
     }
 
     [Theory]
