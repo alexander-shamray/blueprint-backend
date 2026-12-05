@@ -40,7 +40,9 @@ for the first two; this gate is §3 enforced.
   quoted opener counts too.
   Outside a fence, a row after any other HTML block start is refused, an
   element, a closing tag, a processing instruction, a CDATA section or a
-  declaration opening a line. A start is never closed, as an open comment
+  declaration opening a line; an autolink such as `<https://x>` or
+  `<a@b.c>` opening one starts none, since a name holding `:` or `@` is
+  no tag name. A start is never closed, as an open comment
   is not, since GitHub folds a `<details>` and drops a `<script>` past
   blank lines. A tag opened mid-line counts as a start from the next line
   on when its `>` is not on its line outside quotes, since inline raw HTML

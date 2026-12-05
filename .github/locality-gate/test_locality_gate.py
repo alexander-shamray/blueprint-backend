@@ -312,6 +312,7 @@ class TouchSetGrammar(unittest.TestCase):
             ("declaration", "<!DOCTYPE html>\n" + table),
             ("cdata", "<![CDATA[ x ]]>\n\n" + table),
             ("an indented row after the start", "<div>\n | Class | D |\n"),
+            ("a colon only in an attribute", "<div title=\"a:b\">\n\n" + table),
             # A bogus comment in an HTML block hides the rows up to a later `>`.
             ("a bogus comment in a div", "<div>\n<!1\n" + hidden + ">\n\n" + table),
             # GitHub may end a fence opened in a list item before this line, so the start here is one too.
@@ -360,6 +361,9 @@ class TouchSetGrammar(unittest.TestCase):
             ("a generic type in prose", "Binds `IOptions<RabbitOptions>` and Task<T> for <T>.\n\n" + table),
             ("a showing element left open", "text <span>open\n\n" + table),
             ("an autolink", "See <https://example.com> and <a@b.c>.\n\n" + table),
+            # A name holding `:` or `@` is no tag name, so an autolink opening a line starts no block either.
+            ("a URI autolink opening a line", "<https://example.com>\n\n" + table),
+            ("an email autolink opening a line", "   <a@b.c> wrote\n" + table),
             ("a less-than in prose", "a <3 and x < y\n\n" + table),
             ("an element left open after the table", table + "text <details>\n"),
             ("a lone angle bracket", "< 3 items\n\n" + table),
