@@ -25,7 +25,22 @@ The receiver refuses a request whose signature does not match, whose
 timestamp is more than `NotificationSignature.Window` from its own clock in
 either direction, or that carries either header more than once. It compares
 in constant time and gives the caller no reason. A channel with no secret
-configured accepts nothing.
+configured accepts nothing, and one with a previous secret beside the
+current accepts either, which is how a secret is rotated
+([`docs/secrets.md`](../secrets.md)).
+
+The call is `POST /v1/payments/notifications/{channel}` on Payments' own
+host
+([ADR-241](../backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)),
+and what it answers is the whole of what a sender is told:
+
+| Answer | Meaning | What the sender does |
+|---|---|---|
+| `204` | Taken, whether it changed anything or was a repeat | Nothing more |
+| `401` | Refused, with no reason | Nothing: a repeat is refused too |
+| `409` | Signed, but the reference is not one this host holds yet | Send it again later |
+| `413` | The body is over 64 KB | Nothing |
+| `429` | The channel is over its budget for the window | Send it again later |
 
 One worked example, which `NeutralProtocolTests` asserts:
 

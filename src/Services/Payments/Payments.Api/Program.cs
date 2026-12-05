@@ -40,7 +40,7 @@ public partial class Program
             .AddAuthorizationBuilder()
             .AddPolicy(PaymentsPermissions.Admin, p => p.RequirePermission(PaymentsPermissions.Admin));
 
-        // ADR-236's budget for the notification ingress, validated at start as every host's options are (§15.4).
+        // ADR-241's budget for the notification ingress, validated at start as every host's options are (§15.4).
         builder.Services
             .AddOptions<NotificationIngressOptions>()
             .BindConfiguration(NotificationIngressOptions.SectionName)
@@ -67,11 +67,11 @@ public partial class Program
         app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token
         app.MapOpenApi();
 
-        // After authorisation, as an endpoint's limiter must be; the one limited route is anonymous (ADR-236).
+        // After authorisation, as an endpoint's limiter must be; the one limited route is anonymous (ADR-241).
         app.UseRateLimiter();
 
         app.MapPaymentEndpoints();        // §11.4 — the group fails closed
-        app.MapNotificationEndpoints();   // ADR-236 — anonymous, authenticated by the channel's signature
+        app.MapNotificationEndpoints();   // ADR-241 — anonymous, authenticated by the channel's signature
 
         return app;
     }

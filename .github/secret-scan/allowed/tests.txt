@@ -127,3 +127,4 @@ tests/Common.Assistant.Anthropic.Tests/Support.cs | credential-assignment | cdba
 tests/Platform.Composite.Tests/CompositeWorld.cs | credential-assignment | ed24bc0bb03d | A placeholder for the store key and the client secret the hosts validate at start and the suite never presents to a store or a provider.
 tests/Payments.Api.Tests/NeutralProtocolTests.cs | credential-assignment | ed24bc0bb03d | The invented signing secret of docs/protocols/README.md's worked example, which the suite asserts and only its own test channel uses.
 tests/Platform.Composite.Tests/CompositeWorld.cs | connection-string-password | c0df0ec81214 | A call that composes Section 14.1's local broker password for the suite's own container, not a literal.
+tests/Payments.TestSupport/PaymentsApiFactory.cs | credential-assignment | d2e5507bb6f9 | The notification secret §14.1 allows as a local-development placeholder; a test signs with it.

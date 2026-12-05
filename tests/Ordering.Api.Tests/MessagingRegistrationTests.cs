@@ -143,7 +143,7 @@ public class MessagingRegistrationTests
                 typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),
                 typeof(IntegrationEventConsumer<PersonalDataDeleteClosed>),
 
-                // ADR-236: money reported after a cancellation, read beside the saga and raised as a review.
+                // ADR-241: money reported after a cancellation, read beside the saga and raised as a review.
                 typeof(IntegrationEventConsumer<PaymentReportedAfterCancellation>),
 
                 // §3.2's Accepts column: a type missing here is sent into a queue that ignores it.

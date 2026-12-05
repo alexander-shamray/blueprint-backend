@@ -27,7 +27,7 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
     /// <summary>§3.2's second aggregate: the money a cancellation voided back.</summary>
     public DbSet<Refund> Refunds => Set<Refund>();
 
-    /// <summary>ADR-236's log of what each channel reported; rows, not an aggregate.</summary>
+    /// <summary>ADR-241's log of what each channel reported; rows, not an aggregate.</summary>
     public DbSet<PaymentNotification> PaymentNotifications => Set<PaymentNotification>();
 
     /// <summary>§11.7's audit rows: a hash, a count and two times per request, holding no personal data.</summary>

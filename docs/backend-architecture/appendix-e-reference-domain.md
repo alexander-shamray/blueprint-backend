@@ -966,7 +966,11 @@ taken, or ends a payment still pending on its customer and answers with the
 decline `Compensating` waits on
 ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md));
 no service accepts a refund command, so the saga escalates through
-`FlagOrderForReview` instead. `PaymentAuthorised` is produced by Payments, so
+`FlagOrderForReview` instead. A payment a provider reports after that
+cancellation is not the saga's to see: Payments publishes
+`PaymentReportedAfterCancellation`, which Ordering consumes on
+`ordering-commands` and raises as a review of its own
+([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)). `PaymentAuthorised` is produced by Payments, so
 a missing instance for it always faults. The saga's endpoint takes
 MassTransit's own outbox on `OrderingDbContext`
 ([ADR-032](adr/ADR-032-the-sagas-outbox-is-masstransits-in-the-sagas-own-transaction.md)),
@@ -1099,6 +1103,10 @@ routes, by cluster and policy:
 ([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)).
 **Catalog's write side is `catalog-write`**: the endpoint still requires
 `catalog:write`, and the route's `authenticated` is the edge's coarser check.
+**No write under Payments is the gateway's**: `payments-admin` matches
+`GET` alone, so the notification ingress, which a channel calls on Payments'
+own host, is not reachable from the edge
+([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
 **The action of a pending payment is `payments-action`**, the one Payments
 path a customer may reach, since a customer holds no permission; Payments
 answers only the customer the order's record names
@@ -2348,6 +2356,9 @@ host's code reads it, and the host refuses to start without a required one.
 | `Payments__DefaultChannel` | Config | ConfigMap | ✓ — **Payments only**; the channel a new intent is opened on (ADR-234), and the host refuses to start unless it names a configured one |
 | `Payments__Channels__default__BaseUrl` | Config | ConfigMap | ✓ — **Payments only**; the provider's address, and the host refuses to start without it |
 | `Payments__Channels__default__ApiKey` | Secret | External Secrets | ✓ — **Payments only**; the provider's credential, and the host refuses to start without it |
+| `Payments__Channels__default__NotificationSecret` | Secret | External Secrets | **Payments only**; what a channel signs its notifications with, and unset the host refuses every one (ADR-241) |
+| `Payments__Channels__default__NotificationSecretPrevious` | Secret | External Secrets | **Payments only**; stated only while the secret above is rotated (`docs/secrets.md`) |
+| `Payments__Notifications__PermitLimit`, `Payments__Notifications__WindowSeconds` | Config | ConfigMap | **Payments only**; the ingress's budget for one channel, defaulting in `NotificationIngressOptions` |
 | `Carrier__BaseUrl` | Config | Helm `carrier.baseUrl` → ConfigMap | ✓ — **Shipping only**; the carrier's address, and the host refuses to start without it |
 | `Carrier__ApiKey` | Secret | Helm `carrier.apiKeySecretRef` → External Secrets | ✓ — **Shipping only**; the carrier's credential, and the host refuses to start without it |
 | `AddressSource__BaseUrl` | Config | Helm `addressSource.baseUrl` → ConfigMap | ✓ — **Shipping only**; the owner's address for [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s read, and the host refuses to start without it |

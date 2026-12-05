@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Payments.Api.Tests;
 
-/// <summary>ADR-236's log and its lookup against a real engine: the key and the collation are the rule.</summary>
+/// <summary>ADR-241's log and its lookup against a real engine: the key and the collation are the rule.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class NotificationLogTests(ServiceFixture fixture) : IAsyncLifetime
 {

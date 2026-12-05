@@ -3,7 +3,7 @@ using Payments.Domain.Notifications;
 
 namespace Payments.Infrastructure.Persistence;
 
-/// <summary>The log on the write-side context, so a row commits with the intent it moved (ADR-236).</summary>
+/// <summary>The log on the write-side context, so a row commits with the intent it moved (ADR-241).</summary>
 internal sealed class PaymentNotificationLog(PaymentsDbContext db) : IPaymentNotificationLog
 {
     public Task<bool> HoldsAsync(string channel, string eventId, CancellationToken ct) =>

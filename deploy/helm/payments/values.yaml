@@ -135,6 +135,12 @@ paymentProvider:
   apiKeySecretRef:
     name: payments-provider
     key: api-key
+  # ADR-241's notification secret, which a channel signs what it reports with.
+  # Unstated, the host refuses every notification. The previous one is stated
+  # only while a rotation is under way (docs/secrets.md), and both are
+  # references, never values (§15.3):
+  #   notificationSecretRef: { name: payments-provider, key: notification-secret }
+  #   notificationSecretPreviousRef: { name: payments-provider, key: notification-secret-previous }
 
 observability:
   otlpEndpoint: http://otel-collector.observability:4317
@@ -151,6 +157,9 @@ extraConfigMaps: []
 # wherever a capability above dials it, since a rule with no peer admits all.
 # A port is the peer pod's; one stated here wins over the one its address dials.
 networkPolicy:
+  # ADR-241: a channel's notifications do not come through the gateway. The
+  # workload that delivers them, a connector or an ingress of the
+  # deployment's own, is named here beside it.
   ingressFrom:
     - { workload: gateway, port: http }
   egressTo: []

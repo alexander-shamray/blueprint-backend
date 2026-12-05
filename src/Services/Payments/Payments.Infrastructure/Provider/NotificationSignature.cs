@@ -37,7 +37,7 @@ internal static class NotificationSignature
 
         byte[] given = Convert.FromHexString(signature);
 
-        // Every secret is tried, with no early exit: the time taken does not say which one matched (ADR-236).
+        // Every secret is tried, with no early exit: the time taken does not say which one matched (ADR-241).
         bool matched = false;
         foreach (string secret in secrets)
             matched |= CryptographicOperations.FixedTimeEquals(Compute(secret, stamp, request.Body.Span), given);

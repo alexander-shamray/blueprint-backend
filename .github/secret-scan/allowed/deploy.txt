@@ -234,3 +234,5 @@ deploy/compose/docker-compose.composite.yml | credential-assignment | 4a61c07ce5
 deploy/compose/docker-compose.composite.yml | connection-string-password | efb3266c06fa | Section 14.1's local Redis default for Inventory's own ACL user, on both instances. Restated from inventory.yml.
 deploy/compose/docker-compose.composite.yml | credential-assignment | ed60b384398b | Inventory's local Redis cache default, under its own ACL user. Restated from inventory.yml.
 deploy/compose/docker-compose.composite.yml | credential-assignment | 365a93b4192e | Inventory's local Redis coordination default, the same ACL user. Restated from inventory.yml.
+deploy/compose/services/payments.yml | credential-assignment | d2e5507bb6f9 | ADR-241's local default for the secret a channel signs notifications with, under Section 14.1's exception; the simulator sends none.
+deploy/compose/docker-compose.composite.yml | credential-assignment | d2e5507bb6f9 | ADR-241's local default for the secret a channel signs notifications with, under Section 14.1's exception; the simulator sends none. Restated from payments.yml.

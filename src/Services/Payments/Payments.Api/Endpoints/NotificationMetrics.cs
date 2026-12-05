@@ -2,7 +2,7 @@ using System.Diagnostics.Metrics;
 
 namespace Payments.Api.Endpoints;
 
-/// <summary>Requests to the notification ingress, by channel and by what they were answered (ADR-236).</summary>
+/// <summary>Requests to the notification ingress, by channel and by what they were answered (ADR-241).</summary>
 /// <remarks>A fact about a channel's traffic, not an order, so §13.3's claim rule does not reach it.</remarks>
 public sealed class NotificationMetrics
 {

@@ -11,7 +11,7 @@ public sealed record PaymentAuthorisedDomainEvent(
     string Currency,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
-/// <summary>Raised when a provider reports a payment its order's cancellation had already ended (ADR-236).</summary>
+/// <summary>Raised when a provider reports a payment its order's cancellation had already ended (ADR-241).</summary>
 public sealed record PaymentReportedAfterCancellationDomainEvent(
     OrderId OrderId,
     string Reference,

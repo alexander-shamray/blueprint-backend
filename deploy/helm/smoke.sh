@@ -942,6 +942,52 @@ check 'payments: no ConfigMap carries Payments__Channels__default__ApiKey' \
          /^---$/ { in_cm = 0 }
          in_cm && /Payments__Channels__default__ApiKey/ { found = 1 }
          END { exit found ? 1 : 0 }' "$OUT/payments-capability.yaml"
+# ADR-241's notification secrets are optional references: a channel that sends
+# no notification states none, and the host then refuses every delivery. Each
+# is asserted by placement as the key above is, and by absence when unstated.
+secret_ref() {
+    awk -v name="$2" '$0 ~ "^ *- name: " name "$" { at = NR }
+         at && NR == at + 1 && /^ *valueFrom:$/ { vf = 1 }
+         vf && NR == at + 2 && /^ *secretKeyRef:$/ { found = 1 }
+         END { exit found ? 0 : 1 }' "$1"
+}
+check 'payments: with no notification secret stated, none is rendered' \
+    test "$(count 'NotificationSecret' "$OUT/payments-capability.yaml")" = 0
+"$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
+    --set-string paymentProvider.baseUrl=https://psp.example.invalid/ \
+    --set-string paymentProvider.notificationSecretRef.name=payments-provider \
+    --set-string paymentProvider.notificationSecretRef.key=notification-secret \
+    >"$OUT/payments-notification.yaml"
+check 'payments: the notification secret comes from a secretKeyRef' \
+    secret_ref "$OUT/payments-notification.yaml" Payments__Channels__default__NotificationSecret
+check 'payments: the previous secret is not rendered until it is stated' \
+    test "$(count 'NotificationSecretPrevious' "$OUT/payments-notification.yaml")" = 0
+"$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
+    --set-string paymentProvider.baseUrl=https://psp.example.invalid/ \
+    --set-string paymentProvider.notificationSecretRef.name=payments-provider \
+    --set-string paymentProvider.notificationSecretRef.key=notification-secret \
+    --set-string paymentProvider.notificationSecretPreviousRef.name=payments-provider \
+    --set-string paymentProvider.notificationSecretPreviousRef.key=notification-secret-previous \
+    >"$OUT/payments-rotation.yaml"
+check 'payments: mid-rotation, the previous secret comes from a secretKeyRef too' \
+    secret_ref "$OUT/payments-rotation.yaml" Payments__Channels__default__NotificationSecretPrevious
+check 'payments: mid-rotation, the current secret is still rendered' \
+    secret_ref "$OUT/payments-rotation.yaml" Payments__Channels__default__NotificationSecret
+check 'payments: no ConfigMap carries a notification secret' \
+    awk '/^kind: ConfigMap$/ { in_cm = 1 }
+         /^---$/ { in_cm = 0 }
+         in_cm && /NotificationSecret/ { found = 1 }
+         END { exit found ? 1 : 0 }' "$OUT/payments-rotation.yaml"
+# ADR-241: what delivers a channel's notifications is not the gateway, so the
+# deployment names it beside the gateway and the fence admits both by name.
+render_policy payments "$OUT/payments-ingress.yaml" \
+    --set-string paymentProvider.baseUrl=https://psp.example.invalid/ \
+    --set-json 'networkPolicy.ingressFrom=[{"workload":"gateway","port":"http"},{"workload":"psp-connector","port":"http"}]'
+check 'payments: a second ingress workload is admitted beside the gateway' \
+    test "$(grep -c 'app.kubernetes.io/name: \(gateway\|psp-connector\)$' "$OUT/payments-ingress.yaml")" = 2
+refuses_chart catalog 'a notification secret reference with the capability off is refused by the library' \
+    'paymentProvider.enabled is false but a paymentProvider setting is set' \
+    --set paymentProvider.notificationSecretRef.name=psp --set paymentProvider.notificationSecretRef.key=key
 if "$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" >/dev/null 2>&1; then
     fail 'payments: rendered with no paymentProvider.baseUrl; a deploy that forgot it must fail here, not at start'
 fi

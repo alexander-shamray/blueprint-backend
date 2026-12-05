@@ -17,7 +17,9 @@
 A saga reached something it could not compensate and escalated (§9.6). Three of
 the five reasons are a wait that ran out — `not_despatched`,
 `stock_not_released`, `not_confirmed` — and the other two are an authorisation
-**Ordering** has no command to undo.
+**Ordering** has no command to undo. A sixth, `payment_after_cancellation`, is
+raised by no saga at all: Payments reported money for an order that was
+already cancelled.
 
 **Those last two are not told apart by the saga state, and this page used to
 say they were.** The split is `cancelled_after_confirmation` where Shipping was
@@ -52,6 +54,7 @@ page assumed it was:
 | `not_confirmed` | Finalised, on the ten-minute confirmation timeout |
 | `cancelled_after_confirmation` | **Depends on which state raised it, and the row does not say.** From `Confirmed` it is finalised — the branch cancels nothing and finalises. From `Compensating` it is raised **mid-wait** and the instance stays until the stock half settles — `StockReleased`, or the ten-minute `ReleaseTimeout`. No payment verdict can be outstanding on that path: the only door onto it runs through `AwaitingConfirmation`, which the saga enters on a `PaymentAuthorised`. And [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) added two more raisings that differ from each other as much as from the pair above. The **despatch** branches in `AwaitingConfirmation` and `Confirmed` raise it when a cancellation had already been observed: both send `MarkOrderShipped` and finalise, so the instance is gone **and a parcel has left**. The **confirmation** branch in `AwaitingConfirmation` raises it when an `OrderConfirmed` arrives after a cancellation was observed, and then transitions to `Confirmed` — so the instance is **alive**, no parcel has necessarily left, and it can sit there for the three-day despatch wait. That is the one raising whose row can outlive this alert's hour by days. Query the state table; the procedures differ at step 2 |
 | `payment_authorised_during_compensation` | Raised mid-wait, when an authorisation lands after compensation has BEGUN — which is not the same as after a cancellation: `Compensating` is also reached from `PaymentDeclined` and the fifteen-minute payment timeout, where no `OrderCancelled` exists yet. The branch that raises this row is also the one that answers the payment half, so the stock half is all that is left: the instance stays until `StockReleased` or the ten-minute `ReleaseTimeout`, both well inside the hour this alerts on, and by the time you read the row it has normally finalised. Check, and branch. A `stock_not_released` row may join it. **Since [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) `AwaitingPayment` raises it as well, without entering `Compensating` at all**: an early `StockReleased` recorded the cancellation, the authorisation was escalated onto this row instead of confirming the order, and the instance **stays in `AwaitingPayment`** waiting for its own copy of the `OrderCancelled`, with `PaymentTimeout` still armed behind it |
+| `payment_after_cancellation` | **None raised it.** Payments reported the money and Ordering wrote the row off that event, so the instance may have been gone for hours (ADR-241) |
 
 For the finalised cases [`stuck-saga.md`](stuck-saga.md) will not catch this,
 which is why §13.6 gives it a row of its own rather than folding it into the
@@ -770,6 +773,43 @@ instruction, and `CurrentState` is half of it**:
    first said the saga-age alert would fire in the ordinary case, and the
    correction said it would not fire at all. It does not fire for a finalised
    saga and it does for a live one, which is the only case this step is about.
+
+### `payment_after_cancellation`
+
+A provider told Payments that a payment was authorised or captured, and the
+intent it named had already been ended by a cancellation
+([ADR-241](../backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
+Payments cancelled that payment at the provider when the order was cancelled,
+so the provider has contradicted its own answer, or the customer paid in the
+moment between the two. **The order is cancelled and stays cancelled, and the
+customer may be out of pocket**: nothing here returns the money.
+
+No saga raised this row, so there is no instance to look for and
+[`stuck-saga.md`](stuck-saga.md) does not apply. It can arrive hours after
+the cancellation, whenever the provider sent the event.
+
+1. Read what Payments holds: `GET /api/v1/payments/{orderId}` with
+   `payments:admin`. The intent is `Cancelled` and carries the provider's
+   reference.
+2. Find the event in Payments' own log, which says what the provider
+   reported and when:
+
+   ```sql
+   SELECT Channel, EventId, Kind, Amount, Currency, OccurredAt, ReceivedAt
+   FROM payments.PaymentNotifications
+   WHERE OrderId = @orderId
+       AND Outcome = 'late';
+   ```
+
+3. Look the reference up in the provider's own console. If the payment
+   stands there, void or refund it there, by hand: no command in this
+   platform does it yet.
+4. Resolve the row with the provider's own record of what was returned.
+
+**More than one of these for a channel in a day is a fault in the
+integration, not a run of bad luck**: either the cancellation is not
+reaching the provider, or the provider confirms payments it accepted a
+cancellation for. Raise it with whoever owns the channel.
 
 ## Resolving
 

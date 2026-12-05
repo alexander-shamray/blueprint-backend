@@ -247,6 +247,7 @@ decision looks wrong.
 | **ADR-238** | [The scaffold's edits to the composite host are anchored a file at a time, and no record counts them, amending ADR-232](adr/ADR-238-the-scaffolds-edits-to-the-composite-host-are-anchored-a-file-at-a-time-and-no-record-counts-them-amending-adr-232.md) |
 | **ADR-239** | [That a call in process keeps its caller's context out is held by InProcessGrpcTests, amending ADR-237](adr/ADR-239-that-a-call-in-process-keeps-its-callers-context-out-is-held-by-inprocessgrpctests-amending-adr-237.md) |
 | **ADR-240** | [No record says what kinds of line anchor the scaffold's edits to the composite host, amending ADR-238](adr/ADR-240-no-record-says-what-kinds-of-line-anchor-the-scaffolds-edits-to-the-composite-host-amending-adr-238.md) |
+| **ADR-241** | [A payment notification is authenticated by its channel and applied once](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md) |
 
 ---
 

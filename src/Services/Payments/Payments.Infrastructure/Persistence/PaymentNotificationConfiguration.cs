@@ -14,7 +14,7 @@ internal sealed class PaymentNotificationConfiguration : IEntityTypeConfiguratio
     {
         builder.ToTable("PaymentNotifications", "payments");
 
-        // ADR-236: the key is what makes a repeat a repeat. Binary, so two ids that differ by case are two events.
+        // ADR-241: the key is what makes a repeat a repeat. Binary, so two ids that differ by case are two events.
         builder.HasKey(n => new { n.Channel, n.EventId });
         builder
             .Property(n => n.Channel)

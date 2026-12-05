@@ -37,7 +37,7 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
         // The floor: an offender list is as green over an empty selection.
         Names(WriteEndpointRule.Writes(Endpoints)).ShouldBe(
             ["ReceivePaymentNotification"],
-            "the ingress is this host's one write (ADR-236); another it gains is named here, keyed or declared (§8.5)");
+            "the ingress is this host's one write (ADR-241); another it gains is named here, keyed or declared (§8.5)");
 
         // What the selection leaves out by shape, named, so a route this host maps that way is not left out too.
         Names(WriteEndpointRule.Unrestricted(Endpoints)).ShouldBe(["Health checks", "Health checks", "Health checks"]);

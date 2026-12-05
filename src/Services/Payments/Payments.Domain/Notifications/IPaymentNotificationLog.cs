@@ -1,6 +1,6 @@
 namespace Payments.Domain.Notifications;
 
-/// <summary>The log of reported events, unique on the channel and the channel's own event id (ADR-236).</summary>
+/// <summary>The log of reported events, unique on the channel and the channel's own event id (ADR-241).</summary>
 public interface IPaymentNotificationLog
 {
     /// <summary>Whether this event was taken before; asked under the order's lock, or two deliveries pass.</summary>

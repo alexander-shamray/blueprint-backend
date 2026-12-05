@@ -283,7 +283,7 @@ public sealed class ProxiedRouteTests(StubDestination stub) : IClassFixture<Stub
         stub.ReceivedPaths.Count.ShouldBe(before);
     }
 
-    /// <summary>ADR-236: the notification ingress is not the public edge's, whatever its caller holds.</summary>
+    /// <summary>ADR-241: the notification ingress is not the public edge's, whatever its caller holds.</summary>
     [Theory]
     [InlineData("/notifications/default", true)]
     [InlineData("/notifications/default", false)]

@@ -516,7 +516,7 @@ it. */}}
 {{- if and .Values.identity.clientId (not .Values.identity.clientCredentials) }}
 {{- fail "identity.clientCredentials is false but identity.clientId is set. The hosts that declare it bind ServiceIdentityOptions unconditionally and ValidateOnStart refuses to boot without all three values (§15.4) — so this is a render that succeeds and a pod that never starts." }}
 {{- end }}
-{{- if and (or (.Values.paymentProvider).apiKeySecretRef (.Values.paymentProvider).baseUrl) (not (.Values.paymentProvider).enabled) }}
+{{- if and (or (.Values.paymentProvider).apiKeySecretRef (.Values.paymentProvider).baseUrl (.Values.paymentProvider).notificationSecretRef (.Values.paymentProvider).notificationSecretPreviousRef) (not (.Values.paymentProvider).enabled) }}
 {{- fail "paymentProvider.enabled is false but a paymentProvider setting is set. AddPaymentChannels reads both provider keys eagerly (§15.4), so this renders cleanly and the host does not start. A capability is a fact about the code, not an environment setting." }}
 {{- end }}
 {{- if and (or (.Values.carrier).apiKeySecretRef (.Values.carrier).baseUrl) (not (.Values.carrier).enabled) }}
@@ -637,6 +637,23 @@ the guard above refuses one key for both. */}}
     secretKeyRef:
       name: {{ include "commerce.require" (list .Values.paymentProvider.apiKeySecretRef.name "paymentProvider.apiKeySecretRef.name is required when paymentProvider.enabled. The key is a reference, never a value (§15.3).") | quote }}
       key: {{ include "commerce.require" (list .Values.paymentProvider.apiKeySecretRef.key "paymentProvider.apiKeySecretRef.key is required when paymentProvider.enabled.") | quote }}
+{{- /* ADR-241's notification secrets. Optional, unlike the key above: a channel
+that sends no notification states none, and the host then refuses every
+delivery. The previous one is stated only while a rotation is under way. */}}
+{{- with .Values.paymentProvider.notificationSecretRef }}
+- name: Payments__Channels__default__NotificationSecret
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "commerce.require" (list .name "paymentProvider.notificationSecretRef.name is required when the reference is stated. The secret is a reference, never a value (§15.3).") | quote }}
+      key: {{ include "commerce.require" (list .key "paymentProvider.notificationSecretRef.key is required when the reference is stated.") | quote }}
+{{- end }}
+{{- with .Values.paymentProvider.notificationSecretPreviousRef }}
+- name: Payments__Channels__default__NotificationSecretPrevious
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "commerce.require" (list .name "paymentProvider.notificationSecretPreviousRef.name is required when the reference is stated. The secret is a reference, never a value (§15.3).") | quote }}
+      key: {{ include "commerce.require" (list .key "paymentProvider.notificationSecretPreviousRef.key is required when the reference is stated.") | quote }}
+{{- end }}
 {{- end }}
 {{- if (.Values.carrier).enabled }}
 - name: Carrier__ApiKey

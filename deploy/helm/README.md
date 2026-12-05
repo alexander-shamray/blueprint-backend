@@ -304,6 +304,30 @@ The order is the descriptors' `migratedBy` (`deploy/canary/deployables/`):
 
 From then on every change to a workload is a dispatch of the rollout.
 
+## A payment channel's notifications
+
+A channel reports what became of a payment by calling Payments, and that
+call is not the gateway's: `payments-admin` forwards `GET` alone
+([ADR-241](../../docs/backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
+Whatever delivers it in a deployment, a connector that speaks a real
+provider's dialect or an ingress of the deployment's own, is a workload
+ADR-065's fence must be told about, so Payments' `networkPolicy.ingressFrom`
+gains it beside the gateway:
+
+```yaml
+payments:
+  networkPolicy:
+    ingressFrom:
+      - { workload: gateway, port: http }
+      - { workload: psp-connector, port: http }
+  paymentProvider:
+    notificationSecretRef: { name: payments-provider, key: notification-secret }
+```
+
+The secret is a reference, as the provider's key is, and
+[`docs/secrets.md`](../../docs/secrets.md) has its rotation, which is the
+one credential here a restart does not finish.
+
 ## What is deliberately not here
 
 - **Secrets.** External Secrets Operator owns every `Secret` these charts name
