@@ -168,6 +168,9 @@ public sealed class CompositeHost : IAsyncDisposable
                 built.Add(new(name, build(args, placement)));
             }
 
+            // The last host's is not the caller's either, on whose flow every host is then started.
+            LogContext.Current = null;
+
             grpc.Map(built);
 
             ProcessTelemetry process = ProcessTelemetry.Build(configuration, built, telemetry);
@@ -184,6 +187,7 @@ public sealed class CompositeHost : IAsyncDisposable
 
             grpc.Dispose();
             Sdk.SetDefaultTextMapPropagator(entered);
+            LogContext.Current = null;
 
             throw;
         }

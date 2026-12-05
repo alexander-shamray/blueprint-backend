@@ -103,7 +103,7 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
         // MassTransit's log context is ambient and set only where none is, so the first bus built would
         // otherwise speak for every later one, and a consumer's retry be filed under another host's name.
         List<IGrouping<string, string>> started = world.BusLog
-            .Where(entry => entry.Line.StartsWith("Bus started", StringComparison.Ordinal))
+            .Where(entry => entry.Line.StartsWith(BusLines.Started, StringComparison.Ordinal))
             .GroupBy(entry => entry.Host, entry => entry.Line)
             .ToList();
 

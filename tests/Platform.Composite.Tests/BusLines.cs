@@ -11,6 +11,14 @@ public sealed class BusLines(string host, ConcurrentQueue<(string Host, string L
     /// <summary>The category every logger of the library's is under.</summary>
     public const string Library = "MassTransit";
 
+    /// <summary>A bus's line that it started.</summary>
+    public const string Started = "Bus started";
+
+    /// <summary>A consumer's line for a message it has finished.</summary>
+    public const string Consumed = "RECEIVE";
+
+    private static readonly string[] Read = [Started, Consumed];
+
     public ILogger CreateLogger(string categoryName) =>
         categoryName.StartsWith(Library, StringComparison.Ordinal) ? new Kept(host, lines) : Dropped.Instance;
 
@@ -30,8 +38,14 @@ public sealed class BusLines(string host, ConcurrentQueue<(string Host, string L
             EventId eventId,
             TState state,
             Exception? exception,
-            Func<TState, Exception?, string> formatter) =>
-            lines.Enqueue((host, formatter(state, exception)));
+            Func<TState, Exception?, string> formatter)
+        {
+            string line = formatter(state, exception);
+
+            // Only what a test reads: the queue is the world's, and every delivery of every suite logs here.
+            if (Read.Any(start => line.StartsWith(start, StringComparison.Ordinal)))
+                lines.Enqueue((host, line));
+        }
     }
 
     private sealed class Dropped : ILogger
