@@ -15,7 +15,7 @@ internal sealed class PaymentIntentRepository(PaymentsDbContext db) : IPaymentIn
     {
         List<OrderId> found = await db.PaymentIntents
             .AsNoTracking()
-            // The column is binary (ADR-244), and `=` pads trailing spaces under every collation, so lengths too.
+            // The column is binary (ADR-245), and `=` pads trailing spaces under every collation, so lengths too.
             .Where(i =>
                 i.Channel == channel &&
                 i.Reference == reference &&

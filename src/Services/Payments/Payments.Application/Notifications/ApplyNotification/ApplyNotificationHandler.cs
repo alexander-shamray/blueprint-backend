@@ -93,7 +93,7 @@ public sealed class ApplyNotificationHandler(
 
             (PaymentIntentStatus.Cancelled, ProviderNotification.Declined) => NotificationOutcomes.Repeat,
 
-            // ADR-244: the cancellation voided this authorisation, so a capture of it is money taken after the void.
+            // ADR-245: the cancellation voided this authorisation, so a capture of it is money taken after the void.
             (PaymentIntentStatus.Authorised, ProviderNotification.Captured) when orderCancelled =>
                 intent.ReportCapturedAfterVoid(now) ? NotificationOutcomes.Late : NotificationOutcomes.Conflict,
 

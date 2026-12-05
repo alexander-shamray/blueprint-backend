@@ -61,7 +61,7 @@ public static class NotificationEndpoints
             return Results.Unauthorized();
         }
 
-        // ADR-244: after the signature, so a channel's window is spent by its own signed deliveries alone.
+        // ADR-245: after the signature, so a channel's window is spent by its own signed deliveries alone.
         if (!budget.TryTake(channel))
         {
             metrics.Count(tag, NotificationMetrics.Limited);

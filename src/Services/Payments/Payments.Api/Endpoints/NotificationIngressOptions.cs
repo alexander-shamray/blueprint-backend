@@ -2,8 +2,8 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Payments.Api.Endpoints;
 
-/// <summary>ADR-244's budgets for the notification ingress: one window a sending address, and one a channel.</summary>
-/// <remarks>ADR-244: a sender past either is told to wait, and its event is one the provider sends again.</remarks>
+/// <summary>ADR-245's budgets for the notification ingress: one window a sending address, and one a channel.</summary>
+/// <remarks>ADR-245: a sender past either is told to wait, and its event is one the provider sends again.</remarks>
 public sealed class NotificationIngressOptions
 {
     public const string SectionName = "Payments:Notifications";

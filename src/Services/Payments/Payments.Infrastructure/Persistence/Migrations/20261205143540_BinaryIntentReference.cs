@@ -2,9 +2,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Payments.Infrastructure.Persistence.Migrations;
 
-/// <summary>An intent's reference compared as the provider wrote it, case included (ADR-244).</summary>
+/// <summary>An intent's reference compared as the provider wrote it, case included (ADR-245).</summary>
 /// <remarks>
-/// ADR-244: the release before it reads and writes the column unchanged; only its lookup stops matching a reference
+/// ADR-245: the release before it reads and writes the column unchanged; only its lookup stops matching a reference
 /// spelled another way. The filtered index on the column is dropped and created again around the change.
 /// </remarks>
 public partial class BinaryIntentReference : Migration
