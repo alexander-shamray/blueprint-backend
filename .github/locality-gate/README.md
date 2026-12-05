@@ -34,6 +34,19 @@ for the first two; this gate is §3 enforced.
   quote or HTML block leaves one open too, since GitHub may have ended
   that fence already. Backticks are not read as code spans here, so a
   quoted opener counts too.
+  Outside a fence, a row after any other HTML block start is refused, an
+  element, a closing tag, a processing instruction, a CDATA section or a
+  declaration opening a line. A start is never closed, as an open comment
+  is not, since GitHub folds a `<details>` and drops a `<script>` past
+  blank lines. A row the row patterns do not read is refused too, indented,
+  without its leading pipe or with a tab beside its label, since GitHub may
+  still show it as the table. `.claude/scripts/pr-locality.sh` refuses
+  both the same way; only this gate also counts a start inside a fence
+  opened after a list item, block quote or HTML block, which GitHub may
+  have ended already, so there the helper passes a body CI refuses. Not
+  every hiding form is seen: a tag opened mid-line whose quoted attribute
+  runs past its line, and a decoy row the patterns never match, in another
+  case or a block quote, still pass, and #2357 tracks them.
 - [`classes.yml`](classes.yml), the one place the class → tree-set map
   lives. The contract's table states each class in words and cites the file.
   It is read by a parser that accepts the one shape the file's header states
