@@ -21,9 +21,10 @@ for the first two; this gate is §3 enforced.
   than skipped: GitHub ends a fence in a list item when the list ends,
   which a line reader cannot follow; a
   block quote is refused too, as a precaution. So is any row after such a
-  fence's closer when the closer is less indented than its opener, since
-  it may stand outside the container, where GitHub reads it as a new
-  opener and shows the rows after it as code. A row or a fence line after
+  fence holding a line less indented than its opener, the closer
+  included, since that line may stand outside the container, where GitHub
+  ends the list and reads the next fence line as a new opener, showing the
+  rows after it as code. A row or a fence line after
   an HTML comment left open is refused as well: a `<!--` outside a fence
   with no `-->` after it on its line leaves one open, and so does a `<?`,
   a `<!` before a letter or a `<![CDATA[` with no `>` after it, since
@@ -69,7 +70,7 @@ for the first two; this gate is §3 enforced.
   same way, from the harness sync that brings it here. Only this gate
   refuses a start inside a fence opened after a list item, block quote or
   HTML block, which GitHub may have ended already; a row after such a
-  fence closed less indented than it opened; a tag, processing
+  fence holding a line less indented than its opener; a tag, processing
   instruction, declaration or CDATA section opened mid-line; a link
   reference definition; and a row in another case, marked up, look-alike,
   quoted or listed. There the helper passes a body CI refuses until

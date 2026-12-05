@@ -189,11 +189,11 @@ def _unfenced(body: str) -> list[str]:
             # GitHub may have ended such a fence already, and then this line's opener hides the rest of the body.
             comment = comment or (contained and _opens_comment(line))
             html = html or (contained and (bool(_HTML_START.match(line)) or _opens_element(line)))
+            # A line less indented than such a fence's opener may stand outside the container, which then ends there
+            # and leaves the next fence line an opener; whether it does turns on the content indent, unseen here.
+            reopened = reopened or (contained and bool(line.strip()) and len(line) - len(line.lstrip(" ")) < indent)
             close = _FENCE_CLOSE.match(line)
             if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
-                # A closer less indented than such a fence's opener may stand outside the container, where GitHub
-                # reads it as a new opener; which one it is turns on the container's content indent.
-                reopened = reopened or (contained and len(line) - len(line.lstrip(" ")) < indent)
                 fence = ""
             continue
         after_container = after_container or bool(_CONTAINER.match(line))
@@ -215,8 +215,8 @@ def _unfenced(body: str) -> list[str]:
                     "past its line")
             if reopened:
                 raise InputRefused(
-                    "a Class or Touch set row sits after a fence opened after a list or block quote and closed less "
-                    "indented than it opened, which GitHub may read as a new fence")
+                    "a Class or Touch set row sits after a fence opened after a list or block quote that holds a line "
+                    "less indented than its opener, where GitHub may end the fence and open a new one")
             if not (_CLASS_ROW.match(line) or _TOUCH_ROW.match(line)):
                 raise InputRefused(
                     "a Class or Touch set row is indented, quoted, listed, marked up, in another case or in look-alike "
