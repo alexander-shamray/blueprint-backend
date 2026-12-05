@@ -448,22 +448,36 @@ jobs:
       - name: Compile the composite host with what it rendered
         run: dotnet build tests/Platform.Composite.Tests/Platform.Composite.Tests.csproj
 
-      # The guard on the rendered tree, which starts no container, and then
-      # the one test that starts every row, the three among them, on SQL
-      # Server, the broker and Redis: the runner has the daemon. The filter
-      # must select each, for the reason the architecture tests' loop gives.
-      - name: Run the composite host's guard, then start every host
+      # The guard on the rendered tree, which starts no container. The filter
+      # must select, for the reason the architecture tests' loop gives.
+      - name: Run the composite host's guard
+        env:
+          SELECTS: HostTableTests
         run: |
           set -euo pipefail
-          for selects in HostTableTests Every_host_in_the_table_is_ready_in_the_one_process; do
-            dotnet test tests/Platform.Composite.Tests/Platform.Composite.Tests.csproj --no-build \
-              --filter "FullyQualifiedName~$selects" \
-              --logger "trx;LogFileName=$selects.trx" --results-directory TestResults/scaffold
-            if ! grep -Eq 'executed="[1-9][0-9]*"' "TestResults/scaffold/$selects.trx"; then
-              echo "::error::Platform.Composite.Tests ran no $selects"
-              exit 1
-            fi
-          done
+          dotnet test tests/Platform.Composite.Tests/Platform.Composite.Tests.csproj --no-build \
+            --filter "FullyQualifiedName~$SELECTS" \
+            --logger "trx;LogFileName=$SELECTS.trx" --results-directory TestResults/scaffold
+          if ! grep -Eq 'executed="[1-9][0-9]*"' "TestResults/scaffold/$SELECTS.trx"; then
+            echo "::error::Platform.Composite.Tests ran no $SELECTS"
+            exit 1
+          fi
+
+      # The one test that starts every row, the three among them, on SQL
+      # Server, the broker and Redis: the runner has the daemon. A step of
+      # its own, as ADR-236 has it, so it is the one to cut for the job's time.
+      - name: Start every host in the composite form
+        env:
+          SELECTS: Every_host_in_the_table_is_ready_in_the_one_process
+        run: |
+          set -euo pipefail
+          dotnet test tests/Platform.Composite.Tests/Platform.Composite.Tests.csproj --no-build \
+            --filter "FullyQualifiedName~$SELECTS" \
+            --logger "trx;LogFileName=$SELECTS.trx" --results-directory TestResults/scaffold
+          if ! grep -Eq 'executed="[1-9][0-9]*"' "TestResults/scaffold/$SELECTS.trx"; then
+            echo "::error::Platform.Composite.Tests ran no $SELECTS"
+            exit 1
+          fi
 
       # No cleanup step. The scaffold both creates untracked files and edits
       # tracked ones, so undoing it locally takes the commands

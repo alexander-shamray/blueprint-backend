@@ -219,10 +219,11 @@ snapshot.
 ## The composite host
 
 [ADR-226](../../docs/backend-architecture/adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md)'s
-composite host runs every host from one table, and names them in files nothing
-else reads. A render joins each, in every shape, because a worker is a web
-host too: `HostTableTests` in `tests/Platform.Composite.Tests` owns what a host
-there needs, and each edit in `scaffold/composite.py` answers one of its tests.
+composite host runs every host from one table, and names them in files the
+default form never reads. A render joins each, in every shape, because a
+worker is a web host too: `HostTableTests` in `tests/Platform.Composite.Tests`
+owns what a host there needs, and each edit in `scaffold/composite.py` answers
+one of its tests.
 
 - **The row goes ahead of the gateway's.** `HostTable` starts its rows in
   order, as the units' `depends_on` gives the default form. A rendered unit
