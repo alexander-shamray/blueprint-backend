@@ -226,6 +226,32 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
         (await RefundCount(order)).ShouldBe(0);
     }
 
+    [Fact]
+    public async Task A_cancellation_on_a_channel_the_host_does_not_configure_is_not_retried()
+    {
+        // ADR-234: no retry restores a channel the configuration no longer names, so the endpoint faults at once.
+        Guid order = Guid.CreateVersion7();
+        await PublishAsync(Placed(order, 42.10m));
+        await SendAsync(new AuthorisePayment(order, 42.10m, "EUR"));
+        await fixture.ExecuteAsync(
+            "UPDATE payments.PaymentIntents SET Channel = 'retired' WHERE OrderId = {0}",
+            order);
+
+        // The error queue outlives the fixture's reset, so another test's fault may already be in it.
+        string errors = $"{MessagingRegistration.EventsQueue}_error";
+        int before = await fixture.QueueDepthAsync(errors);
+
+        await PublishAsync(Cancelled(order), drain: false);
+
+        await Eventually(
+            () => fixture.QueueDepthAsync(errors),
+            expected: before + 1,
+            because: "an unknown channel is excluded from retry and faults straight to the error queue");
+        fixture.ProviderGates.UnknownChannels.ShouldBe(1, "one consumer attempt looked the channel up");
+        VoidCalls().ShouldBe(0, "no configured provider was asked to void another channel's payment");
+        (await RefundCount(order)).ShouldBe(0);
+    }
+
     /// <summary>Sends and, when draining, waits for the inbox row under the transport id (§9.5).</summary>
     private async Task SendAsync(AuthorisePayment message, bool drain = true, Guid? messageId = null)
     {

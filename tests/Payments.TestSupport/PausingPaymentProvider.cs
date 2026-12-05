@@ -21,9 +21,13 @@ public sealed class ProviderGateSeam
     private int _startFaults;
     private int _voidFaults;
     private int _faultsFired;
+    private int _unknownChannels;
 
     /// <summary>How many armed faults a call has taken.</summary>
     public int FaultsFired => Volatile.Read(ref _faultsFired);
+
+    /// <summary>How many lookups named a channel the host does not configure, one per consumer attempt.</summary>
+    public int UnknownChannels => Volatile.Read(ref _unknownChannels);
 
     /// <summary>Fails the next Start before it reaches the wire, so the hop's breaker counts nothing.</summary>
     public void FailNextStart() => Interlocked.Exchange(ref _startFaults, 1);
@@ -37,7 +41,10 @@ public sealed class ProviderGateSeam
         Interlocked.Exchange(ref _startFaults, 0);
         Interlocked.Exchange(ref _voidFaults, 0);
         Interlocked.Exchange(ref _faultsFired, 0);
+        Interlocked.Exchange(ref _unknownChannels, 0);
     }
+
+    internal void CountUnknownChannel() => Interlocked.Increment(ref _unknownChannels);
 
     internal void ThrowIfStartFails() => ThrowIfArmed(ref _startFaults);
 
@@ -65,7 +72,18 @@ public sealed class PausingPaymentChannels(IPaymentChannels inner, ProviderGateS
 
     public bool Holds(string channel) => inner.Holds(channel);
 
-    public IPaymentProvider For(string channel) => new PausingPaymentProvider(inner.For(channel), seam);
+    public IPaymentProvider For(string channel)
+    {
+        try
+        {
+            return new PausingPaymentProvider(inner.For(channel), seam);
+        }
+        catch (UnknownPaymentChannelException)
+        {
+            seam.CountUnknownChannel();
+            throw;
+        }
+    }
 
     public ProviderNotification ReadNotification(
         string channel,
