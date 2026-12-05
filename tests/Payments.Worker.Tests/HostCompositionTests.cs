@@ -65,6 +65,7 @@ public class HostCompositionTests(HostCompositionTests.Factory factory) : IClass
                 .Where(t => typeof(BackgroundService).IsAssignableFrom(t))
         ];
 
+        loops.ShouldNotBeEmpty("the predicate must see this host's loops, or the assertion below proves nothing");
         loops.ShouldAllBe(
             t => typeof(ISwitchedWorker).IsAssignableFrom(t),
             "a loop outside SwitchedPollingWorker has no pass an operator could ever be given a switch for (ADR-113)");

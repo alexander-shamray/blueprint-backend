@@ -8,6 +8,7 @@ using Payments.Domain.Refunds;
 using Payments.Infrastructure.Messaging;
 using Payments.Infrastructure.Observability;
 using Payments.Infrastructure.Persistence;
+using Payments.Infrastructure.Retention;
 using Common.Application;
 using Common.Contracts;
 using Common.Infrastructure.Idempotency;
@@ -100,6 +101,8 @@ public static class DependencyInjection
 
         if (host == PaymentsHost.Api)
             services.AddApiHalf(configuration);
+        else
+            services.AddWorkerHalf();
 
         // §6.5's read side, singleton as E.2.6's sample has it, on the runtime key rather than the migrator's (§7.1).
         services.AddSingleton<IDbConnectionFactory>(
@@ -111,6 +114,21 @@ public static class DependencyInjection
             .AddSqlServer(configuration.GetConnectionString("Payments")!, name: "sql", tags: ["ready"]);
 
         return services;
+    }
+
+    private static void AddWorkerHalf(this IServiceCollection services)
+    {
+        // ADR-242's window over the notification log, read at start as every host's options are (§15.4).
+        services
+            .AddOptions<NotificationLogOptions>()
+            .BindConfiguration(NotificationLogOptions.SectionName)
+            .Validate(
+                o => o.Retention >= NotificationLogOptions.MinimumRetention,
+                $"{NotificationLogOptions.SectionName}:Retention is shorter than a day, and a channel that resends " +
+                "would find its event forgotten.")
+            .ValidateOnStart();
+
+        services.AddHostedService<PaymentsRetentionService>();
     }
 
     private static void AddApiHalf(this IServiceCollection services, IConfiguration configuration)
