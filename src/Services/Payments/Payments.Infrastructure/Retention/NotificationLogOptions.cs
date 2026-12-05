@@ -1,6 +1,6 @@
 namespace Payments.Infrastructure.Retention;
 
-/// <summary>How long ADR-241's notification log keeps a row, a deployment's to state (ADR-242).</summary>
+/// <summary>How long ADR-241's notification log keeps a row, a deployment's to state (ADR-244).</summary>
 public sealed class NotificationLogOptions
 {
     public const string SectionName = "Payments:NotificationLog";

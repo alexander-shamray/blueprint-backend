@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Payments.Worker.Tests;
 
-/// <summary>ADR-242: the notification log is purged by age, by the worker, in bounded passes.</summary>
+/// <summary>ADR-244: the notification log is purged by age, by the worker, in bounded passes.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class NotificationLogPurgeTests(ServiceFixture fixture) : IAsyncLifetime
 {

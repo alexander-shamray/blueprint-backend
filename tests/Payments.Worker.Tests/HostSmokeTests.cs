@@ -49,7 +49,7 @@ public class HostSmokeTests(HostSmokeTests.UnreachableDatabaseFactory factory)
             .GetRequiredService<IOptions<HealthCheckServiceOptions>>()
             .Value;
 
-        // The whole list: a bus check here would say the worker took a broker ADR-242 does not give it.
+        // The whole list: a bus check here would say the worker took a broker ADR-244 does not give it.
         options.Registrations.Where(r => r.Tags.Contains("ready")).Select(r => r.Name).ShouldBe(["sql"]);
     }
 

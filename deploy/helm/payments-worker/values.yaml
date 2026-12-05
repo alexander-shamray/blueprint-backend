@@ -1,4 +1,4 @@
-# Payments' worker host, per §15.3 and ADR-242: §15.3's worker shape on the
+# Payments' worker host, per §15.3 and ADR-244: §15.3's worker shape on the
 # API's database, migrated by the API's chart. Nothing arrives at it, so what
 # is specific here is how much is switched off.
 
@@ -13,7 +13,7 @@ workload:
 replicaCount: 2
 
 # §15.5's canary track, off, and nothing turns it on: the release declares no
-# signal a rung could read, so the rollout rolls it in place (ADR-242).
+# signal a rung could read, so the rollout rolls it in place (ADR-244).
 canary:
   enabled: false
 
@@ -91,7 +91,7 @@ database:
     name: payments-database
     key: connection-string
 
-# No bus: the host registers no consumer and publishes nothing (ADR-242), so
+# No bus: the host registers no consumer and publishes nothing (ADR-244), so
 # the broker account is the API's alone. Declared rather than omitted (§15.3).
 broker:
   enabled: false
