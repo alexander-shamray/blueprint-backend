@@ -79,11 +79,15 @@ stating a fact in the present tense in a second place.
 ## 3. Change classes
 
 Name the class and the touch set before editing. Do not grow the set "just
-in case". A file the work turns out to need is one of two things: inside the
-class's tree set, in which case it is **added to the row with its reason
-beside it** — a review found it, a test needed it — and the widening is on
-the record rather than rewritten out; or outside the class's tree set, in
-which case the class is wrong, so change the class, not the set. A change
+in case". A file the work turns out to need before `/pr` opens the pull
+request is one of two things: inside the class's tree set, in which case it
+is **added to the row with its reason beside it** — a test needed it — and
+the widening is on the record rather than rewritten out; or outside the
+class's tree set, in which case the class is wrong, so change the class, not
+the set. Once the pull request is open both rows are final, and a file
+outside them, a review's finding included, is answered by a narrower diff or
+its fix filed, as `.claude/commands/pr.md` *The class and the touch set*
+says. A change
 that genuinely needs two classes names both — `C+E` for a rule that brings
 a package — and its touch set is the union.
 
@@ -209,7 +213,7 @@ What an agent does instead of touring the corpus:
 1. Read the issue. Name the class and the touch set before the first edit
    — in the issue, or in the first commit's body when there is none — and
    copy them into the PR body's `| Class |` and `| Touch set |` rows when
-   `/pr` opens it, with any file added mid-work and its reason (§3). CI's
+   `/pr` opens it, with any file added before then and its reason (§3). CI's
    locality gate reads the pair on every push and every edit to the body,
    so a row that is missing or a path outside either set is a red check
    and not only a review finding.
