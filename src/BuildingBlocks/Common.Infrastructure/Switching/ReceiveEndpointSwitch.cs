@@ -7,7 +7,7 @@ namespace Common.Infrastructure.Switching;
 
 /// <summary>Stops a receive endpoint while its name is switched off, and starts it again when not (ADR-113).</summary>
 /// <remarks>
-/// Stopping is <c>ProviderKillSwitch</c>'s mechanism, and the inbox absorbs any redelivery (§9.5). The bus check reads
+/// Stopping leaves the messages in the queue, and the inbox absorbs any redelivery (§9.5). The bus check reads
 /// a stopped endpoint Degraded, and one off since configuration not at all, so operator-switches reports it (ADR-144).
 /// </remarks>
 public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposable

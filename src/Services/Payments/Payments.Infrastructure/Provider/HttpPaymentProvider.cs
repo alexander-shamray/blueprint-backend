@@ -7,6 +7,7 @@ using Common.Contracts.Payments.V1;
 using Payments.Application;
 using Payments.Application.Provider;
 using Polly;
+using Polly.CircuitBreaker;
 
 namespace Payments.Infrastructure.Provider;
 
@@ -406,7 +407,12 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
         {
             response = await http.SendAsync(message, ct);
         }
-        // ExecutionRejectedException is the pipeline's own refusal: a timeout, an open circuit, the limiter.
+        // This channel's outage alone, so its message waits and the endpoint serves the others (ADR-247).
+        catch (BrokenCircuitException e)
+        {
+            throw new PaymentChannelCircuitOpenException(channel.Name, e);
+        }
+        // ExecutionRejectedException is the pipeline's own refusal: a timeout or the limiter.
         catch (Exception e) when (e is HttpRequestException or ExecutionRejectedException ||
             (e is OperationCanceledException && !ct.IsCancellationRequested))
         {

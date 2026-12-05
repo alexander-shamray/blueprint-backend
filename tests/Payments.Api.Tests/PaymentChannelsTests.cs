@@ -138,13 +138,37 @@ public sealed class PaymentChannelsTests : IDisposable
         PaymentProviderUnavailableException refused = await Should.ThrowAsync<PaymentProviderUnavailableException>(
             () => channels.For("default").StartAsync(Start(), ct));
 
+        refused.ShouldBeOfType<PaymentChannelCircuitOpenException>().Channel.ShouldBe("default");
         refused.InnerException.ShouldBeOfType<BrokenCircuitException>();
         _first.LogEntries.Count.ShouldBe(sentBefore, "an open circuit sends nothing");
         (await channels.For("second").StartAsync(Start(), ct)).ShouldBe(new StartResult.Authorised("psp_second"));
     }
 
+    [Fact]
+    public async Task A_refused_key_opens_its_channels_circuit_as_an_outage_does()
+    {
+        _first.Given(Request.Create().UsingPost()).RespondWith(Response.Create().WithStatusCode(401));
+        using ServiceProvider services = Build(Channel("default", _first.Urls[0]));
+        IPaymentChannels channels = services.GetRequiredService<IPaymentChannels>();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        // A 401 is not retried inside the hop, so each call is one attempt towards the breaker's throughput.
+        for (int call = 0; call < ProviderHop.CircuitBreakerMinimumThroughput; call++)
+        {
+            PaymentProviderUnavailableException refused = await Should.ThrowAsync<PaymentProviderUnavailableException>(
+                () => channels.For("default").StartAsync(Start(), ct));
+            refused.ShouldNotBeOfType<PaymentChannelCircuitOpenException>();
+        }
+
+        int sentBefore = _first.LogEntries.Count;
+
+        await Should.ThrowAsync<PaymentChannelCircuitOpenException>(() =>
+            channels.For("default").StartAsync(Start(), ct));
+        _first.LogEntries.Count.ShouldBe(sentBefore, "an open circuit sends nothing");
+    }
+
     // Loopback only: the default binds every interface, which a workstation's firewall stops to ask about.
-    private static WireMockServer Loopback() =>
+    internal static WireMockServer Loopback() =>
         WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
 
     private static string Credential(WireMockServer server) =>
@@ -161,7 +185,7 @@ public sealed class PaymentChannelsTests : IDisposable
                     .WithStatusCode(201)
                     .WithBody($"{{\"status\":\"authorised\",\"reference\":\"{reference}\"}}"));
 
-    private static Dictionary<string, string?> Channel(
+    internal static Dictionary<string, string?> Channel(
         string name,
         string baseUrl,
         string apiKey = PaymentsApiFactory.LocalProviderApiKey) =>
@@ -172,7 +196,7 @@ public sealed class PaymentChannelsTests : IDisposable
             [$"Payments:Channels:{name}:ApiKey"] = apiKey
         };
 
-    private static void Merge(Dictionary<string, string?> into, Dictionary<string, string?> from)
+    internal static void Merge(Dictionary<string, string?> into, Dictionary<string, string?> from)
     {
         foreach ((string key, string? value) in from)
             into[key] = value;
@@ -181,7 +205,7 @@ public sealed class PaymentChannelsTests : IDisposable
     private static string Refusal(Dictionary<string, string?> settings, string environment = "Development") =>
         Should.Throw<InvalidOperationException>(() => Build(settings, environment).Dispose()).Message;
 
-    private static ServiceProvider Build(Dictionary<string, string?> settings, string environment = "Development")
+    internal static ServiceProvider Build(Dictionary<string, string?> settings, string environment = "Development")
     {
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
 

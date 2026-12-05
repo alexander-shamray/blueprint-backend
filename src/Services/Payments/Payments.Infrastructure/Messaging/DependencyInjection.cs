@@ -88,8 +88,8 @@ public static class DependencyInjection
                     {
                         Limit(e, ProviderEndpointConcurrency);
 
-                        // A cancellation's void calls the provider, so an outage stops this endpoint as well.
-                        e.UseKillSwitch(ProviderKillSwitch.Configure);
+                        // A cancellation's void calls the provider, so its channel's outage holds the message back.
+                        e.UseDelayedRedelivery(ProviderChannelRedelivery.Configure);
 
                         e.UseMessageRetry(r =>
                         {
@@ -99,6 +99,9 @@ public static class DependencyInjection
 
                             // No retry restores a channel the configuration no longer names (ADR-234).
                             r.Ignore<UnknownPaymentChannelException>();
+
+                            // Redelivered above, so it waits without holding a slot (ADR-247).
+                            r.Ignore<PaymentChannelCircuitOpenException>();
 
                             RetryPolicy.Standard(r);
                         });
@@ -116,7 +119,7 @@ public static class DependencyInjection
                     {
                         Limit(e, PrivacyEndpointConcurrency);
 
-                        // No provider call and no kill switch: the erasure touches this database alone.
+                        // No provider call and no channel redelivery: the erasure touches this database alone.
                         e.UseMessageRetry(RetryPolicy.Standard);
 
                         e.UseInboxAndInMemoryOutbox(context);
@@ -131,9 +134,9 @@ public static class DependencyInjection
                     {
                         Limit(e, ProviderEndpointConcurrency);
 
-                        e.UseKillSwitch(ProviderKillSwitch.Configure);
+                        e.UseDelayedRedelivery(ProviderChannelRedelivery.Configure);
 
-                        // Outermost: a record that has not arrived is a wait (§3.2), so the
+                        // Inside the channel's: a record that has not arrived is a wait (§3.2), so the
                         // message is released and delivered again later rather than held.
                         e.UseDelayedRedelivery(r =>
                         {
@@ -148,6 +151,7 @@ public static class DependencyInjection
                             r.Ignore<PaymentMismatchException>();
                             r.Ignore<PaymentOrderNotYetKnownException>();
                             r.Ignore<UnknownPaymentChannelException>();
+                            r.Ignore<PaymentChannelCircuitOpenException>();
 
                             RetryPolicy.Standard(r);
                         });

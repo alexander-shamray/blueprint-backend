@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -176,6 +177,11 @@ public static class DependencyInjection
             options.CircuitBreaker.MinimumThroughput = ProviderHop.CircuitBreakerMinimumThroughput;
             options.CircuitBreaker.SamplingDuration = ProviderHop.CircuitBreakerSamplingDuration;
             options.CircuitBreaker.BreakDuration = ProviderHop.CircuitBreakerBreakDuration;
+
+            // A refused key refuses every call on the channel as an outage does, so its messages wait too (ADR-247).
+            options.CircuitBreaker.ShouldHandle = args => ValueTask.FromResult(
+                HttpClientResiliencePredicates.IsTransient(args.Outcome) ||
+                args.Outcome.Result?.StatusCode == HttpStatusCode.Unauthorized);
 
             // MaxDelay does not cap a Retry-After, so one long header would spend the budget ProviderHop counts on.
             options.Retry.ShouldRetryAfterHeader = false;
