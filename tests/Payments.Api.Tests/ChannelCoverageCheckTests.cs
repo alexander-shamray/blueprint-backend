@@ -1,5 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Payments.Application.Provider;
 using Payments.Infrastructure.Provider;
 using Payments.TestSupport;
@@ -39,6 +39,21 @@ public sealed class ChannelCoverageCheckTests(ServiceFixture fixture) : IAsyncLi
     }
 
     [Fact]
+    public async Task Ignores_an_authorised_intent_already_voided()
+    {
+        // A void leaves the intent authorised; its refund row is what stops a cancellation calling again.
+        Guid order = await IntentAsync("Authorised", "retired");
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.Refunds (OrderId, Reference, Amount, Currency, VoidedAt)
+            VALUES ({0}, 'psp_v', 1.00, 'EUR', SYSDATETIMEOFFSET())
+            """,
+            order);
+
+        (await Check().UnconfiguredAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Logs_each_unconfigured_channel_when_the_host_starts()
     {
         await IntentAsync("Authorised", "retired");
@@ -58,27 +73,34 @@ public sealed class ChannelCoverageCheckTests(ServiceFixture fixture) : IAsyncLi
         ChannelCoverageCheck check = new(
             new ThrowingScopes(),
             fixture.Factory.Services.GetRequiredService<IPaymentChannels>(),
-            NullLogger<ChannelCoverageCheck>.Instance);
+            fixture.Factory.Services.GetRequiredService<ILogger<ChannelCoverageCheck>>());
 
         await check.StartAsync(TestContext.Current.CancellationToken);
         await check.ExecuteTask!;
 
         check.ExecuteTask.IsCompletedSuccessfully.ShouldBeTrue();
+        fixture.CapturedLogs.Everything
+            .ShouldContain(line => line.Contains("could not be checked", StringComparison.Ordinal));
     }
 
     // A fresh instance, since the host's ran at its start, before this test's rows.
     private ChannelCoverageCheck Check() =>
         ActivatorUtilities.CreateInstance<ChannelCoverageCheck>(fixture.Factory.Services);
 
-    private Task IntentAsync(string status, string channel) =>
-        fixture.ExecuteAsync(
+    private async Task<Guid> IntentAsync(string status, string channel)
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
             """
             INSERT INTO payments.PaymentIntents (OrderId, Status, Amount, Currency, Channel, CreatedAt)
             VALUES ({0}, {1}, 1.00, 'EUR', {2}, SYSDATETIMEOFFSET())
             """,
-            Guid.CreateVersion7(),
+            order,
             status,
             channel);
+
+        return order;
+    }
 
     /// <summary>Fails as a spent retry strategy does, with a type that is no database exception.</summary>
     private sealed class ThrowingScopes : IServiceScopeFactory

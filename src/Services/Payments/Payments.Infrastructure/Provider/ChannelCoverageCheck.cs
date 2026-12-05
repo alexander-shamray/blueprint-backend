@@ -19,14 +19,15 @@ public sealed partial class ChannelCoverageCheck(
     ILogger<ChannelCoverageCheck> logger) : BackgroundService
 {
     /// <summary>The channels open intents name that no configured channel holds, in ordinal order.</summary>
-    /// <remarks>Open: pending, or authorised and so voidable, which ADR-234's cancellation still calls for.</remarks>
+    /// <remarks>Open: pending, or authorised with no refund yet, which a cancellation still calls (ADR-234).</remarks>
     public async Task<IReadOnlyList<string>> UnconfiguredAsync(CancellationToken ct)
     {
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
         PaymentsDbContext db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
 
         List<string> named = await db.PaymentIntents
-            .Where(i => i.Status == PaymentIntentStatus.Pending || i.Status == PaymentIntentStatus.Authorised)
+            .Where(i => i.Status == PaymentIntentStatus.Pending ||
+                        (i.Status == PaymentIntentStatus.Authorised && !db.Refunds.Any(r => r.Id == i.Id)))
             .Select(i => i.Channel)
             .Distinct()
             .ToListAsync(ct);
