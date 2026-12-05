@@ -41,20 +41,24 @@ for the first two; this gate is §3 enforced.
   blank lines. A tag opened mid-line counts as a start from the next line
   on when its `>` is not on its line outside quotes, since inline raw HTML
   lets a quoted attribute value run past it, or when it is not a void
-  element and no `</name` follows it on the line, since GitHub may keep the
-  element open past the paragraph; an autolink is no tag. A row after a
-  link reference definition is refused too, since CommonMark lets its
-  title run across lines. A row the row patterns do not read is refused
-  too, indented, without its leading pipe, with a tab beside its label, in
-  another case, emphasised, or in a block quote or list item, since GitHub
-  may still show it as the table while the rows read are elsewhere. The
-  payload's `.claude/scripts/pr-locality.sh` refuses the forms that open a
-  line the same way, from the harness sync that brings it here. Only this
-  gate refuses a start inside a fence opened after a list item, block
-  quote or HTML block, which GitHub may have ended already; a tag,
-  processing instruction, declaration or CDATA section opened mid-line; a
-  link reference definition; and a row in another case, emphasised, quoted
-  or listed. There the helper passes a body CI refuses until
+  element and no exact `</name>` follows it on the line outside another
+  tag's quotes and outside a comment, since GitHub may keep the element
+  open past the paragraph; an autolink is no tag. A row after any line
+  holding `]:` is refused too, since that may be a link reference
+  definition, whose label and title CommonMark lets run across lines. A
+  row the row patterns do not read is refused too, as the page would show
+  its label: indented, without its leading pipe, with a tab beside its
+  label, in another case, marked up with emphasis, a code span, a tag, a
+  comment, an escape or a character reference, in look-alike letters, or
+  in a block quote or list item, since GitHub may still show it as the
+  table while the rows read are elsewhere. The payload's
+  `.claude/scripts/pr-locality.sh` refuses the forms that open a line the
+  same way, from the harness sync that brings it here. Only this gate
+  refuses a start inside a fence opened after a list item, block quote or
+  HTML block, which GitHub may have ended already; a tag, processing
+  instruction, declaration or CDATA section opened mid-line; a link
+  reference definition; and a row in another case, marked up, look-alike,
+  quoted or listed. There the helper passes a body CI refuses until
   blueprint-harness mirrors them.
 - [`classes.yml`](classes.yml), the one place the class → tree-set map
   lives. The contract's table states each class in words and cites the file.

@@ -258,12 +258,16 @@ class TouchSetGrammar(unittest.TestCase):
                     "|\tClass | E |", "\t| Class | E |", "| Touch set\t| src/y.py |", "| class | E |",
                     "| CLASS | E |", "| Touch Set | src/y.py |", "| Touch  set | src/y.py |", "> | Class | E |",
                     ">| Class | E |", "> > | Touch set | src/y.py |", "- | Class | E |", "1. | Class | E |",
-                    "| **Class** | E |", "| `Class` | E |", "| _Touch set_ | src/y.py |"):
+                    "| **Class** | E |", "| `Class` | E |", "| _Touch set_ | src/y.py |",
+                    # As the page shows the label: references decoded, markup dropped, forms folded, look-alikes.
+                    "| Cl&#97;ss | E |", "| &#67;lass | E |", "| <b>Class</b> | E |", "| Class<!-- x --> | E |",
+                    "| Cl\\ass | E |", "| Сlass | E |", "| Ｃｌａｓｓ | E |",
+                    "| Touch set | src/y.py |", "| Cla​ss | E |", "> - | Class | E |"):
             for text in (table + row + "\n", row + "\n\n" + table):
                 with self.subTest(row=row, first=text.startswith(row)), self.assertRaisesRegex(
-                        InputRefused, "^a Class or Touch set row is indented, quoted, listed, emphasised, in another "
-                                      "case, has no leading pipe or has a tab beside its label, which GitHub may "
-                                      "still show as the table$"):
+                        InputRefused, "^a Class or Touch set row is indented, quoted, listed, marked up, in another "
+                                      "case or in look-alike letters, has no leading pipe or has a tab beside its "
+                                      "label, which GitHub may still show as the table$"):
                     read_rows(text)
         # The same spelling inside a fence is an example, and is still skipped.
         self.assertEqual(read_rows("```\n | Class | E |\nClass | E |\n| class | E |\n> | Class | E |\n```\n"
@@ -307,6 +311,10 @@ class TouchSetGrammar(unittest.TestCase):
             ("mid-line in a fence after a list", "- note\n\n  ```\ntext <details>\n```\n" + table),
             # Indented four it may continue a paragraph rather than be code, so an open element refuses there too.
             ("an element left open, indented four", "    <div>\n\n" + table),
+            # Only an exact end tag outside another tag's quotes and outside a comment closes the element.
+            ("a longer end tag", "x <details>y</detailsx>\n\n" + table),
+            ("an end tag in an attribute", "x <details><a title=\"</details>\">z</a>\n\n" + table),
+            ("an end tag in a comment", "x <details><!-- </details> -->\n\n" + table),
         ):
             with self.subTest(name=name), self.assertRaisesRegex(
                     InputRefused, "^a Class or Touch set row sits after an HTML block start, which GitHub may hide$"):
@@ -320,6 +328,7 @@ class TouchSetGrammar(unittest.TestCase):
             ("a void element mid-line", "one <br> two <img src=\"x\" alt=\">\">\n\n" + table),
             ("a self-closed tag", "one <x-note/> two\n\n" + table),
             ("a quoted closer in an attribute", "one <span title=\"a>b\">c</span>\n\n" + table),
+            ("an end tag in another case, with a blank", "one <b>two</B >\n\n" + table),
             ("an autolink", "See <https://example.com> and <a@b.c>.\n\n" + table),
             ("a less-than in prose", "a <3 and x < y\n\n" + table),
             ("an element left open after the table", table + "text <details>\n"),
@@ -336,6 +345,8 @@ class TouchSetGrammar(unittest.TestCase):
             ("an open title", "[x]: /url \"title\n" + table + "\"\n"),
             ("a title on the next line", "[x]: /url\n'title\n" + table + "'\n"),
             ("indented three", "   [x]: /url (title\n" + table + ")\n"),
+            ("in a block quote", "> [x]: /url \"title\n" + table + "\"\n"),
+            ("a label across lines", "[x\ny]: /url \"title\n" + table + "\"\n"),
         ):
             with self.subTest(name=name), self.assertRaisesRegex(
                     InputRefused, "^a Class or Touch set row sits after a link reference definition"):
