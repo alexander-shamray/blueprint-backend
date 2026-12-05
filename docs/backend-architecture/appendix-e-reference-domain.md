@@ -2308,15 +2308,18 @@ Job. Its descriptor's `migratedBy` is `notifications`, the worker's release,
 so the two roll in lockstep
 ([ADR-122](adr/ADR-122-notifications-two-hosts-roll-in-lockstep-so-a-migrations-previous-release-is-the-one-both-hosts-run-1038.md)).
 
+Its fence admits `web-bff` on `grpc` and reaches, beyond the DNS and
+telemetry every host reaches, the identity provider and the database; it
+holds no broker account and no grant.
+
 Payments' second host has its own chart too, `deploy/helm/payments-worker/`
 ([ADR-244](adr/ADR-244-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)):
 §15.3's worker fence on the API's database, under the API's
 `connectionName` and runtime Secret, with no broker, no migrator image and
 no Job. Its descriptor's `migratedBy` is `payments-api`, and it declares no
 signal, so it rolls in place and climbs no rung.
-Its fence admits `web-bff` on `grpc` and reaches, beyond the DNS and
-telemetry every host reaches, the identity provider and the database; it
-holds no broker account and no grant.
+Its fence admits no peer and reaches the identity provider and the
+database.
 
 Each worker's chart sets `autoscaling.enabled: false` and `replicaCount: 3`,
 three for availability across a node drain. What says three is too few is
