@@ -67,6 +67,14 @@ processors:
           - set(datapoint.attributes["deployment.track"], resource.attributes["deployment.track"])
             where resource.attributes["deployment.track"] != nil
 
+  # ADR-237's stamp, made the span's resource. The composite host (ADR-226)
+  # exports every span under one service.name and writes the host that started
+  # it on the span under the same key; grouping by that key moves the span to
+  # a resource named for the host, the rest of the resource kept. A span
+  # without the attribute stays where it was: every span of the baseline form.
+  groupbyattrs/span-host:
+    keys: [service.name]
+
 exporters:
   otlphttp:
     endpoint: http://grafana:4318
@@ -75,7 +83,7 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter, groupbyattrs/span-host, batch]
       exporters: [otlphttp]
     metrics:
       receivers: [otlp, prometheus/rabbitmq]

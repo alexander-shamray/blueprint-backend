@@ -180,6 +180,10 @@ that address either way and needs it overridden to wherever that host runs.
 `InProcessGrpc` owns the key, and counts and times both routes on a meter of
 its own, which `ProcessTelemetry` exports under the process's name
 ([ADR-230](../../docs/backend-architecture/adr/ADR-230-in-the-composite-host-one-provider-owns-every-span-and-each-meter-no-hosts-factory-made-adding-to-adr-226.md)).
+A trace names each host as the other model's does: `SpanHost` writes on a
+span the host that started it, and the collector makes that the span's
+resource
+([ADR-237](../../docs/backend-architecture/adr/ADR-237-in-the-composite-host-a-span-carries-the-host-whose-work-started-it-adding-to-adr-230.md)).
 
 ## Seeded products
 
