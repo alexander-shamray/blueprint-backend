@@ -105,8 +105,9 @@ owner of a call in process. This record is otherwise unchanged.
 
 **Amended by
 [ADR-243](ADR-243-in-adr-237-a-hosts-name-is-its-service-name-and-the-hosts-subtree-is-keyed-by-its-row-amending-adr-237.md)**:
-the name `SpanHost` holds is the host's service name, and the `<name>` of
-`Hosts:<name>` is its key in `HostTable`. This record is otherwise unchanged.
+the name `SpanHost` holds and stamps is the host's service name, while the
+`<name>` of `Hosts:<name>`, and the name its Redis connections are handed
+over under, is its key in `HostTable`. This record is otherwise unchanged.
 
 ---
 
