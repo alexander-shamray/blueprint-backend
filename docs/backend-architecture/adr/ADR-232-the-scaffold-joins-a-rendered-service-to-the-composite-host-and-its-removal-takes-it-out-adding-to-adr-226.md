@@ -36,8 +36,9 @@ for a hand to clear, as it does elsewhere.
 
 **Amended by
 [ADR-236](ADR-236-the-composite-fixture-reads-what-the-scaffold-writes-and-ci-proves-a-rendered-service-in-that-form-adding-to-adr-232.md)**:
-`CompositeWorld` is no longer written by hand, and CI's scaffold build
-compiles and starts the composite host on a rendered tree. This record is
+`CompositeWorld` reads a host's connections and finds its database's
+migrator, with no entry written for a rendered host, and CI's scaffold
+build compiles and starts the composite host on a rendered tree. This record is
 otherwise unchanged.
 
 ---

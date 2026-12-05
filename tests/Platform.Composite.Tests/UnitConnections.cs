@@ -43,12 +43,18 @@ public static partial class UnitConnections
 
     private const string BffDatabase = "Bff";
 
+    // A line that names a connection and is not read would start its host with none, so it is refused.
+    private const string Marker = "__ConnectionStrings__";
+
     public static IReadOnlyList<UnitConnection> Read(string root) =>
     [
         .. File
             .ReadLines(Path.Combine(root, ComposeFile))
-            .Select(line => Entry().Match(line))
-            .Where(entry => entry.Success)
+            .Where(line => line.Contains(Marker, StringComparison.Ordinal))
+            .Select(line => Entry().Match(line) is { Success: true } entry
+                ? entry
+                : throw new InvalidOperationException(
+                    $"{ComposeFile} gives a host a connection in a form the world does not read: {line.Trim()}"))
             .Select(entry => new UnitConnection(
                 entry.Groups["host"].Value,
                 entry.Groups["name"].Value,
@@ -58,7 +64,7 @@ public static partial class UnitConnections
     /// <summary>The §7.4 job of the service that owns <paramref name="database"/>, or null where none is
     /// found.</summary>
     /// <remarks>A service's is its test-support project's, found by the names §4.5's render gives every one,
-    /// which the project file's reference to each such project brings here. The BFF has no such project.</remarks>
+    /// which the project file's reference to each such project brings here. The BFF's carries none.</remarks>
     public static Func<string?, string?, Task<int>>? MigratorOf(string database)
     {
         if (database == BffDatabase)
