@@ -224,6 +224,8 @@ class TouchSetGrammar(unittest.TestCase):
             ("a lower-case declaration", table + "<!doctype\n" + hidden),
             ("a cdata section", "<![CDATA[\n" + hidden + "]]>\n" + table),
             ("opened mid-line", table + "text <? note\n" + hidden + "?>\n"),
+            ("a declaration opened mid-line", table + "text <!X note\n" + hidden + ">\n"),
+            ("a cdata section opened mid-line", table + "text <![CDATA[ note\n" + hidden + "]]>\n"),
             ("a closer before the opener", "> <?\n" + hidden + "?>\n" + table),
             # Each opener is judged on its own, even where an earlier or later opener's closer lies past it.
             ("an open comment after a closed one", "t <? <!-- x >\n" + hidden + "-->\n" + table),
