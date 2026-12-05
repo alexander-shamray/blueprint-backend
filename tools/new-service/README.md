@@ -192,12 +192,6 @@ deleted before the real aggregate can be written.
 Not in scope, and not silently missing: the gateway route (PR-17 builds the
 gateway) and the Helm chart (PR-23).
 
-**Nor does it wire the host into the composite host's own suite.** The render
-joins the composite form, as *The composite host* below says, and
-`CompositeWorld` in `tests/Platform.Composite.Tests` configures each host it
-boots by hand: a rendered host has no entry there, so the suites that boot
-every row of `HostTable` fail on it until it is given one.
-
 **`--worker` renders §4.1's other host shape**: the same nine projects with
 `<Name>.Worker` in place of `<Name>.Api` and `<Name>.Worker.Tests` in place
 of `<Name>.Api.Tests`, no OpenAPI document, no route group and no published
@@ -250,6 +244,18 @@ there needs, and each edit in `scaffold/composite.py` answers one of its tests.
   service waits on it.
 - **The image's restore layer gains the host's project files**, which are the
   references its closure holds and never the migrator.
+
+**The composite host's own suite takes a rendered host with no edit.**
+`CompositeWorld`, the fixture that boots every row, reads each host's
+connections from the composite Compose file, where the render wrote them, and
+runs the migrator of each database named there through the service's
+`<Name>.TestSupport` project, which the suite's project file references by
+pattern. `UnitConnections` beside it owns both readings, and `HostTableTests`
+fails on a database it finds no migrator for. A key a host needs beyond its
+connections is still written in the fixture by hand, as the reference
+services' are; a render has none. CI's `scaffold-build` job compiles the
+composite host with a row for each shape, runs that guard and starts every
+host.
 
 **A tree without `src/Composite/Platform.Composite` has no such form, and the
 step writes nothing there and says nothing**: ADR-226 makes the host an
