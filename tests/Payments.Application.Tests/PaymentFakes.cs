@@ -1,6 +1,7 @@
 using Payments.Application.Orders;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
+using Payments.Domain.Notifications;
 using Payments.Domain.Orders;
 
 namespace Payments.Application.Tests;
@@ -57,11 +58,37 @@ internal sealed class RecordingIntents(LockingOrderStore orders) : IPaymentInten
         return Task.FromResult(_byOrder.GetValueOrDefault(id));
     }
 
+    public Task<OrderId?> FindOrderAsync(string channel, string reference, CancellationToken ct)
+    {
+        PaymentIntent? found = _byOrder.Values
+            .SingleOrDefault(i => i.Channel == channel && i.Reference == reference);
+
+        return Task.FromResult(found?.Id);
+    }
+
     public void Add(PaymentIntent intent)
     {
         Added.Add(intent);
         _byOrder[intent.Id] = intent;
     }
+}
+
+/// <summary>The notification log in memory, noting whether it was asked before the order's lock was taken.</summary>
+internal sealed class RecordingNotificationLog(LockingOrderStore orders) : IPaymentNotificationLog
+{
+    public List<PaymentNotification> Rows { get; } = [];
+
+    public int AskedBeforeLock { get; private set; }
+
+    public Task<bool> HoldsAsync(string channel, string eventId, CancellationToken ct)
+    {
+        if (orders.LockCalls == 0)
+            AskedBeforeLock++;
+
+        return Task.FromResult(Rows.Any(r => r.Channel == channel && r.EventId == eventId));
+    }
+
+    public void Add(PaymentNotification notification) => Rows.Add(notification);
 }
 
 internal sealed class RecordingProvider : IPaymentProvider

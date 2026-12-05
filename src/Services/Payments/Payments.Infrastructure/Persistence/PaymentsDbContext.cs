@@ -4,6 +4,7 @@ using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Payments.Domain.Intents;
+using Payments.Domain.Notifications;
 using Payments.Domain.Refunds;
 
 namespace Payments.Infrastructure.Persistence;
@@ -25,6 +26,9 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
 
     /// <summary>§3.2's second aggregate: the money a cancellation voided back.</summary>
     public DbSet<Refund> Refunds => Set<Refund>();
+
+    /// <summary>ADR-236's log of what each channel reported; rows, not an aggregate.</summary>
+    public DbSet<PaymentNotification> PaymentNotifications => Set<PaymentNotification>();
 
     /// <summary>§11.7's audit rows: a hash, a count and two times per request, holding no personal data.</summary>
     public DbSet<PersonalDataErasure> PersonalDataErasures => Set<PersonalDataErasure>();

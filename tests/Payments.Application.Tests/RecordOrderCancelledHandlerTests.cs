@@ -250,6 +250,9 @@ public class RecordOrderCancelledHandlerTests
             return Task.FromResult(_byOrder.GetValueOrDefault(id));
         }
 
+        public Task<OrderId?> FindOrderAsync(string channel, string reference, CancellationToken ct) =>
+            throw new NotSupportedException("The cancellation path looks nothing up by reference.");
+
         public void Add(PaymentIntent intent) =>
             throw new NotSupportedException("The cancellation path creates no intent.");
     }
