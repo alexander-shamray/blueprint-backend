@@ -1,5 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.OpenApi;
+using Microsoft.OpenApi.Reader;
+using Payments.Infrastructure.Provider;
 using Payments.TestSupport;
 using Shouldly;
 using WireMock.Server;
@@ -19,7 +22,7 @@ public sealed partial class ProtocolDocumentTests
     {
         string document = File.ReadAllText(Path.Combine(Root, "docs", "protocols", "payment-provider-v2.yaml"));
 
-        // The adapter's own request lines, read from its source. Routes only: methods and bodies are not compared.
+        // The adapter's own request lines, read from its source; the next test compares methods and bodies.
         string adapter = File.ReadAllText(
             Path.Combine(
                 Root, "src", "Services", "Payments", "Payments.Infrastructure", "Provider", "HttpPaymentProvider.cs"));
@@ -38,6 +41,115 @@ public sealed partial class ProtocolDocumentTests
         AdapterRoute().Count(adapter).ShouldBe(RequestBuilt().Count(adapter));
         called.Length.ShouldBe(6, "the pattern below has stopped finding the adapter's requests");
         declared.ShouldBe(called);
+    }
+
+    /// <summary>Each call the adapter makes: its answers, the record it writes and those it reads them into.</summary>
+    /// <remarks>A null record is no body; 409 is the key's refusal, which ADR-234's README rules.</remarks>
+    private static readonly (string Call, string Statuses, string? Request, string Answers)[] Table =
+    [
+        ("get /v2/capabilities", "200", null, "200:CapabilitiesAnswer"),
+        ("post /v2/payments", "201 402 409", "StartBody", "201:PaymentAnswer 402:PaymentAnswer"),
+        ("get /v2/payments/{reference}", "200 404", null, "200:PaymentView"),
+        ("post /v2/payments/{reference}/capture", "200 402 409", "AmountBody", "200:StatusAnswer 402:StatusAnswer"),
+        ("post /v2/payments/{reference}/void", "200 409", null, "200:StatusAnswer"),
+        (
+            "post /v2/payments/{reference}/refunds", "201 202 402 409", "RefundBody",
+            "201:StatusAnswer 202:StatusAnswer 402:StatusAnswer"),
+    ];
+
+    public static TheoryData<string, string, string?, string> Calls() =>
+        new(Table.Select(row => new TheoryDataRow<string, string, string?, string>(
+            row.Call, row.Statuses, row.Request, row.Answers)));
+
+    [Theory]
+    [MemberData(nameof(Calls))]
+    public async Task Each_call_has_the_documents_method_answers_and_body_shapes(
+        string call,
+        string statuses,
+        string? request,
+        string answers)
+    {
+        OpenApiDocument document = await DocumentAsync();
+        string[] parts = call.Split(' ');
+        HttpMethod method = new(parts[0].ToUpperInvariant());
+
+        document.Paths.ShouldContainKey(parts[1]);
+        IOpenApiPathItem path = document.Paths[parts[1]];
+        path.Operations!.Keys.ShouldHaveSingleItem().ShouldBe(method, $"{parts[1]} is called with {method} alone");
+        OpenApiOperation operation = path.Operations[method];
+
+        operation.Responses!.Keys.Order(StringComparer.Ordinal).ShouldBe(statuses.Split(' '));
+
+        if (request is null)
+            operation.RequestBody.ShouldBeNull($"{call} sends no body");
+        else
+            Body(operation.RequestBody!.Content).ShouldWrite(Wire(request), call);
+
+        foreach (string answer in answers.Split(' '))
+        {
+            string[] pair = answer.Split(':');
+            Body(operation.Responses[pair[0]].Content).ShouldRequireOnly(Wire(pair[1]), $"{call} {pair[0]}");
+        }
+    }
+
+    [Fact]
+    public async Task No_answer_record_reads_a_member_the_document_never_declares_for_it()
+    {
+        // One record may read several answers, a decline's code beside a capture's status, so the bound is the union.
+        OpenApiDocument document = await DocumentAsync();
+        Dictionary<string, HashSet<string>> declared = new(StringComparer.Ordinal);
+
+        foreach ((string call, _, _, string answers) in Table)
+        {
+            string[] parts = call.Split(' ');
+            HttpMethod method = new(parts[0].ToUpperInvariant());
+            OpenApiOperation operation = document.Paths[parts[1]].Operations![method];
+
+            foreach (string answer in answers.Split(' '))
+            {
+                string[] pair = answer.Split(':');
+                IOpenApiSchema schema = Body(operation.Responses![pair[0]].Content);
+                if (!declared.TryGetValue(pair[1], out HashSet<string>? members))
+                    declared[pair[1]] = members = new(StringComparer.Ordinal);
+
+                members.UnionWith(schema.Properties?.Keys ?? []);
+            }
+        }
+
+        foreach ((string record, HashSet<string> members) in declared)
+            Wire(record).ShouldBeSubsetOf(members, $"{record} reads a member no answer it reads declares");
+    }
+
+    [Fact]
+    public async Task A_notification_and_the_nested_answers_have_the_documents_shapes()
+    {
+        OpenApiDocument document = await DocumentAsync();
+
+        OpenApiOperation notify = document.Webhooks!["notification"].Operations![HttpMethod.Post];
+        Body(notify.RequestBody!.Content).ShouldRead(Wire("NotificationBody"), "the notification");
+        document.Components!.Schemas!["Action"].ShouldRead(Wire("ActionAnswer"), "an action");
+        document.Components.Schemas["RefundView"].ShouldRead(Wire("RefundView"), "a refund");
+        document.Components.Schemas["Payment"].Properties!.Keys.ShouldContain("action");
+        document.Components.Schemas["PaymentView"].Properties!.Keys.ShouldContain("refunds");
+    }
+
+    [Fact]
+    public void Every_wire_record_of_the_adapter_is_compared()
+    {
+        // A record added to the adapter and missing from the two tests above would be a shape nobody compares.
+        string[] compared =
+        [
+            "ActionAnswer", "AmountBody", "CapabilitiesAnswer", "NotificationBody", "PaymentAnswer", "PaymentView",
+            "RefundBody", "RefundView", "StartBody", "StatusAnswer",
+        ];
+
+        Adapter.GetNestedTypes(System.Reflection.BindingFlags.NonPublic)
+            .Where(t => t.Name.EndsWith("Body", StringComparison.Ordinal) ||
+                        t.Name.EndsWith("Answer", StringComparison.Ordinal) ||
+                        t.Name.EndsWith("View", StringComparison.Ordinal))
+            .Select(t => t.Name)
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(compared);
     }
 
     [Fact]
@@ -111,6 +223,40 @@ public sealed partial class ProtocolDocumentTests
         answers.ShouldBe(["204", "401", "409", "413", "429"]);
     }
 
+    private static Type Adapter =>
+        typeof(PaymentChannelSettings).Assembly.GetType("Payments.Infrastructure.Provider.HttpPaymentProvider", true)!;
+
+    private static async Task<OpenApiDocument> DocumentAsync()
+    {
+        OpenApiReaderSettings settings = new();
+        settings.AddYamlReader();
+
+        await using FileStream stream =
+            File.OpenRead(Path.Combine(Root, "docs", "protocols", "payment-provider-v2.yaml"));
+        ReadResult read = await OpenApiDocument.LoadAsync(
+            stream, "yaml", settings, TestContext.Current.CancellationToken);
+
+        read.Diagnostic!.Errors.ShouldBeEmpty();
+        return read.Document!;
+    }
+
+    private static IOpenApiSchema Body(IDictionary<string, OpenApiMediaType>? content)
+    {
+        content.ShouldNotBeNull();
+        content.Keys.ShouldBe(["application/json"]);
+        return content["application/json"].Schema!;
+    }
+
+    /// <summary>The members a wire record carries, named as the adapter's web serialiser names them.</summary>
+    private static string[] Wire(string record) =>
+    [
+        .. Adapter.GetNestedType(record, System.Reflection.BindingFlags.NonPublic)!
+            .GetProperties()
+            .Where(p => p.Name != "EqualityContract")
+            .Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name))
+            .Order(StringComparer.Ordinal),
+    ];
+
     [GeneratedRegex("""^        "(?<status>\d{3})":""", RegexOptions.Multiline)]
     private static partial Regex WebhookAnswer();
 
@@ -131,4 +277,23 @@ public sealed partial class ProtocolDocumentTests
 
     [GeneratedRegex(@"\(\\\\d\*0\)\?(?<digit>\d)")]
     private static partial Regex MappingDigit();
+}
+
+/// <summary>A schema held to a wire record's members.</summary>
+file static class SchemaShape
+{
+    /// <summary>What the adapter writes: exactly the schema's members, so nothing it sends is undocumented.</summary>
+    public static void ShouldWrite(this IOpenApiSchema schema, string[] members, string what) =>
+        schema.Properties!.Keys.Order(StringComparer.Ordinal).ToArray().ShouldBe(members, Case.Sensitive, what);
+
+    /// <summary>What the adapter reads from one schema: every member it requires, and none it never names.</summary>
+    public static void ShouldRead(this IOpenApiSchema schema, string[] members, string what)
+    {
+        members.ShouldBeSubsetOf(schema.Properties?.Keys ?? [], $"{what} reads a member the document never names");
+        schema.ShouldRequireOnly(members, what);
+    }
+
+    /// <summary>Every member the schema requires is one the record reads.</summary>
+    public static void ShouldRequireOnly(this IOpenApiSchema schema, string[] members, string what) =>
+        (schema.Required ?? new HashSet<string>()).ShouldBeSubsetOf(members, $"{what} ignores a required member");
 }
