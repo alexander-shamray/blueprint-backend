@@ -70,6 +70,13 @@ each host's Redis connections when the composite host is built, not when
 that host starts. Each host still exports its logs and its own meters
 itself, so the process holds an exporter a host and one more.
 
+**Amended by
+[ADR-237](ADR-237-in-the-composite-host-a-span-carries-the-host-whose-work-started-it-adding-to-adr-230.md)**:
+a span says which host it came from, as an attribute the collector makes its
+resource's name, so a service graph and a search by service hold where it
+does, and nothing under `deploy/observability/` selects a span by service.
+This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
