@@ -98,6 +98,11 @@ other, which ADR-226 declined to claim; what does not is the stress
 summary's use of the two process-owned meters, which that tree's README
 states.
 
+**Amended by
+[ADR-239](ADR-239-that-a-call-in-process-keeps-its-callers-context-out-is-held-by-inprocessgrpctests-amending-adr-237.md)**:
+`InProcessGrpcTests` holds that the caller's context does not flow into the
+owner of a call in process. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
