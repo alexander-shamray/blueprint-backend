@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The provider side the simulator's mappings cannot be (ADR-249): a console that signs a verdict and sends it
+       to Payments. It references nothing of Payments, so what it signs is the protocol's, not the adapter's. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+</Project>
