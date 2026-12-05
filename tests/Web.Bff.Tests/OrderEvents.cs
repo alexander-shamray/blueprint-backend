@@ -5,7 +5,7 @@ using Common.Contracts.Shipping.V1;
 
 namespace Web.Bff.Tests;
 
-/// <summary>ADR-051's eight events, each with a fresh message id, as their publishers write them.</summary>
+/// <summary>ADR-051's nine events, each with a fresh message id, as their publishers write them.</summary>
 internal static class OrderEvents
 {
     public const decimal Total = 59.97m;
