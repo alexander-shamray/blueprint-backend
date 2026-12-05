@@ -35,6 +35,10 @@ public static class Probe
 {
     public const string Service = "probe.Probe";
 
+    /// <summary>State a caller leaves in its execution context, which an owner answering in process must not
+    /// find there (ADR-227).</summary>
+    public static readonly AsyncLocal<string?> Ambient = new();
+
     private static readonly Marshaller<StringValue> Text =
         Marshallers.Create(message => message.ToByteArray(), StringValue.Parser.ParseFrom);
 
@@ -219,6 +223,9 @@ public sealed class ProbeService(ICurrentUser user, IHttpContextAccessor accesso
 
             case "trace":
                 return Reply($"{Activity.Current?.TraceId}");
+
+            case "ambient":
+                return Reply($"ambient={Probe.Ambient.Value}");
 
             case "span":
                 using (ActivitySource source = new(Source))
