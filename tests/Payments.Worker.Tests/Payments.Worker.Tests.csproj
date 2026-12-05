@@ -20,6 +20,8 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <!-- IBusControl, which these tests hold the host not to register (ADR-242). -->
     <PackageReference Include="MassTransit" />
+    <!-- A clock the purge's tests hold still, so a row at the window's edge is at it. -->
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
 
   <ItemGroup>
