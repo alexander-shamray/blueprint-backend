@@ -24,6 +24,11 @@ dependencies:
   - name: payments
     version: 0.1.0
     repository: file://../payments
+  # After the API's chart, whose hook migrates the schema this host reads
+  # (ADR-242), on notifications-api's terms below.
+  - name: payments-worker
+    version: 0.1.0
+    repository: file://../payments-worker
   - name: shipping
     version: 0.1.0
     repository: file://../shipping

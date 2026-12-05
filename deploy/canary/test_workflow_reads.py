@@ -294,6 +294,7 @@ on:
         self.assertEqual(
             {entry["chart"] for entry in descriptor_model.entries(self.workloads).values()}, set(ladder))
         self.assertEqual({"web-bff-assistant"}, {chart for chart, value in ladder.items() if value == "no"})
+        self.assertEqual({"payments-worker"}, {chart for chart, value in ladder.items() if value == "unjudged"})
 
 
 if __name__ == "__main__":
