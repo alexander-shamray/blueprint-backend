@@ -63,15 +63,25 @@ _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
 # where one ends turns on nesting, quoted attributes and inline context a line reader cannot see.
 _HTML_START = re.compile(r"^ {0,3}<(?:[A-Za-z/?]|![A-Za-z\[])")
 # A tag opened anywhere on a line, judged by `_opens_element`: its name ends at a blank, `/`, `>` or the line's end,
-# so an autolink such as `<https://x>` is none. Only an element GitHub may fold, drop or hide the content of can hide
-# the lines after it; any other, `IOptions<T>` among them, shows what it holds, so only its quotes count.
+# so an autolink such as `<https://x>` is none. An HTML element may hide the lines after it unless it is void or
+# known to show what it holds; a name HTML lacks, as in `IOptions<T>`, is dropped by GitHub and its text kept.
 _TAG_OPEN = re.compile(r"<([A-Za-z][A-Za-z0-9-]*)(?=[ \t/>]|$)")
-_HIDING_ELEMENTS = frozenset(
-    "applet details dialog frame frameset head iframe math noembed noframes noscript object plaintext script select "
-    "style svg template textarea title xmp".split())
+_HTML_ELEMENTS = frozenset(
+    "a abbr acronym address applet area article aside audio b base basefont bdi bdo bgsound big blink blockquote "
+    "body br button canvas caption center cite code col colgroup data datalist dd del details dfn dialog dir div dl "
+    "dt em embed fieldset figcaption figure font footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr "
+    "html i iframe image img input ins isindex kbd keygen label legend li link listing main map mark marquee math "
+    "menu menuitem meta meter multicol nav nextid nobr noembed noframes noscript object ol optgroup option output p "
+    "param picture plaintext pre progress q rb rp rt rtc ruby s samp script search section select slot small source "
+    "spacer span strike strong style sub summary sup svg table tbody td template textarea tfoot th thead time title "
+    "tr track tt u ul var video wbr xmp".split())
+_VOID = frozenset("area base br col embed hr img input keygen link meta param source track wbr".split())
+_SHOWING = frozenset(
+    "a abbr address article aside b bdi bdo big blockquote caption center cite code dd del dfn div dl dt em "
+    "figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup i ins kbd li main mark nav ol p picture pre q rb rp rt "
+    "rtc ruby s samp section small span strike strong sub summary sup table tbody td tfoot th thead time tr tt u ul "
+    "var".split())
 _HIDING_ATTRIBUTE = re.compile(r"[\s\"'](?:hidden|style)(?=[\s=/>]|$)", re.IGNORECASE)
-# The pipe that ends a cell: one after no backslash, or after an even run of them, as GFM's cell scanner reads it.
-_CELL_END = re.compile(r"(?:^|[^\\])(?:\\\\)*\|")
 # A link reference definition's mark. Its label, destination and title may each run across lines, and it may sit in
 # a container, so any line holding the mark outside a fence counts as one, never closed here.
 _REFERENCE = "]:"
@@ -232,8 +242,11 @@ def _opens_element(line: str) -> bool:
         if end < 0:
             return True
         name = tag.group(1).lower()
-        hiding = name in _HIDING_ELEMENTS or _HIDING_ATTRIBUTE.search(line, tag.end(), end + 1)
-        if hiding and line[end - 1] != "/" and not _closed_after(line, end + 1, name):
+        if name in _VOID:
+            continue
+        # HTML ignores the slash of a non-void start tag, so `<details/>` opens one as `<details>` does.
+        hiding = name in _HTML_ELEMENTS - _SHOWING or _HIDING_ATTRIBUTE.search(line, tag.end(), end + 1)
+        if hiding and not _closed_after(line, end + 1, name):
             return True
     return False
 
@@ -274,7 +287,7 @@ def _closed_after(line: str, start: int, name: str) -> bool:
             end = _tag_end(line, tag.end())
             if end < 0:
                 return False
-            depth += tag.group(1).lower() == name and line[end - 1] != "/"
+            depth += tag.group(1).lower() == name
             at = end + 1
             continue
         at += 1
@@ -288,10 +301,12 @@ def _rowish(line: str) -> bool:
     digits alone kept, invisible ones dropped, look-alike ASCII folded. A non-ASCII letter where the row's has an
     ASCII one counts as a look-alike, failing closed where only a confusables table could tell them apart."""
     rest = line[_ROW_LEAD.match(line).end():]
-    cell_end = _CELL_END.search(rest)
-    if not cell_end:
-        return False
-    label = unicodedata.normalize("NFKC", _LABEL_MARKUP.sub("", html.unescape(rest[:cell_end.end() - 1]))).casefold()
+    # Which pipe ends the cell turns on backslash escapes, so the label before each one is judged.
+    return any(_looks_like_a_label(rest[:at]) for at, char in enumerate(rest) if char == "|")
+
+
+def _looks_like_a_label(text: str) -> bool:
+    label = unicodedata.normalize("NFKC", _LABEL_MARKUP.sub("", html.unescape(text))).casefold()
     label = "".join(c for c in label if c.isalnum() and c not in _INVISIBLE).translate(_SKELETON)
     return any(len(label) == len(want) and all(a == b or not a.isascii() for a, b in zip(label, want))
                for want in _LABELS)
