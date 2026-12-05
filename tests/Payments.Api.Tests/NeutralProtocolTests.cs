@@ -416,6 +416,8 @@ public sealed class NeutralProtocolTests : IDisposable
     [Theory]
     [InlineData("not json")]
     [InlineData("{\"eventId\":\"evt_1\"}")]
+    [InlineData("{\"eventId\":\"evt_1 \",\"reference\":\"psp_1\",\"kind\":\"captured\",\"amountMinor\":1," +
+        "\"currency\":\"EUR\",\"occurredAt\":\"2026-12-04T10:00:00Z\"}")]
     [InlineData("{\"eventId\":\"evt_1\",\"reference\":\"psp_1\",\"kind\":\"rumoured\",\"amountMinor\":1," +
         "\"currency\":\"EUR\",\"occurredAt\":\"2026-12-04T10:00:00Z\"}")]
     [InlineData("{\"eventId\":\"evt_1\",\"reference\":\"..\",\"kind\":\"captured\",\"amountMinor\":1," +

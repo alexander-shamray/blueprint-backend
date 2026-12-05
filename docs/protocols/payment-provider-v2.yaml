@@ -326,7 +326,10 @@ components:
         eventId:
           type: string
           maxLength: 100
-          description: The channel's own id for this event, the same on every redelivery.
+          description: >
+            The channel's own id for this event, the same on every
+            redelivery. It never ends in white space; one that does is
+            refused as malformed.
         reference: { $ref: "#/components/schemas/Reference" }
         kind: { enum: [authorised, captured, declined, refund_succeeded, refund_failed] }
         amountMinor: { $ref: "#/components/schemas/Minor" }

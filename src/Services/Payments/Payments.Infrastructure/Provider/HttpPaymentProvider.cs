@@ -329,6 +329,8 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
             OccurredAt: { } occurredAt
         } &&
             ThirdPartyText.Recordable(eventId, PaymentLimits.MaxReferenceLength) &&
+            // The log's key compares under SQL Server's padding, so "e " would repeat "e"; the protocol bars it.
+            !char.IsWhiteSpace(eventId[^1]) &&
             ThirdPartyText.Recordable(reference, PaymentLimits.MaxReferenceLength) &&
             PathSegment.Holds(reference) &&
             NotificationKinds.Contains(kind) &&
