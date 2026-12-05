@@ -18,7 +18,7 @@ public sealed class ProjectionSchemaTests(BffServiceFixture fixture) : IAsyncLif
     [Fact]
     public async Task An_order_row_needs_only_its_key_and_the_two_instants()
     {
-        // Any of the seven order events can create the row, so every fact column has to start empty.
+        // Any of the eight order events can create the row, so every fact column has to start empty.
         Guid orderId = Guid.CreateVersion7();
 
         await fixture.ExecuteAsync(
