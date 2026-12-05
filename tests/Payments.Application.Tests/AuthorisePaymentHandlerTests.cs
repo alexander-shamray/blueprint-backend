@@ -92,7 +92,7 @@ public class AuthorisePaymentHandlerTests
     {
         Error refused = Error.Rule("payments.refused", "Refused.");
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start));
-        _dispatcher.Applied = Result.Failure(refused);
+        _dispatcher.Applied = Result.Failure<StartApplied>(refused);
 
         Result result = await Authorise();
 
@@ -100,11 +100,24 @@ public class AuthorisePaymentHandlerTests
         result.Error.ShouldBe(refused);
     }
 
+    [Fact]
+    public async Task Money_the_second_unit_left_unreturned_faults_after_that_unit()
+    {
+        // ADR-246: the unit has committed where the money is, and the fault is what puts it before a person.
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start));
+        _dispatcher.Applied = Result.Success(new StartApplied("taken as psp_1, and its return is pending."));
+
+        PaymentMismatchException fault = await Should.ThrowAsync<PaymentMismatchException>(Authorise);
+
+        fault.Message.ShouldBe("taken as psp_1, and its return is pending.");
+        _steps.ShouldBe(["open", "start", "apply"]);
+    }
+
     private sealed class ScriptedDispatcher(List<string> steps) : IDispatcher
     {
         public Result<OpenedPayment> Opened { get; set; } = Result.Success(new OpenedPayment("second", null));
 
-        public Result Applied { get; set; } = Result.Success();
+        public Result<StartApplied> Applied { get; set; } = Result.Success(StartApplied.Recorded);
 
         public List<object> Sent { get; } = [];
 

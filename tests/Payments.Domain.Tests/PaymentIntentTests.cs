@@ -156,6 +156,7 @@ public class PaymentIntentTests
     [InlineData(PaymentIntentStatus.Authorised)]
     [InlineData(PaymentIntentStatus.Declined)]
     [InlineData(PaymentIntentStatus.Cancelled)]
+    [InlineData(PaymentIntentStatus.Unreturned)]
     public void A_second_report_of_an_outcome_changes_nothing_and_raises_nothing(PaymentIntentStatus settled)
     {
         PaymentIntent intent = Settled(settled);
@@ -209,6 +210,35 @@ public class PaymentIntentTests
     }
 
     [Fact]
+    public void Money_not_returned_keeps_its_reference_and_raises_no_verdict()
+    {
+        // ADR-246: a decline would say nothing was charged.
+        PaymentIntent intent = Pending();
+
+        intent.HoldUnreturned("psp_1").ShouldBeTrue();
+        intent.HoldUnreturned("psp_2").ShouldBeFalse();
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Unreturned);
+        intent.Reference.ShouldBe("psp_1");
+        intent.DeclineReason.ShouldBeNull();
+        intent.DomainEvents.ShouldBeEmpty();
+        Should.Throw<DomainException>(() => Pending().HoldUnreturned(" "));
+    }
+
+    [Theory]
+    [InlineData(PaymentIntentStatus.Authorised)]
+    [InlineData(PaymentIntentStatus.Declined)]
+    [InlineData(PaymentIntentStatus.Cancelled)]
+    public void Only_a_pending_intent_is_held_unreturned(PaymentIntentStatus settled)
+    {
+        PaymentIntent intent = Settled(settled);
+
+        intent.HoldUnreturned("psp_2").ShouldBeFalse();
+
+        intent.Status.ShouldBe(settled);
+    }
+
+    [Fact]
     public void Only_a_cancelled_intent_records_a_settled_reference()
     {
         Pending().RecordSettledReference("psp_1").ShouldBeFalse();
@@ -247,6 +277,7 @@ public class PaymentIntentTests
             PaymentIntentStatus.Authorised => intent.Authorise("psp_1", Now),
             PaymentIntentStatus.Declined => intent.Decline("card_declined", Now),
             PaymentIntentStatus.Cancelled => intent.Cancel(Now),
+            PaymentIntentStatus.Unreturned => intent.HoldUnreturned("psp_1"),
             _ => throw new ArgumentOutOfRangeException(nameof(status))
         };
 
