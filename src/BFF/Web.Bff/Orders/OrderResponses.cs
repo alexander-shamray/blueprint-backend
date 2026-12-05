@@ -39,10 +39,14 @@ public sealed record OrderLineDetail(
 /// <summary>The payment outcome there is to give; a decline has none, and the status says so (E.6.10).</summary>
 public sealed record PaymentFacts(DateTimeOffset? AuthorisedAt, Money? Amount, Money? RefundedAmount);
 
+/// <summary>What a payment waits on its customer to do, without the value, which Payments alone serves.</summary>
+/// <param name="ExpiresAt">The provider's; after it Payments' action read answers 404 (ADR-235, ADR-248).</param>
+public sealed record PaymentActionFacts(string Kind, DateTimeOffset ExpiresAt);
+
 /// <summary>Shipping's two milestones, and the number a buyer takes to the carrier when stored (E.6.10).</summary>
 public sealed record ShipmentFacts(string? TrackingNumber, DateTimeOffset? DispatchedAt, DateTimeOffset? DeliveredAt);
 
-/// <summary>One order as the detail route carries it: the summary's members and the three it adds (E.6.10).</summary>
+/// <summary>One order as the detail route carries it: the summary's members and the four it adds (E.6.10).</summary>
 public sealed record OrderDetail(
     Guid OrderId,
     string Status,
@@ -54,4 +58,5 @@ public sealed record OrderDetail(
     IReadOnlyList<OrderLineDetail> Lines,
     DateTimeOffset AsOf,
     PaymentFacts? Payment,
-    ShipmentFacts? Shipment);
+    ShipmentFacts? Shipment,
+    PaymentActionFacts? PaymentAction);

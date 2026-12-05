@@ -33,6 +33,11 @@ public sealed record OrderReadRow
 
     public string? TrackingNumber { get; init; }
 
+    /// <summary>Selected by the detail alone; the list reads it as null.</summary>
+    public string? PaymentActionKind { get; init; }
+
+    public DateTimeOffset? PaymentActionExpiresAt { get; init; }
+
     public DateTimeOffset FirstSeenAt { get; init; }
 
     public DateTimeOffset AsOf { get; init; }
