@@ -49,7 +49,7 @@ _CONTAINER = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)|^ {0,3}[<>]
 # and list markers, and the leading pipe. `_rowish` reads the label after it.
 _ROW_LEAD = re.compile(r"^\s*(?:(?:>|[-+*]|[0-9]{1,9}[.)])\s*)*\|?")
 # Markup the page does not show as the label's letters: comments, tags, and a link's or image's destination.
-_LABEL_MARKUP = re.compile(r"<!--.*?-->|<[^>]*>|\]\([^)]*\)|\]\[[^\]]*\]", re.DOTALL)
+_LABEL_MARKUP = re.compile(r"<!--.*?-->|<(?:\"[^\"]*\"|'[^']*'|[^'\">])*>|\]\([^)]*\)|\]\[[^\]]*\]", re.DOTALL)
 # Letters that draw as nothing, and ASCII letters and digits that draw as another: a label's skeleton folds both.
 _INVISIBLE = frozenset("ᅟᅠ⠀ㅤﾠ")
 _SKELETON = str.maketrans("1i0", "llo")
@@ -198,7 +198,8 @@ def _unfenced(body: str) -> list[str]:
             fence, contained = opener.group(1), after_container
             continue
         # The rows read are the ones the page shows as the table: one after an HTML block start may be hidden, and
-        # one the row patterns do not read may still be shown, so both are refused; README.md says which the helper.
+        # one the row patterns do not read may still be shown, so both are refused; README.md says which the helper
+        # refuses too.
         html = html or bool(_HTML_START.match(line))
         reference = reference or _REFERENCE in line
         if _rowish(line):
@@ -271,6 +272,9 @@ def _closed_after(line: str, start: int, name: str) -> bool:
     at, depth = start, 1
     while (at := line.find("<", at)) >= 0:
         if closer.match(line, at):
+            # A code span, an escape or a link destination may make the closer text, which a line reader cannot tell.
+            if any(mark in line[start:at] for mark in ("`", "\\", "](")):
+                return False
             depth -= 1
             if depth == 0:
                 return True
