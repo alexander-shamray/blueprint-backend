@@ -27,10 +27,11 @@ no switch to read.
 
 The worker is the `payments-worker` chart: no Service, no Ingress, no
 broker, no autoscaler
-([ADR-063](ADR-063-a-worker-that-waits-on-a-third-party-is-scaled-by-hand.md)),
+([ADR-063](ADR-063-a-worker-that-waits-on-a-third-party-is-scaled-by-hand.md),
+which this record extends to the chart),
 two replicas, and no migration Job. The `payments` chart keeps the hook and
 the worker's descriptor states `migratedBy: payments-api`, so the two roll
-at one revision
+at one revision, a third pair under
 ([ADR-122](ADR-122-notifications-two-hosts-roll-in-lockstep-so-a-migrations-previous-release-is-the-one-both-hosts-run-1038.md)).
 It is fenced as
 [ADR-065](ADR-065-every-workload-is-fenced-by-a-default-deny-networkpolicy.md)
@@ -47,7 +48,9 @@ amends
 under which `offLadder` meant a chart under `Recreate` and nothing else.
 The canary gate now holds that a workload on the ladder declares at least
 one signal, that one declaring none is off it, and that `offLadder` without
-`Recreate` is argued only by a workload that declares none. The rollout is
+`Recreate` is argued only by a workload that declares none and whose chart
+switches off both its Service and its broker account, the two places work
+arrives. The rollout is
 unchanged: it already rolls a release off the ladder in place and refuses
 it a rung. `smoke.sh` classes such a chart `unjudged`: it keeps the default
 rolling update and its disruption budget, and is asked for no canary.
@@ -92,9 +95,9 @@ revision beside one of the old repeats nothing.
 
 The log is the dedupe record and an audit trail of what a channel said. It
 grows by a row per notification for ever, and nothing reads a row once the
-channel has stopped resending its event and the intent has moved. Ninety
-days by default is longer than any resend and long enough to answer what a
-channel reported about a recent payment.
+channel has stopped resending its event and the intent has moved. The
+default of `NotificationLogOptions.Retention` is longer than any resend
+and long enough to answer what a channel reported about a recent payment.
 
 **Consequences.** A bad revision of the worker is promoted without a
 canary. Its readiness, its logs and the alerts on what its loops are for
@@ -112,9 +115,15 @@ channels, the handlers it dispatches and the provider's egress to this host
 with it.
 
 `RetentionPurgeService` stays in the API, where every replica runs it as
-before. `docs/personal-data.md` gains no row: the log holds no payer.
+before. `docs/personal-data.md` gains the log's row: it holds no payer
+and is personal only through its order, as a parcel's tracking events are,
+and its window is now a fact the map owes.
 
 Still owed: the loop that asks the provider about a pending payment and
 issues Start again for an intent with no reference, the return of a late
 payment's money, and an operator switch for that loop with its row in
 ADR-104's table.
+
+---
+
+[Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

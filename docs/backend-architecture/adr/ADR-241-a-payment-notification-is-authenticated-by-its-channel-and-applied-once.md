@@ -148,6 +148,12 @@ the simulator calls back, through `tools/psp-simulator`, a console a person
 or a test runs, and `NotificationSigner` lives there; the conformance image
 is still owed. This record is otherwise unchanged.
 
+**Amended by
+[ADR-244](ADR-244-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)**,
+under which the log is purged by age, by a loop of Payments' worker host.
+"The log is never purged" above no longer holds, and of the work this
+record lists as owed the purge is done.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

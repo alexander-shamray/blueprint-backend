@@ -41,6 +41,10 @@ services:
     environment:
       <<: *trace-sampling
 
+  payments-worker:
+    environment:
+      <<: *trace-sampling
+
   privacy-api:
     environment:
       <<: *trace-sampling
