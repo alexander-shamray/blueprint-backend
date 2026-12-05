@@ -215,8 +215,8 @@ def _unfenced(body: str) -> list[str]:
                     "past its line")
             if reopened:
                 raise InputRefused(
-                    "a Class or Touch set row sits after a fence opened after a list or block quote that holds a line "
-                    "less indented than its opener, where GitHub may end the fence and open a new one")
+                    "a Class or Touch set row sits after a fence opened after a list, block quote or HTML block that "
+                    "holds a line less indented than its opener, where GitHub may end the fence and open a new one")
             if not (_CLASS_ROW.match(line) or _TOUCH_ROW.match(line)):
                 raise InputRefused(
                     "a Class or Touch set row is indented, quoted, listed, marked up, in another case or in look-alike "
