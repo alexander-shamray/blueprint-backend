@@ -5,7 +5,7 @@ using Common.Contracts.Shipping.V1;
 
 namespace BffReplay;
 
-/// <summary>ADR-051's eight events: what <c>bff-order-events</c> binds, and the only rows a replay sends.</summary>
+/// <summary>ADR-051's events, nine by ADR-248: what <c>bff-order-events</c> binds, the only rows replayed.</summary>
 public static class ReplayedEvents
 {
     public static readonly IReadOnlyList<Type> Types =
@@ -14,6 +14,7 @@ public static class ReplayedEvents
         typeof(OrderConfirmed),
         typeof(OrderCancelled),
         typeof(PaymentAuthorised),
+        typeof(PaymentActionRequired),
         typeof(PaymentRefunded),
         typeof(ShipmentDispatched),
         typeof(ShipmentDelivered),

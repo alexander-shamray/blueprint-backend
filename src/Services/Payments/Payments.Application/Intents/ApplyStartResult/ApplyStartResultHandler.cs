@@ -68,7 +68,7 @@ public sealed class ApplyStartResultHandler(
 
                 case StartResult.ActionRequired waiting:
                     PaymentAction action = new(waiting.Action.Kind, waiting.Action.Payload, waiting.ExpiresAt);
-                    if (intent.RequireAction(waiting.Reference, action))
+                    if (intent.RequireAction(waiting.Reference, action, now))
                         AwaitingCustomer(log, order.Value, waiting.Reference, null);
                     break;
 

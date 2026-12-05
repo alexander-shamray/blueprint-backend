@@ -10,7 +10,7 @@ using Web.Bff.Privacy;
 
 namespace Web.Bff.Orders;
 
-/// <summary>ADR-051's order row, kept from seven events by set-once columns, so arrival order never matters.</summary>
+/// <summary>ADR-051's order row, kept from eight events by set-once columns, so arrival order never matters.</summary>
 /// <remarks>
 /// Public, because §6.2's scan is public-only. Each statement inserts a missing row (§10.7) and fills only null
 /// columns, which is what makes the inbox's later, separate commit safe to repeat (§9.5).
@@ -24,6 +24,7 @@ public sealed class OrderProjection(
       IIntegrationEventHandler<OrderConfirmed>,
       IIntegrationEventHandler<OrderCancelled>,
       IIntegrationEventHandler<PaymentAuthorised>,
+      IIntegrationEventHandler<PaymentActionRequired>,
       IIntegrationEventHandler<PaymentRefunded>,
       IIntegrationEventHandler<ShipmentDispatched>,
       IIntegrationEventHandler<ShipmentDelivered>
@@ -177,6 +178,24 @@ public sealed class OrderProjection(
         {DeleteOwnerlessErasedSql}
         """;
 
+    /// <summary>The first action a payment asks for, which is the only one: Payments records one per intent.</summary>
+    private const string ActionRequiredSql =
+        $"""
+        MERGE bff.Orders WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId) AS source
+            ON target.OrderId = source.OrderId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, PaymentActionKind, PaymentActionExpiresAt, FirstSeenAt, AsOf)
+            VALUES (@OrderId, @Kind, @ExpiresAt, @Now, @Now)
+        WHEN MATCHED AND target.PaymentActionKind IS NULL THEN
+            UPDATE SET
+                PaymentActionKind      = @Kind,
+                PaymentActionExpiresAt = @ExpiresAt,
+                AsOf                   = @Now;
+
+        {DeleteOwnerlessErasedSql}
+        """;
+
     private const string RefundedSql =
         $"""
         MERGE bff.Orders WITH (HOLDLOCK) AS target
@@ -319,6 +338,32 @@ public sealed class OrderProjection(
             integrationEvent.Amount,
             integrationEvent.OccurredAt,
             ct);
+
+    public Task HandleAsync(PaymentActionRequired integrationEvent, CancellationToken ct)
+    {
+        // A kind no client knows how to act on is dropped like a value that cannot fit; the schema refuses it too.
+        if (!PaymentActionKinds.IsKnown(integrationEvent.Kind))
+        {
+            ValueDropped(
+                log,
+                "PaymentActionKind",
+                integrationEvent.OrderId,
+                ProjectionLimits.PaymentActionKindMaxLength,
+                null);
+            return Task.CompletedTask;
+        }
+
+        return WriteAsync(
+            ActionRequiredSql,
+            new
+            {
+                integrationEvent.OrderId,
+                integrationEvent.Kind,
+                integrationEvent.ExpiresAt,
+                Now = clock.GetUtcNow()
+            },
+            ct);
+    }
 
     public Task HandleAsync(PaymentRefunded integrationEvent, CancellationToken ct) =>
         PaymentAsync(

@@ -143,10 +143,10 @@ public class OpenPaymentHandlerTests
                 intent.Decline("card_declined", Now);
                 break;
             case "awaiting":
-                intent.RequireAction("psp_1", action);
+                intent.RequireAction("psp_1", action, Now);
                 break;
             default:
-                intent.RequireAction("psp_1", action);
+                intent.RequireAction("psp_1", action, Now);
                 intent.Cancel(Now);
                 break;
         }

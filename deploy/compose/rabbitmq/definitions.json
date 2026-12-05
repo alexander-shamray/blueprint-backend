@@ -112,7 +112,7 @@
       "vhost": "/",
       "configure": "^(bff-|privacy-completions$|Common\\.Contracts\\.(Catalog|Ordering|Payments|Privacy|Shipping)\\.V1:|MassTransit:)",
       "write": "^(bff-|privacy-completions$|MassTransit:)",
-      "read": "^(bff-|Common\\.Contracts\\.(Catalog|Ordering|Payments|Privacy|Shipping)\\.V1:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Catalog\\.V1:ProductPublished|Ordering\\.V1:(OrderCancelled|OrderConfirmed|OrderPlaced)|Payments\\.V1:(PaymentAuthorised|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Shipping\\.V1:(ShipmentDelivered|ShipmentDispatched))--$|Web\\.Bff\\.Messaging:)))"
+      "read": "^(bff-|Common\\.Contracts\\.(Catalog|Ordering|Payments|Privacy|Shipping)\\.V1:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Catalog\\.V1:ProductPublished|Ordering\\.V1:(OrderCancelled|OrderConfirmed|OrderPlaced)|Payments\\.V1:(PaymentActionRequired|PaymentAuthorised|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Shipping\\.V1:(ShipmentDelivered|ShipmentDispatched))--$|Web\\.Bff\\.Messaging:)))"
     },
     {
       "user": "dead-letter-operator",

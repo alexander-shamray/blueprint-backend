@@ -124,7 +124,9 @@ public class RecordOrderCancelledHandlerTests
         PaymentIntent intent = PaymentIntent.Open(order, 42.10m, "EUR", "default", Now.AddMinutes(-1));
         intent.RequireAction(
             "psp_1",
-            new PaymentAction(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15)));
+            new PaymentAction(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15)),
+            Now.AddMinutes(-1));
+        intent.ClearDomainEvents();
         _intents.Seed(intent);
         return intent;
     }

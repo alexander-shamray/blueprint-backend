@@ -67,6 +67,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
     [InlineData("Confirmed")]
     [InlineData("Cancelled")]
     [InlineData("Authorised")]
+    [InlineData("ActionRequired")]
     [InlineData("Refunded")]
     [InlineData("Dispatched")]
     [InlineData("Delivered")]
@@ -92,7 +93,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             { "Confirmed", "Cancelled" }
         };
 
-        foreach (string other in new[] { "Authorised", "Refunded", "Dispatched", "Delivered" })
+        foreach (string other in new[] { "Authorised", "ActionRequired", "Refunded", "Dispatched", "Delivered" })
         {
             foreach (string attributing in ordering)
                 pairs.Add(other, attributing);
@@ -360,6 +361,31 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task An_action_is_kept_as_its_kind_and_expiry_and_moves_as_of()
+    {
+        Guid order = Guid.CreateVersion7();
+        await ApplyAsync(OrderEvents.Placed(order, _customer, At));
+        ProjectedOrder placed = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+
+        await ApplyAsync(OrderEvents.ActionRequired(order, At.AddMinutes(1), "display"));
+
+        ProjectedOrder row = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        row.PaymentActionKind.ShouldBe("display");
+        row.PaymentActionExpiresAt.ShouldBe(At.AddMinutes(16));
+        row.AsOf.ShouldBeGreaterThan(placed.AsOf, "the stream sends a row whose AsOf moved, so the client is told");
+    }
+
+    [Fact]
+    public async Task An_action_of_a_kind_no_client_knows_is_dropped()
+    {
+        Guid order = Guid.CreateVersion7();
+
+        await ApplyAsync(OrderEvents.ActionRequired(order, At, "qr"));
+
+        (await fixture.OrderAsync(order)).ShouldBeNull("a kind outside the two is dropped, never faulted on");
+    }
+
+    [Fact]
     public async Task A_payment_whose_currency_cannot_be_stored_writes_nothing()
     {
         Guid order = Guid.CreateVersion7();
@@ -459,10 +485,11 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
                     CancelReasons.PaymentDeclined,
                     CancelOrigins.Workflow)),
             "Authorised" => ApplyAsync(OrderEvents.Authorised(order, at.AddMinutes(3))),
+            "ActionRequired" => ApplyAsync(OrderEvents.ActionRequired(order, at.AddMinutes(3))),
             "Refunded" => ApplyAsync(OrderEvents.Refunded(order, at.AddMinutes(4))),
             "Dispatched" => ApplyAsync(OrderEvents.Dispatched(order, at.AddMinutes(5))),
             "Delivered" => ApplyAsync(OrderEvents.Delivered(order, at.AddMinutes(6))),
-            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "not one of the seven order events")
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "not one of the eight order events")
         };
     }
 
