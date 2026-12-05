@@ -1455,6 +1455,14 @@ and the payment outcome where there is one to give — an authorisation or a
 refund. A declined payment has none: `PaymentDeclined` carries only a reason
 that may not travel, so the order's own status is what says so.
 
+**A payment that waits on its customer is on the detail too**, as
+`paymentAction`, its `kind` and `expiresAt`, while the order is `placed` and
+no authorisation is recorded; the list does not carry it
+([ADR-248](adr/ADR-248-a-payment-that-waits-on-its-customer-is-published-and-the-buyers-order-detail-carries-what-it-asks.md)).
+It never carries the action's value: the client reads that from Payments'
+action read, and compares `expiresAt` with its own clock, since the row does
+not move when the action lapses.
+
 **`productName` is nullable, and the null is not an edge case.** The name is
 resolved on read from the product service's stream, not snapshotted with the
 line, so a product published before this projection's queue was declared has

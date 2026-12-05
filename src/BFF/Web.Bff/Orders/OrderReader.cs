@@ -58,9 +58,10 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         """;
 
     /// <summary>The row and its lines, each filtered on id and customer, so another's order reads as none.</summary>
+    /// <remarks>The action is the detail's alone, so <c>IX_Orders_Owned</c> needs neither column (ADR-248).</remarks>
     private const string DetailSql =
         $"""
-        SELECT {Columns}
+        SELECT {Columns}, o.PaymentActionKind, o.PaymentActionExpiresAt
         FROM bff.Orders o
         WHERE o.OrderId = @OrderId
             AND o.CustomerId = @CustomerId;
