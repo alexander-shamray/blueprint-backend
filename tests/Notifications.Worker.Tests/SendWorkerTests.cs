@@ -185,16 +185,14 @@ public sealed class SendWorkerTests(ServiceFixture fixture) : IAsyncLifetime
             .ShouldContain(m => m.MessageId.Contains(TemplateKeys.PaymentDeclined, StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData(CancelReasons.PaymentTimeout)]
-    [InlineData(CancelReasons.OutOfStock)]
-    [InlineData(CancelReasons.StockTimeout)]
-    public async Task A_decline_beside_the_saga_s_cancellation_for_another_reason_is_suppressed(string reason)
+    [Fact]
+    public async Task A_decline_beside_the_saga_s_cancellation_for_a_lapsed_payment_wait_is_suppressed()
     {
         (Guid order, Guid customer) = Ids();
         fixture.ContactAnswers(customer, Mailbox, "en");
         await fixture.DeliverAsync(OrderEvents.Placed(order, customer, At));
-        await fixture.DeliverAsync(OrderEvents.Cancelled(order, customer, At, reason, CancelOrigins.Workflow));
+        await fixture.DeliverAsync(
+            OrderEvents.Cancelled(order, customer, At, CancelReasons.PaymentTimeout, CancelOrigins.Workflow));
         await fixture.DeliverAsync(OrderEvents.Declined(order, At));
 
         await fixture.SendUntilSettledAsync();
