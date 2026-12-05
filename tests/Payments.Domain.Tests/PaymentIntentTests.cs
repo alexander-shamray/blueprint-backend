@@ -191,6 +191,24 @@ public class PaymentIntentTests
     }
 
     [Fact]
+    public void A_capture_after_the_void_is_reported_for_an_authorised_intent_alone()
+    {
+        PaymentIntent authorised = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", "psp_1", Now);
+        authorised.ClearDomainEvents();
+
+        authorised.ReportCapturedAfterVoid(Later).ShouldBeTrue();
+
+        authorised.Status.ShouldBe(PaymentIntentStatus.Authorised);
+        authorised.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(authorised.Id, "psp_1", Later));
+
+        PaymentIntent pending = Pending();
+        pending.ReportCapturedAfterVoid(Later).ShouldBeFalse();
+        pending.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Only_a_cancelled_intent_records_a_settled_reference()
     {
         Pending().RecordSettledReference("psp_1").ShouldBeFalse();

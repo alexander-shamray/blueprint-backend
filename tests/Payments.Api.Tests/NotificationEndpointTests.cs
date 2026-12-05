@@ -88,6 +88,19 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
     }
 
     [Fact]
+    public async Task A_capture_after_the_cancellation_voided_the_authorisation_stages_the_event_ordering_reviews()
+    {
+        Guid order = await SeedPendingAsync("psp_n8", status: "Authorised", cancelled: true);
+
+        (await PostAsync(NotificationSigner.Body("evt_1", "psp_n8", ProviderNotification.Captured)))
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        (await ColumnAsync(order, "Status")).ShouldBe("Authorised");
+        (await StagedAsync("PaymentReportedAfterCancellation")).ShouldBe(1);
+        (await OutcomeAsync("evt_1")).ShouldBe(NotificationOutcomes.Late);
+    }
+
+    [Fact]
     public async Task Every_refusal_answers_401_alike_and_writes_nothing()
     {
         await SeedPendingAsync("psp_n5");
@@ -289,14 +302,14 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
             eventId);
 
     /// <summary>An order and its intent as Start's answer left them, waiting on the customer.</summary>
-    private async Task<Guid> SeedPendingAsync(string reference, string status = "Pending")
+    private async Task<Guid> SeedPendingAsync(string reference, string status = "Pending", bool cancelled = false)
     {
         Guid order = Guid.CreateVersion7();
 
         await fixture.ExecuteAsync(
             """
-            INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt)
-            VALUES ({0}, {1}, 42.10, 'EUR', SYSDATETIMEOFFSET());
+            INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt, CancelledAt)
+            VALUES ({0}, {1}, 42.10, 'EUR', SYSDATETIMEOFFSET(), IIF({4} = 1, SYSDATETIMEOFFSET(), NULL));
             INSERT INTO payments.PaymentIntents
                 (OrderId, Status, Amount, Currency, Channel, Reference, ActionKind, ActionValue, ActionExpiresAt,
                  CreatedAt)
@@ -307,7 +320,8 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
             order,
             Guid.CreateVersion7(),
             status,
-            reference);
+            reference,
+            cancelled);
 
         return order;
     }

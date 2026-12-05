@@ -1,6 +1,7 @@
 using Common.Application;
 using Microsoft.Extensions.Logging.Abstractions;
 using Payments.Application.Notifications.ApplyNotification;
+using Payments.Application.Orders;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
 using Payments.Domain.Intents.Events;
@@ -159,6 +160,45 @@ public class ApplyNotificationHandlerTests
     }
 
     [Fact]
+    public async Task A_capture_of_an_authorisation_the_cancellation_voided_is_flagged_and_logged_late()
+    {
+        PaymentIntent voided = Authorised();
+        CancelOrder(voided);
+
+        await Apply(Reported(ProviderNotification.Captured));
+
+        voided.Status.ShouldBe(PaymentIntentStatus.Authorised);
+        voided.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(voided.Id, Reference, Now));
+        Row().Outcome.ShouldBe(NotificationOutcomes.Late);
+    }
+
+    [Fact]
+    public async Task The_authorisation_the_void_undid_reported_again_is_a_repeat()
+    {
+        PaymentIntent voided = Authorised();
+        CancelOrder(voided);
+
+        await Apply(Reported(ProviderNotification.Authorised));
+
+        voided.DomainEvents.ShouldBeEmpty();
+        Row().Outcome.ShouldBe(NotificationOutcomes.Repeat);
+    }
+
+    [Fact]
+    public async Task A_capture_of_an_authorisation_its_order_still_wants_is_unapplied()
+    {
+        PaymentIntent authorised = Authorised();
+        _orders.Record = Placed(authorised, cancelledAt: null);
+
+        await Apply(Reported(ProviderNotification.Captured));
+
+        authorised.DomainEvents.ShouldBeEmpty();
+        Row().Outcome.ShouldBe(NotificationOutcomes.Unapplied);
+    }
+
+    [Fact]
     public async Task A_late_payment_delivered_twice_is_flagged_once()
     {
         PaymentIntent cancelled = Cancelled();
@@ -297,6 +337,21 @@ public class ApplyNotificationHandlerTests
         _intents.Seed(intent);
         return intent;
     }
+
+    private PaymentIntent Authorised(string reference = Reference)
+    {
+        PaymentIntent intent = Waiting(reference);
+        intent.Authorise(reference, Now.AddSeconds(-2));
+        intent.ClearDomainEvents();
+        return intent;
+    }
+
+    // As RecordOrderCancelledHandler leaves an authorised intent: the order stamped, the intent unchanged.
+    private void CancelOrder(PaymentIntent intent) =>
+        _orders.Record = Placed(intent, cancelledAt: Now.AddSeconds(-1));
+
+    private static PaymentOrderRecord Placed(PaymentIntent intent, DateTimeOffset? cancelledAt) =>
+        new(intent.Id, Guid.NewGuid(), 42.10m, "EUR", Now.AddMinutes(-5), cancelledAt);
 
     private PaymentIntent Cancelled(string reference = Reference)
     {
