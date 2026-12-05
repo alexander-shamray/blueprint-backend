@@ -3401,9 +3401,10 @@ assert in a configuration-validation test at startup.
    ([E.5.4](appendix-e-reference-domain.md#e54-the-synchronous-hops))
    Payments' receive endpoints, whose consumers make the call
    [ADR-070](adr/ADR-070-payments-calls-its-provider-inside-its-consumers.md)
-   grants, also take `ProviderKillSwitch`, tripped by the provider's
-   unavailability alone, which stops the endpoint and leaves the rest of an
-   outage's messages in their queue.
+   grants, also take `ProviderChannelRedelivery`: a call one channel's open
+   circuit refuses is redelivered later rather than retried, so that
+   channel's messages wait and the endpoint goes on serving the others
+   ([ADR-247](adr/ADR-247-a-provider-channel-whose-circuit-is-open-holds-back-its-own-messages-and-no-payments-endpoint-stops.md)).
 3. **A fallback.** Cached data, a degraded response, or a clear error — decided
    in advance, not improvised during an incident.
 4. **Retry only idempotent operations.** Retrying a `POST` that creates a
