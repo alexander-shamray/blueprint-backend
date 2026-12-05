@@ -145,6 +145,41 @@ public sealed class ProcessTelemetryTests(CompositeWorld world)
     }
 
     [Fact]
+    public async Task A_requests_duration_is_exported_by_each_host_that_served_one_and_not_by_the_process()
+    {
+        // §13.7's golden signals select this instrument by service (deploy/observability), and the hosting
+        // layer makes its meter through the host's own factory.
+        const string duration = "http.server.request.duration";
+
+        Dictionary<string, Exported<Metric>> metrics = Pair.Append(Process).ToDictionary(
+            name => name,
+            _ => new Exported<Metric>());
+        IConfigurationRoot configuration = world.Configuration(Pair);
+
+        await using CompositeHost composite = CompositeWorld.Build(
+            configuration,
+            (name, host) => host.ConfigureOpenTelemetryMeterProvider(m => m.AddInMemoryExporter(metrics[name])),
+            process => process.ConfigureOpenTelemetryMeterProvider(m => m.AddInMemoryExporter(metrics[Process])));
+
+        using CancellationTokenSource shutdown = new();
+        Task<int> run = composite.RunAsync(shutdown.Token);
+        await CompositeWorld.ReadyAsync(configuration, run);
+
+        foreach (string host in Pair)
+            await AskAsync(configuration, host, $"/probe-{Guid.NewGuid():N}");
+
+        foreach (WebApplication host in composite.Hosts.Values)
+            host.Services.GetRequiredService<MeterProvider>().ForceFlush();
+
+        composite.Telemetry.Meters.ForceFlush();
+
+        Exporters(metrics, duration).ShouldBe(Pair, ignoreOrder: true);
+
+        await shutdown.CancelAsync();
+        (await run).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task A_log_line_is_exported_once_by_the_host_that_wrote_it()
     {
         Dictionary<string, Exported<LogRecord>> logs = Pair.ToDictionary(name => name, _ => new Exported<LogRecord>());
