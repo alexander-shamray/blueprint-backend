@@ -242,6 +242,7 @@ decision looks wrong.
 | **ADR-233** | [A commit that leaves a carrier pass a row wakes it, and a pass that claimed is its tick's allowance, adding to ADR-228 and ADR-157](adr/ADR-233-a-commit-that-leaves-a-carrier-pass-a-row-wakes-it-and-a-pass-that-claimed-is-its-ticks-allowance-adding-to-adr-228-and-adr-157.md) |
 | **ADR-234** | [A payment provider is a named channel behind one port, and the neutral protocol is versioned, adding to ADR-055](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md) |
 | **ADR-235** | [A payment intent may be pending on its customer, and Start is called between two units of work, amending ADR-049 and ADR-218](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md) |
+| **ADR-236** | [The composite host's fixture reads what the scaffold writes, and CI proves a rendered service in that form, adding to ADR-232](adr/ADR-236-the-composite-fixture-reads-what-the-scaffold-writes-and-ci-proves-a-rendered-service-in-that-form-adding-to-adr-232.md) |
 
 ---
 

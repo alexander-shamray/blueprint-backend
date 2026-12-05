@@ -34,6 +34,12 @@ not by a build of the rendered tree. Removing a reference service leaves
 the gateway's and the BFF's own mentions of it in the composite defaults
 for a hand to clear, as it does elsewhere.
 
+**Amended by
+[ADR-236](ADR-236-the-composite-fixture-reads-what-the-scaffold-writes-and-ci-proves-a-rendered-service-in-that-form-adding-to-adr-232.md)**:
+`CompositeWorld` is no longer written by hand, and CI's scaffold build
+compiles and starts the composite host on a rendered tree. This record is
+otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
