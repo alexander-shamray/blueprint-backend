@@ -151,10 +151,14 @@ accepts them on the same terms.
 declares it with an empty `password_hash`, so it exists with this grant on the
 Compose broker and in every test broker, and nothing can log in as it — the
 Compose README's "no login ships" stays true. Give it one for an incident on
-the local stack, and take it away after:
+the local stack, and take it away after. `change_password` with no password
+reads it from stdin, which `exec -T` forwards, so it never reaches `argv` or
+the shell's history; `printf` is a builtin, and `harness.py` in
+`tools/game-day` hands it over the same way:
 
 ```bash
-docker compose -f deploy/compose/docker-compose.yml exec rabbitmq rabbitmqctl change_password dead-letter-operator '<password>'
+printf '%s' "$DEAD_LETTERS_PASSWORD" |
+  docker compose -f deploy/compose/docker-compose.yml exec -T rabbitmq rabbitmqctl change_password dead-letter-operator
 docker compose -f deploy/compose/docker-compose.yml exec rabbitmq rabbitmqctl clear_password dead-letter-operator
 ```
 
