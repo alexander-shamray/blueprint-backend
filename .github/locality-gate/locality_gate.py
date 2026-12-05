@@ -63,9 +63,15 @@ _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
 # where one ends turns on nesting, quoted attributes and inline context a line reader cannot see.
 _HTML_START = re.compile(r"^ {0,3}<(?:[A-Za-z/?]|![A-Za-z\[])")
 # A tag opened anywhere on a line, judged by `_opens_element`: its name ends at a blank, `/`, `>` or the line's end,
-# so an autolink such as `<https://x>` is none. A void element holds nothing, so only its quotes count.
+# so an autolink such as `<https://x>` is none. Only an element GitHub may fold, drop or hide the content of can hide
+# the lines after it; any other, `IOptions<T>` among them, shows what it holds, so only its quotes count.
 _TAG_OPEN = re.compile(r"<([A-Za-z][A-Za-z0-9-]*)(?=[ \t/>]|$)")
-_VOID = frozenset("area base br col embed hr img input link meta source track wbr".split())
+_HIDING_ELEMENTS = frozenset(
+    "applet details dialog frame frameset head iframe math noembed noframes noscript object plaintext script select "
+    "style svg template textarea title xmp".split())
+_HIDING_ATTRIBUTE = re.compile(r"[\s\"'](?:hidden|style)(?=[\s=/>]|$)", re.IGNORECASE)
+# The pipe that ends a cell: one after no backslash, or after an even run of them, as GFM's cell scanner reads it.
+_CELL_END = re.compile(r"(?:^|[^\\])(?:\\\\)*\|")
 # A link reference definition's mark. Its label, destination and title may each run across lines, and it may sit in
 # a container, so any line holding the mark outside a fence counts as one, never closed here.
 _REFERENCE = "]:"
@@ -182,7 +188,7 @@ def _unfenced(body: str) -> list[str]:
             fence, contained = opener.group(1), after_container
             continue
         # The rows read are the ones the page shows as the table: one after an HTML block start may be hidden, and
-        # one the row patterns do not read may still be shown, so both are refused, as the payload's helper does.
+        # one the row patterns do not read may still be shown, so both are refused; README.md says which the helper.
         html = html or bool(_HTML_START.match(line))
         reference = reference or _REFERENCE in line
         if _rowish(line):
@@ -219,14 +225,15 @@ def _opens_element(line: str) -> bool:
     """Whether a tag on the line may hold the lines after it on GitHub; like a block start it is never closed here.
 
     One whose `>` is not on the line outside quotes may carry a quoted attribute value past it, as inline raw HTML
-    allows, and a non-void element with no `</name>` after it may stay open past the paragraph, as `<details>` can.
-    A backtick is no code span here."""
+    allows, and a hiding element, or one with a hiding attribute, with no `</name>` after it may stay open past the
+    paragraph, as `<details>` can. A backtick is no code span here."""
     for tag in _TAG_OPEN.finditer(line):
         end = _tag_end(line, tag.end())
         if end < 0:
             return True
         name = tag.group(1).lower()
-        if name not in _VOID and line[end - 1] != "/" and not _closed_after(line, end + 1, name):
+        hiding = name in _HIDING_ELEMENTS or _HIDING_ATTRIBUTE.search(line, tag.end(), end + 1)
+        if hiding and line[end - 1] != "/" and not _closed_after(line, end + 1, name):
             return True
     return False
 
@@ -281,9 +288,10 @@ def _rowish(line: str) -> bool:
     digits alone kept, invisible ones dropped, look-alike ASCII folded. A non-ASCII letter where the row's has an
     ASCII one counts as a look-alike, failing closed where only a confusables table could tell them apart."""
     rest = line[_ROW_LEAD.match(line).end():]
-    if "|" not in rest:
+    cell_end = _CELL_END.search(rest)
+    if not cell_end:
         return False
-    label = unicodedata.normalize("NFKC", _LABEL_MARKUP.sub("", html.unescape(rest.split("|", 1)[0]))).casefold()
+    label = unicodedata.normalize("NFKC", _LABEL_MARKUP.sub("", html.unescape(rest[:cell_end.end() - 1]))).casefold()
     label = "".join(c for c in label if c.isalnum() and c not in _INVISIBLE).translate(_SKELETON)
     return any(len(label) == len(want) and all(a == b or not a.isascii() for a, b in zip(label, want))
                for want in _LABELS)

@@ -40,12 +40,15 @@ for the first two; this gate is §3 enforced.
   is not, since GitHub folds a `<details>` and drops a `<script>` past
   blank lines. A tag opened mid-line counts as a start from the next line
   on when its `>` is not on its line outside quotes, since inline raw HTML
-  lets a quoted attribute value run past it, or when it is not a void
-  element and its own `</name>`, nested ones of its name counted, does not
-  follow it on the line outside another tag's quotes and outside a
-  comment, since GitHub may keep the element open past the paragraph; an
-  autolink is no tag. A row after any line
-  holding `]:` is refused too, since that may be a link reference
+  lets a quoted attribute value run past it, or when it is an element
+  GitHub may fold, drop or hide the content of, such as `<details>` or
+  `<script>`, or one carrying a `hidden` or `style` attribute, and its own
+  `</name>`, nested ones of its name counted, does not follow it on the
+  line outside another tag's quotes and outside a comment, since GitHub
+  may keep the element open past the paragraph. Any other element shows
+  what it holds, so a generic type such as `IOptions<T>` in prose passes,
+  and an autolink is no tag. A row after any line holding `]:` is refused
+  too, since that may be a link reference
   definition, whose label and title CommonMark lets run across lines. A
   row the row patterns do not read is refused too, judged by its label's
   skeleton, the letters and digits the page would show, folded and
