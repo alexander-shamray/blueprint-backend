@@ -63,6 +63,18 @@ public sealed class PaymentActionEndpointTests(ServiceFixture fixture) : IAsyncL
     }
 
     [Fact]
+    public async Task A_caller_whose_subject_is_not_a_guid_gets_404_and_not_500()
+    {
+        Guid order = Guid.CreateVersion7();
+        await SeedAsync(order, Guid.CreateVersion7(), "Pending", "redirect", Url, Later());
+
+        using HttpClient client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "service-account-1");
+
+        (await StatusAsync(client, order)).ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task An_unauthenticated_caller_gets_401()
     {
         Guid order = Guid.CreateVersion7();

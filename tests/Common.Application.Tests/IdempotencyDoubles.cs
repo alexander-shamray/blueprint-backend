@@ -124,6 +124,12 @@ internal sealed class StubCurrentUser : ICurrentUser
 
     public Guid Id => _id ?? throw new InvalidOperationException("No authenticated caller.");
 
+    public bool TryGetId(out Guid id)
+    {
+        id = _id ?? Guid.Empty;
+        return _id is not null;
+    }
+
     public static StubCurrentUser Authenticated(Guid id) => new(id);
 
     /// <summary>No caller: an anonymous HTTP request or a message-borne command alike (§8.5).</summary>

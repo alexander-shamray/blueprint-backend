@@ -78,6 +78,12 @@ public class AmendErasureRespondersHandlerTests
 
         public Guid Id => id;
 
+        public bool TryGetId(out Guid subject)
+        {
+            subject = id;
+            return true;
+        }
+
         public bool HasPermission(string permission) => true;
     }
 

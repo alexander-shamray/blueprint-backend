@@ -32,7 +32,8 @@ public sealed class GetPaymentActionHandler(IDbConnectionFactory connections, IC
 
     public async Task<PaymentActionView?> HandleAsync(GetPaymentActionQuery query, CancellationToken ct)
     {
-        if (!user.IsAuthenticated)
+        // A subject that is not a GUID owns no order, so it is the 404 every other case is, not a 500.
+        if (!user.IsAuthenticated || !user.TryGetId(out Guid subject))
             return null;
 
         using IDbConnection connection = connections.Create();
@@ -40,7 +41,7 @@ public sealed class GetPaymentActionHandler(IDbConnectionFactory connections, IC
         return await connection.QuerySingleOrDefaultAsync<PaymentActionView>(
             new CommandDefinition(
                 Sql,
-                new { query.OrderId, Subject = user.Id, Now = clock.GetUtcNow() },
+                new { query.OrderId, Subject = subject, Now = clock.GetUtcNow() },
                 cancellationToken: ct));
     }
 }
