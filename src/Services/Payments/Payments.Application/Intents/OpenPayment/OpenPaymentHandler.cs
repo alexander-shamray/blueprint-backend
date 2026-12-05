@@ -36,6 +36,10 @@ public sealed class OpenPaymentHandler(
                     Mismatch(order, command, existing.Amount, existing.Currency, "the recorded payment"));
             }
 
+            // ADR-246: a duplicate or a replay from the error queue faults too, rather than acknowledge the money.
+            if (existing is { Status: PaymentIntentStatus.Unreturned })
+                throw new PaymentMismatchException(UnreturnedPayment.Fault(existing));
+
             // No reference means no answer was recorded: pending, the provider is still to be asked; cancelled, a
             // payment it may have opened is still to be undone. Anything else has its answer and is acknowledged.
             bool unanswered =

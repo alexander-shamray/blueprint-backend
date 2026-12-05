@@ -168,6 +168,25 @@ public class RecordOrderCancelledHandlerTests
     }
 
     [Fact]
+    public async Task Money_taken_and_not_returned_is_not_declined_by_the_cancellation()
+    {
+        // ADR-246: a decline would tell the customer nothing was charged while the money is still taken.
+        OrderId order = OrderId.New();
+        PaymentIntent intent = PaymentIntent.Open(order, 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        intent.HoldUnreturned("psp_1");
+        _intents.Seed(intent);
+
+        await Handler().HandleAsync(
+            new RecordOrderCancelledCommand(order.Value, Now),
+            TestContext.Current.CancellationToken);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Unreturned);
+        intent.DomainEvents.ShouldBeEmpty();
+        _provider.Voids.ShouldBeEmpty("a void does not return money that was taken");
+        _refunds.Added.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_cancellation_delivered_twice_declines_once()
     {
         OrderId order = OrderId.New();

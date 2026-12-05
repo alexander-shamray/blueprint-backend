@@ -10,4 +10,7 @@ public enum PaymentIntentStatus
 
     /// <summary>The order was cancelled while the payment was pending.</summary>
     Cancelled,
+
+    /// <summary>Taken in one step and not returned, so no verdict is raised: a person settles it (ADR-246).</summary>
+    Unreturned,
 }

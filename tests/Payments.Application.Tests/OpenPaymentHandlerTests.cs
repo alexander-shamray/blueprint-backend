@@ -106,6 +106,22 @@ public class OpenPaymentHandlerTests
         opened.Value.Start.ShouldNotBeNull();
     }
 
+    [Fact]
+    public async Task Money_left_unreturned_faults_every_delivery_and_starts_nothing()
+    {
+        // ADR-246: a retry of the delivery that held it must not acknowledge the money a person has to return.
+        OrderId order = OrderId.New();
+        _orders.Record = Placed(order);
+        PaymentIntent intent = PaymentIntent.Open(order, 42.10m, "EUR", "second", Now.AddMinutes(-1));
+        intent.HoldUnreturned("psp_1");
+        _intents.Seed(intent);
+
+        PaymentMismatchException fault = await Should.ThrowAsync<PaymentMismatchException>(() => Open(order));
+
+        fault.Message.ShouldContain("psp_1");
+        _intents.Added.ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData("authorised")]
     [InlineData("declined")]

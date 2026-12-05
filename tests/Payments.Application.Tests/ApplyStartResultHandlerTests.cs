@@ -31,7 +31,7 @@ public class ApplyStartResultHandlerTests
         _channels = new OneChannel(_provider);
     }
 
-    private Task<Result> Apply(PaymentIntent intent, StartResult answer) =>
+    private Task<Result<StartApplied>> Apply(PaymentIntent intent, StartResult answer) =>
         new ApplyStartResultHandler(
                 _orders,
                 _intents,
@@ -119,19 +119,60 @@ public class ApplyStartResultHandlerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_one_step_refund_that_did_not_succeed_is_a_fault_and_records_nothing(bool refused)
+    public async Task A_one_step_refund_that_did_not_succeed_is_kept_unreturned_and_left_to_fault(bool refused)
     {
         // Accepted is not returned, and refused is money kept: both are for a person, and a recorded decline
-        // would tell the saga nothing was charged.
+        // would tell the saga nothing was charged. ADR-246: committed, so a cancellation finds the money.
         PaymentIntent intent = Pending();
         _provider.RefundAnswer = refused
             ? new RefundResult.Declined("refund_window_closed")
             : new RefundResult.Accepted();
 
+        Result<StartApplied> applied = await Apply(intent, new StartResult.Captured("psp_1"));
+
+        applied.IsSuccess.ShouldBeTrue("a failed result would roll the unit back");
+        applied.Value.Unreturned.ShouldNotBeNull().ShouldContain("psp_1");
+        applied.Value.Unreturned.ShouldContain(refused ? "refused: refund_window_closed" : "pending");
+        intent.Status.ShouldBe(PaymentIntentStatus.Unreturned);
+        intent.Reference.ShouldBe("psp_1");
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_rerun_of_the_unit_after_its_commit_landed_still_hands_back_the_fault()
+    {
+        // The execution strategy reruns the unit alone when a commit that landed is reported as failed.
+        PaymentIntent intent = Pending();
+        intent.HoldUnreturned("psp_1");
+
+        Result<StartApplied> applied = await Apply(intent, new StartResult.Captured("psp_1"));
+
+        applied.Value.Unreturned.ShouldNotBeNull().ShouldContain("psp_1");
+        _provider.Refunds.ShouldBeEmpty("the money is a person's now, and nothing here asks again");
+        intent.Status.ShouldBe(PaymentIntentStatus.Unreturned);
+    }
+
+    [Fact]
+    public async Task A_recorded_answer_leaves_its_caller_nothing_to_raise()
+    {
+        PaymentIntent intent = Pending();
+
+        Result<StartApplied> applied = await Apply(intent, new StartResult.Captured("psp_1"));
+
+        applied.Value.Unreturned.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_refund_that_fails_after_a_cancellation_faults_and_leaves_the_payment_to_the_redelivery()
+    {
+        // The cancellation's decline is already out, so nothing is kept and the redelivery asks again.
+        PaymentIntent intent = Cancelled();
+        _provider.RefundAnswer = new RefundResult.Accepted();
+
         await Should.ThrowAsync<PaymentMismatchException>(() => Apply(intent, new StartResult.Captured("psp_1")));
 
-        intent.Status.ShouldBe(PaymentIntentStatus.Pending);
-        intent.DomainEvents.ShouldBeEmpty();
+        intent.Status.ShouldBe(PaymentIntentStatus.Cancelled);
+        intent.Reference.ShouldBeNull();
     }
 
     [Fact]

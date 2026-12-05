@@ -38,6 +38,7 @@ public sealed class RecordOrderCancelledHandler(
             return Result.Success();
         }
 
+        // ADR-246: an unreturned intent is not Pending, so money taken and not returned is never declined here.
         if (intent is not { Status: PaymentIntentStatus.Authorised } || await refunds.ExistsAsync(order, ct))
             return Result.Success();
 
