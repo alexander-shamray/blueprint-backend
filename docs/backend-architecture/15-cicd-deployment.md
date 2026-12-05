@@ -1690,6 +1690,14 @@ ask refuse one off it, so a lost condition stops rather than scales.
 [`deploy/canary/README.md`](../../deploy/canary/README.md)'s check 16 holds
 the workflow to that.
 
+A second kind of release is off the ladder for another reason. The
+`payments-worker` release serves the probes and consumes nothing, so it
+emits no series a rung could judge it on
+([ADR-244](adr/ADR-244-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)).
+Its descriptor declares no signal and says why in `offLadder`; its chart
+keeps the default rolling update and its disruption budget, and the same
+step upgrades it in place, a pod at a time.
+
 **Two things the ladder above does not say.**
 
 **The weights are ceilings, not targets, because a replica ratio is

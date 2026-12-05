@@ -1,5 +1,6 @@
 using System.Reflection;
 using Common.TestSupport;
+using Payments.Infrastructure.Retention;
 using Shouldly;
 using Xunit;
 
@@ -8,13 +9,26 @@ namespace Payments.Api.Tests;
 /// <summary>docs/personal-data.md names every retention window this host's types hold (§11.7).</summary>
 public class RetentionMapTests
 {
-    private static readonly Type[] Declared = [.. RetentionMapRule.BuildingBlocks];
+    private static readonly Type[] Declared =
+    [
+        .. RetentionMapRule.BuildingBlocks,
+        typeof(NotificationLogOptions),
+        typeof(PaymentsRetentionService)
+    ];
 
     private static readonly Assembly Host = typeof(RetentionMapTests).Assembly;
 
     private static readonly string[] Prefixes = ["Payments.", "Common."];
 
-    private static readonly NotRetention[] Excluded = [.. RetentionMapRule.BuildingBlocksNotRetention];
+    private static readonly NotRetention[] Excluded =
+    [
+        .. RetentionMapRule.BuildingBlocksNotRetention,
+        new(typeof(PaymentsRetentionService), nameof(PaymentsRetentionService.Interval), "the purge's pacing"),
+        new(
+            typeof(NotificationLogOptions),
+            nameof(NotificationLogOptions.MinimumRetention),
+            "the floor a stated window is held to, not a window")
+    ];
 
     [Fact]
     public void Every_retention_window_this_host_holds_is_named_in_the_map()

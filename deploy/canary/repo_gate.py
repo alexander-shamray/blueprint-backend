@@ -678,6 +678,8 @@ TELEMETRY_NAME = re.compile(r"  telemetryName:[ \t]*(\S+)")
 # `observability.serviceName`, the host's own name, which the pod's annotation states when no telemetryName does
 # (ADR-224), read the same way.
 SERVICE_NAME = re.compile(r"  serviceName:[ \t]*(\S+)")
+# A block's own switch, its direct child, read the same way.
+ENABLED = re.compile(r"  enabled:[ \t]*(\S+)")
 
 
 def _unquoted(value: str) -> str:
@@ -704,6 +706,17 @@ def _chart_telemetry_name(values: str) -> str | None:
 def _chart_service_name(values: str) -> str | None:
     """`observability.serviceName` in a values file."""
     return _chart_observability_key(values, SERVICE_NAME)
+
+
+def _chart_switches_off(values: str, block: str) -> bool:
+    """Whether a values file states `<block>.enabled: false`; a chart that does not say is not taken to mean it."""
+    inside = False
+    for line in values.splitlines():
+        if line[:1] not in ("", " ", "\t", "#"):
+            inside = line.rstrip() == f"{block}:"
+        elif inside and (found := ENABLED.match(line)):
+            return _unquoted(found.group(1)) == "false"
+    return False
 
 
 def _chart_values(chart: object, root: Path) -> str | None:
@@ -737,6 +750,14 @@ def _ladder_reads(name: str, entry: dict, root: Path) -> list[str]:
             "in-place upgrade starts a second pod before the first stops (ADR-153). Only a workload that "
             "declares no signal leaves the ladder under a rolling update (ADR-244)"
         )
+    if "offLadder" in entry and not recreate and not entry.get("signals", []):
+        open_doors = [block for block in ("service", "broker") if not _chart_switches_off(values, block)]
+        if open_doors:
+            failures.append(
+                f"workloads.{name} leaves the ladder as a workload nothing arrives at, and its chart does not "
+                f"state `enabled: false` under {' and '.join(open_doors)}: what arrives there is what a rung "
+                "judges (ADR-244)"
+            )
     return failures
 
 

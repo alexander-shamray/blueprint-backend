@@ -169,7 +169,8 @@ jobs:
           WORKLOAD: ${{ inputs.workload }}
 
       # ADR-153: a release whose one replica holds what it serves in memory is
-      # off the ladder, since a rung's canary is a second pod. The two steps
+      # off the ladder, since a rung's canary is a second pod, and by ADR-244
+      # so is one nothing arrives at, which no rung can judge. The two steps
       # that climb run only `on` and the in-place upgrade only `off`; `required`
       # and `plan` refuse such a workload too, so a condition lost here stops
       # the climb before it scales anything rather than running it.
@@ -806,8 +807,9 @@ jobs:
           WORKLOAD: ${{ inputs.workload }}
           TAG: ${{ inputs.tag }}
 
-      # ADR-153's release off the ladder is upgraded where it stands, under
-      # its chart's Recreate, so the old pod stops before the new one starts.
+      # A release off the ladder is upgraded where it stands: ADR-153's under
+      # its chart's Recreate, so the old pod stops before the new one starts,
+      # and ADR-244's under its rolling update, a pod at a time.
       # The promotion's terms otherwise: its own overrides over the checked-out
       # chart, the verified digests and the checked authority, and `--atomic`
       # because this mutates the one release there is.
