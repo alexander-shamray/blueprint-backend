@@ -182,6 +182,22 @@ something this repository can assert, and it is stated rather than assumed:
 without the promotion, every `by (service_name)` groups everything into one
 series and the per-service alerts stop discriminating.
 
+**In the composite form the label still names the host.** Where every host
+runs in one process
+([ADR-226](../../docs/backend-architecture/adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md)),
+each exports the meters its own factory made under its own `service.name`
+([ADR-230](../../docs/backend-architecture/adr/ADR-230-in-the-composite-host-one-provider-owns-every-span-and-each-meter-no-hosts-factory-made-adding-to-adr-226.md)).
+Every rule and panel here, and each query of the SLO run, selects by service
+only such a series, or selects by none, as the queue and migration rules do,
+and none selects a span, so they read in that form what they read in the
+baseline. **The stress summary is the exception, and is the baseline's
+alone**: `stress/summarise.mjs` groups MassTransit's receive counter and the
+runtime's thread-pool and GC readings by service, and those two meters are
+the process's there, under the composite host's one name, so its consumer
+map and its two rankings name one service. A trace names its hosts in both
+forms
+([ADR-237](../../docs/backend-architecture/adr/ADR-237-in-the-composite-host-a-span-carries-the-host-whose-work-started-it-adding-to-adr-230.md)).
+
 ## Loading them
 
 **Locally, they are loaded at start.** §14.1's `grafana` service mounts
