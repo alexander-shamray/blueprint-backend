@@ -24,6 +24,10 @@ public static class DependencyInjection
     // The setting's name, never its value.
     public static string NotificationSecretKey(string channel) => $"{ChannelsKey}:{channel}:NotificationSecret";
 
+    // The setting's name, never its value.
+    public static string NotificationSecretPreviousKey(string channel) =>
+        $"{ChannelsKey}:{channel}:NotificationSecretPrevious";
+
     public static string ReturnUrlKey(string channel) => $"{ChannelsKey}:{channel}:ReturnUrl";
 
     public static string DescriptionKey(string channel) => $"{ChannelsKey}:{channel}:Description";
@@ -139,7 +143,8 @@ public static class DependencyInjection
             Optional(configuration[NotificationSecretKey(name)]),
             Optional(configuration[ReturnUrlKey(name)]),
             Optional(configuration[DescriptionKey(name)]),
-            Optional(configuration[LocaleKey(name)]));
+            Optional(configuration[LocaleKey(name)]),
+            Optional(configuration[NotificationSecretPreviousKey(name)]));
     }
 
     private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
