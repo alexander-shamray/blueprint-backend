@@ -11,6 +11,8 @@ internal sealed class PaymentChannels(
 {
     public string Default => settings.Default;
 
+    public bool Holds(string channel) => settings.Channels.ContainsKey(channel);
+
     public IPaymentProvider For(string channel) =>
         settings.Channels.TryGetValue(channel, out PaymentChannelSettings? found)
             ? new HttpPaymentProvider(clients.CreateClient(DependencyInjection.ClientName(channel)), metrics, found)
