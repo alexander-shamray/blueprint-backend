@@ -48,6 +48,11 @@ _ROWISH = re.compile(r"^[ \t]*\|?[ \t]*(?:Class|Touch set)[ \t]*\|")
 # What CommonMark passes through as raw HTML and GitHub never shows: a comment, which `-->` ends, and a processing
 # instruction, declaration or CDATA section, which the HTML parser drops up to the first `>`.
 _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
+# An HTML block start other than a comment, whose own refusal is `_opens_comment`'s: an element, a closing tag, a
+# processing instruction, a CDATA section or a declaration, as pr-locality.sh's `html_start` reads one. Like an open
+# comment it is never closed: GitHub folds or drops what a `<details>` or `<script>` holds past blank lines, and
+# where one ends turns on nesting, quoted attributes and inline context a line reader cannot see.
+_HTML_START = re.compile(r"^ {0,3}<(?:[A-Za-z/?]|![A-Za-z\[])")
 _MAP_CLASS = re.compile(r"^([A-E]):\s*$")
 _MAP_ITEM = re.compile(r"^  - '([^']+)'\s*$")
 
@@ -127,14 +132,13 @@ def read_rows(body: str) -> tuple[list[str], list[str]]:
 def _unfenced(body: str) -> list[str]:
     """The body's lines outside fenced code blocks, where a row is an example; pr-locality.sh skips the same.
 
-    A line ends at `\\n` alone: `splitlines()` also breaks at `\\u2028` and the like, which GitHub renders
-    inside a line, and a lone `\\r` ends one for GitHub but not for the helper, so it is refused.
-    """
+    A line ends at `\\n` alone, not at `\\u2028` as `splitlines()` does; a lone `\\r`, which ends one for GitHub
+    only, is refused, and so is a row GitHub may hide or show otherwise, each case `README.md`'s."""
     if re.search(r"\r(?!\n)", body):
         raise InputRefused("the body carries a carriage return that is not part of a CRLF line ending")
     lines: list[str] = []
     fence = ""
-    contained = after_container = comment = False
+    contained = after_container = comment = html = False
     for line in body.replace("\r", "").split("\n"):
         if comment:
             # A comment left open past its line is never closed here: whether a later closer ends it turns on block
@@ -151,6 +155,7 @@ def _unfenced(body: str) -> list[str]:
                     "HTML block, where GitHub can end the fence sooner than this gate reads it")
             # GitHub may have ended such a fence already, and then this line's opener hides the rest of the body.
             comment = comment or (contained and _opens_comment(line))
+            html = html or (contained and bool(_HTML_START.match(line)))
             close = _FENCE_CLOSE.match(line)
             if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
                 fence = ""
@@ -160,6 +165,16 @@ def _unfenced(body: str) -> list[str]:
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             fence, contained = opener.group(1), after_container
             continue
+        # The rows read are the ones the page shows as the table: one after an HTML block start may be hidden, and
+        # one the row patterns do not read may still be shown, so both are refused, as pr-locality.sh refuses them.
+        html = html or bool(_HTML_START.match(line))
+        if _ROWISH.match(line):
+            if html:
+                raise InputRefused("a Class or Touch set row sits after an HTML block start, which GitHub may hide")
+            if not (_CLASS_ROW.match(line) or _TOUCH_ROW.match(line)):
+                raise InputRefused(
+                    "a Class or Touch set row is indented, has no leading pipe or has a tab beside its label, "
+                    "which GitHub may still show as the table")
         comment = _opens_comment(line)
         lines.append(line)
     return lines
