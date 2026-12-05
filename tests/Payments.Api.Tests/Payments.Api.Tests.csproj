@@ -27,6 +27,8 @@
     <PackageReference Include="MassTransit" />
     <!-- The provider's stand-in, loading the simulator's own mappings. -->
     <PackageReference Include="WireMock.Net" />
+    <!-- Reads the neutral protocol's document, to compare its shapes with the adapter's (ADR-234). -->
+    <PackageReference Include="Microsoft.OpenApi.YamlReader" />
   </ItemGroup>
 
   <ItemGroup>

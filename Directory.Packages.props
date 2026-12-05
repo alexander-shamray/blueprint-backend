@@ -205,6 +205,8 @@
          the simulator image's tag, which the SimulatorImageTests hold equal,
          so it moves when the Compose mirror's wiremock.net pin does. -->
     <PackageVersion Include="WireMock.Net" Version="2.31.0" />
+    <!-- The YAML reader of Microsoft.OpenApi's document model, at that pin's version, which it requires. -->
+    <PackageVersion Include="Microsoft.OpenApi.YamlReader" Version="2.13.1" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="9.10.0" />
     <!-- ServiceCollection itself. §6.2's registration test and §6.3's ordering
          test resolve from a real container, and the abstractions package the

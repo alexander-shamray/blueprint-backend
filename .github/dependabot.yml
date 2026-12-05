@@ -34,6 +34,10 @@ updates:
       mailkit:
         applies-to: version-updates
         patterns: ['MailKit', 'MimeKit*']
+      # The YAML reader depends on its own release of the document model, so a bump of it alone fails NU1109.
+      openapi:
+        applies-to: version-updates
+        patterns: ['Microsoft.OpenApi', 'Microsoft.OpenApi.YamlReader']
     ignore:
       # Each is a decision with its own issue, not a bump: MassTransit 9 changes
       # the licence, SqlClient 7 the driver, and a framework major the target.
@@ -52,8 +56,8 @@ updates:
       - dependency-name: 'System.Security.Cryptography.*'
         update-types: [version-update:semver-major]
       # Microsoft.AspNetCore.OpenApi 10 requires Microsoft.OpenApi below 3, so its
-      # major moves with that package's, not on its own: a lone bump fails NU1608.
-      - dependency-name: 'Microsoft.OpenApi'
+      # major moves with that package's, not on its own: a lone bump fails NU1608. The YAML reader's with it.
+      - dependency-name: 'Microsoft.OpenApi*'
         update-types: [version-update:semver-major]
 
   # Every service image, the broker's, and the mirror of the Compose stack's third-party images, which the
