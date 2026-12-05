@@ -132,3 +132,16 @@ a payment whose notification never came, returns a late payment's money
 and purges the log; capture and the `Captured` status; refund commands and
 the refund events' meaning; and a simulator that calls back, with the
 conformance image that needs it.
+
+**Amended by
+[ADR-244](ADR-244-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)**:
+a channel's window is spent by signed requests alone, behind a window by
+sending address taken before the signature; an unknown name and a channel
+with no secret compute a signature before refusing; a `captured` for an
+`Authorised` intent whose order was cancelled is `late`; and a reference
+matches only when equal in every character. This record is otherwise
+unchanged.
+
+---
+
+[Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
