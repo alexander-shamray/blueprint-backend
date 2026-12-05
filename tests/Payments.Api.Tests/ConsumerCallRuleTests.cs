@@ -38,8 +38,8 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
     private static readonly ConsumerCallException ProviderCall = new(
         typeof(PaymentChannels),
         GrantedBy: "ADR-070",
-        WhenUnreachable: "the message is retried and then faulted, and ProviderKillSwitch stops the endpoint; " +
-            "no verdict is recorded",
+        WhenUnreachable: "the message is retried and then faulted, or held back by ProviderChannelRedelivery " +
+            "while its channel's circuit is open; no verdict is recorded",
         WhenAnsweredNo: "a decline is recorded and PaymentDeclined staged",
         UnreachableChoice.Correctness);
 

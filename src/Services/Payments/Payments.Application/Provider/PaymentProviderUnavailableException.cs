@@ -1,7 +1,7 @@
 namespace Payments.Application.Provider;
 
 /// <summary>A fault from the provider that is not a verdict: retried, never a decline.</summary>
-public sealed class PaymentProviderUnavailableException : Exception
+public class PaymentProviderUnavailableException : Exception
 {
     public PaymentProviderUnavailableException()
     {
