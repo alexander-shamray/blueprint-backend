@@ -82,8 +82,9 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         return intent;
     }
 
-    /// <summary>Keeps what the provider asks of the customer; the intent stays pending.</summary>
-    public bool RequireAction(string reference, PaymentAction action)
+    /// <summary>Keeps what the provider asks of the customer, and says so; the intent stays pending.</summary>
+    /// <remarks>The event carries the kind and the expiry, never the value, which is a bearer's (ADR-235).</remarks>
+    public bool RequireAction(string reference, PaymentAction action, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(reference))
             throw new DomainException("A payment awaiting its customer needs the provider's reference.");
@@ -95,6 +96,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         ActionKind = action.Kind;
         ActionValue = action.Value;
         ActionExpiresAt = action.ExpiresAt;
+        Raise(new PaymentActionRequiredDomainEvent(Id, action.Kind, action.ExpiresAt, now));
         return true;
     }
 

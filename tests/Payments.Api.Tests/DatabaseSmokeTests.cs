@@ -70,7 +70,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         {
             PaymentsDbContext db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
             PaymentIntent opened = PaymentIntent.Open(order, 42.10m, "EUR", "default", now);
-            opened.RequireAction("psp_1", action);
+            opened.RequireAction("psp_1", action, now);
             db.Add(opened);
             await db.SaveChangesAsync(ct);
         }

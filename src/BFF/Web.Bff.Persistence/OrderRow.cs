@@ -3,7 +3,7 @@ namespace Web.Bff.Persistence;
 /// <summary>One order as the projection knows it: a column per fact E.6.10 returns, each set once (ADR-051).</summary>
 /// <remarks>
 /// Written and read through SQL, never through this type, which exists to define the table (§7.2). Every column
-/// but the key and the two BFF instants is nullable, because any of the seven order events can create it.
+/// but the key and the two BFF instants is nullable, because any of the eight order events can create it.
 /// </remarks>
 public sealed class OrderRow
 {
@@ -39,6 +39,11 @@ public sealed class OrderRow
     public string? PaymentCurrency { get; private set; }
 
     public string? TrackingNumber { get; private set; }
+
+    /// <summary>What a pending payment asks of its customer, and until when; never its value (ADR-248).</summary>
+    public string? PaymentActionKind { get; private set; }
+
+    public DateTimeOffset? PaymentActionExpiresAt { get; private set; }
 
     /// <summary>The erasure requests the order was placed after, as a JSON array; each keeps it (ADR-099).</summary>
     public string ErasedUnder { get; private set; } = "[]";

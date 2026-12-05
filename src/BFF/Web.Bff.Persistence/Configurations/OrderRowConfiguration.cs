@@ -18,6 +18,9 @@ internal sealed class OrderRowConfiguration : IEntityTypeConfiguration<OrderRow>
                 table.HasCheckConstraint("CK_Orders_Cancellation", Together("CancelledAt", "CancelOutcome"));
                 table.HasCheckConstraint("CK_Orders_Authorisation", Together("AuthorisedAt", "AuthorisedAmount"));
                 table.HasCheckConstraint("CK_Orders_Refund", Together("RefundedAt", "RefundedAmount"));
+                table.HasCheckConstraint(
+                    "CK_Orders_PaymentAction",
+                    Together("PaymentActionKind", "PaymentActionExpiresAt"));
 
                 // An amount is a number the client cannot render without its currency, and the currency is written by
                 // the same statement as the first amount, so it is present exactly when either amount is (§10.7).
@@ -32,6 +35,11 @@ internal sealed class OrderRowConfiguration : IEntityTypeConfiguration<OrderRow>
                     "CK_Orders_CancelOutcome",
                     $"[CancelOutcome] IN (N'{CancelOutcomes.Cancelled}', N'{CancelOutcomes.OutOfStock}', " +
                     $"N'{CancelOutcomes.Declined}')");
+
+                // ADR-248's two kinds, which the handler keeps to before it writes.
+                table.HasCheckConstraint(
+                    "CK_Orders_PaymentActionKind",
+                    $"[PaymentActionKind] IN (N'{PaymentActionKinds.Redirect}', N'{PaymentActionKinds.Display}')");
             });
 
         // The order's own id, where every handler's MERGE meets: two first arrivals cannot both insert.
@@ -42,6 +50,7 @@ internal sealed class OrderRowConfiguration : IEntityTypeConfiguration<OrderRow>
         builder.Property(o => o.PaymentCurrency).HasMaxLength(ProjectionLimits.CurrencyLength);
         builder.Property(o => o.CancelOutcome).HasMaxLength(ProjectionLimits.CancelOutcomeMaxLength);
         builder.Property(o => o.TrackingNumber).HasMaxLength(ProjectionLimits.TrackingNumberMaxLength);
+        builder.Property(o => o.PaymentActionKind).HasMaxLength(ProjectionLimits.PaymentActionKindMaxLength);
 
         // Written by the Ordering events' MERGEs, so a row an earlier event made carries the empty list (ADR-099).
         builder.Property(o => o.ErasedUnder).HasColumnType("nvarchar(max)").HasDefaultValueSql("N'[]'");

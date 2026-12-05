@@ -51,7 +51,7 @@ public class PaymentIntentTests
 
         Should.Throw<DomainException>(() => Pending().Authorise(" ", Later));
         Should.Throw<DomainException>(() => Pending().Decline("", Later));
-        Should.Throw<DomainException>(() => Pending().RequireAction(" ", Redirect));
+        Should.Throw<DomainException>(() => Pending().RequireAction(" ", Redirect, Later));
     }
 
     [Fact]
@@ -82,33 +82,40 @@ public class PaymentIntentTests
     {
         PaymentIntent intent = Pending();
 
-        intent.RequireAction("psp_1", Redirect).ShouldBeTrue();
+        intent.RequireAction("psp_1", Redirect, Later).ShouldBeTrue();
 
         intent.Status.ShouldBe(PaymentIntentStatus.Pending);
         intent.Reference.ShouldBe("psp_1");
         intent.Action.ShouldBe(Redirect);
-        intent.DomainEvents.ShouldBeEmpty();
+        intent.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(
+                new PaymentActionRequiredDomainEvent(intent.Id, PaymentAction.Redirect, Redirect.ExpiresAt, Later),
+                "the customer is told the kind and the expiry, never the value");
     }
 
     [Fact]
     public void An_action_is_asked_for_once()
     {
         PaymentIntent intent = Pending();
-        intent.RequireAction("psp_1", Redirect);
+        intent.RequireAction("psp_1", Redirect, Later);
+        intent.ClearDomainEvents();
 
         intent
-            .RequireAction("psp_2", new PaymentAction(PaymentAction.Display, "CODE", Now.AddMinutes(5)))
+            .RequireAction("psp_2", new PaymentAction(PaymentAction.Display, "CODE", Now.AddMinutes(5)), Later)
             .ShouldBeFalse();
 
         intent.Reference.ShouldBe("psp_1");
         intent.Action.ShouldBe(Redirect);
+        intent.DomainEvents.ShouldBeEmpty("the customer was told once");
     }
 
     [Fact]
     public void Authorising_clears_the_action_and_raises_the_verdict()
     {
         PaymentIntent intent = Pending();
-        intent.RequireAction("psp_1", Redirect);
+        intent.RequireAction("psp_1", Redirect, Now);
+        intent.ClearDomainEvents();
 
         intent.Authorise("psp_1", Later).ShouldBeTrue();
 
@@ -123,7 +130,8 @@ public class PaymentIntentTests
     public void Declining_clears_the_action_and_raises_the_verdict()
     {
         PaymentIntent intent = Pending();
-        intent.RequireAction("psp_1", Redirect);
+        intent.RequireAction("psp_1", Redirect, Now);
+        intent.ClearDomainEvents();
 
         intent.Decline("card_declined", Later).ShouldBeTrue();
 
@@ -139,7 +147,8 @@ public class PaymentIntentTests
     public void Cancelling_a_pending_intent_raises_a_decline_for_the_cancellation()
     {
         PaymentIntent intent = Pending();
-        intent.RequireAction("psp_1", Redirect);
+        intent.RequireAction("psp_1", Redirect, Now);
+        intent.ClearDomainEvents();
 
         intent.Cancel(Later).ShouldBeTrue();
 
@@ -167,7 +176,7 @@ public class PaymentIntentTests
         intent.Authorise("psp_late", Later).ShouldBeFalse();
         intent.Decline("late", Later).ShouldBeFalse();
         intent.Cancel(Later).ShouldBeFalse();
-        intent.RequireAction("psp_late", Redirect).ShouldBeFalse();
+        intent.RequireAction("psp_late", Redirect, Later).ShouldBeFalse();
 
         intent.Status.ShouldBe(settled);
         intent.Reference.ShouldBe(reference);

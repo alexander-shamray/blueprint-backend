@@ -83,6 +83,17 @@ internal static class OrderEvents
         Currency = Currency
     };
 
+    public static PaymentActionRequired ActionRequired(Guid order, DateTimeOffset at, string kind = "redirect") =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = at,
+            OrderId = order,
+            Kind = kind,
+            ExpiresAt = at.AddMinutes(15)
+        };
+
     public static PaymentRefunded Refunded(Guid order, DateTimeOffset at) => new()
     {
         MessageId = Guid.CreateVersion7(),
