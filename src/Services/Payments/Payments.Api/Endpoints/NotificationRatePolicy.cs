@@ -5,9 +5,9 @@ using Payments.Application.Provider;
 
 namespace Payments.Api.Endpoints;
 
-/// <summary>ADR-244's coarse bound on the notification ingress, a fixed window by sending address.</summary>
+/// <summary>ADR-245's coarse bound on the notification ingress, a fixed window by sending address.</summary>
 /// <remarks>
-/// ADR-244: taken before the signature is read, for what reading one costs, and by address rather than channel, so
+/// ADR-245: taken before the signature is read, for what reading one costs, and by address rather than channel, so
 /// a caller refused its signature spends its own window and not the one a channel's signed deliveries arrive in.
 /// </remarks>
 public sealed class NotificationRatePolicy(
@@ -47,7 +47,7 @@ public sealed class NotificationRatePolicy(
             ? channel
             : NotificationMetrics.UnknownChannel;
 
-    // ADR-244: the peer as the connection gives it. The route sits behind ADR-065's fence, where a workload holds one
+    // ADR-245: the peer as the connection gives it. The route sits behind ADR-065's fence, where a workload holds one
     // address; with no peer at all, every such request shares one window.
     private static string Address(HttpContext http) =>
         http.Connection.RemoteIpAddress is { } address

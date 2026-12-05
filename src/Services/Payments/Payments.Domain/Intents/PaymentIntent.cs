@@ -166,7 +166,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     }
 
     /// <summary>A provider reported taking a payment whose authorisation its order's cancellation voided.</summary>
-    /// <remarks>ADR-244: the void left the intent authorised, so the caller knows the order's cancellation.</remarks>
+    /// <remarks>ADR-245: the void left the intent authorised, so the caller knows the order's cancellation.</remarks>
     public bool ReportCapturedAfterVoid(DateTimeOffset now)
     {
         if (Status != PaymentIntentStatus.Authorised)

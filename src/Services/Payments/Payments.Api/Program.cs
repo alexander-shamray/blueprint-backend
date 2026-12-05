@@ -40,7 +40,7 @@ public partial class Program
             .AddAuthorizationBuilder()
             .AddPolicy(PaymentsPermissions.Admin, p => p.RequirePermission(PaymentsPermissions.Admin));
 
-        // ADR-244's two windows for the notification ingress, validated at start as every host's options are (§15.4).
+        // ADR-245's two windows for the notification ingress, validated at start as every host's options are (§15.4).
         builder.Services
             .AddOptions<NotificationIngressOptions>()
             .BindConfiguration(NotificationIngressOptions.SectionName)
@@ -63,7 +63,7 @@ public partial class Program
         // §10.5's error shape for the bodiless challenge and forbid the middleware below writes.
         app.UseStatusCodePages();         // §10.5 — 401 and 403 as problem+json
 
-        // ADR-244: above authentication, so a request over its address's window costs no token validation either.
+        // ADR-245: above authentication, so a request over its address's window costs no token validation either.
         app.UseRateLimiter();
         app.UseAuthentication();          // §11.3 — populates HttpContext.User
         app.UseAuthorization();           // §11.4 — evaluates the permission policies
