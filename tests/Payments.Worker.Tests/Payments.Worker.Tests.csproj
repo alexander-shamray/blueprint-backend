@@ -18,7 +18,7 @@
     <PackageReference Include="Shouldly" />
     <!-- WebApplicationFactory over the real Program (§12.4), named directly by these tests. -->
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
-    <!-- IBusControl, which these tests hold the host not to register (ADR-242). -->
+    <!-- IBusControl, which these tests hold the host not to register (ADR-244). -->
     <PackageReference Include="MassTransit" />
     <!-- A clock the purge's tests hold still, so a row at the window's edge is at it. -->
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />

@@ -251,6 +251,7 @@ decision looks wrong.
 | **ADR-242** | [The composite form has a stress override of its own, held to the default form's](adr/ADR-242-the-composite-form-has-a-stress-override-of-its-own-held-to-the-default-forms.md) |
 | **ADR-243** | [In ADR-237 a host's name is its service name, and the Hosts subtree is keyed by its row, amending ADR-237](adr/ADR-243-in-adr-237-a-hosts-name-is-its-service-name-and-the-hosts-subtree-is-keyed-by-its-row-amending-adr-237.md) |
 | **ADR-244** | [Notifications withholds a decline beside the workflow's cancellation for a lapsed payment wait, amending ADR-049](adr/ADR-244-notifications-sends-a-decline-only-beside-the-workflows-cancellation-for-a-declined-payment-amending-adr-049.md) |
+| **ADR-244** | [Payments gains a worker host that rolls in place and purges the notification log, amending ADR-153 and ADR-241](adr/ADR-244-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md) |
 
 ---
 

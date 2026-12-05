@@ -66,7 +66,7 @@ class SignalTests(unittest.TestCase):
         self.assertTrue(any("declares no signal" in f and "offLadder" in f for f in failures), failures)
 
     def test_a_workload_with_no_signal_may_roll_in_place(self) -> None:
-        """ADR-242: nothing arrives at it, so no rung could judge it, and it never climbs one."""
+        """ADR-244: nothing arrives at it, so no rung could judge it, and it never climbs one."""
         document = self._unjudged_gateway(httpExemption="nothing reaches it", offLadder="nothing to judge it on")
 
         failures = repo_gate.check(document)
