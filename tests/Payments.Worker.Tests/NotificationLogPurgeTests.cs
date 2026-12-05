@@ -84,7 +84,19 @@ public sealed class NotificationLogPurgeTests(ServiceFixture fixture) : IAsyncLi
     }
 
     [Fact]
-    public async Task Two_replicas_purging_at_once_delete_each_row_once()
+    public async Task The_host_is_ready_on_a_migrated_database()
+    {
+        await using Factory worker = new(fixture.ConnectionString);
+        using HttpClient client = worker.CreateClient();
+
+        HttpResponseMessage response =
+            await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(System.Net.HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Two_replicas_purging_at_once_take_every_row_between_them_and_neither_faults()
     {
         await StageManyAsync(1200);
         await using Factory first = new(fixture.ConnectionString);
