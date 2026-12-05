@@ -12,7 +12,7 @@ public interface IPaymentChannels
     /// <exception cref="UnknownPaymentChannelException">No channel of that name is configured.</exception>
     IPaymentProvider For(string channel);
 
-    /// <summary>Reads a notification by the named channel's scheme; a name that is no channel is refused alike.</summary>
+    /// <summary>Reads a notification by the named channel's scheme; a name that is no channel is refused.</summary>
     /// <exception cref="NotificationRejectedException">Any refusal, an unknown name's included (ADR-241).</exception>
     ProviderNotification ReadNotification(string channel, ProviderNotificationRequest request, DateTimeOffset now);
 }
