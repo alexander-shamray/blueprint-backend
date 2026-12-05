@@ -107,13 +107,20 @@ it passes. The route is off the public edge and ADR-065's fence admits
 only the workloads `networkPolicy.ingressFrom` names, the provider sends
 again, and reconciliation, when it is built, does not depend on the route
 at all; a budget for signed traffic that refused traffic cannot spend is
-not built.
+not built. Two things still tell such a caller a configured channel from
+a made-up name: once the shared window is spent a made-up name answers
+`429` where a configured one answers `401`, and a refusal for a made-up
+name or a channel with no secret computes no signature and so answers
+sooner.
 
 `captured` and the two refund events are logged and applied to nothing,
 because an intent has no captured status and a refund no identity of its
 own yet. A provider that confirms a one-step payment by notification alone
-is therefore not usable. Money reported after a cancellation is flagged
-for a person and not returned. The log is never purged; it holds no payer,
+is therefore not usable. Money reported for a `Cancelled` intent is flagged
+for a person and not returned. An intent that was `Authorised` when its
+order was cancelled is voided and stays `Authorised`, so a `captured`
+reported for it afterwards is `unapplied` like any other and nobody is
+told. The log is never purged; it holds no payer,
 only the channel's ids, the money and the times, so `docs/personal-data.md`
 has no row for it. A `Cancelled` intent with no reference cannot be found
 by a notification at all, which answers `409` for as long as the provider

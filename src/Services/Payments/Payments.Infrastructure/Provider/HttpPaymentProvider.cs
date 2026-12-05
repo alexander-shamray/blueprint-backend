@@ -333,6 +333,7 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
             NotificationKinds.Contains(kind) &&
             IsRefundKind(kind) == body.RefundId.HasValue &&
             IsCurrencyCode(currency) &&
+            PaymentAmounts.Fits(FromMinor(amount, currency)) &&
             ReasonHolds(kind, body.Reason)
             ? new ProviderNotification(
                 eventId,

@@ -500,6 +500,22 @@ public sealed class NeutralProtocolTests : IDisposable
             .ShouldBe(NotificationRejectedException.Malformed);
     }
 
+    [Theory]
+    [InlineData("100000000000000000", false)]
+    [InlineData("99999999999999999", true)]
+    public void An_amount_the_log_could_not_hold_is_malformed(string minor, bool read)
+    {
+        // The column is PaymentAmounts' precision and scale; a row that overflowed it would be a 500 on every resend.
+        string body =
+            $"{{\"eventId\":\"evt_5\",\"reference\":\"psp_1\",\"kind\":\"authorised\",\"amountMinor\":{minor}," +
+            "\"currency\":\"EUR\",\"occurredAt\":\"2026-12-04T10:00:00Z\"}";
+
+        if (read)
+            Provider.ReadNotification(Signed(body), ExampleNow).Amount.ShouldBe(999_999_999_999_999.99m);
+        else
+            Rejection(Signed(body), ExampleNow).ShouldBe(NotificationRejectedException.Malformed);
+    }
+
     [Fact]
     public void A_reason_on_a_kind_that_is_not_a_decline_is_ignored()
     {
