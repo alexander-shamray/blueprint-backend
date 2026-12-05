@@ -632,6 +632,8 @@ jobs:
               - 'src/Services/Payments/**'
               - 'tests/Payments.*/**'
               - 'deploy/compose/psp-simulator/**'
+              # ADR-249's provider side, whose suite is Payments.Api.Tests.
+              - 'tools/psp-simulator/**'
               - 'docs/protocols/**'
             # Shipping's filter reaches into Ordering's tree for the proto its
             # images copy, on the terms the BFF's entry below argues (§15.1).

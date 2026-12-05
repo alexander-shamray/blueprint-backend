@@ -5,6 +5,7 @@ using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Provider;
 using Payments.Domain.Notifications;
 using Payments.TestSupport;
+using PspSimulator;
 using Shouldly;
 using Xunit;
 

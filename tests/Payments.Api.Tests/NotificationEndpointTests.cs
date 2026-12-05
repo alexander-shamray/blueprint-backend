@@ -9,6 +9,7 @@ using Payments.Api.Endpoints;
 using Payments.Application.Provider;
 using Payments.Domain.Notifications;
 using Payments.TestSupport;
+using PspSimulator;
 using Shouldly;
 using Xunit;
 using ProviderRegistration = Payments.Infrastructure.Provider.DependencyInjection;

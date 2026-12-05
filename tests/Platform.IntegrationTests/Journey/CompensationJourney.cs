@@ -6,6 +6,7 @@ using Notifications.TestSupport;
 using Ordering.Application.Tests;
 using Ordering.Infrastructure.Messaging;
 using Payments.TestSupport;
+using PspSimulator;
 using Shouldly;
 using Xunit;
 
