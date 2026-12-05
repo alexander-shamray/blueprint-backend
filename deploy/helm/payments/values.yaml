@@ -135,10 +135,9 @@ paymentProvider:
   apiKeySecretRef:
     name: payments-provider
     key: api-key
-  # ADR-241's notification secret, which a channel signs what it reports with.
-  # Unstated, the host refuses every notification. The previous one is stated
-  # only while a rotation is under way (docs/secrets.md), and both are
-  # references, never values (§15.3):
+  # ADR-241's notification secret, which a channel signs what it reports with;
+  # unstated, the host refuses every notification. The previous one is stated
+  # only while a rotation is under way (docs/secrets.md). References (§15.3):
   #   notificationSecretRef: { name: payments-provider, key: notification-secret }
   #   notificationSecretPreviousRef: { name: payments-provider, key: notification-secret-previous }
 
