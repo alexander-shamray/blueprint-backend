@@ -1,3 +1,4 @@
+using Payments.Application;
 using System.Diagnostics;
 using System.Net;
 using Payments.Domain.Intents;
@@ -365,7 +366,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
                         // AddMassTransitMessaging throws without it; unreachable (§12.4), since no bus starts here.
                         ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@payments-rabbit.invalid:5672"
                     })
-                .Build());
+                .Build(), PaymentsHost.Api);
 
         ServiceDescriptor options =
             services.Single(d => d.ServiceType == typeof(DbContextOptions<PaymentsDbContext>));

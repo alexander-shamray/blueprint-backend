@@ -1,4 +1,5 @@
 using Common.Infrastructure.Transport;
+using Payments.Application;
 using Payments.Application.Orders;
 using Payments.Application.Privacy;
 using Payments.Domain.Intents;
@@ -23,9 +24,14 @@ namespace Payments.Infrastructure;
 /// <summary>The one registration method this layer exposes (§4.2), and the assembly's <c>typeof</c> anchor.</summary>
 public static class DependencyInjection
 {
+    /// <param name="host">
+    /// Which of the service's two hosts is composing (ADR-242): the worker shares the database and none of the
+    /// API's bus, consumers or outbox loops, so a second process never runs a second set of them.
+    /// </param>
     public static IServiceCollection AddPaymentsInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        PaymentsHost host)
     {
         // ADR-079, before any connection below is opened.
         services.AddTransportSecurity();
@@ -41,7 +47,8 @@ public static class DependencyInjection
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<PaymentsDbContext>());
 
         // Each layer scans itself (§6.2); scanning only Application would skip this layer's command mappers.
-        services.AddPluggableFrom(typeof(DependencyInjection).Assembly);
+        if (host == PaymentsHost.Api)
+            services.AddPluggableFrom(typeof(DependencyInjection).Assembly);
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3
         services.AddScoped<IPaymentOrderStore, SqlPaymentOrderStore>();      // §3.2, §6.3
@@ -107,6 +114,23 @@ public static class DependencyInjection
         // §2: no Redis, yet RetentionPurgeService resolves IIdempotencyStore for ADR-039's marker purge.
         services.AddSingleton<IIdempotencyStore, NoClaimsIdempotencyStore>();
 
+        if (host == PaymentsHost.Api)
+            services.AddApiHalf(configuration);
+
+        // §6.5's read side, singleton as E.2.6's sample has it, on the runtime key rather than the migrator's (§7.1).
+        services.AddSingleton<IDbConnectionFactory>(
+            new SqlConnectionFactory(configuration.GetConnectionString("Payments")!));
+
+        // Readiness lives here, not in Common.Web, because it needs the connection string (§13.5).
+        services
+            .AddHealthChecks()
+            .AddSqlServer(configuration.GetConnectionString("Payments")!, name: "sql", tags: ["ready"]);
+
+        return services;
+    }
+
+    private static void AddApiHalf(this IServiceCollection services, IConfiguration configuration)
+    {
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 
@@ -119,16 +143,5 @@ public static class DependencyInjection
 
         // §9.4's, §9.5's and §8.5's retention. Last, so first stopped: an interrupted purge loses nothing.
         services.AddHostedService<RetentionPurgeService>();
-
-        // §6.5's read side, singleton as E.2.6's sample has it, on the runtime key rather than the migrator's (§7.1).
-        services.AddSingleton<IDbConnectionFactory>(
-            new SqlConnectionFactory(configuration.GetConnectionString("Payments")!));
-
-        // Readiness lives here, not in Common.Web, because it needs the connection string (§13.5).
-        services
-            .AddHealthChecks()
-            .AddSqlServer(configuration.GetConnectionString("Payments")!, name: "sql", tags: ["ready"]);
-
-        return services;
     }
 }
