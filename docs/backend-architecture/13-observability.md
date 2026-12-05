@@ -214,6 +214,13 @@ log pipeline and the meters its
 own factory made, under its own. `AddObservability` is the same call in both
 forms and reads nothing to tell them apart
 ([ADR-230](adr/ADR-230-in-the-composite-host-one-provider-owns-every-span-and-each-meter-no-hosts-factory-made-adding-to-adr-226.md)).
+A span there still says whose it is. `SpanHost` holds the host an execution
+context works for, set where a host's work enters one, and the process's
+provider writes that host's own `service.name` on each span it starts under
+`SpanHost.Attribute`, which [§14.1](14-local-development.md)'s collector
+makes the name of the span's resource; a span no host started keeps the
+process's
+([ADR-237](adr/ADR-237-in-the-composite-host-a-span-carries-the-host-whose-work-started-it-adding-to-adr-230.md)).
 
 One piece of §13.2's telemetry, and one block beside it, are not in
 `AddObservability`, and neither absence is a mistake.
