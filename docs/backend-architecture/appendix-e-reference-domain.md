@@ -1021,8 +1021,9 @@ no hop of the budget. Shipping cannot function without a delivery address, and
 which is why the worker reads it from Ordering. The one consumer call granted
 is Payments' provider call
 ([ADR-070](adr/ADR-070-payments-calls-its-provider-inside-its-consumers.md)),
-and `ProviderKillSwitch` in `Payments.Infrastructure/Messaging` stops its
-receive endpoints when the provider is unavailable. The call that opens a
+and `ProviderChannelRedelivery` in `Payments.Infrastructure/Messaging` holds
+back a channel's messages while its circuit is open
+([ADR-247](adr/ADR-247-a-provider-channel-whose-circuit-is-open-holds-back-its-own-messages-and-no-payments-endpoint-stops.md)). The call that opens a
 payment is made between two units of work, with neither a transaction nor the
 order's lock held, and the voids and refunds inside one
 ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)). Catalog's `Money` refuses a

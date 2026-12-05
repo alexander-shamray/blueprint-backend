@@ -253,6 +253,7 @@ decision looks wrong.
 | **ADR-244** | [Notifications withholds a decline beside the workflow's cancellation for a lapsed payment wait, amending ADR-049](adr/ADR-244-notifications-sends-a-decline-only-beside-the-workflows-cancellation-for-a-declined-payment-amending-adr-049.md) |
 | **ADR-245** | [The notification ingress charges a channel for signed requests alone and reports a capture after a void, amending ADR-241](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md) |
 | **ADR-246** | [Money taken in one step and not returned is kept unreturned, and the cancellation that follows declines nothing, amending ADR-049 and ADR-235](adr/ADR-246-money-taken-in-one-step-and-not-returned-is-kept-unreturned-and-the-cancellation-that-follows-declines-nothing.md) |
+| **ADR-247** | [A provider channel whose circuit is open holds back its own messages, and no Payments endpoint stops, amending ADR-070 and ADR-234](adr/ADR-247-a-provider-channel-whose-circuit-is-open-holds-back-its-own-messages-and-no-payments-endpoint-stops.md) |
 
 ---
 

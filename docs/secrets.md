@@ -249,9 +249,11 @@ repository's**, and it decides the procedure:
   revocation. Change it there, update the vault, then reconcile and restart at
   once. Every call between the change and the restart is refused, and each
   host waits it out as it would an outage: Shipping's and Notifications'
-  workers back the row off, and Payments' kill switch stops its endpoint once
-  enough messages have exhausted their retries. Notifications alone counts the
-  refusal apart from an outage, as `cause=credential`. Keep that gap short.
+  workers back the row off, and Payments' channel opens its circuit, so its
+  messages are redelivered up to `ProviderChannelRedelivery.RedeliveryLimit`
+  times and then fault for a person to replay (ADR-247). Notifications alone
+  counts the refusal apart from an outage, as `cause=credential`. Keep that
+  gap short.
 - **The push keys take the first route.** A service account holds more than
   one key in Google's console, and a team holds two APNs keys in Apple's, so
   each is issued beside the old one. An APNs key comes with its own id, which
