@@ -44,7 +44,7 @@ public sealed partial class ProtocolDocumentTests
     }
 
     /// <summary>Each call the adapter makes: its answers, the record it writes and those it reads them into.</summary>
-    /// <remarks>A null record is no body; 409 is the key's refusal, which ADR-234's README rules.</remarks>
+    /// <remarks>A null record is no body; 409 is the key's refusal, the document's KeyReused (ADR-234).</remarks>
     private static readonly (string Call, string Statuses, string? Request, string Answers)[] Table =
     [
         ("get /v2/capabilities", "200", null, "200:CapabilitiesAnswer"),
