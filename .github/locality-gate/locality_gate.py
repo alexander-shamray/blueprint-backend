@@ -58,10 +58,10 @@ _LABELS = ("class", "touchset")
 # instruction, declaration or CDATA section, which the HTML parser drops up to the first `>`.
 _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
 # An HTML block start other than a comment, whose own refusal is `_opens_comment`'s: an element, a closing tag, a
-# processing instruction, a CDATA section or a declaration, as the payload's pr-locality.sh reads one. Like an open
-# comment it is never closed: GitHub folds or drops what a `<details>` or `<script>` holds past blank lines, and
-# where one ends turns on nesting, quoted attributes and inline context a line reader cannot see. A name holding
-# `:` or `@` before a blank or `>` is an autolink, as `_TAG_OPEN` reads it, and starts none.
+# processing instruction, a CDATA section or a declaration. Like an open comment it is never closed: GitHub folds
+# or drops what a `<details>` or `<script>` holds past blank lines, and where one ends turns on nesting, quoted
+# attributes and inline context a line reader cannot see. A name holding `:` or `@` before a blank or `>` is an
+# autolink and starts none, as `_TAG_OPEN` reads it; the README says where pr-locality.sh still differs.
 _HTML_START = re.compile(r"^ {0,3}<(?:(?![^\s<>]*[:@])[A-Za-z]|[/?]|![A-Za-z\[])")
 # A tag opened anywhere on a line, judged by `_opens_element`: its name ends at a blank, `/`, `>` or the line's end,
 # so an autolink such as `<https://x>` is none. An HTML element may hide the lines after it unless it is void or

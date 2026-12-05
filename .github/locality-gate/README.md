@@ -69,7 +69,9 @@ for the first two; this gate is §3 enforced.
   A non-ASCII letter where the row has an ASCII one counts as a look-alike,
   failing closed, since only a confusables table could tell. The payload's
   `.claude/scripts/pr-locality.sh` refuses the forms that open a line the
-  same way, from the harness sync that brings it here. Only this gate
+  same way, from the harness sync that brings it here; until the sync
+  carrying blueprint-harness#826 lands, the copy here still refuses a row
+  after an autolink opening a line, which this gate passes. Only this gate
   refuses a start inside a fence opened after a list item, block quote or
   HTML block, which GitHub may have ended already; a row after such a
   fence holding a line less indented than its opener; a tag, processing
