@@ -346,6 +346,13 @@ tools/bff-replay/            ADR-051's rebuild — a console replaying the
                              queue alone. Its README is the procedure, since
                              every runbook here pairs with an alert; its suite is
                              the BFF's, which proves it against the consumers
+tools/psp-simulator/         ADR-249's provider side for the payment
+                             simulator: a console that reads its request
+                             log, reports a signed verdict to Payments'
+                             ingress and pins the simulator's read of it.
+                             NotificationSigner lives here, so the tests
+                             sign with the same copy; its suite is
+                             Payments.Api.Tests
 tools/dead-letters/          the dead-letter queues' hands: list, inspect,
                              replay or discard over the Management API, a
                              dry run unless told otherwise, as the one broker

@@ -142,6 +142,12 @@ with no secret compute a signature before refusing; a `captured` for an
 matches only when equal in every character. This record is otherwise
 unchanged.
 
+**Amended by
+[ADR-249](ADR-249-the-payment-simulator-calls-back-through-a-console-that-reads-its-log-and-signs-a-verdict.md)**:
+the simulator calls back, through `tools/psp-simulator`, a console a person
+or a test runs, and `NotificationSigner` lives there; the conformance image
+is still owed. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
