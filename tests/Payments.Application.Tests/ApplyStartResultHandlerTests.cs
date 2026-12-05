@@ -163,9 +163,9 @@ public class ApplyStartResultHandlerTests
     }
 
     [Fact]
-    public async Task A_refund_that_fails_after_a_cancellation_faults_and_leaves_the_payment_to_the_redelivery()
+    public async Task A_refund_that_fails_after_a_cancellation_faults_and_keeps_nothing_for_a_replay_to_find()
     {
-        // The cancellation's decline is already out, so nothing is kept and the redelivery asks again.
+        // The cancellation's decline is already out, so nothing is kept and a replay from the error queue asks again.
         PaymentIntent intent = Cancelled();
         _provider.RefundAnswer = new RefundResult.Accepted();
 
