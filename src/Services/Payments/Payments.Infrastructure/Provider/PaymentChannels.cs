@@ -17,4 +17,16 @@ internal sealed class PaymentChannels(
         settings.Channels.TryGetValue(channel, out PaymentChannelSettings? found)
             ? new HttpPaymentProvider(clients.CreateClient(DependencyInjection.ClientName(channel)), metrics, found)
             : throw new UnknownPaymentChannelException(channel);
+
+    public ProviderNotification ReadNotification(
+        string channel,
+        ProviderNotificationRequest request,
+        DateTimeOffset now)
+    {
+        // ADR-244: verified under no secret, which always refuses, after the work a channel's own refusal costs.
+        if (!Holds(channel))
+            NotificationSignature.Verify(request, [], now);
+
+        return For(channel).ReadNotification(request, now);
+    }
 }

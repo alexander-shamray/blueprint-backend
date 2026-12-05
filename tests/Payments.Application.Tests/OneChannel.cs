@@ -16,4 +16,10 @@ internal sealed class OneChannel(IPaymentProvider provider, string @default = "d
         Asked.Add(channel);
         return provider;
     }
+
+    public ProviderNotification ReadNotification(
+        string channel,
+        ProviderNotificationRequest request,
+        DateTimeOffset now) =>
+        For(channel).ReadNotification(request, now);
 }

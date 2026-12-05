@@ -34,6 +34,7 @@ public static class NotificationEndpoints
         IPaymentChannels channels,
         IDispatcher dispatcher,
         TimeProvider clock,
+        NotificationBudget budget,
         NotificationMetrics metrics,
         CancellationToken ct)
     {
@@ -49,10 +50,8 @@ public static class NotificationEndpoints
         try
         {
             // An unknown channel is refused as a bad signature is: which channels exist is not a caller's to learn.
-            if (!channels.Holds(channel))
-                throw new NotificationRejectedException(NotificationRejectedException.Signature);
-
-            reported = channels.For(channel).ReadNotification(
+            reported = channels.ReadNotification(
+                channel,
                 new ProviderNotificationRequest(body, Headers(http.Request)),
                 clock.GetUtcNow());
         }
@@ -60,6 +59,13 @@ public static class NotificationEndpoints
         {
             metrics.Count(tag, NotificationMetrics.Refused);
             return Results.Unauthorized();
+        }
+
+        // ADR-244: after the signature, so a channel's window is spent by its own signed deliveries alone.
+        if (!budget.TryTake(channel))
+        {
+            metrics.Count(tag, NotificationMetrics.Limited);
+            return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         }
 
         Result<NotificationVerdict> applied =
