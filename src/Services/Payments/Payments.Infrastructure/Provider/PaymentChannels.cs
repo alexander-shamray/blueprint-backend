@@ -23,7 +23,7 @@ internal sealed class PaymentChannels(
         ProviderNotificationRequest request,
         DateTimeOffset now)
     {
-        // ADR-244: verified under no secret, which always refuses, after the work a channel's own refusal costs.
+        // ADR-245: verified under no secret, which always refuses, after the work a channel's own refusal costs.
         if (!Holds(channel))
             NotificationSignature.Verify(request, [], now);
 

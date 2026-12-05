@@ -3,9 +3,9 @@ using Microsoft.Extensions.Options;
 
 namespace Payments.Api.Endpoints;
 
-/// <summary>ADR-244's budget for a channel's signed deliveries, one fixed window a configured channel.</summary>
+/// <summary>ADR-245's budget for a channel's signed deliveries, one fixed window a configured channel.</summary>
 /// <remarks>
-/// ADR-244: taken only once the channel's signature has admitted a request, so a caller without the secret cannot
+/// ADR-245: taken only once the channel's signature has admitted a request, so a caller without the secret cannot
 /// spend it, and only a configured name reaches it, so its partitions are bounded by the configuration.
 /// </remarks>
 public sealed class NotificationBudget : IDisposable

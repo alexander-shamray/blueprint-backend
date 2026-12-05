@@ -204,7 +204,7 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
     [Fact]
     public async Task A_refused_request_spends_no_channels_window_and_a_name_that_is_none_is_never_limited()
     {
-        // ADR-244: the channel's window is taken after the signature, so refused traffic of any volume leaves it.
+        // ADR-245: the channel's window is taken after the signature, so refused traffic of any volume leaves it.
         await using WebApplicationFactory<Program> limited = fixture.Factory.WithWebHostBuilder(builder => builder
             .UseSetting($"{NotificationIngressOptions.SectionName}:PermitLimit", "1"));
         using HttpClient client = limited.CreateClient();

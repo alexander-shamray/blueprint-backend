@@ -134,7 +134,7 @@ the refund events' meaning; and a simulator that calls back, with the
 conformance image that needs it.
 
 **Amended by
-[ADR-244](ADR-244-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)**:
+[ADR-245](ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)**:
 a channel's window is spent by signed requests alone, behind a window by
 sending address taken before the signature; an unknown name and a channel
 with no secret compute a signature before refusing; a `captured` for an

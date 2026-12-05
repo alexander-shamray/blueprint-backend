@@ -1,4 +1,4 @@
-# ADR-244 — The notification ingress charges a channel for signed requests alone and reports a capture after a void, amending ADR-241
+# ADR-245 — The notification ingress charges a channel for signed requests alone and reports a capture after a void, amending ADR-241
 
 **Decision.**
 [ADR-241](ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)'s

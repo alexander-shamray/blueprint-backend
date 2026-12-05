@@ -2804,7 +2804,7 @@ reason no saga raises. The payment service publishes
 intent a cancellation already ended, or a capture of an authorisation it
 voided, and this service consumes it on its commands queue and writes the row
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md),
-[ADR-244](adr/ADR-244-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)),
+[ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)),
 so it can arrive long after the instance is gone.
 
 `not_confirmed` joins the first group and is the only one of the three whose

@@ -42,7 +42,7 @@ internal static class NotificationSignature
             matched |= CryptographicOperations.FixedTimeEquals(Compute(secret, stamp, request.Body.Span), given);
 
         // With no secret nothing is accepted, since an unsigned notification is anyone's; one signature is still
-        // computed, so how soon it is refused does not say that the channel has no secret (ADR-244).
+        // computed, so how soon it is refused does not say that the channel has no secret (ADR-245).
         if (secrets.Count == 0)
         {
             _ = CryptographicOperations.FixedTimeEquals(Compute(Unkeyed, stamp, request.Body.Span), given);

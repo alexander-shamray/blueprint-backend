@@ -31,7 +31,7 @@ internal sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paym
         builder.Property(i => i.Channel).HasMaxLength(ProviderLimits.MaxChannelNameLength).IsUnicode(false);
 
         // Both widths are enforced by the adapter before a verdict exists, so nothing these columns refuse arrives.
-        // Binary, as the log's event id is (ADR-244): a provider's id that differs by case is another payment.
+        // Binary, as the log's event id is (ADR-245): a provider's id that differs by case is another payment.
         builder
             .Property(i => i.Reference)
             .HasMaxLength(PaymentLimits.MaxReferenceLength)
