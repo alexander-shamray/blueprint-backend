@@ -31,7 +31,7 @@ the series; the first three are #2314, #2321 and #2331.
   code at 120, British spelling, comments say why and cite their owner.
   `.cs` files are CRLF with no BOM; warnings are errors.
 - ADRs are superseded, never rewritten. The new one is the next free
-  number at the time of the commit (ADR-236 on `main` at b3f4b5e55);
+  number at the time of the commit (ADR-241 on `main` at b3f4b5e55);
   check `docs/backend-architecture/appendix-a-adrs.md` on `origin/main`
   again before the pull request is opened and before it is merged.
 - No type, option, route or document names a country, bank or provider.
@@ -137,7 +137,7 @@ Each is the owner's to overrule before the first task starts.
 | `src/Gateway/Gateway.Api/appsettings.json` | `payments-admin` is GET |
 | `deploy/compose/`, `deploy/helm/` | secret, broker grant, README |
 | `docs/protocols/`, `docs/secrets.md`, `docs/personal-data.md` | protocol, rows |
-| `docs/backend-architecture/` | ADR-236, Appendix A, §3.2, §9.6, §10.2, Appendix E |
+| `docs/backend-architecture/` | ADR-241, Appendix A, §3.2, §9.6, §10.2, Appendix E |
 | `tests/` | named in each task |
 
 ---
@@ -454,10 +454,10 @@ answer has a body that says why.
 - [ ] **Step 4: commit** `feat(deploy): the notification secret reaches
   Payments`.
 
-### Task 9: ADR-236 and the chapters
+### Task 9: ADR-241 and the chapters
 
 **Files:**
-- Create: `docs/backend-architecture/adr/ADR-236-…md` (title: provider
+- Create: `docs/backend-architecture/adr/ADR-241-…md` (title: provider
   notifications enter in-cluster, authenticated by a channel signature,
   and are applied once; adding to ADR-234 and ADR-235)
 - Modify: `appendix-a-adrs.md`; `03-bounded-contexts.md` §3.2;
@@ -473,7 +473,7 @@ keep the file name inside it.
 - [ ] **Step 1: write**, then run the comment, domain-name, messaging,
   path-length and locality gates named in `docs/harness-local.md`.
   Expected: pass.
-- [ ] **Step 2: commit** `docs: ADR-236, provider notifications enter
+- [ ] **Step 2: commit** `docs: ADR-241, provider notifications enter
   in-cluster and are applied once`.
 
 ### Task 10: whole-solution verification and the pull request
@@ -486,4 +486,4 @@ keep the file name inside it.
   `artifacts/review/`; fix in place what is cheap, file the rest, and
   file decision 1's simulator program.
 - [ ] **Step 3:** open the pull request, add the `PR:` trailers (the
-  owner's command), wait for CI once, check ADR-236 is still free, merge.
+  owner's command), wait for CI once, check ADR-241 is still free, merge.

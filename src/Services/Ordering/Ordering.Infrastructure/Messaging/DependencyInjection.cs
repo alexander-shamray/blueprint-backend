@@ -97,7 +97,7 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>();
             x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteClosed>>();
 
-            // ADR-236: Payments' report of money after a cancellation, which becomes a review and nothing else.
+            // ADR-241: Payments' report of money after a cancellation, which becomes a review and nothing else.
             x.AddConsumer<IntegrationEventConsumer<PaymentReportedAfterCancellation>>();
 
             // §3.2's Accepts column.
@@ -184,7 +184,7 @@ public static class DependencyInjection
                         e.ConfigureConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>(context);
 
-                        // An event on the commands' queue, since all it does is raise the command above (ADR-236);
+                        // An event on the commands' queue, since all it does is raise the command above (ADR-241);
                         // off the saga's, whose instance for a cancelled order may be gone.
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentReportedAfterCancellation>>(context);
                     });

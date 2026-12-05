@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Payments.Application.Tests;
 
-/// <summary>ADR-236: what a reported event does to the intent, by its status, and that it does it once.</summary>
+/// <summary>ADR-241: what a reported event does to the intent, by its status, and that it does it once.</summary>
 public class ApplyNotificationHandlerTests
 {
     private const string Reference = "psp_1";

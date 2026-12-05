@@ -346,7 +346,7 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
             : throw new NotificationRejectedException(NotificationRejectedException.Malformed);
     }
 
-    // Read with a decline alone, and held to what a synchronous decline's code is held to (ADR-084, ADR-236).
+    // Read with a decline alone, and held to what a synchronous decline's code is held to (ADR-084, ADR-241).
     private static bool ReasonHolds(string kind, string? reason) =>
         kind != ProviderNotification.Declined ||
         reason is null ||

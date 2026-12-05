@@ -54,6 +54,6 @@ public static class ReviewReasons
     /// <summary>A card is charged and the order never acknowledged <c>ConfirmOrder</c> (§9.6).</summary>
     public const string NotConfirmed = "not_confirmed";
 
-    /// <summary>A provider reported a payment after the order's cancellation had ended it (ADR-236).</summary>
+    /// <summary>A provider reported a payment after the order's cancellation had ended it (ADR-241).</summary>
     public const string PaymentAfterCancellation = "payment_after_cancellation";
 }

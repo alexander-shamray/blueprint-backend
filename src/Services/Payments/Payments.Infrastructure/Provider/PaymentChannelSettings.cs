@@ -2,9 +2,8 @@ namespace Payments.Infrastructure.Provider;
 
 /// <summary>One channel as configuration gave it, already validated by <c>AddPaymentChannels</c>.</summary>
 /// <remarks>
-/// ADR-234: the secret authenticates what the provider sends back, and without one the channel accepts no
-/// notification. The three after it are what a start tells the provider beside the money, each optional. ADR-236:
-/// the previous secret is accepted beside the current one, so a rotation refuses nothing.
+/// ADR-234: the secret authenticates what the provider sends back, and with none the channel accepts nothing.
+/// The three after it are told to the provider at a start. ADR-241: the previous secret is accepted too.
 /// </remarks>
 internal sealed record PaymentChannelSettings(
     string Name,

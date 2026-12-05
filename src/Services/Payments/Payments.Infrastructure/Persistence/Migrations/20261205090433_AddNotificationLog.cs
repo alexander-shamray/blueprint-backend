@@ -1,9 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Payments.Infrastructure.Persistence.Migrations;
 
-/// <summary>The log of what each channel reported, and the index a report finds its intent by (ADR-236).</summary>
-/// <remarks>ADR-236: additive, so the release before it runs unchanged beside it.</remarks>
+/// <summary>The log of what each channel reported, and the index a report finds its intent by (ADR-241).</summary>
+/// <remarks>ADR-241: additive, so the release before it runs unchanged beside it.</remarks>
 public partial class AddNotificationLog : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

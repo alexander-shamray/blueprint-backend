@@ -5,11 +5,10 @@ using Payments.Application.Provider;
 
 namespace Payments.Api.Endpoints;
 
-/// <summary>ADR-236's ingress: where a channel reports what became of a payment.</summary>
+/// <summary>ADR-241's ingress: where a channel reports what became of a payment.</summary>
 /// <remarks>
-/// ADR-236: anonymous at the HTTP layer, because the caller's proof is the channel's signature over the raw
-/// body, which only the channel's port can read (ADR-234). Nothing here knows a signature scheme, and a
-/// refusal never says why.
+/// ADR-241: anonymous at the HTTP layer, because the caller's proof is the channel's signature over the raw
+/// body, which only the channel's port reads (ADR-234). A refusal never says why.
 /// </remarks>
 public static class NotificationEndpoints
 {

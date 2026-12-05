@@ -70,7 +70,7 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
     [Fact]
     public async Task A_payment_reported_after_a_cancellation_raises_one_review_and_needs_no_saga()
     {
-        // ADR-236: an order seeded with no saga instance, as one whose workflow has finalised is.
+        // ADR-241: an order seeded with no saga instance, as one whose workflow has finalised is.
         Guid orderId = await fixture.SeedOrderAsync(Customer);
 
         await PublishLatePaymentAsync(orderId);

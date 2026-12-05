@@ -15,7 +15,7 @@ using ProviderRegistration = Payments.Infrastructure.Provider.DependencyInjectio
 
 namespace Payments.Api.Tests;
 
-/// <summary>ADR-236's ingress through its route, on a real engine: what a channel's report does, and to whom.</summary>
+/// <summary>ADR-241's ingress through its route, on a real engine: what a channel's report does, and to whom.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : IAsyncLifetime
 {
