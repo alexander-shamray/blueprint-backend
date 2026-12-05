@@ -44,7 +44,7 @@ public sealed class ApplyNotificationHandler(
             return Result.Success(NotificationVerdict.UnknownReference);
 
         // Held to commit, so a cancellation, Start's answer and this event are applied one after the other.
-        await orders.LockAsync(order, ct);
+        PaymentOrderRecord? record = await orders.LockAsync(order, ct);
 
         if (await notifications.HoldsAsync(command.Channel, reported.EventId, ct))
             return Result.Success(NotificationVerdict.Taken);
@@ -53,7 +53,7 @@ public sealed class ApplyNotificationHandler(
             ?? throw new InvariantViolationException($"A reference was found for {order}, which has no intent.");
 
         DateTimeOffset now = clock.GetUtcNow();
-        string outcome = Apply(intent, reported, now);
+        string outcome = Apply(intent, reported, record is { IsCancelled: true }, now);
 
         if (outcome == NotificationOutcomes.Applied)
             Applied(log, order.Value, reported.Kind, reported.EventId, null);
@@ -76,7 +76,11 @@ public sealed class ApplyNotificationHandler(
         return Result.Success(NotificationVerdict.Taken);
     }
 
-    private static string Apply(PaymentIntent intent, ProviderNotification reported, DateTimeOffset now) =>
+    private static string Apply(
+        PaymentIntent intent,
+        ProviderNotification reported,
+        bool orderCancelled,
+        DateTimeOffset now) =>
         (intent.Status, reported.Kind) switch
         {
             // A refund has no identity to settle yet, and its outcome is not the intent's.
@@ -88,6 +92,10 @@ public sealed class ApplyNotificationHandler(
                 intent.ReportPaidAfterCancellation(now) ? NotificationOutcomes.Late : NotificationOutcomes.Conflict,
 
             (PaymentIntentStatus.Cancelled, ProviderNotification.Declined) => NotificationOutcomes.Repeat,
+
+            // ADR-244: the cancellation voided this authorisation, so a capture of it is money taken after the void.
+            (PaymentIntentStatus.Authorised, ProviderNotification.Captured) when orderCancelled =>
+                intent.ReportCapturedAfterVoid(now) ? NotificationOutcomes.Late : NotificationOutcomes.Conflict,
 
             // The intent has no status for money taken in one step until capture exists.
             (_, ProviderNotification.Captured) => NotificationOutcomes.Unapplied,
