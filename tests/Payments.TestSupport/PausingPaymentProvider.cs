@@ -66,6 +66,12 @@ public sealed class PausingPaymentChannels(IPaymentChannels inner, ProviderGateS
     public bool Holds(string channel) => inner.Holds(channel);
 
     public IPaymentProvider For(string channel) => new PausingPaymentProvider(inner.For(channel), seam);
+
+    public ProviderNotification ReadNotification(
+        string channel,
+        ProviderNotificationRequest request,
+        DateTimeOffset now) =>
+        inner.ReadNotification(channel, request, now);
 }
 
 /// <summary>The registered adapter, paused after it answers by <see cref="ProviderGateSeam"/>.</summary>

@@ -15,6 +15,9 @@ internal static class NotificationSignature
 
     private static readonly SearchValues<char> LowerHex = SearchValues.Create("0123456789abcdef");
 
+    // Any key serves: what is computed under it is compared and thrown away.
+    private const string Unkeyed = "";
+
     /// <summary>How far a timestamp may sit from now, either way, before a replay is assumed.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
 
@@ -27,10 +30,6 @@ internal static class NotificationSignature
         if (!long.TryParse(stamp, NumberStyles.None, CultureInfo.InvariantCulture, out long seconds))
             throw new NotificationRejectedException(NotificationRejectedException.Malformed);
 
-        // A channel with no secret accepts nothing: an unsigned notification is anyone's.
-        if (secrets.Count == 0)
-            throw new NotificationRejectedException(NotificationRejectedException.Signature);
-
         // Lower case only, as the protocol's document says: one signature has one spelling.
         if (signature.Length != 64 || signature.AsSpan().ContainsAnyExcept(LowerHex))
             throw new NotificationRejectedException(NotificationRejectedException.Malformed);
@@ -41,6 +40,14 @@ internal static class NotificationSignature
         bool matched = false;
         foreach (string secret in secrets)
             matched |= CryptographicOperations.FixedTimeEquals(Compute(secret, stamp, request.Body.Span), given);
+
+        // With no secret nothing is accepted, since an unsigned notification is anyone's; one signature is still
+        // computed, so how soon it is refused does not say that the channel has no secret (ADR-244).
+        if (secrets.Count == 0)
+        {
+            _ = CryptographicOperations.FixedTimeEquals(Compute(Unkeyed, stamp, request.Body.Span), given);
+            throw new NotificationRejectedException(NotificationRejectedException.Signature);
+        }
 
         // The signature before the clock, so an unsigned caller learns nothing about the window.
         if (!matched)
