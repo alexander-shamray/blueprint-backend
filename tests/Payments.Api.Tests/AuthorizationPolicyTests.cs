@@ -86,6 +86,20 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
         authorize.Roles.ShouldBeNull();
     }
 
+    [Fact]
+    public void The_notification_ingress_is_the_one_named_route_a_caller_reaches_without_a_token()
+    {
+        // ADR-236: its caller's proof is the channel's signature. A second anonymous route is named here or refused.
+        string?[] anonymous =
+        [
+            .. Endpoints
+                .Where(e => Name(e) is not null && e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+                .Select(Name)
+        ];
+
+        anonymous.ShouldBe(["ReceivePaymentNotification"]);
+    }
+
     private static string? Name(Endpoint endpoint) =>
         endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
 }

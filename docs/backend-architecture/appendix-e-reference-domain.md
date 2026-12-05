@@ -1086,7 +1086,7 @@ routes, by cluster and policy:
 | `catalog-own` | `catalog` | `authenticated` | `GET /api/v1/catalog/products/mine` |
 | `ordering` | `ordering` | `authenticated` | `/api/v1/orders/{**catch-all}` |
 | `inventory-admin` | `inventory` | `inventory:admin` | `/api/v1/inventory/{**catch-all}` |
-| `payments-admin` | `payments` | `payments:admin` | `/api/v1/payments/{**catch-all}` |
+| `payments-admin` | `payments` | `payments:admin` | `GET /api/v1/payments/{**catch-all}` |
 | `payments-action` | `payments` | `authenticated` | `GET /api/v1/payments/{orderId}/action` |
 | `privacy-erase` | `privacy` | `privacy:erase` | `/api/v1/privacy/{**catch-all}` |
 | `web-bff` | `web-bff` | `authenticated` | `/bff/v1/{**catch-all}` |

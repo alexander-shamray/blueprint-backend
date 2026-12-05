@@ -40,6 +40,16 @@ public partial class Program
             .AddAuthorizationBuilder()
             .AddPolicy(PaymentsPermissions.Admin, p => p.RequirePermission(PaymentsPermissions.Admin));
 
+        // ADR-236's budget for the notification ingress, validated at start as every host's options are (§15.4).
+        builder.Services
+            .AddOptions<NotificationIngressOptions>()
+            .BindConfiguration(NotificationIngressOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        builder.Services.AddSingleton<NotificationMetrics>();
+        builder.Services.AddRateLimiter(o =>
+            o.AddPolicy<string, NotificationRatePolicy>(NotificationRatePolicy.Name));
+
         WebApplication app = HostPlacement.Build(builder, placement);
 
         // Middleware order is behaviour, not formatting (§4.2).
@@ -57,7 +67,11 @@ public partial class Program
         app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token
         app.MapOpenApi();
 
+        // After authorisation, as an endpoint's limiter must be; the one limited route is anonymous (ADR-236).
+        app.UseRateLimiter();
+
         app.MapPaymentEndpoints();        // §11.4 — the group fails closed
+        app.MapNotificationEndpoints();   // ADR-236 — anonymous, authenticated by the channel's signature
 
         return app;
     }

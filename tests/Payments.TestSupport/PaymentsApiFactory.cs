@@ -37,6 +37,9 @@ public class PaymentsApiFactory(
     /// <summary>§14.1's local-development placeholder for the provider key, which the simulator ignores.</summary>
     public const string LocalProviderApiKey = "local-dev-psp";
 
+    /// <summary>§14.1's local-development placeholder for the secret the one channel's notifications carry.</summary>
+    public const string LocalNotificationSecret = "local-dev-notification-secret";
+
     /// <summary>The host's commit fault, disarmed until a test arms it.</summary>
     public CommitFaultInterceptor CommitFaults { get; } = new();
 
@@ -58,6 +61,7 @@ public class PaymentsApiFactory(
             .UseSetting(ProviderRegistration.DefaultChannelKey, Channel)
             .UseSetting(ProviderRegistration.BaseUrlKey(Channel), providerBaseUrl)
             .UseSetting(ProviderRegistration.ApiKeyKey(Channel), providerApiKey ?? LocalProviderApiKey)
+            .UseSetting(ProviderRegistration.NotificationSecretKey(Channel), LocalNotificationSecret)
             .ConfigureLogging(logging => logging.AddProvider(CapturedLogs))
             .ConfigureServices(services =>
             {

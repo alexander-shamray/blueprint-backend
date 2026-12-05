@@ -264,7 +264,6 @@ public sealed class ProxiedRouteTests(StubDestination stub) : IClassFixture<Stub
     /// <summary>The action route is one path and one method, so nothing else under the group rides it.</summary>
     [Theory]
     [InlineData("GET", "")]
-    [InlineData("POST", "/action")]
     [InlineData("GET", "/action/more")]
     public async Task Everything_else_under_payments_still_asks_for_the_permission(string method, string suffix)
     {
@@ -281,6 +280,30 @@ public sealed class ProxiedRouteTests(StubDestination stub) : IClassFixture<Stub
         HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        stub.ReceivedPaths.Count.ShouldBe(before);
+    }
+
+    /// <summary>ADR-236: the notification ingress is not the public edge's, whatever its caller holds.</summary>
+    [Theory]
+    [InlineData("/notifications/default", true)]
+    [InlineData("/notifications/default", false)]
+    [InlineData("/018f4c2e-0000-7000-8000-000000000001/action", true)]
+    public async Task No_write_under_payments_is_forwarded(string path, bool admin)
+    {
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+
+        int before = stub.ReceivedPaths.Count;
+
+        using HttpRequestMessage request = new(HttpMethod.Post, $"/api/v1/payments{path}");
+        request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
+        if (admin)
+            request.Headers.Add(TestAuthHandler.PermissionsHeader, GatewayPermissions.PaymentsAdmin);
+
+        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        // No route takes the method, so the answer is the same with the permission as without it.
+        response.StatusCode.ShouldBe(HttpStatusCode.MethodNotAllowed);
         stub.ReceivedPaths.Count.ShouldBe(before);
     }
 
