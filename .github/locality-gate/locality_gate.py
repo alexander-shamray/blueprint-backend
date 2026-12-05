@@ -267,7 +267,7 @@ def _tag_end(line: str, start: int) -> int:
 
 def _closed_after(line: str, start: int, name: str) -> bool:
     """Whether the element's own end tag `</name>` follows on the line, nested ones of its name counted, outside
-    another tag's quotes and outside a comment."""
+    another tag's quotes and outside a comment, with no backtick, backslash or `](` before it."""
     closer = re.compile(rf"</{re.escape(name)}[ \t]*>", re.IGNORECASE)
     at, depth = start, 1
     while (at := line.find("<", at)) >= 0:
