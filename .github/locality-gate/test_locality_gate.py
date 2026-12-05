@@ -252,14 +252,22 @@ class TouchSetGrammar(unittest.TestCase):
         # patterns never read, so a hidden `| Class | E |` beside a shown ` | Class | D |` would be judged as E. The
         # rows are the payload's test_pr_helpers.py's, since pr-locality.sh refuses the same.
         table = "| Class | D |\n| Touch set | docs/x.md |\n"
+        # A decoy in another case, emphasised, or in a block quote or list item is shown as the table while the
+        # rows read are elsewhere, so it is refused on either side of them.
         for row in (" | Class | E |", "   | Touch set | src/y.py |", "Class | E |", "Touch set | src/y.py |",
-                    "|\tClass | E |", "\t| Class | E |", "| Touch set\t| src/y.py |"):
-            with self.subTest(row=row), self.assertRaisesRegex(
-                    InputRefused, "^a Class or Touch set row is indented, has no leading pipe or has a tab beside "
-                                  "its label, which GitHub may still show as the table$"):
-                read_rows(table + row + "\n")
+                    "|\tClass | E |", "\t| Class | E |", "| Touch set\t| src/y.py |", "| class | E |",
+                    "| CLASS | E |", "| Touch Set | src/y.py |", "| Touch  set | src/y.py |", "> | Class | E |",
+                    ">| Class | E |", "> > | Touch set | src/y.py |", "- | Class | E |", "1. | Class | E |",
+                    "| **Class** | E |", "| `Class` | E |", "| _Touch set_ | src/y.py |"):
+            for text in (table + row + "\n", row + "\n\n" + table):
+                with self.subTest(row=row, first=text.startswith(row)), self.assertRaisesRegex(
+                        InputRefused, "^a Class or Touch set row is indented, quoted, listed, emphasised, in another "
+                                      "case, has no leading pipe or has a tab beside its label, which GitHub may "
+                                      "still show as the table$"):
+                    read_rows(text)
         # The same spelling inside a fence is an example, and is still skipped.
-        self.assertEqual(read_rows("```\n | Class | E |\nClass | E |\n```\n" + table), (["D"], ["docs/x.md"]))
+        self.assertEqual(read_rows("```\n | Class | E |\nClass | E |\n| class | E |\n> | Class | E |\n```\n"
+                                   + table), (["D"], ["docs/x.md"]))
 
     def test_a_row_after_an_html_block_start_is_refused(self) -> None:
         # GitHub folds a `<details>` away and drops a `<script>`, markdown inside included and past blank lines, and
@@ -288,6 +296,17 @@ class TouchSetGrammar(unittest.TestCase):
             ("a bogus comment in a div", "<div>\n<!1\n" + hidden + ">\n\n" + table),
             # GitHub may end a fence opened in a list item before this line, so the start here is one too.
             ("script in a fence after a list", "- note\n\n  ```\n<script>\n```\n" + table + "</script>\n"),
+            # Opened mid-line, a quoted attribute value may run past its line and an element past its paragraph.
+            ("an unclosed double quote", "note <span title=\"\n" + hidden + "\">x</span>\n\n" + table),
+            ("an unclosed single quote", "note <a title='\n" + hidden + "'>x</a>\n\n" + table),
+            ("a tag whose end is on a later line", "note <span\n" + hidden + ">x</span>\n\n" + table),
+            ("details mid-line", "text <details>\n\n" + hidden + table + "\n</details>\n"),
+            ("script mid-line", "text <SCRIPT>\n\n" + table + "</script>\n"),
+            ("a quote unclosed after a closed tag", "x <b>y</b> <i title=\"z\n" + table),
+            ("a quoted tag counts", "the `<details>` element\n\n" + table),
+            ("mid-line in a fence after a list", "- note\n\n  ```\ntext <details>\n```\n" + table),
+            # Indented four it may continue a paragraph rather than be code, so an open element refuses there too.
+            ("an element left open, indented four", "    <div>\n\n" + table),
         ):
             with self.subTest(name=name), self.assertRaisesRegex(
                     InputRefused, "^a Class or Touch set row sits after an HTML block start, which GitHub may hide$"):
@@ -296,10 +315,35 @@ class TouchSetGrammar(unittest.TestCase):
         for name, text in (
             ("comment closed on its line", "<!-- note -->\n" + table),
             ("html after the table", table + "<div>\n"),
-            ("indented four", "    <div>\n\n" + table),
+            ("indented four", "    <div>x</div>\n\n" + table),
             ("inline html in prose", "Prose with <b>bold</b>.\n\n" + table),
+            ("a void element mid-line", "one <br> two <img src=\"x\" alt=\">\">\n\n" + table),
+            ("a self-closed tag", "one <x-note/> two\n\n" + table),
+            ("a quoted closer in an attribute", "one <span title=\"a>b\">c</span>\n\n" + table),
+            ("an autolink", "See <https://example.com> and <a@b.c>.\n\n" + table),
+            ("a less-than in prose", "a <3 and x < y\n\n" + table),
+            ("an element left open after the table", table + "text <details>\n"),
             ("a lone angle bracket", "< 3 items\n\n" + table),
             ("an element in a fence", "```\n<details>\n```\n\n" + table),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(read_rows(text), (["D"], ["docs/x.md"]))
+
+    def test_a_row_after_a_link_reference_definition_is_refused(self) -> None:
+        # A definition's title may run across lines, hiding the rows inside it, so every row after one is refused.
+        table = "| Class | D |\n| Touch set | docs/x.md |\n"
+        for name, text in (
+            ("an open title", "[x]: /url \"title\n" + table + "\"\n"),
+            ("a title on the next line", "[x]: /url\n'title\n" + table + "'\n"),
+            ("indented three", "   [x]: /url (title\n" + table + ")\n"),
+        ):
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    InputRefused, "^a Class or Touch set row sits after a link reference definition"):
+                read_rows(text)
+        for name, text in (
+            ("a definition after the table", table + "\n[x]: /url \"title\n"),
+            ("a definition in a fence", "```\n[x]: /url \"title\n```\n" + table),
+            ("a link in prose", "See [x](/url \"t\") and [y].\n\n" + table),
         ):
             with self.subTest(name=name):
                 self.assertEqual(read_rows(text), (["D"], ["docs/x.md"]))

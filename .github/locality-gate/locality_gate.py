@@ -43,8 +43,11 @@ _FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 # container ends, and opens none in an HTML block, which a line reader cannot follow; so a row in a fence after one
 # is refused rather than skipped, since GitHub may show it as the table.
 _CONTAINER = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)|^ {0,3}[<>]")
-# Any spelling GitHub could render as either row once such a fence ends early: indented, or without its pipe.
-_ROWISH = re.compile(r"^[ \t]*\|?[ \t]*(?:Class|Touch set)[ \t]*\|")
+# Any spelling GitHub could render as either row: indented, without its pipe, in another case, emphasised, or in
+# a block quote or list item. Outside a fence only the exact row patterns are read, so a shown decoy is refused.
+_ROWISH = re.compile(
+    r"^[ \t]*(?:(?:>|[-+*]|[0-9]{1,9}[.)])[ \t]*)*\|?[ \t]*[*_`~]*[ \t]*(?:class|touch[ \t]+set)[ \t]*[*_`~]*[ \t]*\|",
+    re.IGNORECASE)
 # What CommonMark passes through as raw HTML and GitHub never shows: a comment, which `-->` ends, and a processing
 # instruction, declaration or CDATA section, which the HTML parser drops up to the first `>`.
 _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
@@ -53,6 +56,12 @@ _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
 # comment it is never closed: GitHub folds or drops what a `<details>` or `<script>` holds past blank lines, and
 # where one ends turns on nesting, quoted attributes and inline context a line reader cannot see.
 _HTML_START = re.compile(r"^ {0,3}<(?:[A-Za-z/?]|![A-Za-z\[])")
+# A tag opened anywhere on a line, judged by `_opens_element`: its name ends at a blank, `/`, `>` or the line's end,
+# so an autolink such as `<https://x>` is none. A void element holds nothing, so only its quotes count.
+_TAG_OPEN = re.compile(r"<([A-Za-z][A-Za-z0-9-]*)(?=[ \t/>]|$)")
+_VOID = frozenset("area base br col embed hr img input link meta source track wbr".split())
+# A link reference definition, whose title CommonMark lets run across lines, its destination too; never closed here.
+_REFERENCE = re.compile(r"^ {0,3}\[[^\]]+\]:")
 _MAP_CLASS = re.compile(r"^([A-E]):\s*$")
 _MAP_ITEM = re.compile(r"^  - '([^']+)'\s*$")
 
@@ -138,7 +147,7 @@ def _unfenced(body: str) -> list[str]:
         raise InputRefused("the body carries a carriage return that is not part of a CRLF line ending")
     lines: list[str] = []
     fence = ""
-    contained = after_container = comment = html = False
+    contained = after_container = comment = html = reference = False
     for line in body.replace("\r", "").split("\n"):
         if comment:
             # A comment left open past its line is never closed here: whether a later closer ends it turns on block
@@ -155,7 +164,7 @@ def _unfenced(body: str) -> list[str]:
                     "HTML block, where GitHub can end the fence sooner than this gate reads it")
             # GitHub may have ended such a fence already, and then this line's opener hides the rest of the body.
             comment = comment or (contained and _opens_comment(line))
-            html = html or (contained and bool(_HTML_START.match(line)))
+            html = html or (contained and (bool(_HTML_START.match(line)) or _opens_element(line)))
             close = _FENCE_CLOSE.match(line)
             if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
                 fence = ""
@@ -168,14 +177,21 @@ def _unfenced(body: str) -> list[str]:
         # The rows read are the ones the page shows as the table: one after an HTML block start may be hidden, and
         # one the row patterns do not read may still be shown, so both are refused, as the payload's helper does.
         html = html or bool(_HTML_START.match(line))
+        reference = reference or bool(_REFERENCE.match(line))
         if _ROWISH.match(line):
             if html:
                 raise InputRefused("a Class or Touch set row sits after an HTML block start, which GitHub may hide")
+            if reference:
+                raise InputRefused(
+                    "a Class or Touch set row sits after a link reference definition, whose title GitHub may carry "
+                    "past its line")
             if not (_CLASS_ROW.match(line) or _TOUCH_ROW.match(line)):
                 raise InputRefused(
-                    "a Class or Touch set row is indented, has no leading pipe or has a tab beside its label, "
-                    "which GitHub may still show as the table")
+                    "a Class or Touch set row is indented, quoted, listed, emphasised, in another case, has no "
+                    "leading pipe or has a tab beside its label, which GitHub may still show as the table")
         comment = _opens_comment(line)
+        # Past this line: a tag opened mid-line may hold the lines after it, as `_opens_element` says.
+        html = html or _opens_element(line)
         lines.append(line)
     return lines
 
@@ -189,6 +205,31 @@ def _opens_comment(line: str) -> bool:
     return any(
         line.find("-->" if opener.group() == "<!--" else ">", opener.start() + 2) < 0
         for opener in _HIDING_OPENER.finditer(line))
+
+
+def _opens_element(line: str) -> bool:
+    """Whether a tag on the line may hold the lines after it on GitHub; like a block start it is never closed here.
+
+    One whose `>` is not on the line outside quotes may carry a quoted attribute value past it, as inline raw HTML
+    allows, and a non-void element with no `</name` after it may stay open past the paragraph, as `<details>` can.
+    A backtick is no code span here."""
+    for tag in _TAG_OPEN.finditer(line):
+        quote, end = "", -1
+        for at in range(tag.end(), len(line)):
+            if quote:
+                quote = "" if line[at] == quote else quote
+            elif line[at] in "\"'":
+                quote = line[at]
+            elif line[at] == ">":
+                end = at
+                break
+        if end < 0:
+            return True
+        name = tag.group(1).lower()
+        if (name not in _VOID and line[end - 1] != "/"
+                and f"</{name}" not in line[end:].lower()):
+            return True
+    return False
 
 
 def _cell(rest: str, row: str) -> str:
