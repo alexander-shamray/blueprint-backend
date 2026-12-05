@@ -233,13 +233,71 @@ class TouchSetGrammar(unittest.TestCase):
         ):
             with self.subTest(name=name), self.assertRaisesRegex(InputRefused, "after an HTML comment left open"):
                 read_rows(text)
-        # A `>` on the opener's line ends what it drops, and `<!` before a non-letter is no declaration.
+        # A `>` on the opener's line ends what it drops, and `<!` before a non-letter is no declaration. Opening a
+        # line, a closed one still starts an HTML block, which the HTML-block case below refuses.
         for name, text in (
-            ("a closed processing instruction", "<? note ?>\n" + table),
-            ("a closed declaration", "<!DOCTYPE html>\n" + table),
-            ("a closed cdata section", "<![CDATA[ note ]]>\n" + table),
+            ("a closed processing instruction", "text <? note ?>\n" + table),
+            ("a closed declaration", "text <!DOCTYPE html>\n" + table),
+            ("a closed cdata section", "text <![CDATA[ note ]]>\n" + table),
             ("no declaration", "<!1 and <! note\n" + table),
             ("a marker in a fence", "```\n<?\n```\n" + table),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(read_rows(text), (["D"], ["docs/x.md"]))
+
+    def test_a_row_spelled_another_way_outside_a_fence_is_refused(self) -> None:
+        # GitHub renders an indented or pipeless row, or one with a tab beside its label, as a table row the row
+        # patterns never read, so a hidden `| Class | E |` beside a shown ` | Class | D |` would be judged as E. The
+        # rows are the payload's test_pr_helpers.py's, since pr-locality.sh refuses the same.
+        table = "| Class | D |\n| Touch set | docs/x.md |\n"
+        for row in (" | Class | E |", "   | Touch set | src/y.py |", "Class | E |", "Touch set | src/y.py |",
+                    "|\tClass | E |", "\t| Class | E |", "| Touch set\t| src/y.py |"):
+            with self.subTest(row=row), self.assertRaisesRegex(
+                    InputRefused, "^a Class or Touch set row is indented, has no leading pipe or has a tab beside "
+                                  "its label, which GitHub may still show as the table$"):
+                read_rows(table + row + "\n")
+        # The same spelling inside a fence is an example, and is still skipped.
+        self.assertEqual(read_rows("```\n | Class | E |\nClass | E |\n```\n" + table), (["D"], ["docs/x.md"]))
+
+    def test_a_row_after_an_html_block_start_is_refused(self) -> None:
+        # GitHub folds a `<details>` away and drops a `<script>`, markdown inside included and past blank lines, and
+        # where one ends turns on what a line reader cannot see; so, as after an open comment, every row after a
+        # start is refused, closed or not. The cases are the payload's test_pr_helpers.py's, one added.
+        table = "| Class | D |\n| Touch set | docs/x.md |\n"
+        hidden = "| Class | E |\n"
+        for name, text in (
+            ("details", "<details>\n" + hidden + "</details>\n\n" + table),
+            ("indented div", "   <div hidden>\n" + table),
+            ("row lines after the start", "<div>\ntext\n" + table),
+            ("script past a blank line", "<script>\n\n" + hidden + "</script>\n\n" + table),
+            ("upper-case style", "<STYLE>\n\n" + table + "</STYLE>\n"),
+            ("details past a blank line", "<details>\n\n" + hidden + "\n</details>\n\n" + table),
+            ("nested details", "<details>\n<details>\n</details>\n\n" + hidden + "\n</details>\n\n" + table),
+            ("end tag in an attribute", "<div title=\"</div>\">\n\n" + hidden + "\n</div>\n\n" + table),
+            ("details closed before the table", "<details>\n\nnote\n\n</details>\n\n" + table),
+            ("void element", "<br>\n\n" + table),
+            ("closing tag", "</div>\n\n" + table),
+            # Closed on their line, so the open-comment refusal above is not what refuses them.
+            ("processing instruction", "<?x ?>\n\n" + table),
+            ("declaration", "<!DOCTYPE html>\n" + table),
+            ("cdata", "<![CDATA[ x ]]>\n\n" + table),
+            ("an indented row after the start", "<div>\n | Class | D |\n"),
+            # A bogus comment in an HTML block hides the rows up to a later `>`.
+            ("a bogus comment in a div", "<div>\n<!1\n" + hidden + ">\n\n" + table),
+            # GitHub may end a fence opened in a list item before this line, so the start here is one too.
+            ("script in a fence after a list", "- note\n\n  ```\n<script>\n```\n" + table + "</script>\n"),
+        ):
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    InputRefused, "^a Class or Touch set row sits after an HTML block start, which GitHub may hide$"):
+                read_rows(text)
+        # HTML that starts no block before the table, or one inside a fence, hides nothing the table holds.
+        for name, text in (
+            ("comment closed on its line", "<!-- note -->\n" + table),
+            ("html after the table", table + "<div>\n"),
+            ("indented four", "    <div>\n\n" + table),
+            ("inline html in prose", "Prose with <b>bold</b>.\n\n" + table),
+            ("a lone angle bracket", "< 3 items\n\n" + table),
+            ("an element in a fence", "```\n<details>\n```\n\n" + table),
         ):
             with self.subTest(name=name):
                 self.assertEqual(read_rows(text), (["D"], ["docs/x.md"]))
