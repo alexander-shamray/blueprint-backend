@@ -196,8 +196,9 @@ public sealed class PaymentActionEndpointTests(ServiceFixture fixture) : IAsyncL
             INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt)
             VALUES ({0}, {1}, 42.10, 'EUR', SYSDATETIMEOFFSET());
             INSERT INTO payments.PaymentIntents
-                (OrderId, Status, Amount, Currency, Reference, ActionKind, ActionValue, ActionExpiresAt, CreatedAt)
-            VALUES ({0}, {2}, 42.10, 'EUR', 'psp_a', {3}, {4}, {5}, SYSDATETIMEOFFSET());
+                (OrderId, Status, Amount, Currency, Channel, Reference, ActionKind, ActionValue, ActionExpiresAt,
+                 CreatedAt)
+            VALUES ({0}, {2}, 42.10, 'EUR', 'default', 'psp_a', {3}, {4}, {5}, SYSDATETIMEOFFSET());
             """,
             order,
             customer,
