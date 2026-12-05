@@ -9,6 +9,9 @@ public interface ICurrentUser
     /// <summary>Throws, rather than returning <see cref="Guid.Empty"/>, when there is no subject.</summary>
     Guid Id { get; }
 
+    /// <summary>False, rather than throwing, when there is no subject or it is not a GUID (§11.4).</summary>
+    bool TryGetId(out Guid id);
+
     /// <summary>Reads the claim the endpoint policies read (§11.4).</summary>
     bool HasPermission(string permission);
 }

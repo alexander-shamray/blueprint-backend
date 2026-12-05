@@ -39,6 +39,31 @@ public class HttpContextCurrentUserTests
         Should.Throw<InvalidOperationException>(() => user.Id);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("service-account-1")]
+    public void A_missing_or_malformed_subject_is_answered_without_throwing(string? subject)
+    {
+        // The owner's read answers every other case alike; a subject that is not a GUID is one of them.
+        HttpContextCurrentUser user = subject is null
+            ? For(new Claim("preferred_username", "ada"))
+            : For(new Claim(ClaimTypes.NameIdentifier, subject));
+
+        user.TryGetId(out Guid id).ShouldBeFalse();
+        id.ShouldBe(Guid.Empty);
+    }
+
+    [Fact]
+    public void A_guid_subject_is_read_by_try_get_id_as_by_id()
+    {
+        Guid subject = Guid.CreateVersion7();
+
+        HttpContextCurrentUser user = For(new Claim(ClaimTypes.NameIdentifier, subject.ToString()));
+
+        user.TryGetId(out Guid id).ShouldBeTrue();
+        id.ShouldBe(subject);
+    }
+
     [Fact]
     public void No_principal_is_anonymous_and_has_no_subject()
     {

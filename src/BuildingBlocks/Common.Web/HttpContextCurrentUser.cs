@@ -33,6 +33,8 @@ public sealed class HttpContextCurrentUser(IHttpContextAccessor accessor) : ICur
                 "the identity provider is not issuing 'sub' (§11.5), or MapInboundClaims " +
                 "is off and the raw 'sub' was never translated (§11.3)."));
 
+    public bool TryGetId(out Guid id) => Guid.TryParse(Caller?.FindFirstValue(ClaimTypes.NameIdentifier), out id);
+
     public bool HasPermission(string permission) =>
         Caller?.HasClaim(PermissionClaim.Type, permission) == true;
 }
