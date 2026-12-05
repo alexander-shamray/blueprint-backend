@@ -37,9 +37,9 @@ and what it answers is the whole of what a sender is told:
 | Answer | Meaning | What the sender does |
 |---|---|---|
 | `204` | Taken, whether it changed anything or was a repeat | Nothing more |
-| `401` | Refused, with no reason | Nothing: a repeat is refused too |
+| `401` | Refused, with no reason | Check the secret and the clock, then send it again |
 | `409` | Signed, but the reference is not one this host holds yet | Send it again later |
-| `413` | The body is over 64 KB | Nothing |
+| `413` | The body is over `NotificationEndpoints.MaxBodyBytes` | Nothing |
 | `429` | The channel is over its budget for the window | Send it again later |
 
 One worked example, which `NeutralProtocolTests` asserts:

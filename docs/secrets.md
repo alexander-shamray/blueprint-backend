@@ -296,10 +296,11 @@ That is why the host accepts two at once.
 `paymentProvider.notificationSecretPreviousRef`, is tried beside the current
 one, so neither order of the two changes refuses a delivery:
 
-1. Put the old value in the vault under the previous key, and the new value
-   under the current one.
-2. State `paymentProvider.notificationSecretPreviousRef` and upgrade the
-   release, which rolls the pods onto both.
+1. Put the old value in the vault under the previous key, leaving the
+   current one as it is, state `paymentProvider.notificationSecretPreviousRef`
+   and upgrade the release. Every pod now accepts the old value under both.
+2. Put the new value in the vault under the current key, wait for External
+   Secrets to reconcile and restart the pods, which now accept both values.
 3. Change the secret at the provider.
 4. Confirm: `payments.notifications` with `outcome=refused` stays flat for
    the channel while `outcome=taken` keeps counting.

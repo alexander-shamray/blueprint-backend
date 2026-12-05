@@ -106,9 +106,9 @@ public sealed partial class ProtocolDocumentTests
         from.ShouldBeGreaterThan(0);
         to.ShouldBeGreaterThan(from);
 
-        // ADR-241: taken, refused, and a reference Payments does not hold yet, which the sender sends again.
+        // ADR-241: taken, refused, a reference Payments does not hold yet, too large, and over the channel's budget.
         string[] answers = [.. WebhookAnswer().Matches(document[from..to]).Select(m => m.Groups["status"].Value)];
-        answers.ShouldBe(["204", "401", "409"]);
+        answers.ShouldBe(["204", "401", "409", "413", "429"]);
     }
 
     [GeneratedRegex("""^        "(?<status>\d{3})":""", RegexOptions.Multiline)]

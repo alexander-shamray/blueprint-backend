@@ -96,7 +96,7 @@ public sealed class ApplyNotificationHandler(
                 NotificationOutcomes.Mismatch,
 
             (PaymentIntentStatus.Pending, ProviderNotification.Authorised) =>
-                intent.Authorise(reported.Reference, now)
+                intent.Authorise(intent.Reference!, now)
                     ? NotificationOutcomes.Applied
                     : NotificationOutcomes.Conflict,
 

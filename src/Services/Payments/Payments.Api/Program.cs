@@ -61,14 +61,14 @@ public partial class Program
 
         // §10.5's error shape for the bodiless challenge and forbid the middleware below writes.
         app.UseStatusCodePages();         // §10.5 — 401 and 403 as problem+json
+
+        // ADR-241: above authentication, so a request over its channel's budget costs no token validation either.
+        app.UseRateLimiter();
         app.UseAuthentication();          // §11.3 — populates HttpContext.User
         app.UseAuthorization();           // §11.4 — evaluates the permission policies
 
         app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token
         app.MapOpenApi();
-
-        // After authorisation, as an endpoint's limiter must be; the one limited route is anonymous (ADR-241).
-        app.UseRateLimiter();
 
         app.MapPaymentEndpoints();        // §11.4 — the group fails closed
         app.MapNotificationEndpoints();   // ADR-241 — anonymous, authenticated by the channel's signature

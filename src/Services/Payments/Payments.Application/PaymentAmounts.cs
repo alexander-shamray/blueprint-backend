@@ -32,6 +32,9 @@ public static class PaymentAmounts
             : null;
     }
 
+    /// <summary>Whether an amount fits the column every amount here is stored in.</summary>
+    public static bool Fits(decimal amount) => decimal.Abs(amount) < 1_000_000_000_000_000m;
+
     /// <summary>The amount a provider gave in minor units, at its currency's exponent (ADR-067).</summary>
     public static decimal FromMinorUnits(long minor, string currency)
     {

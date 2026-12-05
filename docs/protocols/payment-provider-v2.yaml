@@ -186,6 +186,10 @@ webhooks:
           description: >
             The reference is not one Payments holds yet. Send the same event
             again; nothing was recorded.
+        "413":
+          description: The body is larger than Payments reads.
+        "429":
+          description: The channel is over its budget for the moment. Send the same event again later.
 components:
   securitySchemes:
     channelKey:
