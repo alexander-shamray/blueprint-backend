@@ -77,6 +77,9 @@ public static class DependencyInjection
         services.AddSingleton(new PaymentChannelsSettings(chosen, channels));
         services.AddSingleton<IPaymentChannels, PaymentChannels>();
 
+        // What configuration alone cannot see: a channel an open payment names and this host dropped.
+        services.AddHostedService<ChannelCoverageCheck>();
+
         foreach (PaymentChannelSettings channel in channels.Values)
             AddClient(services, channel);
 

@@ -1,0 +1,88 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Payments.Application.Provider;
+using Payments.Infrastructure.Provider;
+using Payments.TestSupport;
+using Shouldly;
+using Xunit;
+
+namespace Payments.Api.Tests;
+
+/// <summary><see cref="ChannelCoverageCheck"/> over the fixture's database; its host configures one channel.</summary>
+[Collection(nameof(IntegrationCollection))]
+public sealed class ChannelCoverageCheckTests(ServiceFixture fixture) : IAsyncLifetime
+{
+    public async ValueTask InitializeAsync() => await fixture.ResetAsync();
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task Names_each_channel_an_open_intent_names_that_the_host_does_not_configure_once()
+    {
+        await IntentAsync("Pending", "retired");
+        await IntentAsync("Authorised", "retired");
+        await IntentAsync("Authorised", "moved");
+        await IntentAsync("Authorised", PaymentsApiFactory.Channel);
+
+        (await Check().UnconfiguredAsync(TestContext.Current.CancellationToken))
+            .ShouldBe(["moved", "retired"]);
+    }
+
+    [Fact]
+    public async Task Ignores_a_channel_only_closed_intents_name()
+    {
+        // No provider is called again for a declined or cancelled payment, so its channel may go.
+        await IntentAsync("Declined", "retired");
+        await IntentAsync("Cancelled", "retired");
+
+        (await Check().UnconfiguredAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Logs_each_unconfigured_channel_when_the_host_starts()
+    {
+        await IntentAsync("Authorised", "retired");
+        ChannelCoverageCheck check = Check();
+
+        await check.StartAsync(TestContext.Current.CancellationToken);
+        await check.ExecuteTask!;
+
+        fixture.CapturedLogs.Everything
+            .ShouldContain(line => line.Contains("channel retired", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_database_it_cannot_read_is_logged_and_does_not_fault_the_service()
+    {
+        // §13.5 stops the host on a background service's escaped exception, so a failed read must not escape.
+        ChannelCoverageCheck check = new(
+            new ThrowingScopes(),
+            fixture.Factory.Services.GetRequiredService<IPaymentChannels>(),
+            NullLogger<ChannelCoverageCheck>.Instance);
+
+        await check.StartAsync(TestContext.Current.CancellationToken);
+        await check.ExecuteTask!;
+
+        check.ExecuteTask.IsCompletedSuccessfully.ShouldBeTrue();
+    }
+
+    // A fresh instance, since the host's ran at its start, before this test's rows.
+    private ChannelCoverageCheck Check() =>
+        ActivatorUtilities.CreateInstance<ChannelCoverageCheck>(fixture.Factory.Services);
+
+    private Task IntentAsync(string status, string channel) =>
+        fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentIntents (OrderId, Status, Amount, Currency, Channel, CreatedAt)
+            VALUES ({0}, {1}, 1.00, 'EUR', {2}, SYSDATETIMEOFFSET())
+            """,
+            Guid.CreateVersion7(),
+            status,
+            channel);
+
+    /// <summary>Fails as a spent retry strategy does, with a type that is no database exception.</summary>
+    private sealed class ThrowingScopes : IServiceScopeFactory
+    {
+        public IServiceScope CreateScope() => throw new TimeoutException("No database.");
+    }
+}
