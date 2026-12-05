@@ -556,6 +556,10 @@ It carries the run's k6 as a service of its own, which only `run` starts, so
 that the generator's requests stay on the Compose network rather than
 crossing Docker Desktop's port forward
 ([ADR-170](adr/ADR-170-the-stress-runs-generator-runs-on-the-compose-network-1582.md)).
+The composite form takes `docker-compose.composite.stress.yml` in its place,
+which gives each host the same keys under its prefix, owns none of them,
+and carries no replica floor, since that form runs one of each host
+([ADR-242](adr/ADR-242-the-composite-form-has-a-stress-override-of-its-own-held-to-the-default-forms.md)).
 
 **A fourth override shortens the browser's tokens**, so that a client suite
 meets an expired one after the override's `WEB_APP_ACCESS_TOKEN_LIFESPAN`

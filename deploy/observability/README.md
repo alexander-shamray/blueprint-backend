@@ -190,8 +190,9 @@ each exports the meters its own factory made under its own `service.name`
 Every rule and panel here, and each query of the SLO run, selects by service
 only such a series, or selects by none, as the queue and migration rules do,
 and none selects a span, so they read in that form what they read in the
-baseline. **The stress summary is the exception, and is the baseline's
-alone**: `stress/summarise.mjs` groups MassTransit's receive counter and the
+baseline. **The stress summary is the exception, and what it names by
+service is the baseline's alone**: `stress/summarise.mjs` groups
+MassTransit's receive counter and the
 runtime's thread-pool and GC readings by service, and those two meters are
 the process's there, under the composite host's one name, so its consumer
 map and its two rankings name one service. A trace names its hosts in both
@@ -786,6 +787,17 @@ in step 3, before this:
 ```bash
 docker compose -f deploy/compose/docker-compose.yml up -d --wait
 ```
+
+**On the composite form** the run is the same with the files changed:
+`docker-compose.composite.yml` in place of `docker-compose.yml` in step 1,
+step 3 and step 4, and `docker-compose.composite.stress.yml` in place of
+`docker-compose.stress.yml` in the first two
+([ADR-242](../../docs/backend-architecture/adr/ADR-242-the-composite-form-has-a-stress-override-of-its-own-held-to-the-default-forms.md)).
+The override gives each host the keys the default form's gives it, so the
+two runs differ by the form and by Ordering's replicas, which that form does
+not have. The sampler then reads one container for every host, and the
+summary's runtime and broker figures are the process's, as *In the composite
+form the label still names the host* above says.
 
 **What a run leaves.** The `stress-run` client and its users stay in the
 running realm until Keycloak's container is recreated, and the next run finds
