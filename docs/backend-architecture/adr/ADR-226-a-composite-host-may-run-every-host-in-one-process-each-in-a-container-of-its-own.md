@@ -86,8 +86,11 @@ one provider of the process's own hears every span and each meter no host's
 factory made, and the propagator is the process's by `HostPropagator`'s
 rule. **Amended by
 [ADR-232](ADR-232-the-scaffold-joins-a-rendered-service-to-the-composite-host-and-its-removal-takes-it-out-adding-to-adr-226.md)**:
-the scaffold adds a rendered service's row. This record is otherwise
-unchanged.
+the scaffold adds a rendered service's row. **Amended by
+[ADR-237](ADR-237-in-the-composite-host-a-span-carries-the-host-whose-work-started-it-adding-to-adr-230.md)**:
+the rules, panels and SLO queries under `deploy/observability/` read in
+this form what they read in the other, the stress summary excepted. This
+record is otherwise unchanged.
 
 ---
 
