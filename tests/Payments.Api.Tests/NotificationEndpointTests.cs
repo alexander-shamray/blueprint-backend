@@ -199,11 +199,41 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
         (await SendAsync(client, Channel, Secret, body)).ShouldBe(HttpStatusCode.TooManyRequests);
 
         (await SendAsync(client, "second", "second-secret", body)).ShouldBe(HttpStatusCode.Conflict);
+    }
 
-        // Names that are no channel share one window, so spelling new ones buys nothing.
-        (await SendAsync(client, "made-up-1", Secret, body)).ShouldBe(HttpStatusCode.Unauthorized);
-        (await SendAsync(client, "made-up-2", Secret, body)).ShouldBe(HttpStatusCode.Unauthorized);
-        (await SendAsync(client, "made-up-3", Secret, body)).ShouldBe(HttpStatusCode.TooManyRequests);
+    [Fact]
+    public async Task A_refused_request_spends_no_channels_window_and_a_name_that_is_none_is_never_limited()
+    {
+        // ADR-244: the channel's window is taken after the signature, so refused traffic of any volume leaves it.
+        await using WebApplicationFactory<Program> limited = fixture.Factory.WithWebHostBuilder(builder => builder
+            .UseSetting($"{NotificationIngressOptions.SectionName}:PermitLimit", "1"));
+        using HttpClient client = limited.CreateClient();
+
+        string body = NotificationSigner.Body("evt_1", "psp_never", ProviderNotification.Authorised);
+
+        for (int i = 0; i < 3; i++)
+        {
+            (await SendAsync(client, Channel, "another-secret", body)).ShouldBe(HttpStatusCode.Unauthorized);
+            (await SendAsync(client, $"made-up-{i}", Secret, body)).ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        (await SendAsync(client, Channel, Secret, body)).ShouldBe(HttpStatusCode.Conflict);
+        (await SendAsync(client, Channel, Secret, body)).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await SendAsync(client, "made-up-3", Secret, body)).ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task An_address_past_its_window_answers_429_before_its_signature_is_read()
+    {
+        await using WebApplicationFactory<Program> limited = fixture.Factory.WithWebHostBuilder(builder => builder
+            .UseSetting($"{NotificationIngressOptions.SectionName}:AddressPermitLimit", "2"));
+        using HttpClient client = limited.CreateClient();
+
+        string body = NotificationSigner.Body("evt_1", "psp_never", ProviderNotification.Authorised);
+
+        (await SendAsync(client, Channel, "another-secret", body)).ShouldBe(HttpStatusCode.Unauthorized);
+        (await SendAsync(client, Channel, Secret, body)).ShouldBe(HttpStatusCode.Conflict);
+        (await SendAsync(client, Channel, Secret, body)).ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
     [Fact]

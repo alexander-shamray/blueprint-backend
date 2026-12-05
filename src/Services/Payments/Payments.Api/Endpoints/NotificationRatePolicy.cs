@@ -5,10 +5,10 @@ using Payments.Application.Provider;
 
 namespace Payments.Api.Endpoints;
 
-/// <summary>ADR-241's bound on the notification ingress, a fixed window partitioned by the channel.</summary>
+/// <summary>ADR-244's coarse bound on the notification ingress, a fixed window by sending address.</summary>
 /// <remarks>
-/// ADR-241: the route is anonymous until the signature is read, so the limit is taken first. Every name that is
-/// no configured channel shares one partition, or a caller could open as many windows as it can spell names.
+/// ADR-244: taken before the signature is read, for what reading one costs, and by address rather than channel, so
+/// a caller refused its signature spends its own window and not the one a channel's signed deliveries arrive in.
 /// </remarks>
 public sealed class NotificationRatePolicy(
     IPaymentChannels channels,
@@ -18,6 +18,9 @@ public sealed class NotificationRatePolicy(
 {
     /// <summary>The limiter policy the ingress route requires.</summary>
     public const string Name = "payment-notifications";
+
+    // A key no address prints as, since an address is digits, dots and colons.
+    private const string NoPeer = "none";
 
     public Func<OnRejectedContext, CancellationToken, ValueTask>? OnRejected { get; } = (context, _) =>
     {
@@ -29,17 +32,25 @@ public sealed class NotificationRatePolicy(
 
     public RateLimitPartition<string> GetPartition(HttpContext httpContext) =>
         RateLimitPartition.GetFixedWindowLimiter(
-            Tag(channels, httpContext),
+            Address(httpContext),
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = options.Value.PermitLimit,
+                PermitLimit = options.Value.AddressPermitLimit,
                 Window = TimeSpan.FromSeconds(options.Value.WindowSeconds),
                 QueueLimit = 0
             });
 
     /// <summary>The configured channel a request names, or the one tag every other name shares.</summary>
+    /// <remarks>A metric's tag, never a partition: which channels exist is not a caller's to learn (ADR-241).</remarks>
     internal static string Tag(IPaymentChannels channels, HttpContext http) =>
         http.GetRouteValue("channel") is string channel && channels.Holds(channel)
             ? channel
             : NotificationMetrics.UnknownChannel;
+
+    // ADR-244: the peer as the connection gives it. The route sits behind ADR-065's fence, where a workload holds one
+    // address; with no peer at all, every such request shares one window.
+    private static string Address(HttpContext http) =>
+        http.Connection.RemoteIpAddress is { } address
+            ? (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString()
+            : NoPeer;
 }

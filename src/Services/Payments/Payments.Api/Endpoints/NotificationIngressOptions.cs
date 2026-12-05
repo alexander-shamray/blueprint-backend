@@ -2,15 +2,19 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Payments.Api.Endpoints;
 
-/// <summary>ADR-241's budget for the notification ingress, one window a channel.</summary>
-/// <remarks>ADR-241: a sender past it is told to wait, and its event is one the provider sends again.</remarks>
+/// <summary>ADR-244's budgets for the notification ingress: one window a sending address, and one a channel.</summary>
+/// <remarks>ADR-244: a sender past either is told to wait, and its event is one the provider sends again.</remarks>
 public sealed class NotificationIngressOptions
 {
     public const string SectionName = "Payments:Notifications";
 
-    /// <summary>Requests one channel may make in a window.</summary>
+    /// <summary>Signed requests one channel may make in a window.</summary>
     [Range(1, 100_000)]
     public int PermitLimit { get; set; } = 600;
+
+    /// <summary>Requests one address may send in a window before any signature is read, signed or not.</summary>
+    [Range(1, 1_000_000)]
+    public int AddressPermitLimit { get; set; } = 6000;
 
     /// <summary>The window's length.</summary>
     [Range(1, 3600)]
