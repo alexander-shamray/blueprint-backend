@@ -6,6 +6,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using Common.Application;
 using Common.Infrastructure.Identity;
+using Common.Infrastructure.Outbox;
 using Common.Web;
 using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
@@ -187,6 +188,9 @@ public sealed class ServiceInterceptor(Trail trail, string name) : Interceptor
 public sealed class ProbeService(ICurrentUser user, IHttpContextAccessor accessor, Seen seen, Trail trail) : ProbeBase
 {
     public const string Header = "x-probe";
+
+    /// <summary>The source of the span "span" starts: one §13.2 has every host's provider hear.</summary>
+    public const string Source = OutboxDispatcher.ActivitySourceName;
     public const string Trailer = "x-reason";
 
     /// <summary>The permission, and the name of the policy that asks for it.</summary>
@@ -215,6 +219,11 @@ public sealed class ProbeService(ICurrentUser user, IHttpContextAccessor accesso
 
             case "trace":
                 return Reply($"{Activity.Current?.TraceId}");
+
+            case "span":
+                using (ActivitySource source = new(Source))
+                using (Activity? answered = source.StartActivity("answered"))
+                    return Reply($"{answered?.SpanId}");
 
             case "bearer":
                 IEnumerable<string> shown = context.RequestHeaders.GetAll("authorization").Select(e => e.Value);
@@ -441,7 +450,11 @@ public sealed class ProbePair : IAsyncDisposable
         owning.WebHost.ConfigureKestrel(
             kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2));
         owning.Configuration.AddInMemoryCollection(
-            new Dictionary<string, string?> { [AuthenticationExtensions.AuthorityKey] = TestIssuer.Name });
+            new Dictionary<string, string?>
+            {
+                [AuthenticationExtensions.AuthorityKey] = TestIssuer.Name,
+                [ObservabilityExtensions.ServiceNameKey] = OwnerName
+            });
 
         // Common.Web's own registration, so what refuses a token here is what refuses it in a shipped host.
         TestIssuer issuer = new();
@@ -481,6 +494,8 @@ public sealed class ProbePair : IAsyncDisposable
 
         WebApplicationBuilder calling = WebApplication.CreateBuilder();
         calling.Configuration.Sources.Clear();
+        calling.Configuration.AddInMemoryCollection(
+            new Dictionary<string, string?> { [ObservabilityExtensions.ServiceNameKey] = CallerName });
         calling.Services.AddHttpContextAccessor();
 
         IssuedTokens tokens = new(() => string.Empty);

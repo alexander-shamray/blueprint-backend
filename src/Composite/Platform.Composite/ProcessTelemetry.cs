@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using Common.Web;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenTelemetry;
+using OpenTelemetry.Instrumentation.StackExchangeRedis;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using StackExchange.Redis;
@@ -76,6 +77,15 @@ public sealed class ProcessTelemetry : IDisposable
 
         ServiceCollection registrations = new();
         registrations.AddSingleton(configuration);
+
+        // By the host's name, which its connections are handed to the instrumentation under below.
+        foreach (KeyValuePair<string, WebApplication> host in hosts)
+        {
+            registrations.Configure<StackExchangeRedisInstrumentationOptions>(
+                host.Key,
+                options => SpanHost.Enrich(options, host.Value));
+        }
+
         registrations
             .AddOpenTelemetry()
             .ConfigureResource(resource => resource.DescribeHost(name, environment))
@@ -90,6 +100,7 @@ public sealed class ProcessTelemetry : IDisposable
                 meters.AddView(instrument => Kept(instrument.Meter.Scope is null));
             })
             .WithTracing(tracing => tracing
+                .AddProcessor(new SpanHost.Stamp())
                 .SubscribeSources()
                 // AddRedisConnections' block, which no host runs here: it hangs from the provider Join removes.
                 .AddRedisInstrumentation()
@@ -100,7 +111,7 @@ public sealed class ProcessTelemetry : IDisposable
                         foreach (IConnectionMultiplexer connection in
                             host.Value.Services.GetKeyedServices<IConnectionMultiplexer>(KeyedService.AnyKey))
                         {
-                            redis.AddConnection(connection);
+                            redis.AddConnection(host.Key, connection);
                         }
                     }
                 }))
