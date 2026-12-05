@@ -60,8 +60,9 @@ _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
 # An HTML block start other than a comment, whose own refusal is `_opens_comment`'s: an element, a closing tag, a
 # processing instruction, a CDATA section or a declaration, as the payload's pr-locality.sh reads one. Like an open
 # comment it is never closed: GitHub folds or drops what a `<details>` or `<script>` holds past blank lines, and
-# where one ends turns on nesting, quoted attributes and inline context a line reader cannot see.
-_HTML_START = re.compile(r"^ {0,3}<(?:[A-Za-z/?]|![A-Za-z\[])")
+# where one ends turns on nesting, quoted attributes and inline context a line reader cannot see. A name holding
+# `:` or `@` before a blank or `>` is an autolink, as `_TAG_OPEN` reads it, and starts none.
+_HTML_START = re.compile(r"^ {0,3}<(?:(?![^\s<>]*[:@])[A-Za-z]|[/?]|![A-Za-z\[])")
 # A tag opened anywhere on a line, judged by `_opens_element`: its name ends at a blank, `/`, `>` or the line's end,
 # so an autolink such as `<https://x>` is none. An HTML element may hide the lines after it unless it is void or
 # known to show what it holds; a name HTML lacks, as in `IOptions<T>`, is dropped by GitHub and its text kept.
