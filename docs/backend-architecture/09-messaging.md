@@ -3265,8 +3265,11 @@ depends on another service being up is a write that inherits its downtime.
 reaches a channel.** `InProcessGrpc` answers it with the class the owning
 host mapped, behind that host's own authentication, authorisation and
 interceptors, with the token this section's client would have sent, and
-nothing below about timeouts or retries runs for it; a hop to a method no
-host in the process maps is made as this section describes
+nothing below about timeouts or retries runs for it; the handlers that
+fetch that token are `InProcessGrpc.Credentials`', one chain a host's client
+kept until the composite host stops, however often the client's channel is
+rebuilt; a hop to a method no host in the process maps is made as this
+section describes
 ([ADR-227](adr/ADR-227-in-the-composite-host-a-grpc-call-to-a-service-the-same-process-maps-is-answered-in-process.md),
 amended by
 [ADR-231](adr/ADR-231-a-grpc-call-answered-in-process-carries-the-wires-token-and-its-owner-authenticates-and-authorises-it-amending-adr-227.md)).

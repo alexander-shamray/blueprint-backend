@@ -10,6 +10,7 @@
     <PackageReference Include="Grpc.AspNetCore" />
     <!-- ADR-230's providers for the process, built and exported as Common.Web builds a host's, and the keyed
          connections ProcessTelemetry traces in place of each host's AddRedisConnections. -->
+    <PackageReference Include="OpenTelemetry" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="OpenTelemetry.Instrumentation.StackExchangeRedis" />

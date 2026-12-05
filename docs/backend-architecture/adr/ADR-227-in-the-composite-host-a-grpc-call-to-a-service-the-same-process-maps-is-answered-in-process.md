@@ -75,6 +75,13 @@ here is a chain the day the hosts are separated again. The gain is small
 where it is measured in calls: the platform integrates through events, and
 this record shortens only the hops §9.7 lists.
 
+**Amended by
+[ADR-231](ADR-231-a-grpc-call-answered-in-process-carries-the-wires-token-and-its-owner-authenticates-and-authorises-it-amending-adr-227.md)**:
+an in-process call carries the wire's token and its owner authenticates and
+authorises it, so the anonymous default, the caller handed across by
+registration and the absence of a client-credentials form no longer hold.
+This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
