@@ -19,7 +19,7 @@ public sealed partial class HostTableTests
     private const string Table = "src/Composite/Platform.Composite/HostTable.cs";
     private const string Project = "src/Composite/Platform.Composite/Platform.Composite.csproj";
     private const string Defaults = "src/Composite/Platform.Composite/composite.json";
-    private const string Compose = "deploy/compose/docker-compose.composite.yml";
+    private const string Compose = UnitConnections.ComposeFile;
 
     private const RegexOptions Lines = RegexOptions.Multiline;
 
@@ -132,6 +132,28 @@ public sealed partial class HostTableTests
             $"{string.Join(", ", missing)}: a host the `composite` service in {Compose} sets no key for " +
             "(ADR-226). Add its unit's environment there, each key under Hosts__{name}__, with the accounts " +
             "its unit under deploy/compose/services gives it (ADR-036).");
+    }
+
+    [Fact]
+    public void Every_database_a_row_is_given_has_a_migrator_the_world_runs()
+    {
+        string[] rows = [.. HostTable.All.Select(row => row.Key)];
+
+        string[] missing =
+        [
+            .. UnitConnections
+                .Read(Root)
+                .Where(unit => unit.IsSql && rows.Contains(unit.Host))
+                .Select(unit => unit.Database())
+                .Distinct()
+                .Where(database => UnitConnections.MigratorOf(database) is null)
+        ];
+
+        missing.ShouldBeEmpty(
+            $"{string.Join(", ", missing)}: a database {Compose} gives a row and CompositeWorld cannot " +
+            "migrate, so no suite that boots every row would start (ADR-226). A rendered service's " +
+            "{Name}.TestSupport project carries the job; give a host built by hand its own in " +
+            "UnitConnections.MigratorOf.");
     }
 
     [Fact]
