@@ -8,6 +8,8 @@ using System.Text.Encodings.Web;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Common.Infrastructure.Identity;
+using Common.Infrastructure.Redis;
+using Common.Infrastructure.Transport;
 using Common.TestSupport;
 using Common.Web;
 using DotNet.Testcontainers.Builders;
@@ -28,25 +30,17 @@ using Microsoft.Net.Http.Headers;
 using Testcontainers.MsSql;
 using Testcontainers.RabbitMq;
 using Testcontainers.Redis;
-using Web.Bff.Migrator;
-using Web.Bff.Persistence;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
 using WireMock.Settings;
 using Xunit;
 using CatalogApiFactory = Catalog.TestSupport.CatalogApiFactory;
-using CatalogFixture = Catalog.TestSupport.ServiceFixture;
 using FakeProductImageStore = Catalog.TestSupport.FakeProductImageStore;
-using InventoryFixture = Inventory.TestSupport.ServiceFixture;
 using Mailpit = Notifications.TestSupport.Mailpit;
 using NotificationsFixture = Notifications.TestSupport.ServiceFixture;
 using NotificationsWorkerFactory = Notifications.TestSupport.NotificationsWorkerFactory;
-using OrderingFixture = Ordering.TestSupport.ServiceFixture;
-using PaymentsFixture = Payments.TestSupport.ServiceFixture;
 using PaymentsMappings = Payments.TestSupport.SimulatorMappings;
-using PrivacyFixture = Privacy.TestSupport.ServiceFixture;
-using ShippingFixture = Shipping.TestSupport.ServiceFixture;
 using ShippingMappings = Shipping.TestSupport.SimulatorMappings;
 using ShippingWorkerFactory = Shipping.TestSupport.ShippingWorkerFactory;
 using TestAuthHandler = Catalog.TestSupport.TestAuthHandler;
@@ -62,9 +56,6 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 {
     /// <summary>How long the composite host may take to have every host ready, one after another.</summary>
     public static readonly TimeSpan ReadyDeadline = TimeSpan.FromMinutes(3);
-
-    private static readonly string[] Databases =
-        ["Catalog", "Ordering", "Inventory", "Payments", "Shipping", "Notifications", "Privacy", "Bff"];
 
     /// <summary>The permission ADR-052's read asks of its caller, as the realm names it.</summary>
     public const string DeliveryAddress = "orders:delivery-address";
@@ -162,23 +153,11 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         _contacts = WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
 
         // The shipped §7.4 jobs, one a database, as the Compose file runs them before the one service.
-        int[] exits = await Task.WhenAll(
-            CatalogFixture.RunMigratorAsync(Sql("Catalog")),
-            OrderingFixture.RunMigratorAsync(Sql("Ordering")),
-            InventoryFixture.RunMigratorAsync(Sql("Inventory")),
-            PaymentsFixture.RunMigratorAsync(Sql("Payments")),
-            ShippingFixture.RunMigratorAsync(Sql("Shipping")),
-            NotificationsFixture.RunMigratorAsync(Sql("Notifications")),
-            PrivacyFixture.RunMigratorAsync(Sql("Privacy")),
-            MigratorRun.RunAsync(
-                "Bff",
-                MigratorHost.Build,
-                (services, token) => MigratorCommand.RunAsync(services, token),
-                Sql("Bff"),
-                runtimeConnectionString: null));
+        string[] databases = [.. Units.Where(unit => unit.IsSql).Select(unit => unit.Database()).Distinct()];
+        int[] exits = await Task.WhenAll(databases.Select(Migrated));
 
         if (exits.Any(exit => exit != 0))
-            throw new InvalidOperationException($"A migrator failed: {string.Join(", ", Databases.Zip(exits))}.");
+            throw new InvalidOperationException($"A migrator failed: {string.Join(", ", databases.Zip(exits))}.");
 
         Running = Configuration();
         _composite = Build(Running);
@@ -493,22 +472,30 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             new IssuedTokens(() => Issuer.Token(account, $"{host}-composite", Granted.GetValueOrDefault(host))));
     }
 
-    // What each unit under deploy/compose/services gives its host, against this world's containers.
+    private Task<int> Migrated(string database) =>
+        UnitConnections.MigratorOf(database) is { } migrator
+            ? migrator(Sql(database), null)
+            : throw new InvalidOperationException(
+                $"No §7.4 job is known for '{database}', which {UnitConnections.ComposeFile} gives a host.");
+
+    // What each unit under deploy/compose/services gives its host, against this world's containers. The
+    // connections are every host's, as the Compose file names them; the rest are the few hosts' that ask.
     private IEnumerable<(string Host, string Key, string Value)> HostSettings()
     {
         string cache = _cache.GetConnectionString();
         string coordination = _coordination.GetConnectionString();
 
-        foreach ((string host, string service) in new[]
+        foreach (UnitConnection unit in Units)
         {
-            ("catalog-api", "Catalog"), ("ordering-api", "Ordering"), ("inventory-api", "Inventory"),
-            ("privacy-api", "Privacy")
-        })
-        {
-            yield return (host, $"ConnectionStrings:{service}", Sql(service));
-            yield return (host, "ConnectionStrings:RabbitMq", Account(service.ToLowerInvariant()));
-            yield return (host, "ConnectionStrings:RedisCache", cache);
-            yield return (host, "ConnectionStrings:RedisCoordination", coordination);
+            string value = unit.Name switch
+            {
+                TransportSecurity.BrokerConnection => Account(unit.BrokerService()),
+                RedisConnections.Cache => cache,
+                RedisConnections.Coordination => coordination,
+                _ => Sql(unit.Database())
+            };
+
+            yield return (unit.Host, $"ConnectionStrings:{unit.Name}", value);
         }
 
         foreach (string host in new[] { "catalog-api", "web-bff" })
@@ -523,14 +510,9 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         yield return ("catalog-api", "ProductImages:Store:PublicBaseUrl", FakeProductImageStore.PublicBase);
 
-        yield return ("payments-api", "ConnectionStrings:Payments", Sql("Payments"));
-        yield return ("payments-api", "ConnectionStrings:RabbitMq", Account("payments"));
         yield return ("payments-api", "Payments:DefaultChannel", "default");
         yield return ("payments-api", "Payments:Channels:default:BaseUrl", _provider!.Urls[0] + "/");
         yield return ("payments-api", "Payments:Channels:default:ApiKey", LocalPassword("psp"));
-
-        yield return ("web-bff", "ConnectionStrings:Bff", Sql("Bff"));
-        yield return ("web-bff", "ConnectionStrings:RabbitMq", Account("bff"));
 
         foreach (string host in Callers)
         {
@@ -540,16 +522,12 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             yield return (host, "Identity:Client:Scope", "commerce-api");
         }
 
-        yield return ("shipping-worker", "ConnectionStrings:Shipping", Sql("Shipping"));
-        yield return ("shipping-worker", "ConnectionStrings:RabbitMq", Account("shipping"));
         yield return ("shipping-worker", "Carrier:BaseUrl", _carrier!.Urls[0] + "/");
         yield return ("shipping-worker", "Carrier:ApiKey", ShippingWorkerFactory.LocalCarrierApiKey);
         const string shipping = "shipping-worker";
         yield return (shipping, "Jurisdiction:AddressRetention", ShippingWorkerFactory.InventedAddressRetention);
         yield return (shipping, "Jurisdiction:TrackingRetention", ShippingWorkerFactory.InventedTrackingRetention);
         yield return ("shipping-worker", "Fulfilment:GiveUpAge", ShippingWorkerFactory.InventedGiveUpAge);
-
-        yield return ("notifications-api", "ConnectionStrings:Notifications", Sql("Notifications"));
 
         string[] responders = ["ordering", "payments", "shipping", "notifications", "bff"];
         for (int i = 0; i < responders.Length; i++)
@@ -564,8 +542,6 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         yield return ("gateway", "Ingress:Enabled", "false");
 
         const string worker = "notifications-worker";
-        yield return (worker, "ConnectionStrings:Notifications", Sql("Notifications"));
-        yield return (worker, "ConnectionStrings:RabbitMq", Account("notifications"));
         yield return (worker, "Mail:Host", Relay.Host);
         yield return (worker, "Mail:Port", Relay.Port.ToString(CultureInfo.InvariantCulture));
         yield return (worker, "Mail:From", NotificationsWorkerFactory.LocalFrom);
@@ -582,6 +558,9 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     }
 
     private const string NotASecret = "not-a-real-secret";
+
+    private static readonly IReadOnlyList<UnitConnection> Units =
+        UnitConnections.Read(PaymentsMappings.RepositoryRoot());
 
     private string Sql(string database) =>
         new SqlConnectionStringBuilder(_sql.GetConnectionString()) { InitialCatalog = database }.ConnectionString;
