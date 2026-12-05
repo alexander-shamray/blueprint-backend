@@ -156,6 +156,51 @@ public sealed class OrderViewTests
     }
 
     [Fact]
+    public void A_placed_order_whose_payment_waits_on_its_customer_carries_the_action()
+    {
+        OrderDetail order = OrderView.Detail(
+            Placed() with { PaymentActionKind = "redirect", PaymentActionExpiresAt = At.AddMinutes(15) },
+            [Line()]);
+
+        order.PaymentAction.ShouldBe(new PaymentActionFacts("redirect", At.AddMinutes(15)));
+        order.Status.ShouldBe(BuyerStatuses.Placed);
+    }
+
+    [Fact]
+    public void An_authorised_payment_has_no_action_left()
+    {
+        OrderDetail order = OrderView.Detail(
+            Placed() with
+            {
+                PaymentActionKind = "redirect",
+                PaymentActionExpiresAt = At.AddMinutes(15),
+                AuthorisedAt = At.AddMinutes(2),
+                AuthorisedAmount = 59.97m,
+                PaymentCurrency = "GBP"
+            },
+            [Line()]);
+
+        order.PaymentAction.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(BuyerStatuses.Confirmed)]
+    [InlineData(BuyerStatuses.Declined)]
+    public void An_order_past_placed_has_no_action_left(string status)
+    {
+        OrderReadRow waiting =
+            Placed() with { PaymentActionKind = "display", PaymentActionExpiresAt = At.AddMinutes(15) };
+        OrderReadRow row = status == BuyerStatuses.Confirmed
+            ? waiting with { ConfirmedAt = At.AddMinutes(3) }
+            : waiting with { CancelledAt = At.AddMinutes(3), CancelOutcome = BuyerStatuses.Declined };
+
+        OrderDetail order = OrderView.Detail(row, [Line()]);
+
+        order.Status.ShouldBe(status);
+        order.PaymentAction.ShouldBeNull("the order's own status says what became of the payment");
+    }
+
+    [Fact]
     public void A_despatch_gives_the_shipment_its_tracking_number()
     {
         OrderDetail order = OrderView.Detail(

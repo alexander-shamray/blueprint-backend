@@ -42,7 +42,8 @@ public static class OrderView
             ],
             row.AsOf,
             PaymentOf(row),
-            ShipmentOf(row));
+            ShipmentOf(row),
+            ActionOf(row, status));
     }
 
     /// <summary><c>Order.Cancel</c>'s rule from a projection that lags it: a hint, not an authority (§10.7).</summary>
@@ -83,6 +84,12 @@ public static class OrderView
                 row.AuthorisedAt,
                 row.AuthorisedAmount is { } authorised ? new Money(authorised, row.PaymentCurrency) : null,
                 row.RefundedAmount is { } refunded ? new Money(refunded, row.PaymentCurrency) : null);
+
+    // Only while the order waits on its payment: an authorisation or any later step means nothing is left to do.
+    private static PaymentActionFacts? ActionOf(OrderReadRow row, string status) =>
+        row.PaymentActionKind is null || row.AuthorisedAt is not null || status != BuyerStatuses.Placed
+            ? null
+            : new PaymentActionFacts(row.PaymentActionKind, row.PaymentActionExpiresAt!.Value);
 
     private static ShipmentFacts? ShipmentOf(OrderReadRow row) =>
         (row.DispatchedAt ?? row.DeliveredAt) is null
