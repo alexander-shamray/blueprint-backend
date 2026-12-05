@@ -40,8 +40,9 @@ for the first two; this gate is §3 enforced.
   is not, since GitHub folds a `<details>` and drops a `<script>` past
   blank lines. A row the row patterns do not read is refused too, indented,
   without its leading pipe or with a tab beside its label, since GitHub may
-  still show it as the table. `.claude/scripts/pr-locality.sh` refuses
-  both the same way; only this gate also counts a start inside a fence
+  still show it as the table. The payload's `.claude/scripts/pr-locality.sh`
+  refuses both the same way, from the harness sync that brings it here;
+  only this gate also counts a start inside a fence
   opened after a list item, block quote or HTML block, which GitHub may
   have ended already, so there the helper passes a body CI refuses. Not
   every hiding form is seen: a tag opened mid-line whose quoted attribute
