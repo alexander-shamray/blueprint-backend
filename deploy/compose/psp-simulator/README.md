@@ -34,12 +34,12 @@ later step, and the request's `Idempotency-Key` header, templated from the
 request, so a replay of the same key answers the same reference and the
 later routes can tell the scenario from the reference alone.
 
-## What it does not do
+## What it does not do on its own
 
-The server keeps no state. A read answers fixed figures whatever was
-opened, a payment waiting on the customer never gets its verdict, an
-accepted refund never settles, and nothing is ever sent to Payments'
-notification ingress. A reference of `psp_unknown` reads as 404.
+The server sends nothing by itself. A read answers fixed figures whatever
+was opened, a payment waiting on the customer gets no verdict until one is
+reported, an accepted refund never settles, and a reference of
+`psp_unknown` reads as 404.
 
 So an order whose total ends in `03` or `04` leaves its payment pending in
 Payments, its action readable at `GET /api/v1/payments/{orderId}/action` by
@@ -47,27 +47,34 @@ the customer who placed it, until the saga's payment wait lapses and cancels
 the order
 ([ADR-235](../../../docs/backend-architecture/adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)).
 
-To see that payment approved instead, be the provider: post a signed
-notification to Payments' own port, since the ingress is not the gateway's
-([ADR-241](../../../docs/backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
-The reference is the `Reference` column of the order's row in
-`payments.PaymentIntents`, the secret is Compose's
-`local-dev-notification-secret`, and the signature is the one
-[`docs/protocols/README.md`](../../../docs/protocols/README.md) describes:
+## Reporting a verdict
+
+To see that payment approved or declined instead, be the provider with the
+console beside the simulator
+([ADR-249](../../../docs/backend-architecture/adr/ADR-249-the-payment-simulator-calls-back-through-a-console-that-reads-its-log-and-signs-a-verdict.md)),
+from the repository's root while Compose runs:
 
 ```bash
-body='{"eventId":"evt_local_1","reference":"<reference>","kind":"authorised","amountMinor":<minor units>,"currency":"<currency>","occurredAt":"2026-12-05T10:00:00Z"}'
-stamp=$(date +%s)
-signature=$(printf '%s.%s' "$stamp" "$body" \
-    | openssl dgst -sha256 -hmac local-dev-notification-secret -r | cut -d' ' -f1)
-curl -i http://localhost:5104/v1/payments/notifications/default \
-    -H "X-Signature-Timestamp: $stamp" -H "X-Signature: $signature" \
-    -H 'Content-Type: application/json' --data-binary "$body"
+dotnet run --project tools/psp-simulator -- authorise
+dotnet run --project tools/psp-simulator -- decline --reason card_declined
+dotnet run --project tools/psp-simulator -- authorise --reference <reference>
 ```
 
-A `204` is the notification taken; the same request again is a `204` too
-and changes nothing. An amount or currency that is not the intent's is
-taken, logged as `mismatch` and applied to nothing.
+With no reference it takes the newest start the simulator answered
+`action_required`; a reference is the `Reference` column of the order's row
+in `payments.PaymentIntents`. It reads the start's amount and currency from
+the server's request log, signs the notification as
+[`docs/protocols/README.md`](../../../docs/protocols/README.md) describes
+and posts it to Payments' own port, since the ingress is not the gateway's
+([ADR-241](../../../docs/backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
+Once Payments answers `204`, a read of that reference here answers the
+verdict too. It exits 0 when the notification was taken, 1 when it was not
+or nothing was found to report on, and 2 on a line it does not take.
+
+It defaults to Compose's published ports and secret, and reads
+`PSP_SIMULATOR_URL`, `PAYMENTS_URL`, `PSP_CHANNEL` and
+`PSP_NOTIFICATION_SECRET` where those differ. A restart of the server
+empties its log, so a start made before it cannot be reported on.
 
 The server's own view is at `http://localhost:5190/__admin/mappings` and
 `/__admin/requests`.

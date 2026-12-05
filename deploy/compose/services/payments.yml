@@ -71,8 +71,8 @@ services:
       Payments__Channels__default__BaseUrl: "http://psp-simulator/"
       # §14.1's local-development exception: the simulator ignores it.
       Payments__Channels__default__ApiKey: "local-dev-psp"
-      # ADR-241's notification secret, under the same exception: what a local
-      # sender signs with, since the simulator sends nothing.
+      # ADR-241's notification secret, under the same exception: what
+      # tools/psp-simulator signs with when it reports a verdict (ADR-249).
       Payments__Channels__default__NotificationSecret: "local-dev-notification-secret"
     ports: [ "127.0.0.1:5104:8080" ]
     # §13.5's readiness, asked by the host itself through HealthProbe, because

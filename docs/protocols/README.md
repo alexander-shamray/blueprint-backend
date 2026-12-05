@@ -21,6 +21,10 @@ with the channel's notification secret:
 3. `X-Signature` is the HMAC-SHA256 of the signed bytes under the secret's
    UTF-8 bytes, in lower-case hexadecimal.
 
+`NotificationSigner` in `tools/psp-simulator` is a sender's copy of these
+steps, the one the simulator's console and the tests both sign with
+([ADR-249](../backend-architecture/adr/ADR-249-the-payment-simulator-calls-back-through-a-console-that-reads-its-log-and-signs-a-verdict.md)).
+
 The receiver refuses a request whose signature does not match, whose
 timestamp is more than `NotificationSignature.Window` from its own clock in
 either direction, or that carries either header more than once. It compares
