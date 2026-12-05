@@ -116,8 +116,11 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
             INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt)
             VALUES ({0}, NEWID(), 42.10, 'EUR', {1});
             INSERT INTO payments.PaymentIntents
-                (OrderId, Status, Amount, Currency, Reference, ActionKind, ActionValue, ActionExpiresAt, CreatedAt)
-            VALUES ({0}, 'Pending', 42.10, 'EUR', 'psp_x', 'redirect', 'https://pay.invalid/secret-path', {3}, {2});
+                (OrderId, Status, Amount, Currency, Channel, Reference, ActionKind, ActionValue, ActionExpiresAt,
+                 CreatedAt)
+            VALUES (
+                {0}, 'Pending', 42.10, 'EUR', 'default', 'psp_x', 'redirect', 'https://pay.invalid/secret-path', {3},
+                {2});
             """,
             order,
             Placed,
@@ -178,8 +181,8 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
             INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt, CancelledAt)
             VALUES ({0}, NEWID(), 42.10, 'EUR', {3}, CASE WHEN {2} = 1 THEN {4} END);
             IF {1} = 1
-                INSERT INTO payments.PaymentIntents (OrderId, Status, Amount, Currency, Reference, CreatedAt)
-                VALUES ({0}, 'Authorised', 42.10, 'EUR', 'psp_x', {5});
+                INSERT INTO payments.PaymentIntents (OrderId, Status, Amount, Currency, Channel, Reference, CreatedAt)
+                VALUES ({0}, 'Authorised', 42.10, 'EUR', 'default', 'psp_x', {5});
             IF {2} = 1
                 INSERT INTO payments.Refunds (OrderId, Reference, Amount, Currency, VoidedAt)
                 VALUES ({0}, 'psp_x', 42.10, 'EUR', {6});
@@ -198,8 +201,8 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
             """
             INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt)
             VALUES ({0}, NEWID(), 42.10, 'EUR', {2});
-            INSERT INTO payments.PaymentIntents (OrderId, Status, Amount, Currency, DeclineReason, CreatedAt)
-            VALUES ({0}, 'Declined', 42.10, 'EUR', {1}, {3});
+            INSERT INTO payments.PaymentIntents (OrderId, Status, Amount, Currency, Channel, DeclineReason, CreatedAt)
+            VALUES ({0}, 'Declined', 42.10, 'EUR', 'default', {1}, {3});
             """,
             order,
             DeclineReasons.OrderCancelled,
