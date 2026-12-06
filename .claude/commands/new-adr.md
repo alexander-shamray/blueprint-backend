@@ -19,9 +19,11 @@ one index row apiece, and the row is the only place they meet.
    row. **Never reuse or renumber.** If this decision reverses an existing
    ADR, write a new one and add a `**Supersedes.**` line; amend the old one
    with `**Superseded by ADR-NNN.**` rather than deleting it. Two branches
-   that each take `highest + 1` collide only when the second merges, and
-   `/check-links` check 5 is what catches the duplicate number; the later
-   branch renumbers its own ADR, never the one already on `main`.
+   that each take `highest + 1` collide only when the second merges; the
+   ADR index gate refuses the duplicate number (`.github/adr-index-gate/`
+   README, *How it runs*), and its `--base origin/main` run
+   before the push is the check made first. The later branch renumbers its
+   own ADR, never the one already on `main`.
 2. **Name the file** `ADR-NNN-<slug>.md`: the title lower-cased, punctuation
    dropped, spaces to hyphens — the slug the title's heading anchor would
    carry, so a reader who knows one knows the other. The exception is a title
