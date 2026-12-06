@@ -113,6 +113,29 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
     }
 
     [Fact]
+    public async Task A_refund_refused_for_good_raises_one_review_an_order_and_needs_no_saga()
+    {
+        // ADR-258: a refund comes long after the saga ended, so the order is seeded with no instance.
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+
+        await PublishRefundFailedAsync(orderId);
+        await Eventually(
+            () => ReviewCountAsync(orderId, ReviewReasons.RefundFailed),
+            expected: 1,
+            because: "the type's exchange, the commands' queue, the handler and the review's insert are four links");
+
+        // A second refund of the order that fails is a second event, and the review's own insert absorbs it.
+        await PublishRefundFailedAsync(orderId);
+        await Eventually(
+            async () => (await fixture.InboxAsync()).Count(r => r.Endpoint == MessagingRegistration.CommandsQueue),
+            expected: 2,
+            because: "both deliveries were handled");
+
+        (await ReviewCountAsync(orderId, ReviewReasons.RefundFailed)).ShouldBe(1);
+        (await ReviewCountAsync(orderId, ReviewReasons.CaptureFailed)).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task A_redelivered_reservation_is_suppressed_by_the_inbox()
     {
         // ConfirmStock is not idempotent, so the inbox must drop the redelivery; scoped to this endpoint, since the
@@ -503,6 +526,33 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
             "SELECT Value = COUNT(*) FROM ordering.OrderReviews WHERE OrderId = {0} AND Reason = {1}",
             orderId,
             reason);
+
+    /// <summary>Publishes as Payments would, to the type's exchange.</summary>
+    private async Task PublishRefundFailedAsync(Guid orderId)
+    {
+        PaymentRefundFailed failed = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = orderId,
+            OccurredAt = DateTimeOffset.UtcNow,
+            OrderId = orderId,
+            RefundId = Guid.CreateVersion7(),
+            Reason = "refund_window_closed"
+        };
+
+        _published.Add((failed.MessageId, MessagingRegistration.CommandsQueue));
+
+        await fixture.Factory.Services
+            .GetRequiredService<IBus>()
+            .Publish(
+                failed,
+                c =>
+                {
+                    c.MessageId = failed.MessageId;
+                    c.CorrelationId = failed.CorrelationId;
+                },
+                TestContext.Current.CancellationToken);
+    }
 
     /// <summary>Publishes as Payments would, to the type's exchange.</summary>
     private async Task PublishCaptureFailedAsync(Guid orderId)
