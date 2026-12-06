@@ -156,7 +156,7 @@ off, money paid after a cancellation is not returned. Alerts on the loop's
 outcomes and their runbooks are still owed.
 
 **Amended by
-[ADR-256](ADR-256-payments-notification-ingress-and-reconciliation-loop-are-alerted-on-each-alert-with-a-runbook-amending-adr-252-and-adr-253.md)**:
+[ADR-256](ADR-256-payments-notification-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-252-adr-253-and-adr-255.md)**:
 the alerts on the loop's outcomes and the runbooks for them, which the
 last consequence above lists as owed, are done.
 

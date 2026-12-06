@@ -2041,7 +2041,7 @@ this table says whose signal each reads.
 | Orders awaiting review | Ordering | the rows in `ordering.OrderReviews` |
 
 The five Payments rows are
-[ADR-256](adr/ADR-256-payments-notification-ingress-and-reconciliation-loop-are-alerted-on-each-alert-with-a-runbook-amending-adr-252-and-adr-253.md)'s.
+[ADR-256](adr/ADR-256-payments-notification-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-252-adr-253-and-adr-255.md)'s.
 `payments.provider.unavailable` carries no rule of its own: an outage the
 API meets reaches `payments-commands_error`, which the error-queue row pages
 on, and one the worker alone meets is the faulting row's, whose runbook
