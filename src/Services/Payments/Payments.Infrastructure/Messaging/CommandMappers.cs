@@ -2,6 +2,7 @@ using Common.Application;
 using Common.Contracts.Payments.V1;
 using Payments.Application;
 using Payments.Application.Intents.AuthorisePayment;
+using Payments.Application.Intents.CapturePayment;
 
 namespace Payments.Infrastructure.Messaging;
 
@@ -34,5 +35,35 @@ public sealed class AuthorisePaymentMapper : ICommandMessageMapper<AuthorisePaym
         }
 
         return new AuthorisePaymentCommand(message.OrderId, message.Amount, message.Currency);
+    }
+}
+
+/// <summary>ADR-257's accepted command at the wire, held to what <see cref="AuthorisePaymentMapper"/> admits.</summary>
+public sealed class CapturePaymentMapper : ICommandMessageMapper<CapturePayment, CapturePaymentCommand>
+{
+    public CapturePaymentCommand Map(CapturePayment message)
+    {
+        if (message.OrderId == Guid.Empty)
+            throw new ContractMappingException($"An empty order id on {nameof(CapturePayment)}.");
+
+        if (message.Amount < 0)
+            throw new ContractMappingException($"A negative amount on {nameof(CapturePayment)}.");
+
+        // Before the amount, whose minor units are the currency's (ADR-067).
+        if (message.Currency is not { Length: 3 } || !message.Currency.All(char.IsAsciiLetterUpper))
+        {
+            throw new ContractMappingException(
+                $"A currency that is not three upper-case letters on {nameof(CapturePayment)}.");
+        }
+
+        // Here, so an amount the provider's minor units cannot state is refused and never retried (§9.8).
+        if (message.Amount >= PaymentAmounts.Ceiling ||
+            PaymentAmounts.ToMinorUnits(message.Amount, message.Currency) is null)
+        {
+            throw new ContractMappingException(
+                $"An amount beyond what Payments can record or send on {nameof(CapturePayment)}.");
+        }
+
+        return new CapturePaymentCommand(message.OrderId, message.Amount, message.Currency);
     }
 }

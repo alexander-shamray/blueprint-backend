@@ -28,6 +28,10 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
             ActionExpiresAt = i.ActionExpiresAt,
             PaidAfterAt     = i.PaidAfterCancellationReportedAt,
             ReturnedAt      = i.PaidAfterCancellationReturnedAt,
+            CapturedAmount  = i.CapturedAmount,
+            CapturedAt      = i.CapturedAt,
+            CaptureFailedAt = i.CaptureFailedAt,
+            CaptureFailure  = i.CaptureFailureReason,
             RefundReference = r.Reference,
             VoidedAt        = r.VoidedAt
         FROM payments.PaymentOrders o
@@ -62,7 +66,11 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
                 row.ActionKind,
                 row.ActionExpiresAt,
                 row.PaidAfterAt,
-                row.ReturnedAt);
+                row.ReturnedAt,
+                row.CapturedAmount,
+                row.CapturedAt,
+                row.CaptureFailedAt,
+                row.CaptureFailure);
 
         RefundView? refund = row.RefundReference is null
             ? null
@@ -86,6 +94,10 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
         DateTimeOffset? ActionExpiresAt,
         DateTimeOffset? PaidAfterAt,
         DateTimeOffset? ReturnedAt,
+        decimal? CapturedAmount,
+        DateTimeOffset? CapturedAt,
+        DateTimeOffset? CaptureFailedAt,
+        string? CaptureFailure,
         string? RefundReference,
         DateTimeOffset? VoidedAt);
 }

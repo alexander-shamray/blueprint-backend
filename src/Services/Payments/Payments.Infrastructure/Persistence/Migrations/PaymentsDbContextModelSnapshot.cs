@@ -204,6 +204,20 @@ namespace Payments.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
+                    b.Property<DateTimeOffset?>("CaptureFailedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("CaptureFailureReason")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal?>("CapturedAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<DateTimeOffset?>("CapturedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<string>("Channel")
                         .IsRequired()
                         .HasMaxLength(64)
