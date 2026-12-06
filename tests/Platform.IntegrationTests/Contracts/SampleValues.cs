@@ -9,6 +9,7 @@ internal static class SampleValues
     internal static readonly Guid Customer = new("44444444-4444-4444-4444-444444444444");
     internal static readonly Guid Product = new("55555555-5555-5555-5555-555555555555");
     internal static readonly Guid Request = new("66666666-6666-6666-6666-666666666666");
+    internal static readonly Guid Refund = new("77777777-7777-7777-7777-777777777777");
 
     // A non-zero offset, so an options change that normalises the offset away is caught.
     internal static readonly DateTimeOffset Occurred =

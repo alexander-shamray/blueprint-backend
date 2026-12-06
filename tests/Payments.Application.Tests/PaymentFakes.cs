@@ -3,6 +3,7 @@ using Payments.Application.Provider;
 using Payments.Domain.Intents;
 using Payments.Domain.Notifications;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
 
 namespace Payments.Application.Tests;
 
@@ -93,6 +94,42 @@ internal sealed class RecordingNotificationLog(LockingOrderStore orders) : IPaym
     public void Add(PaymentNotification notification) => Rows.Add(notification);
 }
 
+/// <summary>An order's refunds in memory, noting whether they were read before the order's lock was taken.</summary>
+internal sealed class RecordingRefunds(LockingOrderStore? orders = null) : IRefundRepository
+{
+    public List<Refund> Rows { get; } = [];
+
+    public List<Refund> Added { get; } = [];
+
+    public int ReadsBeforeLock { get; private set; }
+
+    public void Seed(Refund refund) => Rows.Add(refund);
+
+    public Task<Refund?> GetAsync(RefundId id, CancellationToken ct)
+    {
+        Read();
+        return Task.FromResult(Rows.FirstOrDefault(r => r.Id == id));
+    }
+
+    public Task<IReadOnlyList<Refund>> ListAsync(OrderId order, CancellationToken ct)
+    {
+        Read();
+        return Task.FromResult<IReadOnlyList<Refund>>([.. Rows.Where(r => r.Order == order)]);
+    }
+
+    public void Add(Refund refund)
+    {
+        Added.Add(refund);
+        Rows.Add(refund);
+    }
+
+    private void Read()
+    {
+        if (orders is { LockCalls: 0 })
+            ReadsBeforeLock++;
+    }
+}
+
 internal sealed class RecordingProvider : IPaymentProvider
 {
     public StartResult Answer { get; set; } = new StartResult.Authorised("psp_default");
@@ -127,6 +164,11 @@ internal sealed class RecordingProvider : IPaymentProvider
     /// <summary>Whether the channel takes less than it holds, and how often it was asked what it can do.</summary>
     public bool PartialCapture { get; set; } = true;
 
+    /// <summary>Whether the channel returns less than it took.</summary>
+    public bool PartialRefund { get; set; } = true;
+
+    public Exception? RefundFault { get; set; }
+
     public int CapabilityReads { get; private set; }
 
     public CaptureResult CaptureAnswer { get; set; } = new CaptureResult.Captured();
@@ -152,6 +194,9 @@ internal sealed class RecordingProvider : IPaymentProvider
 
     public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct)
     {
+        if (RefundFault is not null)
+            return Task.FromException<RefundResult>(RefundFault);
+
         Refunds.Add(request);
         return Task.FromResult(RefundAnswer);
     }
@@ -159,7 +204,7 @@ internal sealed class RecordingProvider : IPaymentProvider
     public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct)
     {
         CapabilityReads++;
-        return Task.FromResult(new ProviderCapabilities(true, PartialCapture, true, true, ReadByKey));
+        return Task.FromResult(new ProviderCapabilities(true, PartialCapture, PartialRefund, true, ReadByKey));
     }
 
     public Task<ProviderPayment?> FindAsync(string key, CancellationToken ct)

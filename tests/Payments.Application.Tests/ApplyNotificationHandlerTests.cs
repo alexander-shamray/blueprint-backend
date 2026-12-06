@@ -7,6 +7,8 @@ using Payments.Domain.Intents;
 using Payments.Domain.Intents.Events;
 using Payments.Domain.Notifications;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
+using Payments.Domain.Refunds.Events;
 using Shouldly;
 using Xunit;
 
@@ -25,11 +27,13 @@ public class ApplyNotificationHandlerTests
     private readonly LockingOrderStore _orders = new();
     private readonly RecordingIntents _intents;
     private readonly RecordingNotificationLog _log;
+    private readonly RecordingRefunds _refunds;
 
     public ApplyNotificationHandlerTests()
     {
         _intents = new RecordingIntents(_orders);
         _log = new RecordingNotificationLog(_orders);
+        _refunds = new RecordingRefunds(_orders);
     }
 
     [Fact]
@@ -243,6 +247,37 @@ public class ApplyNotificationHandlerTests
         Row().Outcome.ShouldBe(NotificationOutcomes.Unapplied);
     }
 
+    [Theory]
+    [InlineData(ProviderNotification.RefundSucceeded, RefundStatus.Succeeded)]
+    [InlineData(ProviderNotification.RefundFailed, RefundStatus.Failed)]
+    public async Task A_refund_this_service_asked_for_is_settled_by_its_notification_once(
+        string kind,
+        RefundStatus settled)
+    {
+        // ADR-258: the event names the refund, and moves that row and never the intent's status.
+        PaymentIntent intent = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", Reference, Now);
+        intent.Capture(42.10m, Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        _intents.Seed(intent);
+        Refund refund = Refund.Requested(RefundId.New(), intent.Id, Reference, 10m, "EUR", "goodwill", Now);
+        intent.AwaitRefund(Now).ShouldBeTrue();
+        _refunds.Seed(refund);
+
+        await Apply(Reported(kind, amount: 10m, refund: refund.Id.Value));
+        await Apply(Reported(kind, eventId: "evt_2", amount: 10m, refund: refund.Id.Value));
+
+        refund.Status.ShouldBe(settled);
+        refund.DomainEvents.ShouldHaveSingleItem().ShouldBeAssignableTo(
+            settled == RefundStatus.Succeeded
+                ? typeof(PaymentRefundedDomainEvent)
+                : typeof(PaymentRefundFailedDomainEvent));
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.NextCheckAt.ShouldBeNull();
+        intent.DomainEvents.ShouldBeEmpty();
+        _log.Rows.Select(r => r.Outcome).ShouldBe([NotificationOutcomes.Applied, NotificationOutcomes.Repeat]);
+        _refunds.ReadsBeforeLock.ShouldBe(0);
+    }
+
     [Fact]
     public async Task An_event_already_logged_changes_nothing()
     {
@@ -319,6 +354,7 @@ public class ApplyNotificationHandlerTests
                 _orders,
                 _intents,
                 _log,
+                _refunds,
                 new FixedClock(Now),
                 NullLogger<ApplyNotificationHandler>.Instance)
             .HandleAsync(new ApplyNotificationCommand(channel, reported), TestContext.Current.CancellationToken);
@@ -333,7 +369,8 @@ public class ApplyNotificationHandlerTests
         string reference = Reference,
         decimal amount = 42.10m,
         string currency = "EUR",
-        string? reason = null) =>
+        string? reason = null,
+        Guid? refund = null) =>
         new(
             eventId,
             reference,
@@ -342,7 +379,7 @@ public class ApplyNotificationHandlerTests
             currency,
             Now.AddSeconds(-5),
             kind is ProviderNotification.RefundSucceeded or ProviderNotification.RefundFailed
-                ? Guid.CreateVersion7()
+                ? refund ?? Guid.CreateVersion7()
                 : null,
             reason);
 

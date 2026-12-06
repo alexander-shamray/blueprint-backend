@@ -1,6 +1,8 @@
 using Common.Application;
+using Common.Web;
 using Payments.Application.Admin.GetPayment;
 using Payments.Application.Intents.GetPaymentAction;
+using Payments.Application.Refunds.RefundPayment;
 
 namespace Payments.Api.Endpoints;
 
@@ -8,10 +10,12 @@ public static class PaymentEndpoints
 {
     public static void MapPaymentEndpoints(this IEndpointRouteBuilder app)
     {
-        app
+        RouteGroupBuilder admin = app
             .MapGroup("/v1/payments")
             .WithTags("Payments")
-            .RequireAuthorization(PaymentsPermissions.Admin)
+            .RequireAuthorization(PaymentsPermissions.Admin);
+
+        admin
             .MapGet(
                 "/{orderId:guid}",
                 async (Guid orderId, IDispatcher dispatcher, CancellationToken ct) =>
@@ -21,6 +25,40 @@ public static class PaymentEndpoints
                     return payment is null ? Results.NotFound() : Results.Ok(payment);
                 })
             .WithName("GetPayment");
+
+        // ADR-258: an operator's refund of money a payment took. The body carries the refund's id, which is the
+        // provider's idempotency identity, so the answer is the payment as the refund left it, whichever try made it.
+        admin
+            .MapPost(
+                "/{orderId:guid}/refunds",
+                async (Guid orderId, RefundPaymentRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new RefundPaymentCommand(
+                            orderId,
+                            request.RefundId,
+                            request.Amount,
+                            request.Currency,
+                            request.Reason),
+                        ct);
+
+                    if (result.IsFailure)
+                        return result.ToHttpResult();
+
+                    return Results.Ok(await dispatcher.QueryAsync(new GetPaymentQuery(orderId), ct));
+                })
+
+            // ADR-058: the refund's id is taken once, so a repeat converges on what the first try left.
+            .RetrySafe(RetrySafety.Convergent)
+            .WithRequestExample(
+                new RefundPaymentRequest(
+                    Guid.Parse("0199b0c4-2f6e-7c11-8a4d-6e1f3a5b7c9d"),
+                    12.50m,
+                    "EUR",
+                    "goods_returned"))
+            .Produces<PaymentView>()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("RefundPayment");
 
         // ADR-235: a group of its own, since a customer holds no permission; the query answers only the order's own
         // customer, and nothing may cache a value whose bearer can pay.
@@ -41,3 +79,9 @@ public static class PaymentEndpoints
             .WithName("GetPaymentAction");
     }
 }
+
+/// <summary>One refund an operator asks for (ADR-258); the order is the route's.</summary>
+/// <param name="RefundId">The caller's id for this refund, which makes a second try a replay of the first.</param>
+/// <param name="Amount">At most what was captured, less every refund made or on its way.</param>
+/// <param name="Reason">A short code for a person, kept with the refund and sent to the provider.</param>
+public sealed record RefundPaymentRequest(Guid RefundId, decimal Amount, string Currency, string Reason);

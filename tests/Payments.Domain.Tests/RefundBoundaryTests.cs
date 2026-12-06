@@ -39,6 +39,8 @@ public class RefundBoundaryTests
 
         refund.Reference.ShouldBe("");
         refund.Currency.ShouldBe("");
+        refund.Reason.ShouldBe("");
+        refund.SettledAt.ShouldBeNull();
     }
 
     [Fact]

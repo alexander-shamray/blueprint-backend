@@ -7,7 +7,8 @@ namespace Payments.Application.Admin.GetPayment;
 /// <summary>§6.5's read side over the three write tables: what Payments holds for one order.</summary>
 /// <remarks>
 /// Every writer locks or stamps the record first, through <see cref="Orders.IPaymentOrderStore"/>, so
-/// <c>PaymentOrders</c> leads the join and a missing record is this query's only <c>null</c>.
+/// <c>PaymentOrders</c> leads the join and a missing record is this query's only <c>null</c>. ADR-258: an
+/// order's refunds are several, so they are a second statement of the one batch and not a join.
 /// </remarks>
 public sealed class GetPaymentHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetPaymentQuery, PaymentView?>
@@ -31,28 +32,45 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
             CapturedAmount  = i.CapturedAmount,
             CapturedAt      = i.CapturedAt,
             CaptureFailedAt = i.CaptureFailedAt,
-            CaptureFailure  = i.CaptureFailureReason,
-            RefundReference = r.Reference,
-            VoidedAt        = r.VoidedAt
+            CaptureFailure  = i.CaptureFailureReason
         FROM payments.PaymentOrders o
         LEFT JOIN payments.PaymentIntents i
             ON i.OrderId = o.OrderId
-        LEFT JOIN payments.Refunds r
-            ON r.OrderId = o.OrderId
         WHERE o.OrderId = @OrderId;
+
+        -- The column is still named for the void it first held (ADR-258).
+        SELECT
+            RefundId      = r.RefundId,
+            Kind          = r.Kind,
+            Status        = r.Status,
+            Amount        = r.Amount,
+            Currency      = r.Currency,
+            Reason        = r.Reason,
+            Reference     = r.Reference,
+            RequestedAt   = r.VoidedAt,
+            SettledAt     = r.SettledAt,
+            FailureReason = r.FailureReason
+        FROM payments.Refunds r
+        WHERE r.OrderId = @OrderId
+        ORDER BY r.VoidedAt, r.RefundId;
         """;
 
     public async Task<PaymentView?> HandleAsync(GetPaymentQuery query, CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
 
-        Row? row = await connection.QuerySingleOrDefaultAsync<Row>(
+        using SqlMapper.GridReader batch = await connection.QueryMultipleAsync(
             new CommandDefinition(Sql, new { query.OrderId }, cancellationToken: ct));
+
+        Row? row = await batch.ReadSingleOrDefaultAsync<Row>();
 
         if (row is null)
             return null;
 
-        // Status and RefundReference are NOT NULL in their tables, so a null here is an absent row.
+        // char(3) pads a shorter code, here as on the intent.
+        RefundView[] refunds = [.. (await batch.ReadAsync<RefundView>()).Select(r => r with { Currency = r.Currency.Trim() })];
+
+        // Status is NOT NULL in its table, so a null here is an absent row.
         IntentView? intent = row.Status is null
             ? null
             : new IntentView(
@@ -72,14 +90,10 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
                 row.CaptureFailedAt,
                 row.CaptureFailure);
 
-        RefundView? refund = row.RefundReference is null
-            ? null
-            : new RefundView(row.RefundReference, row.VoidedAt!.Value);
-
-        return new PaymentView(row.OrderId, new OrderView(row.PlacedAt, row.CancelledAt), intent, refund);
+        return new PaymentView(row.OrderId, new OrderView(row.PlacedAt, row.CancelledAt), intent, refunds);
     }
 
-    /// <summary>The join's flat shape, nullable because both joins are outer.</summary>
+    /// <summary>The join's flat shape, nullable because the join is outer.</summary>
     private sealed record Row(
         Guid OrderId,
         DateTimeOffset? PlacedAt,
@@ -97,7 +111,5 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
         decimal? CapturedAmount,
         DateTimeOffset? CapturedAt,
         DateTimeOffset? CaptureFailedAt,
-        string? CaptureFailure,
-        string? RefundReference,
-        DateTimeOffset? VoidedAt);
+        string? CaptureFailure);
 }

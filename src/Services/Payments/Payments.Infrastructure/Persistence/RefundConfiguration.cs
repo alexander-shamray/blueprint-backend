@@ -14,21 +14,37 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
     {
         builder.ToTable("Refunds", "payments");
 
+        // ADR-258: keyed by the refund, since an order may hold several; the order was the key before.
         builder.HasKey(r => r.Id);
         builder
             .Property(r => r.Id)
-            .HasColumnName("OrderId")
-            .HasConversion(id => id.Value, value => new OrderId(value))
+            .HasColumnName("RefundId")
+            .HasConversion(id => id.Value, value => new RefundId(value))
             .ValueGeneratedNever();
+
+        builder
+            .Property(r => r.Order)
+            .HasColumnName("OrderId")
+            .HasConversion(id => id.Value, value => new OrderId(value));
+
+        // §7.2: enums a reader of the database should be able to name; the claim's SQL names Status too.
+        builder.Property(r => r.Kind).HasConversion<string>().HasMaxLength(8).IsUnicode(false);
+        builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(16).IsUnicode(false);
 
         // The intent's width, since a refund carries the intent's reference.
         builder.Property(r => r.Reference).HasMaxLength(PaymentLimits.MaxReferenceLength).IsRequired();
         builder.Property(r => r.Amount).HasPrecision(PaymentAmounts.Precision, PaymentAmounts.Scale);
         builder.Property(r => r.Currency).HasMaxLength(3).IsFixedLength().IsUnicode(false);
-        builder.Property(r => r.VoidedAt).IsRequired();
+        builder.Property(r => r.Reason).HasMaxLength(ProviderLimits.MaxReasonLength).IsRequired();
+        builder.Property(r => r.FailureReason).HasMaxLength(ProviderLimits.MaxReasonLength);
 
-        // No rowversion: inserted once and never updated, under the order record's lock.
-        builder.Ignore(r => r.Version);
+        // ADR-258: the column keeps the name the version before reads (§7.4); its rename is the release after's.
+        builder.Property(r => r.RequestedAt).HasColumnName("VoidedAt").IsRequired();
+
+        // An order's refunds are summed under its lock, and the reconciliation claim asks for an accepted one.
+        builder.HasIndex(r => r.Order).HasDatabaseName("IX_Refunds_OrderId");
+
+        // No rowversion: a refund is no root, and every writer of one holds its order's lock (ADR-258).
         builder.Ignore(r => r.DomainEvents);
     }
 }

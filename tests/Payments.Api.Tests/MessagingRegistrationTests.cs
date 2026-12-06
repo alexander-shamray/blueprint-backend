@@ -1,5 +1,6 @@
 using Payments.Application.Intents.AuthorisePayment;
 using Payments.Application.Intents.CapturePayment;
+using Payments.Application.Refunds.RefundPayment;
 using Payments.Infrastructure.Messaging;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Payments.V1;
@@ -148,6 +149,10 @@ public class MessagingRegistrationTests
             d => d.ImplementationType == typeof(CommandConsumer<CapturePayment, CapturePaymentCommand>) ||
                 d.ServiceType == typeof(CommandConsumer<CapturePayment, CapturePaymentCommand>),
             "CapturePayment is §3.2's Accepts column and has no AddConsumer");
+        services.ShouldContain(
+            d => d.ImplementationType == typeof(CommandConsumer<RefundPayment, RefundPaymentCommand>) ||
+                d.ServiceType == typeof(CommandConsumer<RefundPayment, RefundPaymentCommand>),
+            "RefundPayment is §3.2's Accepts column and has no AddConsumer");
     }
 
     [Fact]

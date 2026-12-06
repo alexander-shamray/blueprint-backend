@@ -49,6 +49,14 @@
     "OrderId": "required System.Guid",
     "Reason": "required System.String"
   },
+  "Common.Contracts.Payments.V1.PaymentRefundFailed": {
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "Reason": "required System.String",
+    "RefundId": "required System.Guid"
+  },
   "Common.Contracts.Payments.V1.PaymentRefunded": {
     "Amount": "required System.Decimal",
     "CorrelationId": "required System.Guid",
@@ -56,7 +64,8 @@
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
-    "Reference": "required System.String"
+    "Reference": "required System.String",
+    "RefundId": "System.Guid?"
   },
   "Common.Contracts.Payments.V1.PaymentReportedAfterCancellation": {
     "CorrelationId": "required System.Guid",
@@ -64,5 +73,12 @@
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
     "Reference": "required System.String"
+  },
+  "Common.Contracts.Payments.V1.RefundPayment": {
+    "Amount": "required System.Decimal",
+    "Currency": "required System.String",
+    "OrderId": "required System.Guid",
+    "Reason": "required System.String",
+    "RefundId": "required System.Guid"
   }
 }
