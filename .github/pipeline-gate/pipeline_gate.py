@@ -2239,7 +2239,8 @@ def check_code(root: Path = ROOT, workflow_text: str | None = None) -> list[str]
 # The runner exits 8 when a filter selected nothing; ignoring it hands the
 # check to the stage gate's floor, which reads one of these directories alone.
 NO_TESTS_EXIT = "8"
-FOLDED_RUN = re.compile(r"^(\s*)(?:-\s+)?run:\s*>-?\s*$")
+# A folded header with any chomping or indentation indicator, and a comment.
+FOLDED_RUN = re.compile(r"^(\s*)(?:-\s+)?run:\s*>[-+0-9]*\s*(?:#.*)?$")
 
 
 def unfold_runs(workflow_text: str) -> str:
