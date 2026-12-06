@@ -25,6 +25,18 @@ public class ProviderVerdictTests
         return intent;
     }
 
+    [Fact]
+    public void Money_reported_a_second_time_after_a_cancellation_is_a_repeat()
+    {
+        PaymentIntent intent = Cancelled();
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised), true, Now);
+        intent.ClearDomainEvents();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), true, Now)
+            .ShouldBe(NotificationOutcomes.Repeat);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
     private static PaymentIntent Cancelled()
     {
         PaymentIntent intent = Pending();

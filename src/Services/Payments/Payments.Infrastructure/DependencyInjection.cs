@@ -21,6 +21,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Payments.Infrastructure;
 
@@ -139,10 +140,8 @@ public static class DependencyInjection
         services
             .AddOptions<ReconciliationOptions>()
             .BindConfiguration(ReconciliationOptions.SectionName)
-            .Validate(
-                o => o.Fault() is null,
-                $"{ReconciliationOptions.SectionName} states a pace the loop cannot run at.")
             .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<ReconciliationOptions>, ReconciliationOptionsValidator>();
 
         services.AddSingleton<ReconciliationClaims>();
         services.AddSingleton<ReconciliationMetrics>();

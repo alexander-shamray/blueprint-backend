@@ -1,4 +1,8 @@
 using System.Diagnostics.Metrics;
+using System.Reflection;
+using Common.Application;
+using Microsoft.Extensions.Options;
+using Payments.Application;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Payments.Application.Reconciliation;
@@ -18,9 +22,19 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     private static readonly DateTimeOffset Due = Now.AddMinutes(-10);
 
     /// <summary>The worker on the fixture's database and provider, and a clock the test holds still.</summary>
-    private sealed class Factory(string connectionString, string provider)
+    private sealed class Factory(
+        string connectionString,
+        string provider,
+        string? key = null,
+        string? value = null,
+        bool mismatch = false)
         : PaymentsWorkerFactory(connectionString, provider)
     {
+        protected override IReadOnlyDictionary<string, string> Settings =>
+            key is null
+                ? base.Settings
+                : new Dictionary<string, string> { [$"{ReconciliationOptions.SectionName}:{key}"] = value! };
+
         protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
@@ -28,8 +42,24 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
             {
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(new StillClock());
+
+                if (mismatch)
+                {
+                    services.RemoveAll<IDispatcher>();
+                    services.AddScoped<IDispatcher, MismatchingDispatcher>();
+                }
             });
         }
+    }
+
+    /// <summary>What ADR-246's unit throws once money taken in one step is recorded as not returned.</summary>
+    private sealed class MismatchingDispatcher : IDispatcher
+    {
+        public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken ct = default) =>
+            throw new PaymentMismatchException("Money taken in one step was not returned.");
+
+        public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken ct = default) =>
+            throw new NotSupportedException("The loop asks no query.");
     }
 
     /// <summary>Holds the instant and leaves timers real: a held timer would never end a provider's retry.</summary>
@@ -55,7 +85,8 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         options.PendingAge.ShouldBe(TimeSpan.FromMinutes(2));
         options.Tick.ShouldBe(TimeSpan.FromSeconds(15));
         options.ClaimBatchSize.ShouldBe(10);
-        options.LeaseSeconds.ShouldBe(120);
+        options.LeaseSeconds.ShouldBe(600);
+        options.Fault().ShouldBeNull();
         options.Interval.ShouldBe(TimeSpan.FromMinutes(1));
         options.MaxInterval.ShouldBe(TimeSpan.FromMinutes(15));
         options.CancelledGrace.ShouldBe(TimeSpan.FromHours(24));
@@ -160,6 +191,55 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         fixture.Provider.LogEntries
             .Count(e => e.RequestMessage?.Method == "POST")
             .ShouldBe(1, "Start, under the key the first attempt carried");
+    }
+
+    [Fact]
+    public async Task An_intent_no_check_can_tell_anything_about_is_never_claimed()
+    {
+        // What a pod of the release before leaves behind: a settled intent, or a cancelled one no provider
+        // holds, still marked as owing a check (ADR-251).
+        await SeedAsync("Authorised", "psp_1", Due);
+        await SeedAsync("Unreturned", "psp_06_a", Due);
+        await SeedAsync("Cancelled", "", Due, cancelled: true);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBeEmpty();
+
+        fixture.Provider.LogEntries.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_full_batch_does_not_start_the_next_pass_before_its_tick()
+    {
+        // ADR-251: the batch and the tick are what a provider is asked at, backlog or none.
+        typeof(ReconciliationWorker)
+            .GetProperty("PassFilled", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .DeclaringType.ShouldNotBe(typeof(ReconciliationWorker));
+    }
+
+    [Theory]
+    [InlineData("LeaseSeconds", "399")]
+    [InlineData("Tick", "1.00:00:01")]
+    [InlineData("MaxInterval", "30.00:00:01")]
+    [InlineData("ClaimBatchSize", "0")]
+    public async Task A_pace_the_loop_cannot_run_at_refuses_the_host_and_names_its_key(string key, string value)
+    {
+        await using Factory worker = new(fixture.ConnectionString, "http://psp.invalid/", key, value);
+
+        OptionsValidationException refused = Should.Throw<OptionsValidationException>(() => worker.Services);
+
+        refused.Message.ShouldContain($"{ReconciliationOptions.SectionName}:{key}");
+    }
+
+    [Fact]
+    public async Task Money_a_restart_finds_unreturned_is_counted_for_a_person_and_not_as_an_outage()
+    {
+        Guid order = await SeedAsync("Pending", "", Due);
+        await using Factory worker = new(fixture.ConnectionString, fixture.Provider.Urls[0] + "/", mismatch: true);
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Mismatch]);
+
+        (await RowAsync(order)).ShouldBe($"Pending|{Now.AddMinutes(15):O}|unleased|1");
     }
 
     [Fact]

@@ -24,6 +24,9 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     /// <summary>When the provider is next asked about this payment; null once nothing is left to learn.</summary>
     public DateTimeOffset? NextCheckAt { get; private set; }
 
+    /// <summary>When money paid after the cancellation was reported, which is done once (ADR-251).</summary>
+    public DateTimeOffset? PaidAfterCancellationReportedAt { get; private set; }
+
     // Three columns rather than an owned type, so an intent with no action has no dependent to materialise.
     private string? ActionKind { get; set; }
     private string? ActionValue { get; set; }
@@ -191,10 +194,11 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     /// <remarks>ADR-241: nothing about the intent changes; the event is for a person, through Ordering.</remarks>
     public bool ReportPaidAfterCancellation(DateTimeOffset now)
     {
-        if (Status != PaymentIntentStatus.Cancelled || Reference is null)
+        if (Status != PaymentIntentStatus.Cancelled || Reference is null || PaidAfterCancellationReportedAt is not null)
             return false;
 
         NextCheckAt = null;
+        PaidAfterCancellationReportedAt = now;
         Raise(new PaymentReportedAfterCancellationDomainEvent(Id, Reference, now));
         return true;
     }

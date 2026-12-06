@@ -191,6 +191,39 @@ public class ApplyProviderStatusHandlerTests
     }
 
     [Fact]
+    public async Task A_cancelled_payments_last_check_ends_its_checks_whatever_it_could_not_apply()
+    {
+        PaymentIntent intent = Cancelled();
+
+        (await Apply(intent, Answer("settling"), closing: true)).ShouldBe(ReconciliationOutcomes.Closed);
+
+        intent.NextCheckAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_cancelled_payments_last_check_still_reports_money_it_finds()
+    {
+        PaymentIntent intent = Cancelled();
+
+        (await Apply(intent, Answer(ProviderPayment.Authorised), closing: true)).ShouldBe(ReconciliationOutcomes.Late);
+    }
+
+    [Fact]
+    public async Task A_settled_payment_left_owing_a_check_by_an_older_release_owes_none_after_one_answer()
+    {
+        // A pod of the release before ADR-251 settles an intent and leaves NextCheckAt as it found it.
+        PaymentIntent intent = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", Reference, Now);
+        intent.ClearDomainEvents();
+        typeof(PaymentIntent).GetProperty(nameof(PaymentIntent.NextCheckAt))!.SetValue(intent, Now);
+        _intents.Seed(intent);
+
+        (await Apply(intent, Answer(ProviderPayment.Voided))).ShouldBe(ReconciliationOutcomes.Stale);
+
+        intent.NextCheckAt.ShouldBeNull();
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_pending_payment_is_never_closed_by_a_last_check()
     {
         PaymentIntent intent = Waiting();

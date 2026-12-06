@@ -21,13 +21,15 @@ internal sealed record ReconciliationWork(
 /// <remarks>On <see cref="TimeProvider"/>'s clock, as <c>NextCheckAt</c> is written, so a suite holds both.</remarks>
 internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOptions<ReconciliationOptions> options)
 {
-    // One statement selects and leases, so two replicas cannot take one row; READPAST skips another's.
+    // One statement selects and leases, so two replicas cannot take one row; READPAST skips another's. By status
+    // too: a pod of the release before settles an intent and leaves its check standing.
     private const string ClaimSql =
         """
         WITH claimable AS (
             SELECT TOP (@BatchSize) *
             FROM payments.PaymentIntents WITH (UPDLOCK, READPAST, ROWLOCK)
             WHERE NextCheckAt <= @Now
+                AND (Status = 'Pending' OR (Status = 'Cancelled' AND Reference IS NOT NULL))
                 AND CreatedAt <= @OpenedBy
                 AND (LockedUntil IS NULL OR LockedUntil < @Now)
             ORDER BY NextCheckAt

@@ -12,6 +12,8 @@ using Payments.Application.Intents.AuthorisePayment;
 using Payments.Application.Provider;
 using Payments.Application.Reconciliation.ReconcilePayment;
 using Payments.Infrastructure.Provider;
+using Payments.Infrastructure.Reconciliation;
+using Payments.Infrastructure.Retention;
 using Shouldly;
 using Xunit;
 
@@ -101,18 +103,19 @@ public class HostCompositionTests(HostCompositionTests.Factory factory) : IClass
     [Fact]
     public void Every_loop_the_worker_runs_is_handed_the_hosts_switches()
     {
-        // A loop built with no switches runs whatever an operator lists, and reports healthy (ADR-113).
-        Type[] deaf =
+        Type[] loops =
         [
             .. Registered
                 .Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType is not null)
                 .Select(d => d.ImplementationType!)
                 .Where(t => typeof(ISwitchedWorker).IsAssignableFrom(t))
-                .Where(t => !t.GetConstructors().Single().GetParameters()
-                    .Any(p => p.ParameterType == typeof(OperatorSwitches)))
         ];
 
-        deaf.ShouldBeEmpty();
+        loops.ShouldBe([typeof(PaymentsRetentionService), typeof(ReconciliationWorker)], ignoreOrder: true);
+
+        // A loop built with no switches runs whatever an operator lists, and reports healthy (ADR-113).
+        loops.ShouldAllBe(t => t.GetConstructors().Single().GetParameters()
+            .Any(p => p.ParameterType == typeof(OperatorSwitches)));
     }
 
     [Fact]
