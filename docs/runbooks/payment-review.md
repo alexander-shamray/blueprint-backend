@@ -109,7 +109,10 @@ of it, and the next check finds the same disagreement.
 The alert clears when no check in its window has counted the outcome. A
 payment that is still pending is asked about again and counted again, so the
 alert stays while the disagreement does. **It also clears when the order is
-cancelled**, because the loop then reports the money as `late` and counts it
-no more, and the customer's money is still at the provider. Close on the
+cancelled**: the loop then voids or refunds what the provider holds and
+counts what that came to, and only `unreturned` among those is this alert's
+([ADR-255](../backend-architecture/adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)).
+An `unreturned` payment is counted once and asked about no more, so its
+alert clears a window later with the money still held. Close on the
 provider's console showing the payment voided, refunded or matched, not on
 the alert.
