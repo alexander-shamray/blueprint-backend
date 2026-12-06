@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Infrastructure.Switching;
+using Payments.Application;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -22,9 +23,6 @@ public sealed class ReconciliationWorker(
     ReconciliationMetrics metrics,
     OperatorSwitches? switches = null) : SwitchedPollingWorker(switches)
 {
-    // Written by the timer's pass alone, never by RunOnceAsync, which tests run side by side.
-    private bool _passFilled;
-
     /// <summary>The name an operator lists to switch the reconciliation pass off (ADR-113).</summary>
     public const string Name = "payments-reconciliation";
 
@@ -55,21 +53,20 @@ public sealed class ReconciliationWorker(
             new EventId(4, nameof(ReleaseFailed)),
             "Releasing the payment for order {OrderId} failed; it is asked about again when its lease lapses.");
 
+    private static readonly Action<ILogger, Guid, string, Exception?> NeedsAPerson =
+        LoggerMessage.Define<Guid, string>(
+            LogLevel.Error,
+            new EventId(5, nameof(NeedsAPerson)),
+            "Reconciling the payment for order {OrderId} on channel {Channel} found money a person must look at.");
+
     public override string SwitchName => Name;
 
     protected override TimeSpan PassInterval => options.Value.Tick;
 
-    // A full batch says more may be due, and each row asked about has moved off the head of the queue.
-    protected override bool PassFilled => _passFilled;
-
     protected override TimeProvider TimerClock => clock;
 
-    protected override async Task RunPassAsync(CancellationToken stoppingToken)
-    {
-        // Before the claim, so a pass whose claim throws does not leave the last pass's answer standing.
-        _passFilled = false;
-        _passFilled = (await RunOnceAsync(stoppingToken)).Count >= options.Value.ClaimBatchSize;
-    }
+    // No pass before its tick, however full the last: the batch and the tick are what a provider is asked at.
+    protected override Task RunPassAsync(CancellationToken stoppingToken) => RunOnceAsync(stoppingToken);
 
     protected override void OnPassFailed(Exception exception) => ClaimFailed(log, exception);
 
@@ -136,6 +133,12 @@ public sealed class ReconciliationWorker(
 
             CheckRefused(log, work.OrderId, result.Error.Code, null);
             return Fault;
+        }
+        catch (PaymentMismatchException ex)
+        {
+            // ADR-246: the fault is where a person learns of the money, and this host has no error queue to say it.
+            NeedsAPerson(log, work.OrderId, work.Channel, ex);
+            return ReconciliationOutcomes.Mismatch;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

@@ -125,13 +125,15 @@ payment's money, and an operator switch for that loop with its row in
 ADR-104's table.
 
 **Amended by
-[ADR-251](ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-and-adr-250.md)**,
+[ADR-251](ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)**,
 under which the worker keeps every command and query handler, registers the
 channels and reads the operator switch, and its chart gains the provider's
 address, key and egress. The table's `Handlers` row for the worker, "it
 reads no operator switch" and "the worker holds no handler" above no longer
-hold, and of the work this record lists as owed the loop and its switch are
-done.
+hold. Nor do "then at `PaymentsRetentionService.Interval`" for a pass that
+ended on its bound, after which the next starts at once, and "reported as
+late a second time", since that report is made once. Of the work this
+record lists as owed the loop and its switch are done.
 
 ---
 
