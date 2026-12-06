@@ -362,6 +362,17 @@ py -3.12 .github/path-length-gate/path_length_gate.py
 
 What it reads and claims is [its README](../.github/path-length-gate/README.md)'s.
 
+**The ADR index gate** reads the tree; on a branch behind `main`, `--base`
+reads `main`'s ADR names too, and `--write` puts the rows back in order:
+
+```bash
+py -3.12 -m unittest discover -s .github/adr-index-gate
+py -3.12 .github/adr-index-gate/adr_index_gate.py --base origin/main
+py -3.12 .github/adr-index-gate/adr_index_gate.py --write
+```
+
+What it reads and claims is [its README](../.github/adr-index-gate/README.md)'s.
+
 **The issue-form gate needs the repository's labels**, which a `gh` session
 reads and pipes in:
 

@@ -297,6 +297,15 @@ jobs:
       - name: Every tracked path leaves a worktree room for its slug on Windows
         run: python .github/path-length-gate/path_length_gate.py
 
+      # Appendix A merges by union (#2352), so two rows for one number or rows
+      # out of order arrive without a conflict; this is where they are refused.
+      - name: Test the ADR index gate
+        working-directory: .github/adr-index-gate
+        run: python -m unittest
+
+      - name: Appendix A indexes each ADR file once, in number order
+        run: python .github/adr-index-gate/adr_index_gate.py
+
   # The other gates read the workflows as text for coverage and order; none
   # checks expression syntax, step-output references, action input names or the
   # shell in a `run:` block, and the signing steps cannot run before the first

@@ -35,8 +35,12 @@ Selected by the class the PR body will carry (`docs/change-locality.md`
   its *Method* bullets as the brief.
 - **`/check-links`** when the change touched links, cross-references or nav
   footers under `docs/backend-architecture/`.
+- **The ADR index gate with `--base origin/main`**, after a fetch, when the
+  change adds an ADR, so a number `main` has taken since the branch forked
+  is renumbered before the push rather than after the merge
+  ([its README](../.github/adr-index-gate/README.md)).
 
-A Class A runbook edit runs neither, and its PR body says so rather than
+A Class A runbook edit runs none of them, and its PR body says so rather than
 claiming a run.
 
 `/new-adr` and `/new-chapter` are not checks, and step 2 runs neither. A
@@ -44,7 +48,7 @@ claiming a run.
 adds a chapter, and a frontmatter deny holds for the rest of the turn
 (`docs/harness-boundaries.md`, *Sweep push denies and chained commands*), so
 neither may deny push; `.claude/scripts/local_commands.py` declares them
-beside the two checks above.
+beside `/validate-blueprint` and `/check-links`.
 
 The required checks, which `/ship` step 6's wait holds the list to, as the
 `main` ruleset requires them: `changes`, `build`, `closure-gate`,
