@@ -27,9 +27,10 @@ configuration separator, so a name holding it, or ending in `_`, is refused at
 render, and so are two names that differ only in case, which the host's
 configuration reads as one. The flat keys render no `ReturnUrl`,
 `Description` or `Locale`; a deployment that wants them states the map,
-with a `default` entry if it wants that name. The network policy opens one egress rule for each distinct port the
-channels dial, to the one peer list `networkPolicy.paymentProvider` states, so
-two providers on one port share a rule.
+with a `default` entry if it wants that name. The network policy opens one
+egress rule for each distinct port the  channels dial, to the one peer list
+`networkPolicy.paymentProvider` states, so  two providers on one port share a
+rule.
 
 ---
 
