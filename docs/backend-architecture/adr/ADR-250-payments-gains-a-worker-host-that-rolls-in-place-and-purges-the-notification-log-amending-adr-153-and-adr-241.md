@@ -125,7 +125,7 @@ payment's money, and an operator switch for that loop with its row in
 ADR-104's table.
 
 **Amended by
-[ADR-251](ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)**,
+[ADR-251](ADR-251-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)**,
 under which the worker keeps every command and query handler, registers the
 channels and reads the operator switch, and its chart gains the provider's
 address, key and egress. The table's `Handlers` row for the worker, "it

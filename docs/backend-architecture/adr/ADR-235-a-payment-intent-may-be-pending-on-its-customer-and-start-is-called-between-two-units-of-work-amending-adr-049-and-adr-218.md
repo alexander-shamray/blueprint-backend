@@ -93,7 +93,7 @@ dispatches and the call between them. `TransactionBehavior` refuses a
 marked command dispatched inside a unit already open.
 
 **Amended by
-[ADR-251](ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)**,
+[ADR-251](ADR-251-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)**,
 under which Payments' worker asks the provider about a pending payment no
 notification settled and issues Start again for an intent with no
 reference. "Neither is built" above no longer holds, and money paid after a

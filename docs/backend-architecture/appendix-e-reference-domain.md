@@ -2321,7 +2321,7 @@ signal, so it rolls in place and climbs no rung.
 Its fence admits no peer and reaches the identity provider, the database
 and the payment provider, whose address and key it is given as the API is,
 for the loop that asks about payments the provider has not reported on
-([ADR-251](adr/ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)).
+([ADR-251](adr/ADR-251-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)).
 It is suspendable, and mounts the switch file its two loops are named in.
 
 Each worker's chart sets `autoscaling.enabled: false` and `replicaCount: 3`,
