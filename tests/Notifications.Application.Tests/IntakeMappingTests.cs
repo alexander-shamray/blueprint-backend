@@ -176,6 +176,38 @@ public class IntakeMappingTests
     }
 
     [Fact]
+    public async Task Two_refunds_of_one_order_owe_a_notice_each_for_its_own_amount()
+    {
+        // ADR-258: PaymentRefunded comes once a refund, and a notice is keyed by its message, never its order.
+        Guid order = Guid.CreateVersion7();
+        PaymentRefunded first = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = At,
+            OrderId = order,
+            RefundId = Guid.CreateVersion7(),
+            Reference = "pay_ref_1",
+            Amount = 10m,
+            Currency = "EUR"
+        };
+        PaymentRefunded second = first with
+        {
+            MessageId = Guid.CreateVersion7(),
+            RefundId = Guid.CreateVersion7(),
+            Amount = 5.25m
+        };
+
+        PaymentRefundedHandler handler = new(_dispatcher);
+        await handler.HandleAsync(first, TestContext.Current.CancellationToken);
+        await handler.HandleAsync(second, TestContext.Current.CancellationToken);
+
+        RecordNotificationCommand[] owed = [.. _dispatcher.Sent.Cast<RecordNotificationCommand>()];
+        owed.Select(c => c.EventId).ShouldBe([first.MessageId, second.MessageId]);
+        owed.Select(c => c.Parameters.Amount).ShouldBe([10m, 5.25m]);
+    }
+
+    [Fact]
     public async Task ShipmentDispatched_owes_shipment_dispatched_with_its_tracking_number()
     {
         ShipmentDispatched dispatched = new()
