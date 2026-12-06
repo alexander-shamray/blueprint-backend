@@ -126,6 +126,11 @@ under which the reconciliation loop returns a late payment's money for a
 what this record's last paragraph lists as owed that return is done; the
 alerts and their runbooks are not.
 
+**Amended by
+[ADR-256](ADR-256-payments-notification-ingress-and-reconciliation-loop-are-alerted-on-each-alert-with-a-runbook-amending-adr-252-and-adr-253.md)**:
+the alerts on the loop's outcomes and their runbooks are done, and "still
+owed" above no longer holds for them.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
