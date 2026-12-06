@@ -27,6 +27,15 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     /// <summary>When money paid after the cancellation was reported, which is done once (ADR-252).</summary>
     public DateTimeOffset? PaidAfterCancellationReportedAt { get; private set; }
 
+    /// <summary>When that money was recorded as back with its payer (ADR-255).</summary>
+    public DateTimeOffset? PaidAfterCancellationReturnedAt { get; private set; }
+
+    /// <summary>Money was reported after the cancellation and its return is not recorded.</summary>
+    public bool OwesReturn =>
+        Status == PaymentIntentStatus.Cancelled &&
+        PaidAfterCancellationReportedAt is not null &&
+        PaidAfterCancellationReturnedAt is null;
+
     // Three columns rather than an owned type, so an intent with no action has no dependent to materialise.
     private string? ActionKind { get; set; }
     private string? ActionValue { get; set; }
@@ -189,15 +198,29 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     }
 
     /// <summary>A provider reported this payment authorised or taken after its order's cancellation ended it.</summary>
-    /// <remarks>ADR-241: nothing about the intent changes; the event is for a person, through Ordering.</remarks>
+    /// <remarks>
+    /// ADR-241: the event is for a person, through Ordering. ADR-255: a check is owed at once, since the
+    /// reconciliation loop is what returns the money.
+    /// </remarks>
     public bool ReportPaidAfterCancellation(DateTimeOffset now)
     {
         if (Status != PaymentIntentStatus.Cancelled || Reference is null || PaidAfterCancellationReportedAt is not null)
             return false;
 
-        NextCheckAt = null;
+        NextCheckAt = now;
         PaidAfterCancellationReportedAt = now;
         Raise(new PaymentReportedAfterCancellationDomainEvent(Id, Reference, now));
+        return true;
+    }
+
+    /// <summary>The money reported after the cancellation went back, which ends the checks (ADR-255).</summary>
+    public bool RecordReturnAfterCancellation(DateTimeOffset now)
+    {
+        if (!OwesReturn)
+            return false;
+
+        PaidAfterCancellationReturnedAt = now;
+        NextCheckAt = null;
         return true;
     }
 

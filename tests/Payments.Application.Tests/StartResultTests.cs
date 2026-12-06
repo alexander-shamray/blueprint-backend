@@ -22,6 +22,21 @@ public class StartResultTests
     }
 
     [Fact]
+    public void A_late_payments_void_and_refund_replay_neither_the_first_void_nor_the_one_step_refund()
+    {
+        // ADR-255: the cancellation already spent the order's void key on this reference.
+        Guid order = Guid.Parse("7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
+
+        new VoidRequest(order, "psp_x", AfterCancellation: true).IdempotencyKey
+            .ShouldBe("void-late:7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
+
+        Guid late = RefundRequest.LateRefundId(order);
+        late.ShouldBe(RefundRequest.LateRefundId(order), "the same on every retry");
+        late.ShouldNotBe(order);
+        late.ShouldNotBe(RefundRequest.OneStepRefundId(order));
+    }
+
+    [Fact]
     public void An_action_required_answer_prints_without_its_payload()
     {
         // A record prints its members, and a record that holds one prints it too: a log line or an exception

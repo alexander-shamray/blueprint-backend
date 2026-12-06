@@ -64,11 +64,11 @@ public sealed class ApplyProviderStatusHandler(
         else if (outcome == ReconciliationOutcomes.Late || ReconciliationOutcomes.IsForAPerson(outcome))
             NotApplied(log, command.OrderId, command.Answer!.Status, outcome, null);
 
-        // A cancelled payment's checks end at the last one, whatever it could not apply; a pending payment's end
-        // with its verdict.
+        // A cancelled payment's checks end at the last one, whatever it could not apply, unless money was found:
+        // that is checked until it is back (ADR-255). A pending payment's end with its verdict.
         if (command.Closing &&
             intent.Status == PaymentIntentStatus.Cancelled &&
-            outcome != ReconciliationOutcomes.Late &&
+            outcome is not (ReconciliationOutcomes.Late or ReconciliationOutcomes.ReturnOwed) &&
             intent.StopChecking())
         {
             outcome = ReconciliationOutcomes.Closed;
@@ -104,6 +104,14 @@ public sealed class ApplyProviderStatusHandler(
             NotificationOutcomes.Late => ReconciliationOutcomes.Late,
             NotificationOutcomes.Mismatch => ReconciliationOutcomes.Mismatch,
             NotificationOutcomes.Unapplied => ReconciliationOutcomes.Unapplied,
+
+            // ADR-255: money a notification or an earlier check reported is still held, and its return still owed.
+            NotificationOutcomes.Repeat when intent.OwesReturn && report.Kind != ProviderNotification.Declined =>
+                ReconciliationOutcomes.ReturnOwed,
+
+            // The provider no longer holds it: a person voided it there, or the authorisation lapsed.
+            NotificationOutcomes.Repeat when intent.RecordReturnAfterCancellation(now) =>
+                ReconciliationOutcomes.Returned,
 
             // The provider ended a payment the cancellation had already ended: nothing is left to learn.
             NotificationOutcomes.Repeat when intent.StopChecking() => ReconciliationOutcomes.Closed,

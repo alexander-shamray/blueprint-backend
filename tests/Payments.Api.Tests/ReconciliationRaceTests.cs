@@ -71,9 +71,10 @@ public sealed class ReconciliationRaceTests(ServiceFixture fixture) : IAsyncLife
             }
             else
             {
-                // The cancellation won: its decline is the verdict, and the payment is reported for review.
+                // The cancellation won: its decline is the verdict, and the payment is reported for review and
+                // returned (ADR-255).
                 (await StatusAsync(order)).ShouldBe("Cancelled", $"round {round}");
-                (await reconciled).ShouldBe(ReconciliationOutcomes.Late, $"round {round}");
+                (await reconciled).ShouldBe(ReconciliationOutcomes.Returned, $"round {round}");
                 (await RefundsAsync(order)).ShouldBe(0, $"round {round}");
             }
 

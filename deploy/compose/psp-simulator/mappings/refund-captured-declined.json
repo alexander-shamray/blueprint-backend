@@ -1,0 +1,28 @@
+{
+  "Guid": "5b7e3f0a-0053-4000-8000-000000000053",
+  "Title": "A refund of an 06_09 payment, which reads captured, is declined as refund_window_closed",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "WildcardMatcher",
+          "Pattern": "/v2/payments/psp_06_09*/refunds"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ]
+  },
+  "Response": {
+    "StatusCode": 402,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "BodyAsJson": {
+      "status": "declined",
+      "code": "refund_window_closed"
+    }
+  }
+}
