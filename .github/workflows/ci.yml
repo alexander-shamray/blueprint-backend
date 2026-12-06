@@ -1052,6 +1052,11 @@ jobs:
       - run: dotnet build Platform.slnx --no-restore -c Release
         if: needs.changes.outputs.code != 'false'
 
+      # A shard runs the whole solution too, so it needs the build job's limit.
+      - name: Raise the inotify instance limit
+        if: needs.changes.outputs.code != 'false'
+        run: sudo sysctl -w fs.inotify.max_user_instances=1024
+
       # ADR-010 already made real infrastructure non-optional, and a category
       # is not a skip: selected out, a test is not reported as passing;
       # selected in, it needs the daemon exactly as before. The runner has one.
