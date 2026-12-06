@@ -99,9 +99,11 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         view!.Intent!.Status.ShouldBe("Captured");
         view.Refunds.ShouldBe(
         [
-            new RefundView(first, "Refund", "Succeeded", 10m, "EUR", "goodwill", "psp_x", Cancelled, IntentCreated, null),
             new RefundView(
-                second, "Refund", "Failed", 5m, "EUR", "goodwill", "psp_x", IntentCreated, Voided, "refund_window_closed"),
+                first, "Refund", "Succeeded", 10m, "EUR", "goodwill", "psp_x", Cancelled, IntentCreated, null),
+            new RefundView(
+                second, "Refund", "Failed", 5m, "EUR", "goodwill", "psp_x", IntentCreated, Voided,
+                "refund_window_closed"),
             new RefundView(third, "Refund", "Accepted", 3m, "EUR", "goods_returned", "psp_x", Voided, null, null)
         ]);
     }

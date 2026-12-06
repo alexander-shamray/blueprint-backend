@@ -98,7 +98,7 @@ public class PaymentIntentRefundTests
         intent.DeclineReason.ShouldBe(DeclineReasons.OneStepUnsupported);
         intent.Reference.ShouldBe("psp_06_1");
         intent.NextCheckAt.ShouldBeNull();
-        intent.DomainEvents.ShouldBeEmpty("ADR-258: the saga's wait has lapsed or will, and a late decline would fault");
+        intent.DomainEvents.ShouldBeEmpty("ADR-258: the saga's wait has lapsed or will, and a late decline faults");
     }
 
     [Fact]

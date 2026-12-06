@@ -8,7 +8,7 @@ namespace Payments.Application.Refunds;
 public static class RefundAnswers
 {
     /// <summary>Settles a refund just asked for, or leaves it accepted with a check owed on its payment.</summary>
-    /// <remarks>The caller holds the order's lock; a fault never reaches here, since it is no answer.</remarks>
+    /// <remarks>ADR-258: the caller holds the order's lock; a fault never reaches here, being no answer.</remarks>
     public static void Record(Refund refund, RefundResult answer, PaymentIntent intent, DateTimeOffset now)
     {
         switch (answer)

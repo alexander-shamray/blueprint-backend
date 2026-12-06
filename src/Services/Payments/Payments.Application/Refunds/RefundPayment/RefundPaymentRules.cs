@@ -3,7 +3,7 @@ using Payments.Application.Provider;
 
 namespace Payments.Application.Refunds.RefundPayment;
 
-/// <summary>What a refund command may carry, in one place for the HTTP route's validator and the bus's mapper.</summary>
+/// <summary>What a refund command may carry, in one place for the HTTP route's validator and the bus mapper.</summary>
 /// <remarks>ADR-258: the two wires refuse the same things, each in its own way (§9.8, §10.5).</remarks>
 public static class RefundPaymentRules
 {

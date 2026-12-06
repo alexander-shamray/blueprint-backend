@@ -10,7 +10,7 @@ using Xunit;
 namespace Web.Bff.Tests;
 
 /// <summary>ADR-258's <c>bff.OrderRefunds</c> over orders the version before refunded, up and down.</summary>
-/// <remarks>On a database of its own beside the fixture's, so no other suite sees a schema half migrated.</remarks>
+/// <remarks>On a database of its own beside the fixture's, so no suite sees ADR-258's schema half migrated.</remarks>
 [Collection(nameof(BffIntegrationCollection))]
 public sealed class OrderRefundMigrationTests(BffServiceFixture fixture)
 {

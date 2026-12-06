@@ -54,7 +54,7 @@ public sealed class ProviderSide(HttpClient simulator, HttpClient payments, stri
     }
 
     /// <summary>The accepted refund named <paramref name="refundId"/>; with none, the newest accepted.</summary>
-    /// <remarks>One the console settled already is found again, and Payments answers its second verdict 204.</remarks>
+    /// <remarks>ADR-258: one the console settled is found again, and Payments answers a second verdict 204.</remarks>
     public async Task<AcceptedRefund?> FindRefundAsync(Guid? refundId, CancellationToken ct)
     {
         using HttpResponseMessage response =
@@ -96,7 +96,7 @@ public sealed class ProviderSide(HttpClient simulator, HttpClient payments, stri
     }
 
     /// <summary>Makes a read of the refund's payment list it as settled, the rest of the read as it was.</summary>
-    /// <remarks>ADR-258: the reconciliation loop then reads what the notification said, as a provider's would.</remarks>
+    /// <remarks>ADR-258: the reconciliation loop then reads what the notification said, as at a provider.</remarks>
     public async Task PinRefundAsync(AcceptedRefund refund, string kind, CancellationToken ct)
     {
         using HttpResponseMessage current =

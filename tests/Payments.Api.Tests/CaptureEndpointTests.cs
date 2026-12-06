@@ -201,7 +201,8 @@ public sealed class CaptureEndpointTests(ServiceFixture fixture) : IAsyncLifetim
             order))
             .ShouldBe("Accepted", "ADR-258: the row says the money is on its way, not that it is back");
         (await StagedAsync("PaymentRefunded")).ShouldBe(0);
-        (await ColumnAsync(order, "CONVERT(varchar(40), NextCheckAt)")).ShouldNotBeNull("the loop settles it where no notification does");
+        (await ColumnAsync(order, "CONVERT(varchar(40), NextCheckAt)"))
+            .ShouldNotBeNull("the loop settles it where no notification does");
     }
 
     /// <summary>An order placed and authorised over the broker, as the saga leaves it before despatch.</summary>

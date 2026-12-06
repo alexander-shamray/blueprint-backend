@@ -4,7 +4,7 @@ using Payments.Domain.Refunds;
 
 namespace Payments.Infrastructure.Persistence;
 
-/// <summary>No lock of its own: the handler's lock on the order's record serialises every write of its refunds.</summary>
+/// <summary>No lock of its own: the handler's lock on the order's record serialises its refunds' writes.</summary>
 internal sealed class RefundRepository(PaymentsDbContext db) : IRefundRepository
 {
     public Task<Refund?> GetAsync(RefundId id, CancellationToken ct) =>

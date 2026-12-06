@@ -7,9 +7,8 @@ namespace Payments.Domain.Refunds;
 
 /// <summary>§3.2's money back: one authorisation voided, or one refund of money taken, under its own id.</summary>
 /// <remarks>
-/// ADR-258: an order may hold several, and each is an entity of its payment's aggregate and no root, since what is
-/// refundable is a rule over the intent and its refunds together (§2.3 principle 3). Every move is guarded by the
-/// status and answers whether it was made, as <see cref="PaymentIntent"/>'s moves do (ADR-235).
+/// ADR-258: an order may hold several, each an entity of its payment's aggregate and no root (§2.3 principle 3).
+/// A move is guarded by the status and answers whether it was made, as <see cref="PaymentIntent"/>'s do.
 /// </remarks>
 public sealed class Refund : Entity<RefundId>, IHasDomainEvents
 {

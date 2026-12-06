@@ -4,7 +4,7 @@ using Common.Contracts.Payments.V1;
 
 namespace Ordering.Application.Orders.FlagOrderForReview;
 
-/// <summary>A refund refused for good is for a person, since money owed to a customer is not back: a review row.</summary>
+/// <summary>A refund refused for good is for a person, since money owed a customer is not back: a review row.</summary>
 /// <remarks>
 /// ADR-258, by ADR-241's precedent: read beside the saga, which ended long before a refund, and the review's
 /// handler reads no instance. One row an order: Payments' read lists each refund that failed.
