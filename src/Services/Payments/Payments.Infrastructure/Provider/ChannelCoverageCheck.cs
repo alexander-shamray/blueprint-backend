@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
+using Payments.Domain.Refunds;
 using Payments.Infrastructure.Persistence;
 
 namespace Payments.Infrastructure.Provider;
@@ -20,8 +21,8 @@ public sealed partial class ChannelCoverageCheck(
 {
     /// <summary>The channels open intents name that no configured channel holds, in ordinal order.</summary>
     /// <remarks>
-    /// Open: pending; held and not voided, which a cancellation calls; or captured, which a refund may call for
-    /// as long as it stands (ADR-258).
+    /// Open: pending; held and not voided, which a cancellation calls; captured, which a refund may call for as
+    /// long as it stands; or unreturned with a refund the loop still asks about (ADR-258).
     /// </remarks>
     public async Task<IReadOnlyList<string>> UnconfiguredAsync(CancellationToken ct)
     {
@@ -31,6 +32,8 @@ public sealed partial class ChannelCoverageCheck(
         List<string> named = await db.PaymentIntents
             .Where(i => i.Status == PaymentIntentStatus.Pending ||
                         i.Status == PaymentIntentStatus.Captured ||
+                        (i.Status == PaymentIntentStatus.Unreturned &&
+                         db.Refunds.Any(r => r.Order == i.Id && r.Status == RefundStatus.Accepted)) ||
                         (i.Status == PaymentIntentStatus.Authorised && !db.Refunds.Any(r => r.Order == i.Id)))
             .Select(i => i.Channel)
             .Distinct()
