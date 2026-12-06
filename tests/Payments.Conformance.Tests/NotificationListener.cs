@@ -99,7 +99,7 @@ public sealed class NotificationListener : IAsyncDisposable
         [.. Deliveries.Where(d => d.Authentic && d.Reference == reference)];
 
     /// <summary>Makes the next signed delivery about <paramref name="reference"/> meet the fault.</summary>
-    /// <remarks>ADR-259: by reference, so a late report of a payment an earlier check opened is not taken for it.</remarks>
+    /// <remarks>ADR-259: by reference, so a late report of an earlier check's payment is not taken for it.</remarks>
     public void Arm(Fault fault, string reference)
     {
         lock (_gate)
