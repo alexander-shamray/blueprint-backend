@@ -260,6 +260,7 @@ decision looks wrong.
 | **ADR-251** | [The Payments chart renders every configured channel from paymentProvider.channels, amending ADR-234](adr/ADR-251-the-payments-chart-renders-every-configured-channel-from-paymentproviderchannels-amending-adr-234.md) |
 | **ADR-252** | [Payments' worker asks a provider about unreported payments, and may be switched off, amending ADR-104, ADR-235, ADR-241 and ADR-250](adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md) |
 | **ADR-253** | [A provider may be asked what it holds under a start key, amending ADR-234, ADR-235, ADR-241, ADR-245, ADR-246 and ADR-252](adr/ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md) |
+| **ADR-253** | [Tests run on Microsoft.Testing.Platform v2, superseding the VSTest-adapter passage of §12.1 (#2389)](adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md) |
 
 ---
 
