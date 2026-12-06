@@ -255,7 +255,7 @@ py -3.12 .github/pipeline-gate/pipeline_gate.py stages \
     ./TestResults/architecture ./TestResults/unit ./TestResults/integration
 ```
 
-**The logger and the directories are not decoration.** The gate counts from
+**The TRX report and the directories are not decoration.** The gate counts from
 TRX and looks for those three directory names, so a bare `dotnet test` runs
 the stages and leaves it nothing to read. What it asserts over them is
 [its README](../.github/pipeline-gate/README.md)'s. **Nor is the `rm`**: the
