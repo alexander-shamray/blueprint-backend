@@ -2373,8 +2373,8 @@ host's code reads it, and the host refuses to start without a required one.
 | Key | Kind | Source | Required |
 |---|---|---|---|
 | `Payments__DefaultChannel` | Config | ConfigMap | ✓ — **Payments only**; the channel a new intent is opened on (ADR-234), and the host refuses to start unless it names a configured one |
-| `Payments__Channels__default__BaseUrl` | Config | ConfigMap | ✓ — **Payments only**; the provider's address, and the host refuses to start without it |
-| `Payments__Channels__default__ApiKey` | Secret | External Secrets | ✓ — **Payments only**; the provider's credential, and the host refuses to start without it |
+| `Payments__Channels__default__BaseUrl` | Config | ConfigMap | ✓ — **Payments only**; the provider's address, and the host refuses to start without it for each channel it configures; `default` is what the flat chart keys render |
+| `Payments__Channels__default__ApiKey` | Secret | External Secrets | ✓ — **Payments only**; the provider's credential, and the host refuses to start without it for each channel it configures; `default` is what the flat chart keys render |
 | `Payments__Channels__default__NotificationSecret` | Secret | External Secrets | **Payments only**; what a channel signs its notifications with, and unset the host refuses every one (ADR-241) |
 | `Payments__Channels__default__NotificationSecretPrevious` | Secret | External Secrets | **Payments only**; stated only while the secret above is rotated (`docs/secrets.md`) |
 | `Payments__Channels__default__ReturnUrl`, `Payments__Channels__default__Description`, `Payments__Channels__default__Locale` | Config | ConfigMap | **Payments only**; optional, told to the provider at a start (ADR-234) |
