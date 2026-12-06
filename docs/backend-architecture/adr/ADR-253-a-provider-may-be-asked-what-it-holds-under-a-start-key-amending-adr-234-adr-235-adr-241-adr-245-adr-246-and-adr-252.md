@@ -88,6 +88,12 @@ A channel that does not offer the read is otherwise started again as
 before on the bus, and is now also started again by the loop, once for
 each check until a reference is recorded or the grace ends.
 
+The bus now relies on the loop: a redelivery that reads nothing while its
+first Start is still in flight opens nothing and is done, and only a later
+check finds the payment. With `payments-reconciliation` switched off, or
+past the grace, that payment is not undone; ADR-252's "behaves as it did
+before this record" no longer holds for it.
+
 A notification for a `Cancelled` intent with no reference still answers
 `409`
 ([ADR-245](ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md))

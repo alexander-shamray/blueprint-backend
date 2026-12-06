@@ -140,7 +140,9 @@ outcomes and the runbooks for them are owed by a later change, as is a
 [ADR-253](ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)**:
 a cancellation ends no check, the claim takes a `Cancelled` intent with
 no reference too, and an intent with none has `StartPaymentCommand`
-dispatched. "Which nothing asks about" above no longer holds.
+dispatched. "Which nothing asks about" above no longer holds. Nor does
+the switch row's account of the worker off: a cancelled payment whose
+Start landed after a read by key found nothing is then not undone.
 
 ---
 
