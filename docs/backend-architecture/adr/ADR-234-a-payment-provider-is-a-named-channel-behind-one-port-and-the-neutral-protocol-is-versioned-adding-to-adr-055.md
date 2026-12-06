@@ -64,6 +64,11 @@ retry policy does not retry `UnknownPaymentChannelException`.
 faults, so one channel's outage stops the endpoint's work for the others
 although their circuits are separate.
 
+**Amended by
+[ADR-251](ADR-251-the-payments-chart-renders-every-configured-channel-from-paymentproviderchannels-amending-adr-234.md)**:
+the chart renders every channel of `paymentProvider.channels`, and the flat
+keys render `default` for one release.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
