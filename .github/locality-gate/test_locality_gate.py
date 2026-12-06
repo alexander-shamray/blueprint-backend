@@ -264,8 +264,8 @@ class TouchSetGrammar(unittest.TestCase):
         # patterns never read, so a hidden `| Class | E |` beside a shown ` | Class | D |` would be judged as E. The
         # first seven rows are the payload's test_pr_helpers.py's, since pr-locality.sh refuses the same.
         table = "| Class | D |\n| Touch set | docs/x.md |\n"
-        # The rest only this gate refuses: a decoy in another case, marked up, look-alike, quoted or listed is shown
-        # as the table while the rows read are elsewhere, so it is refused on either side of them.
+        # The rest only this gate refuses: a decoy label spelled by a character reference or a look-alike letter is
+        # shown as the table while the rows read are elsewhere, so it is refused on either side of them.
         for row in (" | Class | E |", "   | Touch set | src/y.py |", "Class | E |", "Touch set | src/y.py |",
                     "|\tClass | E |", "\t| Class | E |", "| Touch set\t| src/y.py |", "| class | E |",
                     "| CLASS | E |", "| Touch Set | src/y.py |", "| Touch  set | src/y.py |", "> | Class | E |",

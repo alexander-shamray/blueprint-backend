@@ -68,17 +68,12 @@ for the first two; this gate is §3 enforced.
   GitHub may still show it as the table while the rows read are elsewhere.
   A non-ASCII letter where the row has an ASCII one counts as a look-alike,
   failing closed, since only a confusables table could tell. The payload's
-  `.claude/scripts/pr-locality.sh` refuses the forms that open a line the
-  same way, from the harness sync that brings it here; until the sync
-  carrying blueprint-harness#826 lands, the copy here still refuses a row
-  after an autolink opening a line, which this gate passes. Only this gate
-  refuses a start inside a fence opened after a list item, block quote or
-  HTML block, which GitHub may have ended already; a row after such a
-  fence holding a line less indented than its opener; a tag, processing
-  instruction, declaration or CDATA section opened mid-line; a link
-  reference definition; and a row in another case, marked up, look-alike,
-  quoted or listed. There the helper passes a body CI refuses until
-  blueprint-harness mirrors them.
+  `.claude/scripts/pr-locality.sh` refuses the forms above the same way,
+  from the harness sync that brought it here. Only this gate refuses a row
+  after a fence opened after a list item, block quote or HTML block when a
+  line less indented than its opener sits inside it, and a decoy label
+  spelled by a character reference or a non-ASCII letter. There the helper
+  passes a body CI refuses until blueprint-harness mirrors them.
 - [`classes.yml`](classes.yml), the one place the class → tree-set map
   lives. The contract's table states each class in words and cites the file.
   It is read by a parser that accepts the one shape the file's header states
