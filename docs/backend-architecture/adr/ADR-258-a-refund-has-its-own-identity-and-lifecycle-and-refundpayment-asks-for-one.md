@@ -31,7 +31,9 @@ the one-step refund's, `OneStepRefundId`
 [ADR-246](ADR-246-money-taken-in-one-step-and-not-returned-is-kept-unreturned-and-the-cancellation-that-follows-declines-nothing.md));
 and a late return's, `LateRefundId`
 ([ADR-255](ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)).
-Each now writes its row whatever its provider answers.
+Each now writes its row whatever its provider answers, but one: a one-step
+refund for an intent already cancelled that is not made at once still faults
+and rolls back, as ADR-246 has it, and writes no row.
 
 `RefundPayment` asks for a fourth: a command on `payments-commands`, and `POST
 /v1/payments/{orderId}/refunds` under `PaymentsPermissions.Admin`, which the
