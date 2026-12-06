@@ -51,8 +51,8 @@ its provider holds a payment for.
 
 The server sends nothing by itself. A read answers fixed figures whatever
 was opened, a payment waiting on the customer gets no verdict until one is
-reported, an accepted refund never settles, and a reference of
-`psp_unknown` reads as 404.
+reported, an accepted refund does not settle until its verdict is reported,
+and a reference of `psp_unknown` reads as 404.
 
 So an order whose total ends in `03` or `04` leaves its payment pending in
 Payments, its action readable at `GET /api/v1/payments/{orderId}/action` by
@@ -84,6 +84,29 @@ Once Payments answers `204`, a read of that reference here answers the
 verdict too. It exits 0 when the notification was taken, 1 when it was not
 or nothing was found to report on, and 2 on a line or an address it does
 not take.
+
+## Settling an accepted refund
+
+A refund the server answered `accepted` stays so in Payments, which checks
+it on its reconciliation loop and reads here that nothing changed, until
+the console says what became of it
+([ADR-258](../../../docs/backend-architecture/adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)):
+
+```bash
+dotnet run --project tools/psp-simulator -- refund-succeeded
+dotnet run --project tools/psp-simulator -- refund-failed --refund <refund id>
+```
+
+With no refund id it takes the newest refund the simulator answered
+`accepted`; an id is the `RefundId` column of the refund's row in
+`payments.Refunds`, which is the id the adapter sent. It reads the refund's
+payment, amount and currency from the server's request log and reports
+`refund_succeeded` or `refund_failed` signed, with that id. Once Payments
+answers `204`, a read of the payment here lists the refund as `succeeded`
+or `failed` beside what the read answered before, so the loop reads the
+same verdict. The exit codes are the ones above.
+
+## Addresses
 
 It defaults to Compose's published ports and secret, and reads
 `PSP_SIMULATOR_URL`, `PAYMENTS_URL`, `PSP_CHANNEL` and

@@ -9,6 +9,9 @@ namespace PspSimulator;
 /// <summary>A payment the simulator opened, as its request log holds the start and its answer.</summary>
 public sealed record OpenedPayment(string Reference, long AmountMinor, string Currency, string Status);
 
+/// <summary>A refund the simulator answered <c>accepted</c>, as its request log holds the request (ADR-258).</summary>
+public sealed record AcceptedRefund(string Reference, Guid RefundId, long AmountMinor, string Currency);
+
 /// <summary>
 /// The provider's half that WireMock's mappings cannot be (ADR-249): it reads what the simulator opened from the
 /// simulator's own log, reports a verdict on it signed, and pins the simulator's read of that payment to the verdict.
@@ -18,8 +21,11 @@ public sealed class ProviderSide(HttpClient simulator, HttpClient payments, stri
     public const string Authorised = "authorised";
     public const string Declined = "declined";
     public const string ActionRequired = "action_required";
+    public const string RefundSucceeded = "refund_succeeded";
+    public const string RefundFailed = "refund_failed";
 
     private const string StartPath = "/v2/payments";
+    private const string RefundsSegment = "/refunds";
 
     /// <summary>The start that answered <paramref name="reference"/>; with none, the newest waiting one.</summary>
     public async Task<OpenedPayment?> FindAsync(string? reference, CancellationToken ct)
@@ -39,15 +45,103 @@ public sealed class ProviderSide(HttpClient simulator, HttpClient payments, stri
             if (reference is null ? opened.Status != ActionRequired : opened.Reference != reference)
                 continue;
 
-            DateTime at = entry.GetProperty("Request").TryGetProperty("DateTime", out JsonElement stamp)
-                && stamp.TryGetDateTime(out DateTime parsed)
-                    ? parsed
-                    : DateTime.MinValue;
+            DateTime at = At(entry);
             if (found is null || at > newest)
                 (found, newest) = (opened, at);
         }
 
         return found;
+    }
+
+    /// <summary>The accepted refund named <paramref name="refundId"/>; with none, the newest accepted.</summary>
+    /// <remarks>One the console settled already is found again, and Payments answers its second verdict 204.</remarks>
+    public async Task<AcceptedRefund?> FindRefundAsync(Guid? refundId, CancellationToken ct)
+    {
+        using HttpResponseMessage response =
+            await simulator.GetAsync(new Uri("__admin/requests", UriKind.Relative), ct);
+        response.EnsureSuccessStatusCode();
+        await using Stream body = await response.Content.ReadAsStreamAsync(ct);
+        using JsonDocument log = await JsonDocument.ParseAsync(body, cancellationToken: ct);
+
+        AcceptedRefund? found = null;
+        DateTime newest = DateTime.MinValue;
+        foreach (JsonElement entry in log.RootElement.EnumerateArray())
+        {
+            if (Accepted(entry) is not { } accepted || (refundId is not null && accepted.RefundId != refundId))
+                continue;
+
+            DateTime at = At(entry);
+            if (found is null || at > newest)
+                (found, newest) = (accepted, at);
+        }
+
+        return found;
+    }
+
+    /// <summary>Sends the refund's verdict, signed, with the refund's own id and money (ADR-258).</summary>
+    public async Task<HttpStatusCode> ReportRefundAsync(AcceptedRefund refund, string kind, CancellationToken ct)
+    {
+        string body = NotificationSigner.Body(
+            "evt_sim_" + Guid.NewGuid().ToString("N"),
+            refund.Reference,
+            kind,
+            refund.AmountMinor,
+            refund.Currency,
+            $"\"refundId\":\"{refund.RefundId}\"");
+
+        using HttpRequestMessage request = NotificationSigner.Request(channel, secret, body);
+        using HttpResponseMessage response = await payments.SendAsync(request, ct);
+
+        return response.StatusCode;
+    }
+
+    /// <summary>Makes a read of the refund's payment list it as settled, the rest of the read as it was.</summary>
+    /// <remarks>ADR-258: the reconciliation loop then reads what the notification said, as a provider's would.</remarks>
+    public async Task PinRefundAsync(AcceptedRefund refund, string kind, CancellationToken ct)
+    {
+        using HttpResponseMessage current =
+            await simulator.GetAsync(new Uri($"{StartPath.TrimStart('/')}/{refund.Reference}", UriKind.Relative), ct);
+        current.EnsureSuccessStatusCode();
+        await using Stream stream = await current.Content.ReadAsStreamAsync(ct);
+        using JsonDocument was = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+        if (was.RootElement.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException($"A read of {refund.Reference} is not a payment.");
+
+        using MemoryStream read = new();
+        using (Utf8JsonWriter writer = new(read))
+        {
+            writer.WriteStartObject();
+            foreach (JsonProperty member in was.RootElement.EnumerateObject())
+            {
+                if (member.Name != "refunds")
+                    member.WriteTo(writer);
+            }
+
+            writer.WriteStartArray("refunds");
+            if (was.RootElement.TryGetProperty("refunds", out JsonElement others)
+                && others.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement other in others.EnumerateArray())
+                {
+                    if (Text(other, "refundId") != refund.RefundId.ToString())
+                        other.WriteTo(writer);
+                }
+            }
+
+            writer.WriteStartObject();
+            writer.WriteString("refundId", refund.RefundId);
+            writer.WriteString("status", kind == RefundSucceeded ? "succeeded" : "failed");
+            writer.WriteNumber("amountMinor", refund.AmountMinor);
+            writer.WriteEndObject();
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+
+        await PinAsync(
+            refund.Reference,
+            $"A read of {refund.Reference} lists the refunds settled for it",
+            Encoding.UTF8.GetString(read.ToArray()),
+            ct);
     }
 
     /// <summary>Sends <paramref name="kind"/> for the payment, signed, and answers what Payments answered.</summary>
@@ -89,19 +183,29 @@ public sealed class ProviderSide(HttpClient simulator, HttpClient payments, stri
             writer.WriteEndObject();
         }
 
+        await PinAsync(
+            payment.Reference,
+            $"A read of {payment.Reference} answers the verdict reported for it",
+            Encoding.UTF8.GetString(read.ToArray()),
+            ct);
+    }
+
+    // One mapping a reference, above the static ones, so the last pin of a payment replaces the one before.
+    private async Task PinAsync(string reference, string title, string read, CancellationToken ct)
+    {
         using MemoryStream mapping = new();
         using (Utf8JsonWriter writer = new(mapping))
         {
             writer.WriteStartObject();
-            writer.WriteString("Guid", PinId(payment.Reference));
-            writer.WriteString("Title", $"A read of {payment.Reference} answers the verdict reported for it");
+            writer.WriteString("Guid", PinId(reference));
+            writer.WriteString("Title", title);
             writer.WriteNumber("Priority", 0);
             writer.WriteStartObject("Request");
             writer.WriteStartObject("Path");
             writer.WriteStartArray("Matchers");
             writer.WriteStartObject();
             writer.WriteString("Name", "ExactMatcher");
-            writer.WriteString("Pattern", $"{StartPath}/{payment.Reference}");
+            writer.WriteString("Pattern", $"{StartPath}/{reference}");
             writer.WriteEndObject();
             writer.WriteEndArray();
             writer.WriteEndObject();
@@ -114,7 +218,7 @@ public sealed class ProviderSide(HttpClient simulator, HttpClient payments, stri
             writer.WriteStartObject("Headers");
             writer.WriteString("Content-Type", "application/json");
             writer.WriteEndObject();
-            writer.WriteString("Body", Encoding.UTF8.GetString(read.ToArray()));
+            writer.WriteString("Body", read);
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
@@ -128,6 +232,42 @@ public sealed class ProviderSide(HttpClient simulator, HttpClient payments, stri
 
     private static Guid PinId(string reference) =>
         new(SHA256.HashData(Encoding.UTF8.GetBytes(reference)).AsSpan(0, 16));
+
+    private static DateTime At(JsonElement entry) =>
+        entry.GetProperty("Request").TryGetProperty("DateTime", out JsonElement stamp)
+        && stamp.TryGetDateTime(out DateTime parsed)
+            ? parsed
+            : DateTime.MinValue;
+
+    // A logged refund answered 202: the path's reference and the request's refund id and money.
+    private static AcceptedRefund? Accepted(JsonElement entry)
+    {
+        if (!entry.TryGetProperty("Request", out JsonElement request)
+            || !entry.TryGetProperty("Response", out JsonElement response)
+            || Text(request, "Method") is not { } method
+            || !method.Equals("POST", StringComparison.OrdinalIgnoreCase)
+            || Text(request, "Path") is not { } path
+            || !path.StartsWith(StartPath + "/", StringComparison.Ordinal)
+            || !path.EndsWith(RefundsSegment, StringComparison.Ordinal)
+            || StatusCode(response) != 202)
+        {
+            return null;
+        }
+
+        string reference = path[(StartPath.Length + 1)..^RefundsSegment.Length];
+        using JsonDocument? sent = Body(request);
+        if (reference.Length == 0 || reference.Contains('/', StringComparison.Ordinal) || sent is null
+            || !sent.RootElement.TryGetProperty("refundId", out JsonElement id)
+            || !id.TryGetGuid(out Guid refundId)
+            || !sent.RootElement.TryGetProperty("amountMinor", out JsonElement amount)
+            || !amount.TryGetInt64(out long amountMinor)
+            || Text(sent.RootElement, "currency") is not { } currency)
+        {
+            return null;
+        }
+
+        return new AcceptedRefund(reference, refundId, amountMinor, currency);
+    }
 
     // A logged start answered 201: the request's money and the answer's reference and status.
     private static OpenedPayment? Opened(JsonElement entry)
