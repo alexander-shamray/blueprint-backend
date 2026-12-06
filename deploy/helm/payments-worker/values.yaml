@@ -12,8 +12,8 @@ workload:
 # that waits, so no autoscaler sets this (ADR-063).
 replicaCount: 2
 
-# §15.5's canary track, off, and nothing turns it on: the release declares no
-# signal a rung could read, so the rollout rolls it in place (ADR-250).
+# §15.5's canary track, off, and the chart refuses it on: the release declares
+# no signal a rung could read, so the rollout rolls it in place (ADR-250).
 canary:
   enabled: false
 
