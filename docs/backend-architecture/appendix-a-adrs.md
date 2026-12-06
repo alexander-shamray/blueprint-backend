@@ -260,6 +260,7 @@ decision looks wrong.
 | **ADR-251** | [The Payments chart renders every configured channel from paymentProvider.channels, amending ADR-234](adr/ADR-251-the-payments-chart-renders-every-configured-channel-from-paymentproviderchannels-amending-adr-234.md) |
 | **ADR-251** | [Payments' worker asks a provider about each payment it has not reported on, and may be switched off, amending ADR-104 and ADR-250](adr/ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-and-adr-250.md) |
 | **ADR-251** | [Payments' worker asks a provider about each payment it has not reported on, and may be switched off, amending ADR-104, ADR-235, ADR-241 and ADR-250](adr/ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md) |
+| **ADR-251** | [Payments' worker asks a provider about unreported payments, and may be switched off, amending ADR-104, ADR-235, ADR-241 and ADR-250](adr/ADR-251-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md) |
 
 ---
 
