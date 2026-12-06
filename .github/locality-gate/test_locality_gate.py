@@ -335,6 +335,7 @@ class TouchSetGrammar(unittest.TestCase):
             ("a hiding element self-closed", "text <details/>\n\n" + table),
             ("a hidden element self-closed", "text <span hidden/>\n\n" + table),
             ("an element not known to show", "text <form>\n\n" + table),
+            ("a ruby fallback a browser hides", "text <rp>\n\n" + table),
             # Only an exact end tag outside another tag's quotes and outside a comment closes the element.
             ("a longer end tag", "x <details>y</detailsx>\n\n" + table),
             ("an end tag in an attribute", "x <details><a title=\"</details>\">z</a>\n\n" + table),

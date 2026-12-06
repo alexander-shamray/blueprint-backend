@@ -77,9 +77,10 @@ _HTML_ELEMENTS = frozenset(
     "spacer span strike strong style sub summary sup svg table tbody td template textarea tfoot th thead time title "
     "tr track tt u ul var video wbr xmp".split())
 _VOID = frozenset("area base br col embed hr img input keygen link meta param source track wbr".split())
+# Elements a browser shows the content of. `rp` is not one: a browser that supports ruby hides it.
 _SHOWING = frozenset(
     "a abbr address article aside b bdi bdo big blockquote caption center cite code dd del dfn div dl dt em "
-    "figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup i ins kbd li main mark nav ol p picture pre q rb rp rt "
+    "figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup i ins kbd li main mark nav ol p picture pre q rb rt "
     "rtc ruby s samp section small span strike strong sub summary sup table tbody td tfoot th thead time tr tt u ul "
     "var".split())
 _HIDING_ATTRIBUTE = re.compile(r"[\s\"'](?:hidden|style)(?=[\s=/>]|$)", re.IGNORECASE)
