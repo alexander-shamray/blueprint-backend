@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Notifications.Application.Rendering;
 using Notifications.TestSupport;
@@ -73,6 +75,63 @@ public abstract class FulfilmentJourney(JourneyWorld world)
         AssertPaymentWasAskedOnce(order, here);
         AssertCarrierWasGivenTheAddress(order, here);
         await AssertTheCustomerWasToldAsync(order, here, placedAfter, deliveredBefore);
+    }
+
+    [Fact]
+    public async Task A_despatched_order_refunded_in_two_parts_is_told_twice_and_its_buyer_reads_the_sum()
+    {
+        // ADR-258: each refund has its own id, so the second is neither a repeat of the first nor lost after it.
+        Guid product = await world.PublishProductAsync(UnitPrice);
+        await world.StockAsync(product, Stocked);
+        JourneyOrder order = await world.PlaceAsync(product, Quantity, UnitPrice);
+        await using OrderTrace trace = OrderTrace.Start(world, order, Stocked);
+
+        await trace.UntilAsync(
+            s => s is { PaymentStatus: "Captured" },
+            Deadlines.Confirmed + Deadlines.Dispatched,
+            "the order's money taken on its despatch (ADR-257)");
+
+        using HttpClient payments =
+            JourneyWorld.ClientFor(world.PaymentsHost, Guid.CreateVersion7(), "payments:admin");
+        decimal[] parts = [UnitPrice, order.Total - UnitPrice];
+
+        foreach (decimal amount in parts)
+        {
+            using HttpResponseMessage answer = await payments.PostAsJsonAsync(
+                $"/v1/payments/{order.Id}/refunds",
+                new
+                {
+                    refundId = Guid.CreateVersion7(),
+                    amount,
+                    currency = world.Jurisdiction.Currency,
+                    reason = "goods_returned"
+                },
+                TestContext.Current.CancellationToken);
+            answer.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        await Convergence.UntilAsync(
+            async () => (await world.NoticesAsync(order)).Count(n => n == $"{TemplateKeys.PaymentRefunded}:Sent") == 2,
+            Deadlines.Notified,
+            "a refund notice sent for each of the two refunds");
+        await Convergence.UntilAsync(
+            async () => await world.ScalarAsync<decimal>(
+                JourneyWorld.Bff,
+                "SELECT RefundedAmount FROM bff.Orders WHERE OrderId = @p0",
+                order.Id) == order.Total,
+            Deadlines.Notified,
+            "the buyer's order reading the two refunds' sum");
+
+        (await world.ColumnAsync(
+                JourneyWorld.Payments,
+                "SELECT Status FROM payments.Refunds WHERE OrderId = @p0",
+                order.Id))
+            .ShouldBe(["Succeeded", "Succeeded"]);
+        (await world.ScalarAsync<int>(
+                JourneyWorld.Bff,
+                "SELECT COUNT(*) FROM bff.OrderRefunds WHERE OrderId = @p0",
+                order.Id))
+            .ShouldBe(2);
     }
 
     /// <summary>One authorisation, for the order's total in its currency's minor units, naming the customer.</summary>
