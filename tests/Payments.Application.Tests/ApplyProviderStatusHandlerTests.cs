@@ -158,11 +158,48 @@ public class ApplyProviderStatusHandlerTests
         intent.DomainEvents
             .ShouldHaveSingleItem()
             .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(intent.Id, Reference, Now));
-        intent.NextCheckAt.ShouldBeNull();
+        intent.NextCheckAt.ShouldBe(Now);
 
+        // ADR-255: the money is still there, so its return is still owed, and nobody is told twice.
         intent.ClearDomainEvents();
-        (await Apply(intent, Answer(status, captured: 42.10m))).ShouldBe(ReconciliationOutcomes.Stale);
+        (await Apply(intent, Answer(status, captured: 42.10m))).ShouldBe(ReconciliationOutcomes.ReturnOwed);
         intent.DomainEvents.ShouldBeEmpty();
+        intent.NextCheckAt.ShouldBe(Now);
+    }
+
+    [Fact]
+    public async Task A_late_payment_whose_return_is_recorded_is_asked_about_no_more()
+    {
+        PaymentIntent intent = Cancelled();
+        intent.ReportPaidAfterCancellation(Now);
+        intent.RecordReturnAfterCancellation(Now);
+
+        (await Apply(intent, Answer(ProviderPayment.Authorised))).ShouldBe(ReconciliationOutcomes.Stale);
+    }
+
+    [Fact]
+    public async Task A_late_payments_last_check_keeps_the_return_owed()
+    {
+        PaymentIntent intent = Cancelled();
+        intent.ReportPaidAfterCancellation(Now);
+
+        (await Apply(intent, Answer(ProviderPayment.Captured, captured: 42.10m), closing: true))
+            .ShouldBe(ReconciliationOutcomes.ReturnOwed);
+
+        intent.NextCheckAt.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task A_late_payment_its_provider_no_longer_holds_is_recorded_returned()
+    {
+        // A person voided it at the provider, or the authorisation lapsed: the money is back all the same.
+        PaymentIntent intent = Cancelled();
+        intent.ReportPaidAfterCancellation(Now);
+
+        (await Apply(intent, Answer(ProviderPayment.Voided))).ShouldBe(ReconciliationOutcomes.Returned);
+
+        intent.PaidAfterCancellationReturnedAt.ShouldBe(Now);
+        intent.NextCheckAt.ShouldBeNull();
     }
 
     [Theory]

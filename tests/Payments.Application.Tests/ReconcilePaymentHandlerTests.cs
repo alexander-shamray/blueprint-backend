@@ -5,6 +5,8 @@ using Payments.Application.Reconciliation;
 using Payments.Application.Reconciliation.ApplyProviderStatus;
 using Payments.Application.Reconciliation.EndUnansweredChecks;
 using Payments.Application.Reconciliation.ReconcilePayment;
+using Payments.Application.Reconciliation.RecordLateReturn;
+using Payments.Domain.Intents;
 using Shouldly;
 using Xunit;
 
@@ -150,6 +152,149 @@ public class ReconcilePaymentHandlerTests
         _dispatcher.Sent.ShouldBeEmpty();
     }
 
+    private static ProviderPayment Held(string status, params ProviderRefund[] refunds) =>
+        new("psp_1", status, 42.10m, status == ProviderPayment.Captured ? 42.10m : 0m, "EUR", refunds);
+
+    [Theory]
+    [InlineData(ReconciliationOutcomes.Late)]
+    [InlineData(ReconciliationOutcomes.ReturnOwed)]
+    public async Task A_late_authorisation_is_voided_under_a_key_of_its_own_and_recorded_returned(string applied)
+    {
+        _provider.Payment = Held(ProviderPayment.Authorised);
+        _dispatcher.Applied = applied;
+
+        (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Returned);
+
+        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(Order, "psp_1", AfterCancellation: true));
+        _provider.Refunds.ShouldBeEmpty();
+        _steps.ShouldBe([nameof(ApplyProviderStatusCommand), nameof(RecordLateReturnCommand)]);
+        _dispatcher.Sent[^1].ShouldBe(new RecordLateReturnCommand(Order, "psp_1", null));
+    }
+
+    [Fact]
+    public async Task A_late_capture_is_refunded_whole_under_an_id_of_its_own()
+    {
+        _provider.Payment = Held(ProviderPayment.Captured);
+        _dispatcher.Applied = ReconciliationOutcomes.Late;
+
+        (await Reconcile("psp_1", closing: true)).ShouldBe(ReconciliationOutcomes.Returned);
+
+        _provider.Voids.ShouldBeEmpty();
+        _provider.Refunds.ShouldHaveSingleItem().ShouldBe(
+            new RefundRequest(
+                RefundRequest.LateRefundId(Order),
+                "psp_1",
+                42.10m,
+                "EUR",
+                DeclineReasons.OrderCancelled));
+        _dispatcher.Sent[^1].ShouldBe(new RecordLateReturnCommand(Order, "psp_1", null));
+    }
+
+    [Fact]
+    public async Task A_refund_the_provider_took_and_has_not_settled_is_asked_about_again()
+    {
+        _provider.Payment = Held(ProviderPayment.Captured);
+        _provider.RefundAnswer = new RefundResult.Accepted();
+        _dispatcher.Applied = ReconciliationOutcomes.ReturnOwed;
+
+        (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Returning);
+
+        _dispatcher.Sent.OfType<RecordLateReturnCommand>().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_refund_the_provider_refuses_is_recorded_for_a_person()
+    {
+        _provider.Payment = Held(ProviderPayment.Captured);
+        _provider.RefundAnswer = new RefundResult.Declined("refund_window_closed");
+        _dispatcher.Applied = ReconciliationOutcomes.Late;
+
+        (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Unreturned);
+
+        _dispatcher.Sent[^1].ShouldBe(new RecordLateReturnCommand(Order, "psp_1", "refund_window_closed"));
+    }
+
+    [Fact]
+    public async Task Money_a_person_already_returned_is_recorded_and_not_refunded_twice()
+    {
+        _provider.Payment = Held(
+            ProviderPayment.Captured,
+            new ProviderRefund(Guid.NewGuid(), ProviderRefund.Succeeded, 42.10m));
+        _dispatcher.Applied = ReconciliationOutcomes.ReturnOwed;
+
+        (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Returned);
+
+        _provider.Refunds.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Only_what_is_not_yet_back_is_refunded()
+    {
+        _provider.Payment = Held(
+            ProviderPayment.Captured,
+            new ProviderRefund(Guid.NewGuid(), ProviderRefund.Succeeded, 10m),
+            new ProviderRefund(Guid.NewGuid(), ProviderRefund.Failed, 30m));
+        _dispatcher.Applied = ReconciliationOutcomes.ReturnOwed;
+
+        (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Returned);
+
+        _provider.Refunds.ShouldHaveSingleItem().Amount.ShouldBe(32.10m);
+    }
+
+    [Fact]
+    public async Task A_refund_still_in_flight_at_the_provider_is_waited_for_without_another()
+    {
+        _provider.Payment = Held(
+            ProviderPayment.Captured,
+            new ProviderRefund(RefundRequest.LateRefundId(Order), ProviderRefund.Accepted, 42.10m));
+        _dispatcher.Applied = ReconciliationOutcomes.ReturnOwed;
+
+        (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Returning);
+
+        _provider.Refunds.ShouldBeEmpty();
+        _dispatcher.Sent.OfType<RecordLateReturnCommand>().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_late_refund_the_provider_took_and_then_failed_is_for_a_person_and_not_sent_again()
+    {
+        // Under the refund's id the provider would replay "accepted" for ever.
+        _provider.Payment = Held(
+            ProviderPayment.Captured,
+            new ProviderRefund(RefundRequest.LateRefundId(Order), ProviderRefund.Failed, 42.10m));
+        _dispatcher.Applied = ReconciliationOutcomes.ReturnOwed;
+
+        (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Unreturned);
+
+        _provider.Refunds.ShouldBeEmpty();
+        _dispatcher.Sent[^1].ShouldBe(
+            new RecordLateReturnCommand(Order, "psp_1", ReconcilePaymentHandler.RefundFailed));
+    }
+
+    [Fact]
+    public async Task A_void_that_faults_records_nothing_so_the_next_check_finds_the_money_again()
+    {
+        _provider.Payment = Held(ProviderPayment.Authorised);
+        _provider.VoidFault = new PaymentProviderUnavailableException("down");
+        _dispatcher.Applied = ReconciliationOutcomes.Late;
+
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(() => Reconcile("psp_1"));
+
+        _dispatcher.Sent.OfType<RecordLateReturnCommand>().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_payment_that_is_not_late_is_returned_nothing()
+    {
+        _provider.Payment = Held(ProviderPayment.Authorised);
+        _dispatcher.Applied = ReconciliationOutcomes.Settled;
+
+        (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Settled);
+
+        _provider.Voids.ShouldBeEmpty();
+        _provider.Refunds.ShouldBeEmpty();
+    }
+
     private sealed class Dispatcher(List<string> steps) : IDispatcher
     {
         public string Applied { get; set; } = ReconciliationOutcomes.Pending;
@@ -170,6 +315,8 @@ public class ReconcilePaymentHandlerTests
                 ApplyProviderStatusCommand => Result.Success(Applied),
                 StartPaymentCommand => Started,
                 EndUnansweredChecksCommand => Result.Success(Ended),
+                RecordLateReturnCommand late => Result.Success(
+                    late.Refusal is null ? ReconciliationOutcomes.Returned : ReconciliationOutcomes.Unreturned),
                 _ => throw new NotSupportedException($"{command.GetType().Name} is not this handler's to send.")
             };
 

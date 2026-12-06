@@ -14,8 +14,21 @@ public static class ReconciliationOutcomes
     /// <summary>A cancelled intent with no reference, whose channel holds nothing under its start key.</summary>
     public const string Unheld = "unheld";
 
-    /// <summary>Money the provider holds for a payment its order's cancellation ended.</summary>
+    /// <summary>Money the provider holds for a payment its order's cancellation ended, reported by this check.</summary>
+    /// <remarks>ADR-255: what the loop counts is what came of the return that follows it.</remarks>
     public const string Late = "late";
+
+    /// <summary>That money, which an earlier report named and nothing has returned yet.</summary>
+    public const string ReturnOwed = "return_owed";
+
+    /// <summary>The money went back: an authorisation was voided or a capture refunded.</summary>
+    public const string Returned = "returned";
+
+    /// <summary>The provider took the refund and has not settled it; the next check asks again under its id.</summary>
+    public const string Returning = "returning";
+
+    /// <summary>The provider refused the refund, which is for a person and is asked no more.</summary>
+    public const string Unreturned = "unreturned";
 
     /// <summary>The provider holds no payment under the reference.</summary>
     public const string Unknown = "unknown";

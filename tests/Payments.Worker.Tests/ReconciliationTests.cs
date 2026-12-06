@@ -159,14 +159,86 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_cancelled_payment_its_provider_holds_paid_is_flagged_and_checked_no_more()
+    public async Task A_cancelled_payment_its_provider_holds_authorised_is_flagged_voided_and_checked_no_more()
     {
         Guid order = await SeedAsync("Cancelled", "psp_1", Due, cancelled: true);
         await using Factory worker = Worker();
 
-        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Late]);
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Returned]);
 
         (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|1");
+        (await LateAsync(order)).ShouldBe("reported|returned");
+
+        // ADR-255: the cancellation spent the order's void key on this reference, so this void has its own.
+        fixture.Provider.LogEntries
+            .Where(e => e.RequestMessage?.Method == "POST")
+            .Select(e => $"{e.RequestMessage!.AbsolutePath} {e.RequestMessage.Headers!["Idempotency-Key"][0]}")
+            .ShouldBe([$"/v2/payments/psp_1/void void-late:{order}"]);
+    }
+
+    [Fact]
+    public async Task A_cancelled_payment_its_provider_took_is_flagged_refunded_and_checked_no_more()
+    {
+        Guid order = await SeedAsync("Cancelled", "psp_06_a", Due, cancelled: true);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Returned]);
+
+        (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|1");
+        (await LateAsync(order)).ShouldBe("reported|returned");
+        fixture.Provider.LogEntries
+            .Where(e => e.RequestMessage?.Method == "POST")
+            .Select(e => e.RequestMessage!.AbsolutePath)
+            .ShouldBe(["/v2/payments/psp_06_a/refunds"]);
+    }
+
+    [Fact]
+    public async Task A_late_refund_its_provider_has_not_settled_is_asked_about_again_and_reported_once()
+    {
+        Guid order = await SeedAsync("Cancelled", "psp_06_08_a", Now.AddHours(-25), cancelled: true);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Returning]);
+
+        // Past its grace, and still checked: money found is asked about until it is back.
+        (await RowAsync(order)).ShouldBe($"Cancelled|{Now.AddMinutes(1):O}|unleased|1");
+        (await LateAsync(order)).ShouldBe("reported|owed");
+
+        await fixture.ExecuteAsync(
+            "UPDATE payments.PaymentIntents SET NextCheckAt = {1} WHERE OrderId = {0}", order, Due);
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Returning]);
+
+        (await ReportsAsync()).ShouldBe(1, "the second check finds the same money and tells nobody again");
+    }
+
+    [Fact]
+    public async Task A_late_refund_its_provider_refuses_is_left_to_a_person_and_checked_no_more()
+    {
+        Guid order = await SeedAsync("Cancelled", "psp_06_09_a", Due, cancelled: true);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Unreturned]);
+
+        (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|1");
+        (await LateAsync(order)).ShouldBe("reported|owed");
+    }
+
+    [Fact]
+    public async Task A_late_payment_a_notification_reported_is_returned_by_the_next_pass()
+    {
+        // What ApplyNotificationHandler leaves: the report made, and a check owed at once.
+        Guid order = await SeedAsync("Cancelled", "psp_1", Due, cancelled: true);
+        await fixture.ExecuteAsync(
+            "UPDATE payments.PaymentIntents SET PaidAfterCancellationReportedAt = {1} WHERE OrderId = {0}",
+            order,
+            Due);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Returned]);
+
+        (await LateAsync(order)).ShouldBe("reported|returned");
+        (await ReportsAsync()).ShouldBe(0, "the notification's unit staged the report; the check adds none");
     }
 
     [Fact]
@@ -395,6 +467,23 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
             lockedUntil ?? Now);
 
         return order.Value;
+    }
+
+    private async Task<int> ReportsAsync() =>
+        (await fixture.OutboxAsync())
+            .Count(r => r.MessageType.EndsWith("PaymentReportedAfterCancellation", StringComparison.Ordinal));
+
+    /// <summary>Whether money was reported for the intent after its cancellation, and whether it went back.</summary>
+    private async Task<string> LateAsync(Guid order)
+    {
+        int reported = await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(PaidAfterCancellationReportedAt) FROM payments.PaymentIntents WHERE OrderId = {0}",
+            order);
+        int returned = await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(PaidAfterCancellationReturnedAt) FROM payments.PaymentIntents WHERE OrderId = {0}",
+            order);
+
+        return $"{(reported == 0 ? "unreported" : "reported")}|{(returned == 0 ? "owed" : "returned")}";
     }
 
     /// <summary>The intent's status, when it is next checked, whether it is leased, and its checks so far.</summary>
