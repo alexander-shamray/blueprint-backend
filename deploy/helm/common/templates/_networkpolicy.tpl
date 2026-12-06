@@ -123,7 +123,15 @@ spec:
     {{- include "commerce.networkPolicyEgress" (list ($np.broker).to "broker.to" "broker.enabled says this host reaches the broker (§9)." ($np.broker).port) | nindent 4 }}
     {{- end }}
     {{- if (.Values.paymentProvider).enabled }}
-    {{- include "commerce.networkPolicyEgress" (list ($np.paymentProvider).to "paymentProvider.to" "paymentProvider.enabled says this host calls the provider (§3.2)." (($np.paymentProvider).port | default (include "commerce.urlPort" .Values.paymentProvider.baseUrl))) | nindent 4 }}
+    {{- /* One rule per distinct port the channels dial, unless a port is stated: a
+    stated one wins, as for every other peer. */}}
+    {{- $ports := dict }}
+    {{- range $c := (include "commerce.paymentChannels" . | fromJson).channels }}
+    {{- $_ := set $ports (include "commerce.urlPort" $c.baseUrl) true }}
+    {{- end }}
+    {{- range $port := (($np.paymentProvider).port | default (keys $ports | sortAlpha | join ",") | toString | splitList ",") }}
+    {{- include "commerce.networkPolicyEgress" (list ($np.paymentProvider).to "paymentProvider.to" "paymentProvider.enabled says this host calls the provider (§3.2)." $port) | nindent 4 }}
+    {{- end }}
     {{- end }}
     {{- if (.Values.assistant).enabled }}
     {{- include "commerce.networkPolicyEgress" (list ($np.assistant).to "assistant.to" "assistant.enabled says this host calls the model provider (ADR-153)." (($np.assistant).port | default (include "commerce.urlPort" .Values.assistant.baseUrl))) | nindent 4 }}
