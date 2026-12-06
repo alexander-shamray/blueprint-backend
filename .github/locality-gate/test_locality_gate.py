@@ -280,7 +280,9 @@ class TouchSetGrammar(unittest.TestCase):
                     "| \\| Class | E |", "| Cl\\|ass | E |", "| Class \\\\| E |", "| Cl\\\\|ass | E |",
                     "| Cl<span title=\">x\">a</span>ss | E |",
                     # An autolink the page shows as its text, which dropping it as a tag would read as no label.
-                    "| <Class:> | E |", "| <Cl:ass> | E |", "| <Touch:set> | src/y.py |"):
+                    "| <Class:> | E |", "| <Cl:ass> | E |", "| <Touch:set> | src/y.py |",
+                    # A reference that unbalances a tag's quotes once decoded, which only the raw text drops.
+                    "| <span title=\"&quot;\">Class | E |"):
             for text in (table + row + "\n", row + "\n\n" + table):
                 with self.subTest(row=row, first=text.startswith(row)), self.assertRaisesRegex(
                         InputRefused, "^a Class or Touch set row is indented, quoted, listed, marked up, in another "
