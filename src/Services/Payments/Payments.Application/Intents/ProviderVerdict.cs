@@ -10,7 +10,7 @@ public readonly record struct ReportedPayment(string Kind, decimal Amount, strin
 
 /// <summary>Applies a provider's word to an intent by the status it finds, and names what came of it.</summary>
 /// <remarks>
-/// ADR-241's table, in one place so a notification and a reconciliation cannot read one report two ways (ADR-251).
+/// ADR-241's table, in one place so a notification and a reconciliation cannot read one report two ways (ADR-252).
 /// The caller holds the order's lock; the answer is one of <see cref="NotificationOutcomes"/>.
 /// </remarks>
 public static class ProviderVerdict
@@ -27,7 +27,7 @@ public static class ProviderVerdict
                 NotificationOutcomes.Unapplied,
 
             // The cancellation raised the verdict (ADR-049); money reported after it is for a person.
-            // Once: a notification and a reconciliation may each find the same money (ADR-251).
+            // Once: a notification and a reconciliation may each find the same money (ADR-252).
             (PaymentIntentStatus.Cancelled, ProviderNotification.Authorised or ProviderNotification.Captured)
                 when intent.PaidAfterCancellationReportedAt is not null => NotificationOutcomes.Repeat,
 

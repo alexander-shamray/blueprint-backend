@@ -1,4 +1,4 @@
-# ADR-251 — Payments' worker asks a provider about unreported payments, and may be switched off, amending ADR-104, ADR-235, ADR-241 and ADR-250
+# ADR-252 — Payments' worker asks a provider about unreported payments, and may be switched off, amending ADR-104, ADR-235, ADR-241 and ADR-250
 
 **Decision.** A `PaymentIntent` carries `NextCheckAt`: when its provider is
 next asked about it, or null where no check is owed. Opening an intent owes

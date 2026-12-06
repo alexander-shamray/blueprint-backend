@@ -54,7 +54,7 @@ public class HostCompositionTests(HostCompositionTests.Factory factory) : IClass
     [Fact]
     public void The_worker_keeps_the_handlers_its_loops_dispatch()
     {
-        // ADR-251: the loop dispatches these, and the second re-issues Start through the command the API issues.
+        // ADR-252: the loop dispatches these, and the second re-issues Start through the command the API issues.
         Registered.ShouldContain(d =>
             d.ServiceType == typeof(ICommandHandler<ReconcilePaymentCommand, Result<string>>));
         Registered.ShouldContain(d => d.ServiceType == typeof(ICommandHandler<AuthorisePaymentCommand, Result>));

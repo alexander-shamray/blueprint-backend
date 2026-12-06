@@ -121,7 +121,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
     [Fact]
     public async Task The_migrator_indexes_only_the_intents_a_check_is_owed_for()
     {
-        // ADR-251: the loop's claim reads this index, which stays the size of what is still waiting.
+        // ADR-252: the loop's claim reads this index, which stays the size of what is still waiting.
         (await fixture.ScalarAsync<string>(
             """
             SELECT Value = i.filter_definition

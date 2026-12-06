@@ -18,7 +18,7 @@ public class RetentionMapTests
         typeof(ReconciliationOptions)
     ];
 
-    private const string Pace = "the reconciliation's pacing, which keeps nothing (ADR-251)";
+    private const string Pace = "the reconciliation's pacing, which keeps nothing (ADR-252)";
 
     private static readonly Assembly Host = typeof(RetentionMapTests).Assembly;
 

@@ -24,7 +24,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     /// <summary>When the provider is next asked about this payment; null once nothing is left to learn.</summary>
     public DateTimeOffset? NextCheckAt { get; private set; }
 
-    /// <summary>When money paid after the cancellation was reported, which is done once (ADR-251).</summary>
+    /// <summary>When money paid after the cancellation was reported, which is done once (ADR-252).</summary>
     public DateTimeOffset? PaidAfterCancellationReportedAt { get; private set; }
 
     // Three columns rather than an owned type, so an intent with no action has no dependent to materialise.

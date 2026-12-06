@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Payments.Application.Tests;
 
-/// <summary>ADR-251: a payment is asked about less often the longer its provider has nothing to say.</summary>
+/// <summary>ADR-252: a payment is asked about less often the longer its provider has nothing to say.</summary>
 public class ReconciliationScheduleTests
 {
     private static readonly ReconciliationPacing Pacing = new(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(15));
