@@ -4,3 +4,8 @@ switched off, the pod does not start. */}}
 {{- if not (.Values.paymentProvider).enabled }}
 {{- fail "paymentProvider.enabled is false on the payments-worker chart. The worker registers its provider unconditionally and does not start without both keys (§15.4)." }}
 {{- end }}
+{{- /* Off the ladder but not under Recreate, so the library's canary refusal
+does not reach this chart; a canary here would be promoted on no signal. */}}
+{{- if (.Values.canary).enabled }}
+{{- fail "canary.enabled is true on the payments-worker chart: nothing arrives at the host for a rung to judge, so it rolls in place and runs no canary (ADR-250)." }}
+{{- end }}

@@ -2910,6 +2910,11 @@ for chart in $OFF_LADDER_CHARTS; do
     refuses_chart "$chart" "$chart is off the ladder and refuses a canary" \
         'strategy is Recreate and canary.enabled is true' --set canary.enabled=true
 done
+for chart in $UNJUDGED_CHARTS; do
+    # No Recreate, so the library's refusal above does not reach it: the chart's own guard must (ADR-250).
+    refuses_chart "$chart" "$chart is unjudged and refuses a canary" \
+        "canary.enabled is true on the $chart chart" --set canary.enabled=true
+done
 for chart in $LADDER_CHARTS; do
     "$HELM" template "$chart-canary" "$CHARTS_DIR/$chart" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
         --set canary.enabled=true --set autoscaling.enabled=false \
