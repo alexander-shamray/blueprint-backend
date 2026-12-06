@@ -46,8 +46,13 @@ public sealed class OpenPaymentHandler(
                 existing.Reference is null &&
                 existing.Status is PaymentIntentStatus.Pending or PaymentIntentStatus.Cancelled;
 
+            StartRequest? again = unanswered && record is { IsPlaced: true } ? Start(record) : null;
+
             return Result.Success(
-                new OpenedPayment(existing.Channel, unanswered && record is { IsPlaced: true } ? Start(record) : null));
+                new OpenedPayment(
+                    existing.Channel,
+                    again,
+                    again is not null && existing.Status == PaymentIntentStatus.Cancelled));
         }
 
         // Money first: disagreeing with a placed order's total, even a cancelled one's, is a fault, not a decline.
@@ -72,7 +77,7 @@ public sealed class OpenPaymentHandler(
                     channel,
                     DeclineReasons.OrderCancelled,
                     clock.GetUtcNow()));
-            return Result.Success(new OpenedPayment(channel, null));
+            return Result.Success(new OpenedPayment(channel, null, false));
         }
 
         // §3.2: a missing record is a wait, not a decline, so the endpoint's delayed redelivery takes it.
@@ -80,7 +85,7 @@ public sealed class OpenPaymentHandler(
             throw new PaymentOrderNotYetKnownException($"No OrderPlaced has reached Payments for {order}.");
 
         intents.Add(PaymentIntent.Open(order, command.Amount, command.Currency, channel, clock.GetUtcNow()));
-        return Result.Success(new OpenedPayment(channel, Start(record)));
+        return Result.Success(new OpenedPayment(channel, Start(record), false));
 
         StartRequest Start(PaymentOrderRecord placed) =>
             new(order.Value, placed.CustomerId!.Value, command.Amount, command.Currency);

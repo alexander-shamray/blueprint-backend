@@ -115,6 +115,15 @@ internal sealed class RecordingProvider : IPaymentProvider
 
     public List<string> Gets { get; } = [];
 
+    /// <summary>Whether the channel offers the read by start key, and what it answers.</summary>
+    public bool ReadByKey { get; set; }
+
+    public ProviderPayment? Held { get; set; }
+
+    public Exception? FindFault { get; set; }
+
+    public List<string> Finds { get; } = [];
+
     public Task<StartResult> StartAsync(StartRequest request, CancellationToken ct)
     {
         Requests.Add(request);
@@ -136,7 +145,14 @@ internal sealed class RecordingProvider : IPaymentProvider
         return Task.FromResult(RefundAnswer);
     }
 
-    public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct) => throw Unused();
+    public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct) =>
+        Task.FromResult(new ProviderCapabilities(true, true, true, true, ReadByKey));
+
+    public Task<ProviderPayment?> FindAsync(string key, CancellationToken ct)
+    {
+        Finds.Add(key);
+        return FindFault is null ? Task.FromResult(Held) : Task.FromException<ProviderPayment?>(FindFault);
+    }
 
     public Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken ct) => throw Unused();
 

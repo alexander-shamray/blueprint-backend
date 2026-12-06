@@ -47,7 +47,8 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
         bool? HoldBeforeCapture,
         bool? PartialCapture,
         bool? PartialRefund,
-        bool? Void);
+        bool? Void,
+        bool? ReadByKey);
 
     private sealed record RefundView(Guid? RefundId, string? Status, long? AmountMinor);
 
@@ -108,15 +109,16 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
         if (response.StatusCode != HttpStatusCode.OK)
             throw Unavailable($"The provider answered a capabilities read with {(int)response.StatusCode}.");
 
-        // Each must be stated: a capability read as false by default would refuse commands the channel can serve.
+        // Each of the four must be stated: one read as false by default would refuse commands the channel can
+        // serve. The read by key is the protocol's optional one, and unstated is not offered (ADR-253).
         return await ReadAsync<CapabilitiesAnswer>(response, "a capabilities read", ct) is
         {
             HoldBeforeCapture: { } hold,
             PartialCapture: { } partialCapture,
             PartialRefund: { } partialRefund,
             Void: { } canVoid
-        }
-            ? new ProviderCapabilities(hold, partialCapture, partialRefund, canVoid)
+        } answer
+            ? new ProviderCapabilities(hold, partialCapture, partialRefund, canVoid, answer.ReadByKey ?? false)
             : throw Unavailable("The provider answered a capabilities read without every capability.");
     }
 
@@ -257,6 +259,20 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
     public async Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct)
     {
         using HttpRequestMessage message = new(HttpMethod.Get, $"v2/payments/{Segment(reference)}");
+
+        return await ViewAsync(message, reference, ct);
+    }
+
+    public async Task<ProviderPayment?> FindAsync(string key, CancellationToken ct)
+    {
+        using HttpRequestMessage message = new(HttpMethod.Get, $"v2/starts/{Segment(key)}");
+
+        // No reference was asked for, so the one answered is whatever the channel gave the payment.
+        return await ViewAsync(message, null, ct);
+    }
+
+    private async Task<ProviderPayment?> ViewAsync(HttpRequestMessage message, string? reference, CancellationToken ct)
+    {
         using HttpResponseMessage response = await SendAsync(message, ct);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
@@ -276,7 +292,8 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
                 CapturedMinor: >= 0 and { } captured,
                 Currency: { } currency
             } ||
-            !string.Equals(answered, reference, StringComparison.Ordinal) ||
+            (reference is not null && !string.Equals(answered, reference, StringComparison.Ordinal)) ||
+            (reference is null && !ThirdPartyText.Recordable(answered, PaymentLimits.MaxReferenceLength)) ||
             !PaymentStatuses.Contains(status) ||
             !IsCurrencyCode(currency))
         {

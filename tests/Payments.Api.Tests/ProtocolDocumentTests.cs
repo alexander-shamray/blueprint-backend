@@ -28,7 +28,9 @@ public sealed partial class ProtocolDocumentTests
                 Root, "src", "Services", "Payments", "Payments.Infrastructure", "Provider", "HttpPaymentProvider.cs"));
         string[] called = [.. AdapterRoute()
             .Matches(adapter)
-            .Select(m => "/" + Placeholder().Replace(m.Groups["route"].Value, "{reference}"))
+            .Select(m => "/" + Placeholder().Replace(
+                m.Groups["route"].Value,
+                p => p.Value.Contains("key", StringComparison.Ordinal) ? "{key}" : "{reference}"))
             .Distinct()
             .Order(StringComparer.Ordinal)];
 
@@ -39,7 +41,7 @@ public sealed partial class ProtocolDocumentTests
 
         // Every request the adapter builds is one the pattern read, so a route spelt another way fails here.
         AdapterRoute().Count(adapter).ShouldBe(RequestBuilt().Count(adapter));
-        called.Length.ShouldBe(6, "the pattern below has stopped finding the adapter's requests");
+        called.Length.ShouldBe(7, "the pattern below has stopped finding the adapter's requests");
         declared.ShouldBe(called);
     }
 
@@ -50,6 +52,7 @@ public sealed partial class ProtocolDocumentTests
         ("get /v2/capabilities", "200", null, "200:CapabilitiesAnswer"),
         ("post /v2/payments", "201 402 409", "StartBody", "201:PaymentAnswer 402:PaymentAnswer"),
         ("get /v2/payments/{reference}", "200 404", null, "200:PaymentView"),
+        ("get /v2/starts/{key}", "200 404", null, "200:PaymentView"),
         ("post /v2/payments/{reference}/capture", "200 402 409", "AmountBody", "200:StatusAnswer 402:StatusAnswer"),
         ("post /v2/payments/{reference}/void", "200 409", null, "200:StatusAnswer"),
         (
@@ -153,13 +156,24 @@ public sealed partial class ProtocolDocumentTests
     }
 
     [Fact]
+    public async Task Capabilities_require_the_four_and_offer_the_read_by_start_key()
+    {
+        // docs/protocols/README.md, Changing a version: an optional member is an addition, a required one is not.
+        IOpenApiSchema capabilities = (await DocumentAsync()).Components!.Schemas!["Capabilities"];
+
+        capabilities.Required!.Order(StringComparer.Ordinal)
+            .ShouldBe(["holdBeforeCapture", "partialCapture", "partialRefund", "void"]);
+        capabilities.Properties!.Keys.ShouldContain("readByKey");
+    }
+
+    [Fact]
     public void Every_simulator_mapping_serves_a_route_the_document_declares()
     {
         string document = File.ReadAllText(Path.Combine(Root, "docs", "protocols", "payment-provider-v2.yaml"));
         Regex[] declared = [.. DocumentPath()
             .Matches(document)
             .Select(m => Regex.Escape(m.Groups["path"].Value))
-            .Select(path => new Regex("^" + path.Replace(@"\{reference}", "[^/]+", StringComparison.Ordinal) + "$"))];
+            .Select(path => new Regex("^" + EscapedPlaceholder().Replace(path, "[^/]+") + "$"))];
 
         string[] files = Directory.GetFiles(SimulatorMappings.Directory(), "*.json");
         files.ShouldNotBeEmpty();
@@ -268,6 +282,9 @@ public sealed partial class ProtocolDocumentTests
 
     [GeneratedRegex(@"\{[^}]+\}")]
     private static partial Regex Placeholder();
+
+    [GeneratedRegex(@"\\\{[^}]+\}")]
+    private static partial Regex EscapedPlaceholder();
 
     [GeneratedRegex(@"^  (?<path>/v2/\S*):\s*$", RegexOptions.Multiline)]
     private static partial Regex DocumentPath();

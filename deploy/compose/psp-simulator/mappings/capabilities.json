@@ -24,7 +24,8 @@
       "holdBeforeCapture": true,
       "partialCapture": true,
       "partialRefund": true,
-      "void": true
+      "void": true,
+      "readByKey": true
     }
   }
 }
