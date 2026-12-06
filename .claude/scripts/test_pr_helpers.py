@@ -66,8 +66,7 @@ class GhShim:
     def _run_helper_with_gh(self, helper, arg, script, bound=None, scripts=SCRIPTS, timeout_program=None):
         # A `gh` shim on PATH, the shape every stubbed helper test here uses. `timeout_program` names the program
         # gh-read-bound.sh looks for, so one that is not there takes the watchdog a host without `timeout` runs.
-        d = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        d = self.enterContext(tempfile.TemporaryDirectory())
         gh = Path(d) / "gh"
         gh.write_text("#!/usr/bin/env bash\n" + script, encoding="utf-8")
         gh.chmod(0o755)
@@ -233,7 +232,8 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
                 """body=$(gh_read pr view "$pr" --json body --jq '.body + "."')""",
                 'changed=$(gh_read pr view "$pr" --json changedFiles --jq .changedFiles)',
                 'files=$(gh_read api "repos/{owner}/{repo}/pulls/$pr/files" '
-                """--paginate --jq '.[] | (.filename | @json), (.previous_filename // empty | "from " + @json)')""",
+                """--paginate --jq '.[] | (if .status == "removed" then "gone " else "" end) + (.filename | @json), """
+                """(.previous_filename // empty | "from " + @json)')""",
             ],
             gh_calls,
         )
@@ -257,10 +257,12 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
         scripts = scripts or self._scripts_with_map(CLASSES)
         return self._run_helper_with_gh("pr-locality.sh", "187", script, scripts=scripts)
 
-    def _scripts_with_map(self, text):
-        # A copy of the helper in a tree of its own, whose class map is `text`, or absent when that is None.
-        d = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+    def _scripts_with_map(self, text, policy=None, ignore=None):
+        # A copy of the helper in a repository of its own, whose class map is `text`, or absent when that is None,
+        # whose locality policy is `policy` and whose .gitignore is `ignore`, each absent when None. A repository,
+        # since the helper asks its git which changed paths the tree ignores.
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        subprocess.run(["git", "init", "-q", str(d)], check=True, capture_output=True)
         scripts = d / ".claude" / "scripts"
         scripts.mkdir(parents=True)
         for helper in ("pr-locality.sh", "gh-read-bound.sh"):
@@ -268,6 +270,10 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
         if text is not None:
             (d / ".github" / "locality-gate").mkdir(parents=True)
             (d / ".github" / "locality-gate" / "classes.yml").write_text(text, encoding="utf-8")
+        if policy is not None:
+            (d / ".github" / "locality-gate" / "policy.yml").write_text(policy, encoding="utf-8")
+        if ignore is not None:
+            (d / ".gitignore").write_text(ignore, encoding="utf-8")
         return scripts
 
     def test_a_comment_ending_in_a_backslash_swallows_no_call(self):
@@ -281,8 +287,7 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
         bound = (SCRIPTS / "gh-read-bound.sh").as_posix()
         for rc in ("0", "1", "143"):
             with self.subTest(rc=rc):
-                d = tempfile.mkdtemp()
-                self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+                d = self.enterContext(tempfile.TemporaryDirectory())
                 gh = Path(d) / "gh"
                 gh.write_text('#!/usr/bin/env bash\nprintf "out:%s" "$(cat)"\nexit "$STUB_RC"\n',
                               encoding="utf-8", newline="\n")
@@ -483,6 +488,91 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
             ["class D", "inside docs/foo.md", "outside-class src/Foo.cs", "inside docs/x.md"],
             r.stdout.splitlines())
 
+    @staticmethod
+    def _gh_running_jq(body, api):
+        # The files endpoint answered by the helper's own --jq over `api`, as the rename case runs it.
+        return (
+            f'case "$*" in *changedFiles*) echo {len(api)} ;;\n'
+            '*"/files"*)\n'
+            '  while [ $# -gt 0 ]; do if [ "$1" = --jq ]; then q=$2; fi; shift; done\n'
+            "  jq -r \"$q\" <<'FILES' | tr -d '\\r'\n" + json.dumps(api) + "\nFILES\n"
+            ";; *) cat <<'STUB'\n" + body + "STUB\n;; esac\n"
+        )
+
+    # blueprint-admin's policy, in the shape its gate and this helper read.
+    POLICY = (
+        "# The facts this gate holds beyond its class map.\n"
+        "admit_ade: false\n"
+        "owner_only:\n"
+        "  '.mcp.json': 'Claude Code approves its MCP servers by name (#797)'\n"
+        "  '.claude/settings.local.json': 'it is never tracked, and it''s loaded as the checkout''s own (#799)'\n"
+    )
+
+    def test_an_owners_path_is_outside_its_class_in_any_case_and_whatever_the_rows_say(self):
+        # The gate refuses `.mcp.json` and `.claude/settings.local.json` whatever the rows declare, compared
+        # case-folded because a Windows checkout opens `.MCP.json` as `.mcp.json`; the helper printed `inside`.
+        body = "| Class | D |\n| Touch set | .claude/**, .MCP.json, docs/x.md |\n"
+        map_ = CLASSES.replace("  - '.claude/**'\n", "  - '.claude/**'\n  - '.MCP.json'\n")
+        files = ".MCP.json\n.claude/Settings.Local.json\ndocs/x.md\n"
+        for policy, owners in ((self.POLICY, "outside-class"), (None, "inside")):
+            with self.subTest(policy=policy is not None):
+                r = self._run_locality_with_gh(self._gh_printing(body, files),
+                                               scripts=self._scripts_with_map(map_, policy))
+                self.assertEqual(0, r.returncode, r.stderr)
+                self.assertEqual(["class D", f"{owners} .MCP.json", f"{owners} .claude/Settings.Local.json",
+                                  "inside docs/x.md"], r.stdout.splitlines())
+
+    def test_a_three_member_class_stands_only_where_the_policy_admits_it(self):
+        # blueprint-admin's gate admits no three-member class; blueprint-backend's admits A+D+E and has no policy.
+        body = "| Class | A+D+E |\n| Touch set | docs/** |\n"
+        for policy, code in ((self.POLICY, 3), (None, 0), ("admit_ade: true\n", 0)):
+            with self.subTest(policy=policy):
+                r = self._run_locality_with_gh(self._gh_printing(body), scripts=self._scripts_with_map(CLASSES, policy))
+                self.assertEqual(code, r.returncode, r.stderr)
+                if code:
+                    self.assertEqual(("", "the Class row is not a class\n"), (r.stdout, r.stderr))
+
+    def test_a_policy_outside_its_grammar_is_refused(self):
+        body = "| Class | D |\n| Touch set | docs/** |\n"
+        for policy, why in (
+            ("admit_ade: no\n", "policy.yml has a line outside its grammar"),
+            ("admit_ade: true\nadmit_ade: false\n", "policy.yml sets admit_ade twice"),
+            ("  '.mcp.json': 'x'\n", "policy.yml has a line outside its grammar"),
+            ("owner_only:\n  .mcp.json: x\n", "policy.yml has a line outside its grammar"),
+            ("owner_only:\n  'a b.json': 'x'\n", "policy.yml has an owner_only path that is not a plain path"),
+            ("owner_only:\n  '../x.json': 'x'\n", "policy.yml has an owner_only path that is not a plain path"),
+            ("owner_only:\nadmit_ade: true\nowner_only:\n", "policy.yml lists owner_only twice"),
+        ):
+            with self.subTest(policy=policy):
+                r = self._run_locality_with_gh(self._gh_printing(body), scripts=self._scripts_with_map(CLASSES, policy))
+                self.assertEqual((3, "", why + "\n"), (r.returncode, r.stdout, r.stderr))
+
+    def test_an_ignored_path_the_diff_leaves_is_outside_its_class(self):
+        # The gates refuse a force-added path the tree's ignore rules match read case-folded, with no user excludes
+        # file; a path the diff removes leaves nothing to ignore, and an owner's path is judged as the owner's.
+        body = "| Class | D |\n| Touch set | docs/**, .mcp.json |\n"
+        api = [{"filename": "docs/Gen/a.md", "status": "added"},
+               {"filename": "docs/gen/old.md", "status": "removed"},
+               {"filename": "docs/x.md", "status": "modified"},
+               {"filename": "docs/y.md", "previous_filename": "docs/gen/y.md", "status": "renamed"}]
+        r = self._run_locality_with_gh(self._gh_running_jq(body, api),
+                                       scripts=self._scripts_with_map(CLASSES, ignore="docs/gen/\n"))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual(["class D", "outside-class docs/Gen/a.md", "inside docs/gen/old.md",
+                          "inside docs/x.md", "inside docs/y.md", "inside docs/gen/y.md"], r.stdout.splitlines())
+
+    def test_the_developers_own_excludes_ignore_nothing(self):
+        # info/exclude is the developer's, as the user excludes file is, and a fresh CI checkout has neither, so a
+        # path only it matches is `inside` there and must read `inside` here.
+        body = "| Class | D |\n| Touch set | docs/** |\n"
+        scripts = self._scripts_with_map(CLASSES)
+        exclude = scripts.parents[1] / ".git" / "info" / "exclude"
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        exclude.write_text("docs/local/\n", encoding="utf-8")
+        api = [{"filename": "docs/local/a.md", "status": "added"}]
+        r = self._run_locality_with_gh(self._gh_running_jq(body, api), scripts=scripts)
+        self.assertEqual((0, ["class D", "inside docs/local/a.md"]), (r.returncode, r.stdout.splitlines()), r.stderr)
+
     def test_a_crlf_body_is_read_as_its_rows(self):
         # A body saved on Windows or through the web form ends its lines in CR;
         # the CI gate reads it, so the review round's verdict has to as well.
@@ -624,6 +714,8 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
         )]
         bodies += [(f"row {row!r}", "- note\n\n  ```\n" + row + "\n```\n" + table)
                    for row in (" | Class | D |", "Class | D |", "\t|Touch set| docs/x.md |")]
+        bodies += [(f"html block {lead!r}", lead + "\n\n```\n" + example + "```\n" + table)
+                   for lead in ("<details>", "</div>", "<?xml version=\"1.0\"?>", "<!DOCTYPE html>")]
         for name, body in bodies:
             with self.subTest(name=name):
                 r = self._run_locality_with_gh(self._gh_printing(body))
@@ -635,6 +727,13 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
             ("container after the table", table + "\n- item\n\n```\ncode\n```\n"),
             ("not a list item", "-note\n\n```\n" + example + "```\n" + table),
             ("indented four", "    - note\n\n```\n" + example + "```\n" + table),
+            # A line opening with `<` is a container only where it starts an HTML block, as `starts_html` reads one:
+            # an autolink, a lone angle bracket or a comment closed on its line starts none.
+            ("an autolink", "<https://example.com>\n\n```\n" + example + "```\n" + table),
+            ("an email autolink", "   <a@b.c> wrote this\n\n```\n" + example + "```\n" + table),
+            ("a lone angle bracket", "< 3 items\n\n```\n" + example + "```\n" + table),
+            ("a less-than", "<3 and x < y\n\n```\n" + example + "```\n" + table),
+            ("a comment closed on its line", "<!-- note -->\n\n```\n" + example + "```\n" + table),
         ):
             with self.subTest(name=name):
                 r = self._run_locality_with_gh(self._gh_printing(body))
@@ -707,7 +806,10 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
                     "| Class<!-- x --> | E |", "| Class<!-- a > b --> | E |", "| Cl\\ass | E |", "> - | Class | E |",
                     "| Class: | E |", "| <a <!-- >Class --> | E |",
                     "| [Class](x) | E |", "| CIass | E |", "| C1ass | E |", "| Touch-set | src/y.py |",
-                    "| \\| Class | E |", "| Cl\\|ass | E |"):
+                    "| \\| Class | E |", "| Cl\\|ass | E |",
+                    # An autolink shows what it holds, so the label is judged with its markup kept as well.
+                    "| <Class:> | E |", "| <Touch:set> | src/y.py |", "| <Class:><br> | E |",
+                    "| <b></b><Touch:set> | src/y.py |"):
             for body in (table + row + "\n", row + "\n\n" + table):
                 with self.subTest(row=row, first=body.startswith(row)):
                     r = self._run_locality_with_gh(self._gh_printing(body))
@@ -757,8 +859,9 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
             ("a tag whose end is on a later line", "note <span\n" + hidden + ">x</span>\n\n" + table),
             ("details mid-line", "text <details>\n\n" + hidden + table + "\n</details>\n"),
             ("script mid-line", "text <SCRIPT>\n\n" + table + "</script>\n"),
+            # A browser that supports ruby hides an `rp` element's content.
+            ("rp mid-line", "text <rp>\n\n" + table),
             ("a quote unclosed after a closed tag", "x <b>y</b> <i title=\"z\n" + table),
-            ("a quoted tag counts", "the `<details>` element\n\n" + table),
             ("mid-line in a fence after a list", "- note\n\n  ```\ntext <details>\n```\n" + table),
             ("an element left open, indented four", "    <details>\n\n" + table),
             ("an element hidden by an attribute", "text <span hidden>\n\n" + table),
@@ -768,6 +871,11 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
             ("an end tag in an attribute", "x <details><a title=\"</details>\">z</a>\n\n" + table),
             ("an end tag in a comment", "x <details><!-- </details> -->\n\n" + table),
             ("a nested element's end tag", "x <details><details></details>\n\n" + table),
+            # A code span, an escape or a link's label or destination before the end tag may make it text.
+            ("an end tag in a code span", "text <details> `</details>`\n\n" + table),
+            ("an end tag after an escape", "text <details> \\</details>\n\n" + table),
+            ("an end tag in a link destination", "text <details> [a](</details>)\n\n" + table),
+            ("an end tag in a link label", "text <details> [a][</details>]\n\n" + table),
         ):
             with self.subTest(name=name):
                 r = self._run_locality_with_gh(self._gh_printing(body))
@@ -864,6 +972,60 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
                 r = self._run_locality_with_gh(self._gh_printing(body))
                 self.assertEqual(0, r.returncode, r.stderr)
                 self.assertEqual(["class D", "inside docs/x.md"], r.stdout.splitlines())
+
+    def test_a_code_span_hides_a_tag_or_reference_mark_and_no_comment_opener(self):
+        # `/pr` puts the table after *What changed*, so a body naming `<template>` or `{ [id: string]: T }` there
+        # exited 3 and the review skipped its touch-set check. A balanced span on its line hides what it holds
+        # from the mid-line tag and `]:` reads; the comment-opener read stays raw, as the comment cases above pin.
+        table = "| Class | D |\n| Touch set | docs/x.md |\n"
+        for name, body in (
+            ("quoted elements", "the `<template>`, `<svg>`, `<dialog>` and `<style>` elements\n\n"),
+            ("a quoted index signature", "a TypeScript `{ [id: string]: T }` map and the `]:` mark\n\n"),
+            ("a longer run holding a shorter one", "the `` a`<details>`b `` span\n\n"),
+            ("a quoted tag beside an autolink after it", "the `<details>` element, <https://x.y>\n\n"),
+            ("a reference mark in a span mid-line", "Prose `[a]: b` mid-line.\n\n"),
+            ("an unmatched run a blank line before", "a ` b\n\nthe `<details>` element\n\n"),
+        ):
+            with self.subTest(name=name):
+                r = self._run_locality_with_gh(self._gh_printing(body + table))
+                self.assertEqual(0, r.returncode, r.stderr)
+                self.assertEqual(["class D", "inside docs/x.md"], r.stdout.splitlines())
+        # Where a line reader cannot tell a span from text, the line is read raw: from a `<` outside a span on, since
+        # a tag's attribute may hold the backtick; on a line with an escaped backtick; after a run with no closer on
+        # its line, which may close on the next; and in a fence opened after a container, which GitHub may have ended.
+        html = "a Class or Touch set row sits after an HTML block start, which GitHub may hide\n"
+        for name, body in (
+            ("a tag before the span", "a <b>x</b> then `<details>`\n\n"),
+            ("a backtick in an attribute", "x <span title=\"`\">` <details> `\n\n"),
+            ("an escaped backtick", "an escaped \\` then `<details>`\n\n"),
+            ("a span across a line break", "a `x\ny` <details> `z`\n\n"),
+            ("a span across a line break after a tag", "see <b>x</b> `a\nb` <details> `c`\n\n"),
+            ("a backtick in a link title", "see [a](/u \"x`y\") <details> `z`\n\n"),
+            ("a backtick in a link destination", "see [a](/u`y) <details> `z`\n\n"),
+            ("a link title on the next line", "see [a](\n/u \"x`y\") <details> `z`\n\n"),
+            ("a span split by a table's cells", "| a | b |\n|---|---|\n| `x | <template> | y` |\n\n"),
+            ("a link title past a line holding a pipe", "see [a | b](/u \"x\n`y\") <details> `z`\n\n"),
+            ("a backtick in a reference link's label","see [a][x`] <template> `z`\n\n"),
+            ("a backtick in an extended autolink", "see www.example.com/` <template> `z`\n\n"),
+            ("a backtick in a url autolink", "see https://example.com/` <template> `z`\n\n"),
+            ("an unmatched longer run", "a ``<details>` b\n\n"),
+            ("a span in a fence after a list", "- note\n\n  ```\ntext `<details>`\n```\n"),
+        ):
+            with self.subTest(name=name):
+                r = self._run_locality_with_gh(self._gh_printing(body + table))
+                self.assertEqual((3, "", html), (r.returncode, r.stdout, r.stderr))
+        # A definition's label is no span's, but it opens with a `[`, which sends the line and its paragraph raw.
+        reference = ("a Class or Touch set row sits after a link reference definition, whose title GitHub may carry "
+                     "past its line\n")
+        for name, body in (
+            ("a label holding a backtick", "[x`]: /url \"t`\n"),
+            ("a quoted label", "> [x`]: /url \"t`\n"),
+            ("a label across lines", "[x\ny`]: /url \"t`\n"),
+            ("a span across a line break", "a `x\ny` ]: z `w`\n\n"),
+        ):
+            with self.subTest(name=name):
+                r = self._run_locality_with_gh(self._gh_printing(body + table))
+                self.assertEqual((3, "", reference), (r.returncode, r.stdout, r.stderr))
 
     def test_a_lone_carriage_return_is_refused(self):
         # A lone CR ends a line for GitHub and not for this helper, so `note` + CR + an opener fences the table on
@@ -1088,8 +1250,7 @@ class NoCommandReadsAPullRequestFeedUnfiltered(GhShim, unittest.TestCase):
     def _spawns_for(self, body, files, shims=COUNTING, code=0):
         # `grep` and `sed` are the tools the helper ran per item; a function logs its name and runs the real one.
         # Functions are found before any PATH entry, and `BASH_ENV` is read by a non-interactive bash first.
-        d = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
         log = d / "spawns.log"
         log.write_text("", encoding="utf-8")
         (d / "gh").write_text("#!/usr/bin/env bash\n" + self._gh_printing(body, files), encoding="utf-8")
