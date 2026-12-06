@@ -229,8 +229,8 @@ means the command was **never consumed at all**.
 **Payment is authorised and stock is held.** Like `not_despatched`, this wait
 has no automatic compensation: the saga flags the order and finalises, and
 cancels nothing, so the hold stands until a person confirms the order or
-cancels it. Nothing has been captured (ADR-257), so there is nothing for the
-refund endpoint to return.
+cancels it. Nothing has been captured unless a `CapturePayment` asked
+sooner (ADR-257), and `intent.status` in the admin read says which.
 
 1. **Find the `ConfirmOrder`.** The saga sent it, so it was staged in
    `ordering.OutboxMessage` — MassTransit's table, singular — and never in
