@@ -51,6 +51,12 @@ stand: a `captured` for an intent whose order is not cancelled is still
 `unapplied`, and a `Cancelled` intent with no reference still answers `409`
 until reconciliation exists.
 
+**Amended by
+[ADR-253](ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)**:
+a `Cancelled` intent with no reference is now asked about by the
+reconciliation loop, and answers `409` only until a check or a redelivery
+records its reference.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

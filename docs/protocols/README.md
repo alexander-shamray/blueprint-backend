@@ -64,7 +64,10 @@ for one release after its last caller in this repository is gone, unless
 nothing outside the repository ever spoke it, in which case it goes with
 that caller. Version 1 of the payment protocol went that way. An added
 optional member, or a new value a reader is already required to refuse, is
-not a new version.
+not a new version. Version 2 gained the read by a start's key that way: an
+optional operation behind an optional capability, which a channel that
+does not state it is never asked for
+([ADR-253](../backend-architecture/adr/ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)).
 
 ## Changing a key
 

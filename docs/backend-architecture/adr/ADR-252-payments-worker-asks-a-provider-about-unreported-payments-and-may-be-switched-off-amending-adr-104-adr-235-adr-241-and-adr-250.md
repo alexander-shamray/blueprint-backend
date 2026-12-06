@@ -136,6 +136,12 @@ by `PaymentReportedAfterCancellation`. Its return, alerts on the loop's
 outcomes and the runbooks for them are owed by a later change, as is a
 `Cancelled` intent with no reference, which nothing asks about.
 
+**Amended by
+[ADR-253](ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)**:
+a cancellation ends no check, the claim takes a `Cancelled` intent with
+no reference too, and an intent with none has `StartPaymentCommand`
+dispatched. "Which nothing asks about" above no longer holds.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
