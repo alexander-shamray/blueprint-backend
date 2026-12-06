@@ -73,7 +73,7 @@ def render(hits: dict[LineKey, int], reports: list[Path]) -> str:
     """The summary a human reads, in GitHub's markdown."""
     if not hits:
         raise SystemExit(
-            f"the {len(reports)} report(s) cover no lines. The ModulePaths filter "
+            f"the {len(reports)} report(s) cover no lines. The coverlet filter "
             "in Directory.Build.props matched no assembly, which is what a renamed "
             "or removed Domain project looks like from here."
         )
@@ -107,7 +107,7 @@ def render(hits: dict[LineKey, int], reports: list[Path]) -> str:
 
     lines += [
         "",
-        "Reported, not gated (Section 12.9). The filter is `.*\\.Domain\\.dll$` in "
+        "Reported, not gated (Section 12.9). The filter is `[*.Domain]*` in "
         "`Directory.Build.props`; see `docs/testing.md`.",
     ]
     return "\n".join(lines)
