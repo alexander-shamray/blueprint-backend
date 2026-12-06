@@ -271,6 +271,35 @@ public class ReconcilePaymentHandlerTests
             new RecordLateReturnCommand(Order, "psp_1", ReconcilePaymentHandler.RefundFailed));
     }
 
+    [Theory]
+    [InlineData(ProviderRefund.Accepted, ReconciliationOutcomes.Returning)]
+    [InlineData(ProviderRefund.Succeeded, ReconciliationOutcomes.Unreturned)]
+    public async Task A_late_refund_that_stands_and_no_longer_covers_the_capture_is_never_sent_again(
+        string own,
+        string outcome)
+    {
+        // A person's refund failed after this one was sized without it: the id would replay the first answer.
+        _provider.Payment = Held(
+            ProviderPayment.Captured,
+            new ProviderRefund(RefundRequest.LateRefundId(Order), own, 32.10m),
+            new ProviderRefund(Guid.NewGuid(), ProviderRefund.Failed, 10m));
+        _dispatcher.Applied = ReconciliationOutcomes.ReturnOwed;
+
+        (await Reconcile("psp_1")).ShouldBe(outcome);
+
+        _provider.Refunds.ShouldBeEmpty();
+
+        if (outcome == ReconciliationOutcomes.Unreturned)
+        {
+            _dispatcher.Sent[^1].ShouldBe(
+                new RecordLateReturnCommand(Order, "psp_1", ReconcilePaymentHandler.RefundShort));
+        }
+        else
+        {
+            _dispatcher.Sent.OfType<RecordLateReturnCommand>().ShouldBeEmpty();
+        }
+    }
+
     [Fact]
     public async Task A_void_that_faults_records_nothing_so_the_next_check_finds_the_money_again()
     {
