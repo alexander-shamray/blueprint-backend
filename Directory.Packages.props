@@ -137,7 +137,7 @@
          — and with CentralPackageTransitivePinningEnabled anything lower is a
          package downgrade that fails the restore. The same shape Google.Protobuf
          carries above. -->
-    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
     <!-- Appendix C's OpenAPI deliverable: the framework's own document
          generator — AddOpenApi/MapOpenApi, document only, no UI. -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
@@ -205,7 +205,7 @@
          advisories fail §4.4's restores through NU1904 and NU1903. The version is
          the simulator image's tag, which the SimulatorImageTests hold equal,
          so it moves when the Compose mirror's wiremock.net pin does. -->
-    <PackageVersion Include="WireMock.Net" Version="2.31.0" />
+    <PackageVersion Include="WireMock.Net" Version="2.36.0" />
     <!-- The YAML reader of Microsoft.OpenApi's document model, at that pin's version, which it requires. -->
     <PackageVersion Include="Microsoft.OpenApi.YamlReader" Version="2.13.1" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="9.10.0" />
