@@ -30,6 +30,16 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     /// <summary>When that money was recorded as back with its payer (ADR-255).</summary>
     public DateTimeOffset? PaidAfterCancellationReturnedAt { get; private set; }
 
+    /// <summary>What was taken of the authorised amount, once the intent is captured (ADR-257).</summary>
+    public decimal? CapturedAmount { get; private set; }
+
+    public DateTimeOffset? CapturedAt { get; private set; }
+
+    /// <summary>When a capture was refused for good, which is reported once and not asked again (ADR-257).</summary>
+    public DateTimeOffset? CaptureFailedAt { get; private set; }
+
+    public string? CaptureFailureReason { get; private set; }
+
     /// <summary>Money was reported after the cancellation and its return is not recorded.</summary>
     public bool OwesReturn =>
         Status == PaymentIntentStatus.Cancelled &&
@@ -145,6 +155,42 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         NextCheckAt = null;
         ClearAction();
         Raise(new PaymentDeclinedDomainEvent(Id, reason, now));
+        return true;
+    }
+
+    /// <summary>The authorised money was taken: all of it, or the lower amount the order came to.</summary>
+    /// <remarks>
+    /// ADR-257: only from <see cref="PaymentIntentStatus.Authorised"/>, whoever says so, this service's own capture
+    /// or its provider's report; a capture refused earlier does not stand in the way of the fact.
+    /// </remarks>
+    public bool Capture(decimal amount, DateTimeOffset now)
+    {
+        if (amount < 0m || amount > Amount)
+            throw new DomainException("A capture takes no less than nothing and no more than was authorised.");
+
+        if (Status != PaymentIntentStatus.Authorised)
+            return false;
+
+        Status = PaymentIntentStatus.Captured;
+        CapturedAmount = amount;
+        CapturedAt = now;
+        Raise(new PaymentCapturedDomainEvent(Id, Reference!, amount, Currency, now));
+        return true;
+    }
+
+    /// <summary>A capture was refused for good; the intent stays authorised and a person decides (ADR-257).</summary>
+    /// <remarks>Once: the capture's key would replay the refusal, so a later trigger asks nobody again.</remarks>
+    public bool RecordCaptureFailure(string reason, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new DomainException("A failed capture needs a reason.");
+
+        if (Status != PaymentIntentStatus.Authorised || CaptureFailedAt is not null)
+            return false;
+
+        CaptureFailedAt = now;
+        CaptureFailureReason = reason;
+        Raise(new PaymentCaptureFailedDomainEvent(Id, reason, now));
         return true;
     }
 

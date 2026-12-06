@@ -1,6 +1,6 @@
 namespace Payments.Domain.Intents;
 
-/// <summary>Where a <see cref="PaymentIntent"/> stands; every status but the first is final.</summary>
+/// <summary>Where a <see cref="PaymentIntent"/> stands; only a pending one, or an authorised one captured, moves.</summary>
 public enum PaymentIntentStatus
 {
     /// <summary>Committed, with no verdict yet: the provider is being asked, or the customer is.</summary>
@@ -13,4 +13,7 @@ public enum PaymentIntentStatus
 
     /// <summary>Taken in one step and not returned, so no verdict is raised: a person settles it (ADR-246).</summary>
     Unreturned,
+
+    /// <summary>The authorised money was taken, in whole or in part; only a refund follows (ADR-257).</summary>
+    Captured,
 }
