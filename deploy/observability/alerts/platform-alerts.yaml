@@ -485,7 +485,7 @@ groups:
             is no longer going anywhere.
           runbook_url: docs/runbooks/payment-pending.md
 
-      # ReconciliationOutcomes.IsForAPerson's outcomes and ADR-246's
+      # ReconciliationOutcomes.IsForAPerson's outcomes and ADR-255's
       # unreturned money. Any one counts; the second branch is a series born
       # inside the window, which `increase` reads as nothing. The window is
       # twice ReconciliationOptions.MaxInterval, the wait such a payment is

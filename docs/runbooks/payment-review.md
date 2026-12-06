@@ -24,7 +24,7 @@ The alert's `outcome` label says which it is:
 | `mismatch` | It authorised another amount or currency than the payment's own |
 | `conflict` | A status that contradicts the verdict recorded, or one the protocol does not name |
 | `unapplied` | A kind of report nothing applies yet: money taken in one step, or a refund's outcome ([ADR-246](../backend-architecture/adr/ADR-246-money-taken-in-one-step-and-not-returned-is-kept-unreturned-and-the-cancellation-that-follows-declines-nothing.md)) |
-| `unreturned` | It refused to give back money paid for an order already cancelled |
+| `unreturned` | Money paid for an order already cancelled did not all go back ([ADR-255](../backend-architecture/adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)) |
 
 ## What is *not* affected
 
@@ -94,8 +94,11 @@ because they disagree.
 - **`unapplied`.** Money taken in one step for a payment that expected a
   hold. Nothing here captures or refunds it; return it at the provider
   unless the business decides to keep the order.
-- **`unreturned`.** The provider would not refund. That is a dispute with
-  the provider, with the order and the reference as its evidence.
+- **`unreturned`.** The refund of money paid after a cancellation was
+  declined, failed, or stands with money still held beside it. The order
+  has a `payment_after_cancellation` review: follow that section of
+  [order-review.md](order-review.md), which names the log line and its
+  reasons.
 
 Payments has no command that settles a payment by hand. **Do not edit the
 row**: a status written in place raises no event, so Ordering never learns
