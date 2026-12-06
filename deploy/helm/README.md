@@ -337,8 +337,22 @@ instead, a map by channel name, and `paymentProvider.defaultChannel` for the
 one a new intent opens on; each entry takes `baseUrl`, `apiKeySecretRef`, and
 the optional `notificationSecretRef`, `notificationSecretPreviousRef`,
 `returnUrl`, `description` and `locale`. The flat keys render the one channel
-`default`, and stating both is refused. `payments/values.yaml` shows the shape;
-`networkPolicy.paymentProvider` opens the port each address dials.
+`default`, and stating both is refused. `networkPolicy.paymentProvider` opens
+the port each address dials. A channel's name is the host's, but for `__` and a
+`_` at either end, which the chart refuses (ADR-251):
+
+```yaml
+payments:
+  paymentProvider:
+    defaultChannel: card
+    channels:
+      card:
+        baseUrl: https://psp.example.com/
+        apiKeySecretRef: { name: card-psp, key: api-key }
+        notificationSecretRef: { name: card-psp, key: notification-secret }
+        returnUrl: https://shop.example.com/return
+        locale: en
+```
 
 The secret is a reference, as the provider's key is, and
 [`docs/secrets.md`](../../docs/secrets.md) has its rotation, which is the
