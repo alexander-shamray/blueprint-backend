@@ -29,6 +29,11 @@ the mappings:
 Every other call succeeds: a capture and a void answer 200, a refund 201
 `succeeded`, and `GET /v2/capabilities` offers every capability.
 
+Two references no Start here answers script a refund of a payment that
+reads captured, for a suite that seeds the reference: a refund of
+`psp_06_08…` is only `accepted`, and one of `psp_06_09…` is declined as
+`refund_window_closed`.
+
 The reference is `psp_`, the two digits and `_` where the scenario has a
 later step, and the request's `Idempotency-Key` header, templated from the
 request, so a replay of the same key answers the same reference and the
