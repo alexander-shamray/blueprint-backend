@@ -24,7 +24,8 @@ and has not settled is `returning`: the payment is asked about again at the
 loop's pace, past `ReconciliationOptions.CancelledGrace` too, and the
 refund is sent again under the same id only while the provider's read does
 not show it. A refund the provider declines, or took
-and then reports failed, is `unreturned`: the checks end, an error is
+and then reports failed, or holds beside money still not back, is
+`unreturned`: the checks end, an error is
 logged, and the money is a person's. A void or a refund that faults is a
 check that faulted, and is asked again.
 

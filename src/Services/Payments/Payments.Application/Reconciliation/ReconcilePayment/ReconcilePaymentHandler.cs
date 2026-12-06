@@ -19,6 +19,9 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
     /// <summary>The refusal recorded for a refund its provider took and later reported failed.</summary>
     public const string RefundFailed = "refund_failed";
 
+    /// <summary>The refusal recorded where this service's refund stands and money is still held beside it.</summary>
+    public const string RefundShort = "refund_short";
+
     public async Task<Result<string>> HandleAsync(ReconcilePaymentCommand command, CancellationToken ct)
     {
         if (command.Reference is not { } reference)
@@ -85,35 +88,40 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
         {
             Guid refundId = RefundRequest.LateRefundId(orderId);
 
-            // A refund the provider took and then failed would be replayed as taken under its id for ever.
-            if (held.Refunds.Any(r => r.RefundId == refundId && r.Status == ProviderRefund.Failed))
+            ProviderRefund? own = held.Refunds.FirstOrDefault(r => r.RefundId == refundId);
+            decimal back = held.Refunds.Where(r => r.Status != ProviderRefund.Failed).Sum(r => r.Amount);
+
+            if (own is { Status: ProviderRefund.Failed })
             {
+                // Sent again, a refund the provider took and then failed would be replayed as taken for ever.
                 refusal = RefundFailed;
             }
-            else
+            else if (held.Refunds.Any(r => r.Status == ProviderRefund.Accepted) &&
+                (back >= held.CapturedAmount || own is not null))
             {
-                decimal back = held.Refunds.Where(r => r.Status != ProviderRefund.Failed).Sum(r => r.Amount);
+                return Result.Success(ReconciliationOutcomes.Returning);
+            }
+            else if (back < held.CapturedAmount && own is not null)
+            {
+                // Sent again for the shortfall, its id would replay the answer to the first amount.
+                refusal = RefundShort;
+            }
+            else if (back < held.CapturedAmount)
+            {
+                // Less what a person already returned by hand, which is not returned twice.
+                RefundResult refund = await provider.RefundAsync(
+                    new RefundRequest(
+                        refundId,
+                        held.Reference,
+                        held.CapturedAmount - back,
+                        held.Currency,
+                        DeclineReasons.OrderCancelled),
+                    ct);
 
-                if (back >= held.CapturedAmount && held.Refunds.Any(r => r.Status == ProviderRefund.Accepted))
+                if (refund is RefundResult.Accepted)
                     return Result.Success(ReconciliationOutcomes.Returning);
 
-                // What a person already returned by hand is not returned twice.
-                if (back < held.CapturedAmount)
-                {
-                    RefundResult refund = await provider.RefundAsync(
-                        new RefundRequest(
-                            refundId,
-                            held.Reference,
-                            held.CapturedAmount - back,
-                            held.Currency,
-                            DeclineReasons.OrderCancelled),
-                        ct);
-
-                    if (refund is RefundResult.Accepted)
-                        return Result.Success(ReconciliationOutcomes.Returning);
-
-                    refusal = (refund as RefundResult.Declined)?.Reason;
-                }
+                refusal = (refund as RefundResult.Declined)?.Reason;
             }
         }
         else
