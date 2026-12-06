@@ -13,7 +13,7 @@ using Xunit;
 namespace Payments.Api.Tests;
 
 /// <summary>ADR-251's answer against a notification, a cancellation and itself, on a real engine's locks.</summary>
-/// <remarks>The answer is applied after the order's lock is taken; these catch it moving.</remarks>
+/// <remarks>ADR-251: the answer is applied after the order's lock is taken; these catch it moving.</remarks>
 [Collection(nameof(IntegrationCollection))]
 public sealed class ReconciliationRaceTests(ServiceFixture fixture) : IAsyncLifetime
 {

@@ -18,7 +18,7 @@ internal sealed record ReconciliationWork(
     DateTimeOffset LockedUntil);
 
 /// <summary>ADR-251's lease over the intents a check is owed for, in <c>FulfilmentClaims</c>' shape.</summary>
-/// <remarks>On the host's clock, as <c>NextCheckAt</c> is written, so a suite holding the clock holds both.</remarks>
+/// <remarks>On <see cref="TimeProvider"/>'s clock, as <c>NextCheckAt</c> is written, so a suite holds both.</remarks>
 internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOptions<ReconciliationOptions> options)
 {
     // One statement selects and leases, so two replicas cannot take one row; READPAST skips another's.

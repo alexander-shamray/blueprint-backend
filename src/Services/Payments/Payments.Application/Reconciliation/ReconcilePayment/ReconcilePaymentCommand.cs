@@ -3,10 +3,7 @@ using Common.Application;
 namespace Payments.Application.Reconciliation.ReconcilePayment;
 
 /// <summary>Asks the provider about one payment a check is owed for, as the loop's claim read it (ADR-251).</summary>
-/// <remarks>
-/// The provider is asked with no unit of work open, so the command opens none (ADR-235). Not keyed: every move it
-/// leads to is guarded by the intent's status under the order's lock.
-/// </remarks>
+/// <remarks>Opens no unit, as the provider is asked with none open (ADR-235); not keyed, the lock guards it.</remarks>
 /// <param name="Reference">Null for an intent Start never answered, which has Start issued again.</param>
 /// <param name="Closing">The last check of a cancelled payment: nothing found ends its checks.</param>
 public sealed record ReconcilePaymentCommand(

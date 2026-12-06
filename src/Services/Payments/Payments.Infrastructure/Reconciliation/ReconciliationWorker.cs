@@ -11,8 +11,8 @@ namespace Payments.Infrastructure.Reconciliation;
 
 /// <summary>Claims the intents a check is owed for and has each reconciled with its provider (ADR-251).</summary>
 /// <remarks>
-/// The loop holds no rule of its own: what an answer means is <c>ReconcilePaymentCommand</c>'s, and the claim only
-/// says which payment is asked about next and when again.
+/// The loop holds no rule of its own: what an answer means is <see cref="ReconcilePaymentCommand"/>'s, and the
+/// claim only says which payment is asked about next and when again.
 /// </remarks>
 public sealed class ReconciliationWorker(
     IServiceScopeFactory scopes,

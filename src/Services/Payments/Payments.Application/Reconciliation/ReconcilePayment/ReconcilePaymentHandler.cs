@@ -7,8 +7,8 @@ namespace Payments.Application.Reconciliation.ReconcilePayment;
 
 /// <summary>Asks the provider, then hands its answer to a unit of work; answers a reconciliation outcome.</summary>
 /// <remarks>
-/// It holds no repository, as <c>AuthorisePaymentHandler</c> holds none: what it was handed may be stale by the
-/// time the provider answers, and the unit that applies the answer reads the intent again under the lock.
+/// It holds no repository, as ADR-235's <c>AuthorisePaymentHandler</c> holds none: what it was handed may be stale
+/// by the time the provider answers, and the unit that applies the answer reads the intent again under the lock.
 /// </remarks>
 public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChannels channels)
     : ICommandHandler<ReconcilePaymentCommand, Result<string>>

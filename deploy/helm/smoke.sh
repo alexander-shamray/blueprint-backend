@@ -3031,12 +3031,11 @@ done
 # --------------------------------------------------------------------------
 section 'A suspended service renders no workload, and only where ADR-104 allows it'
 # --------------------------------------------------------------------------
-# The classification is ADR-104's table, read here and not restated: the
-# chart's `suspendable` value is held to it, and every chart on disk is then
-# rendered with `suspended` on, so a service added later is covered without
-# anyone adding it to a list. A chart with no row is not suspendable. A
-# record ADR-104's footers name as amending it may add a row of the table's
-# shape, read after it, so the later record's row is the one that holds.
+# The classification is ADR-104's table, read here and not restated: each
+# chart's `suspendable` is held to it and every chart on disk is rendered
+# suspended, so a later service is covered unlisted. No row is not
+# suspendable. A record ADR-104's footers name may add a row of the table's
+# shape, read after it, so the later record's row holds.
 ADR_DIR="$ROOT/docs/backend-architecture/adr"
 ADR104="$(ls "$ADR_DIR"/ADR-104-*.md)"
 ADR104_AMENDERS="$(awk '/^\*\*Amended by$/ { want = 1; next }
