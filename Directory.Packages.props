@@ -175,7 +175,7 @@
          Common.TestSupport, which is a Library — xunit.v3 itself refuses
          non-Exe output and names this package as the alternative. Pinned to
          the runner's version because they ship as one release. -->
-    <PackageVersion Include="xunit.v3.extensibility.core" Version="3.1.0" />
+    <PackageVersion Include="xunit.v3.extensibility.core" Version="3.2.2" />
     <!-- The VSTest adapter, and the reason `dotnet test` discovers anything.
          Microsoft.NET.Test.Sdk is the host; it finds tests through an adapter,
          and xunit.v3 does not carry one. Without this line the build succeeds,
