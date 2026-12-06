@@ -21,7 +21,7 @@ public static class RefundErrors
         "payment.refund.partial_unsupported",
         "The payment's channel returns only the whole amount it took.");
 
-    /// <summary>The id names a refund that is not this one: another order's, another amount's, or a void.</summary>
+    /// <summary>The id names a refund that is not this one: another's, a void, or one this service reserves.</summary>
     public static readonly Error IdInUse = Error.Rule(
         "payment.refund.id_in_use",
         "The refund id already names another refund.");
