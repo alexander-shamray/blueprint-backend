@@ -1,5 +1,6 @@
 using Common.Application;
 using Microsoft.Extensions.Logging;
+using Payments.Application.Intents;
 using Payments.Application.Orders;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
@@ -53,7 +54,11 @@ public sealed class ApplyNotificationHandler(
             ?? throw new InvariantViolationException($"A reference was found for {order}, which has no intent.");
 
         DateTimeOffset now = clock.GetUtcNow();
-        string outcome = Apply(intent, reported, record is { IsCancelled: true }, now);
+        string outcome = ProviderVerdict.Apply(
+            intent,
+            new ReportedPayment(reported.Kind, reported.Amount, reported.Currency, reported.Reason),
+            record is { IsCancelled: true },
+            now);
 
         if (outcome == NotificationOutcomes.Applied)
             Applied(log, order.Value, reported.Kind, reported.EventId, null);
@@ -75,53 +80,4 @@ public sealed class ApplyNotificationHandler(
 
         return Result.Success(NotificationVerdict.Taken);
     }
-
-    private static string Apply(
-        PaymentIntent intent,
-        ProviderNotification reported,
-        bool orderCancelled,
-        DateTimeOffset now) =>
-        (intent.Status, reported.Kind) switch
-        {
-            // A refund has no identity to settle yet, and its outcome is not the intent's.
-            (_, ProviderNotification.RefundSucceeded or ProviderNotification.RefundFailed) =>
-                NotificationOutcomes.Unapplied,
-
-            // The cancellation raised the verdict (ADR-049); money reported after it is for a person.
-            (PaymentIntentStatus.Cancelled, ProviderNotification.Authorised or ProviderNotification.Captured) =>
-                intent.ReportPaidAfterCancellation(now) ? NotificationOutcomes.Late : NotificationOutcomes.Conflict,
-
-            (PaymentIntentStatus.Cancelled, ProviderNotification.Declined) => NotificationOutcomes.Repeat,
-
-            // ADR-245: the cancellation voided this authorisation, so a capture of it is money taken after the void.
-            (PaymentIntentStatus.Authorised, ProviderNotification.Captured) when orderCancelled =>
-                intent.ReportCapturedAfterVoid(now) ? NotificationOutcomes.Late : NotificationOutcomes.Conflict,
-
-            // No report records money taken in one step until capture exists; only Start's answer does (ADR-246).
-            (_, ProviderNotification.Captured) => NotificationOutcomes.Unapplied,
-
-            (PaymentIntentStatus.Pending, ProviderNotification.Authorised) when !SameMoney(intent, reported) =>
-                NotificationOutcomes.Mismatch,
-
-            (PaymentIntentStatus.Pending, ProviderNotification.Authorised) =>
-                intent.Authorise(intent.Reference!, now)
-                    ? NotificationOutcomes.Applied
-                    : NotificationOutcomes.Conflict,
-
-            (PaymentIntentStatus.Pending, ProviderNotification.Declined) =>
-                intent.Decline(reported.Reason ?? DeclineReasons.DeclinedByProvider, now)
-                    ? NotificationOutcomes.Applied
-                    : NotificationOutcomes.Conflict,
-
-            (PaymentIntentStatus.Authorised, ProviderNotification.Authorised) => NotificationOutcomes.Repeat,
-            (PaymentIntentStatus.Declined, ProviderNotification.Declined) => NotificationOutcomes.Repeat,
-
-            _ => NotificationOutcomes.Conflict
-        };
-
-    // The currency first: an amount is rounded at its own currency's exponent, and the reported one may be unknown.
-    private static bool SameMoney(PaymentIntent intent, ProviderNotification reported) =>
-        string.Equals(intent.Currency, reported.Currency, StringComparison.Ordinal) &&
-        PaymentAmounts.AtExponent(intent.Amount, intent.Currency) ==
-        PaymentAmounts.AtExponent(reported.Amount, intent.Currency);
 }
