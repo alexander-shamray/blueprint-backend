@@ -134,6 +134,7 @@ public class ProviderVerdictTests
     [Theory]
     [InlineData(42.10)]
     [InlineData(40.00)]
+    [InlineData(0)]
     public void A_capture_of_an_authorised_payment_is_applied_for_what_was_taken(decimal taken)
     {
         PaymentIntent intent = Authorised();
@@ -165,7 +166,7 @@ public class ProviderVerdictTests
     [Theory]
     [InlineData(42.11, "EUR")]
     [InlineData(42.10, "USD")]
-    [InlineData(0, "EUR")]
+    [InlineData(-1, "EUR")]
     public void A_capture_of_other_money_than_was_held_moves_nothing(decimal amount, string currency)
     {
         PaymentIntent intent = Authorised();
