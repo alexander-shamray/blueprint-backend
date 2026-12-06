@@ -80,6 +80,10 @@ public sealed class NotificationLogPurgeTests(ServiceFixture fixture) : IAsyncLi
         // A pass ends even on a backlog, so the loop's stop is never further away than one pass (§9.5's reason).
         (await Purge(worker)).ShouldBe(cap);
         (await Purge(worker)).ShouldBe(3);
+
+        // What starts the second pass at once rather than an interval later (ADR-NNN).
+        PaymentsRetentionService.EndedOnItsBound(cap).ShouldBeTrue();
+        PaymentsRetentionService.EndedOnItsBound(3).ShouldBeFalse();
         (await HeldAsync()).ShouldBeEmpty();
     }
 

@@ -26,6 +26,9 @@ public sealed class PaymentsRetentionService : SwitchedPollingWorker
     /// <summary>Batches per pass, so a backlog drains and a pass still ends.</summary>
     public const int MaxBatchesPerPass = 20;
 
+    /// <summary>Whether a pass that deleted <paramref name="rows"/> ended on its bound, not on an empty log.</summary>
+    public static bool EndedOnItsBound(int rows) => rows >= BatchSize * MaxBatchesPerPass;
+
     // READPAST, so two replicas' passes take different rows rather than queue behind each other's locks.
     private const string DeleteExpired =
         """
@@ -45,6 +48,15 @@ public sealed class PaymentsRetentionService : SwitchedPollingWorker
             LogLevel.Error,
             new EventId(2, nameof(PurgeFailed)),
             "Payments retention failed; retrying next pass.");
+
+    private static readonly Action<ILogger, int, Exception?> Backlogged =
+        LoggerMessage.Define<int>(
+            LogLevel.Warning,
+            new EventId(3, nameof(Backlogged)),
+            "Payments retention ended a pass on its bound of {Rows} row(s); the next starts at once.");
+
+    // Written by the timer's pass alone, never by PurgeAsync, which tests run side by side.
+    private bool _passFilled;
 
     private readonly IDbConnectionFactory _connections;
     private readonly TimeProvider _clock;
@@ -71,7 +83,19 @@ public sealed class PaymentsRetentionService : SwitchedPollingWorker
     // A pass at start, or a deployment restarting more often than Interval would never apply the window.
     protected override bool PassAtStart => true;
 
-    protected override Task RunPassAsync(CancellationToken stoppingToken) => PurgeAsync(stoppingToken);
+    // A pass that ended on its bound left rows past the window, which an hour's wait would only add to.
+    protected override bool PassFilled => _passFilled;
+
+    protected override async Task RunPassAsync(CancellationToken stoppingToken)
+    {
+        _passFilled = false;
+
+        int purged = await PurgeAsync(stoppingToken);
+
+        _passFilled = EndedOnItsBound(purged);
+        if (_passFilled)
+            Backlogged(_log, purged, null);
+    }
 
     protected override void OnPassFailed(Exception exception) => PurgeFailed(_log, exception);
 
