@@ -79,3 +79,8 @@ consuming endpoint stopped until none of its messages is in flight. For
 Payments those are the endpoints whose consumers call the provider
 (ADR-070), `payments-events` and `payments-commands`. Version 2 changed the
 key that opens a payment from `authorise:{OrderId}` to `start:{OrderId}`.
+
+A key for an act the peer was never sent before is not a changed key. The
+void of a payment authorised after its order's cancellation has one of its
+own, since the cancellation's void spent the order's on the same payment
+([ADR-255](../backend-architecture/adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)).

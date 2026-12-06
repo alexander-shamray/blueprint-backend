@@ -970,7 +970,10 @@ no service accepts a refund command, so the saga escalates through
 cancellation is not the saga's to see: Payments publishes
 `PaymentReportedAfterCancellation`, which Ordering consumes on
 `ordering-commands` and raises as a review of its own
-([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)). `PaymentAuthorised` is produced by Payments, so
+([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)),
+and for a `Cancelled` intent Payments' worker voids or refunds at the
+provider; a capture after the cancellation's void is only reported
+([ADR-255](adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)). `PaymentAuthorised` is produced by Payments, so
 a missing instance for it always faults. The saga's endpoint takes
 MassTransit's own outbox on `OrderingDbContext`
 ([ADR-032](adr/ADR-032-the-sagas-outbox-is-masstransits-in-the-sagas-own-transaction.md)),
