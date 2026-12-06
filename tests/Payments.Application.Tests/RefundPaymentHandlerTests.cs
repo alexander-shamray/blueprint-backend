@@ -162,6 +162,30 @@ public class RefundPaymentHandlerTests
     }
 
     [Fact]
+    public async Task An_id_this_service_reserves_for_a_payment_is_refused_and_asks_nobody()
+    {
+        Captured();
+        OrderId other = OrderId.New();
+        _intents.Seed(PaymentIntent.Authorised(other, 5m, "EUR", "default", "psp_2", Now.AddHours(-1)));
+
+        Guid[] reserved =
+        [
+            _order.Value,
+            RefundRequest.OneStepRefundId(_order.Value),
+            RefundRequest.LateRefundId(_order.Value),
+            RefundRequest.CancellationRefundId(_order.Value),
+            other.Value,
+            RefundRequest.CancellationRefundId(other.Value)
+        ];
+
+        foreach (Guid id in reserved)
+            (await RefundAsync(10m, id: id)).Error.ShouldBe(RefundErrors.IdInUse);
+
+        _provider.Refunds.ShouldBeEmpty();
+        _refunds.Added.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Nothing_captured_is_nothing_to_refund()
     {
         (await RefundAsync(10m)).Error.ShouldBe(RefundErrors.NothingCaptured, "no intent");

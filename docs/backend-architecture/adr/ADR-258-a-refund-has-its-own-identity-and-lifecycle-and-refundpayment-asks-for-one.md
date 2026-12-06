@@ -54,7 +54,11 @@ again. A row keyed by its order could be one refund and no more, and a row with
 no status could say only that it was done, so neither a refund in part nor one
 still on its way had anywhere to be recorded. The id is the caller's because a
 provider replays its first answer for an id: a sender that retries, on either
-wire, then asks for the refund it asked for before.
+wire, then asks for the refund it asked for before. An id this service works
+out for a payment's own refund or void, the order's id or one of
+`RefundRequest`'s three masks of it, is refused to a caller as in use, for
+any order that has a payment: taken, it would stand in the place of the
+refund a cancellation or a late return makes.
 
 `Refund` is an entity and not a root because [§6.3](../06-cqrs.md)'s
 `TransactionBehavior` refuses a unit that modifies two roots, and a refund's

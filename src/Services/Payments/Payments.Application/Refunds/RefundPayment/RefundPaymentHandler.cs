@@ -51,6 +51,13 @@ public sealed class RefundPaymentHandler(
         if ((held.FirstOrDefault(r => r.Id == id) ?? await refunds.GetAsync(id, ct)) is { } known)
             return IsSame(known, order, command) ? Result.Success() : Result.Failure(RefundErrors.IdInUse);
 
+        // An id this service works out for a payment's own refund or void is no caller's to take (ADR-258).
+        foreach (Guid reserving in RefundRequest.OrdersReserving(id.Value))
+        {
+            if (reserving == order.Value || await intents.GetAsync(new OrderId(reserving), ct) is not null)
+                return Result.Failure(RefundErrors.IdInUse);
+        }
+
         if (intent is not { Status: PaymentIntentStatus.Captured, Reference: { } reference, CapturedAmount: { } taken })
             return Result.Failure(RefundErrors.NothingCaptured);
 
