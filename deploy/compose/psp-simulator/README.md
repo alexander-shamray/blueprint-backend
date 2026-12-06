@@ -34,6 +34,14 @@ later step, and the request's `Idempotency-Key` header, templated from the
 request, so a replay of the same key answers the same reference and the
 later routes can tell the scenario from the reference alone.
 
+## Scripted start keys
+
+`GET /v2/starts/{key}`, the read by a start's key, answers 404 for every
+key: the server keeps nothing a Start opened. A key ending `0a17` answers an
+authorised payment and one ending `0c17` a captured one, each under the
+reference `psp_` and the key, so an order whose identifier ends so is one
+its provider holds a payment for.
+
 ## What it does not do on its own
 
 The server sends nothing by itself. A read answers fixed figures whatever

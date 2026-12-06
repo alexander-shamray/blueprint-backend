@@ -76,13 +76,14 @@ public class PaymentIntentCheckTests
     }
 
     [Fact]
-    public void A_cancellation_ends_the_checks_for_a_payment_no_provider_holds()
+    public void A_cancellation_keeps_the_check_owed_for_a_payment_no_answer_was_recorded_for()
     {
         PaymentIntent intent = Opened();
 
         intent.Cancel(Later).ShouldBeTrue();
 
-        intent.NextCheckAt.ShouldBeNull();
+        // Start may have reached the provider all the same, and a check by its key is what finds out (ADR-253).
+        intent.NextCheckAt.ShouldBe(Now);
     }
 
     [Fact]

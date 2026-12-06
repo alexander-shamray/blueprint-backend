@@ -21,6 +21,11 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
 
     private static readonly DateTimeOffset Due = Now.AddMinutes(-10);
 
+    /// <summary>Orders whose start key the simulator holds nothing under, and an authorised payment.</summary>
+    private static readonly Guid Unheld = Guid.Parse("7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c0001");
+
+    private static readonly Guid Held = Guid.Parse("7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c0a17");
+
     /// <summary>The worker on the fixture's database and provider, and a clock the test holds still.</summary>
     private sealed class Factory(
         string connectionString,
@@ -194,13 +199,54 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_cancelled_payment_with_no_reference_is_asked_about_by_its_start_key()
+    {
+        Guid order = await SeedAsync("Cancelled", "", Due, cancelled: true, order: Unheld);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Unheld]);
+
+        // ADR-253: nothing is opened for a cancelled order, and a payment that appears late is still found.
+        (await RowAsync(order)).ShouldBe($"Cancelled|{Now.AddMinutes(1):O}|unleased|1");
+        fixture.Provider.LogEntries.Select(e => $"{e.RequestMessage?.Method} {e.RequestMessage?.AbsolutePath}")
+            .ShouldBe(["GET /v2/capabilities", $"GET /v2/starts/start:{order}"]);
+    }
+
+    [Fact]
+    public async Task A_cancelled_payment_nothing_is_held_for_is_checked_no_more_once_its_grace_ends()
+    {
+        Guid order = await SeedAsync("Cancelled", "", Now.AddHours(-25), cancelled: true, order: Unheld);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Closed]);
+
+        (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|1");
+        fixture.Provider.LogEntries.ShouldAllBe(e => e.RequestMessage!.Method == "GET");
+    }
+
+    [Fact]
+    public async Task A_cancelled_payment_its_provider_holds_under_the_key_is_started_again_and_undone()
+    {
+        // The simulator holds a payment for a key ending so; the replayed Start is what names it to the void.
+        Guid order = await SeedAsync("Cancelled", "", Due, cancelled: true, order: Held);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Restarted]);
+
+        (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|1");
+        fixture.Provider.LogEntries
+            .Where(e => e.RequestMessage?.Method == "POST")
+            .Select(e => e.RequestMessage!.AbsolutePath.Split('/')[^1])
+            .ShouldBe(["payments", "void"]);
+    }
+
+    [Fact]
     public async Task An_intent_no_check_can_tell_anything_about_is_never_claimed()
     {
-        // What a pod of the release before leaves behind: a settled intent, or a cancelled one no provider
-        // holds, still marked as owing a check (ADR-252).
+        // What a pod of the release before leaves behind: a settled intent still marked as owing a check
+        // (ADR-252).
         await SeedAsync("Authorised", "psp_1", Due);
         await SeedAsync("Unreturned", "psp_06_a", Due);
-        await SeedAsync("Cancelled", "", Due, cancelled: true);
         await using Factory worker = Worker();
 
         (await Pass(worker)).ShouldBeEmpty();
@@ -323,9 +369,10 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         DateTimeOffset createdAt,
         bool cancelled = false,
         int attempts = 0,
-        DateTimeOffset? lockedUntil = null)
+        DateTimeOffset? lockedUntil = null,
+        Guid? order = null)
     {
-        Guid order = Guid.NewGuid();
+        order ??= Guid.NewGuid();
 
         await fixture.ExecuteAsync(
             """
@@ -347,7 +394,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
             lockedUntil is null ? 0 : 1,
             lockedUntil ?? Now);
 
-        return order;
+        return order.Value;
     }
 
     /// <summary>The intent's status, when it is next checked, whether it is leased, and its checks so far.</summary>

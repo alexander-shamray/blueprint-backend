@@ -8,8 +8,9 @@ using Common.Infrastructure.Switching;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Payments.Application.Intents.AuthorisePayment;
+using Payments.Application.Intents.StartPayment;
 using Payments.Application.Provider;
+using Payments.Application.Reconciliation.EndUnansweredChecks;
 using Payments.Application.Reconciliation.ReconcilePayment;
 using Payments.Infrastructure.Provider;
 using Payments.Infrastructure.Reconciliation;
@@ -54,10 +55,13 @@ public class HostCompositionTests(HostCompositionTests.Factory factory) : IClass
     [Fact]
     public void The_worker_keeps_the_handlers_its_loops_dispatch()
     {
-        // ADR-252: the loop dispatches these, and the second re-issues Start through the command the API issues.
+        // ADR-252, ADR-253: the loop dispatches the first, which re-issues Start through the command the bus's
+        // dispatches, and ends a cancelled payment's checks through the third.
         Registered.ShouldContain(d =>
             d.ServiceType == typeof(ICommandHandler<ReconcilePaymentCommand, Result<string>>));
-        Registered.ShouldContain(d => d.ServiceType == typeof(ICommandHandler<AuthorisePaymentCommand, Result>));
+        Registered.ShouldContain(d => d.ServiceType == typeof(ICommandHandler<StartPaymentCommand, Result<string>>));
+        Registered.ShouldContain(d =>
+            d.ServiceType == typeof(ICommandHandler<EndUnansweredChecksCommand, Result<string>>));
         Registered.ShouldContain(d => d.ServiceType == typeof(IPaymentChannels));
     }
 
