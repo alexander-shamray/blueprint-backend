@@ -26,7 +26,7 @@ paths:
       summary: What the channel can do.
       responses:
         "200":
-          description: Every capability, stated.
+          description: The four required capabilities, stated, and readByKey where the channel offers it.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Capabilities" }
