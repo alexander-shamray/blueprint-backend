@@ -1,6 +1,6 @@
 namespace Payments.Domain.Intents;
 
-/// <summary>Where a <see cref="PaymentIntent"/> stands; only a pending one, or an authorised one captured, moves.</summary>
+/// <summary>Where a <see cref="PaymentIntent"/> stands; only a pending one, or an authorised one, moves.</summary>
 public enum PaymentIntentStatus
 {
     /// <summary>Committed, with no verdict yet: the provider is being asked, or the customer is.</summary>

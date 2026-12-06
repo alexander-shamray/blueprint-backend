@@ -5,7 +5,7 @@ using Payments.Domain.Refunds.Events;
 
 namespace Payments.Domain.Refunds;
 
-/// <summary>§3.2's money back: an authorisation voided or a capture returned; its event reports an act (ADR-049).</summary>
+/// <summary>§3.2's money back, an authorisation voided or a capture returned; its event reports it (ADR-049).</summary>
 public sealed class Refund : AggregateRoot<OrderId>
 {
     public string Reference { get; private set; } = "";

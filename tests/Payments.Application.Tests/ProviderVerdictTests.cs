@@ -172,7 +172,7 @@ public class ProviderVerdictTests
 
         ProviderVerdict.Apply(intent, Reported(kind), false, Now).ShouldBe(NotificationOutcomes.Repeat);
         ProviderVerdict.Apply(intent, Reported(kind), true, Now)
-            .ShouldBe(NotificationOutcomes.Repeat, "a cancellation after the capture refunds it; the report is old news");
+            .ShouldBe(NotificationOutcomes.Repeat, "a cancellation after the capture refunds it; the report is old");
 
         intent.DomainEvents.ShouldBeEmpty();
     }

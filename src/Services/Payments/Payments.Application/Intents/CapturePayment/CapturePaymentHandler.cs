@@ -9,9 +9,8 @@ namespace Payments.Application.Intents.CapturePayment;
 
 /// <summary>Captures an authorised payment under the order's lock, by the status it finds (ADR-257).</summary>
 /// <remarks>
-/// The provider is called inside the unit, as a cancellation's void is (ADR-070, ADR-218), and
-/// <see cref="CaptureRequest.IdempotencyKey"/> makes a retried unit a replay there. A fault is not a decline: it
-/// leaves the handler and the bus delivers the message again.
+/// Called inside the unit, as a cancellation's void is (ADR-070, ADR-218): <see cref="CaptureRequest"/>'s key
+/// makes a retried unit a replay. A fault is no decline: it leaves the handler and the bus redelivers.
 /// </remarks>
 public sealed class CapturePaymentHandler(
     IPaymentOrderStore orders,
