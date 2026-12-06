@@ -56,4 +56,7 @@ public static class ReviewReasons
 
     /// <summary>A provider reported a payment after the order's cancellation had ended it (ADR-241).</summary>
     public const string PaymentAfterCancellation = "payment_after_cancellation";
+
+    /// <summary>A payment's capture was refused for good, for an order that may be on its way (ADR-257).</summary>
+    public const string CaptureFailed = "capture_failed";
 }

@@ -55,15 +55,37 @@ internal sealed class PaymentsContracts : ContractContext
             OrderId = Order,
             Reference = "psp_ref_9f21"
         },
-        [typeof(AuthorisePayment)] = () => new AuthorisePayment(Order, 999.98m, "EUR")
+        [typeof(PaymentCaptured)] = () => new PaymentCaptured
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Reference = "psp_ref_9f21",
+            Amount = 999.98m,
+            Currency = "EUR"
+        },
+        [typeof(PaymentCaptureFailed)] = () => new PaymentCaptureFailed
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Reason = "capture_expired"
+        },
+        [typeof(AuthorisePayment)] = () => new AuthorisePayment(Order, 999.98m, "EUR"),
+        [typeof(CapturePayment)] = () => new CapturePayment(Order, 990.00m, "EUR")
     };
 
-    public override Type[] CommandRoots => [typeof(AuthorisePayment)];
+    public override Type[] CommandRoots => [typeof(AuthorisePayment), typeof(CapturePayment)];
 
     public override (Type Contract, string Member)[] ApprovedCommandMembers =>
     [
         (typeof(AuthorisePayment), "OrderId"),
         (typeof(AuthorisePayment), "Amount"),      // instruction, not authority
-        (typeof(AuthorisePayment), "Currency")     // the same
+        (typeof(AuthorisePayment), "Currency"),    // the same
+        (typeof(CapturePayment), "OrderId"),
+        (typeof(CapturePayment), "Amount"),        // instruction, not authority
+        (typeof(CapturePayment), "Currency")       // the same
     ];
 }

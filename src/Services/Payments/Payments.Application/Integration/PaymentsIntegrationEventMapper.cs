@@ -15,6 +15,8 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         [typeof(PaymentAuthorisedDomainEvent)] = e => ToContract((PaymentAuthorisedDomainEvent)e),
         [typeof(PaymentDeclinedDomainEvent)] = e => ToContract((PaymentDeclinedDomainEvent)e),
         [typeof(PaymentActionRequiredDomainEvent)] = e => ToContract((PaymentActionRequiredDomainEvent)e),
+        [typeof(PaymentCapturedDomainEvent)] = e => ToContract((PaymentCapturedDomainEvent)e),
+        [typeof(PaymentCaptureFailedDomainEvent)] = e => ToContract((PaymentCaptureFailedDomainEvent)e),
         [typeof(PaymentRefundedDomainEvent)] = e => ToContract((PaymentRefundedDomainEvent)e),
         [typeof(PaymentReportedAfterCancellationDomainEvent)] =
             e => ToContract((PaymentReportedAfterCancellationDomainEvent)e)
@@ -64,6 +66,26 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         OrderId = e.OrderId.Value,
         Kind = e.Kind,
         ExpiresAt = e.ExpiresAt
+    };
+
+    private static PaymentCaptured ToContract(PaymentCapturedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        Reference = e.Reference,
+        Amount = PaymentAmounts.AtExponent(e.Amount, e.Currency),
+        Currency = e.Currency
+    };
+
+    private static PaymentCaptureFailed ToContract(PaymentCaptureFailedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        Reason = e.Reason
     };
 
     private static PaymentReportedAfterCancellation ToContract(PaymentReportedAfterCancellationDomainEvent e) => new()
