@@ -80,6 +80,7 @@ public sealed class ProjectionModelTests
                 "CK_Orders_Authorisation",
                 "CK_Orders_CancelOutcome",
                 "CK_Orders_Cancellation",
+                "CK_Orders_Capture",
                 "CK_Orders_PaymentAction",
                 "CK_Orders_PaymentActionKind",
                 "CK_Orders_PaymentCurrency",

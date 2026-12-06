@@ -8,7 +8,7 @@ using Microsoft.Data.SqlClient;
 
 namespace BffReplay;
 
-/// <summary>ADR-051's rebuild: every source answers, then an optional reset, then the nine are replayed.</summary>
+/// <summary>ADR-051's rebuild: every source answers, then an optional reset, then the ten are replayed.</summary>
 public static class Replay
 {
     /// <summary>The BFF's queue, held equal to the host's own constant by its suite.</summary>
@@ -81,7 +81,7 @@ public static class Replay
                 {
                     throw new InvalidOperationException(
                         "The window holds rows stored under names the contracts do not carry, and the tool cannot " +
-                        "tell whether one is of the nine, so a reset could delete facts it cannot resend. " +
+                        "tell whether one is of the ten, so a reset could delete facts it cannot resend. " +
                         $"Unread: {names}. A rename or a retired contract version leaves such rows until " +
                         "retention purges them. Nothing was deleted or sent.");
                 }

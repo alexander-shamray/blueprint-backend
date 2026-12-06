@@ -19,7 +19,7 @@ namespace Web.Bff.Tests;
 /// <summary>The production helper composes under the in-memory transport the harness swaps in.</summary>
 public sealed class MessagingRegistrationTests
 {
-    /// <summary>ADR-051's nine events, the BFF's row in §3.2's Consumes column.</summary>
+    /// <summary>ADR-051's ten events, the BFF's row in §3.2's Consumes column.</summary>
     public static readonly Type[] Consumed =
     [
         typeof(OrderPlaced),
@@ -27,6 +27,7 @@ public sealed class MessagingRegistrationTests
         typeof(OrderCancelled),
         typeof(PaymentAuthorised),
         typeof(PaymentActionRequired),
+        typeof(PaymentCaptured),
         typeof(PaymentRefunded),
         typeof(ShipmentDispatched),
         typeof(ShipmentDelivered),

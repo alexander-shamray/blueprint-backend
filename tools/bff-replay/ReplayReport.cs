@@ -26,7 +26,7 @@ public sealed class ReplayReport
     public string Describe(Publisher publisher) =>
         _byPublisher.TryGetValue(publisher.Name, out (int Count, DateTimeOffset Oldest) reached)
             ? $"{publisher.Name}: {reached.Count} event(s) sent, the oldest from {reached.Oldest:O}."
-            : $"{publisher.Name}: no event of ADR-051's nine sent from its outbox window.";
+            : $"{publisher.Name}: no event of ADR-051's ten sent from its outbox window.";
 
     internal void Skipped() => SkippedCount++;
 

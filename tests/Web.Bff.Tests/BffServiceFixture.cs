@@ -121,7 +121,7 @@ public sealed class BffServiceFixture()
                 SELECT OrderId, CustomerId, Currency, TotalAmount, PlacedAt, ConfirmedAt, DispatchedAt,
                     DeliveredAt, CancelledAt, CancelOutcome, AuthorisedAt, AuthorisedAmount, RefundedAt,
                     RefundedAmount, PaymentCurrency, TrackingNumber, PaymentActionKind, PaymentActionExpiresAt,
-                    FirstSeenAt, AsOf
+                    CapturedAt, CapturedAmount, FirstSeenAt, AsOf
                 FROM bff.Orders
                 WHERE OrderId = {orderId}
                 """)

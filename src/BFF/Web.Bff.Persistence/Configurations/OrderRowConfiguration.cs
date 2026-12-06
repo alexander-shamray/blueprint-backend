@@ -17,18 +17,20 @@ internal sealed class OrderRowConfiguration : IEntityTypeConfiguration<OrderRow>
                 table.HasCheckConstraint("CK_Orders_Total", Together("Currency", "TotalAmount"));
                 table.HasCheckConstraint("CK_Orders_Cancellation", Together("CancelledAt", "CancelOutcome"));
                 table.HasCheckConstraint("CK_Orders_Authorisation", Together("AuthorisedAt", "AuthorisedAmount"));
+                table.HasCheckConstraint("CK_Orders_Capture", Together("CapturedAt", "CapturedAmount"));
                 table.HasCheckConstraint("CK_Orders_Refund", Together("RefundedAt", "RefundedAmount"));
                 table.HasCheckConstraint(
                     "CK_Orders_PaymentAction",
                     Together("PaymentActionKind", "PaymentActionExpiresAt"));
 
                 // An amount is a number the client cannot render without its currency, and the currency is written by
-                // the same statement as the first amount, so it is present exactly when either amount is (§10.7).
+                // the same statement as the first amount, so it is present exactly when any amount is (§10.7).
                 table.HasCheckConstraint(
                     "CK_Orders_PaymentCurrency",
-                    "([PaymentCurrency] IS NULL AND [AuthorisedAmount] IS NULL AND [RefundedAmount] IS NULL) OR " +
-                    "([PaymentCurrency] IS NOT NULL AND " +
-                    "([AuthorisedAmount] IS NOT NULL OR [RefundedAmount] IS NOT NULL))");
+                    "([PaymentCurrency] IS NULL AND [AuthorisedAmount] IS NULL AND [CapturedAmount] IS NULL AND " +
+                    "[RefundedAmount] IS NULL) OR ([PaymentCurrency] IS NOT NULL AND " +
+                    "([AuthorisedAmount] IS NOT NULL OR [CapturedAmount] IS NOT NULL OR " +
+                    "[RefundedAmount] IS NOT NULL))");
 
                 // E.6.10's closed vocabulary; a NULL passes, as a CHECK on an unknown does.
                 table.HasCheckConstraint(

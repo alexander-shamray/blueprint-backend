@@ -5,7 +5,7 @@ using Common.Contracts.Shipping.V1;
 
 namespace Web.Bff.Tests;
 
-/// <summary>ADR-051's nine events, each with a fresh message id, as their publishers write them.</summary>
+/// <summary>ADR-051's ten events, each with a fresh message id, as their publishers write them.</summary>
 internal static class OrderEvents
 {
     public const decimal Total = 59.97m;
@@ -93,6 +93,17 @@ internal static class OrderEvents
             Kind = kind,
             ExpiresAt = at.AddMinutes(15)
         };
+
+    public static PaymentCaptured Captured(Guid order, DateTimeOffset at) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = order,
+        OccurredAt = at,
+        OrderId = order,
+        Reference = "pay_ref_zz",
+        Amount = Total,
+        Currency = Currency
+    };
 
     public static PaymentRefunded Refunded(Guid order, DateTimeOffset at) => new()
     {

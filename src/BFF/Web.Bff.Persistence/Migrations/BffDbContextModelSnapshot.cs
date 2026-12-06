@@ -137,6 +137,13 @@ namespace Web.Bff.Persistence.Migrations
                     b.Property<DateTimeOffset?>("CancelledAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<decimal?>("CapturedAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<DateTimeOffset?>("CapturedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<DateTimeOffset?>("ConfirmedAt")
                         .HasColumnType("datetimeoffset(7)");
 
@@ -213,11 +220,13 @@ namespace Web.Bff.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Orders_Cancellation", "([CancelledAt] IS NULL AND [CancelOutcome] IS NULL) OR ([CancelledAt] IS NOT NULL AND [CancelOutcome] IS NOT NULL)");
 
+                            t.HasCheckConstraint("CK_Orders_Capture", "([CapturedAt] IS NULL AND [CapturedAmount] IS NULL) OR ([CapturedAt] IS NOT NULL AND [CapturedAmount] IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_Orders_PaymentAction", "([PaymentActionKind] IS NULL AND [PaymentActionExpiresAt] IS NULL) OR ([PaymentActionKind] IS NOT NULL AND [PaymentActionExpiresAt] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Orders_PaymentActionKind", "[PaymentActionKind] IN (N'redirect', N'display')");
 
-                            t.HasCheckConstraint("CK_Orders_PaymentCurrency", "([PaymentCurrency] IS NULL AND [AuthorisedAmount] IS NULL AND [RefundedAmount] IS NULL) OR ([PaymentCurrency] IS NOT NULL AND ([AuthorisedAmount] IS NOT NULL OR [RefundedAmount] IS NOT NULL))");
+                            t.HasCheckConstraint("CK_Orders_PaymentCurrency", "([PaymentCurrency] IS NULL AND [AuthorisedAmount] IS NULL AND [CapturedAmount] IS NULL AND [RefundedAmount] IS NULL) OR ([PaymentCurrency] IS NOT NULL AND ([AuthorisedAmount] IS NOT NULL OR [CapturedAmount] IS NOT NULL OR [RefundedAmount] IS NOT NULL))");
 
                             t.HasCheckConstraint("CK_Orders_Refund", "([RefundedAt] IS NULL AND [RefundedAmount] IS NULL) OR ([RefundedAt] IS NOT NULL AND [RefundedAmount] IS NOT NULL)");
 
