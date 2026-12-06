@@ -124,6 +124,17 @@ internal sealed class RecordingProvider : IPaymentProvider
 
     public List<string> Finds { get; } = [];
 
+    /// <summary>Whether the channel takes less than it holds, and how often it was asked what it can do.</summary>
+    public bool PartialCapture { get; set; } = true;
+
+    public int CapabilityReads { get; private set; }
+
+    public CaptureResult CaptureAnswer { get; set; } = new CaptureResult.Captured();
+
+    public Exception? CaptureFault { get; set; }
+
+    public List<CaptureRequest> Captures { get; } = [];
+
     public Task<StartResult> StartAsync(StartRequest request, CancellationToken ct)
     {
         Requests.Add(request);
@@ -145,8 +156,11 @@ internal sealed class RecordingProvider : IPaymentProvider
         return Task.FromResult(RefundAnswer);
     }
 
-    public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct) =>
-        Task.FromResult(new ProviderCapabilities(true, true, true, true, ReadByKey));
+    public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct)
+    {
+        CapabilityReads++;
+        return Task.FromResult(new ProviderCapabilities(true, PartialCapture, true, true, ReadByKey));
+    }
 
     public Task<ProviderPayment?> FindAsync(string key, CancellationToken ct)
     {
@@ -154,7 +168,13 @@ internal sealed class RecordingProvider : IPaymentProvider
         return FindFault is null ? Task.FromResult(Held) : Task.FromException<ProviderPayment?>(FindFault);
     }
 
-    public Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken ct) => throw Unused();
+    public Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken ct)
+    {
+        Captures.Add(request);
+        return CaptureFault is null
+            ? Task.FromResult(CaptureAnswer)
+            : Task.FromException<CaptureResult>(CaptureFault);
+    }
 
     public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct)
     {
