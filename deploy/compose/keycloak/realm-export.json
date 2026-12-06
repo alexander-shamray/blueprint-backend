@@ -426,7 +426,7 @@
         {
           "id": "9d3e1b7a-4c50-4f86-b2d9-7e6a0c85f314",
           "name": "payments:admin",
-          "description": "Read what Payments holds for an order through the gateway's payments-admin route (§10.2) — the order-review runbook's first step — and refund a captured payment through its payments-refund route (ADR-258). Granted to demo locally, beside inventory:admin, because it guards a route with no ownership check to override (§14.1).",
+          "description": "Read what Payments holds for an order (§10.2's payments-admin route), the order-review runbook's first step, and refund a captured payment (payments-refund, ADR-258). Granted to demo locally: its routes have no ownership check to override (§14.1).",
           "composite": false,
           "clientRole": true,
           "containerId": "e55a8854-8088-495c-8db4-331d4b5eb68e",
