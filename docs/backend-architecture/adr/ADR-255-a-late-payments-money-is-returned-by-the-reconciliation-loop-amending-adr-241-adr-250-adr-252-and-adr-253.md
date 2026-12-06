@@ -80,7 +80,9 @@ loop's outcomes and their runbooks are still owed.
 
 The migration adds a column and schedules nothing. A payment reported late
 before this release owes no check and stays with its review, as does one
-an old pod reports during a rollout, since that pod ends the check.
+an old pod reports during a rollout, since that pod ends the check. One a
+new pod reports and an old pod's pass then checks ends there too, with
+nothing logged.
 
 A person who refunds at the provider between the check's read and its
 refund makes the provider decline the second, and the payment is counted

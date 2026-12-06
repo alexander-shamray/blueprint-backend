@@ -832,9 +832,10 @@ the cancellation, whenever the provider sent the event.
    - **`NextCheckAt` is null.** Nothing retries it. Either the provider
      refused the refund, and `payments-worker` logged *"The provider
      refused to return the payment for cancelled order …"* with its reason;
-     or the last check past the grace found no payment under the reference;
-     or `PaidAfterCancellationReportedAt` predates the release that added
-     the return. Look the reference up in the provider's own console and
+     or the last check past the grace found no payment under the reference
+     or one still pending; or `PaidAfterCancellationReportedAt` predates
+     the release that added the return, or a pod of the release before it
+     checked the payment during the rollout. Look the reference up in the provider's own console and
      void or refund there, by hand, whatever still stands.
 4. Resolve the row with the provider's own record of what was returned.
 
