@@ -1,5 +1,6 @@
 using System.Reflection;
 using Common.TestSupport;
+using Payments.Infrastructure.Reconciliation;
 using Payments.Infrastructure.Retention;
 using Shouldly;
 using Xunit;
@@ -13,8 +14,11 @@ public class RetentionMapTests
     [
         .. RetentionMapRule.BuildingBlocks,
         typeof(NotificationLogOptions),
-        typeof(PaymentsRetentionService)
+        typeof(PaymentsRetentionService),
+        typeof(ReconciliationOptions)
     ];
+
+    private const string Pace = "the reconciliation's pacing, which keeps nothing (ADR-251)";
 
     private static readonly Assembly Host = typeof(RetentionMapTests).Assembly;
 
@@ -27,7 +31,15 @@ public class RetentionMapTests
         new(
             typeof(NotificationLogOptions),
             nameof(NotificationLogOptions.MinimumRetention),
-            "the floor a stated window is held to, not a window")
+            "the floor a stated window is held to, not a window"),
+        new(typeof(ReconciliationOptions), nameof(ReconciliationOptions.PendingAge), Pace),
+        new(typeof(ReconciliationOptions), nameof(ReconciliationOptions.Tick), Pace),
+        new(typeof(ReconciliationOptions), nameof(ReconciliationOptions.Interval), Pace),
+        new(typeof(ReconciliationOptions), nameof(ReconciliationOptions.MaxInterval), Pace),
+        new(
+            typeof(ReconciliationOptions),
+            nameof(ReconciliationOptions.CancelledGrace),
+            "how long a cancelled payment is asked about, after which its row is unchanged")
     ];
 
     [Fact]
