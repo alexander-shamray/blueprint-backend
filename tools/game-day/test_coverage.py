@@ -27,7 +27,9 @@ class RealTree(unittest.TestCase):
     def test_the_series_delivers_these_scripts(self):
         self.assertTrue({"outbox_broker", "projection_lag", "outbox_abandoned", "queue_backlog", "address_refused",
                          "contact_refused", "unscanned_shipment", "unattributed_order", "erasure_overdue",
-                         "error_rate", "latency", "outbox_growth", "error_queue", "skipped_queue"}
+                         "error_rate", "latency", "outbox_growth", "error_queue", "skipped_queue",
+                         "payment_pending", "payment_review", "payment_reconciliation_faults",
+                         "payment_notifications_refused"}
                         <= coverage.scripts())
 
     def test_every_runbook_without_a_script_is_one_that_cannot_run_on_compose(self):

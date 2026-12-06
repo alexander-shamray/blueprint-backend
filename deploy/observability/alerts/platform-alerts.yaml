@@ -457,3 +457,137 @@ groups:
             domain, and the customer sees a 422 with no exception, no 5xx and no
             lag anywhere.
           runbook_url: docs/runbooks/business-volume.md
+
+  - name: platform-payments
+    rules:
+      # The highest bucket a check filled in the window, read at
+      # ReconciliationMetrics.Overdue, which the histogram exports as a bound.
+      # The window is twice ReconciliationOptions.MaxInterval, so two checks at
+      # the ceiling share it. No `for`, as the lanes argue: the wait is the
+      # metric. ADR-256 argues the age.
+      - alert: PaymentPendingOverdue
+        expr: |
+          histogram_quantile(
+            1,
+            sum by (service_name, channel, le) (increase(payments_reconciliation_pending_age_seconds_bucket[30m]))
+          ) > 3600
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "A payment pending for over an hour on channel {{ $labels.channel }}"
+          description: >-
+            The reconciliation loop asked a provider about a payment that had
+            been pending longer than any wait an order has for one, and the
+            provider did not end it. Either the order's cancellation never
+            reached the payment, or the checks are finding something they
+            cannot apply. The customer's money may be held for an order that
+            is no longer going anywhere.
+          runbook_url: docs/runbooks/payment-pending.md
+
+      # ReconciliationOutcomes.IsForAPerson's outcomes and ADR-246's
+      # unreturned money. Any one counts; the second branch is a series born
+      # inside the window, which `increase` reads as nothing. The window is
+      # twice ReconciliationOptions.MaxInterval, the wait such a payment is
+      # asked about again at.
+      - alert: PaymentNeedsAPerson
+        expr: |
+          sum by (service_name, channel, outcome) (
+            increase(payments_reconciliation_total{outcome=~"mismatch|conflict|unapplied|unreturned"}[30m])
+          ) > 0
+          or
+          sum by (service_name, channel, outcome) (
+            payments_reconciliation_total{outcome=~"mismatch|conflict|unapplied|unreturned"}
+            unless
+            payments_reconciliation_total{outcome=~"mismatch|conflict|unapplied|unreturned"} offset 30m
+          ) > 0
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "A payment on channel {{ $labels.channel }} is {{ $labels.outcome }} and needs a person"
+          description: >-
+            A provider holds money this service has not accounted for: another
+            amount or currency than the order's, a status that contradicts the
+            one recorded, or a kind of report nothing applies. No retry changes
+            what the provider says, so the payment waits for somebody to read
+            both sides and decide.
+          runbook_url: docs/runbooks/payment-review.md
+
+      # More refused than a stray handful, and more than the channel took.
+      # `unknown` is left out: a path naming no configured channel is not a
+      # channel's delivery. `limited` and `unknown_reference` are answers a
+      # provider resends past and count on neither side; ADR-256 says why,
+      # and that the floor is a starting value.
+      - alert: PaymentNotificationsRefused
+        expr: |
+          sum by (service_name, channel) (
+            increase(payments_notifications_total{outcome="refused", channel!="unknown"}[30m])
+          ) > 5
+          unless
+          sum by (service_name, channel) (
+            increase(payments_notifications_total{outcome="refused", channel!="unknown"}[30m])
+          )
+          <=
+          sum by (service_name, channel) (increase(payments_notifications_total{outcome="taken"}[30m]))
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "Channel {{ $labels.channel }} is refusing more notifications than it takes"
+          description: >-
+            The notification ingress is turning away what arrives for this
+            channel: a signature made with a secret it does not hold, a
+            timestamp outside its window, or a body over its limit. If these
+            are the provider's own, every verdict now waits for the
+            reconciliation loop to find it, and customers wait with it.
+          runbook_url: docs/runbooks/payment-notifications-refused.md
+
+      # ReconciliationOutcomes.Settled is a verdict no notification had
+      # delivered, so more of them than notifications taken is a channel whose
+      # notifications are not arriving. `by (channel)` alone, since the two
+      # counters are two hosts'. The floor is PaymentNotificationsRefused's.
+      - alert: PaymentNotificationsMissing
+        expr: |
+          sum by (channel) (increase(payments_reconciliation_total{outcome="settled"}[30m])) > 5
+          unless
+          sum by (channel) (increase(payments_reconciliation_total{outcome="settled"}[30m]))
+          <=
+          sum by (channel) (increase(payments_notifications_total{outcome="taken"}[30m]))
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "Channel {{ $labels.channel }} is settling payments by asking, not by being told"
+          description: >-
+            The reconciliation loop is finding verdicts at the provider that no
+            notification delivered, and more of them than the ingress has
+            taken. Orders still complete, each one later than it should by at
+            least the age a payment is left before its first check.
+          runbook_url: docs/runbooks/payment-notifications-missing.md
+
+      # ReconciliationWorker.Fault outnumbering every answer. The window
+      # outlasts ReconciliationOptions.MaxInterval, so one row faulting at the
+      # ceiling keeps it true, and `for` outlasts the window, so a fault of a
+      # few minutes has left it before this fires. The worker has no bus, so
+      # no error queue says this for it.
+      - alert: PaymentReconciliationFaulting
+        expr: |
+          sum by (service_name, channel) (increase(payments_reconciliation_total{outcome="fault"}[20m])) > 0
+          unless
+          sum by (service_name, channel) (increase(payments_reconciliation_total{outcome="fault"}[20m]))
+          <=
+          sum by (service_name, channel) (increase(payments_reconciliation_total{outcome!="fault"}[20m]))
+        for: 25m
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "Reconciliation on channel {{ $labels.channel }} is faulting more often than it is answered"
+          description: >-
+            For twenty-five minutes the loop's checks of this channel have
+            mostly thrown or been refused: the provider is unreachable from
+            the worker, its credential is refused, or a payment names a
+            channel this host does not hold. While it lasts, a payment whose
+            notification was lost is not found.
+          runbook_url: docs/runbooks/payment-reconciliation-faults.md

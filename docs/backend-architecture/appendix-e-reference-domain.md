@@ -2032,8 +2032,20 @@ this table says whose signal each reads.
 | Contact read refused | Notifications | `notifications.contact.refused` |
 | Erasure requests overdue | Privacy | `privacy.erasure.overdue`, with `Privacy:CompletionSlo` |
 | Unscanned shipments | Shipping | `shipping.shipments.unscanned` |
+| Payment pending overdue | Payments' worker | `payments.reconciliation.pending.age`, with `ReconciliationMetrics.Overdue` |
+| Payment needing a person | Payments' worker | `payments.reconciliation`, by outcome |
+| Payment notifications refused | Payments' API | `payments.notifications`, by outcome |
+| Payment notifications missing | Payments' worker and API | `payments.reconciliation` against `payments.notifications` |
+| Payment reconciliation faulting | Payments' worker | `payments.reconciliation`, by outcome |
 | Saga age | Ordering | the saga instances in `ordering.OrderFulfilmentStates` |
 | Orders awaiting review | Ordering | the rows in `ordering.OrderReviews` |
+
+The five Payments rows are
+[ADR-256](adr/ADR-256-payments-notification-ingress-and-reconciliation-loop-are-alerted-on-each-alert-with-a-runbook-amending-adr-252-and-adr-253.md)'s.
+`payments.provider.unavailable` carries no rule of its own: an outage the
+API meets reaches `payments-commands_error`, which the error-queue row pages
+on, and one the worker alone meets is the faulting row's, whose runbook
+reads the counter to tell the two apart.
 
 `shipping.shipments.overdue` carries no rule yet, by decision: a threshold on
 how long a due shipment has waited wants a baseline under load, and none

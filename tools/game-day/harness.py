@@ -34,6 +34,8 @@ KEYCLOAK_ADMIN = ("admin", "admin")
 PRODUCT = os.environ.get("PRODUCT", "5eed0000-0000-0000-0000-000000000003")
 # 9090 is not published, so Prometheus is read through Grafana's datasource proxy, as compose.yml's smoke does.
 GRAFANA = os.environ.get("GRAFANA", "http://localhost:3000")
+# Payments' own host, as tools/psp-simulator's PAYMENTS_URL names it: the gateway does not route the ingress (ADR-241).
+PAYMENTS = os.environ.get("PAYMENTS_URL", "http://localhost:5104")
 PROMETHEUS_PROXY = "/api/datasources/proxy/uid/prometheus"
 
 # The OpenTelemetry SDK's periodic export default (OTEL_METRIC_EXPORT_INTERVAL). Nothing under src/ or
@@ -332,6 +334,20 @@ class Orders:
         if status not in (200, 201, 202) or not text.startswith('"'):
             raise GameDayError(f"the order was refused: {status} {text[:200]}")
         return json.loads(text)
+
+
+class Ingress:
+    """Payments' notification ingress, called as something that is not the channel's provider would call it."""
+
+    def __init__(self, send: Http = http, base: str = PAYMENTS) -> None:
+        self._send = send
+        self._base = base.rstrip("/")
+
+    def unsigned(self, channel: str) -> int:
+        """One delivery with no signature and no timestamp, and the status it was answered: 401 for a refusal."""
+        status, _ = self._send(
+            "POST", f"{self._base}/v1/payments/notifications/{channel}", {"Content-Type": "application/json"}, b"{}")
+        return status
 
 
 class Traffic:
@@ -661,6 +677,7 @@ class World:
     realm: Realm | None = None
     traffic: Traffic = field(default_factory=Traffic)
     broker: Broker | None = None
+    ingress: Ingress = field(default_factory=Ingress)
 
     def since_cause(self) -> int:
         """Seconds since the runner began the cause, rounded up, so a first step reads this run's lines and no

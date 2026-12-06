@@ -33,11 +33,11 @@ not a failure.
 
 | File | Owns |
 |---|---|
-| `harness.py` | Compose control (`stop`, `start`, `restart`, `pause`, `exec_sql`, `exec_redis`, `rabbitmqctl`, `logs`, `stats`, `host`, `limits`), a token and an order, alert state, labels and PromQL (`Alerts`), Loki (`Logs`), a service account's Keycloak grants (`Realm`, `Grant`), the request generator (`Traffic`), the broker as `dead-letter-operator` (`Broker`), `wait_until` and `Deadline` |
+| `harness.py` | Compose control (`stop`, `start`, `restart`, `pause`, `exec_sql`, `exec_redis`, `rabbitmqctl`, `logs`, `stats`, `host`, `limits`), a token and an order, alert state, labels and PromQL (`Alerts`), Loki (`Logs`), a service account's Keycloak grants (`Realm`, `Grant`), the request generator (`Traffic`), an unsigned delivery to Payments' notification ingress (`Ingress`), the broker as `dead-letter-operator` (`Broker`), `wait_until` and `Deadline` |
 | `game_day.py` | The runner: quiet start, cause, wait, first step, restore, in that order, then the scenario's `NEXT` if it has one; `--cause` and `--restore`, the two halves apart; `--list --json`, the console's catalogue; and `--matrix`, the CI dispatch's plan |
 | `scenarios/<runbook>.py` | One runbook, named for it with `-` as `_` |
 | `runbook_coverage.py` | `NOT_ON_COMPOSE`, and the rules that hold every runbook to a script or a reason and every loaded rule to a script that causes it |
-| `test_harness.py`, `test_refused_reads.py`, `test_sustained_traffic.py`, `test_broker_queues.py`, `test_standalone.py`, `test_coverage.py` | The suite, run in CI by `.github/workflows/game-day.yml` |
+| `test_harness.py`, `test_refused_reads.py`, `test_sustained_traffic.py`, `test_broker_queues.py`, `test_payments.py`, `test_standalone.py`, `test_coverage.py` | The suite, run in CI by `.github/workflows/game-day.yml` |
 
 ## The shape of a script
 
@@ -160,7 +160,9 @@ itself at `HOLD_LIMIT_SECONDS`.
 the orders `outbox-broker`, `projection-lag`, `address-refused`,
 `contact-refused` and the lag half of `queue-backlog` placed, which Ordering
 and its consumers keep as any order; `contact-refused`'s stored contacts, which
-are read from Keycloak again on the next send; and the alert's own window.
+are read from Keycloak again on the next send; the refusals
+`payment-notifications-refused` was answered, which no row records; and the
+alert's own window.
 Every script has a restore that works from a fresh process, so none is hidden
 from a console for want of one.
 
@@ -177,7 +179,7 @@ sets, and leave the queue's others.
 
 | `impact` | `confirmation` | Meaning | Phases |
 |---|---|---|---|
-| `none` | none | Plants or sends synthetic rows and messages, removes them by id or by source | `error-queue`, `skipped-queue`, `outbox-abandoned`, `unscanned-shipment`, `unattributed-order`, `erasure-overdue` |
+| `none` | none | Plants or sends synthetic rows and messages, removes them by id or by source | `error-queue`, `skipped-queue`, `outbox-abandoned`, `unscanned-shipment`, `unattributed-order`, `erasure-overdue`, `payment-pending`, `payment-review`, `payment-reconciliation-faults`, `payment-notifications-refused` |
 | `outage` | confirm | Stops, pauses or cuts a grant from something the rest of the stack uses | `outbox-broker`, `outbox-growth` (the broker); `projection-lag` (a table renamed); `address-refused` (a worker and a grant); `error-rate`, `latency` (`ordering-api`, `sql`); `queue-backlog`'s lag half (`web-bff`) |
 | `data` | typed | Deletes or purges what the game day did not put there | `contact-refused` (every stored contact); `queue-backlog`'s backlog half (restore purges `bff-order-events`) |
 
@@ -285,6 +287,10 @@ three, and the erasure-overdue run, fired.
 | `unscanned-shipment` | `UnscannedShipments` | a four-day-old Booked shipment planted through SQL | 4m08s |
 | `unattributed-order` | `UnattributedOrders` | an unowned payment fact planted through SQL, held 900 seconds | 18m40s |
 | `erasure-overdue` | `ErasureRequestsOverdue` | an Open request due a day ago planted through SQL, which Privacy's sweep marks | not timed |
+| `payment-pending` | `PaymentPendingOverdue` | a two-hour-old Pending intent planted through SQL, under a reference the simulator reads as pending | not run |
+| `payment-review` | `PaymentNeedsAPerson` | a Pending intent of 1.00 EUR planted through SQL, which the simulator reads as 42.10 authorised | not run |
+| `payment-reconciliation-faults` | `PaymentReconciliationFaulting` | a Pending intent planted through SQL on a channel no host configures, held past the 25-minute `for:` | not run |
+| `payment-notifications-refused` | `PaymentNotificationsRefused` | eleven unsigned deliveries to the `default` channel's ingress | not run |
 | `error-rate` | `ErrorRateGateway`, then `ErrorRateService` | `stop ordering-api` behind the gateway; then `stop sql` under the services | 27m36s |
 | `latency` | `Latency` | `pause sql` under the loop, held past the 10-minute `for:` | 24m18s |
 | `outbox-growth` | `OutboxGrowth` | `stop rabbitmq`, 1100 Broker rows planted through SQL and 20 more every 30 seconds | 14m34s |
@@ -308,6 +314,20 @@ The two Keycloak causes restart the worker because it keeps the token it
 fetched until that expires. Their restore gives the grant back, reads the
 account back, restarts the worker, and then waits out the rule's 30-minute
 window, which is why they take over half an hour.
+
+**The four Payments rows have not been run on a stack**: their cases in
+`test_payments.py` hold each plant, query and log pattern to the table, the
+simulator's mappings, the runbook and the host's own wording, and the first
+dispatch is what times them. Each plant is an intent with no order behind it,
+which the reconciliation loop claims as it would any other; the reference
+decides what the simulator answers, and none of the three is settled, so
+nothing is published for an order no saga tracks. The faults script is the
+long one. Its row faults at 0, 1, 3, 7, 15 and 30 minutes, the rule should
+fire at about 28, and its window empties 20 minutes after the last fault: a
+restore that beats the fault at 30 ends the run near 37 minutes, and one
+that does not ends it past 50, which the job's 60 leave little room for.
+`payment-notifications-missing.md` has no script: the simulator keeps no
+state, so no read of a payment it left pending ever answers a verdict.
 
 ## The order
 
