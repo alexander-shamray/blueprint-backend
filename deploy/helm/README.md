@@ -332,6 +332,14 @@ payments:
     notificationSecretRef: { name: payments-provider, key: notification-secret }
 ```
 
+A deployment with more than one channel states `paymentProvider.channels`
+instead, a map by channel name, and `paymentProvider.defaultChannel` for the
+one a new intent opens on; each entry takes `baseUrl`, `apiKeySecretRef`, and
+the optional `notificationSecretRef`, `notificationSecretPreviousRef`,
+`returnUrl`, `description` and `locale`. The flat keys render the one channel
+`default`, and stating both is refused. `payments/values.yaml` shows the shape;
+`networkPolicy.paymentProvider` opens the port each address dials.
+
 The secret is a reference, as the provider's key is, and
 [`docs/secrets.md`](../../docs/secrets.md) has its rotation, which is the
 one credential here a restart does not finish.

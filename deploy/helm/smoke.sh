@@ -988,6 +988,61 @@ check 'payments: no ConfigMap carries a notification secret' \
          /^---$/ { in_cm = 0 }
          in_cm && /NotificationSecret/ { found = 1 }
          END { exit found ? 1 : 0 }' "$OUT/payments-rotation.yaml"
+# The map: every channel is rendered under its own name, and the flat keys are
+# refused beside it rather than guessed at. The set is two channels on two
+# ports, the first with every optional key and the second with none.
+CHANNELS='{"card":{"baseUrl":"https://psp.example.invalid/","apiKeySecretRef":{"name":"card-psp","key":"api-key"},"notificationSecretRef":{"name":"card-psp","key":"notification-secret"},"returnUrl":"https://shop.example.invalid/back","description":"Card","locale":"en"},"wallet":{"baseUrl":"https://wallet.example.invalid:8443/","apiKeySecretRef":{"name":"wallet-psp","key":"api-key"}}}'
+render_policy payments "$OUT/payments-channels-policy.yaml" \
+    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl= --set-string paymentProvider.defaultChannel=card
+"$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
+    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl= --set-string paymentProvider.defaultChannel=card \
+    >"$OUT/payments-channels.yaml"
+check 'payments: Payments__DefaultChannel names the channel the map chose' \
+    in_configmap "$OUT/payments-channels.yaml" '^ *Payments__DefaultChannel: "card"$'
+check 'payments: each channel in the map has its address in the ConfigMap' \
+    test "$(grep -c 'Payments__Channels__\(card\|wallet\)__BaseUrl: "https://' "$OUT/payments-channels.yaml")" = 2
+check 'payments: ReturnUrl, Description and Locale are in the ConfigMap under their channel' \
+    test "$(grep -c 'Payments__Channels__card__\(ReturnUrl\|Description\|Locale\): "' "$OUT/payments-channels.yaml")" = 3
+check 'payments: a channel that states no optional key renders none' \
+    test "$(count 'Payments__Channels__wallet__\(ReturnUrl\|Description\|Locale\)' "$OUT/payments-channels.yaml")" = 0
+check 'payments: each channel has its own key from a secretKeyRef' \
+    bash -c "$(declare -f secret_ref); secret_ref \"$OUT/payments-channels.yaml\" Payments__Channels__card__ApiKey && secret_ref \"$OUT/payments-channels.yaml\" Payments__Channels__wallet__ApiKey"
+check 'payments: the notification secret is rendered for the channel that states it' \
+    secret_ref "$OUT/payments-channels.yaml" Payments__Channels__card__NotificationSecret
+check 'payments: and for no other' \
+    test "$(count 'Payments__Channels__wallet__NotificationSecret' "$OUT/payments-channels.yaml")" = 0
+check 'payments: the map renders no channel named default' \
+    test "$(count 'Payments__Channels__default__' "$OUT/payments-channels.yaml")" = 0
+check 'payments: the fence opens the port of every channel' \
+    test "$(egress_ports "$OUT/payments-channels-policy.yaml" "$(peer_pattern paymentProvider)")" = '443 8443'
+refuses_chart payments 'payments: the map beside the flat address is refused' \
+    'paymentProvider.channels is stated beside' \
+    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl= --set-string paymentProvider.defaultChannel=card \
+    --set-string paymentProvider.baseUrl=https://psp.example.invalid/
+refuses_chart payments 'payments: the map with no default channel is refused' \
+    'paymentProvider.defaultChannel is required' \
+    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl=
+refuses_chart payments 'payments: a default channel the map does not hold is refused' \
+    'which paymentProvider.channels does not hold' \
+    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl= --set-string paymentProvider.defaultChannel=cheque
+refuses_chart payments 'payments: a default channel with no map is refused' \
+    'paymentProvider.defaultChannel is stated with no paymentProvider.channels' \
+    --set-string paymentProvider.baseUrl=https://psp.example.invalid/ --set-string paymentProvider.defaultChannel=card
+refuses_chart payments 'payments: a channel name holding the configuration separator is refused' \
+    'which the host or its configuration keys would refuse' \
+    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"a__b":{"baseUrl":"https://psp.example.invalid/","apiKeySecretRef":{"name":"s","key":"k"}}}' \
+    --set-string paymentProvider.defaultChannel=a__b
+refuses_chart payments 'payments: a channel with no address is refused' \
+    'paymentProvider.channels.card.baseUrl is required' \
+    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"card":{"apiKeySecretRef":{"name":"s","key":"k"}}}' \
+    --set-string paymentProvider.defaultChannel=card
+refuses_chart payments 'payments: a channel with no key reference is refused' \
+    'paymentProvider.channels.card.apiKeySecretRef.name is required' \
+    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"card":{"baseUrl":"https://psp.example.invalid/"}}' \
+    --set-string paymentProvider.defaultChannel=card
+refuses_chart catalog 'a channel map with the capability off is refused by the library' \
+    'paymentProvider.enabled is false but a paymentProvider setting is set' \
+    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl=
 # ADR-241: what delivers a channel's notifications is not the gateway, so the
 # deployment names it beside the gateway and the fence admits both by name.
 render_policy payments "$OUT/payments-ingress.yaml" \

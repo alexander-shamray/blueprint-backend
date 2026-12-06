@@ -1,3 +1,59 @@
+{{- /* §3.2's payment channels, read once and validated, as JSON: `default` is the
+channel a new intent takes (ADR-234) and `channels` maps each name to its
+address, key reference, optional notification secret references and optional
+ReturnUrl, Description and Locale. `paymentProvider.channels` is the map; with
+none, the flat `paymentProvider.*` keys render the one channel `default`, for
+one release. Stating both is refused: which one wins would be a guess. The name
+becomes a ConfigMap and an environment key, so what `AddPaymentChannels` accepts
+is narrowed once more: `__` is the configuration separator, and a name holding
+it, or ending in `_`, would read as a deeper key. Called only when
+`paymentProvider.enabled`. */}}
+{{- define "commerce.paymentChannels" -}}
+{{- $pp := .Values.paymentProvider -}}
+{{- $channels := dict -}}
+{{- $default := "" -}}
+{{- if $pp.channels }}
+{{- if or $pp.baseUrl $pp.notificationSecretRef $pp.notificationSecretPreviousRef }}
+{{- fail "paymentProvider.channels is stated beside paymentProvider.baseUrl or a flat notification secret reference. The flat keys render the one channel `default` and the map renders every channel, so a chart given both would have to guess; state the channels in the map alone (§3.2)." }}
+{{- end }}
+{{- range $name, $c := $pp.channels }}
+{{- if or (not (regexMatch "^[A-Za-z0-9_-]{1,64}$" $name)) (contains "__" $name) (hasPrefix "_" $name) (hasSuffix "_" $name) }}
+{{- fail (printf "paymentProvider.channels holds the name %q, which the host or its configuration keys would refuse: ASCII letters, digits, '-' and '_', at most 64 characters, with no '__' and no '_' at either end. The first three are AddPaymentChannels' rule and ProviderLimits.MaxChannelNameLength's 64; the rest is this chart's own (ADR-251)." $name) }}
+{{- end }}
+{{- $at := printf "paymentProvider.channels.%s" $name }}
+{{- $key := $c.apiKeySecretRef | default dict }}
+{{- $entry := dict "baseUrl" (include "commerce.requireUrl" (list $c.baseUrl (printf "%s.baseUrl is required: AddPaymentChannels reads it eagerly and throws naming the key, so the host does not start (§15.4)." $at))) "apiKeyName" (include "commerce.require" (list $key.name (printf "%s.apiKeySecretRef.name is required. The key is a reference, never a value (§15.3)." $at))) "apiKeyKey" (include "commerce.require" (list $key.key (printf "%s.apiKeySecretRef.key is required." $at))) }}
+{{- range $opt := list "returnUrl" "description" "locale" }}
+{{- with (index $c $opt | default "" | toString | trim) }}{{- $_ := set $entry $opt . }}{{- end }}
+{{- end }}
+{{- range $ref := list "notificationSecretRef" "notificationSecretPreviousRef" }}
+{{- with (index $c $ref) }}
+{{- $_ := set $entry $ref (dict "name" (include "commerce.require" (list .name (printf "%s.%s.name is required when the reference is stated. The secret is a reference, never a value (§15.3)." $at $ref))) "key" (include "commerce.require" (list .key (printf "%s.%s.key is required when the reference is stated." $at $ref)))) }}
+{{- end }}
+{{- end }}
+{{- $_ := set $channels $name $entry }}
+{{- end }}
+{{- $default = include "commerce.require" (list $pp.defaultChannel "paymentProvider.defaultChannel is required beside paymentProvider.channels: the host refuses to start unless it names one of them (ADR-234).") }}
+{{- if not (hasKey $channels $default) }}
+{{- fail (printf "paymentProvider.defaultChannel names %q, which paymentProvider.channels does not hold. The host refuses to start unless it names a configured channel (ADR-234)." $default) }}
+{{- end }}
+{{- else }}
+{{- if $pp.defaultChannel }}
+{{- fail "paymentProvider.defaultChannel is stated with no paymentProvider.channels. The flat keys render the one channel `default`, which is then the default; state the map to choose another (ADR-234)." }}
+{{- end }}
+{{- $default = "default" }}
+{{- $key := $pp.apiKeySecretRef | default dict }}
+{{- $entry := dict "baseUrl" (include "commerce.requireUrl" (list $pp.baseUrl "paymentProvider.baseUrl is required when paymentProvider.enabled: AddPaymentChannels reads it eagerly and throws naming the key, so the host does not start (§15.4).")) "apiKeyName" (include "commerce.require" (list $key.name "paymentProvider.apiKeySecretRef.name is required when paymentProvider.enabled. The key is a reference, never a value (§15.3).")) "apiKeyKey" (include "commerce.require" (list $key.key "paymentProvider.apiKeySecretRef.key is required when paymentProvider.enabled.")) }}
+{{- range $ref := list "notificationSecretRef" "notificationSecretPreviousRef" }}
+{{- with (index $pp $ref) }}
+{{- $_ := set $entry $ref (dict "name" (include "commerce.require" (list .name (printf "paymentProvider.%s.name is required when the reference is stated. The secret is a reference, never a value (§15.3)." $ref))) "key" (include "commerce.require" (list .key (printf "paymentProvider.%s.key is required when the reference is stated." $ref)))) }}
+{{- end }}
+{{- end }}
+{{- $_ := set $channels "default" $entry }}
+{{- end }}
+{{- dict "default" $default "channels" $channels | toJson -}}
+{{- end -}}
+
 {{/* `required` fails on nil and the empty string but passes `" "`, which
 `AddJwtAuthentication` treats as missing, so this trims first and a blank
 value counts as missing. `toString` comes before `trim` because `trim`
@@ -258,8 +314,20 @@ Identity__Client__Scope: {{ include "commerce.require" (list .Values.identity.sc
 credential, and refused at render because the host refuses it at start.
 `(.Values.paymentProvider)` reads a missing map as empty on the charts with
 no such block, where the dotted form fails the render. */}}
-Payments__DefaultChannel: "default"
-Payments__Channels__default__BaseUrl: {{ include "commerce.requireUrl" (list .Values.paymentProvider.baseUrl "paymentProvider.baseUrl is required when paymentProvider.enabled: AddPaymentChannels reads it eagerly and throws naming the key, so the host does not start (§15.4).") | quote }}
+{{- $pc := include "commerce.paymentChannels" . | fromJson }}
+Payments__DefaultChannel: {{ $pc.default | quote }}
+{{- range $name, $c := $pc.channels }}
+Payments__Channels__{{ $name }}__BaseUrl: {{ $c.baseUrl | quote }}
+{{- if $c.returnUrl }}
+Payments__Channels__{{ $name }}__ReturnUrl: {{ $c.returnUrl | quote }}
+{{- end }}
+{{- if $c.description }}
+Payments__Channels__{{ $name }}__Description: {{ $c.description | quote }}
+{{- end }}
+{{- if $c.locale }}
+Payments__Channels__{{ $name }}__Locale: {{ $c.locale | quote }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- if (.Values.carrier).enabled }}
 {{- /* §3.2's carrier, on the provider's terms above; HTTPS unconditionally, which
@@ -516,7 +584,7 @@ it. */}}
 {{- if and .Values.identity.clientId (not .Values.identity.clientCredentials) }}
 {{- fail "identity.clientCredentials is false but identity.clientId is set. The hosts that declare it bind ServiceIdentityOptions unconditionally and ValidateOnStart refuses to boot without all three values (§15.4) — so this is a render that succeeds and a pod that never starts." }}
 {{- end }}
-{{- if and (or (.Values.paymentProvider).apiKeySecretRef (.Values.paymentProvider).baseUrl (.Values.paymentProvider).notificationSecretRef (.Values.paymentProvider).notificationSecretPreviousRef) (not (.Values.paymentProvider).enabled) }}
+{{- if and (or (.Values.paymentProvider).apiKeySecretRef (.Values.paymentProvider).baseUrl (.Values.paymentProvider).notificationSecretRef (.Values.paymentProvider).notificationSecretPreviousRef (.Values.paymentProvider).channels (.Values.paymentProvider).defaultChannel) (not (.Values.paymentProvider).enabled) }}
 {{- fail "paymentProvider.enabled is false but a paymentProvider setting is set. AddPaymentChannels reads both provider keys eagerly (§15.4), so this renders cleanly and the host does not start. A capability is a fact about the code, not an environment setting." }}
 {{- end }}
 {{- if and (or (.Values.carrier).apiKeySecretRef (.Values.carrier).baseUrl) (not (.Values.carrier).enabled) }}
@@ -632,27 +700,30 @@ the guard above refuses one key for both. */}}
       key: {{ include "commerce.require" (list .Values.identity.clientSecretRef.key "identity.clientSecretRef.key is required when identity.clientCredentials.") | quote }}
 {{- end }}
 {{- if (.Values.paymentProvider).enabled }}
-- name: Payments__Channels__default__ApiKey
+{{- /* ADR-241's notification secrets are optional, unlike the key: a channel that
+sends no notification states none, and the host then refuses every delivery.
+The previous one is stated only while a rotation is under way. */}}
+{{- $pc := include "commerce.paymentChannels" . | fromJson }}
+{{- range $name, $c := $pc.channels }}
+- name: Payments__Channels__{{ $name }}__ApiKey
   valueFrom:
     secretKeyRef:
-      name: {{ include "commerce.require" (list .Values.paymentProvider.apiKeySecretRef.name "paymentProvider.apiKeySecretRef.name is required when paymentProvider.enabled. The key is a reference, never a value (§15.3).") | quote }}
-      key: {{ include "commerce.require" (list .Values.paymentProvider.apiKeySecretRef.key "paymentProvider.apiKeySecretRef.key is required when paymentProvider.enabled.") | quote }}
-{{- /* ADR-241's notification secrets. Optional, unlike the key above: a channel
-that sends no notification states none, and the host then refuses every
-delivery. The previous one is stated only while a rotation is under way. */}}
-{{- with .Values.paymentProvider.notificationSecretRef }}
-- name: Payments__Channels__default__NotificationSecret
+      name: {{ $c.apiKeyName | quote }}
+      key: {{ $c.apiKeyKey | quote }}
+{{- with $c.notificationSecretRef }}
+- name: Payments__Channels__{{ $name }}__NotificationSecret
   valueFrom:
     secretKeyRef:
-      name: {{ include "commerce.require" (list .name "paymentProvider.notificationSecretRef.name is required when the reference is stated. The secret is a reference, never a value (§15.3).") | quote }}
-      key: {{ include "commerce.require" (list .key "paymentProvider.notificationSecretRef.key is required when the reference is stated.") | quote }}
+      name: {{ .name | quote }}
+      key: {{ .key | quote }}
 {{- end }}
-{{- with .Values.paymentProvider.notificationSecretPreviousRef }}
-- name: Payments__Channels__default__NotificationSecretPrevious
+{{- with $c.notificationSecretPreviousRef }}
+- name: Payments__Channels__{{ $name }}__NotificationSecretPrevious
   valueFrom:
     secretKeyRef:
-      name: {{ include "commerce.require" (list .name "paymentProvider.notificationSecretPreviousRef.name is required when the reference is stated. The secret is a reference, never a value (§15.3).") | quote }}
-      key: {{ include "commerce.require" (list .key "paymentProvider.notificationSecretPreviousRef.key is required when the reference is stated.") | quote }}
+      name: {{ .name | quote }}
+      key: {{ .key | quote }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- if (.Values.carrier).enabled }}
