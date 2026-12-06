@@ -440,9 +440,14 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         // Resolving it builds the instruments; §13.6's rule reads the histogram at this bound and at no other.
         worker.Services.GetRequiredService<ReconciliationMetrics>();
 
-        Histogram<double> age = published.OfType<Histogram<double>>().ShouldHaveSingleItem();
-        age.Advice.ShouldNotBeNull().HistogramBucketBoundaries.ShouldNotBeNull()
-            .ShouldContain(ReconciliationMetrics.Overdue.TotalSeconds);
+        // A listener hears every host in the process, and another case's worker publishes the same meter.
+        List<Histogram<double>> ages = [.. published.ToArray().OfType<Histogram<double>>()];
+        ages.ShouldNotBeEmpty();
+        foreach (Histogram<double> age in ages)
+        {
+            age.Advice.ShouldNotBeNull().HistogramBucketBoundaries.ShouldNotBeNull()
+                .ShouldContain(ReconciliationMetrics.Overdue.TotalSeconds);
+        }
     }
 
     private static string? Tag(ReadOnlySpan<KeyValuePair<string, object?>> tags, string name)
