@@ -148,15 +148,17 @@ public static partial class ProtocolChecks
         Expect(
             body.TryGetProperty("occurredAt", out JsonElement at) && at.TryGetDateTimeOffset(out _),
             $"A notification for {reference} carries no occurredAt that is a date and time.");
+        // The document asks for refundId with the two refund kinds and reads reason with declined, and no more.
         Expect(
             refund is null
-                ? !body.TryGetProperty("refundId", out _)
-                : body.TryGetProperty("refundId", out JsonElement named) && named.TryGetGuid(out Guid given)
-                    && given == refund,
-            $"A notification of {kind} for {reference} names a refund where it has none, or not its own.");
+            || (body.TryGetProperty("refundId", out JsonElement named) && named.TryGetGuid(out Guid given)
+                && given == refund),
+            $"A notification of {kind} for {reference} does not name its refund {refund}.");
         Expect(
-            !body.TryGetProperty("reason", out JsonElement reason)
-            || (reason.GetString() is { Length: <= 100 } code && Visible(code)),
+            kind != Declined
+            || !body.TryGetProperty("reason", out JsonElement reason)
+            || (reason.ValueKind == JsonValueKind.String && reason.GetString() is { Length: <= 100 } code
+                && Visible(code)),
             $"A notification of {kind} for {reference} gives a reason that is not a code of visible characters.");
     }
 
