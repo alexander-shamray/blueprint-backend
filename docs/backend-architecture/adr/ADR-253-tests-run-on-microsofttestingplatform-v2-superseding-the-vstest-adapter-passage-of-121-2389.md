@@ -10,8 +10,9 @@ name ends `Tests` three runner extensions:
 for `--coverlet`. It also sets coverlet's filter to the Domain assemblies and
 names each report for its project, replacing `coverage.runsettings`.
 Filters keep the VSTest syntax, which `xunit.v3` 4 reads from `--filter`.
-A filtered run over the whole solution passes `--ignore-exit-code 8`, since
-most projects hold none of a stage's tests. In `ci.yml` that run must write
+A stage run over the whole solution passes `--ignore-exit-code 8`, since
+most projects hold none of a stage's tests; the no-daemon filter keeps the
+exit, as every project holds tests it selects. In `ci.yml` that run must write
 `--report-trx` into a stage directory that the stage gate floors, and the
 pipeline gate's `runs` subcommand refuses any other shape there; a local
 command in `docs/testing.md` is not gated. A run of one project keeps
