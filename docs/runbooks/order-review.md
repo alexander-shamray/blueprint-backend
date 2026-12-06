@@ -861,7 +861,11 @@ records the refusal once and asks nobody again.
 
 No saga raised this row, so there is no instance to look for and
 [`stuck-saga.md`](stuck-saga.md) does not apply. A provider that is only
-unreachable raises nothing: that capture is redelivered until it answers.
+unreachable raises no row here: that capture is redelivered within
+ADR-247's limits and then faults to `payments-events_error`, or to
+`payments-commands_error` for a `CapturePayment`, which is
+[`error-queue.md`](error-queue.md)'s to work, with the goods gone and the
+money still only held.
 
 1. Read what Payments holds: `GET /api/v1/payments/{orderId}` with
    `payments:admin`. The intent reads `Authorised`, and `captureFailedAt`
