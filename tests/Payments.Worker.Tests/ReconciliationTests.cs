@@ -1,0 +1,288 @@
+using System.Diagnostics.Metrics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Payments.Application.Reconciliation;
+using Payments.Infrastructure.Reconciliation;
+using Payments.TestSupport;
+using Shouldly;
+using Xunit;
+
+namespace Payments.Worker.Tests;
+
+/// <summary>ADR-NNN: the worker asks a provider about each payment a check is owed for, under a lease.</summary>
+[Collection(nameof(IntegrationCollection))]
+public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
+{
+    private static readonly DateTimeOffset Now = new(2027, 3, 1, 12, 0, 0, TimeSpan.Zero);
+
+    private static readonly DateTimeOffset Due = Now.AddMinutes(-10);
+
+    /// <summary>The worker on the fixture's database and provider, and a clock the test holds still.</summary>
+    private sealed class Factory(string connectionString, string provider)
+        : PaymentsWorkerFactory(connectionString, provider)
+    {
+        protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(new StillClock());
+            });
+        }
+    }
+
+    /// <summary>Holds the instant and leaves timers real: a held timer would never end a provider's retry.</summary>
+    private sealed class StillClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private Factory Worker() => new(fixture.ConnectionString, fixture.Provider.Urls[0] + "/");
+
+    public async ValueTask InitializeAsync() => await fixture.ResetAsync();
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private static Task<IReadOnlyList<string>> Pass(Factory worker) =>
+        worker.Services.GetRequiredService<ReconciliationWorker>().RunOnceAsync(TestContext.Current.CancellationToken);
+
+    [Fact]
+    public void The_pace_is_the_documented_one_unless_a_deployment_says_otherwise()
+    {
+        ReconciliationOptions options = new();
+
+        options.PendingAge.ShouldBe(TimeSpan.FromMinutes(2));
+        options.Tick.ShouldBe(TimeSpan.FromSeconds(15));
+        options.ClaimBatchSize.ShouldBe(10);
+        options.LeaseSeconds.ShouldBe(120);
+        options.Interval.ShouldBe(TimeSpan.FromMinutes(1));
+        options.MaxInterval.ShouldBe(TimeSpan.FromMinutes(15));
+        options.CancelledGrace.ShouldBe(TimeSpan.FromHours(24));
+    }
+
+    [Fact]
+    public async Task A_pending_payment_its_provider_authorised_is_settled_without_a_notification()
+    {
+        Guid order = await SeedAsync("Pending", "psp_1", Due);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Settled]);
+
+        (await RowAsync(order)).ShouldBe("Authorised|none|unleased|1");
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM payments.OutboxMessages WHERE MessageType LIKE '%PaymentAuthorised%'"))
+            .ShouldBe(1, "the saga hears of the payment as it would have from the notification");
+    }
+
+    [Fact]
+    public async Task A_payment_younger_than_the_pending_age_is_left_to_its_notification()
+    {
+        await SeedAsync("Pending", "psp_1", Now.AddMinutes(-1));
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBeEmpty();
+
+        fixture.Provider.LogEntries.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_payment_still_pending_is_asked_again_an_interval_later()
+    {
+        Guid order = await SeedAsync("Pending", "psp_03_wait", Due);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Pending]);
+        (await Pass(worker)).ShouldBeEmpty("the row is not due again until its interval has passed");
+
+        (await RowAsync(order)).ShouldBe($"Pending|{Now.AddMinutes(1):O}|unleased|1");
+    }
+
+    [Fact]
+    public async Task The_interval_doubles_with_each_check_up_to_its_ceiling()
+    {
+        Guid third = await SeedAsync("Pending", "psp_03_a", Due, attempts: 2);
+        Guid twentieth = await SeedAsync("Pending", "psp_03_b", Due, attempts: 19);
+        await using Factory worker = Worker();
+
+        await Pass(worker);
+
+        (await RowAsync(third)).ShouldBe($"Pending|{Now.AddMinutes(4):O}|unleased|3");
+        (await RowAsync(twentieth)).ShouldBe($"Pending|{Now.AddMinutes(15):O}|unleased|20");
+    }
+
+    [Fact]
+    public async Task A_provider_that_cannot_be_reached_backs_the_row_off_and_moves_nothing()
+    {
+        Guid order = await SeedAsync("Pending", "psp_1", Due);
+        await using Factory worker = new(fixture.ConnectionString, "http://psp.invalid/");
+
+        (await Pass(worker)).ShouldBe([ReconciliationWorker.Fault]);
+
+        (await RowAsync(order)).ShouldBe($"Pending|{Now.AddMinutes(1):O}|unleased|1");
+    }
+
+    [Fact]
+    public async Task A_cancelled_payment_its_provider_holds_paid_is_flagged_and_checked_no_more()
+    {
+        Guid order = await SeedAsync("Cancelled", "psp_1", Due, cancelled: true);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Late]);
+
+        (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|1");
+    }
+
+    [Fact]
+    public async Task A_cancelled_payment_still_pending_is_checked_until_its_grace_ends()
+    {
+        Guid recent = await SeedAsync("Cancelled", "psp_03_a", Due, cancelled: true);
+        Guid old = await SeedAsync("Cancelled", "psp_03_b", Now.AddHours(-25), cancelled: true);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe(
+            [ReconciliationOutcomes.Closed, ReconciliationOutcomes.Pending],
+            ignoreOrder: true);
+
+        (await RowAsync(recent)).ShouldBe($"Cancelled|{Now.AddMinutes(1):O}|unleased|1");
+        (await RowAsync(old)).ShouldBe("Cancelled|none|unleased|1");
+    }
+
+    [Fact]
+    public async Task A_pending_payment_start_never_answered_has_start_issued_again()
+    {
+        Guid order = await SeedAsync("Pending", "", Due);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Restarted]);
+
+        (await RowAsync(order)).ShouldBe("Authorised|none|unleased|1");
+        fixture.Provider.LogEntries
+            .Count(e => e.RequestMessage?.Method == "POST")
+            .ShouldBe(1, "Start, under the key the first attempt carried");
+    }
+
+    [Fact]
+    public async Task A_row_another_replica_holds_is_passed_over_until_its_lease_lapses()
+    {
+        Guid held = await SeedAsync("Pending", "psp_1", Due, lockedUntil: Now.AddSeconds(30));
+        Guid lapsed = await SeedAsync("Pending", "psp_1b", Due, lockedUntil: Now.AddSeconds(-1));
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Settled]);
+
+        (await RowAsync(held)).ShouldStartWith("Pending|");
+        (await RowAsync(lapsed)).ShouldStartWith("Authorised|");
+    }
+
+    [Fact]
+    public async Task Two_replicas_passing_at_once_ask_about_each_payment_once()
+    {
+        for (int i = 0; i < 8; i++)
+            await SeedAsync("Pending", $"psp_03_{i}", Due);
+
+        await using Factory first = Worker();
+        await using Factory second = Worker();
+
+        IReadOnlyList<string>[] passes = await Task.WhenAll(Pass(first), Pass(second));
+
+        passes.Sum(p => p.Count).ShouldBe(8);
+        fixture.Provider.LogEntries.Count(e => e.RequestMessage?.Method == "GET").ShouldBe(8);
+    }
+
+    [Fact]
+    public async Task A_pass_takes_no_more_than_its_batch()
+    {
+        for (int i = 0; i < 12; i++)
+            await SeedAsync("Pending", $"psp_03_{i}", Due);
+
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).Count.ShouldBe(10);
+        (await Pass(worker)).Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Each_check_is_counted_by_channel_and_outcome_and_a_pending_payments_age_recorded()
+    {
+        await SeedAsync("Pending", "psp_03_wait", Due);
+        await using Factory worker = Worker();
+        List<(string Instrument, double Value, string? Outcome)> seen = [];
+
+        using MeterListener listener = new();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name == ReconciliationMetrics.MeterName)
+                l.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((i, v, tags, _) => seen.Add((i.Name, v, Tag(tags, "outcome"))));
+        listener.SetMeasurementEventCallback<double>((i, v, tags, _) => seen.Add((i.Name, v, Tag(tags, "channel"))));
+        listener.Start();
+
+        await Pass(worker);
+
+        seen.ShouldContain(("payments.reconciliation", 1d, ReconciliationOutcomes.Pending));
+        seen.ShouldContain(("payments.reconciliation.pending.age", 600d, "default"));
+    }
+
+    private static string? Tag(ReadOnlySpan<KeyValuePair<string, object?>> tags, string name)
+    {
+        foreach (KeyValuePair<string, object?> tag in tags)
+        {
+            if (tag.Key == name)
+                return tag.Value as string;
+        }
+
+        return null;
+    }
+
+    /// <summary>A placed order and its intent, opened at <paramref name="createdAt"/> and owed a check since.</summary>
+    private async Task<Guid> SeedAsync(
+        string status,
+        string reference,
+        DateTimeOffset createdAt,
+        bool cancelled = false,
+        int attempts = 0,
+        DateTimeOffset? lockedUntil = null)
+    {
+        Guid order = Guid.NewGuid();
+
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt, CancelledAt)
+            VALUES ({0}, NEWID(), 42.10, 'EUR', {1}, CASE WHEN {2} = 1 THEN {1} END);
+
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Status, Amount, Currency, Channel, Reference, CreatedAt, NextCheckAt, CheckAttempts,
+                 LockedUntil)
+            VALUES ({0}, {3}, 42.10, 'EUR', 'default', NULLIF({4}, ''), {1}, {1}, {5},
+                CASE WHEN {6} = 1 THEN {7} END);
+            """,
+            order,
+            createdAt,
+            cancelled ? 1 : 0,
+            status,
+            reference,
+            attempts,
+            lockedUntil is null ? 0 : 1,
+            lockedUntil ?? Now);
+
+        return order;
+    }
+
+    /// <summary>The intent's status, when it is next checked, whether it is leased, and its checks so far.</summary>
+    private async Task<string> RowAsync(Guid order)
+    {
+        string status = await fixture.ScalarAsync<string>(
+            "SELECT Value = Status FROM payments.PaymentIntents WHERE OrderId = {0}", order);
+        DateTimeOffset? next = await fixture.ScalarAsync<DateTimeOffset?>(
+            "SELECT Value = NextCheckAt FROM payments.PaymentIntents WHERE OrderId = {0}", order);
+        int leased = await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(LockedUntil) FROM payments.PaymentIntents WHERE OrderId = {0}", order);
+        int attempts = await fixture.ScalarAsync<int>(
+            "SELECT Value = CheckAttempts FROM payments.PaymentIntents WHERE OrderId = {0}", order);
+
+        return $"{status}|{(next is null ? "none" : next.Value.ToString("O"))}|" +
+            $"{(leased == 0 ? "unleased" : "leased")}|{attempts}";
+    }
+}

@@ -8,6 +8,7 @@ using Payments.Domain.Refunds;
 using Payments.Infrastructure.Messaging;
 using Payments.Infrastructure.Observability;
 using Payments.Infrastructure.Persistence;
+using Payments.Infrastructure.Reconciliation;
 using Payments.Infrastructure.Retention;
 using Common.Application;
 using Common.Contracts;
@@ -133,6 +134,19 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddHostedService<PaymentsRetentionService>();
+
+        // ADR-NNN's loop and its pace, refused at start where a deployment states one it cannot run at.
+        services
+            .AddOptions<ReconciliationOptions>()
+            .BindConfiguration(ReconciliationOptions.SectionName)
+            .Validate(
+                o => o.Fault() is null,
+                $"{ReconciliationOptions.SectionName} states a pace the loop cannot run at.")
+            .ValidateOnStart();
+
+        services.AddSingleton<ReconciliationClaims>();
+        services.AddSingleton<ReconciliationMetrics>();
+        services.AddHostedService<ReconciliationWorker>();
     }
 
     private static void AddApiHalf(this IServiceCollection services, IConfiguration configuration)
