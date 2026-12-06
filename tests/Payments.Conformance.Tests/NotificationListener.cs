@@ -54,6 +54,7 @@ public sealed class NotificationListener : IAsyncDisposable
     private readonly List<Delivery> _deliveries = [];
     private Fault _armed;
     private string? _target;
+    private TaskCompletionSource _named = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private NotificationListener(WebApplication app, string channel, string secret)
     {
@@ -103,14 +104,32 @@ public sealed class NotificationListener : IAsyncDisposable
     public void Arm(Fault fault, string reference)
     {
         lock (_gate)
+        {
             (_armed, _target) = (fault, reference);
+            _named.TrySetResult();
+        }
+    }
+
+    /// <summary>Holds every signed delivery from now until the payment about to be opened has its reference.</summary>
+    /// <remarks>ADR-259: a channel that reports unasked may deliver before its start is answered.</remarks>
+    public void Await(Fault fault)
+    {
+        lock (_gate)
+        {
+            (_armed, _target) = (fault, null);
+            _named.TrySetResult();
+            _named = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
     }
 
     /// <summary>Takes back an arming a failed check left, which would meet nothing but is not this check's.</summary>
     public void Disarm()
     {
         lock (_gate)
+        {
             (_armed, _target) = (Fault.None, null);
+            _named.TrySetResult();
+        }
     }
 
     public ValueTask DisposeAsync() => _app.DisposeAsync();
@@ -133,6 +152,14 @@ public sealed class NotificationListener : IAsyncDisposable
                 Encoding.ASCII.GetBytes(signature));
 
         JsonElement? parsed = signed ? Object(body) : null;
+        Task held = Task.CompletedTask;
+        lock (_gate)
+        {
+            if (signed && _armed != Fault.None && _target is null)
+                held = _named.Task;
+        }
+
+        await held.WaitAsync(context.RequestAborted);
         Fault fault = Fault.None;
         lock (_gate)
         {
