@@ -27,7 +27,7 @@ public sealed record Delivery(
     public string? EventId => Text("eventId");
 }
 
-/// <summary>How the listener treats the first delivery about a payment it has not heard of.</summary>
+/// <summary>How the listener treats the first delivery about the payment it is armed for.</summary>
 public enum Fault
 {
     None,
@@ -52,8 +52,8 @@ public sealed class NotificationListener : IAsyncDisposable
     private readonly string _secret;
     private readonly Lock _gate = new();
     private readonly List<Delivery> _deliveries = [];
-    private readonly HashSet<string> _known = new(StringComparer.Ordinal);
     private Fault _armed;
+    private string? _target;
 
     private NotificationListener(WebApplication app, string channel, string secret)
     {
@@ -98,20 +98,19 @@ public sealed class NotificationListener : IAsyncDisposable
     public IReadOnlyList<Delivery> About(string reference) =>
         [.. Deliveries.Where(d => d.Authentic && d.Reference == reference)];
 
-    /// <summary>Makes the next signed delivery about a payment not yet heard of meet the fault.</summary>
-    /// <remarks>ADR-259: armed before the payment is opened, so a channel reporting unasked is not first.</remarks>
-    public void Arm(Fault fault)
+    /// <summary>Makes the next signed delivery about <paramref name="reference"/> meet the fault.</summary>
+    /// <remarks>ADR-259: by reference, so a late report of a payment an earlier check opened is not taken for it.</remarks>
+    public void Arm(Fault fault, string reference)
     {
         lock (_gate)
-        {
-            _armed = fault;
-            _known.Clear();
-            foreach (Delivery delivery in _deliveries)
-            {
-                if (delivery.Reference is { } reference)
-                    _known.Add(reference);
-            }
-        }
+            (_armed, _target) = (fault, reference);
+    }
+
+    /// <summary>Takes back an arming a failed check left, which would meet nothing but is not this check's.</summary>
+    public void Disarm()
+    {
+        lock (_gate)
+            (_armed, _target) = (Fault.None, null);
     }
 
     public ValueTask DisposeAsync() => _app.DisposeAsync();
@@ -141,8 +140,8 @@ public sealed class NotificationListener : IAsyncDisposable
                 && named.ValueKind == JsonValueKind.String
                     ? named.GetString()
                     : null;
-            if (_armed != Fault.None && reference is not null && !_known.Contains(reference))
-                (fault, _armed) = (_armed, Fault.None);
+            if (_armed != Fault.None && reference is not null && reference == _target)
+                (fault, _armed, _target) = (_armed, Fault.None, null);
 
             int answered = !signed
                 ? StatusCodes.Status401Unauthorized

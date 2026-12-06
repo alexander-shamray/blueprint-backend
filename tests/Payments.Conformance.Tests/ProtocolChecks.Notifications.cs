@@ -45,12 +45,14 @@ public static partial class ProtocolChecks
         if (target.Amount(scenario) is not { } amount)
             return;
 
-        // Before the start, and Fault.None too: an arming a failed check left would meet this one's delivery.
+        // Armed for this payment alone, once it has a reference and before anything is reported for it.
         DateTimeOffset since = DateTimeOffset.UtcNow;
-        target.Listener.Arm(fault);
+        target.Listener.Disarm();
         Answer answer = await target.Channel.StartAsync(Start.Of(amount), ct);
         string reference = Opened(answer, "action_required");
         Action(answer);
+        if (fault != Fault.None)
+            target.Listener.Arm(fault, reference);
 
         await target.Driver.ReportAsync(reference, kind, ct);
         Delivery taken = await TakenAsync(target, reference, kind, since, ct);
@@ -73,7 +75,7 @@ public static partial class ProtocolChecks
             return;
 
         DateTimeOffset since = DateTimeOffset.UtcNow;
-        target.Listener.Arm(Fault.None);
+        target.Listener.Disarm();
         string reference = await CapturedAsync(target, amount, ct);
         Guid refund = Guid.CreateVersion7();
         string answered = Refunded(await target.Channel.RefundAsync(reference, refund, amount, ct), "A refund");
