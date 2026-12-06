@@ -74,6 +74,15 @@ keys render `default` for one release.
 the protocol gains an optional read by a start's key, behind a capability a
 channel may leave unstated, and the port gains `FindAsync`.
 
+**Amended by
+[ADR-257](ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)**:
+"Capture, get and read notification are served by the adapter and called by
+nothing yet" above no longer holds of capture, which `CapturePaymentHandler`
+calls on a despatch and for `CapturePayment`; and refund is called on a
+second path, a cancellation that finds the money captured. A captured
+payment can now be refunded on cancellation, and the one-step refund this
+record makes "until" then is unchanged all the same.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
