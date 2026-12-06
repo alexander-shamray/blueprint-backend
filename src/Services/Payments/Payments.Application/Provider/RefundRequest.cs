@@ -17,6 +17,16 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
     /// <remarks>ADR-257: a third mask, so it replays neither of the two above nor a refund keyed by order.</remarks>
     public static Guid CancellationRefundId(Guid orderId) => Masked(orderId, CancellationMask);
 
+    /// <summary>The orders whose own refund or void an id would stand for, were any of them a payment's.</summary>
+    /// <remarks>ADR-258: a mask undoes itself and a void is keyed by its order, so the id is tried as each.</remarks>
+    public static IReadOnlyList<Guid> OrdersReserving(Guid refundId) =>
+    [
+        refundId,
+        Masked(refundId, OneStepMask),
+        Masked(refundId, LateMask),
+        Masked(refundId, CancellationMask)
+    ];
+
     private static Guid Masked(Guid orderId, ReadOnlySpan<byte> mask)
     {
         Span<byte> bytes = stackalloc byte[16];
