@@ -437,12 +437,11 @@ jobs:
       - name: Compile the pure consumer it rendered
         run: dotnet build tests/Whiskey.Worker.Tests/Whiskey.Worker.Tests.csproj
 
-      # Each mode's architecture tests, which read the rendered assemblies and
-      # start no container: a template change that renders a layering violation
-      # compiles above and fails here. Every project must run at least one: the
-      # runner exits 8 on a filter that selected nothing (ADR-253), and the
-      # TRX's `executed`, as the stage gate reads it, holds the same floor
-      # should that code ever be ignored, since `total` counts skips.
+      # Each mode's architecture tests, which start no container: a template
+      # rendering a layering violation compiles above and fails here. Each
+      # project must run one; the runner exits 8 on an empty filter (ADR-253),
+      # and the TRX's `executed`, which the stage gate reads as `total` counts
+      # skips, holds the floor should that exit ever be ignored.
       - name: Run the architecture tests it rendered
         run: |
           set -euo pipefail
@@ -869,16 +868,11 @@ jobs:
       # gates read the whole dependency graph and §12.9's coverage figure is
       # over the whole run: `code` says all of them or none.
 
-      # The first seam is instrumentation rather than category. §4.2's
-      # architecture gates read GetReferencedAssemblies on the Domain
-      # assemblies; the coverage filter instruments exactly those; and on this
-      # runner one Microsoft's collector instrumented reported a `netstandard`
-      # reference its source cannot have (§12.9), and coverlet (ADR-253)
-      # rewrites them on disk for the run. So the gates run first and
-      # uninstrumented, where the question they ask is about the compiler's
-      # output. Weakening the allow-list to admit `netstandard` was the
-      # one-line alternative and is the wrong one: it would relax an
-      # architecture rule everywhere and in every service the scaffold renders.
+      # The first seam is instrumentation rather than category: §4.2's gates
+      # read the references of the Domain assemblies the coverage filter
+      # instruments, which once reported a `netstandard` no source has, so
+      # they run first and uninstrumented. §12.9 argues it, and why admitting
+      # `netstandard` to their allow-list is the wrong repair.
 
       # The second seam is the category (§12.4, docs/testing.md): the fast half
       # starts no container, proved with `docker events`, and the slow half

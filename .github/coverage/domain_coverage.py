@@ -1,41 +1,6 @@
 #!/usr/bin/env python3
-"""Print the domain layer's coverage from every Cobertura report of a run.
-
-Section 12.9 calls coverage a diagnostic rather than a target, so this reports
-and never gates: no threshold, and no non-zero exit on a low figure. The
-quality gate is the stage-count floor in `.github/pipeline-gate/`, whose
-subject is whether a suite ran at all.
-
-It does exit non-zero on a missing or unreadable report, which is a different
-claim: a coverage step that shrugs at no data prints nothing on the day the
-collector stops running, and nothing reads like a clean result.
-
-It merges every stage. Section 15.1's pipeline runs the unit and integration
-stages separately (docs/testing.md), the domain assemblies are exercised on
-both sides of `Category=Integration`, and section 12.9 asks for the figure over
-the whole run, so a per-stage figure under-reports lines only a container test
-reaches.
-
-Two properties of the artefacts decide how the merge is written:
-
-* `lines-valid` and `lines-covered` count the lines under
-  `class/methods/method/lines`, not the ones under `class/lines`, so the merge
-  keys on the first.
-* Each test project writes its own report, and a domain assembly that
-  several projects exercise is in each of them, so the same line arrives
-  more than once.
-
-Hits are therefore merged with `max` over an injective key, and reading an
-attachment twice cannot inflate the figure.
-
-Stdlib only, for the preference for adding no dependency; this runs after the
-build, so the licence gate's reason does not apply. That rules out
-`defusedxml`, and the stdlib parser is acceptable because of the input: these
-are artefacts `coverlet.MTP` wrote on the runner, under paths this
-step names, and a repository that could plant one could plant the script.
-
-    python .github/coverage/domain_coverage.py TestResults/unit TestResults/integration
-"""
+"""The domain layer's coverage from a run's Cobertura reports, never gated
+(Section 12.9); the README argues what it reads and how it merges."""
 import os
 import sys
 import xml.etree.ElementTree as ElementTree
