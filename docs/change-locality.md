@@ -207,9 +207,10 @@ them is still under the gate rather than beside the code it accepts.
 
 `docs/backend-architecture/appendix-a-adrs.md` was never on the list and is
 kept off it differently: every new ADR appends a row to its one table, so
-`.gitattributes` merges the file by union and two appended rows do not
-conflict. What a union merge can get wrong is refused by the gate its
-[README](../.github/adr-index-gate/README.md) describes.
+`.gitattributes` merges the file by union and a git merge or rebase keeps two
+appended rows without a conflict. What that does to the table's rows is
+refused by the gate its [README](../.github/adr-index-gate/README.md)
+describes, which also says what neither covers.
 
 ## 5. The procedure
 
