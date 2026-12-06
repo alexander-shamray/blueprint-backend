@@ -45,14 +45,23 @@ public static partial class ProtocolChecks
         if (target.Amount(scenario) is not { } amount)
             return;
 
-        // Armed for this payment alone, once it has a reference and before anything is reported for it.
+        // Deliveries are held from before the start until the fault is armed for this payment's reference alone.
         DateTimeOffset since = DateTimeOffset.UtcNow;
-        target.Listener.Disarm();
-        Answer answer = await target.Channel.StartAsync(Start.Of(amount), ct);
-        string reference = Opened(answer, "action_required");
-        Action(answer);
-        if (fault != Fault.None)
-            target.Listener.Arm(fault, reference);
+        string reference;
+        try
+        {
+            target.Listener.Await(fault);
+            Answer answer = await target.Channel.StartAsync(Start.Of(amount), ct);
+            reference = Opened(answer, "action_required");
+            Action(answer);
+        }
+        catch
+        {
+            target.Listener.Disarm();
+            throw;
+        }
+
+        target.Listener.Arm(fault, reference);
 
         await target.Driver.ReportAsync(reference, kind, ct);
         Delivery taken = await TakenAsync(target, reference, kind, since, ct);
