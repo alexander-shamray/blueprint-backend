@@ -3,6 +3,7 @@ using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
+using Common.Contracts.Shipping.V1;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Transport;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Payments.Application;
 using Payments.Application.Intents;
 using Payments.Application.Intents.AuthorisePayment;
+using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Provider;
 
 namespace Payments.Infrastructure.Messaging;
@@ -19,7 +21,7 @@ namespace Payments.Infrastructure.Messaging;
 /// <summary>§9's bus registration, per-service because each service's consumers and endpoints are its own.</summary>
 public static class DependencyInjection
 {
-    /// <summary>§3.2's Consumes column; one queue, as both events dispatch a command with no failure branch.</summary>
+    /// <summary>§3.2's Consumes column; one queue, as each event dispatches a command with no failure branch.</summary>
     public const string EventsQueue = "payments-events";
 
     /// <summary>§11.7's erasure request, apart from <see cref="EventsQueue"/> so a provider outage never holds
@@ -59,12 +61,16 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<OrderPlaced>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
 
+            // ADR-257: a dispatched order's payment is captured, beside the saga that finalised on the same event.
+            x.AddConsumer<IntegrationEventConsumer<ShipmentDispatched>>();
+
             // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
             x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>();
             x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteClosed>>();
 
             // §3.2's Accepts column.
             x.AddConsumer<CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>>();
+            x.AddConsumer<CommandConsumer<CapturePayment, CapturePaymentCommand>>();
 
             // ADR-021's scheduler; without UseDelayedMessageScheduler below, redelivery cannot schedule.
             x.AddDelayedMessageScheduler();
@@ -88,7 +94,8 @@ public static class DependencyInjection
                     {
                         Limit(e, ProviderEndpointConcurrency);
 
-                        // A cancellation's void calls the provider, so its channel's outage holds the message back.
+                        // A cancellation's void or refund and a dispatch's capture call the provider, so its
+                        // channel's outage holds the message back.
                         e.UseDelayedRedelivery(ProviderChannelRedelivery.Configure);
 
                         e.UseMessageRetry(r =>
@@ -111,6 +118,7 @@ public static class DependencyInjection
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderPlaced>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<ShipmentDispatched>>(context);
                     });
 
                 cfg.ReceiveEndpoint(
@@ -159,6 +167,7 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>>(context);
+                        e.ConfigureConsumer<CommandConsumer<CapturePayment, CapturePaymentCommand>>(context);
                     });
 
                 // No ConfigureEndpoints: it would bind an unbound consumer to a queue with no InboxFilter<>,

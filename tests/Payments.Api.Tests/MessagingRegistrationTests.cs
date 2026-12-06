@@ -1,8 +1,10 @@
 using Payments.Application.Intents.AuthorisePayment;
+using Payments.Application.Intents.CapturePayment;
 using Payments.Infrastructure.Messaging;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
+using Common.Contracts.Shipping.V1;
 using Common.Infrastructure.Messaging;
 using MassTransit;
 using MassTransit.Testing;
@@ -119,6 +121,7 @@ public class MessagingRegistrationTests
         [
             typeof(IntegrationEventConsumer<OrderPlaced>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
+            typeof(IntegrationEventConsumer<ShipmentDispatched>),
             typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),
             typeof(IntegrationEventConsumer<PersonalDataDeleteClosed>)
         ];
@@ -141,6 +144,10 @@ public class MessagingRegistrationTests
             d => d.ImplementationType == typeof(CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>) ||
                 d.ServiceType == typeof(CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>),
             "AuthorisePayment is §3.2's Accepts column and has no AddConsumer");
+        services.ShouldContain(
+            d => d.ImplementationType == typeof(CommandConsumer<CapturePayment, CapturePaymentCommand>) ||
+                d.ServiceType == typeof(CommandConsumer<CapturePayment, CapturePaymentCommand>),
+            "CapturePayment is §3.2's Accepts column and has no AddConsumer");
     }
 
     [Fact]

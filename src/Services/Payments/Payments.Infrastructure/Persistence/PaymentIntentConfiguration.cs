@@ -38,6 +38,10 @@ internal sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paym
             .UseCollation("Latin1_General_BIN2");
         builder.Property(i => i.DeclineReason).HasMaxLength(ProviderLimits.MaxReasonLength);
 
+        // ADR-257: what was taken, at the scale of what was held, and a refused capture's reason at a decline's width.
+        builder.Property(i => i.CapturedAmount).HasPrecision(PaymentAmounts.Precision, PaymentAmounts.Scale);
+        builder.Property(i => i.CaptureFailureReason).HasMaxLength(ProviderLimits.MaxReasonLength);
+
         // The domain keeps the action as three private values and hands it out whole.
         builder.Property<string?>("ActionKind").HasMaxLength(PaymentAction.MaxKindLength).IsUnicode(false);
         builder.Property<string?>("ActionValue").HasMaxLength(PaymentAction.MaxValueLength);
