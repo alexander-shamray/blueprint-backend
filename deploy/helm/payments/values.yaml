@@ -140,6 +140,25 @@ paymentProvider:
   # only while a rotation is under way (docs/secrets.md). References (§15.3):
   #   notificationSecretRef: { name: payments-provider, key: notification-secret }
   #   notificationSecretPreviousRef: { name: payments-provider, key: notification-secret-previous }
+  #
+  # The keys above render the one channel `default`. A deployment with more
+  # states `channels` instead, and `defaultChannel` names the one a new intent
+  # opens on (ADR-234); the flat keys beside it are refused rather than
+  # guessed at (ADR-251). A name is the host's, but for `__` and a `_` at
+  # either end, which the chart refuses:
+  #   defaultChannel: card
+  #   channels:
+  #     card:
+  #       baseUrl: https://psp.example.com/
+  #       apiKeySecretRef: { name: card-psp, key: api-key }
+  #       notificationSecretRef: { name: card-psp, key: notification-secret }
+  #       notificationSecretPreviousRef: { name: card-psp, key: previous }
+  #       returnUrl: https://shop.example.com/return   # optional, as below
+  #       description: Order payment
+  #       locale: en
+  # returnUrl, description and locale are optional, and told to the provider.
+  # Each channel's address is opened by `networkPolicy.paymentProvider`, on
+  # the port each dials.
 
 observability:
   otlpEndpoint: http://otel-collector.observability:4317

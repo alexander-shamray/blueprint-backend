@@ -296,7 +296,10 @@ value, which this repository cannot observe from a restart.
 That is why the host accepts two at once.
 `Payments__Channels__default__NotificationSecretPrevious`, named by
 `paymentProvider.notificationSecretPreviousRef`, is tried beside the current
-one, so neither order of the two changes refuses a delivery:
+one, so neither order of the two changes refuses a delivery. A second channel
+has the same two keys under its own name, from `notificationSecretRef` and
+`notificationSecretPreviousRef` inside its entry of `paymentProvider.channels`,
+and its rotation is this one, on its own:
 
 1. Put the old value in the vault under the previous key, leaving the
    current one as it is, state `paymentProvider.notificationSecretPreviousRef`
