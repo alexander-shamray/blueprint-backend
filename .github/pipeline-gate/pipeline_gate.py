@@ -177,6 +177,11 @@ def check_filters(root: Path = ROOT) -> list[str]:
 # images
 # --------------------------------------------------------------------------
 
+# Where an image this repository publishes has its Dockerfile: the deployables, and the conformance suite a
+# connector elsewhere pulls (ADR-259). deploy/compose/ holds Dockerfiles Compose builds and nothing publishes.
+IMAGE_TREES = ("src", "tests")
+
+
 def read_image_matrix(workflow_text: str) -> list[tuple[str, str]]:
     """The `images` job's matrix, as (filter, dockerfile) pairs.
 
@@ -224,11 +229,12 @@ def check_images(root: Path = ROOT) -> list[str]:
     # Forward: every application Dockerfile is built by some entry.
     on_disk = {
         str(path.relative_to(root)).replace("\\", "/")
-        for path in (root / "src").rglob("Dockerfile")
+        for tree in IMAGE_TREES
+        for path in (root / tree).rglob("Dockerfile")
     }
     if not on_disk:
         problems.append(
-            "found no Dockerfile under src/: the forward check would pass "
+            "found no Dockerfile under src/ or tests/: the forward check would pass "
             "vacuously, so the search is what is broken"
         )
     for dockerfile in sorted(on_disk - declared):
@@ -2496,7 +2502,7 @@ def main(argv: list[str]) -> int:
         if code := fail(problems, "the images matrix in ci.yml"):
             return code
         print(
-            "pipeline-gate: every Dockerfile under src/ is built by a matrix entry, every build has an SBOM, "
+            "pipeline-gate: every Dockerfile under src/ and tests/ is built by a matrix entry, every build has an SBOM, "
             "is pushed, signed and attested on main, and the rollout verifies it before Helm."
         )
         return 0
