@@ -414,6 +414,20 @@ class ImageTests(Fixture):
         self.assertEqual(len(problems), 1)
         self.assertIn("src/BFF/Web.Bff/Dockerfile", problems[0])
 
+    def test_a_dockerfile_under_tests_is_an_image_too(self) -> None:
+        """ADR-259's conformance image is built from a test project, and held like a deployable's:
+        unbuilt it is caught, on a floating base it is caught, and outside both trees it is no image."""
+        (self.root / "tests/Suite.Tests").mkdir(parents=True)
+        (self.root / "tests/Suite.Tests/Dockerfile").write_text("FROM floating:latest\n", encoding="utf-8")
+        (self.root / "deploy/compose/images").mkdir(parents=True)
+        (self.root / "deploy/compose/images/Dockerfile").write_text("FROM floating:latest\n", encoding="utf-8")
+
+        problems = pipeline_gate.check_images(self.root)
+
+        self.assertEqual(len(problems), 2)
+        self.assertIn("tests/Suite.Tests/Dockerfile is built by no entry", problems[0])
+        self.assertIn("tests/Suite.Tests/Dockerfile starts a stage FROM floating:latest", problems[1])
+
     def test_a_matrix_entry_naming_no_dockerfile_is_caught(self) -> None:
         """The reverse direction. Path-filtered, this fails on the day the
         entry is next selected — months after the rename, in a job nobody
