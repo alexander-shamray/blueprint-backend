@@ -16,7 +16,12 @@ it, or ending in `_`, would read as a deeper key. Called only when
 {{- if or $pp.baseUrl $pp.notificationSecretRef $pp.notificationSecretPreviousRef }}
 {{- fail "paymentProvider.channels is stated beside paymentProvider.baseUrl or a flat notification secret reference. The flat keys render the one channel `default` and the map renders every channel, so a chart given both would have to guess; state the channels in the map alone (§3.2)." }}
 {{- end }}
+{{- $seen := dict }}
 {{- range $name, $c := $pp.channels }}
+{{- if hasKey $seen (lower $name) }}
+{{- fail (printf "paymentProvider.channels holds %q and a name that differs from it only in case. Configuration keys are case-insensitive, so the host would read one channel with whichever value comes last, and one provider's key could go to the other's address (ADR-251)." $name) }}
+{{- end }}
+{{- $_ := set $seen (lower $name) true }}
 {{- if or (not (regexMatch "^[A-Za-z0-9_-]{1,64}$" $name)) (contains "__" $name) (hasPrefix "_" $name) (hasSuffix "_" $name) }}
 {{- fail (printf "paymentProvider.channels holds the name %q, which the host or its configuration keys would refuse: ASCII letters, digits, '-' and '_', at most 64 characters, with no '__' and no '_' at either end. The first three are AddPaymentChannels' rule and ProviderLimits.MaxChannelNameLength's 64; the rest is this chart's own (ADR-251)." $name) }}
 {{- end }}
