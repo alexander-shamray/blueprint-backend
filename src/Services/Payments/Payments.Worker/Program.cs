@@ -1,5 +1,6 @@
 using Payments.Application;
 using Payments.Infrastructure;
+using Payments.Infrastructure.Provider;
 using Common.Web;
 
 if (args is [HealthProbe.Argument]) Environment.Exit(await HealthProbe.RunAsync());   // §14.1's healthcheck
@@ -22,10 +23,13 @@ public partial class Program
             o.ValidateScopes = true;
         });
 
-        // No operator switch file: ADR-104 gives Payments no switch, so this host's loops read none.
+        builder.Configuration.AddOperatorSwitchFile();  // ADR-113
         builder.AddCommonWebDefaults();                 // §13.2
         builder.Services.AddPaymentsApplication(PaymentsHost.Worker);       // §6.2
         builder.Services.AddPaymentsInfrastructure(builder.Configuration, PaymentsHost.Worker);   // §4.2, §7.1
+
+        // ADR-NNN: the loop asks the provider, so this host names its channels as the API does.
+        builder.Services.AddPaymentChannels(builder.Configuration, builder.Environment, coverageCheck: false);
 
         // No permission policy, as ADR-250 gives this host no API; the auth middleware stays, per §11.2 and ADR-030.
 
