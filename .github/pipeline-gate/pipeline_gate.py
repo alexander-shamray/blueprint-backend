@@ -2233,6 +2233,74 @@ def check_code(root: Path = ROOT, workflow_text: str | None = None) -> list[str]
 
 
 # --------------------------------------------------------------------------
+# runs
+# --------------------------------------------------------------------------
+
+# The runner exits 8 when a filter selected nothing; ignoring it hands the
+# check to the stage gate's floor, which reads one of these directories alone.
+NO_TESTS_EXIT = "8"
+FOLDED_RUN = re.compile(r"^(\s*)(?:-\s+)?run:\s*>-?\s*$")
+
+
+def unfold_runs(workflow_text: str) -> str:
+    """The workflow with each folded `run: >` block on one line, as the shell receives it."""
+    lines, out, index = workflow_text.splitlines(), [], 0
+    while index < len(lines):
+        line = lines[index]
+        out.append(line)
+        index += 1
+        if found := FOLDED_RUN.match(line):
+            body = []
+            while index < len(lines) and (not lines[index].strip() or
+                                          len(lines[index]) - len(lines[index].lstrip()) > len(found.group(1))):
+                body.append(lines[index].strip())
+                index += 1
+            out.append(" ".join(part for part in body if part))
+    return "\n".join(out)
+
+
+def _ignored_exits(arguments: list[str]) -> set[str]:
+    codes: set[str] = set()
+    for index, word in enumerate(arguments):
+        value = word.partition("=")[2] if word.startswith("--ignore-exit-code=") else (
+            arguments[index + 1] if word == "--ignore-exit-code" and index + 1 < len(arguments) else None)
+        if value is not None:
+            codes |= set(value.split(";"))
+    return codes
+
+
+def check_runs(workflow_text: str) -> list[str]:
+    """Every `dotnet test` that ignores the no-tests exit is counted by `stages` (ADR-253)."""
+    problems: list[str] = []
+    if "TESTINGPLATFORM_EXITCODE_IGNORE" in _uncommented_lines(workflow_text):
+        problems.append(
+            "ci.yml sets TESTINGPLATFORM_EXITCODE_IGNORE, which ignores an exit for every run beneath it "
+            "where no command shows it; pass --ignore-exit-code on the command `runs` reads instead"
+        )
+    commands = read_command_arguments(unfold_runs(workflow_text), ("dotnet", "test"))
+    if commands is None:
+        return problems + ["a `dotnet test` command in ci.yml will not split into shell words, so `runs` cannot read it"]
+    if not commands:
+        return problems + ["found no `dotnet test` command in ci.yml: the check would pass on nothing"]
+    for arguments in commands:
+        if NO_TESTS_EXIT not in _ignored_exits(arguments):
+            continue
+        directory = (_flag(arguments, "results-directory") or "").removeprefix("./").rstrip("/")
+        stage = directory.removeprefix("TestResults/")
+        if "--report-trx" not in arguments or directory != f"TestResults/{stage}" or stage not in STAGE_FLOORS:
+            problems.append(
+                f"`dotnet test {' '.join(arguments)}` ignores exit {NO_TESTS_EXIT}, the runner's refusal of a "
+                "filter that selected nothing, but writes no TRX to ./TestResults/<stage> for a stage "
+                f"`stages` floors ({', '.join(sorted(STAGE_FLOORS))}), so an empty run is green"
+            )
+    return problems
+
+
+def _uncommented_lines(text: str) -> str:
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+
+# --------------------------------------------------------------------------
 # stages
 # --------------------------------------------------------------------------
 
@@ -2408,6 +2476,7 @@ def main(argv: list[str]) -> int:
     sub.add_parser("grants", help="no job a pull request reaches holds a write grant beside a checkout")
     sub.add_parser("alerts", help="every workflow pushed on main is watched by the red-main alert")
     sub.add_parser("code", help="a pull request skips the stages only for a change none of them reads")
+    sub.add_parser("runs", help="a test run that ignores the no-tests exit is one `stages` counts")
 
     stages = sub.add_parser("stages", help="every stage ran, ran enough, and ran once")
     stages.add_argument("results", nargs="+", type=Path)
@@ -2464,6 +2533,13 @@ def main(argv: list[str]) -> int:
         if code := fail(problems, "what skips the test stages in ci.yml"):
             return code
         print("pipeline-gate: a pull request skips the stages only for a change none of them reads.")
+        return 0
+
+    if args.command == "runs":
+        problems = check_runs(WORKFLOW.read_text(encoding="utf-8"))
+        if code := fail(problems, "the dotnet test runs in ci.yml"):
+            return code
+        print("pipeline-gate: every test run that ignores the no-tests exit is one `stages` counts.")
         return 0
 
     problems = check_stages(args.results)
