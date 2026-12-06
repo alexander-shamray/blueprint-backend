@@ -4,7 +4,8 @@
 `docs/backend-architecture/adr/`, in number order, each row's title the
 file's own heading, no number taken by two files, and `.gitattributes` gives
 the appendix `merge=union`.** That attribute is what lets two branches each
-add an ADR without conflicting; this gate is what makes it safe.
+add an ADR without conflicting; this gate refuses what that lets through,
+once a run reads both branches' ADRs.
 
 ## Why the appendix merges by union
 
@@ -18,13 +19,22 @@ A union merge keeps both sides' lines, which is right for two appended rows and
 wrong in two ways this gate refuses:
 
 - **Two rows for one number**, when both branches took `highest + 1`. Both
-  files land too, so the gate names the two files, and the branch that landed
-  second renumbers its own, as `.claude/commands/new-adr.md` says.
+  files are there too, so the gate names the two files, and the branch that
+  would land second renumbers its own, as `.claude/commands/new-adr.md` says.
 - **Rows out of order**, when a later number lands first. `--write` rewrites
   the rows from the files, in number order.
 
 A row both branches edited is kept twice, once in each wording; the gate
 names the row no file calls for.
+
+**A run reads `main` as it was when the run started.** A pull request's run
+is pinned to the merge it started on, and a branch need not be up to date to
+merge, so where GitHub's merge applies the union, the second of two branches
+that took one number can land on a green run older than the first one's
+merge. Before the union, the conflict stopped that. Now `main`'s own push run
+is what refuses it, as a red `main`, answered by the revert the working rules
+give; the `--base origin/main` run *Ship checks* names narrows the window to
+the time between a push and its merge, but does not close it.
 
 ## What it reads
 
