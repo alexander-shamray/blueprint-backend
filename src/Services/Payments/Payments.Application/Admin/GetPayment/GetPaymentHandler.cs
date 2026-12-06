@@ -7,8 +7,7 @@ namespace Payments.Application.Admin.GetPayment;
 /// <summary>§6.5's read side over the three write tables: what Payments holds for one order.</summary>
 /// <remarks>
 /// Every writer locks or stamps the record first, through <see cref="Orders.IPaymentOrderStore"/>, so
-/// <c>PaymentOrders</c> leads the join and a missing record is this query's only <c>null</c>. ADR-258: an
-/// order's refunds are several, so they are a second statement of the one batch and not a join.
+/// <c>PaymentOrders</c> leads the join and a missing record is the only <c>null</c>. ADR-258: refunds are several.
 /// </remarks>
 public sealed class GetPaymentHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetPaymentQuery, PaymentView?>
@@ -68,7 +67,8 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
             return null;
 
         // char(3) pads a shorter code, here as on the intent.
-        RefundView[] refunds = [.. (await batch.ReadAsync<RefundView>()).Select(r => r with { Currency = r.Currency.Trim() })];
+        IEnumerable<RefundView> held = await batch.ReadAsync<RefundView>();
+        RefundView[] refunds = [.. held.Select(r => r with { Currency = r.Currency.Trim() })];
 
         // Status is NOT NULL in its table, so a null here is an absent row.
         IntentView? intent = row.Status is null

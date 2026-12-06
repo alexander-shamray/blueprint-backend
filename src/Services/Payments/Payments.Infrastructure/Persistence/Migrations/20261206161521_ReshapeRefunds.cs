@@ -5,8 +5,7 @@ namespace Payments.Infrastructure.Persistence.Migrations;
 /// <summary>A refund is keyed by its own id and has a kind, a status, a reason and a settlement (ADR-258).</summary>
 /// <remarks>
 /// In place: the row an order had is its void, or the refund of its captured money, already succeeded. The
-/// version before (§7.4) still reads <c>OrderId</c>, <c>Reference</c> and <c>VoidedAt</c>; it cannot insert, which
-/// is why ADR-258 makes this release as ADR-235's was made.
+/// version before (§7.4) reads the columns it knew and cannot insert, so the release is made as ADR-235's was.
 /// </remarks>
 public partial class ReshapeRefunds : Migration
 {

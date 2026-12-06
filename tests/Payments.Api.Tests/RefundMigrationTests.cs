@@ -14,7 +14,7 @@ using Xunit;
 namespace Payments.Api.Tests;
 
 /// <summary>ADR-258's reshaping of <c>payments.Refunds</c> over rows of the shape before, up and down.</summary>
-/// <remarks>On a database of its own beside the fixture's, so no other suite sees a schema half migrated.</remarks>
+/// <remarks>On a database of its own beside the fixture's, so no suite sees ADR-258's schema half migrated.</remarks>
 [Collection(nameof(IntegrationCollection))]
 public sealed class RefundMigrationTests(ServiceFixture fixture)
 {
@@ -127,7 +127,7 @@ public sealed class RefundMigrationTests(ServiceFixture fixture)
             .SqlQuery<int>($"SELECT Value = COUNT(*) FROM payments.Refunds WHERE OrderId = {order}")
             .SingleAsync(Ct);
 
-    /// <summary>A void of an authorised intent and a return of a captured one, as the version before wrote them.</summary>
+    /// <summary>A void of an authorised intent and a return of a captured one, as the version before wrote.</summary>
     private static async Task<(Guid Voided, Guid Returned)> PlantOldRowsAsync(PaymentsDbContext db)
     {
         Guid voided = Guid.CreateVersion7();
