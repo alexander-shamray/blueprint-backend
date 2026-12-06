@@ -43,7 +43,9 @@ answer by, and records what came of it in `payments.PaymentNotifications`
 with the same words. A row there with `Outcome` `mismatch` and no alert here
 is the same money seen first by a notification: the payment is still pending,
 the loop will ask about it once it is `ReconciliationOptions.PendingAge` old,
-and this alert follows. Work it now; do not wait for the second report.
+and this alert follows. Work it now; do not wait for the second report. A
+`mismatch` row for a refund's event is another case: the payment's money
+was taken, and the loop asks about its accepted refund on its next pass.
 
 ## Find the payments
 
