@@ -9,6 +9,8 @@ public sealed record OrderView(DateTimeOffset? PlacedAt, DateTimeOffset? Cancell
 /// <summary>The action's kind and expiry, never its value, which is the payer's to use (ADR-235).</summary>
 /// <param name="PaidAfterCancellationAt">When money was reported for it after its order's cancellation.</param>
 /// <param name="ReturnedAt">When that money was recorded as back; null while owed or refused (ADR-255).</param>
+/// <param name="CapturedAmount">What was taken of <paramref name="Amount"/>; null until captured (ADR-257).</param>
+/// <param name="CaptureFailedAt">When a capture was refused for good, with its reason beside it (ADR-257).</param>
 public sealed record IntentView(
     string Status,
     string? Reference,
@@ -19,6 +21,10 @@ public sealed record IntentView(
     string? ActionKind,
     DateTimeOffset? ActionExpiresAt,
     DateTimeOffset? PaidAfterCancellationAt = null,
-    DateTimeOffset? ReturnedAt = null);
+    DateTimeOffset? ReturnedAt = null,
+    decimal? CapturedAmount = null,
+    DateTimeOffset? CapturedAt = null,
+    DateTimeOffset? CaptureFailedAt = null,
+    string? CaptureFailureReason = null);
 
 public sealed record RefundView(string Reference, DateTimeOffset VoidedAt);

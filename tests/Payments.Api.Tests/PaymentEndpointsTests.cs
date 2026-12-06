@@ -169,6 +169,69 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task The_admin_read_shows_what_was_captured_and_when()
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt)
+            VALUES ({0}, NEWID(), 42.10, 'EUR', {1});
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Status, Amount, Currency, Channel, Reference, CreatedAt, CapturedAmount, CapturedAt)
+            VALUES ({0}, 'Captured', 42.10, 'EUR', 'default', 'psp_x', {2}, 40.00, {3});
+            """,
+            order,
+            Placed,
+            IntentCreated,
+            Voided);
+
+        using HttpClient client = Admin();
+
+        PaymentView? view = await client.GetFromJsonAsync<PaymentView>(
+            $"/v1/payments/{order}",
+            TestContext.Current.CancellationToken);
+
+        view!.Intent!.Status.ShouldBe("Captured");
+        view.Intent.Amount.ShouldBe(42.10m, "what was held stays beside what was taken");
+        view.Intent.CapturedAmount.ShouldBe(40.00m);
+        view.Intent.CapturedAt.ShouldBe(Voided);
+        view.Intent.CaptureFailedAt.ShouldBeNull();
+        view.Intent.CaptureFailureReason.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task The_admin_read_shows_a_capture_refused_for_good_and_why()
+    {
+        // ADR-257: the capture_failed review is closed against this read.
+        Guid order = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt)
+            VALUES ({0}, NEWID(), 42.10, 'EUR', {1});
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Status, Amount, Currency, Channel, Reference, CreatedAt, CaptureFailedAt,
+                 CaptureFailureReason)
+            VALUES ({0}, 'Authorised', 42.10, 'EUR', 'default', 'psp_x', {2}, {3}, 'capture_expired');
+            """,
+            order,
+            Placed,
+            IntentCreated,
+            Voided);
+
+        using HttpClient client = Admin();
+
+        PaymentView? view = await client.GetFromJsonAsync<PaymentView>(
+            $"/v1/payments/{order}",
+            TestContext.Current.CancellationToken);
+
+        view!.Intent!.Status.ShouldBe("Authorised");
+        view.Intent.CapturedAmount.ShouldBeNull();
+        view.Intent.CapturedAt.ShouldBeNull();
+        view.Intent.CaptureFailedAt.ShouldBe(Voided);
+        view.Intent.CaptureFailureReason.ShouldBe("capture_expired");
+    }
+
+    [Fact]
     public async Task An_order_Payments_never_heard_of_reads_404()
     {
         using HttpClient client = Admin();

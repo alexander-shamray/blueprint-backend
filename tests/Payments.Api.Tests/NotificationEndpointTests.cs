@@ -106,6 +106,37 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
     }
 
     [Fact]
+    public async Task A_capture_reported_for_an_authorised_payment_moves_it_and_stages_PaymentCaptured_once()
+    {
+        // ADR-257: a capture the provider made is the fact, whoever asked for it; the resend is a repeat.
+        Guid order = await SeedPendingAsync("psp_n10", status: "Authorised");
+
+        (await PostAsync(NotificationSigner.Body("evt_1", "psp_n10", ProviderNotification.Captured, 4000)))
+            .ShouldBe(HttpStatusCode.NoContent);
+        (await PostAsync(NotificationSigner.Body("evt_2", "psp_n10", ProviderNotification.Captured, 4000)))
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        (await ColumnAsync(order, "Status")).ShouldBe("Captured");
+        (await ColumnAsync(order, "CONVERT(varchar(30), CapturedAmount)")).ShouldBe("40.0000");
+        (await StagedAsync("PaymentCaptured")).ShouldBe(1);
+        (await OutcomeAsync("evt_1")).ShouldBe(NotificationOutcomes.Applied);
+        (await OutcomeAsync("evt_2")).ShouldBe(NotificationOutcomes.Repeat);
+    }
+
+    [Fact]
+    public async Task A_capture_reported_for_more_than_was_held_moves_nothing()
+    {
+        Guid order = await SeedPendingAsync("psp_n11", status: "Authorised");
+
+        (await PostAsync(NotificationSigner.Body("evt_1", "psp_n11", ProviderNotification.Captured, 4211)))
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        (await ColumnAsync(order, "Status")).ShouldBe("Authorised");
+        (await StagedAsync("PaymentCaptured")).ShouldBe(0);
+        (await OutcomeAsync("evt_1")).ShouldBe(NotificationOutcomes.Mismatch);
+    }
+
+    [Fact]
     public async Task Every_refusal_answers_401_alike_and_writes_nothing()
     {
         await SeedPendingAsync("psp_n5");
