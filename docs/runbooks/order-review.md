@@ -878,7 +878,8 @@ money still only held.
    the capture was asked for, so no provider was asked. Where a despatch
    asked, a `cancelled_after_confirmation` row for the same order is the
    other half of this one; where a `CapturePayment` asked, no parcel need
-   have left and there is no such row. Any other value is the
+   have left, and that row is there only if the order was cancelled after
+   it was confirmed. Any other value is the
    provider's code, an authorisation that expired being the usual one.
 3. Take the money another way or recover the goods, by whatever the
    business does for an unpaid delivery. Payments has no command that
