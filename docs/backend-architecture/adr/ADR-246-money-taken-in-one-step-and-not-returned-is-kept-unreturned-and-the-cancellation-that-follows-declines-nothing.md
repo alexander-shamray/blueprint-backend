@@ -54,6 +54,11 @@ left, and it is not rolled back while an intent holds the status. The
 reference's channel never answers `Captured`, so none of this is reached on
 it.
 
+**Amended by
+[ADR-253](ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)**:
+the fault is thrown by `StartPaymentHandler`, which the bus's command and
+`ReconcilePaymentCommand` both dispatch.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

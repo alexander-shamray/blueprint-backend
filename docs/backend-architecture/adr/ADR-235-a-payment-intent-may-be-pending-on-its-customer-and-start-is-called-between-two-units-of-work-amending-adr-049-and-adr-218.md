@@ -99,6 +99,12 @@ notification settled and issues Start again for an intent with no
 reference. "Neither is built" above no longer holds, and money paid after a
 cancellation is found and reported; its return is still owed.
 
+**Amended by
+[ADR-253](ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)**:
+a Start for a `Cancelled` intent is issued again only where the channel
+cannot say what it holds under the key, or says it holds a payment. The
+work is `StartPaymentCommand`'s, which `AuthorisePaymentCommand` dispatches.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
