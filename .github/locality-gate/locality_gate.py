@@ -50,6 +50,8 @@ _CONTAINER = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)|^ {0,3}[<>]
 _ROW_LEAD = re.compile(r"^\s*(?:(?:>|[-+*]|[0-9]{1,9}[.)])\s*)*\|?")
 # Markup the page does not show as the label's letters: comments, tags, and a link's or image's destination.
 _LABEL_MARKUP = re.compile(r"<!--.*?-->|<(?:\"[^\"]*\"|'[^']*'|[^'\">])*>|\]\([^)]*\)|\]\[[^\]]*\]", re.DOTALL)
+# A URI or email autolink, whose text the page shows where a tag shows none.
+_AUTOLINK = re.compile(r"<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>@]+)>")
 # Letters that draw as nothing, and ASCII letters and digits that draw as another: a label's skeleton folds both.
 _INVISIBLE = frozenset("ᅟᅠ⠀ㅤﾠ")
 _SKELETON = str.maketrans("1i0", "llo")
@@ -321,10 +323,12 @@ def _rowish(line: str) -> bool:
 
 def _looks_like_a_label(text: str) -> bool:
     # Markup is dropped as the page drops it, but `<Class:>` is an autolink the page shows as its text, and a
-    # reference may spell markup or be one, so the label is judged with markup kept and before decoding as well.
+    # reference may spell markup or be one, so the label is judged with markup kept, before decoding, and with each
+    # autolink read as its text and the rest of the markup dropped, as beside a tag.
     unescaped = html.unescape(text)
     return any(_is_a_label(form) for form in (_LABEL_MARKUP.sub("", unescaped), unescaped,
-                                              _LABEL_MARKUP.sub("", text)))
+                                              _LABEL_MARKUP.sub("", text),
+                                              _LABEL_MARKUP.sub("", _AUTOLINK.sub(r"\1", unescaped))))
 
 
 def _is_a_label(text: str) -> bool:
