@@ -103,8 +103,9 @@ withdraws the review.
 anything: a capture was asked for an order Payments had recorded as
 cancelled. Where a despatch asked, a parcel left, Ordering raises
 `cancelled_after_confirmation` for the same order by its own route, and a
-person gets two rows for one fault; where `CapturePayment` asked, this row
-is the only one.
+person gets two rows for one fault; where `CapturePayment` asked, no parcel
+need have left, and the second row is there only for an order cancelled
+after it was confirmed.
 
 The saga is unchanged and waits on no capture: an order reads shipped
 whether or not its money was taken. `PaymentCaptured` reaches no customer,
