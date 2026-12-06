@@ -115,6 +115,26 @@ namespace Web.Bff.Persistence.Migrations
                     b.ToTable("OrderLines", "bff");
                 });
 
+            modelBuilder.Entity("Web.Bff.Persistence.OrderRefundRow", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RefundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<DateTimeOffset>("RefundedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("OrderId", "RefundId");
+
+                    b.ToTable("OrderRefunds", "bff");
+                });
+
             modelBuilder.Entity("Web.Bff.Persistence.OrderRow", b =>
                 {
                     b.Property<Guid>("OrderId")
@@ -298,6 +318,15 @@ namespace Web.Bff.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Web.Bff.Persistence.OrderLineRow", b =>
+                {
+                    b.HasOne("Web.Bff.Persistence.OrderRow", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Web.Bff.Persistence.OrderRefundRow", b =>
                 {
                     b.HasOne("Web.Bff.Persistence.OrderRow", null)
                         .WithMany()

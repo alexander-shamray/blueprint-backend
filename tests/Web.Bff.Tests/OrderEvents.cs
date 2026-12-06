@@ -105,16 +105,23 @@ internal static class OrderEvents
         Currency = Currency
     };
 
-    public static PaymentRefunded Refunded(Guid order, DateTimeOffset at) => new()
-    {
-        MessageId = Guid.CreateVersion7(),
-        CorrelationId = order,
-        OccurredAt = at,
-        OrderId = order,
-        Reference = "pay_ref_zz",
-        Amount = Total,
-        Currency = Currency
-    };
+    /// <summary>With no <paramref name="refund"/>, as the version before ADR-258 published it.</summary>
+    public static PaymentRefunded Refunded(
+        Guid order,
+        DateTimeOffset at,
+        Guid? refund = null,
+        decimal? amount = null) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = at,
+            OrderId = order,
+            RefundId = refund,
+            Reference = "pay_ref_zz",
+            Amount = amount ?? Total,
+            Currency = Currency
+        };
 
     public static ShipmentDispatched Dispatched(
         Guid order,

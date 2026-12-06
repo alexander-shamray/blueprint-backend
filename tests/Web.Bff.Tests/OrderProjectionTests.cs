@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Payments.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -47,6 +48,67 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             UnitPrice = 19.99m
         });
     }
+
+    [Fact]
+    public async Task Each_refund_of_an_order_is_counted_once_and_the_order_reads_their_sum()
+    {
+        // ADR-258: PaymentRefunded comes once for each refund, with that refund's amount.
+        Guid order = Guid.CreateVersion7();
+        Guid first = Guid.CreateVersion7();
+        Guid second = Guid.CreateVersion7();
+        PaymentRefunded later = OrderEvents.Refunded(order, At.AddHours(2), second, 5.25m);
+
+        await ApplyAsync(later);
+        await ApplyAsync(OrderEvents.Refunded(order, At.AddHours(1), first, 10m));
+
+        ProjectedOrder twice = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        twice.RefundedAmount.ShouldBe(15.25m);
+        twice.RefundedAt.ShouldBe(At.AddHours(1), "the first money back, in whichever order the two arrived");
+
+        // Handled directly, as the inbox would skip a repeat before the handler.
+        await ApplyAsync(later);
+        await ApplyAsync(OrderEvents.Refunded(order, At.AddHours(3), first, 10m));
+
+        (await fixture.OrderAsync(order)).ShouldBe(twice, "a refund already counted writes nothing, AsOf included");
+        (await RefundRowsAsync(order)).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_refund_the_version_before_wrote_on_the_order_is_kept_when_the_next_one_arrives()
+    {
+        // §7.4: a pod of the version before writes the order's columns alone, and its refund has no row.
+        Guid order = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO bff.Orders (OrderId, RefundedAt, RefundedAmount, PaymentCurrency, FirstSeenAt, AsOf)
+            VALUES ({0}, {1}, 10.00, 'GBP', {1}, {1});
+            """,
+            order,
+            At);
+
+        await ApplyAsync(OrderEvents.Refunded(order, At.AddHours(1), Guid.CreateVersion7(), 5.25m));
+
+        ProjectedOrder row = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        row.RefundedAmount.ShouldBe(15.25m, "the sum is taken over both, and never replaces what was there");
+        row.RefundedAt.ShouldBe(At);
+        (await RefundRowsAsync(order)).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_refund_that_names_none_is_kept_under_its_order_as_the_one_refund_it_was()
+    {
+        Guid order = Guid.CreateVersion7();
+
+        await ApplyAsync(OrderEvents.Refunded(order, At));
+        await ApplyAsync(OrderEvents.Refunded(order, At.AddHours(1)));
+
+        (await fixture.OrderAsync(order)).ShouldNotBeNull().RefundedAmount.ShouldBe(OrderEvents.Total);
+        (await fixture.ScalarAsync<Guid>("SELECT Value = RefundId FROM bff.OrderRefunds WHERE OrderId = {0}", order))
+            .ShouldBe(order);
+    }
+
+    private Task<int> RefundRowsAsync(Guid order) =>
+        fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM bff.OrderRefunds WHERE OrderId = {0}", order);
 
     [Fact]
     public async Task A_redelivered_placement_writes_nothing()
