@@ -54,6 +54,14 @@ reports `refund_succeeded` or `refund_failed` for a refund the simulator
 answered `accepted`, the newest or the one named by its id, and pins the read of
 that payment to list the refund as settled.
 
+**Amended by
+[ADR-259](ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)**:
+"The conformance image that ADR-241 lists as owed is still owed; it will carry
+this side with the mappings" above no longer holds. The image exists and
+carries this side as its `simulator` driver, without the mappings, which stay
+Compose's; and `ProviderSide` reports under an event id it is given, so an
+event not answered is sent again as the same one.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

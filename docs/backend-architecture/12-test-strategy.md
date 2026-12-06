@@ -2131,6 +2131,7 @@ which point Pact is the answer after all.
 | Own broker | Real container, or the MassTransit test harness |
 | Another service (HTTP) | WireMock.Net — a real HTTP server with stubbed responses |
 | Third-party API | WireMock.Net, plus a nightly contract test against their sandbox |
+| Third party behind a neutral protocol | WireMock.Net loading the Compose simulator's own mappings, and a conformance suite that asks the protocol's document of the simulator from the outside ([ADR-259](adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)) |
 | Third-party relay (SMTP) | Mailpit — a real SMTP server in a container, read back through its HTTP API |
 | Push provider (FCM, APNs) | WireMock.Net loading the Compose simulator's own mappings; each signed token verified against a key the test generates |
 | Clock | `FakeTimeProvider` from `Microsoft.Extensions.TimeProvider.Testing` |
@@ -2139,6 +2140,17 @@ which point Pact is the answer after all.
 **Mock only what you do not own.** Mocking your own repository tests your
 understanding of the mock rather than the behaviour of the system, and it is the
 single most common cause of a green suite over a broken application.
+
+**A protocol this platform writes down has a suite that holds its far side.**
+The adapter's tests hold the caller to the document; a conformance suite
+holds whatever serves it, the simulator in CI and an adopter's connector
+from its own repository, by the same checks run from the same image. It
+references nothing of the calling service, takes the far side's address and
+secret as input, and has a suite of its own, since a check the simulator
+cannot fail is otherwise never seen to fail
+([ADR-259](adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)).
+[E.7.1](appendix-e-reference-domain.md#e71-the-journey-and-the-outbound-hops)
+names the one in the reference domain.
 
 ## 12.8 Conventions
 
