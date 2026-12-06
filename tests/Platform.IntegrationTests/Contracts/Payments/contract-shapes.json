@@ -4,6 +4,11 @@
     "Currency": "required System.String",
     "OrderId": "required System.Guid"
   },
+  "Common.Contracts.Payments.V1.CapturePayment": {
+    "Amount": "required System.Decimal",
+    "Currency": "required System.String",
+    "OrderId": "required System.Guid"
+  },
   "Common.Contracts.Payments.V1.PaymentActionRequired": {
     "CorrelationId": "required System.Guid",
     "ExpiresAt": "required System.DateTimeOffset",
@@ -13,6 +18,22 @@
     "OrderId": "required System.Guid"
   },
   "Common.Contracts.Payments.V1.PaymentAuthorised": {
+    "Amount": "required System.Decimal",
+    "CorrelationId": "required System.Guid",
+    "Currency": "required System.String",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "Reference": "required System.String"
+  },
+  "Common.Contracts.Payments.V1.PaymentCaptureFailed": {
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "Reason": "required System.String"
+  },
+  "Common.Contracts.Payments.V1.PaymentCaptured": {
     "Amount": "required System.Decimal",
     "CorrelationId": "required System.Guid",
     "Currency": "required System.String",

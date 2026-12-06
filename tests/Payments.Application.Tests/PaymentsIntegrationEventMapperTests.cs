@@ -97,6 +97,43 @@ public class PaymentsIntegrationEventMapperTests
     }
 
     [Fact]
+    public void A_capture_reaches_its_contract_with_what_was_taken_at_the_currencys_exponent()
+    {
+        OrderId order = OrderId.New();
+
+        PaymentCaptured contract = Mapper()
+            .Map([new PaymentCapturedDomainEvent(order, "psp_1", 40.1000m, "EUR", Raised)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<PaymentCaptured>();
+
+        contract.OrderId.ShouldBe(order.Value);
+        contract.CorrelationId.ShouldBe(order.Value);
+        contract.Reference.ShouldBe("psp_1");
+        contract.Amount.ShouldBe(40.10m);
+        contract.Amount.Scale.ShouldBe((byte)2, "ADR-067: an amount travels at its currency's exponent");
+        contract.Currency.ShouldBe("EUR");
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+    }
+
+    [Fact]
+    public void A_failed_capture_reaches_its_contract_with_the_order_and_the_reason()
+    {
+        OrderId order = OrderId.New();
+
+        PaymentCaptureFailed contract = Mapper()
+            .Map([new PaymentCaptureFailedDomainEvent(order, "capture_expired", Raised)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<PaymentCaptureFailed>();
+
+        contract.OrderId.ShouldBe(order.Value);
+        contract.CorrelationId.ShouldBe(order.Value);
+        contract.Reason.ShouldBe("capture_expired");
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+    }
+
+    [Fact]
     public void An_action_reaches_its_contract_with_the_kind_and_the_expiry_alone()
     {
         OrderId order = OrderId.New();
