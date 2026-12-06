@@ -102,10 +102,10 @@ the provider's console is not this service's: its notifications name an id
 Payments does not hold and are `unapplied`, and the endpoint, not knowing of it,
 may ask for more than the provider will give and be declined.
 
-A payment's first accepted refund owes its check at once, made on the loop's next
-pass, and one accepted while an earlier refund's check is waiting shares that
-check; the ones after it wait from the interval the payment's earlier checks had
-reached, up to `ReconciliationOptions.MaxInterval`. The claim's new arm is an
+A payment's first accepted refund owes its check at once, made on the loop's
+next pass, and one accepted while an earlier refund's check is waiting shares
+that check; the ones after it wait from the interval the payment's earlier
+checks had reached, up to `ReconciliationOptions.MaxInterval`. The claim's new arm is an
 `EXISTS` over `IX_Refunds_OrderId` for rows the check's own index has already
 narrowed. A check that settles a refund counts `settled`, so
 [ADR-256](ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)'s
