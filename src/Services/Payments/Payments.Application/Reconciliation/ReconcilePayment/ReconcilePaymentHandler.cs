@@ -3,6 +3,8 @@ using Payments.Application.Intents.StartPayment;
 using Payments.Application.Provider;
 using Payments.Application.Reconciliation.ApplyProviderStatus;
 using Payments.Application.Reconciliation.EndUnansweredChecks;
+using Payments.Application.Reconciliation.RecordLateReturn;
+using Payments.Domain.Intents;
 
 namespace Payments.Application.Reconciliation.ReconcilePayment;
 
@@ -14,6 +16,9 @@ namespace Payments.Application.Reconciliation.ReconcilePayment;
 public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChannels channels)
     : ICommandHandler<ReconcilePaymentCommand, Result<string>>
 {
+    /// <summary>The refusal recorded for a refund its provider took and later reported failed.</summary>
+    public const string RefundFailed = "refund_failed";
+
     public async Task<Result<string>> HandleAsync(ReconcilePaymentCommand command, CancellationToken ct)
     {
         if (command.Reference is not { } reference)
@@ -49,10 +54,73 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
         }
 
         // A fault here leaves the intent as it was, and the claim backs the row off.
-        ProviderPayment? answer = await channels.For(command.Channel).GetAsync(reference, ct);
+        IPaymentProvider provider = channels.For(command.Channel);
+        ProviderPayment? answer = await provider.GetAsync(reference, ct);
 
-        return await dispatcher.SendAsync(
+        Result<string> applied = await dispatcher.SendAsync(
             new ApplyProviderStatusCommand(command.OrderId, reference, answer, command.Closing),
             ct);
+
+        if (applied.IsFailure ||
+            answer is null ||
+            applied.Value is not (ReconciliationOutcomes.Late or ReconciliationOutcomes.ReturnOwed))
+        {
+            return applied;
+        }
+
+        // ADR-255: the report is committed, so a fault from here on leaves a check that finds the money again.
+        return await ReturnAsync(provider, command.OrderId, answer, ct);
+    }
+
+    /// <summary>Undoes a payment its order's cancellation ended, with no unit open, and records what came of it.</summary>
+    private async Task<Result<string>> ReturnAsync(
+        IPaymentProvider provider,
+        Guid orderId,
+        ProviderPayment held,
+        CancellationToken ct)
+    {
+        string? refusal = null;
+
+        if (held.Status == ProviderPayment.Captured)
+        {
+            Guid refundId = RefundRequest.LateRefundId(orderId);
+
+            // A refund the provider took and then failed would be replayed as taken under its id for ever.
+            if (held.Refunds.Any(r => r.RefundId == refundId && r.Status == ProviderRefund.Failed))
+            {
+                refusal = RefundFailed;
+            }
+            else
+            {
+                decimal back = held.Refunds.Where(r => r.Status != ProviderRefund.Failed).Sum(r => r.Amount);
+
+                if (back >= held.CapturedAmount && held.Refunds.Any(r => r.Status == ProviderRefund.Accepted))
+                    return Result.Success(ReconciliationOutcomes.Returning);
+
+                // What a person already returned by hand is not returned twice.
+                if (back < held.CapturedAmount)
+                {
+                    RefundResult refund = await provider.RefundAsync(
+                        new RefundRequest(
+                            refundId,
+                            held.Reference,
+                            held.CapturedAmount - back,
+                            held.Currency,
+                            DeclineReasons.OrderCancelled),
+                        ct);
+
+                    if (refund is RefundResult.Accepted)
+                        return Result.Success(ReconciliationOutcomes.Returning);
+
+                    refusal = (refund as RefundResult.Declined)?.Reason;
+                }
+            }
+        }
+        else
+        {
+            await provider.VoidAsync(new VoidRequest(orderId, held.Reference, AfterCancellation: true), ct);
+        }
+
+        return await dispatcher.SendAsync(new RecordLateReturnCommand(orderId, held.Reference, refusal), ct);
     }
 }

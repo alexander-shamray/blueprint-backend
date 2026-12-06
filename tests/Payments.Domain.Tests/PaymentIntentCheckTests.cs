@@ -87,14 +87,43 @@ public class PaymentIntentCheckTests
     }
 
     [Fact]
-    public void A_payment_reported_after_its_cancellation_ends_the_checks()
+    public void A_payment_reported_after_its_cancellation_owes_a_check_at_once()
     {
         PaymentIntent intent = AwaitingCustomer();
-        intent.Cancel(Later).ShouldBeTrue();
+        intent.Cancel(Now).ShouldBeTrue();
 
         intent.ReportPaidAfterCancellation(Later).ShouldBeTrue();
 
+        // ADR-255: the loop that finds the check due is what returns the money.
+        intent.NextCheckAt.ShouldBe(Later);
+        intent.OwesReturn.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_late_payments_return_is_recorded_once_and_ends_the_checks()
+    {
+        PaymentIntent intent = AwaitingCustomer();
+        intent.Cancel(Now);
+        intent.ReportPaidAfterCancellation(Later);
+
+        intent.RecordReturnAfterCancellation(Later.AddMinutes(1)).ShouldBeTrue();
+        intent.RecordReturnAfterCancellation(Later.AddMinutes(2)).ShouldBeFalse();
+
+        intent.PaidAfterCancellationReturnedAt.ShouldBe(Later.AddMinutes(1));
         intent.NextCheckAt.ShouldBeNull();
+        intent.OwesReturn.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_cancelled_payment_nothing_was_reported_for_has_no_return_to_record()
+    {
+        PaymentIntent intent = AwaitingCustomer();
+        intent.Cancel(Now);
+
+        intent.RecordReturnAfterCancellation(Later).ShouldBeFalse();
+
+        intent.PaidAfterCancellationReturnedAt.ShouldBeNull();
+        intent.NextCheckAt.ShouldNotBeNull();
     }
 
     [Fact]

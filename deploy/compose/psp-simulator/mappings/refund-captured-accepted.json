@@ -1,0 +1,27 @@
+{
+  "Guid": "5b7e3f0a-0052-4000-8000-000000000052",
+  "Title": "A refund of an 06_08 payment, which reads captured, is accepted and not yet settled",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "WildcardMatcher",
+          "Pattern": "/v2/payments/psp_06_08*/refunds"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ]
+  },
+  "Response": {
+    "StatusCode": 202,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "BodyAsJson": {
+      "status": "accepted"
+    }
+  }
+}

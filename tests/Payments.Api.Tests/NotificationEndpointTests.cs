@@ -86,6 +86,10 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
         (await StagedAsync("PaymentReportedAfterCancellation")).ShouldBe(1);
         (await StagedAsync("PaymentAuthorised")).ShouldBe(0);
         (await OutcomeAsync("evt_1")).ShouldBe(NotificationOutcomes.Late);
+
+        // ADR-255: no provider is called here; the check owed from now is what returns the money.
+        (await ColumnAsync(order, "NextCheckAt")).ShouldNotBeNull();
+        (await ColumnAsync(order, "PaidAfterCancellationReturnedAt")).ShouldBeNull();
     }
 
     [Fact]

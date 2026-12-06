@@ -238,6 +238,9 @@ namespace Payments.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("PaidAfterCancellationReportedAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<DateTimeOffset?>("PaidAfterCancellationReturnedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<string>("Reference")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)")
