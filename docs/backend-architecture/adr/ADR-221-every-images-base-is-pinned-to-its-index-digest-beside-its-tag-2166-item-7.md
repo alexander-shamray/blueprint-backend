@@ -47,6 +47,13 @@ a re-push of the `aspnet` or `runtime` tag is one pull request per image
 across every Dockerfile, not one per directory. This record is otherwise
 unchanged.
 
+**Amended by
+[ADR-259](ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)**:
+`pipeline-gate images` reads `tests/` beside `src/`, so the conformance image's
+Dockerfile under `tests/` is pinned and checked as one under `src/` is, and
+Dependabot's docker entry names its directory. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

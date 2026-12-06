@@ -265,6 +265,7 @@ decision looks wrong.
 | **ADR-256** | [Payments' ingress and reconciliation loop are alerted on, each with a runbook, amending ADR-250, ADR-252, ADR-253 and ADR-255](adr/ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md) |
 | **ADR-257** | [A payment is captured on despatch, and a capture refused for good is a review, amending ADR-234, ADR-235, ADR-241, ADR-245 and ADR-248](adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md) |
 | **ADR-258** | [A refund has its own identity and lifecycle, and RefundPayment asks for one, amending ADR-234, ADR-241, ADR-246, ADR-249, ADR-252, ADR-255, ADR-256 and ADR-257](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md) |
+| **ADR-259** | [The neutral payment protocol's conformance suite is a test project published as an image, and a profile says what selects each scenario, amending ADR-221, ADR-234, ADR-241 and ADR-249](adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md) |
 
 ---
 

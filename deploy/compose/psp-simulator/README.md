@@ -54,6 +54,14 @@ was opened, a payment waiting on the customer gets no verdict until one is
 reported, an accepted refund does not settle until its verdict is reported,
 and a reference of `psp_unknown` reads as 404.
 
+It is held to the protocol by the conformance suite,
+[`tests/Payments.Conformance.Tests/`](../../../tests/Payments.Conformance.Tests/README.md),
+whose `simulator.profile.json` names the amounts above and the three rules
+these mappings cannot keep, each with its reason
+([ADR-259](../../../docs/backend-architecture/adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)).
+A mapping that changes a course a profile amount selects is a change to
+that profile too, and the suite fails until it is made.
+
 So an order whose total ends in `03` or `04` leaves its payment pending in
 Payments, its action readable at `GET /api/v1/payments/{orderId}/action` by
 the customer who placed it, until the saga's payment wait lapses and cancels

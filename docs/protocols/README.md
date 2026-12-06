@@ -10,6 +10,13 @@ and bodies.
 |---|---|---|---|
 | Payment provider, version 2 | [`payment-provider-v2.yaml`](payment-provider-v2.yaml) | `HttpPaymentProvider` | [`deploy/compose/psp-simulator/`](../../deploy/compose/psp-simulator/README.md) |
 
+Whatever serves the payment protocol is held to it by the conformance
+suite, [`tests/Payments.Conformance.Tests/`](../../tests/Payments.Conformance.Tests/README.md):
+the simulator in CI, and a connector from its own repository by the image
+built from that project
+([ADR-259](../backend-architecture/adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)).
+A rule added to a document here is a check added there.
+
 ## Signing a notification
 
 A channel that reports a change calls Payments back, and signs the call

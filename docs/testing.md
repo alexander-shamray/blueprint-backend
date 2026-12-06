@@ -176,6 +176,14 @@ does not.** Selecting a test *out* by category runs a smaller suite and says
 so; skipping it runs the suite and reports a pass. The next section is about
 the first.
 
+**The conformance suite needs no daemon and reads its target from the
+environment.** `tests/Payments.Conformance.Tests` starts the payment
+simulator in process when it is given no address, so `dotnet test` runs it
+in the stage with no daemon; a `CONFORMANCE_*` variable left set in a shell
+points it at whatever that names instead. Its
+[README](../tests/Payments.Conformance.Tests/README.md) owns the variables,
+and the image built from it is run by hand there, not by a test.
+
 ## Categories
 
 Every test that needs a container carries `Category=Integration`. Everything
