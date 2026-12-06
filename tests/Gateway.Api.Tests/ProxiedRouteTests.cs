@@ -283,12 +283,72 @@ public sealed class ProxiedRouteTests(StubDestination stub) : IClassFixture<Stub
         stub.ReceivedPaths.Count.ShouldBe(before);
     }
 
+    /// <summary>ADR-258: an operator's refund is the one write under Payments the edge forwards.</summary>
+    [Fact]
+    public async Task An_admin_post_of_a_refund_reaches_payments_refund()
+    {
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+
+        Guid order = Guid.CreateVersion7();
+
+        using HttpRequestMessage request = new(HttpMethod.Post, $"/api/v1/payments/{order}/refunds");
+        request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
+        request.Headers.Add(TestAuthHandler.PermissionsHeader, GatewayPermissions.PaymentsAdmin);
+
+        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        stub.ReceivedPaths.Last().ShouldBe($"/v1/payments/{order}/refunds");
+    }
+
+    [Fact]
+    public async Task A_refund_without_the_permission_is_refused_at_the_edge()
+    {
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+
+        int before = stub.ReceivedPaths.Count;
+
+        using HttpRequestMessage request = new(
+            HttpMethod.Post,
+            $"/api/v1/payments/{Guid.CreateVersion7()}/refunds");
+        request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
+
+        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        stub.ReceivedPaths.Count.ShouldBe(before);
+    }
+
+    /// <summary>ADR-258: the refund's order is a guid, so no other first segment rides its route.</summary>
+    [Fact]
+    public async Task A_post_whose_order_is_no_guid_is_not_the_refund_routes_to_forward()
+    {
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+
+        int before = stub.ReceivedPaths.Count;
+
+        using HttpRequestMessage request = new(HttpMethod.Post, "/api/v1/payments/notifications/refunds");
+        request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
+        request.Headers.Add(TestAuthHandler.PermissionsHeader, GatewayPermissions.PaymentsAdmin);
+
+        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        // The constraint refuses the match, which routing answers as no route at all.
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        stub.ReceivedPaths.Count.ShouldBe(before);
+    }
+
     /// <summary>ADR-241: the notification ingress is not the public edge's, whatever its caller holds.</summary>
+    /// <remarks>ADR-258: nor does it ride the refund's route, whose order is a guid.</remarks>
     [Theory]
     [InlineData("/notifications/default", true)]
     [InlineData("/notifications/default", false)]
+    [InlineData("/018f4c2e-0000-7000-8000-000000000001/refunds/more", true)]
     [InlineData("/018f4c2e-0000-7000-8000-000000000001/action", true)]
-    public async Task No_write_under_payments_is_forwarded(string path, bool admin)
+    public async Task No_other_write_under_payments_is_forwarded(string path, bool admin)
     {
         using StubbedGatewayFactory factory = new(stub.Address);
         using HttpClient client = factory.CreateClient();

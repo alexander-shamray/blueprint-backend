@@ -99,7 +99,28 @@ public sealed record PaymentCaptureFailed : IIntegrationEvent
     public required string Reason { get; init; }
 }
 
+/// <summary>A refund was refused for good; Ordering consumes it and raises a review (ADR-258).</summary>
+/// <remarks><see cref="Reason"/> is an open code for a human, as <see cref="PaymentDeclined.Reason"/> is.</remarks>
+public sealed record PaymentRefundFailed : IIntegrationEvent
+{
+    public required Guid MessageId { get; init; }
+
+    public required Guid CorrelationId { get; init; }
+
+    public required DateTimeOffset OccurredAt { get; init; }
+
+    public required Guid OrderId { get; init; }
+
+    public required Guid RefundId { get; init; }
+
+    public required string Reason { get; init; }
+}
+
 /// <summary>Published because Notifications consumes it, and §3.2 closes in both directions.</summary>
+/// <remarks>
+/// ADR-258: once for each refund that succeeded and for an order's void, with that one's amount.
+/// <see cref="RefundId"/> is absent from a message of the version before, which made one refund an order.
+/// </remarks>
 public sealed record PaymentRefunded : IIntegrationEvent
 {
     public required Guid MessageId { get; init; }
@@ -115,4 +136,6 @@ public sealed record PaymentRefunded : IIntegrationEvent
     public required decimal Amount { get; init; }
 
     public required string Currency { get; init; }
+
+    public Guid? RefundId { get; init; }
 }

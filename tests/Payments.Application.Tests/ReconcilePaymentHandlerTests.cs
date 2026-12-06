@@ -187,7 +187,14 @@ public class ReconcilePaymentHandlerTests
                 42.10m,
                 "EUR",
                 DeclineReasons.OrderCancelled));
-        _dispatcher.Sent[^1].ShouldBe(new RecordLateReturnCommand(Order, "psp_1", null));
+
+        // ADR-258: the refund it made is handed to the unit that records it as a row.
+        _dispatcher.Sent[^1].ShouldBe(
+            new RecordLateReturnCommand(
+                Order,
+                "psp_1",
+                null,
+                new LateRefund(42.10m, "EUR", ProviderRefund.Succeeded)));
     }
 
     [Fact]
@@ -199,6 +206,27 @@ public class ReconcilePaymentHandlerTests
 
         (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Returning);
 
+        // ADR-258: recorded as a row that waits, and the checks go on.
+        _dispatcher.Sent[^1].ShouldBe(
+            new RecordLateReturnCommand(
+                Order,
+                "psp_1",
+                null,
+                new LateRefund(42.10m, "EUR", ProviderRefund.Accepted),
+                InFlight: true));
+    }
+
+    [Fact]
+    public async Task Another_refund_in_flight_that_covers_the_money_is_waited_for_and_is_no_row_of_this_services()
+    {
+        _provider.Payment = Held(
+            ProviderPayment.Captured,
+            new ProviderRefund(Guid.NewGuid(), ProviderRefund.Accepted, 42.10m));
+        _dispatcher.Applied = ReconciliationOutcomes.ReturnOwed;
+
+        (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Returning);
+
+        _provider.Refunds.ShouldBeEmpty();
         _dispatcher.Sent.OfType<RecordLateReturnCommand>().ShouldBeEmpty();
     }
 
@@ -211,7 +239,12 @@ public class ReconcilePaymentHandlerTests
 
         (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Unreturned);
 
-        _dispatcher.Sent[^1].ShouldBe(new RecordLateReturnCommand(Order, "psp_1", "refund_window_closed"));
+        _dispatcher.Sent[^1].ShouldBe(
+            new RecordLateReturnCommand(
+                Order,
+                "psp_1",
+                "refund_window_closed",
+                new LateRefund(42.10m, "EUR", ProviderRefund.Failed)));
     }
 
     [Fact]
@@ -252,7 +285,13 @@ public class ReconcilePaymentHandlerTests
         (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Returning);
 
         _provider.Refunds.ShouldBeEmpty();
-        _dispatcher.Sent.OfType<RecordLateReturnCommand>().ShouldBeEmpty();
+        _dispatcher.Sent[^1].ShouldBe(
+            new RecordLateReturnCommand(
+                Order,
+                "psp_1",
+                null,
+                new LateRefund(42.10m, "EUR", ProviderRefund.Accepted),
+                InFlight: true));
     }
 
     [Fact]
@@ -268,7 +307,11 @@ public class ReconcilePaymentHandlerTests
 
         _provider.Refunds.ShouldBeEmpty();
         _dispatcher.Sent[^1].ShouldBe(
-            new RecordLateReturnCommand(Order, "psp_1", ReconcilePaymentHandler.RefundFailed));
+            new RecordLateReturnCommand(
+                Order,
+                "psp_1",
+                ReconcilePaymentHandler.RefundFailed,
+                new LateRefund(42.10m, "EUR", ProviderRefund.Failed)));
     }
 
     [Theory]
@@ -289,15 +332,12 @@ public class ReconcilePaymentHandlerTests
 
         _provider.Refunds.ShouldBeEmpty();
 
-        if (outcome == ReconciliationOutcomes.Unreturned)
-        {
-            _dispatcher.Sent[^1].ShouldBe(
-                new RecordLateReturnCommand(Order, "psp_1", ReconcilePaymentHandler.RefundShort));
-        }
-        else
-        {
-            _dispatcher.Sent.OfType<RecordLateReturnCommand>().ShouldBeEmpty();
-        }
+        // The row is settled as the provider has it whichever way the return went.
+        LateRefund late = new(32.10m, "EUR", own);
+        _dispatcher.Sent[^1].ShouldBe(
+            outcome == ReconciliationOutcomes.Unreturned
+                ? new RecordLateReturnCommand(Order, "psp_1", ReconcilePaymentHandler.RefundShort, late)
+                : new RecordLateReturnCommand(Order, "psp_1", null, late, InFlight: true));
     }
 
     [Fact]
@@ -344,6 +384,7 @@ public class ReconcilePaymentHandlerTests
                 ApplyProviderStatusCommand => Result.Success(Applied),
                 StartPaymentCommand => Started,
                 EndUnansweredChecksCommand => Result.Success(Ended),
+                RecordLateReturnCommand { InFlight: true } => Result.Success(ReconciliationOutcomes.Returning),
                 RecordLateReturnCommand late => Result.Success(
                     late.Refusal is null ? ReconciliationOutcomes.Returned : ReconciliationOutcomes.Unreturned),
                 _ => throw new NotSupportedException($"{command.GetType().Name} is not this handler's to send.")

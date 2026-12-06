@@ -22,7 +22,7 @@ public static class ProviderVerdict
         DateTimeOffset now) =>
         (intent.Status, reported.Kind) switch
         {
-            // A refund has no identity to settle yet, and its outcome is not the intent's.
+            // A refund's outcome is its own row's and not the intent's: RefundVerdict settles it (ADR-258).
             (_, ProviderNotification.RefundSucceeded or ProviderNotification.RefundFailed) =>
                 NotificationOutcomes.Unapplied,
 

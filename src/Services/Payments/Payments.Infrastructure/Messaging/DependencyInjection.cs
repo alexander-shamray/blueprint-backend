@@ -15,6 +15,7 @@ using Payments.Application.Intents;
 using Payments.Application.Intents.AuthorisePayment;
 using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Provider;
+using Payments.Application.Refunds.RefundPayment;
 
 namespace Payments.Infrastructure.Messaging;
 
@@ -71,6 +72,7 @@ public static class DependencyInjection
             // §3.2's Accepts column.
             x.AddConsumer<CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>>();
             x.AddConsumer<CommandConsumer<CapturePayment, CapturePaymentCommand>>();
+            x.AddConsumer<CommandConsumer<RefundPayment, RefundPaymentCommand>>();
 
             // ADR-021's scheduler; without UseDelayedMessageScheduler below, redelivery cannot schedule.
             x.AddDelayedMessageScheduler();
@@ -168,6 +170,7 @@ public static class DependencyInjection
 
                         e.ConfigureConsumer<CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<CapturePayment, CapturePaymentCommand>>(context);
+                        e.ConfigureConsumer<CommandConsumer<RefundPayment, RefundPaymentCommand>>(context);
                     });
 
                 // No ConfigureEndpoints: it would bind an unbound consumer to a queue with no InboxFilter<>,

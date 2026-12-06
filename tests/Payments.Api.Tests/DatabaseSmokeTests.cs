@@ -38,7 +38,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         // trace-context, sequential-key, random-key, inbox-index and claim-index ones are wiring every service
         // has; the rest are its own (§3.2).
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(26);
+        applied.Length.ShouldBe(27);
         applied[0].ShouldEndWith("_InitialCreate");
         applied[1].ShouldEndWith("_AddOutbox");
         applied[2].ShouldEndWith("_AddInbox");
@@ -65,6 +65,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[23].ShouldEndWith("_AddIntentCheckSchedule");
         applied[24].ShouldEndWith("_AddIntentLateReturn");
         applied[25].ShouldEndWith("_AddIntentCapture");
+        applied[26].ShouldEndWith("_ReshapeRefunds");
     }
 
     [Fact]

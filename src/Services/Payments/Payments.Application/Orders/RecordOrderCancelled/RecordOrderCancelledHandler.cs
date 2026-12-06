@@ -1,6 +1,7 @@
 using Common.Application;
 using Microsoft.Extensions.Logging;
 using Payments.Application.Provider;
+using Payments.Application.Refunds;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 using Payments.Domain.Refunds;
@@ -21,12 +22,13 @@ public sealed class RecordOrderCancelledHandler(
     ILogger<RecordOrderCancelledHandler> log)
     : ICommandHandler<RecordOrderCancelledCommand, Result>
 {
-    // An error: taken money whose return nothing here settles is a person's until refunds are (ADR-257).
+    // An error: a cancelled order's money is not going back, which is a person's; the review says so too (ADR-258).
     private static readonly Action<ILogger, Guid, string, string, Exception?> NotReturned =
         LoggerMessage.Define<Guid, string, string>(
             LogLevel.Error,
             new EventId(1, nameof(NotReturned)),
-            "Order {OrderId} was cancelled after its payment {Reference} was captured, and the refund is {Outcome}.");
+            "Order {OrderId} was cancelled after its payment {Reference} was captured, and the refund was refused: " +
+            "{Reason}.");
 
     public async Task<Result> HandleAsync(RecordOrderCancelledCommand command, CancellationToken ct)
     {
@@ -48,14 +50,17 @@ public sealed class RecordOrderCancelledHandler(
         }
 
         // ADR-246: an unreturned intent is not Pending, so money taken and not returned is never declined here.
-        if (intent is not { Status: PaymentIntentStatus.Authorised or PaymentIntentStatus.Captured } ||
-            await refunds.ExistsAsync(order, ct))
-        {
+        if (intent is not { Status: PaymentIntentStatus.Authorised or PaymentIntentStatus.Captured })
             return Result.Success();
-        }
+
+        IReadOnlyList<Refund> held = await refunds.ListAsync(order, ct);
 
         if (intent.Status == PaymentIntentStatus.Captured)
-            return await ReturnAsync(intent, ct);
+            return await ReturnAsync(intent, held, ct);
+
+        // A redelivery finds the void's row, which an order has one of.
+        if (held.Any(r => r.Kind == RefundKind.Void))
+            return Result.Success();
 
         // The void key makes a retry of this unit a replay at the provider, not a second void.
         await channels.For(intent.Channel).VoidAsync(new VoidRequest(order.Value, intent.Reference!), ct);
@@ -64,29 +69,38 @@ public sealed class RecordOrderCancelledHandler(
         return Result.Success();
     }
 
-    /// <summary>Refunds what a captured payment took, and records it where the provider returned it at once.</summary>
-    private async Task<Result> ReturnAsync(PaymentIntent captured, CancellationToken ct)
+    /// <summary>Refunds what is left of a captured payment's money, as one more refund of its order (ADR-258).</summary>
+    private async Task<Result> ReturnAsync(PaymentIntent captured, IReadOnlyList<Refund> held, CancellationToken ct)
     {
-        // Its own id, the same on every retry, so a retried unit replays the refund and never makes a second.
+        // Its own id, the same on every retry: a redelivery finds the row, a retried unit replays the refund.
+        RefundId id = new(RefundRequest.CancellationRefundId(captured.Id.Value));
+
+        // Less what an operator's refunds returned or have on their way, which is not returned twice.
+        decimal owed = Refund.Refundable(captured, held);
+
+        if (owed <= 0m || held.Any(r => r.Id == id))
+            return Result.Success();
+
+        DateTimeOffset now = clock.GetUtcNow();
+        Refund refund = Refund.Requested(
+            id,
+            captured.Id,
+            captured.Reference!,
+            owed,
+            captured.Currency,
+            DeclineReasons.OrderCancelled,
+            now);
+
         RefundResult returned = await channels.For(captured.Channel).RefundAsync(
-            new RefundRequest(
-                RefundRequest.CancellationRefundId(captured.Id.Value),
-                captured.Reference!,
-                captured.CapturedAmount!.Value,
-                captured.Currency,
-                DeclineReasons.OrderCancelled),
+            new RefundRequest(id.Value, refund.Reference, owed, captured.Currency, DeclineReasons.OrderCancelled),
             ct);
 
-        if (returned is RefundResult.Succeeded)
-        {
-            refunds.Add(Refund.Returned(captured, clock.GetUtcNow()));
-            return Result.Success();
-        }
+        // Accepted is a row a notification or a check settles; declined is a failed one, and a review.
+        refunds.Add(refund);
+        RefundAnswers.Record(refund, returned, captured, now);
 
-        // ADR-257: nothing settles an accepted refund or reads a refused one yet, so no row says the money is
-        // back and no PaymentRefunded is published; the message is done, and the line is for a person.
-        string outcome = returned is RefundResult.Declined refused ? $"refused: {refused.Reason}" : "pending";
-        NotReturned(log, captured.Id.Value, captured.Reference!, outcome, null);
+        if (refund.Status == RefundStatus.Failed)
+            NotReturned(log, captured.Id.Value, refund.Reference, refund.FailureReason!, null);
 
         return Result.Success();
     }

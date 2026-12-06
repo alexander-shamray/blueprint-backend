@@ -36,7 +36,17 @@ internal sealed class PaymentsContracts : ContractContext
             OrderId = Order,
             Reference = "psp_ref_9f21",
             Amount = 999.98m,
-            Currency = "EUR"
+            Currency = "EUR",
+            RefundId = Refund
+        },
+        [typeof(PaymentRefundFailed)] = () => new PaymentRefundFailed
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            RefundId = Refund,
+            Reason = "refund_window_closed"
         },
         [typeof(PaymentActionRequired)] = () => new PaymentActionRequired
         {
@@ -74,10 +84,17 @@ internal sealed class PaymentsContracts : ContractContext
             Reason = "capture_expired"
         },
         [typeof(AuthorisePayment)] = () => new AuthorisePayment(Order, 999.98m, "EUR"),
-        [typeof(CapturePayment)] = () => new CapturePayment(Order, 990.00m, "EUR")
+        [typeof(CapturePayment)] = () => new CapturePayment(Order, 990.00m, "EUR"),
+        [typeof(RefundPayment)] = () => new RefundPayment(Order, Refund, 120.50m, "EUR", "goods_returned")
     };
 
-    public override Type[] CommandRoots => [typeof(AuthorisePayment), typeof(CapturePayment)];
+    public override string[] AdditiveMembers =>
+    [
+        // Absent means published before a refund had an id, when an order had one: a consumer keys it by the order.
+        "Common.Contracts.Payments.V1.PaymentRefunded.RefundId"
+    ];
+
+    public override Type[] CommandRoots => [typeof(AuthorisePayment), typeof(CapturePayment), typeof(RefundPayment)];
 
     public override (Type Contract, string Member)[] ApprovedCommandMembers =>
     [
@@ -86,6 +103,11 @@ internal sealed class PaymentsContracts : ContractContext
         (typeof(AuthorisePayment), "Currency"),    // the same
         (typeof(CapturePayment), "OrderId"),
         (typeof(CapturePayment), "Amount"),        // instruction, not authority
-        (typeof(CapturePayment), "Currency")       // the same
+        (typeof(CapturePayment), "Currency"),      // the same
+        (typeof(RefundPayment), "OrderId"),
+        (typeof(RefundPayment), "RefundId"),       // the sender's own, and the refund's key at the provider
+        (typeof(RefundPayment), "Amount"),         // instruction, not authority
+        (typeof(RefundPayment), "Currency"),       // the same
+        (typeof(RefundPayment), "Reason")          // an open code
     ];
 }

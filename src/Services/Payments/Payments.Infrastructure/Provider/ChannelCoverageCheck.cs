@@ -19,7 +19,10 @@ public sealed partial class ChannelCoverageCheck(
     ILogger<ChannelCoverageCheck> logger) : BackgroundService
 {
     /// <summary>The channels open intents name that no configured channel holds, in ordinal order.</summary>
-    /// <remarks>Open: pending, or held or captured with no refund yet, which a cancellation calls (ADR-257).</remarks>
+    /// <remarks>
+    /// Open: pending; held and not voided, which a cancellation calls; or captured, which a refund may call for
+    /// as long as it stands (ADR-258).
+    /// </remarks>
     public async Task<IReadOnlyList<string>> UnconfiguredAsync(CancellationToken ct)
     {
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
@@ -27,8 +30,8 @@ public sealed partial class ChannelCoverageCheck(
 
         List<string> named = await db.PaymentIntents
             .Where(i => i.Status == PaymentIntentStatus.Pending ||
-                        ((i.Status == PaymentIntentStatus.Authorised || i.Status == PaymentIntentStatus.Captured) &&
-                         !db.Refunds.Any(r => r.Id == i.Id)))
+                        i.Status == PaymentIntentStatus.Captured ||
+                        (i.Status == PaymentIntentStatus.Authorised && !db.Refunds.Any(r => r.Order == i.Id)))
             .Select(i => i.Channel)
             .Distinct()
             .ToListAsync(ct);

@@ -3,9 +3,10 @@ using Payments.Domain.Orders;
 
 namespace Payments.Domain.Refunds.Events;
 
-/// <summary>Raised when a <see cref="Refund"/> records money voided back.</summary>
+/// <summary>Raised once when a <see cref="Refund"/> records money back: a void, or a refund that succeeded.</summary>
 public sealed record PaymentRefundedDomainEvent(
     OrderId OrderId,
+    RefundId RefundId,
     string Reference,
     decimal Amount,
     string Currency,

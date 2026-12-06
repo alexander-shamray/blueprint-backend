@@ -12,61 +12,169 @@ public class RefundTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 18, 12, 0, 0, TimeSpan.Zero);
 
+    private static Refund Accepted(OrderId order, RefundId id, decimal amount = 10m) =>
+        Refund.Requested(id, order, "psp_1", amount, "EUR", "goodwill", Now);
+
     [Fact]
-    public void A_void_of_an_authorised_intent_carries_its_reference_and_money_and_raises_the_refund()
+    public void A_void_of_an_authorised_intent_is_keyed_by_its_order_and_raises_the_refund()
     {
         OrderId order = OrderId.New();
         PaymentIntent intent = PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-5));
 
         Refund refund = Refund.Voided(intent, Now);
 
-        refund.Id.ShouldBe(order);
+        refund.Id.ShouldBe(new RefundId(order.Value), "ADR-258: a void keeps the key its row always had");
+        refund.Order.ShouldBe(order);
+        refund.Kind.ShouldBe(RefundKind.Void);
+        refund.Status.ShouldBe(RefundStatus.Succeeded);
         refund.Reference.ShouldBe("psp_1");
         refund.Amount.ShouldBe(42.10m);
         refund.Currency.ShouldBe("EUR");
-        refund.VoidedAt.ShouldBe(Now);
+        refund.Reason.ShouldBe(DeclineReasons.OrderCancelled);
+        refund.RequestedAt.ShouldBe(Now);
+        refund.SettledAt.ShouldBe(Now);
         refund.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(order, "psp_1", 42.10m, "EUR", Now));
+            .ShouldBe(new PaymentRefundedDomainEvent(order, refund.Id, "psp_1", 42.10m, "EUR", Now));
     }
 
     [Fact]
-    public void A_return_of_a_captured_intent_carries_what_was_taken_and_raises_the_refund()
+    public void A_void_is_not_the_record_of_a_captured_or_a_declined_intent()
     {
-        OrderId order = OrderId.New();
-        PaymentIntent intent = PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-5));
-        intent.Capture(40m, Now.AddMinutes(-1)).ShouldBeTrue();
-
-        Refund refund = Refund.Returned(intent, Now);
-
-        refund.Id.ShouldBe(order);
-        refund.Reference.ShouldBe("psp_1");
-        refund.Amount.ShouldBe(40m, "ADR-257: what was taken goes back, not what was held");
-        refund.Currency.ShouldBe("EUR");
-        refund.VoidedAt.ShouldBe(Now);
-        refund.DomainEvents
-            .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(order, "psp_1", 40m, "EUR", Now));
-    }
-
-    [Fact]
-    public void A_void_is_not_the_record_of_a_captured_intent_nor_a_return_of_an_authorised_one()
-    {
-        PaymentIntent authorised = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", "psp_1", Now);
         PaymentIntent captured = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", "psp_2", Now);
         captured.Capture(42.10m, Now).ShouldBeTrue();
+        PaymentIntent declined = PaymentIntent.Declined(OrderId.New(), 42.10m, "EUR", "default", "card_declined", Now);
 
         Should.Throw<DomainException>(() => Refund.Voided(captured, Now));
-        Should.Throw<DomainException>(() => Refund.Returned(authorised, Now));
+        Should.Throw<DomainException>(
+            () => Refund.Voided(declined, Now),
+            "ADR-047: PaymentRefunded means money moved back");
     }
 
     [Fact]
-    public void A_declined_intent_has_nothing_to_refund()
+    public void A_requested_refund_is_accepted_and_says_nothing_until_it_settles()
     {
-        PaymentIntent intent = PaymentIntent.Declined(OrderId.New(), 42.10m, "EUR", "default", "card_declined", Now);
+        OrderId order = OrderId.New();
+        RefundId id = RefundId.New();
 
+        Refund refund = Refund.Requested(id, order, "psp_1", 12.50m, "EUR", "goodwill", Now);
+
+        refund.Id.ShouldBe(id);
+        refund.Order.ShouldBe(order);
+        refund.Kind.ShouldBe(RefundKind.Refund);
+        refund.Status.ShouldBe(RefundStatus.Accepted);
+        refund.Amount.ShouldBe(12.50m);
+        refund.Reason.ShouldBe("goodwill");
+        refund.RequestedAt.ShouldBe(Now);
+        refund.SettledAt.ShouldBeNull();
+        refund.FailureReason.ShouldBeNull();
+        refund.DomainEvents.ShouldBeEmpty("ADR-258: PaymentRefunded is for money that went back");
+    }
+
+    [Fact]
+    public void A_refund_that_succeeds_raises_PaymentRefunded_once_with_its_own_id_and_amount()
+    {
+        OrderId order = OrderId.New();
+        RefundId id = RefundId.New();
+        Refund refund = Accepted(order, id, 12.50m);
+        DateTimeOffset settled = Now.AddMinutes(3);
+
+        refund.Succeed(settled).ShouldBeTrue();
+        refund.Succeed(settled.AddMinutes(1)).ShouldBeFalse("the second report of an outcome changes nothing");
+
+        refund.Status.ShouldBe(RefundStatus.Succeeded);
+        refund.SettledAt.ShouldBe(settled);
+        refund.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentRefundedDomainEvent(order, id, "psp_1", 12.50m, "EUR", settled));
+    }
+
+    [Fact]
+    public void A_refund_that_fails_raises_PaymentRefundFailed_once_with_its_reason()
+    {
+        OrderId order = OrderId.New();
+        RefundId id = RefundId.New();
+        Refund refund = Accepted(order, id);
+        DateTimeOffset settled = Now.AddMinutes(3);
+
+        refund.Fail("refund_window_closed", settled).ShouldBeTrue();
+        refund.Fail("another", settled.AddMinutes(1)).ShouldBeFalse();
+
+        refund.Status.ShouldBe(RefundStatus.Failed);
+        refund.SettledAt.ShouldBe(settled);
+        refund.FailureReason.ShouldBe("refund_window_closed");
+        refund.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentRefundFailedDomainEvent(order, id, "refund_window_closed", settled));
+    }
+
+    [Fact]
+    public void A_settled_refund_takes_no_other_outcome()
+    {
+        Refund succeeded = Accepted(OrderId.New(), RefundId.New());
+        succeeded.Succeed(Now).ShouldBeTrue();
+        Refund failed = Accepted(OrderId.New(), RefundId.New());
+        failed.Fail("refused", Now).ShouldBeTrue();
+
+        succeeded.Fail("late", Now).ShouldBeFalse();
+        failed.Succeed(Now).ShouldBeFalse();
+
+        succeeded.Status.ShouldBe(RefundStatus.Succeeded);
+        failed.Status.ShouldBe(RefundStatus.Failed);
+        succeeded.DomainEvents.Count.ShouldBe(1);
+        failed.DomainEvents.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_refund_of_less_than_nothing_is_no_refund()
+    {
         Should.Throw<DomainException>(
-            () => Refund.Voided(intent, Now),
-            "ADR-047: PaymentRefunded means money moved back");
+            () => Refund.Requested(RefundId.New(), OrderId.New(), "psp_1", -0.01m, "EUR", "goodwill", Now));
+
+        // A one-step channel may take a total of nothing (ADR-234); the wire refuses it for a command.
+        Refund.Requested(RefundId.New(), OrderId.New(), "psp_1", 0m, "EUR", "goodwill", Now).Amount.ShouldBe(0m);
+    }
+
+    [Fact]
+    public void A_refund_names_its_payment_and_its_reason()
+    {
+        Should.Throw<DomainException>(
+            () => Refund.Requested(RefundId.New(), OrderId.New(), " ", 1m, "EUR", "goodwill", Now));
+        Should.Throw<DomainException>(
+            () => Refund.Requested(RefundId.New(), OrderId.New(), "psp_1", 1m, "EUR", " ", Now));
+        Should.Throw<DomainException>(() => Accepted(OrderId.New(), RefundId.New()).Fail(" ", Now));
+    }
+
+    [Fact]
+    public void What_is_refundable_is_what_was_captured_less_every_refund_that_has_not_failed()
+    {
+        OrderId order = OrderId.New();
+        PaymentIntent intent = PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now);
+        intent.Capture(40m, Now).ShouldBeTrue();
+
+        Refund accepted = Accepted(order, RefundId.New(), 10m);
+        Refund succeeded = Accepted(order, RefundId.New(), 5m);
+        succeeded.Succeed(Now).ShouldBeTrue();
+        Refund failed = Accepted(order, RefundId.New(), 20m);
+        failed.Fail("refused", Now).ShouldBeTrue();
+
+        Refund.Refundable(intent, []).ShouldBe(40m);
+        Refund.Refundable(intent, [accepted, succeeded, failed])
+            .ShouldBe(25m, "an accepted refund is money on its way, and a failed one never left");
+    }
+
+    [Fact]
+    public void Nothing_is_refundable_of_a_payment_that_was_not_captured_and_a_void_never_counts()
+    {
+        OrderId order = OrderId.New();
+        PaymentIntent authorised = PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now);
+        Refund voided = Refund.Voided(authorised, Now);
+
+        Refund.Refundable(authorised, [voided]).ShouldBe(0m);
+
+        PaymentIntent captured = PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now);
+        captured.Capture(42.10m, Now).ShouldBeTrue();
+
+        Refund.Refundable(captured, [voided]).ShouldBe(42.10m, "a void released a hold; it returned no money taken");
     }
 }

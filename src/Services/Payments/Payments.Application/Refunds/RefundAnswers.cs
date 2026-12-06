@@ -1,0 +1,30 @@
+using Payments.Application.Provider;
+using Payments.Domain.Intents;
+using Payments.Domain.Refunds;
+
+namespace Payments.Application.Refunds;
+
+/// <summary>The one place a provider's answer to a refund becomes the refund's status (ADR-258).</summary>
+public static class RefundAnswers
+{
+    /// <summary>Settles a refund just asked for, or leaves it accepted with a check owed on its payment.</summary>
+    /// <remarks>The caller holds the order's lock; a fault never reaches here, since it is no answer.</remarks>
+    public static void Record(Refund refund, RefundResult answer, PaymentIntent intent, DateTimeOffset now)
+    {
+        switch (answer)
+        {
+            case RefundResult.Succeeded:
+                refund.Succeed(now);
+                break;
+
+            case RefundResult.Declined declined:
+                refund.Fail(declined.Reason, now);
+                break;
+
+            // Accepted: a notification settles it, or the reconciliation loop where none comes.
+            default:
+                intent.AwaitRefund(now);
+                break;
+        }
+    }
+}

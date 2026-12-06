@@ -2,8 +2,10 @@ using Common.Application;
 using Microsoft.Extensions.Logging;
 using Payments.Application.Orders;
 using Payments.Application.Provider;
+using Payments.Application.Refunds;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
 
 namespace Payments.Application.Intents.ApplyStartResult;
 
@@ -15,6 +17,7 @@ namespace Payments.Application.Intents.ApplyStartResult;
 public sealed class ApplyStartResultHandler(
     IPaymentOrderStore orders,
     IPaymentIntentRepository intents,
+    IRefundRepository refunds,
     IPaymentChannels channels,
     TimeProvider clock,
     ILogger<ApplyStartResultHandler> log)
@@ -72,15 +75,21 @@ public sealed class ApplyStartResultHandler(
                         AwaitingCustomer(log, order.Value, waiting.Reference, null);
                     break;
 
-                // ADR-234: nothing here can yet refund a cancelled order, so money taken in one step goes back.
+                // ADR-234: money taken in one step goes back at once, as a refund of its own (ADR-258).
                 // ADR-246: money not returned is committed before the fault, so a cancellation finds it and is silent.
                 case StartResult.Captured taken:
-                    if (await ReturnAsync(provider, intent, taken, ct) is { } unreturned)
+                    (Refund refund, RefundResult returned) = await ReturnAsync(provider, intent, taken, now, ct);
+                    refunds.Add(refund);
+
+                    if (returned is not RefundResult.Succeeded)
                     {
+                        // Unreturned first: only money that was taken awaits a refund's settlement.
                         intent.HoldUnreturned(taken.Reference);
-                        return Result.Success(new StartApplied(unreturned));
+                        RefundAnswers.Record(refund, returned, intent, now);
+                        return Result.Success(new StartApplied(Fault(intent, taken, returned)));
                     }
 
+                    refund.Succeed(now);
                     intent.Decline(DeclineReasons.OneStepUnsupported, now);
                     break;
 
@@ -114,8 +123,13 @@ public sealed class ApplyStartResultHandler(
         // decline is already out, so a failed return rolls back and faults; a replay from the error queue asks again.
         if (command.Answer is StartResult.Captured captured)
         {
-            if (await ReturnAsync(provider, intent, captured, ct) is { } unreturned)
-                throw new PaymentMismatchException(unreturned);
+            (Refund refund, RefundResult returned) = await ReturnAsync(provider, intent, captured, now, ct);
+
+            if (returned is not RefundResult.Succeeded)
+                throw new PaymentMismatchException(Fault(intent, captured, returned));
+
+            refunds.Add(refund);
+            refund.Succeed(now);
         }
         else
         {
@@ -128,28 +142,38 @@ public sealed class ApplyStartResultHandler(
         return Result.Success(StartApplied.Recorded);
     }
 
-    /// <summary>Null once the money is back, else the fault that says where it is.</summary>
-    private static async Task<string?> ReturnAsync(
+    /// <summary>Asks for the money back under the order's one-step id, and hands back the refund to record.</summary>
+    private static async Task<(Refund Refund, RefundResult Answer)> ReturnAsync(
         IPaymentProvider provider,
         PaymentIntent intent,
         StartResult.Captured taken,
+        DateTimeOffset now,
         CancellationToken ct)
     {
         // One reason whatever the status, so a retry after a cancellation sends the body the first attempt sent.
-        RefundResult returned = await provider.RefundAsync(
-            new RefundRequest(
-                RefundRequest.OneStepRefundId(intent.Id.Value),
-                taken.Reference,
-                intent.Amount,
-                intent.Currency,
-                DeclineReasons.OneStepUnsupported),
-            ct);
+        RefundRequest request = new(
+            RefundRequest.OneStepRefundId(intent.Id.Value),
+            taken.Reference,
+            intent.Amount,
+            intent.Currency,
+            DeclineReasons.OneStepUnsupported);
 
-        // Taken and not yet returned is for a person: a decline would tell the saga nothing was charged, and
-        // nothing here would learn that an accepted refund later failed.
-        if (returned is RefundResult.Succeeded)
-            return null;
+        Refund refund = Refund.Requested(
+            new RefundId(request.RefundId),
+            intent.Id,
+            request.Reference,
+            request.Amount,
+            request.Currency,
+            request.Reason,
+            now);
 
+        return (refund, await provider.RefundAsync(request, ct));
+    }
+
+    // Taken and not yet returned is for a person: a decline would tell the saga nothing was charged. ADR-258: a
+    // refund only accepted is settled later, and the intent with it; the fault still says where the money is now.
+    private static string Fault(PaymentIntent intent, StartResult.Captured taken, RefundResult returned)
+    {
         string outcome = returned is RefundResult.Declined refused ? $"refused: {refused.Reason}" : "pending";
         return $"The {intent.Channel} channel took {intent.Amount} {intent.Currency} for {intent.Id} in one step " +
             $"as {taken.Reference}, and its return is {outcome}.";

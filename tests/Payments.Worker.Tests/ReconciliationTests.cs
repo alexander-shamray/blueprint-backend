@@ -9,6 +9,8 @@ using Payments.Application.Reconciliation;
 using Payments.Infrastructure.Reconciliation;
 using Payments.TestSupport;
 using Shouldly;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
 using Xunit;
 
 namespace Payments.Worker.Tests;
@@ -319,11 +321,85 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         // (ADR-252).
         await SeedAsync("Authorised", "psp_1", Due);
         await SeedAsync("Unreturned", "psp_06_a", Due);
+
+        // ADR-258: nor money that was taken whose refunds are all settled, or that has none.
+        Guid settled = await SeedAsync("Captured", "psp_06_b", Due);
+        await RefundAsync(settled, "psp_06_b", "Succeeded");
+        await SeedAsync("Captured", "psp_06_c", Due);
         await using Factory worker = Worker();
 
         (await Pass(worker)).ShouldBeEmpty();
 
         fixture.Provider.LogEntries.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Captured", "succeeded", "Succeeded", "PaymentRefunded")]
+    [InlineData("Captured", "failed", "Failed", "PaymentRefundFailed")]
+    [InlineData("Unreturned", "failed", "Failed", "PaymentRefundFailed")]
+    public async Task An_accepted_refund_its_provider_settled_is_settled_without_a_notification_and_checked_no_more(
+        string status,
+        string shown,
+        string settled,
+        string published)
+    {
+        // ADR-258: the claim asks about money that was taken while a refund of it is only accepted.
+        Guid order = await SeedAsync(status, "psp_r_1", Due, attempts: 2);
+        Guid refund = await RefundAsync(order, "psp_r_1", "Accepted");
+        Reads("psp_r_1", refund, shown);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Settled]);
+
+        (await RowAsync(order)).ShouldBe($"{status}|none|unleased|3");
+        (await fixture.ScalarAsync<string>("SELECT Value = Status FROM payments.Refunds WHERE RefundId = {0}", refund))
+            .ShouldBe(settled);
+        (await fixture.OutboxAsync())
+            .ShouldHaveSingleItem()
+            .MessageType.ShouldEndWith(published);
+    }
+
+    [Fact]
+    public async Task A_one_step_refund_its_provider_settled_later_declines_the_payment_it_was_kept_for()
+    {
+        // ADR-246 kept the money for a person; the loop is what learns it went back after all.
+        Guid order = Guid.NewGuid();
+        await SeedAsync("Unreturned", "psp_r_1", Due, order: order);
+        Guid refund = await RefundAsync(
+            order, "psp_r_1", "Accepted", Payments.Application.Provider.RefundRequest.OneStepRefundId(order));
+        Reads("psp_r_1", refund, "succeeded");
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Settled]);
+
+        (await RowAsync(order)).ShouldBe("Declined|none|unleased|1");
+    }
+
+    [Fact]
+    public async Task An_accepted_refund_its_provider_has_not_settled_is_asked_about_again_and_is_no_pending_payment()
+    {
+        Guid order = await SeedAsync("Captured", "psp_r_1", Due);
+        Guid refund = await RefundAsync(order, "psp_r_1", "Accepted");
+        Reads("psp_r_1", refund, "accepted");
+        await using Factory worker = Worker();
+        List<string> instruments = [];
+
+        using MeterListener listener = new();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name == ReconciliationMetrics.MeterName)
+                l.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<double>((i, _, _, _) => instruments.Add(i.Name));
+        listener.Start();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Pending]);
+
+        (await RowAsync(order)).ShouldBe($"Captured|{Now.AddMinutes(1):O}|unleased|1");
+        (await fixture.OutboxAsync()).ShouldBeEmpty();
+        instruments.ShouldNotContain(
+            "payments.reconciliation.pending.age",
+            "PaymentPendingOverdue reads payments waiting on a verdict, and this one has its money");
     }
 
     [Fact]
@@ -495,6 +571,41 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
 
         return order.Value;
     }
+
+    /// <summary>A refund of the order as ADR-258 keeps it, asked for when the order's check fell due.</summary>
+    private async Task<Guid> RefundAsync(Guid order, string reference, string status, Guid? id = null)
+    {
+        id ??= Guid.NewGuid();
+
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.Refunds
+                (RefundId, OrderId, Kind, Status, Reason, Reference, Amount, Currency, VoidedAt, SettledAt)
+            VALUES
+                ({0}, {1}, 'Refund', {2}, N'goodwill', {3}, 10.00, 'EUR', {4},
+                 CASE WHEN {2} = 'Accepted' THEN NULL ELSE {4} END);
+            """,
+            id,
+            order,
+            status,
+            reference,
+            Due);
+
+        return id.Value;
+    }
+
+    /// <summary>Has the simulator read the payment as captured with the one refund in the status given.</summary>
+    private void Reads(string reference, Guid refund, string status) =>
+        fixture.Provider
+            .Given(Request.Create().WithPath($"/v2/payments/{reference}").UsingGet())
+            .AtPriority(1)
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(
+                    $"{{\"reference\":\"{reference}\",\"status\":\"captured\",\"authorisedMinor\":4210," +
+                    "\"capturedMinor\":4210,\"currency\":\"EUR\",\"refunds\":[{" +
+                    $"\"refundId\":\"{refund}\",\"status\":\"{status}\",\"amountMinor\":1000}}]}}"));
 
     private async Task<int> ReportsAsync() =>
         (await fixture.OutboxAsync())

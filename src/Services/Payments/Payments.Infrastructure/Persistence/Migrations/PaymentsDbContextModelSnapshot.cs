@@ -349,7 +349,7 @@ namespace Payments.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier")
-                        .HasColumnName("OrderId");
+                        .HasColumnName("RefundId");
 
                     b.Property<decimal>("Amount")
                         .HasPrecision(19, 4)
@@ -362,15 +362,47 @@ namespace Payments.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(3)")
                         .IsFixedLength();
 
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(8)");
+
+                    b.Property<Guid>("Order")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("OrderId");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("Reference")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.Property<DateTimeOffset>("VoidedAt")
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("VoidedAt");
+
+                    b.Property<DateTimeOffset?>("SettledAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("Order")
+                        .HasDatabaseName("IX_Refunds_OrderId");
 
                     b.ToTable("Refunds", "payments");
                 });

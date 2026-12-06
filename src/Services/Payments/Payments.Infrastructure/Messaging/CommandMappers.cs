@@ -3,6 +3,7 @@ using Common.Contracts.Payments.V1;
 using Payments.Application;
 using Payments.Application.Intents.AuthorisePayment;
 using Payments.Application.Intents.CapturePayment;
+using Payments.Application.Refunds.RefundPayment;
 
 namespace Payments.Infrastructure.Messaging;
 
@@ -65,5 +66,42 @@ public sealed class CapturePaymentMapper : ICommandMessageMapper<CapturePayment,
         }
 
         return new CapturePaymentCommand(message.OrderId, message.Amount, message.Currency);
+    }
+}
+
+/// <summary>ADR-258's accepted command at the wire, refused for what its HTTP route's validator refuses.</summary>
+public sealed class RefundPaymentMapper : ICommandMessageMapper<RefundPayment, RefundPaymentCommand>
+{
+    public RefundPaymentCommand Map(RefundPayment message)
+    {
+        if (message.OrderId == Guid.Empty)
+            throw new ContractMappingException($"An empty order id on {nameof(RefundPayment)}.");
+
+        // The provider's idempotency identity, which an empty one would share with every sender that left it out.
+        if (message.RefundId == Guid.Empty)
+            throw new ContractMappingException($"An empty refund id on {nameof(RefundPayment)}.");
+
+        // Before the amount, whose minor units are the currency's (ADR-067).
+        if (!RefundPaymentRules.IsCurrency(message.Currency))
+        {
+            throw new ContractMappingException(
+                $"A currency that is not three upper-case letters on {nameof(RefundPayment)}.");
+        }
+
+        if (!RefundPaymentRules.IsAmount(message.Amount, message.Currency))
+        {
+            throw new ContractMappingException(
+                $"An amount of nothing or less, or beyond what Payments can send, on {nameof(RefundPayment)}.");
+        }
+
+        if (!RefundPaymentRules.IsReason(message.Reason))
+            throw new ContractMappingException($"A reason that is no short printable code on {nameof(RefundPayment)}.");
+
+        return new RefundPaymentCommand(
+            message.OrderId,
+            message.RefundId,
+            message.Amount,
+            message.Currency,
+            message.Reason);
     }
 }

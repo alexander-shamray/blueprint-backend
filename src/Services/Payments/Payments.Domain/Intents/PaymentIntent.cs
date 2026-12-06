@@ -213,6 +213,30 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         return true;
     }
 
+    /// <summary>A refund of this payment was only accepted, so its provider is asked about it (ADR-258).</summary>
+    /// <remarks>Only where the money was taken; a pending or cancelled intent's check is ADR-252's.</remarks>
+    public bool AwaitRefund(DateTimeOffset now)
+    {
+        if (Status is not (PaymentIntentStatus.Captured or PaymentIntentStatus.Unreturned) || NextCheckAt is not null)
+            return false;
+
+        NextCheckAt = now;
+        return true;
+    }
+
+    /// <summary>The money taken in one step went back after all: declined, as if it had at once (ADR-258).</summary>
+    /// <remarks>Raises nothing: the saga's wait has lapsed or will, and a decline it no longer awaits faults.</remarks>
+    public bool RecordOneStepReturn()
+    {
+        if (Status != PaymentIntentStatus.Unreturned)
+            return false;
+
+        Status = PaymentIntentStatus.Declined;
+        DeclineReason = DeclineReasons.OneStepUnsupported;
+        NextCheckAt = null;
+        return true;
+    }
+
     /// <summary>The order was cancelled while the payment waited, which is the verdict its saga waits on.</summary>
     public bool Cancel(DateTimeOffset now)
     {

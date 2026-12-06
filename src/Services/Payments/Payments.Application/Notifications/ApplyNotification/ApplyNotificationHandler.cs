@@ -3,13 +3,15 @@ using Microsoft.Extensions.Logging;
 using Payments.Application.Intents;
 using Payments.Application.Orders;
 using Payments.Application.Provider;
+using Payments.Application.Refunds;
 using Payments.Domain.Intents;
 using Payments.Domain.Notifications;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
 
 namespace Payments.Application.Notifications.ApplyNotification;
 
-/// <summary>Moves an intent to the verdict or capture its channel reported, once, under the order's lock.</summary>
+/// <summary>Moves an intent, or settles a refund, as its channel reported, once, under the order's lock.</summary>
 /// <remarks>
 /// ADR-241: no provider is called here. The log is asked after the lock is taken, so two deliveries of one event
 /// are applied one after the other and the second finds the first's row.
@@ -18,6 +20,7 @@ public sealed class ApplyNotificationHandler(
     IPaymentOrderStore orders,
     IPaymentIntentRepository intents,
     IPaymentNotificationLog notifications,
+    IRefundRepository refunds,
     TimeProvider clock,
     ILogger<ApplyNotificationHandler> log)
     : ICommandHandler<ApplyNotificationCommand, Result<NotificationVerdict>>
@@ -54,11 +57,21 @@ public sealed class ApplyNotificationHandler(
             ?? throw new InvariantViolationException($"A reference was found for {order}, which has no intent.");
 
         DateTimeOffset now = clock.GetUtcNow();
-        string outcome = ProviderVerdict.Apply(
-            intent,
-            new ReportedPayment(reported.Kind, reported.Amount, reported.Currency, reported.Reason),
-            record is { IsCancelled: true },
-            now);
+        // ADR-258: a refund's event names the refund, and settles that row and never the intent's status.
+        string outcome = reported.Kind is ProviderNotification.RefundSucceeded or ProviderNotification.RefundFailed
+            ? RefundVerdict.Apply(
+                intent,
+                await refunds.ListAsync(order, ct),
+                reported.RefundId,
+                reported.Kind,
+                reported.Amount,
+                reported.Currency,
+                now)
+            : ProviderVerdict.Apply(
+                intent,
+                new ReportedPayment(reported.Kind, reported.Amount, reported.Currency, reported.Reason),
+                record is { IsCancelled: true },
+                now);
 
         if (outcome == NotificationOutcomes.Applied)
             Applied(log, order.Value, reported.Kind, reported.EventId, null);

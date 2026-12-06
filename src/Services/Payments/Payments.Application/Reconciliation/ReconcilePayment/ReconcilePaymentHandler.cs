@@ -84,12 +84,18 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
     {
         string? refusal = null;
 
+        // ADR-258: this service's own refund as the provider holds it, which the unit below records as a row.
+        LateRefund? late = null;
+
         if (held.Status == ProviderPayment.Captured)
         {
             Guid refundId = RefundRequest.LateRefundId(orderId);
 
             ProviderRefund? own = held.Refunds.FirstOrDefault(r => r.RefundId == refundId);
             decimal back = held.Refunds.Where(r => r.Status != ProviderRefund.Failed).Sum(r => r.Amount);
+
+            if (own is not null)
+                late = new LateRefund(own.Amount, held.Currency, own.Status);
 
             if (own is { Status: ProviderRefund.Failed })
             {
@@ -99,7 +105,7 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
             else if (held.Refunds.Any(r => r.Status == ProviderRefund.Accepted) &&
                 (back >= held.CapturedAmount || own is not null))
             {
-                return Result.Success(ReconciliationOutcomes.Returning);
+                return await InFlightAsync(orderId, held.Reference, late, ct);
             }
             else if (back < held.CapturedAmount && own is not null)
             {
@@ -109,19 +115,25 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
             else if (back < held.CapturedAmount)
             {
                 // Less what a person already returned by hand, which is not returned twice.
+                decimal owed = held.CapturedAmount - back;
                 RefundResult refund = await provider.RefundAsync(
-                    new RefundRequest(
-                        refundId,
-                        held.Reference,
-                        held.CapturedAmount - back,
-                        held.Currency,
-                        DeclineReasons.OrderCancelled),
+                    new RefundRequest(refundId, held.Reference, owed, held.Currency, DeclineReasons.OrderCancelled),
                     ct);
 
                 if (refund is RefundResult.Accepted)
-                    return Result.Success(ReconciliationOutcomes.Returning);
+                {
+                    return await InFlightAsync(
+                        orderId,
+                        held.Reference,
+                        new LateRefund(owed, held.Currency, ProviderRefund.Accepted),
+                        ct);
+                }
 
                 refusal = (refund as RefundResult.Declined)?.Reason;
+                late = new LateRefund(
+                    owed,
+                    held.Currency,
+                    refusal is null ? ProviderRefund.Succeeded : ProviderRefund.Failed);
             }
         }
         else
@@ -129,6 +141,18 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
             await provider.VoidAsync(new VoidRequest(orderId, held.Reference, AfterCancellation: true), ct);
         }
 
-        return await dispatcher.SendAsync(new RecordLateReturnCommand(orderId, held.Reference, refusal), ct);
+        return await dispatcher.SendAsync(new RecordLateReturnCommand(orderId, held.Reference, refusal, late), ct);
     }
+
+    // Another's refund covering the money is no row of this service's, and needs no unit to say it is in flight.
+    private async Task<Result<string>> InFlightAsync(
+        Guid orderId,
+        string reference,
+        LateRefund? late,
+        CancellationToken ct) =>
+        late is null
+            ? Result.Success(ReconciliationOutcomes.Returning)
+            : await dispatcher.SendAsync(
+                new RecordLateReturnCommand(orderId, reference, null, late, InFlight: true),
+                ct);
 }

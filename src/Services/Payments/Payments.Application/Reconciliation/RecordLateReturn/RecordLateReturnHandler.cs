@@ -1,15 +1,20 @@
 using Common.Application;
 using Microsoft.Extensions.Logging;
 using Payments.Application.Orders;
+using Payments.Application.Provider;
+using Payments.Application.Refunds;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
 
 namespace Payments.Application.Reconciliation.RecordLateReturn;
 
 /// <summary>Ends the checks of a late payment under the order's lock, by what its return came to (ADR-255).</summary>
+/// <remarks>ADR-258: a refund it made is a row of the order's, settled here as the provider's read has it.</remarks>
 public sealed class RecordLateReturnHandler(
     IPaymentOrderStore orders,
     IPaymentIntentRepository intents,
+    IRefundRepository refunds,
     TimeProvider clock,
     ILogger<RecordLateReturnHandler> log)
     : ICommandHandler<RecordLateReturnCommand, Result<string>>
@@ -41,6 +46,14 @@ public sealed class RecordLateReturnHandler(
             return Result.Success(ReconciliationOutcomes.Stale);
         }
 
+        DateTimeOffset now = clock.GetUtcNow();
+
+        if (command.Refund is { } late)
+            await RecordAsync(order, command.Reference, late, command.Refusal, now, ct);
+
+        if (command.InFlight)
+            return Result.Success(ReconciliationOutcomes.Returning);
+
         if (command.Refusal is { } reason)
         {
             // A refusal is replayed under the refund's id, so asking again would only say it again.
@@ -49,8 +62,33 @@ public sealed class RecordLateReturnHandler(
             return Result.Success(ReconciliationOutcomes.Unreturned);
         }
 
-        intent.RecordReturnAfterCancellation(clock.GetUtcNow());
+        intent.RecordReturnAfterCancellation(now);
         Returned(log, command.OrderId, command.Reference, null);
         return Result.Success(ReconciliationOutcomes.Returned);
+    }
+
+    /// <summary>Writes the late refund's row the first time it is seen, and settles it once and no more.</summary>
+    private async Task RecordAsync(
+        OrderId order,
+        string reference,
+        LateRefund late,
+        string? refusal,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        RefundId id = new(RefundRequest.LateRefundId(order.Value));
+        Refund? refund = (await refunds.ListAsync(order, ct)).FirstOrDefault(r => r.Id == id);
+
+        if (refund is null)
+        {
+            refund = Refund.Requested(id, order, reference, late.Amount, late.Currency, DeclineReasons.OrderCancelled, now);
+            refunds.Add(refund);
+        }
+
+        // Guarded by the row's status: a notification may have settled it first, and one event is raised.
+        if (late.Status == ProviderRefund.Succeeded)
+            refund.Succeed(now);
+        else if (late.Status == ProviderRefund.Failed)
+            refund.Fail(refusal ?? RefundVerdict.FailedLater, now);
     }
 }
