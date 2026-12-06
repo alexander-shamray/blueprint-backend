@@ -17,7 +17,7 @@ internal sealed record ReconciliationWork(
     int CheckAttempts,
     DateTimeOffset LockedUntil);
 
-/// <summary>ADR-NNN's lease over the intents a check is owed for, in <c>FulfilmentClaims</c>' shape.</summary>
+/// <summary>ADR-251's lease over the intents a check is owed for, in <c>FulfilmentClaims</c>' shape.</summary>
 /// <remarks>On the host's clock, as <c>NextCheckAt</c> is written, so a suite holding the clock holds both.</remarks>
 internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOptions<ReconciliationOptions> options)
 {

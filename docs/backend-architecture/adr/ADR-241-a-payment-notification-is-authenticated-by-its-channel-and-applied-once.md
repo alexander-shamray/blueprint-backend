@@ -154,6 +154,13 @@ under which the log is purged by age, by a loop of Payments' worker host.
 "The log is never purged" above no longer holds, and of the work this
 record lists as owed the purge is done.
 
+**Amended by
+[ADR-251](ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-and-adr-250.md)**,
+under which a worker asks the provider about a payment whose notification
+never came and applies the answer by this record's rule, writing no row of
+the log. Of the work this record lists as owed that loop is done; the
+return of a late payment's money is not.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

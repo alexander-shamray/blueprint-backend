@@ -2,7 +2,7 @@
 
 namespace Payments.Infrastructure.Persistence.Migrations;
 
-/// <summary>When an intent is next checked with its provider, and the reconciliation loop's claim (ADR-NNN).</summary>
+/// <summary>When an intent is next checked with its provider, and the reconciliation loop's claim (ADR-251).</summary>
 /// <remarks>
 /// Compatible with the version before (§7.4): it writes none of the three columns, so an intent it opens while both
 /// run owes no check and waits on its notification, as every intent did before this.

@@ -1691,7 +1691,8 @@ ask refuse one off it, so a lost condition stops rather than scales.
 the workflow to that.
 
 A second kind of release is off the ladder for another reason. The
-`payments-worker` release serves the probes and consumes nothing, so it
+`payments-worker` release serves the probes and consumes nothing: its loops
+pace themselves and dial out, so it
 emits no series a rung could judge it on
 ([ADR-250](adr/ADR-250-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)).
 Its descriptor declares no signal and says why in `offLadder`; its chart

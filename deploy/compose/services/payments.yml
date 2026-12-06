@@ -91,7 +91,8 @@ services:
       keycloak: { condition: service_healthy }
 
   # ADR-250's second host: the loops that pace themselves, on the API's
-  # database and no broker, since it consumes and publishes nothing.
+  # database and no broker, since it consumes nothing; what its
+  # reconciliation decides is staged in the outbox the API drains (ADR-251).
   payments-worker:
     image: ${BLUEPRINT_REGISTRY:-blueprint.local}/payments-worker:${BLUEPRINT_TAG:-local}
     build:
@@ -108,6 +109,11 @@ services:
       # reaches this host, whose only endpoints are §13.5's probes.
       Identity__Authority: "http://keycloak:8080/realms/commerce"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
+      # The API's channel and key, which the reconciliation asks with; no
+      # notification secret, since nothing is reported to this host.
+      Payments__DefaultChannel: "default"
+      Payments__Channels__default__BaseUrl: "http://psp-simulator/"
+      Payments__Channels__default__ApiKey: "local-dev-psp"
     # No published port: nothing dials a worker (§15.3).
     healthcheck:
       test: [ "CMD", "dotnet", "Payments.Worker.dll", "--probe" ]
@@ -117,3 +123,4 @@ services:
       start_period: 30s
     depends_on:
       payments-migrator: { condition: service_completed_successfully }
+      psp-simulator: { condition: service_started }

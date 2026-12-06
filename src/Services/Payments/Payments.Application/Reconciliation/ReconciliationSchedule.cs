@@ -1,9 +1,9 @@
 namespace Payments.Application.Reconciliation;
 
-/// <summary>How often one payment is asked about, a deployment's to state (ADR-NNN).</summary>
+/// <summary>How often one payment is asked about, a deployment's to state (ADR-251).</summary>
 public readonly record struct ReconciliationPacing(TimeSpan Interval, TimeSpan MaxInterval);
 
-/// <summary>When a payment a check is still owed for is next asked about (ADR-NNN).</summary>
+/// <summary>When a payment a check is still owed for is next asked about (ADR-251).</summary>
 public static class ReconciliationSchedule
 {
     /// <summary>Past this many checks the interval no longer doubles, whatever its ceiling.</summary>

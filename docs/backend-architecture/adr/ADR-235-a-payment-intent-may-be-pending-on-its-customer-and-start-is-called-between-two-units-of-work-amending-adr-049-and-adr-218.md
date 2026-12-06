@@ -92,6 +92,13 @@ takes the dispatcher and the channels and nothing else, so its work is its
 dispatches and the call between them. `TransactionBehavior` refuses a
 marked command dispatched inside a unit already open.
 
+**Amended by
+[ADR-251](ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-and-adr-250.md)**,
+under which Payments' worker asks the provider about a pending payment no
+notification settled and issues Start again for an intent with no
+reference. "Neither is built" above no longer holds, and money paid after a
+cancellation is found and reported; its return is still owed.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

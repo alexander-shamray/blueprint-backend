@@ -52,7 +52,7 @@ public class HostCompositionTests(HostCompositionTests.Factory factory) : IClass
     [Fact]
     public void The_worker_keeps_the_handlers_its_loops_dispatch()
     {
-        // ADR-NNN: the loop dispatches these, and the second re-issues Start through the command the API issues.
+        // ADR-251: the loop dispatches these, and the second re-issues Start through the command the API issues.
         Registered.ShouldContain(d =>
             d.ServiceType == typeof(ICommandHandler<ReconcilePaymentCommand, Result<string>>));
         Registered.ShouldContain(d => d.ServiceType == typeof(ICommandHandler<AuthorisePaymentCommand, Result>));
@@ -96,6 +96,23 @@ public class HostCompositionTests(HostCompositionTests.Factory factory) : IClass
         loops.ShouldAllBe(
             t => typeof(ISwitchedWorker).IsAssignableFrom(t),
             "a loop outside SwitchedPollingWorker has no pass an operator could ever be given a switch for (ADR-113)");
+    }
+
+    [Fact]
+    public void Every_loop_the_worker_runs_is_handed_the_hosts_switches()
+    {
+        // A loop built with no switches runs whatever an operator lists, and reports healthy (ADR-113).
+        Type[] deaf =
+        [
+            .. Registered
+                .Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType is not null)
+                .Select(d => d.ImplementationType!)
+                .Where(t => typeof(ISwitchedWorker).IsAssignableFrom(t))
+                .Where(t => !t.GetConstructors().Single().GetParameters()
+                    .Any(p => p.ParameterType == typeof(OperatorSwitches)))
+        ];
+
+        deaf.ShouldBeEmpty();
     }
 
     [Fact]
