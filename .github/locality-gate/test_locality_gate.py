@@ -282,6 +282,7 @@ class TouchSetGrammar(unittest.TestCase):
                     # An autolink the page shows as its text, which dropping it as a tag would read as no label.
                     "| <Class:> | E |", "| <Cl:ass> | E |", "| <Touch:set> | src/y.py |",
                     "| <Cl:a>s<b></b>s | E |", "| <Cl@a>s<!-- x -->s | E |",
+                    "| <Cl:a>s<span title=\"&quot;\">s | E |",
                     # A reference that unbalances a tag's quotes once decoded, which only the raw text drops.
                     "| <span title=\"&quot;\">Class | E |"):
             for text in (table + row + "\n", row + "\n\n" + table):
