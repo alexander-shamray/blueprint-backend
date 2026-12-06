@@ -533,9 +533,13 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         yield return ("catalog-api", "ProductImages:Store:PublicBaseUrl", FakeProductImageStore.PublicBase);
 
-        yield return ("payments-api", "Payments:DefaultChannel", "default");
-        yield return ("payments-api", "Payments:Channels:default:BaseUrl", _provider!.Urls[0] + "/");
-        yield return ("payments-api", "Payments:Channels:default:ApiKey", LocalPassword("psp"));
+        // Both of Payments' hosts name the channel: the worker asks the provider too (ADR-251).
+        foreach (string host in (string[])["payments-api", "payments-worker"])
+        {
+            yield return (host, "Payments:DefaultChannel", "default");
+            yield return (host, "Payments:Channels:default:BaseUrl", _provider!.Urls[0] + "/");
+            yield return (host, "Payments:Channels:default:ApiKey", LocalPassword("psp"));
+        }
 
         foreach (string host in Callers)
         {
