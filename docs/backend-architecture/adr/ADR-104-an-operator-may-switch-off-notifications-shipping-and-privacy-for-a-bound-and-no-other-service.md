@@ -63,6 +63,13 @@ alone, so a registration no longer fails while it is off. The note above,
 where a suspension scales the serving host down, holds only if the worker
 serves the method, which ADR-118 did not choose.
 
+**Amended by
+[ADR-251](ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-and-adr-250.md)**,
+which classes Payments' worker host, a chart of its own, as one an operator
+may switch off, in a row of this table's shape that is read with it. The
+row for Payments stands for its API, and "four of seven services may never
+be stopped" counts services, not hosts.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

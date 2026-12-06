@@ -51,7 +51,7 @@ internal sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paym
             .HasFilter("[Reference] IS NOT NULL")
             .HasDatabaseName("IX_PaymentIntents_Channel_Reference");
 
-        // ADR-NNN: the reconciliation loop's claim, as Shipping's is. The lease and the attempts are the claim's
+        // ADR-251: the reconciliation loop's claim, as Shipping's is. The lease and the attempts are the claim's
         // own and no part of the aggregate; the index holds only the rows a check is still owed for.
         builder.Property<DateTimeOffset?>("LockedUntil");
         builder.Property<int>("CheckAttempts").HasDefaultValue(0);

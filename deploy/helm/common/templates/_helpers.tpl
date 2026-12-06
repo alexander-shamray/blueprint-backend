@@ -630,9 +630,10 @@ it. */}}
 {{- /* The other direction moves a credential: Helm accepts values a chart never
 declares, so `paymentProvider.enabled` on another chart would mount Payments'
 provider Secret into a pod that never reads it. These name the owning
-charts, so a further chart growing one is a design change made here. */}}
-{{- if and (.Values.paymentProvider).enabled (ne .Chart.Name "payments") }}
-{{- fail (printf "paymentProvider.enabled is true on the %s chart, and only payments registers a provider (§3.2). This would mount the provider's Secret into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
+charts, so a further chart growing one is a design change made here. Payments
+has two: its worker asks the provider what it has not reported (ADR-251). */}}
+{{- if and (.Values.paymentProvider).enabled (not (has .Chart.Name (list "payments" "payments-worker"))) }}
+{{- fail (printf "paymentProvider.enabled is true on the %s chart, and only payments' two hosts register a provider (§3.2). This would mount the provider's Secret into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
 {{- end }}
 {{- if and (.Values.carrier).enabled (ne .Chart.Name "shipping") }}
 {{- fail (printf "carrier.enabled is true on the %s chart, and only shipping books with a carrier (§3.2). This would mount the carrier's Secret into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}

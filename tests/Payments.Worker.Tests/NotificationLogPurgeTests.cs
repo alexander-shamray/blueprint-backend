@@ -81,7 +81,7 @@ public sealed class NotificationLogPurgeTests(ServiceFixture fixture) : IAsyncLi
         (await Purge(worker)).ShouldBe(cap);
         (await Purge(worker)).ShouldBe(3);
 
-        // What starts the second pass at once rather than an interval later (ADR-NNN).
+        // What starts the second pass at once rather than an interval later (ADR-251).
         PaymentsRetentionService.EndedOnItsBound(cap).ShouldBeTrue();
         PaymentsRetentionService.EndedOnItsBound(3).ShouldBeFalse();
         (await HeldAsync()).ShouldBeEmpty();

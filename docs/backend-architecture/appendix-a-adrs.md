@@ -258,6 +258,7 @@ decision looks wrong.
 | **ADR-249** | [The payment simulator calls back through a console that reads its log and signs a verdict, amending ADR-241](adr/ADR-249-the-payment-simulator-calls-back-through-a-console-that-reads-its-log-and-signs-a-verdict.md) |
 | **ADR-250** | [Payments gains a worker host that rolls in place and purges the notification log, amending ADR-153 and ADR-241](adr/ADR-250-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md) |
 | **ADR-251** | [The Payments chart renders every configured channel from paymentProvider.channels, amending ADR-234](adr/ADR-251-the-payments-chart-renders-every-configured-channel-from-paymentproviderchannels-amending-adr-234.md) |
+| **ADR-251** | [Payments' worker asks a provider about each payment it has not reported on, and may be switched off, amending ADR-104 and ADR-250](adr/ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-and-adr-250.md) |
 
 ---
 

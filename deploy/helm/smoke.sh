@@ -893,6 +893,7 @@ ordering identity 443
 notifications identity 443
 notifications mail 587
 payments paymentProvider 443
+payments-worker paymentProvider 443
 shipping carrier 443
 web-bff-assistant assistant 443
 EOF
@@ -3033,10 +3034,24 @@ section 'A suspended service renders no workload, and only where ADR-104 allows 
 # The classification is ADR-104's table, read here and not restated: the
 # chart's `suspendable` value is held to it, and every chart on disk is then
 # rendered with `suspended` on, so a service added later is covered without
-# anyone adding it to a list. A chart with no row is not suspendable.
-ADR104="$(ls "$ROOT/docs/backend-architecture/adr"/ADR-104-*.md)"
-ADR104_ROWS="$(awk -F'|' '$3 ~ /^ (Yes|No) $/ { gsub(/ /, "", $2); gsub(/ /, "", $3); print tolower($2), $3 }' "$ADR104")"
-adr104_says() { printf '%s\n' "$ADR104_ROWS" | awk -v c="$1" '$1 == c { print $2 }'; }
+# anyone adding it to a list. A chart with no row is not suspendable. A
+# record ADR-104's footers name as amending it may add a row of the table's
+# shape, read after it, so the later record's row is the one that holds.
+ADR_DIR="$ROOT/docs/backend-architecture/adr"
+ADR104="$(ls "$ADR_DIR"/ADR-104-*.md)"
+ADR104_AMENDERS="$(awk '/^\*\*Amended by$/ { want = 1; next }
+    want { if (match($0, /\(ADR-[0-9]+-[^)]*\.md\)/)) print substr($0, RSTART + 1, RLENGTH - 2); want = 0 }' "$ADR104")"
+ADR104_ROWS="$(for record in "$(basename "$ADR104")" $ADR104_AMENDERS; do
+    awk -F'|' '$3 ~ /^ (Yes|No) $/ { gsub(/ /, "", $2); gsub(/ /, "", $3); print tolower($2), $3 }' "$ADR_DIR/$record"
+done)"
+adr104_says() { printf '%s\n' "$ADR104_ROWS" | awk -v c="$1" '$1 == c { v = $2 } END { if (v != "") print v }'; }
+
+check 'ADR-104 names records that amend it, and each is on disk' \
+    sh -c 'test -n "$1" && for r in $1; do test -f "$0/$r" || exit 1; done' "$ADR_DIR" "$ADR104_AMENDERS"
+check 'a row an amending record adds is read: the payments-worker chart is classed' \
+    test "$(adr104_says payments-worker)" = Yes
+check 'and the row ADR-104 gives a service still holds where no later record restates it' \
+    test "$(adr104_says payments)" = No
 
 check 'ADR-104 has rows that allow a suspension, so the loop below is not vacuous' \
     sh -c 'printf "%s\n" "$0" | grep -q " Yes$"' "$ADR104_ROWS"

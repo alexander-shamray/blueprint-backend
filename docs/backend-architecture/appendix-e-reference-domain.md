@@ -2318,8 +2318,11 @@ Payments' second host has its own chart too, `deploy/helm/payments-worker/`
 `connectionName` and runtime Secret, with no broker, no migrator image and
 no Job. Its descriptor's `migratedBy` is `payments-api`, and it declares no
 signal, so it rolls in place and climbs no rung.
-Its fence admits no peer and reaches the identity provider and the
-database.
+Its fence admits no peer and reaches the identity provider, the database
+and the payment provider, whose address and key it is given as the API is,
+for the loop that asks about payments the provider has not reported on
+([ADR-251](adr/ADR-251-payments-worker-asks-a-provider-about-each-payment-it-has-not-reported-on-and-may-be-switched-off-amending-adr-104-and-adr-250.md)).
+It is suspendable, and mounts the switch file its two loops are named in.
 
 Each worker's chart sets `autoscaling.enabled: false` and `replicaCount: 3`,
 three for availability across a node drain. What says three is too few is
@@ -2380,6 +2383,7 @@ host's code reads it, and the host refuses to start without a required one.
 | `Payments__Channels__default__ReturnUrl`, `Payments__Channels__default__Description`, `Payments__Channels__default__Locale` | Config | ConfigMap | **Payments only**; optional, told to the provider at a start (ADR-234) |
 | `Payments__Channels__<name>__*` | as the `default` rows above | as the `default` rows above | **Payments only**; every other channel carries the same keys under its own name, `BaseUrl` and `ApiKey` required for each, which the chart renders from `paymentProvider.channels` and the host reads as `Payments:Channels:<name>` ([ADR-251](adr/ADR-251-the-payments-chart-renders-every-configured-channel-from-paymentproviderchannels-amending-adr-234.md)) |
 | `Payments__Notifications__PermitLimit`, `Payments__Notifications__AddressPermitLimit`, `Payments__Notifications__WindowSeconds` | Config | ConfigMap | **Payments only**; the ingress's windows for one sending address and for one channel's signed requests, defaulting in `NotificationIngressOptions` ([ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)) |
+| `Payments__Reconciliation__PendingAge`, `Payments__Reconciliation__Tick`, `Payments__Reconciliation__ClaimBatchSize`, `Payments__Reconciliation__LeaseSeconds`, `Payments__Reconciliation__Interval`, `Payments__Reconciliation__MaxInterval`, `Payments__Reconciliation__CancelledGrace` | Config | ConfigMap | **Payments' worker only**; the pace a provider is asked at about payments it has not reported on, defaulting in `ReconciliationOptions`, and the host refuses to start on a pace it cannot run at (ADR-251) |
 | `Payments__NotificationLog__Retention` | Config | ConfigMap | **Payments' worker only**; how long the notification log keeps a row, defaulting in `NotificationLogOptions`, and the host refuses to start on one under its minimum (ADR-250) |
 | `Carrier__BaseUrl` | Config | Helm `carrier.baseUrl` → ConfigMap | ✓ — **Shipping only**; the carrier's address, and the host refuses to start without it |
 | `Carrier__ApiKey` | Secret | Helm `carrier.apiKeySecretRef` → External Secrets | ✓ — **Shipping only**; the carrier's credential, and the host refuses to start without it |

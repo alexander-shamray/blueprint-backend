@@ -14,7 +14,7 @@ namespace Payments.Infrastructure.Retention;
 /// </remarks>
 public sealed class PaymentsRetentionService : SwitchedPollingWorker
 {
-    /// <summary>The loop's name, as every pass has one; ADR-104 gives Payments no switch that could list it.</summary>
+    /// <summary>The name an operator lists to switch the purge off (ADR-113, ADR-251).</summary>
     public const string Name = "payments-retention";
 
     /// <summary>Slow on purpose: the window is measured in days.</summary>
@@ -67,8 +67,9 @@ public sealed class PaymentsRetentionService : SwitchedPollingWorker
         IDbConnectionFactory connections,
         TimeProvider clock,
         IOptions<NotificationLogOptions> options,
-        ILogger<PaymentsRetentionService> log)
-        : base(switches: null)
+        ILogger<PaymentsRetentionService> log,
+        OperatorSwitches? switches = null)
+        : base(switches)
     {
         _connections = connections;
         _clock = clock;

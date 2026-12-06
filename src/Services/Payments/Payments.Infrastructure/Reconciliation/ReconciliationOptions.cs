@@ -1,6 +1,6 @@
 namespace Payments.Infrastructure.Reconciliation;
 
-/// <summary>The pace a provider is asked at about payments it has not reported on (ADR-NNN).</summary>
+/// <summary>The pace a provider is asked at about payments it has not reported on (ADR-251).</summary>
 public sealed class ReconciliationOptions
 {
     public const string SectionName = "Payments:Reconciliation";

@@ -10,7 +10,7 @@ public static class DependencyInjection
 {
     /// <param name="host">
     /// The worker keeps the handlers its loops dispatch and none the bus would call, since it has no bus (ADR-250,
-    /// ADR-NNN).
+    /// ADR-251).
     /// </param>
     public static IServiceCollection AddPaymentsApplication(this IServiceCollection services, PaymentsHost host)
     {

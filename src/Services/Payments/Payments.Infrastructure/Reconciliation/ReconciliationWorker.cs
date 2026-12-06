@@ -9,7 +9,7 @@ using Payments.Domain.Intents;
 
 namespace Payments.Infrastructure.Reconciliation;
 
-/// <summary>Claims the intents a check is owed for and has each reconciled with its provider (ADR-NNN).</summary>
+/// <summary>Claims the intents a check is owed for and has each reconciled with its provider (ADR-251).</summary>
 /// <remarks>
 /// The loop holds no rule of its own: what an answer means is <c>ReconcilePaymentCommand</c>'s, and the claim only
 /// says which payment is asked about next and when again.
