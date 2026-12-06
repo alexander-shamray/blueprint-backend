@@ -134,7 +134,7 @@ deploy/compose/psp-simulator/** text eol=lf
 # Appendix A's index is one table, and every ADR appends a row at its end, so
 # two branches that each add one edit the same line and the second to land
 # always conflicted -- and GitHub starts no pull_request workflow on a
-# conflicting pull request (#2352). A union merge keeps both appended rows.
+# conflicting pull request. A union merge keeps both appended rows.
 # What it can get wrong -- two rows for one number, or rows out of order -- is
 # what .github/adr-index-gate/ refuses, and its README says why that split.
 docs/backend-architecture/appendix-a-adrs.md merge=union
