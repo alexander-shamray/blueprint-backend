@@ -5,10 +5,13 @@ covers both halves; the task list's half is imported from it. Only the dispatche
 """
 
 import argparse
+import contextlib
+import functools
 import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -16,7 +19,7 @@ import sys
 import tempfile
 import time
 import zoneinfo
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -26,6 +29,12 @@ from dispatch_board import (BRANCH_NAME, DEPENDS, DISPATCHED, MODEL, MODELS, NOT
                             _read, _row, _write, git, group_claim, groups, helper, model_problem, one_line,
                             parse_tasks, path_which, pick, released, row_branch, runnable, strangers)
 from sync_pr import SYNC_HEAD
+
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
+    import fcntl
 
 RUN_NAME = re.compile(r"\d{8}-\d{6}")
 LANG = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?")
@@ -85,52 +94,145 @@ def reused(state, gid, keys=None):
     return None
 
 
+# state.json has more than one writer at once: a night's own loop, and the board commands it starts, `tasks`,
+# `launch`, `result` and `verify` among them. Each load-modify-save holds this file's lock, so no writer's update lands on a copy read before
+# another's and erases it. A holder reads GitHub at most, so the wait is bounded well past any one of those.
+STATE_LOCK = "state.lock"
+STATE_LOCK_SECONDS = 120
+STATE_LOCK_PAUSE = 0.05
+_STATE_HELD = {}
+
+
+def _try_lock(fd):
+    if msvcrt is not None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+    else:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _unlock(fd):
+    if msvcrt is not None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def state_lock(directory):
+    """Hold the run's state.json for one load-modify-save, against every other process that writes it.
+
+    Reentrant within a process, so a locked step may call another. A run directory not made yet holds no state to
+    lose, and `load_state` gives the refusal a missing run deserves. The operating system drops the lock with the
+    process, so a writer that dies holding it leaves nothing for the next to clear."""
+    key = os.path.normcase(os.path.abspath(directory))
+    if key in _STATE_HELD:
+        _STATE_HELD[key] += 1
+        try:
+            yield
+        finally:
+            _STATE_HELD[key] -= 1
+        return
+    if not os.path.isdir(directory):
+        yield
+        return
+    path = Path(directory) / STATE_LOCK
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600)
+    except OSError as error:
+        raise Refusal(f"could not open {path}: {error}") from None
+    try:
+        deadline = time.monotonic() + STATE_LOCK_SECONDS
+        while True:
+            try:
+                _try_lock(fd)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise Refusal(f"{path} was held by another writer of state.json for {STATE_LOCK_SECONDS} s; "
+                                  "nothing was written") from None
+                time.sleep(STATE_LOCK_PAUSE)
+        _STATE_HELD[key] = 1
+        try:
+            yield
+        finally:
+            del _STATE_HELD[key]
+            with contextlib.suppress(OSError):
+                # Closing the handle below releases it as well.
+                _unlock(fd)
+    finally:
+        os.close(fd)
+
+
+def _holding_state(step):
+    """`step(root, run, ...)` run whole under its run's state lock: it reads state.json, decides, and writes it."""
+    @functools.wraps(step)
+    def held(root, run, *args, **kwargs):
+        with state_lock(run_dir(root, run)):
+            return step(root, run, *args, **kwargs)
+    return held
+
+
 def _record_move(directory, gid, moved):
     """Record a move before the list is written, and return how to undo the record if that write is refused."""
-    path = Path(directory) / "state.json"
-    state = load_state(directory)
-    reason = reused(state, gid, moved["keys"])
-    if reason is not None:
-        raise Refusal(reason)
-    before = _read(path)
-    # A new move starts the group afresh: what an earlier launch recorded no longer describes it, but for where a
-    # back sent it from, which a hand-back's record is checked against when the owner's script resumes it tonight.
-    old = state.get("groups", {}).get(gid)
-    if isinstance(old, dict) and old.get("status") == "returned":
-        sent = {key: old.get(key) for key in SENT_FROM} if old.get("worktree") else old.get("sent_back")
-        if isinstance(sent, dict):
-            moved = {**moved, "sent_back": sent}
-    state.setdefault("groups", {})[gid] = moved
-    save_state(directory, state)
+    with state_lock(directory):
+        state = load_state(directory)
+        reason = reused(state, gid, moved["keys"])
+        if reason is not None:
+            raise Refusal(reason)
+        had_groups = "groups" in state
+        # A new move starts the group afresh: what an earlier launch recorded no longer describes it, but for where a
+        # back sent it from, which a hand-back's record is checked against when the owner's script resumes it tonight.
+        old = state.get("groups", {}).get(gid)
+        if isinstance(old, dict) and old.get("status") == "returned":
+            sent = {key: old.get(key) for key in SENT_FROM} if old.get("worktree") else old.get("sent_back")
+            if isinstance(sent, dict):
+                moved = {**moved, "sent_back": sent}
+        state.setdefault("groups", {})[gid] = moved
+        save_state(directory, state)
 
     def undo():
-        # A failure is the caller's to report beside the list's, never swallowed here.
-        _write(path, before)
+        # Only this move's record is taken back, so a save another writer made since it stays. A failure is the
+        # caller's to report beside the list's, never swallowed here.
+        with state_lock(directory):
+            now_state = load_state(directory)
+            groups = now_state.setdefault("groups", {})
+            if old is None:
+                groups.pop(gid, None)
+            else:
+                groups[gid] = old
+            if not groups and not had_groups:
+                del now_state["groups"]
+            save_state(directory, now_state)
     return undo
 
 
 def _close(directory, gid, status):
-    state = load_state(directory)
-    entry = state.get("groups", {}).get(gid)
-    if entry is not None:
-        # The report names how a group ended, which `done` and `back` would otherwise overwrite.
-        entry.update(closed_from=entry.get("status"), status=status)
-        save_state(directory, state)
+    with state_lock(directory):
+        state = load_state(directory)
+        entry = state.get("groups", {}).get(gid)
+        if entry is not None:
+            # The report names how a group ended, which `done` and `back` would otherwise overwrite.
+            entry.update(closed_from=entry.get("status"), status=status)
+            save_state(directory, state)
 
 
 def _note_placed(directory, issue):
-    state = load_state(directory)
-    placed = state.setdefault("placed", [])
-    if issue not in placed:
-        placed.append(issue)
-        save_state(directory, state)
+    with state_lock(directory):
+        state = load_state(directory)
+        placed = state.setdefault("placed", [])
+        if issue not in placed:
+            placed.append(issue)
+            save_state(directory, state)
 
 
 def _note_released(directory, lifted):
     if lifted:
-        state = load_state(directory)
-        state.setdefault("released", {}).update(lifted)
-        save_state(directory, state)
+        with state_lock(directory):
+            state = load_state(directory)
+            state.setdefault("released", {}).update(lifted)
+            save_state(directory, state)
 
 
 def berserk(state):
@@ -270,6 +372,40 @@ def _holds_rows(directory, listed):
     return False, None
 
 
+def row_end(root, tasks_path, row):
+    """How the run holding `row`, a moved row whose issue closed, ends it, or None while its executor works.
+
+    The newest run that recorded the row's group with its key and has not closed it is its holder: a letter and number
+    come back in later runs, and an earlier one that sent the group back holds nothing.
+    """
+    base, gid = Path(root) / "artifacts" / "dispatch", row.group
+    for directory in sorted((p for p in base.glob("*") if RUN_NAME.fullmatch(p.name)), reverse=True):
+        try:
+            entry = load_state(directory).get("groups", {}).get(gid)
+        except (OSError, Refusal):
+            continue
+        if (isinstance(entry, dict) and entry.get("status") not in CLOSED and _texts(entry.get("keys"))
+                and row.key in entry["keys"]):
+            break
+    else:
+        return f"no run under artifacts/dispatch that can be read holds {gid}"
+    run, status = directory.name, entry.get("status")
+    named = f"--tasks {shlex.quote(Path(tasks_path).as_posix())} --run {run} {gid}"
+    if status == "verified":
+        return f"from the main checkout, tasks done {named} ends it"
+    if status == "merged-claimed":
+        return f"from the main checkout, verify {run} {gid} and then tasks done {named} end it"
+    if status in HANDED:
+        return (f"from the main checkout, tasks back {named} ends it, and the next reconcile deletes the row it "
+                "returns")
+    with contextlib.suppress(Refusal):
+        pid = _pid(directory, gid) if status in ACTIVE else None
+        if pid is not None and alive(pid):
+            return None
+    return (f"run {run} holds {gid} as {one_line(status or UNFINISHED[None], 60)}; from the main checkout, "
+            f"resume {run} names what it needs")
+
+
 def _entry(state, gid):
     entry = state.get("groups", {}).get(gid)
     if entry is None:
@@ -354,8 +490,13 @@ def _prompt_for(directory, gid, entry, run, flag=False, left=""):
         return sync_prompt(_field(entry, gid, "pr", _number), run)
     script = entry.get("resumed")
     if isinstance(script, str) and HANDOFF_SCRIPT.fullmatch(script):
-        left = (f" (resumed: the owner ran {script} in this worktree and its edits are uncommitted here; commit them, "
-                f"the body saying the owner applied them from that script, and carry on to the merge){left}")
+        if entry.get("resumed_outside") is True:
+            did = (f"the owner ran {script} in this worktree, and it edits only files outside it, so it left nothing "
+                   "here to commit; carry on to the merge, the pull request's body saying the owner applied it")
+        else:
+            did = (f"the owner ran {script} in this worktree and its edits are uncommitted here; commit them, the body "
+                   "saying the owner applied them from that script, and carry on to the merge")
+        left = f" (resumed: {did}){left}"
     return prompt(_entry_group(gid, entry), _task_text(directory, gid) + left, run, flag)
 
 
@@ -450,6 +591,12 @@ SENT_FROM = ("worktree", "branch", "issues")
 HANDOFF_SCRIPT = re.compile(rf"{HANDOFF}/[A-Za-z0-9][A-Za-z0-9.-]*")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 RECEIPT_HEAD = re.compile(r"head ([0-9a-f]{40})")
+# A receipt file name a script spells out, whole: not the tail of `$0.receipt` or of another name.
+RECEIPT_NAME = re.compile(r"(?<![$\w{}.-])[A-Za-z0-9][A-Za-z0-9._-]*\.receipt\b")
+# A `.receipt` ending no spelled name, read as one built in code, as `with_suffix(".receipt")` builds; prose too.
+RECEIPT_TAIL = re.compile(r"\.receipt\b")
+# A shell script's own path with `.receipt`, the spelled name however the owner runs it; elsewhere a literal `$0`.
+OWN_PATH_RECEIPT = re.compile(r"\$(?:0|\{0\})\.receipt\b")
 APPLIED = "applied"
 
 
@@ -462,6 +609,8 @@ class Resumed:
     issues: frozenset
     # Each row's key, with *Depends on* as `tasks back` wrote it and as it read before.
     rows: dict
+    # Whether the script edits nothing in the worktree, so the resumed session has none of its edits to commit.
+    outside: bool = False
     # Each row's key, with *Depends on* as the lift leaves it, once `resumes` has matched the record to its group.
     cells: dict = field(default_factory=dict)
 
@@ -480,6 +629,45 @@ def _changed_paths(tree):
             i += 1
     # The record, the script and its receipt live there; a target that does not ignore artifacts/ still resumes.
     return {path for path in paths if not path.startswith(f"{HANDOFF}/")}
+
+
+def _tree_paths(tree, paths):
+    """Those of `paths` inside `tree`, as `git status` names them: a script may edit a file no checkout holds."""
+    top, found = os.path.realpath(tree), set()
+    for path in paths:
+        # A relative path is read from the tree as it is spelled; only an absolute one can reach it through a link.
+        full = (os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path)) if os.path.isabs(path)
+                else os.path.join(top, path))
+        try:
+            relative = os.path.relpath(full, top).replace(os.sep, "/")
+        except ValueError:
+            # Another drive, on Windows.
+            continue
+        if relative.split("/")[0] != os.pardir:
+            found.add(relative)
+    return found
+
+
+def _receipt_lines(tree, receipt):
+    return _bounded_text(Path(tree) / receipt).rstrip("\r\n").splitlines()
+
+
+def _applied_early(tree, data):
+    """Refuse a receipt that reads applied before the hand-back is recorded, where the script edits nothing in `tree`:
+    an edit there comes after the executor's exit by itself, but for such a script the receipt is the only sign, and
+    one the executor wrote, or an earlier hand-back left, would resume the group with nobody having run anything."""
+    receipt = data["receipt"]
+    if _tree_paths(tree, data["paths"]):
+        return
+    try:
+        lines = _receipt_lines(tree, receipt)
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError) as error:
+        raise Refusal(f"{receipt} could not be read: {one_line(error, 200)}") from None
+    if lines and lines[-1] == APPLIED:
+        raise Refusal(f"{receipt} already reads {APPLIED}, so it cannot show the owner ran {data['script']}, which "
+                      "edits nothing in this worktree; remove it")
 
 
 def _resume_fields(data, keys=RESUME_KEYS, name=RESUME_RECORD):
@@ -502,6 +690,48 @@ def _resume_fields(data, keys=RESUME_KEYS, name=RESUME_RECORD):
     for ok, why in checks:
         if not ok:
             raise Refusal(f"{name}'s {why}")
+    return data
+
+
+def write_resume_record(tree, group, script, issues, paths):
+    """`handoff`: the executor's resume.json, its branch, head and receipt read or derived here, never typed.
+
+    A record `_resume_fields` refuses, a script that is not there or does not spell out its own receipt alone, and
+    a tree not clean outside HANDOFF are refused while the executor can still mend them, not after it exits.
+    """
+    script = script.replace("\\", "/")
+    if "/" not in script:
+        script = f"{HANDOFF}/{script}"
+    data = {"group": group, "issues": issues, "branch": git(tree, "branch", "--show-current").strip(),
+            "head": git(tree, "rev-parse", "HEAD").strip(), "script": script, "receipt": f"{script}.receipt",
+            "paths": paths}
+    _resume_fields(data, name="the record")
+    target = Path(tree) / script
+    if target.is_symlink() or not target.is_file():
+        raise Refusal(f"{script} is not a file in this worktree: write the script first")
+    # The dispatcher waits on this receipt, so a script that writes another name holds the group for good. Only a
+    # spelled-out name can be read, so a `.receipt` ending none is refused even beside one, in code or in prose.
+    receipt = Path(data["receipt"]).name
+    text = target.read_text(encoding="utf-8", errors="replace")
+    spelled = list(RECEIPT_NAME.finditer(text))
+    named = {m.group() for m in spelled}
+    if named - {receipt}:
+        raise Refusal(f"{script} names {', '.join(sorted(named - {receipt}))}, not its receipt {receipt}")
+    if receipt not in named:
+        raise Refusal(f"{script} does not spell out its receipt's name, {receipt}")
+    own = OWN_PATH_RECEIPT.finditer(text) if script.endswith(".sh") else ()
+    ends = {m.end() for m in spelled} | {m.end() for m in own}
+    built = next((m for m in RECEIPT_TAIL.finditer(text) if m.end() not in ends), None)
+    if built:
+        line = text.count("\n", 0, built.start()) + 1
+        raise Refusal(f"{script}'s line {line} has a .receipt ending no spelled name: "
+                      f"{one_line(text.split(chr(10))[line - 1].strip(), 80)!r}; spell out {receipt}, not one in code")
+    changed = _changed_paths(tree)
+    if changed:
+        raise Refusal(f"the tree is not clean: {one_line(', '.join(sorted(changed)), 200)}; commit everything "
+                      f"outside {HANDOFF}/ first")
+    _applied_early(tree, data)
+    _write(Path(tree) / RESUME_RECORD, json.dumps(data, ensure_ascii=False, indent=1) + "\n")
     return data
 
 
@@ -603,6 +833,7 @@ def record_handback(root, run, gid, entry, text):
         changed = _changed_paths(tree)
         if changed:
             raise Refusal(f"{worktree} is not clean: {one_line(', '.join(sorted(changed)), 200)}")
+        _applied_early(tree, data)
         # A resumed launch moved rows already marked, so their cell before is the one the lift left at that launch.
         carried = entry.get("restored") if isinstance(entry.get("restored"), dict) else {}
         before = {r.key: carried.get(r.key) if isinstance(carried.get(r.key), str) else r.cells[DEPENDS]
@@ -646,7 +877,7 @@ def _returned_by(root, worktree, data):
 
 
 def read_resume(root, worktree, record):
-    """The recorded hand-back of `worktree`, once its receipt reads applied and the tree holds exactly its edits.
+    """The recorded hand-back of `worktree`, once its receipt reads applied and the tree holds exactly its edits there.
 
     Every miss is a Refusal naming it, which keeps the group held: the receipt's word is the owner's, the record's
     head and paths are what the script was written against, and the tree must still be what both describe.
@@ -658,7 +889,7 @@ def read_resume(root, worktree, record):
     tree = Path(root) / worktree
     head, script, receipt = data["head"], data["script"], data["receipt"]
     try:
-        lines = _bounded_text(tree / receipt).rstrip("\r\n").splitlines()
+        lines = _receipt_lines(tree, receipt)
     except (OSError, ValueError):
         raise Refusal(f"no {receipt}: the owner has not run {script}") from None
     verdict = lines[-1] if lines else ""
@@ -673,19 +904,50 @@ def read_resume(root, worktree, record):
     at = git(tree, "rev-parse", "HEAD").strip()
     if at != head:
         raise Refusal(f"{worktree} is at {one_line(at, 60)}, not the hand-back's {head}")
-    changed, paths = _changed_paths(tree), set(data["paths"])
+    changed, paths = _changed_paths(tree), _tree_paths(tree, data["paths"])
+    if changed and not paths:
+        raise Refusal(f"{worktree} changes {', '.join(sorted(changed))}, though {script} edits nothing in it")
     if changed != paths:
         raise Refusal(f"{worktree} changes {', '.join(sorted(changed)) or 'nothing'}, not exactly the script's "
                       f"{', '.join(sorted(paths))}")
-    return Resumed(worktree, data["branch"], script, frozenset(data["issues"]), data["rows"])
+    return Resumed(worktree, data["branch"], script, frozenset(data["issues"]), data["rows"], not paths)
+
+
+def _gone(path):
+    # Only a path the file system says is not there: one it could not look at may still hold the owner's edits.
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except (OSError, ValueError):
+        return False
+    return False
+
+
+def gone_records(root, drop):
+    """A line for each record whose worktree is gone, which nothing could resume or spend, the store losing it too
+    where `drop` says so. A store that cannot be read is `resumes`' line."""
+    try:
+        store = _handbacks(root)
+    except Refusal:
+        return []
+    gone = sorted(worktree for worktree in store if _gone(Path(root) / worktree))
+    if not gone or not drop:
+        return [f"resume held {worktree}: its worktree is gone; board --run drops its record" for worktree in gone]
+    try:
+        _save_handbacks(root, {worktree: record for worktree, record in store.items() if worktree not in gone})
+    except (OSError, Refusal) as why:
+        return [f"resume held {worktree}: its worktree is gone and its record was not dropped: {one_line(why, 200)}"
+                for worktree in gone]
+    return [f"resume dropped {worktree}: its worktree is gone, so its record is too" for worktree in gone]
 
 
 def resumes(root, candidates):
     """Each Remaining group an owner's applied script resumes, by id, and a `resume held` line for every other
-    recorded hand-back, saying why it holds."""
+    recorded hand-back, saying why it holds, but for one whose worktree is gone, which `gone_records` names."""
     found, holds = {}, []
     try:
-        store = _handbacks(root)
+        store = {worktree: record for worktree, record in _handbacks(root).items() if not _gone(Path(root) / worktree)}
     except Refusal as why:
         return found, [f"resume held: {why}"]
     for worktree, record in sorted(store.items()):
@@ -702,8 +964,7 @@ def resumes(root, candidates):
             holds.append(f"resume held {worktree}: {found[group.id].worktree} already resumes {group.id}")
         else:
             cells = {row.key: _lifted(resumed.rows.get(row.key, {}), row.cells[DEPENDS]) for row in group.rows}
-            found[group.id] = Resumed(*(getattr(resumed, name) for name in ("worktree", "branch", "script",
-                                                                             "issues", "rows")), cells)
+            found[group.id] = replace(resumed, cells=cells)
     return found, holds
 
 
@@ -778,6 +1039,7 @@ def answers_red(group, red):
     return len(found) == 1 and found[0] is not None and _own_issues(group) == {int(found[0].group(1))}
 
 
+@_holding_state
 def launch(root, run, gid, tasks_path, branch, worktree, owned_source, red_source, resumed=False):
     directory = run_dir(root, run)
     state = load_state(directory)
@@ -830,6 +1092,8 @@ def launch(root, run, gid, tasks_path, branch, worktree, owned_source, red_sourc
         # The cell the lift left on each moved row, an answer given since the back included, for a later back.
         entry.update(resumed=found.script,
                      restored={r.key: _lifted(found.rows.get(r.key, {}), r.cells[DEPENDS]) for r in group.rows})
+        if found.outside:
+            entry.update(resumed_outside=True)
     save_state(directory, state)
 
 
@@ -886,6 +1150,7 @@ def _sync_may_launch(directory, entries, gid, red_source):
         raise Refusal(f"{'; '.join(red)}; a sync waits for a green main")
 
 
+@_holding_state
 def sync_launch(root, run, pr, branch, worktree, oid, red_source):
     """Record a proved sync as its group, first and alone: it holds no task-list row, so no list is read or written."""
     directory = run_dir(root, run)
@@ -1363,45 +1628,7 @@ def _account_refused(envelope):
     return one_line(f"{status} " + ": ".join(said) if said else str(status), 200)
 
 
-def advisory(end, transcript):
-    """Whether every denial the session met is the index hint's refusal, which a rerun of the same call passes.
-
-    Each is matched by its tool_use_id, from the envelope the CLI writes, to the refused result the transcript holds
-    for that id, whose text is the hook's reason; only the transcript the envelope's session id names is read. A
-    denial with no id, or no such result, is a deny."""
-    if not end.denials or len(end.denial_ids) != len(end.denials) or None in end.denial_ids or not transcript:
-        return False
-    hinted = set()
-    try:
-        with open(transcript, encoding="utf-8") as handle:
-            for line in handle:
-                try:
-                    parts = json.loads(line).get("message").get("content")
-                except (ValueError, AttributeError, RecursionError):
-                    continue
-                for part in parts if isinstance(parts, list) else []:
-                    if (isinstance(part, dict) and part.get("type") == "tool_result" and part.get("is_error") is True
-                            and part.get("tool_use_id") in end.denial_ids and _hint_refusal(part.get("content"))):
-                        hinted.add(part["tool_use_id"])
-    except (OSError, TypeError, UnicodeDecodeError):
-        return False
-    return hinted == set(end.denial_ids)
-
-
-# index-search-hint.py's reason ends on this, and the CLI renders a hook's refusal as `PreToolUse:<tool> hook error: `
-# and the reason; test_dispatch_run.py builds the result from the hook's own words, so a reworded hint fails it.
-HINT_REFUSAL = "This search is refused once per session; rerun it unchanged if you still need every occurrence."
-HOOK_REFUSAL = re.compile(r"PreToolUse:\w+ hook error: ")
-
-
-def _hint_refusal(content):
-    texts = [content] if isinstance(content, str) else [
-        part.get("text") for part in content if isinstance(part, dict)] if isinstance(content, list) else []
-    return any(isinstance(text, str) and HOOK_REFUSAL.match(text) and text.rstrip().endswith(HINT_REFUSAL)
-               for text in texts)
-
-
-def classify(end, result, crashes, now, hinted=False):
+def classify(end, result, crashes, now):
     if isinstance(result, Result):
         return {"merged": "merged-claimed", "handed-back": "handed-back", "stopped": "stopped"}[result.outcome]
     if end.rate_limited and end.resets_at is not None:
@@ -1410,9 +1637,8 @@ def classify(end, result, crashes, now, hinted=False):
     if end.account_refused is not None:
         return "account"
     # 2026-11-01-dispatch-spike.md, Prompts: a call the auto classifier refused is a hand-back; a relaunch would
-    # meet it again. The index hint's refusal is no deny: a rerun passes it, so a session that met only that one
-    # ended for some other reason and is a crash's, relaunched once.
-    if end.denials and not hinted:
+    # meet it again.
+    if end.denials:
         return "handed-back"
     return "relaunch" if crashes < 1 else "crash-hand-back"
 
@@ -1595,7 +1821,7 @@ def _launch_time(directory, gid, entry):
         return stamp.timestamp() if stamp else 0.0
 
 
-def _reason(decision, end, result, hinted=False):
+def _reason(decision, end, result):
     if isinstance(result, Result):
         return one_line(result.reason) if result.reason and decision != "merged-claimed" else None
     if decision in ("window", "week"):
@@ -1605,7 +1831,6 @@ def _reason(decision, end, result, hinted=False):
     if decision == "handed-back":
         return f"the session was refused {', '.join(sorted(set(end.denials)))} and wrote no result"
     crash = f"{'no result' if result is None else 'invalid result: ' + one_line(result.why, 200)}; exit {end.exit_code}"
-    crash += "; the index hint's refusal is advisory" if hinted and end.denials else ""
     return crash if decision == "relaunch" else f"a second crash: {crash}"
 
 
@@ -1689,6 +1914,7 @@ def _merged_unreported(root, gid, entry, worktree, issues):
                   {"worktree": worktree, "removed": False}, (NO_RESULT_MERGED,))
 
 
+@_holding_state
 def absorb(root, run, gid, run_refused=None):
     """Copy, validate and classify one executor's result and session, record them, and say what happened.
 
@@ -1752,9 +1978,8 @@ def absorb(root, run, gid, run_refused=None):
     transcript = transcript_path(str(Path(root) / worktree), end.session_id, _launch_time(directory, gid, entry))
     # Only a transcript the envelope names is this session's: the newest-file fallback may be another's.
     named = transcript if end.session_id is not None else None
-    hinted = not isinstance(result, Result) and advisory(end, named)
-    decision = classify(end, result, crashes, now(), hinted)
-    reason = _reason(decision, end, result, hinted)
+    decision = classify(end, result, crashes, now())
+    reason = _reason(decision, end, result)
     flagged = _unreviewed(entry, result, crashes)
     seen = flagged and reviewer_spawned(named)
     unreviewed = flagged and not seen
@@ -1832,6 +2057,7 @@ def _merge_problem(root, pr, oid, branch):
     return None
 
 
+@_holding_state
 def verify(root, run, gid):
     directory = run_dir(root, run)
     state = load_state(directory)
@@ -1893,6 +2119,7 @@ def sync_drop(root):
         yield "no sync branch"
 
 
+@_holding_state
 def sync_close(root, run, gid):
     directory = run_dir(root, run)
     state = load_state(directory)
@@ -2004,19 +2231,20 @@ def take_reading(directory, source):
         reading = read_weekly(source)
     except ReadingFailed as error:
         failure = str(error)
-    state = load_state(directory)
-    usage = state.setdefault("usage", {})
-    stamp = now().isoformat()
-    if failure is not None:
-        # A count and the latest reason, so a source broken all night does not grow state.json at every wake.
-        earlier = usage.get("failed") if isinstance(usage.get("failed"), dict) else {}
-        count = earlier.get("count") if _count(earlier.get("count")) else 0
-        usage["failed"] = {"count": count + 1, "at": stamp, "why": failure}
-    elif reading is not None:
-        # Only a real reading is a point, so a first wake with no source leaves the start for a later reading.
-        point = {"at": stamp, "percent_left": reading.percent_left, "resets_at": reading.resets_at.isoformat()}
-        usage["end" if "start" in usage else "start"] = point
-    save_state(directory, state)
+    with state_lock(directory):
+        state = load_state(directory)
+        usage = state.setdefault("usage", {})
+        stamp = now().isoformat()
+        if failure is not None:
+            # A count and the latest reason, so a source broken all night does not grow state.json at every wake.
+            earlier = usage.get("failed") if isinstance(usage.get("failed"), dict) else {}
+            count = earlier.get("count") if _count(earlier.get("count")) else 0
+            usage["failed"] = {"count": count + 1, "at": stamp, "why": failure}
+        elif reading is not None:
+            # Only a real reading is a point, so a first wake with no source leaves the start for a later reading.
+            point = {"at": stamp, "percent_left": reading.percent_left, "resets_at": reading.resets_at.isoformat()}
+            usage["end" if "start" in usage else "start"] = point
+        save_state(directory, state)
     return reading, failure
 
 
@@ -2070,8 +2298,8 @@ def wake(root, run, tasks_path, today, body_source, open_source, branch_source, 
     # A script the owner ran mid-night counts at the next wake, as one run before the night counted at `board`.
     resumed = resumes(root, candidates)[0]
     before = restored(resumed)
-    ready_map = {g.id: runnable(g, owned, open_set, today, bodies, flag, kept, before) for g in candidates}
-    lifted = released(candidates, ready_map, open_set, today, bodies, before)
+    ready_map = {g.id: runnable(g, owned, open_set, today, flag, kept, before) for g in candidates}
+    lifted = released(candidates, ready_map, open_set, today, before)
     claims = {g.id: group_claim(g, bodies) for g in candidates}
     # A moved group's In progress row has lost its conflicts cell, so the claim its Remaining rows made is kept.
     held_keys = {r.key for r in tasks.in_progress}
@@ -2104,6 +2332,7 @@ def wake(root, run, tasks_path, today, body_source, open_source, branch_source, 
     return out + ["end: held" if any(ok for ok, _ in ready_map.values()) else "end: drained"]
 
 
+@_holding_state
 def resume(root, run):
     """What each of this run's unfinished groups needs next; worktrees the run never recorded are not its own."""
     directory = run_dir(root, run)
@@ -2288,7 +2517,7 @@ def _took_owners(entry):
     return isinstance(decisions, list) and any(isinstance(d, str) and d.startswith(OWNER_DECISION) for d in decisions)
 
 
-def report(root, run, tasks_path, today, body_source, open_source, owned_source):
+def report(root, run, tasks_path, today, open_source, owned_source):
     directory = run_dir(root, run)
     state = load_state(directory)
     entries = {gid: entry for gid, entry in state.get("groups", {}).items() if isinstance(entry, dict)}
@@ -2360,14 +2589,13 @@ def report(root, run, tasks_path, today, body_source, open_source, owned_source)
     if held:
         interrupted.append(f"resume: run /dispatch again in the main checkout; it resumes run {run}")
     open_set = OpenIssues.of(open_source())
-    bodies = _bodies(tasks, directory, body_source, open_set.updated)
     left = []
     owned = owned_source()
     for group in groups(tasks):
-        ok, why = runnable(group, owned, open_set, today, bodies, flag, unlifted)
+        ok, why = runnable(group, owned, open_set, today, flag, unlifted)
         left.append(f"{group.id} wave {group.wave}: {'ready, not launched before the night ended' if ok else why}")
         needs += [f"#{row.number}: filed overnight, waits on a human" for row in group.rows
-                  if row.number in filed and _blocker(row, open_set, today, bodies) == "waits on a human"]
+                  if row.number in filed and _blocker(row, open_set, today) == "waits on a human"]
     left.append(f"Tracking: {len(tasks.tracking)} rows and Paused: {len(tasks.paused)} rows, which no night runs")
     spent = (usage or ["executors: no usage read"]) + _weekly_lines(state.get("usage"))
     sections = list(zip(REPORT_SECTIONS, (merged, needs, interrupted, [_issues_text(filed)], left, spent, syncs)))
@@ -2411,6 +2639,11 @@ def add_commands(sub):
     w.add_argument("--tasks", required=True)
     w.add_argument("--today")
     sub.add_parser("resume").add_argument("run")
+    h = sub.add_parser("handoff")
+    h.add_argument("group")
+    h.add_argument("script")
+    h.add_argument("--issues", type=int, nargs="+", required=True)
+    h.add_argument("--paths", nargs="+", required=True)
     f = sub.add_parser("filed")
     f.add_argument("run")
     f.add_argument("issue")
@@ -2467,6 +2700,9 @@ def command(args: argparse.Namespace, today, bodies_from, open_from, branch_from
     elif args.command == "wake":
         print("\n".join(wake(root, args.run, args.tasks, today, bodies_from, open_from, branch_from, weekly_from,
                               owned_from, red_from)))
+    elif args.command == "handoff":
+        data = write_resume_record(root, args.group, args.script, args.issues, args.paths)
+        print(f"{RESUME_RECORD} written: {data['script']}, its receipt {data['receipt']}, at {data['head']}")
     elif args.command == "filed":
         # The interview's filings and closes reach no `tasks place`, so Filed overnight learns of them here.
         issue = int(args.issue) if args.issue.isdecimal() and args.issue.isascii() else 0
@@ -2476,7 +2712,7 @@ def command(args: argparse.Namespace, today, bodies_from, open_from, branch_from
     elif args.command == "usage":
         print(usage_line(*take_reading(run_dir(root, args.run), weekly_from)))
     elif args.command == "report":
-        print("\n".join(report(root, args.run, args.tasks, today, bodies_from, open_from, owned_from)))
+        print("\n".join(report(root, args.run, args.tasks, today, open_from, owned_from)))
     else:
         print("\n".join(resume(root, args.run)))
     return 0
