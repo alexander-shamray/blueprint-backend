@@ -569,6 +569,7 @@ jobs:
       ordering: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.ordering }}
       inventory: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.inventory }}
       payments: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.payments }}
+      conformance: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.conformance }}
       shipping: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.shipping }}
       notifications: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.notifications }}
       privacy: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.privacy }}
@@ -651,6 +652,16 @@ jobs:
               # ADR-249's provider side, whose suite is Payments.Api.Tests.
               - 'tools/psp-simulator/**'
               - 'docs/protocols/**'
+            # ADR-259's conformance image: what its Dockerfile copies, and no
+            # service's tree, since the suite references nothing of Payments.
+            conformance:
+              - 'Directory.Build.props'
+              - 'Directory.Packages.props'
+              - 'global.json'
+              - '.dockerignore'
+              - '.editorconfig'
+              - 'tests/Payments.Conformance.Tests/**'
+              - 'tools/psp-simulator/**'
             # Shipping's filter reaches into Ordering's tree for the proto its
             # images copy, on the terms the BFF's entry below argues (§15.1).
             shipping:
@@ -1298,7 +1309,7 @@ jobs:
   # Built with an SBOM on a pull request, holding no grant while the branch's
   # Dockerfiles run; publish-images does the same on main and pushes, signs and
   # attests too, each by digest (ADR-109, ADR-197). `pipeline-gate images` asserts
-  # every Dockerfile under src/ appears below and every build has its SBOM.
+  # every Dockerfile under src/ and tests/ appears below with its SBOM.
   images:
     # Skipped on main alone: a skipped job is never expanded, so its one check is
     # named with the expression below unevaluated, and no pull request reads that.
@@ -1340,6 +1351,10 @@ jobs:
           - filter: payments
             image: payments-migrator
             dockerfile: src/Services/Payments/Payments.Migrator/Dockerfile
+          # ADR-259's suite, published for a connector elsewhere and rolled nowhere.
+          - filter: conformance
+            image: payments-conformance
+            dockerfile: tests/Payments.Conformance.Tests/Dockerfile
           - filter: shipping
             image: shipping-worker
             dockerfile: src/Services/Shipping/Shipping.Worker/Dockerfile
