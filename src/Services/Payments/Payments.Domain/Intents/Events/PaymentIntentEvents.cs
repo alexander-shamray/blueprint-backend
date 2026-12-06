@@ -23,6 +23,21 @@ public sealed record PaymentDeclinedDomainEvent(
     string Reason,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
+/// <summary>Raised when an authorised <see cref="PaymentIntent"/>'s money is taken (ADR-257).</summary>
+/// <param name="Amount">What was taken, which may be less than what was held.</param>
+public sealed record PaymentCapturedDomainEvent(
+    OrderId OrderId,
+    string Reference,
+    decimal Amount,
+    string Currency,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <summary>Raised once when a capture of a <see cref="PaymentIntent"/> is refused for good (ADR-257).</summary>
+public sealed record PaymentCaptureFailedDomainEvent(
+    OrderId OrderId,
+    string Reason,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
 /// <summary>Raised when a pending <see cref="PaymentIntent"/> first waits on its customer (ADR-248).</summary>
 public sealed record PaymentActionRequiredDomainEvent(
     OrderId OrderId,
