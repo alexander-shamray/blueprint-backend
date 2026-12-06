@@ -79,7 +79,7 @@ channel may leave unstated, and the port gains `FindAsync`.
 "Capture, get and read notification are served by the adapter and called by
 nothing yet" above no longer holds of capture, which `CapturePaymentHandler`
 calls on a despatch and for `CapturePayment`; and refund is called on a
-second path, a cancellation that finds the money captured. A captured
+further path, a cancellation that finds the money captured. A captured
 payment can now be refunded on cancellation, and the one-step refund this
 record makes "until" then is unchanged all the same.
 
