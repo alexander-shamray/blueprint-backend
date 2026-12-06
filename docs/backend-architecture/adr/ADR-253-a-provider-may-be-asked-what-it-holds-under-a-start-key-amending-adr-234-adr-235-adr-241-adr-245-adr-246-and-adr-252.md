@@ -102,7 +102,11 @@ real provider must answer from what it holds.
 No migration: an intent cancelled with no reference before this release
 owes no check and gains none, and one an old pod cancels during a rollout
 ends its check as before. An old pod's claim passes over what a new pod
-left owing.
+left owing. The exception is an intent a pod older than ADR-252 cancelled
+after a newer one opened it: that pod could not end the check, the claim
+passed the row over, and it is now taken. Past its grace, its first check
+is its last, and on a channel that cannot be asked that check issues
+Start once more for an order cancelled long before.
 
 Money a replayed Start finds taken in one step and not returned is still
 [ADR-246](ADR-246-money-taken-in-one-step-and-not-returned-is-kept-unreturned-and-the-cancellation-that-follows-declines-nothing.md)'s
