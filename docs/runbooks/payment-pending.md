@@ -75,8 +75,11 @@ Then ask what the checks are being told. A check that answers `pending` logs
 nothing; one the loop could not apply logs an error naming the order:
 
 ```logql
-{service_name="Payments.Worker"} |~ "<OrderId>"
+{service_name="Payments.Worker"} |~ "(?i)<OrderId>"
 ```
+
+The `(?i)` is needed: SQL Server prints the identifier in upper case and the
+log line carries it in lower.
 
 *"The provider holds the payment for order … as …, which was not applied"*
 is a payment for [`payment-review.md`](payment-review.md), whose alert will be
