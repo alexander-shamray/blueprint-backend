@@ -319,7 +319,15 @@ def _rowish(line: str) -> bool:
 
 
 def _looks_like_a_label(text: str) -> bool:
-    label = unicodedata.normalize("NFKC", _LABEL_MARKUP.sub("", html.unescape(text))).casefold()
+    # Markup is dropped as the page drops it, but `<Class:>` is an autolink the page shows as its text, and a
+    # reference may spell markup or be one, so the label is judged with markup kept and before decoding as well.
+    unescaped = html.unescape(text)
+    return any(_is_a_label(form) for form in (_LABEL_MARKUP.sub("", unescaped), unescaped,
+                                              _LABEL_MARKUP.sub("", text)))
+
+
+def _is_a_label(text: str) -> bool:
+    label = unicodedata.normalize("NFKC", text).casefold()
     label = "".join(c for c in label if c.isalnum() and c not in _INVISIBLE).translate(_SKELETON)
     return any(len(label) == len(want) and all(a == b or not a.isascii() for a, b in zip(label, want))
                for want in _LABELS)

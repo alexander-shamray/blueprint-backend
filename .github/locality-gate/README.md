@@ -64,19 +64,20 @@ for the first two; this gate is §3 enforced.
   case-free: indented, without its leading pipe, with a tab beside its
   label, in another case, with punctuation, marked up as emphasis, a code
   span, a link, a tag, a comment, an escape or a character reference, in
-  invisible or look-alike letters, or in a block quote or list item, since
-  GitHub may still show it as the table while the rows read are elsewhere.
+  an autolink such as `<Class:>`, whose text the page shows, in invisible
+  or look-alike letters, or in a block quote or list item, since GitHub
+  may still show it as the table while the rows read are elsewhere.
   A non-ASCII letter where the row has an ASCII one counts as a look-alike,
   failing closed, since only a confusables table could tell. The payload's
   `.claude/scripts/pr-locality.sh` refuses most of the forms above the same
   way, from the harness sync that brought it here. Only this gate refuses a
   row after a fence opened after a list item, block quote or HTML block when
   a line less indented than its opener sits inside it; a decoy label spelled
-  by a character reference, a non-ASCII letter or a tag whose quoted
-  attribute holds `>`; and a mid-line tag that is self-closed, outside the
-  helper's list of hiding elements, or whose closer follows a backtick,
-  backslash or link destination. There the helper passes a body CI refuses
-  until blueprint-harness mirrors them.
+  by a character reference, a non-ASCII letter, a tag whose quoted
+  attribute holds `>` or an autolink; and a mid-line tag that is
+  self-closed, outside the helper's list of hiding elements, or whose
+  closer follows a backtick, backslash or link destination. There the
+  helper passes a body CI refuses until blueprint-harness mirrors them.
 - [`classes.yml`](classes.yml), the one place the class → tree-set map
   lives. The contract's table states each class in words and cites the file.
   It is read by a parser that accepts the one shape the file's header states
