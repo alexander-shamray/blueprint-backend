@@ -40,8 +40,8 @@ on a burst that resolved itself. The overdue age is an hour for the reason
 a payment, `OrderFulfilmentSaga.PaymentTimeoutDelay` re-armed once, so a
 payment still pending then belongs to an order that has stopped waiting. It
 is exported as a bucket bound because a threshold between two bounds is read
-as whichever bound is nearer, and the SDK's default bounds stop short of
-three hours. The loop's faults get a rule because the worker has no bus: an
+as the bound below it, so an age just past that bound would fire, and the
+SDK's default bounds stop short of three hours. The loop's faults get a rule because the worker has no bus: an
 outage the API meets reaches an error queue, and one the worker meets alone
 reached nothing. They are tickets because the loop is itself the recovery:
 no one of these conditions stops an order, and the pair that does, a channel
