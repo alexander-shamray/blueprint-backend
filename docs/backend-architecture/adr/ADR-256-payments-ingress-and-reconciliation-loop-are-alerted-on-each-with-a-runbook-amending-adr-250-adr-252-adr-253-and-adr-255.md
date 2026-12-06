@@ -1,4 +1,4 @@
-# ADR-256 — Payments' notification ingress and reconciliation loop are alerted on, each with a runbook, amending ADR-252, ADR-253 and ADR-255
+# ADR-256 — Payments' ingress and reconciliation loop are alerted on, each with a runbook, amending ADR-250, ADR-252, ADR-253 and ADR-255
 
 **Decision.** Five rules in `deploy/observability/alerts/platform-alerts.yaml`
 read the counters of
@@ -21,7 +21,7 @@ Every one is a ticket and none a page. `limited`, `unknown_reference` and a
 request that names no configured channel are in no rule, and
 `payments.provider.unavailable` has none of its own. Four of the runbooks
 have a game-day script; the fourth alert's has a stated reason instead. The
-alerts and runbooks ADR-255, ADR-252 and
+alerts and runbooks ADR-250, ADR-252, ADR-255 and
 [ADR-253](ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)
 list as owed are these.
 **Why.** The loop made a lost notification survivable, and so made it
