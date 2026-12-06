@@ -3,7 +3,7 @@ namespace Web.Bff.Persistence;
 /// <summary>One order as the projection knows it: a column per fact E.6.10 returns, each set once (ADR-051).</summary>
 /// <remarks>
 /// Written and read through SQL, never through this type, which exists to define the table (§7.2). Every column
-/// but the key and the two BFF instants is nullable, because any of the eight order events can create it.
+/// but the key and the two BFF instants is nullable, because any of the nine order events can create it.
 /// </remarks>
 public sealed class OrderRow
 {
@@ -30,6 +30,11 @@ public sealed class OrderRow
     public DateTimeOffset? AuthorisedAt { get; private set; }
 
     public decimal? AuthorisedAmount { get; private set; }
+
+    /// <summary>What Payments took and when, which no response returns yet (ADR-257).</summary>
+    public DateTimeOffset? CapturedAt { get; private set; }
+
+    public decimal? CapturedAmount { get; private set; }
 
     public DateTimeOffset? RefundedAt { get; private set; }
 

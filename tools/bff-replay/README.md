@@ -1,6 +1,6 @@
 # bff-replay
 
-ADR-051's rebuild for the BFF's order projection. It sends the nine events
+ADR-051's rebuild for the BFF's order projection. It sends the ten events
 the projection reads to the BFF's queue, from the only place a delivered
 event still exists: its publisher's outbox.
 
@@ -144,7 +144,7 @@ name from before a rename ([§9.4](../../docs/backend-architecture/09-messaging.
 is one it cannot select or send. Before anything is deleted it reads every
 name the window's rows carry; a name the contracts do not carry stops a
 `--reset` and names the publisher, the name and the row count. The tool
-cannot tell whether such a name was one of the nine, so a retired contract
+cannot tell whether such a name was one of the ten, so a retired contract
 version (§9.2) stops a reset as a rename does, and for the same reason: the
 reset could delete facts the replay cannot resend. A repair deletes nothing,
 so it runs and prints the same names as not replayed. The refusal lifts when
@@ -171,7 +171,7 @@ rows it left unsent because the inbox had handled them.
   contract's exchange.
 - It sends no unprocessed row: those are still the publisher's dispatcher's,
   and reach the queue that way.
-- It sends nothing outside ADR-051's nine, whatever else the outboxes hold.
+- It sends nothing outside ADR-051's ten, whatever else the outboxes hold.
 - It is not built into an image. It runs where an operator can reach the six
   connections, and its suite is the BFF's, because the proof that it works is
   the BFF's own consumers rebuilding the projection they built the first time.

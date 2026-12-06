@@ -18,7 +18,7 @@ public sealed class ProjectionSchemaTests(BffServiceFixture fixture) : IAsyncLif
     [Fact]
     public async Task An_order_row_needs_only_its_key_and_the_two_instants()
     {
-        // Any of the eight order events can create the row, so every fact column has to start empty.
+        // Any of the nine order events can create the row, so every fact column has to start empty.
         Guid orderId = Guid.CreateVersion7();
 
         await fixture.ExecuteAsync(
@@ -96,6 +96,8 @@ public sealed class ProjectionSchemaTests(BffServiceFixture fixture) : IAsyncLif
     [InlineData("Currency", "N'GBP'", "CK_Orders_Total")]
     [InlineData("AuthorisedAmount, PaymentCurrency", "59.97, N'GBP'", "CK_Orders_Authorisation")]
     [InlineData("RefundedAt", "SYSDATETIMEOFFSET()", "CK_Orders_Refund")]
+    [InlineData("CapturedAt", "SYSDATETIMEOFFSET()", "CK_Orders_Capture")]
+    [InlineData("CapturedAmount, PaymentCurrency", "59.97, N'GBP'", "CK_Orders_Capture")]
     [InlineData("PaymentActionKind", "N'redirect'", "CK_Orders_PaymentAction")]
     [InlineData("PaymentActionExpiresAt", "SYSDATETIMEOFFSET()", "CK_Orders_PaymentAction")]
     public async Task Half_of_a_pair_is_refused_by_the_constraint_that_holds_it(

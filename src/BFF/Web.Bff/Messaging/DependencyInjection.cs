@@ -56,6 +56,7 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentAuthorised>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentActionRequired>>();
+            x.AddConsumer<IntegrationEventConsumer<PaymentCaptured>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentRefunded>>();
             x.AddConsumer<IntegrationEventConsumer<ShipmentDispatched>>();
             x.AddConsumer<IntegrationEventConsumer<ShipmentDelivered>>();
@@ -103,6 +104,9 @@ public static class DependencyInjection
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentActionRequired>>(
                             context,
                             ByOrder<PaymentActionRequired>(byOrder, m => m.OrderId));
+                        e.ConfigureConsumer<IntegrationEventConsumer<PaymentCaptured>>(
+                            context,
+                            ByOrder<PaymentCaptured>(byOrder, m => m.OrderId));
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentRefunded>>(
                             context,
                             ByOrder<PaymentRefunded>(byOrder, m => m.OrderId));
