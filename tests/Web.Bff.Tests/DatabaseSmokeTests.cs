@@ -20,7 +20,7 @@ public sealed class DatabaseSmokeTests(BffServiceFixture fixture)
 
         // Named, since a count passes on a different migration of the same length.
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(12);
+        applied.Length.ShouldBe(13);
         applied[0].ShouldEndWith("_AddOrderProjection");
         applied[1].ShouldEndWith("_IndexUnattributedOrders");
         applied[2].ShouldEndWith("_AddPersonalDataErasures");
@@ -33,6 +33,7 @@ public sealed class DatabaseSmokeTests(BffServiceFixture fixture)
         applied[9].ShouldEndWith("_DropInboxHandledAtIndex");
         applied[10].ShouldEndWith("_AddOrderPaymentAction");
         applied[11].ShouldEndWith("_AddOrderCapture");
+        applied[12].ShouldEndWith("_AddOrderRefunds");
     }
 
     [Fact]

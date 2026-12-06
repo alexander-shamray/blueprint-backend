@@ -216,20 +216,47 @@ public sealed class OrderProjection(
         {DeleteOwnerlessErasedSql}
         """;
 
+    /// <summary>ADR-258: each refund is kept once under its id, and the order's amount is their sum.</summary>
     private const string RefundedSql =
         $"""
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+
         MERGE bff.Orders WITH (HOLDLOCK) AS target
         USING (SELECT OrderId = @OrderId) AS source
             ON target.OrderId = source.OrderId
         WHEN NOT MATCHED THEN
-            INSERT (OrderId, PaymentCurrency, RefundedAt, RefundedAmount, FirstSeenAt, AsOf)
-            VALUES (@OrderId, @PaymentCurrency, @OccurredAt, @Amount, @Now, @Now)
-        WHEN MATCHED AND target.RefundedAt IS NULL THEN
-            UPDATE SET
-                PaymentCurrency = COALESCE(target.PaymentCurrency, @PaymentCurrency),
-                RefundedAt      = @OccurredAt,
-                RefundedAmount  = @Amount,
-                AsOf            = @Now;
+            INSERT (OrderId, FirstSeenAt, AsOf)
+            VALUES (@OrderId, @Now, @Now);
+
+        -- A refund the version before wrote has no row yet, so it is kept under its order's id before the sum.
+        -- UPDLOCK makes two refunds of one order wait for each other.
+        INSERT INTO bff.OrderRefunds (OrderId, RefundId, Amount, RefundedAt)
+        SELECT o.OrderId, o.OrderId, o.RefundedAmount, o.RefundedAt
+        FROM bff.Orders o WITH (UPDLOCK, HOLDLOCK)
+        WHERE o.OrderId = @OrderId
+            AND o.RefundedAt IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM bff.OrderRefunds r WHERE r.OrderId = o.OrderId);
+
+        INSERT INTO bff.OrderRefunds (OrderId, RefundId, Amount, RefundedAt)
+        SELECT @OrderId, @RefundId, @Amount, @OccurredAt
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM bff.OrderRefunds WITH (UPDLOCK, HOLDLOCK)
+            WHERE OrderId = @OrderId
+                AND RefundId = @RefundId);
+
+        -- Only a refund not seen before writes the order, so a second copy leaves AsOf as it was.
+        IF @@ROWCOUNT > 0
+            UPDATE bff.Orders
+            SET
+                PaymentCurrency = COALESCE(PaymentCurrency, @PaymentCurrency),
+                RefundedAt      = (SELECT MIN(r.RefundedAt) FROM bff.OrderRefunds r WHERE r.OrderId = @OrderId),
+                RefundedAmount  = (SELECT SUM(r.Amount) FROM bff.OrderRefunds r WHERE r.OrderId = @OrderId),
+                AsOf            = @Now
+            WHERE OrderId = @OrderId;
+
+        COMMIT;
 
         {DeleteOwnerlessErasedSql}
         """;
@@ -394,14 +421,27 @@ public sealed class OrderProjection(
             integrationEvent.OccurredAt,
             ct);
 
-    public Task HandleAsync(PaymentRefunded integrationEvent, CancellationToken ct) =>
-        PaymentAsync(
+    public Task HandleAsync(PaymentRefunded integrationEvent, CancellationToken ct)
+    {
+        // As PaymentAsync refuses it: an amount whose currency cannot be stored is a number nobody can render.
+        if (CurrencyOf(integrationEvent.Currency, integrationEvent.OrderId) is not { } currency)
+            return Task.CompletedTask;
+
+        return WriteAsync(
             RefundedSql,
-            integrationEvent.OrderId,
-            integrationEvent.Currency,
-            integrationEvent.Amount,
-            integrationEvent.OccurredAt,
+            new
+            {
+                integrationEvent.OrderId,
+
+                // ADR-258: a message of the version before names no refund, and an order had one.
+                RefundId = integrationEvent.RefundId ?? integrationEvent.OrderId,
+                PaymentCurrency = currency,
+                integrationEvent.OccurredAt,
+                integrationEvent.Amount,
+                Now = clock.GetUtcNow()
+            },
             ct);
+    }
 
     public Task HandleAsync(ShipmentDispatched integrationEvent, CancellationToken ct) =>
         WriteAsync(
