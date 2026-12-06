@@ -897,8 +897,8 @@ Respawn between tests keeps them isolated at a fraction of the cost.
 > for the instrumentation reason `docs/testing.md` gives.
 >
 > **Three stages are three new ways to select nothing**, and that is what the
-> pipeline gate's `stages` check (`.github/pipeline-gate/`) is for: `dotnet
-> test` exits **zero** on a filter that matches no test, so each stage can be
+> pipeline gate's `stages` check (`.github/pipeline-gate/`) is for: each
+> stage ignores the runner's no-tests exit (ADR-254), so each stage can be
 > green and empty. The gate asserts a floor on each stage's count, that every
 > test project in `Platform.slnx` ran in one of them, and that no test ran in
 > two — the last of which is what makes "exhaustive and disjoint" a check rather
