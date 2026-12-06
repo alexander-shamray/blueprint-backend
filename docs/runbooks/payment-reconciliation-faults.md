@@ -67,7 +67,7 @@ The worker logs every faulted check, with the order's id and the channel:
 | *The provider did not answer within the budget* | The provider is slow or unreachable from this pod: `networkPolicy.paymentProvider` and `paymentProvider.baseUrl` in `deploy/helm/payments-worker/values.yaml` |
 | *The provider answered … after every retry* | The provider is answering with the status the message names, one the adapter's pipeline had already retried |
 | *has an open circuit* | The channel's circuit opened on the faults above and is refusing calls unsent; find the first one |
-| *No payment channel named … is configured* | A payment names a channel this host no longer holds. The API refuses to start on that; the worker does not check it |
+| *No payment channel named … is configured* | A payment names a channel this host no longer holds. Neither host refuses to start on that: the API logs *"Open payments name channel …, which Payments:Channels does not configure"* once as it starts and runs on, and the worker does not check it |
 | Anything else | An answer the adapter does not read as a verdict or an outage, such as a key the provider refuses: the worker mounts it from `paymentProvider.apiKeySecretRef` |
 
 *"… was refused with …; the row backs off"* names an error code and no
