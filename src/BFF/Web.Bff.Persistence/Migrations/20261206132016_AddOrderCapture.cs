@@ -5,7 +5,8 @@ namespace Web.Bff.Persistence.Migrations;
 /// <summary>An order keeps what Payments took and when, which no response returns yet (ADR-257).</summary>
 /// <remarks>
 /// Additive and nullable, and the currency's constraint is widened to count the new amount, so the version
-/// before reads and writes the table as it did (§7.4).
+/// before reads and writes the table as it did (§7.4). Down clears the currency of a row only a capture gave
+/// one, which the narrower constraint would refuse.
 /// </remarks>
 public partial class AddOrderCapture : Migration
 {
@@ -70,6 +71,10 @@ public partial class AddOrderCapture : Migration
             name: "CapturedAt",
             schema: "bff",
             table: "Orders");
+
+        migrationBuilder.Sql(
+            "UPDATE bff.Orders SET PaymentCurrency = NULL " +
+            "WHERE PaymentCurrency IS NOT NULL AND AuthorisedAmount IS NULL AND RefundedAmount IS NULL;");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_Orders_PaymentCurrency",
