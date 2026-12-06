@@ -179,7 +179,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     }
 
     /// <summary>A capture was refused for good; the intent stays authorised and a person decides (ADR-257).</summary>
-    /// <remarks>Once: the capture's key would replay the refusal, so a later trigger asks nobody again.</remarks>
+    /// <remarks>Once (ADR-257): the capture's key would replay the refusal, so a later trigger asks nobody.</remarks>
     public bool RecordCaptureFailure(string reason, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(reason))
