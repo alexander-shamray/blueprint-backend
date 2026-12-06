@@ -93,15 +93,16 @@ about the pyramid. Where they disagree, this chapter wins.
 > test` runs on Microsoft.Testing.Platform
 > ([ADR-254](adr/ADR-254-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md)),
 > where a filter that selects nothing in a project exits 8. A stage run over
-> the whole solution has to ignore that exit, because most projects hold
-> none of a stage's tests, and then it exits **zero** on a stage that ran
-> nothing — green CI over a suite nothing executed. So each stage is counted
-> rather than trusted (`docs/testing.md`). Every test project under `tests/`
-> references `xunit.v3`, and takes the runner's extensions from
-> `Directory.Build.props` by its name. The `*.TestSupport` libraries reference
-> neither: they are not test projects (§4.1), hold no `[Fact]`, and take the
-> fixture contract from `xunit.v3.extensibility.core` instead, which is what
-> lets a library share a fixture without becoming a suite.
+> the whole solution has to ignore that exit, because one project holding
+> none of a stage's tests would fail the run, and then it exits **zero** on a
+> stage that ran nothing — green CI over a suite nothing executed. So each
+> stage is counted rather than trusted (`docs/testing.md`). Every test
+> project under `tests/` references `xunit.v3`, and takes the runner's
+> extensions from `Directory.Build.props` by its name. The `*.TestSupport`
+> libraries reference neither: they are not test projects (§4.1), hold no
+> `[Fact]`, and take the fixture contract from `xunit.v3.extensibility.core`
+> instead, which is what lets a library share a fixture without becoming a
+> suite.
 
 ## 12.2 The TDD cycle applied
 
