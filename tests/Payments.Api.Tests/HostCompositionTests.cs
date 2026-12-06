@@ -16,22 +16,23 @@ public class HostCompositionTests
     public void The_api_host_runs_the_loops_it_ran_as_the_only_host()
     {
         // Recorded from the composition before it took a host; a loop that moves is a decision, so it fails here.
+        // Unsorted: registration order is start order and its reverse stop order, which DependencyInjection.cs
+        // states is behaviour (the dispatcher after the bus, the purge last).
         string[] loops =
         [
             .. Composed()
                 .Where(d => d.ServiceType == typeof(IHostedService))
                 .Select(d => d.ImplementationType?.Name ?? "(factory)")
-                .Order(StringComparer.Ordinal)
         ];
 
         loops.ShouldBe(
         [
-            "HealthCheckPublisherHostedService",
-            "MassTransitHostedService",
             "MessageTypeMapValidator",
             "MetricsInitialiser",
-            "OutboxDispatcher",
+            "HealthCheckPublisherHostedService",
+            "MassTransitHostedService",
             "OutboxWakeValidator`1",
+            "OutboxDispatcher",
             "RetentionPurgeService"
         ]);
     }
