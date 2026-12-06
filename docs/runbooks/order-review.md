@@ -781,8 +781,13 @@ intent it named had already been ended by a cancellation
 ([ADR-241](../backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
 Payments cancelled that payment at the provider when the order was cancelled,
 so the provider has contradicted its own answer, or the customer paid in the
-moment between the two. **The order is cancelled and stays cancelled, and the
-customer may be out of pocket**: nothing here returns the money.
+moment between the two. **The order is cancelled and stays cancelled.**
+For an intent that reads `Cancelled`, Payments' worker voids the
+authorisation or refunds the capture at the provider on its next
+reconciliation pass
+([ADR-255](../backend-architecture/adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)),
+so the money is usually back before this row is read. **Confirm it; do not
+assume it**: the worker may be switched off, and a provider may refuse.
 
 No saga raised this row, so there is no instance to look for and
 [`stuck-saga.md`](stuck-saga.md) does not apply. It can arrive hours after
@@ -790,9 +795,18 @@ the cancellation, whenever the provider sent the event.
 
 1. Read what Payments holds: `GET /api/v1/payments/{orderId}` with
    `payments:admin`. The intent is `Cancelled` and carries the provider's
-   reference.
+   reference. `paidAfterCancellationAt` is when the money was reported, and
+   `returnedAt` is when Payments recorded it as back. **With `returnedAt`
+   set, go to step 4.** An intent that reads `Authorised` instead is a
+   capture of an authorisation the cancellation voided
+   ([ADR-245](../backend-architecture/adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)):
+   nothing returns that money, so refund it at the provider by hand and go
+   to step 4.
 2. Find the event in Payments' own log, which says what the provider
-   reported and when:
+   reported and when. No row means a reconciliation check found the money
+   and no notification said so
+   ([ADR-252](../backend-architecture/adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md));
+   step 3's `PaidAfterCancellationReportedAt` is then when:
 
    ```sql
    SELECT Channel, EventId, Kind, Amount, Currency, OccurredAt, ReceivedAt
@@ -801,9 +815,27 @@ the cancellation, whenever the provider sent the event.
        AND Outcome = 'late';
    ```
 
-3. Look the reference up in the provider's own console. If the payment
-   stands there, void or refund it there, by hand: no command in this
-   platform does it yet.
+3. With no `returnedAt`, find out why before touching the provider. The
+   intent's `NextCheckAt` says whether Payments is still trying:
+
+   ```sql
+   SELECT Status, Reference, NextCheckAt, CheckAttempts,
+       PaidAfterCancellationReportedAt, PaidAfterCancellationReturnedAt
+   FROM payments.PaymentIntents
+   WHERE OrderId = @orderId;
+   ```
+
+   - **`NextCheckAt` is set.** The return is still owed and will be tried:
+     the pass has not reached it, the provider is unreachable, a refund is
+     accepted and not yet settled, or `payments-reconciliation` is switched
+     off. Refunding by hand now races it. Wait, or switch the worker on.
+   - **`NextCheckAt` is null.** Nothing retries it. Either the provider
+     refused the refund, and `payments-worker` logged *"The provider
+     refused to return the payment for cancelled order …"* with its reason;
+     or the last check past the grace found no payment under the reference;
+     or `PaidAfterCancellationReportedAt` predates the release that added
+     the return. Look the reference up in the provider's own console and
+     void or refund there, by hand, whatever still stands.
 4. Resolve the row with the provider's own record of what was returned.
 
 **More than one of these for a channel in a day is a fault in the

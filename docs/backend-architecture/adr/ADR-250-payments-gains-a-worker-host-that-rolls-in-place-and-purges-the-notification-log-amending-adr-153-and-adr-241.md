@@ -135,6 +135,12 @@ ended on its bound, after which the next starts at once, and "reported as
 late a second time", since that report is made once. Of the work this
 record lists as owed the loop and its switch are done.
 
+**Amended by
+[ADR-255](ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)**,
+under which the reconciliation loop returns a late payment's money for a
+`Cancelled` intent; money captured after a void is still only reported. Of the
+work this record lists as owed that return is done.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
