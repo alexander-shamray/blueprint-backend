@@ -99,7 +99,7 @@ the checks of a late payment with no return recorded, as it ends any
 other's.
 
 **Amended by
-[ADR-256](ADR-256-payments-notification-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-252-adr-253-and-adr-255.md)**:
+[ADR-256](ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)**:
 `unreturned` raises an alert of its own kind, and the alerts on the loop's
 outcomes and their runbooks are done. "With no alert" and "still owed"
 above no longer hold.
