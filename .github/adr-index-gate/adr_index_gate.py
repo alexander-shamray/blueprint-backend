@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Fail the build on an Appendix A index that is not one row per ADR file, in number order.
 
-The subject is the files under adr/ and the table that indexes them; the README owns the claim and why the
-file merges by union.
+The subject is adr/ and the table indexing it; the README owns the claim and why the file merges by union.
 """
 
 from __future__ import annotations

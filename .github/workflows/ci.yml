@@ -297,7 +297,7 @@ jobs:
       - name: Every tracked path leaves a worktree room for its slug on Windows
         run: python .github/path-length-gate/path_length_gate.py
 
-      # Appendix A merges by union (#2352), so two rows for one number or rows
+      # Appendix A merges by union, so two rows for one number or rows
       # out of order arrive without a conflict; this is where they are refused.
       - name: Test the ADR index gate
         working-directory: .github/adr-index-gate
