@@ -140,6 +140,35 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task The_admin_read_shows_money_reported_after_a_cancellation_and_whether_it_went_back()
+    {
+        // ADR-255: the review a late payment raises is closed against this read.
+        Guid order = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt, CancelledAt)
+            VALUES ({0}, NEWID(), 42.10, 'EUR', {1}, {2});
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Status, Amount, Currency, Channel, Reference, CreatedAt, PaidAfterCancellationReportedAt,
+                 PaidAfterCancellationReturnedAt)
+            VALUES ({0}, 'Cancelled', 42.10, 'EUR', 'default', 'psp_x', {2}, {2}, {3});
+            """,
+            order,
+            Placed,
+            IntentCreated,
+            Voided);
+
+        using HttpClient client = Admin();
+
+        PaymentView? view = await client.GetFromJsonAsync<PaymentView>(
+            $"/v1/payments/{order}",
+            TestContext.Current.CancellationToken);
+
+        view!.Intent!.PaidAfterCancellationAt.ShouldBe(IntentCreated);
+        view.Intent.ReturnedAt.ShouldBe(Voided);
+    }
+
+    [Fact]
     public async Task An_order_Payments_never_heard_of_reads_404()
     {
         using HttpClient client = Admin();
