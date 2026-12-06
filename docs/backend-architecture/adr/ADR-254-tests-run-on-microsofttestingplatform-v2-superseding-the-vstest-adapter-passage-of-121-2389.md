@@ -20,8 +20,8 @@ exit 8.
 This supersedes the passage of [§12.1](../12-test-strategy.md) that rested
 discovery on a VSTest adapter.
 **Why.** `xunit.v3` 4 ships only for Microsoft.Testing.Platform v2, and its
-MSBuild target refuses VSTest-mode `dotnet test` on the .NET 10 SDK, so all
-31 suites failed under every command this repository runs (#2389).
+MSBuild target refuses VSTest-mode `dotnet test` on the .NET 10 SDK, so every
+suite failed under every command this repository runs (#2389).
 Staying on 3.x would freeze the framework. The `xunit.v3.mtp-off` variant
 would keep VSTest, but it breaks the mutation sweep, whose Stryker runner is
 pinned to the testing platform because VSTest reported false clean results.
