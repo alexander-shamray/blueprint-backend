@@ -43,14 +43,15 @@ public abstract class FulfilmentJourney(JourneyWorld world)
                 OrderStatus: "Shipped",
                 SagaState: OrderSnapshot.None,
                 ShipmentStatus: "Delivered",
+                PaymentStatus: "Captured",
                 Reserved: 0
             },
             Deadlines.Confirmed + Deadlines.Dispatched + Deadlines.Delivered,
-            "the order shipped, its shipment delivered, its saga finished and its reservation consumed");
+            "the order shipped, its shipment delivered, its saga finished, its reservation consumed and its " +
+            "money taken on the despatch (ADR-257)");
 
         OrderSnapshot done = trace.Latest!;
         done.Available.ShouldBe(Stocked - Quantity, "the two units left stock for good");
-        done.PaymentStatus.ShouldBe("Authorised");
         trace.ShouldHaveBeenLegal();
 
         await Convergence.UntilAsync(
