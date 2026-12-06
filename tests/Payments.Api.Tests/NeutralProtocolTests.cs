@@ -58,7 +58,55 @@ public sealed class NeutralProtocolTests : IDisposable
     [Fact]
     public async Task The_simulator_offers_every_capability()
     {
-        (await Provider.CapabilitiesAsync(Ct)).ShouldBe(new ProviderCapabilities(true, true, true, true));
+        (await Provider.CapabilitiesAsync(Ct)).ShouldBe(new ProviderCapabilities(true, true, true, true, true));
+    }
+
+    [Fact]
+    public async Task Capabilities_that_leave_the_read_by_start_key_unstated_do_not_offer_it()
+    {
+        Answers(
+            "/v2/capabilities",
+            200,
+            "{\"holdBeforeCapture\":true,\"partialCapture\":true,\"partialRefund\":true,\"void\":true}",
+            get: true);
+
+        (await Provider.CapabilitiesAsync(Ct)).ShouldBe(new ProviderCapabilities(true, true, true, true, false));
+    }
+
+    [Fact]
+    public async Task A_find_of_a_key_nothing_was_started_under_is_null_and_not_a_fault()
+    {
+        (await Provider.FindAsync($"start:{Order}", Ct)).ShouldBeNull();
+
+        _server.LogEntries.ShouldHaveSingleItem().RequestMessage!.AbsolutePath.ShouldBe($"/v2/starts/start:{Order}");
+    }
+
+    [Theory]
+    [InlineData("0a17", ProviderPayment.Authorised, 0)]
+    [InlineData("0c17", ProviderPayment.Captured, 42.10)]
+    public async Task A_find_answers_the_payment_started_under_the_key(string ending, string status, decimal captured)
+    {
+        string key = $"start:7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c{ending}";
+
+        ProviderPayment payment = (await Provider.FindAsync(key, Ct)).ShouldNotBeNull();
+
+        payment.Reference.ShouldBe($"psp_{key}");
+        payment.Status.ShouldBe(status);
+        payment.AuthorisedAmount.ShouldBe(42.10m);
+        payment.CapturedAmount.ShouldBe(captured);
+        _server.LogEntries.ShouldHaveSingleItem().RequestMessage!.Headers!.Keys.ShouldNotContain("Idempotency-Key");
+    }
+
+    [Theory]
+    [InlineData(500, "{}")]
+    [InlineData(200, "{\"status\":\"authorised\",\"authorisedMinor\":1,\"capturedMinor\":0,\"currency\":\"EUR\"}")]
+    [InlineData(200, "{\"reference\":\"psp_x\",\"status\":\"lost\",\"authorisedMinor\":1,\"capturedMinor\":0," +
+        "\"currency\":\"EUR\"}")]
+    public async Task A_find_answered_outside_the_protocol_is_a_fault(int status, string body)
+    {
+        Answers("/v2/starts/start:x", status, body, get: true);
+
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(() => Provider.FindAsync("start:x", Ct));
     }
 
     [Theory]

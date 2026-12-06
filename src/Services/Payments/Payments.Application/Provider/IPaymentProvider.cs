@@ -21,6 +21,10 @@ public interface IPaymentProvider
     /// <summary>Null where the provider holds no payment under the reference.</summary>
     Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct);
 
+    /// <summary>The payment a Start opened under its key; null where the provider holds none.</summary>
+    /// <remarks>ADR-253: only a channel whose <see cref="ProviderCapabilities.ReadByKey"/> is true is asked.</remarks>
+    Task<ProviderPayment?> FindAsync(string key, CancellationToken ct);
+
     /// <summary>Authenticates an inbound request, which is the channel's to do and never the endpoint's.</summary>
     /// <exception cref="NotificationRejectedException">It is not this channel's, or not readable.</exception>
     ProviderNotification ReadNotification(ProviderNotificationRequest request, DateTimeOffset now);

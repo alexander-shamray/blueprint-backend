@@ -29,7 +29,7 @@ internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOp
             SELECT TOP (@BatchSize) *
             FROM payments.PaymentIntents WITH (UPDLOCK, READPAST, ROWLOCK)
             WHERE NextCheckAt <= @Now
-                AND (Status = 'Pending' OR (Status = 'Cancelled' AND Reference IS NOT NULL))
+                AND Status IN ('Pending', 'Cancelled')
                 AND CreatedAt <= @OpenedBy
                 AND (LockedUntil IS NULL OR LockedUntil < @Now)
             ORDER BY NextCheckAt

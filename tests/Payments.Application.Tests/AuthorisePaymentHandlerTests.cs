@@ -1,98 +1,41 @@
 using Common.Application;
-using Payments.Application.Intents.ApplyStartResult;
 using Payments.Application.Intents.AuthorisePayment;
-using Payments.Application.Intents.OpenPayment;
-using Payments.Application.Provider;
+using Payments.Application.Intents.StartPayment;
 using Shouldly;
 using Xunit;
 
 namespace Payments.Application.Tests;
 
-/// <summary>ADR-235's order of work: one unit, the provider with no unit open, a second unit.</summary>
+/// <summary>§3.2's command is the bus's name for the work <see cref="StartPaymentCommand"/> does (ADR-253).</summary>
 public class AuthorisePaymentHandlerTests
 {
     private static readonly Guid Order = Guid.Parse("22222222-2222-2222-2222-222222222222");
-    private static readonly Guid Payer = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly StartRequest Start = new(Order, Payer, 42.10m, "EUR");
 
-    private readonly List<string> _steps = [];
-    private readonly ScriptedDispatcher _dispatcher;
-    private readonly RecordingProvider _provider = new();
-    private readonly OneChannel _channels;
-
-    public AuthorisePaymentHandlerTests()
-    {
-        _dispatcher = new ScriptedDispatcher(_steps);
-        _channels = new OneChannel(new SteppedProvider(_provider, _steps));
-    }
+    private readonly Dispatcher _dispatcher = new();
 
     private Task<Result> Authorise() =>
-        new AuthorisePaymentHandler(_dispatcher, _channels).HandleAsync(
+        new AuthorisePaymentHandler(_dispatcher).HandleAsync(
             new AuthorisePaymentCommand(Order, 42.10m, "EUR"),
             TestContext.Current.CancellationToken);
 
-    [Fact]
-    public async Task The_provider_is_asked_between_the_two_units()
+    [Theory]
+    [InlineData(StartOutcomes.Started)]
+    [InlineData(StartOutcomes.Acknowledged)]
+    [InlineData(StartOutcomes.NothingHeld)]
+    public async Task Whatever_the_work_came_to_the_delivery_is_done(string outcome)
     {
-        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start));
-        _provider.Answer = new StartResult.Authorised("psp_1");
+        _dispatcher.Answer = Result.Success(outcome);
 
-        Result result = await Authorise();
+        (await Authorise()).IsSuccess.ShouldBeTrue();
 
-        result.IsSuccess.ShouldBeTrue();
-        _steps.ShouldBe(["open", "start", "apply"]);
-        _dispatcher.Sent.OfType<OpenPaymentCommand>()
-            .ShouldHaveSingleItem()
-            .ShouldBe(new OpenPaymentCommand(Order, 42.10m, "EUR"));
-        _provider.Requests.ShouldHaveSingleItem().ShouldBe(Start);
-        _channels.Asked.ShouldBe(["second"], "the channel the first unit named, not the default of the moment");
-        _dispatcher.Sent.OfType<ApplyStartResultCommand>()
-            .ShouldHaveSingleItem()
-            .ShouldBe(new ApplyStartResultCommand(Order, new StartResult.Authorised("psp_1")));
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new StartPaymentCommand(Order, 42.10m, "EUR"));
     }
 
     [Fact]
-    public async Task Nothing_to_start_asks_no_provider()
-    {
-        _dispatcher.Opened = Result.Success(new OpenedPayment("second", null));
-
-        Result result = await Authorise();
-
-        result.IsSuccess.ShouldBeTrue();
-        _steps.ShouldBe(["open"]);
-        _provider.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task A_start_that_fails_leaves_the_intent_pending()
-    {
-        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start));
-        _provider.StartFault = new PaymentProviderUnavailableException("down");
-
-        await Should.ThrowAsync<PaymentProviderUnavailableException>(Authorise);
-
-        _steps.ShouldBe(["open", "start"], "the fault leaves the handler, and the redelivery asks again");
-    }
-
-    [Fact]
-    public async Task A_refused_first_unit_is_the_commands_refusal()
+    public async Task A_refusal_is_the_commands_refusal()
     {
         Error refused = Error.Rule("payments.refused", "Refused.");
-        _dispatcher.Opened = Result.Failure<OpenedPayment>(refused);
-
-        Result result = await Authorise();
-
-        result.IsFailure.ShouldBeTrue();
-        result.Error.ShouldBe(refused);
-        _steps.ShouldBe(["open"]);
-    }
-
-    [Fact]
-    public async Task The_second_units_outcome_is_the_commands()
-    {
-        Error refused = Error.Rule("payments.refused", "Refused.");
-        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start));
-        _dispatcher.Applied = Result.Failure<StartApplied>(refused);
+        _dispatcher.Answer = Result.Failure<string>(refused);
 
         Result result = await Authorise();
 
@@ -100,74 +43,19 @@ public class AuthorisePaymentHandlerTests
         result.Error.ShouldBe(refused);
     }
 
-    [Fact]
-    public async Task Money_the_second_unit_left_unreturned_faults_after_that_unit()
+    private sealed class Dispatcher : IDispatcher
     {
-        // ADR-246: the unit has committed where the money is, and the fault is what puts it before a person.
-        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start));
-        _dispatcher.Applied = Result.Success(new StartApplied("taken as psp_1, and its return is pending."));
-
-        PaymentMismatchException fault = await Should.ThrowAsync<PaymentMismatchException>(Authorise);
-
-        fault.Message.ShouldBe("taken as psp_1, and its return is pending.");
-        _steps.ShouldBe(["open", "start", "apply"]);
-    }
-
-    private sealed class ScriptedDispatcher(List<string> steps) : IDispatcher
-    {
-        public Result<OpenedPayment> Opened { get; set; } = Result.Success(new OpenedPayment("second", null));
-
-        public Result<StartApplied> Applied { get; set; } = Result.Success(StartApplied.Recorded);
+        public Result<string> Answer { get; set; } = Result.Success(StartOutcomes.Started);
 
         public List<object> Sent { get; } = [];
 
         public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken ct = default)
         {
             Sent.Add(command);
-
-            object answer = command switch
-            {
-                OpenPaymentCommand => Step("open", Opened),
-                ApplyStartResultCommand => Step("apply", Applied),
-                _ => throw new NotSupportedException($"{command.GetType().Name} is not this handler's to send.")
-            };
-
-            return Task.FromResult((TResult)answer);
+            return Task.FromResult((TResult)(object)Answer);
         }
 
         public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken ct = default) =>
             throw new NotSupportedException("The handler asks no query.");
-
-        private object Step(string name, object answer)
-        {
-            steps.Add(name);
-            return answer;
-        }
-    }
-
-    /// <summary>Puts the provider's call in the same list the dispatcher writes its two into.</summary>
-    private sealed class SteppedProvider(RecordingProvider inner, List<string> steps) : IPaymentProvider
-    {
-        public Task<StartResult> StartAsync(StartRequest request, CancellationToken ct)
-        {
-            steps.Add("start");
-            return inner.StartAsync(request, ct);
-        }
-
-        public Task VoidAsync(VoidRequest request, CancellationToken ct) => inner.VoidAsync(request, ct);
-
-        public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct) =>
-            inner.RefundAsync(request, ct);
-
-        public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct) => inner.CapabilitiesAsync(ct);
-
-        public Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken ct) =>
-            inner.CaptureAsync(request, ct);
-
-        public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) =>
-            inner.GetAsync(reference, ct);
-
-        public ProviderNotification ReadNotification(ProviderNotificationRequest request, DateTimeOffset now) =>
-            inner.ReadNotification(request, now);
     }
 }

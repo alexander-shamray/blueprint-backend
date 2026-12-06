@@ -167,10 +167,8 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         Status = PaymentIntentStatus.Cancelled;
         DeclineReason = DeclineReasons.OrderCancelled;
 
-        // The customer may still pay a payment the provider holds, and only a check finds that money (ADR-235).
-        if (Reference is null)
-            NextCheckAt = null;
-
+        // The check stays owed: the customer may still pay a payment the provider holds (ADR-235), and a Start
+        // that recorded no answer may have opened one all the same (ADR-253).
         ClearAction();
         Raise(new PaymentDeclinedDomainEvent(Id, DeclineReasons.OrderCancelled, now));
         return true;

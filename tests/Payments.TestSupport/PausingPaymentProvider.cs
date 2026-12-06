@@ -125,6 +125,8 @@ public sealed class PausingPaymentProvider(IPaymentProvider inner, ProviderGateS
 
     public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) => inner.GetAsync(reference, ct);
 
+    public Task<ProviderPayment?> FindAsync(string key, CancellationToken ct) => inner.FindAsync(key, ct);
+
     public ProviderNotification ReadNotification(ProviderNotificationRequest request, DateTimeOffset now) =>
         inner.ReadNotification(request, now);
 }

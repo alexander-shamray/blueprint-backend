@@ -11,6 +11,9 @@ public static class ReconciliationOutcomes
     /// <summary>The intent had no reference, so Start was issued again under its key.</summary>
     public const string Restarted = "restarted";
 
+    /// <summary>A cancelled intent with no reference, whose channel holds nothing under its start key.</summary>
+    public const string Unheld = "unheld";
+
     /// <summary>Money the provider holds for a payment its order's cancellation ended.</summary>
     public const string Late = "late";
 

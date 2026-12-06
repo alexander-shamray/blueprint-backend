@@ -332,6 +332,8 @@ public class RecordOrderCancelledHandlerTests
 
         public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) => throw Unused();
 
+        public Task<ProviderPayment?> FindAsync(string key, CancellationToken ct) => throw Unused();
+
         public ProviderNotification ReadNotification(ProviderNotificationRequest request, DateTimeOffset now) =>
             throw Unused();
 

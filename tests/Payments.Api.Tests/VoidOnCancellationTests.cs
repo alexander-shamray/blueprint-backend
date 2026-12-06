@@ -129,10 +129,11 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_void_after_a_cancellation_that_fails_is_retried_under_the_same_start_key()
     {
-        // The retry finds a cancelled intent with no reference and cannot tell whether the provider was reached,
-        // so it starts again under the same key, which the provider answers as it did, and undoes that. The
-        // fault is short of the wire, so the hop's breaker, which the collection's host shares, counts nothing.
-        Guid order = Guid.CreateVersion7();
+        // The retry finds a cancelled intent with no reference and asks what the provider holds under the start
+        // key (ADR-253). The simulator keeps no state and holds a payment for a key ending so; the retry then
+        // starts again under that key and undoes the answer. The fault is short of the wire, so the hop's
+        // breaker, which the collection's host shares, counts nothing.
+        Guid order = Guid.Parse($"{Guid.CreateVersion7().ToString()[..^4]}0a17");
         await PublishAsync(Placed(order, 42.10m));
         Guid command = Guid.CreateVersion7();
         using ProviderGate gate = fixture.PauseNextStart();
@@ -154,6 +155,9 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
             .Where(e => e.RequestMessage!.Path == "/v2/payments")
             .Select(e => e.RequestMessage!.Headers!["Idempotency-Key"].Single())
             .ShouldBe([$"start:{order}", $"start:{order}"], "the retry asks again under the same key");
+        fixture.Provider.LogEntries
+            .Count(e => e.RequestMessage!.Path == $"/v2/starts/start:{order}")
+            .ShouldBe(1, "the retry asked before it started again");
         VoidCalls().ShouldBe(1, "the one void that reached the provider");
         (await StagedAsync("PaymentAuthorised")).ShouldBe(0);
         (await StagedAsync("PaymentDeclined")).ShouldBe(1);

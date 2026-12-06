@@ -1,8 +1,9 @@
 using Common.Application;
-using Payments.Application.Intents.AuthorisePayment;
+using Payments.Application.Intents.StartPayment;
 using Payments.Application.Provider;
 using Payments.Application.Reconciliation;
 using Payments.Application.Reconciliation.ApplyProviderStatus;
+using Payments.Application.Reconciliation.EndUnansweredChecks;
 using Payments.Application.Reconciliation.ReconcilePayment;
 using Shouldly;
 using Xunit;
@@ -68,19 +69,75 @@ public class ReconcilePaymentHandlerTests
         (await Reconcile(null)).ShouldBe(ReconciliationOutcomes.Restarted);
 
         _provider.Gets.ShouldBeEmpty();
-        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new AuthorisePaymentCommand(Order, 42.10m, "EUR"));
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new StartPaymentCommand(Order, 42.10m, "EUR"));
+    }
+
+    [Fact]
+    public async Task A_payment_that_took_its_answer_since_the_claim_is_stale_and_not_restarted()
+    {
+        _dispatcher.Started = Result.Success(StartOutcomes.Acknowledged);
+
+        (await Reconcile(null)).ShouldBe(ReconciliationOutcomes.Stale);
+    }
+
+    [Fact]
+    public async Task A_cancelled_payment_nothing_is_held_for_is_unheld_and_checked_again()
+    {
+        // ADR-253: the first Start may still be in flight at the provider, so this check is not the last.
+        _dispatcher.Started = Result.Success(StartOutcomes.NothingHeld);
+
+        (await Reconcile(null)).ShouldBe(ReconciliationOutcomes.Unheld);
+
+        _dispatcher.Sent.OfType<EndUnansweredChecksCommand>().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_cancelled_payments_last_check_that_finds_nothing_ends_its_checks()
+    {
+        _dispatcher.Started = Result.Success(StartOutcomes.NothingHeld);
+        _dispatcher.Ended = ReconciliationOutcomes.Closed;
+
+        (await Reconcile(null, closing: true)).ShouldBe(ReconciliationOutcomes.Closed);
+
+        _steps.ShouldBe([nameof(StartPaymentCommand), nameof(EndUnansweredChecksCommand)]);
+        _dispatcher.Sent.OfType<EndUnansweredChecksCommand>()
+            .ShouldHaveSingleItem()
+            .ShouldBe(new EndUnansweredChecksCommand(Order));
+    }
+
+    [Fact]
+    public async Task A_cancelled_payments_last_check_that_started_it_again_ends_its_checks_where_no_reference_came()
+    {
+        // A channel that cannot be asked, and a Start it declined: nothing more will be learnt by asking again.
+        _dispatcher.Ended = ReconciliationOutcomes.Closed;
+
+        (await Reconcile(null, closing: true)).ShouldBe(ReconciliationOutcomes.Closed);
+    }
+
+    [Theory]
+    [InlineData(StartOutcomes.Started, ReconciliationOutcomes.Restarted)]
+    [InlineData(StartOutcomes.Acknowledged, ReconciliationOutcomes.Stale)]
+    [InlineData(StartOutcomes.NothingHeld, ReconciliationOutcomes.Unheld)]
+    public async Task A_last_check_the_intent_moved_on_from_keeps_its_own_outcome(string started, string outcome)
+    {
+        // The Start recorded a reference, or the intent settled meanwhile: its checks are not this one's to end.
+        _dispatcher.Started = Result.Success(started);
+        _dispatcher.Ended = ReconciliationOutcomes.Stale;
+
+        (await Reconcile(null, closing: true)).ShouldBe(outcome);
     }
 
     [Fact]
     public async Task A_start_that_fails_again_is_the_callers_fault_to_back_off_on()
     {
-        _dispatcher.Authorised = Result.Failure(Error.Rule("payment.order_not_placed", "not placed"));
+        _dispatcher.Started = Result.Failure<string>(Error.Rule("payment.order_not_placed", "not placed"));
 
         Result<string> result = await new ReconcilePaymentHandler(_dispatcher, _channels).HandleAsync(
             new ReconcilePaymentCommand(Order, "second", null, 42.10m, "EUR", false),
             TestContext.Current.CancellationToken);
 
         result.IsFailure.ShouldBeTrue();
+        _dispatcher.Sent.OfType<EndUnansweredChecksCommand>().ShouldBeEmpty();
     }
 
     [Fact]
@@ -97,7 +154,9 @@ public class ReconcilePaymentHandlerTests
     {
         public string Applied { get; set; } = ReconciliationOutcomes.Pending;
 
-        public Result Authorised { get; set; } = Result.Success();
+        public Result<string> Started { get; set; } = Result.Success(StartOutcomes.Started);
+
+        public string Ended { get; set; } = ReconciliationOutcomes.Stale;
 
         public List<object> Sent { get; } = [];
 
@@ -109,7 +168,8 @@ public class ReconcilePaymentHandlerTests
             object answer = command switch
             {
                 ApplyProviderStatusCommand => Result.Success(Applied),
-                AuthorisePaymentCommand => Authorised,
+                StartPaymentCommand => Started,
+                EndUnansweredChecksCommand => Result.Success(Ended),
                 _ => throw new NotSupportedException($"{command.GetType().Name} is not this handler's to send.")
             };
 

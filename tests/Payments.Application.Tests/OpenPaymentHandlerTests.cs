@@ -43,7 +43,7 @@ public class OpenPaymentHandlerTests
 
         Result<OpenedPayment> opened = await Open(order);
 
-        opened.Value.ShouldBe(new OpenedPayment("second", new StartRequest(order.Value, Payer, 42.10m, "EUR")));
+        opened.Value.ShouldBe(new OpenedPayment("second", new StartRequest(order.Value, Payer, 42.10m, "EUR"), false));
         PaymentIntent intent = _intents.Added.ShouldHaveSingleItem();
         intent.Status.ShouldBe(PaymentIntentStatus.Pending);
         intent.Channel.ShouldBe("second", "chosen once, and every later call for the payment goes there");
@@ -86,7 +86,7 @@ public class OpenPaymentHandlerTests
         Result<OpenedPayment> opened = await Open(order);
 
         opened.Value.ShouldBe(
-            new OpenedPayment("first", new StartRequest(order.Value, Payer, 42.10m, "EUR")),
+            new OpenedPayment("first", new StartRequest(order.Value, Payer, 42.10m, "EUR"), false),
             "on the channel the intent was opened on, whatever the default has become");
         _intents.Added.ShouldBeEmpty();
     }
@@ -104,6 +104,7 @@ public class OpenPaymentHandlerTests
         Result<OpenedPayment> opened = await Open(order);
 
         opened.Value.Start.ShouldNotBeNull();
+        opened.Value.Cancelled.ShouldBeTrue("ADR-253: so a channel that can say what it holds is asked first");
     }
 
     [Fact]

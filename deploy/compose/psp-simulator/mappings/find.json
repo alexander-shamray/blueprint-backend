@@ -1,0 +1,25 @@
+{
+  "Guid": "5b7e3f0a-0070-4000-8000-000000000070",
+  "Title": "A read by start key finds nothing",
+  "Priority": 10,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "WildcardMatcher",
+          "Pattern": "/v2/starts/*"
+        }
+      ]
+    },
+    "Methods": [
+      "GET"
+    ]
+  },
+  "Response": {
+    "StatusCode": 404,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "BodyAsJson": {}
+  }
+}

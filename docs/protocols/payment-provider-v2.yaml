@@ -67,6 +67,23 @@ paths:
               schema: { $ref: "#/components/schemas/PaymentView" }
         "404":
           description: The channel holds no payment under the reference.
+  /v2/starts/{key}:
+    parameters:
+      - $ref: "#/components/parameters/StartKey"
+    get:
+      operationId: findPayment
+      summary: The payment opened under a start's key, for a caller that never read the answer.
+      description: >
+        Optional: a channel offers it by stating `readByKey` in its
+        capabilities, and one that does not is never asked.
+      responses:
+        "200":
+          description: The payment.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentView" }
+        "404":
+          description: The channel holds no payment opened under the key.
   /v2/payments/{reference}/capture:
     parameters:
       - $ref: "#/components/parameters/Reference"
@@ -204,6 +221,12 @@ components:
       in: header
       required: true
       schema: { type: string, maxLength: 100 }
+    StartKey:
+      name: key
+      in: path
+      required: true
+      description: The Idempotency-Key a payment was opened under.
+      schema: { type: string, minLength: 1, maxLength: 100 }
     Reference:
       name: reference
       in: path
@@ -238,6 +261,11 @@ components:
         partialCapture: { type: boolean }
         partialRefund: { type: boolean }
         void: { type: boolean }
+        readByKey:
+          type: boolean
+          description: >
+            True for a channel that serves /v2/starts/{key}. Optional: left
+            out, it is read as false.
     StartRequest:
       type: object
       required: [orderId, payerId, amountMinor, currency]
