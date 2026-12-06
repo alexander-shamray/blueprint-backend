@@ -2787,7 +2787,7 @@ handler writes an operations row and stops, and no aggregate is loaded — but
 narrower: a human now has work **this workflow cannot finish itself**, which
 is a fact about operations rather than about the order — and not "work this
 platform has no contract to do", which holds for the waits and not for
-the money codes, where the payment service has both a `Refund` aggregate and
+the money codes, where the payment service has both its refunds and
 `OrderCancelled` to act on.
 
 The vocabulary splits in two. `not_despatched`, `stock_not_released` and
