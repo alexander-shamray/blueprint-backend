@@ -168,7 +168,7 @@ class FindReportsTests(unittest.TestCase):
 
 class RenderTests(unittest.TestCase):
     def test_no_lines_is_a_failure_not_a_zero(self) -> None:
-        """A report that matched no assembly is the ModulePaths filter having
+        """A report that matched no assembly is the coverlet filter having
         gone stale, and 0% would read as a testing problem instead."""
         with self.assertRaises(SystemExit) as raised:
             domain_coverage.render({}, [Path("x.cobertura.xml")])

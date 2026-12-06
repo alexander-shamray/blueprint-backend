@@ -39,11 +39,8 @@ def find_reports(roots: list[Path]) -> list[Path]:
 def merge(reports: list[Path]) -> dict[LineKey, int]:
     """Union the reports, keeping the highest hit count seen for each line.
 
-    `max` rather than `+` is the de-duplication. The layout puts the same line
-    in more than one file by construction — the run's merged attachment and
-    the per-project one that fed it — so summing would count a line twice for
-    having been reported twice, and the figure would grow with the number of
-    test projects rather than with the tests.
+    A Domain assembly several projects exercise is in each project's report,
+    so `max`, not `+`: a sum would grow with the projects, not the tests.
     """
     hits: dict[LineKey, int] = {}
     for report in reports:
