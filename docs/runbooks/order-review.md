@@ -829,9 +829,12 @@ the cancellation, whenever the provider sent the event.
      the pass has not reached it, the provider is unreachable, a refund is
      accepted and not yet settled, or `payments-reconciliation` is switched
      off. Refunding by hand now races it. Wait, or switch the worker on.
-   - **`NextCheckAt` is null.** Nothing retries it. Either the provider
-     refused the refund, and `payments-worker` logged *"The provider
-     refused to return the payment for cancelled order …"* with its reason;
+   - **`NextCheckAt` is null.** Nothing retries it. Either the refund did
+     not go through, and `payments-worker` logged *"The payment for
+     cancelled order … was not returned in full"* with its reason: the
+     provider's own code where it declined, `refund_failed` where it took
+     the refund and later failed it, `refund_short` where that refund
+     stands and money is still held beside it;
      or the last check past the grace found no payment under the reference
      or one still pending; or `PaidAfterCancellationReportedAt` predates
      the release that added the return, or a pod of the release before it

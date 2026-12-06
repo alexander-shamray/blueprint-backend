@@ -26,7 +26,7 @@ public sealed class RecordLateReturnHandler(
         LoggerMessage.Define<Guid, string, string>(
             LogLevel.Error,
             new EventId(2, nameof(Refused)),
-            "The provider refused to return the payment for cancelled order {OrderId}, {Reference}: {Reason}.");
+            "The payment for cancelled order {OrderId}, {Reference}, was not returned in full: {Reason}.");
 
     public async Task<Result<string>> HandleAsync(RecordLateReturnCommand command, CancellationToken ct)
     {
