@@ -141,6 +141,11 @@ under which the reconciliation loop returns a late payment's money for a
 `Cancelled` intent; money captured after a void is still only reported. Of the
 work this record lists as owed that return is done.
 
+**Amended by
+[ADR-256](ADR-256-payments-notification-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-252-adr-253-and-adr-255.md)**:
+the alerts on what the worker's reconciliation loop is for are done, and
+"those alerts are owed" above no longer holds for them.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
