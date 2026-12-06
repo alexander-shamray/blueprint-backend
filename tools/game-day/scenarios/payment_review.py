@@ -20,7 +20,7 @@ ORDER_ID = "6a3e0000-0000-4000-8000-0000000000a2"
 DATABASE = "Payments"
 LOG_SERVICE = "Payments.Worker"
 # The runbook's pattern: ApplyProviderStatusHandler's NotApplied line and ReconciliationWorker's NeedsAPerson.
-NOT_APPLIED = "which was not applied|found money a person must look at"
+NOT_APPLIED = "which was not applied|found money a person must look at|was not returned in full"
 
 # Older than ReconciliationOptions.PendingAge, so the claim takes it at once. The simulator's get mapping answers
 # any other reference as an authorised payment of 42.10 EUR, which is not this intent's money: a mismatch.

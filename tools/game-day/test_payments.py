@@ -129,9 +129,11 @@ class Review(unittest.TestCase):
         self.assertIn('\\"status\\":\\"authorised\\",\\"authorisedMinor\\":4210', mapping)
         self.assertIn("N'Pending', 1.00, 'EUR'", review._PLANT)
 
-    def test_the_pattern_is_the_runbooks_and_the_two_sources(self):
+    def test_the_pattern_is_the_runbooks_and_the_three_sources(self):
         self.assertIn(review.NOT_APPLIED, runbook(review.RUNBOOK))
-        applied, found = review.NOT_APPLIED.split("|")
+        applied, found, unreturned = review.NOT_APPLIED.split("|")
+        self.assertIn(unreturned, source(
+            "Payments.Application", "Reconciliation", "RecordLateReturn", "RecordLateReturnHandler.cs"))
         self.assertIn(applied, source(
             "Payments.Application", "Reconciliation", "ApplyProviderStatus", "ApplyProviderStatusHandler.cs"))
         self.assertIn(found, source("Payments.Infrastructure", "Reconciliation", "ReconciliationWorker.cs"))

@@ -51,7 +51,7 @@ The worker logs each one as an error, with the order's id:
 
 ```logql
 {service_name="Payments.Worker"}
-  |~ "which was not applied|found money a person must look at"
+  |~ "which was not applied|found money a person must look at|was not returned in full"
 ```
 
 Then read the payment and what was reported for it, in the `Payments`
