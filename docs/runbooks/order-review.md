@@ -42,9 +42,12 @@ follows from it is where the saga is, or whether there still is one.**
 
 **"The platform has no contract to undo it" is what this said, and it is
 wider than the truth.** Payments consumes `OrderCancelled` and voids an
-authorisation already taken (§3.2); what Ordering lacks is a refund *command*
-to send. The difference decides step 1 below, which is why the page cannot
-open by collapsing it.
+authorisation already taken (§3.2); what Ordering lacks is a *command* that
+undoes one. `RefundPayment` returns money a capture took and no
+authorisation, and the saga sends none
+([ADR-258](../backend-architecture/adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
+The difference decides step 1 below, which is why the page cannot open by
+collapsing it.
 
 **Check whether the saga is still running before you work the row**, because
 that is not the same answer for every reason and an earlier version of this
@@ -138,9 +141,12 @@ typo opens a second row nobody resolves rather than overwriting the first.
 The despatch timeout fired: three days after the order was confirmed, Shipping
 had not reported `ShipmentDispatched`.
 
-**Payment has been taken and stock is gone.** This is the wait §9.6 gives no
+**Payment is authorised and stock is gone.** This is the wait §9.6 gives no
 automatic compensation precisely because there is no safe automatic answer — the
-customer has paid for something that has not shipped.
+customer's money is held for something that has not shipped. It is not yet
+taken: Payments captures on the despatch, unless a `CapturePayment` asked
+sooner
+([ADR-257](../backend-architecture/adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
 
 Work it in this order:
 
@@ -149,8 +155,19 @@ Work it in this order:
    runbooks apply on the *Shipping* side; the customer is fine.
 2. **Is it still shippable?** If stock is physically there, expedite and let the
    real `ShipmentDispatched` land.
-3. **If not**, this becomes a refund and a customer conversation. Neither is
-   automatable from here, which is the whole reason a human was paged.
+3. **If not**, this becomes a cancellation and a customer conversation.
+   Neither is automatable from here, which is the whole reason a human was
+   paged. Send `CancelOrder` (§11.4's endpoint): Payments voids the
+   authorisation off the `OrderCancelled` it publishes, or refunds what a
+   `CapturePayment` had already taken (ADR-257), so nothing is returned at
+   the provider by hand. **Confirm it; do not assume it**:
+   `GET /api/v1/payments/{orderId}` through the gateway with a
+   `payments:admin` token lists the void or the refund in `refunds`. A
+   refund that reads `Accepted` is on its way, and one that reads `Failed`
+   has raised a `refund_failed` row, whose [section](#refund_failed) is the
+   procedure. The saga finalised on the timeout, so its own copy of that
+   `OrderCancelled` finds no instance and faults:
+   [`error-queue.md`](error-queue.md) expects it.
 
 ### `stock_not_released`
 
@@ -209,10 +226,11 @@ reaches an error queue. The cancellation that caused it reaches the saga on its
 own `OrderCancelled` and moves it to `Compensating`. So a `not_confirmed` row
 means the command was **never consumed at all**.
 
-**Payment is taken and stock is held.** Like `not_despatched`, this wait has no
-automatic compensation: §3.2 closes Ordering's Accepts column at
-`AuthorisePayment`, so there is no refund command, and cancelling the order
-without one would leave the customer charged.
+**Payment is authorised and stock is held.** Like `not_despatched`, this wait
+has no automatic compensation: the saga flags the order and finalises, and
+cancels nothing, so the hold stands until a person confirms the order or
+cancels it. Nothing has been captured (ADR-257), so there is nothing for the
+refund endpoint to return.
 
 1. **Find the `ConfirmOrder`.** The saga sent it, so it was staged in
    `ordering.OutboxMessage` — MassTransit's table, singular — and never in
@@ -233,15 +251,18 @@ without one would leave the customer charged.
 3. **Redeliver rather than invent.** Replay the `ConfirmOrder` and let the
    aggregate publish its own acknowledgement. Publishing an `OrderConfirmed` by
    hand states a fact the aggregate has not stated, and Shipping acts on it.
-4. **If the order cannot be confirmed**, this is a refund and a customer
-   conversation, exactly as `not_despatched` step 3.
+4. **If the order cannot be confirmed**, this is a cancellation and a
+   customer conversation, exactly as `not_despatched` step 3.
 
 ### `cancelled_after_confirmation` and `payment_authorised_during_compensation`
 
 An order is being cancelled and its payment is authorised. Undoing an
-authorisation is a **refund**, and
-[§3.2](../backend-architecture/03-bounded-contexts.md) closes Payments' Accepts
-column at `AuthorisePayment` — Ordering has no refund *command* to send.
+authorisation is a **void**, and none of the commands
+[§3.2](../backend-architecture/03-bounded-contexts.md) has Payments accept
+asks for one: `RefundPayment` returns only money a capture took, and the saga
+sends none
+([ADR-258](../backend-architecture/adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md))
+— Ordering has no *command* to send.
 
 **That is not the same as no automatic refund, and this page read it that
 way.** §3.2 also gives Payments its refunds, has it publish
@@ -308,8 +329,9 @@ resumes — because `StockReleased` finally arrives, or because someone
 restarts the scheduler — sends `CancelOrder`, the aggregate publishes
 `OrderCancelled`, and Payments voids off it. A manual refund on a live
 instance is therefore a refund **ahead of** an automatic one, not instead of
-it. Nothing in the platform suppresses that second refund: §3.2 gives
-Ordering no refund command, so it has no way to say "already done" either.
+it. Nothing in the platform suppresses that second refund: one made at the
+provider's own console is not Payments' (ADR-258), and Ordering has no way
+to say "already done" either.
 
 So drive the instance to an exit first — [`stuck-saga.md`](stuck-saga.md), a
 live instance past its own timeout being a scheduler incident — and let the
@@ -317,7 +339,10 @@ cancellation it sends do the refunding. **If the authorisation genuinely
 cannot wait**, refunding by hand is still available and you own the
 reconciliation: record it, and check for `PaymentRefunded` again once the
 saga finally exits, because the second one is coming and this page cannot
-stop it.
+stop it. **By hand means a void at the provider's own console, here and in
+the steps below.** The refund endpoint does not do it: it returns money a
+capture took, and answers an intent that is not `Captured` with
+`payment.refund.nothing_captured` (ADR-258).
 
 **What actually separates the two is Shipping.**
 `cancelled_after_confirmation` means the aggregate confirmed and Shipping was
@@ -393,8 +418,13 @@ what to *do*, and the row says it.
    branch you are in, and never on its own that you should pay.** Read
    `GET /api/v1/payments/{orderId}` through the gateway with a
    `payments:admin` token: a `Void` row in `refunds` means Payments voided it,
-   and `intent.status` says whether there was anything to void. The provider's
-   own console is the second source, for when Payments is itself the question.
+   and `intent.status` says whether there was anything to void. An intent
+   that reads `Captured` had its money taken first, on a despatch or by a
+   `CapturePayment` (ADR-257): the cancellation's entry is then of kind
+   `Refund`, and its `status` says whether the money is back, on its way
+   or, as `Failed`, the [`refund_failed`](#refund_failed) section's. The
+   provider's own console is the second source, for when Payments is itself
+   the question.
    This is the same act on both codes and neither answer is the expected
    one — see above — so the check is the work, not a formality before the
    refund.
@@ -699,7 +729,9 @@ instruction, and `CurrentState` is half of it**:
      produced nothing, which is a failure on Payments' side rather than a
      missing instruction on Ordering's. Check that service's error queue
      and replay the consumer, because one that succeeds on retry voids the
-     authorisation and duplicates anything paid by hand. Refund manually
+     authorisation and duplicates anything paid by hand. A refund of
+     captured money that step 1 shows `Accepted` is not this case: it
+     publishes `PaymentRefunded` when it settles (ADR-258). Refund manually
      only if the authorisation cannot wait for that, record it, and own the
      reconciliation — the same terms as every other manual refund here.
 
@@ -846,7 +878,8 @@ the cancellation, whenever the provider sent the event.
      the release that added the return, or a pod of the release before it
      checked the payment during the rollout. Look the reference up in the
      provider's own console and void or refund there, by hand, whatever
-     still stands. A refund that failed has raised a `refund_failed` row
+     still stands: the refund endpoint refuses a `Cancelled` intent
+     (ADR-258). A refund that failed has raised a `refund_failed` row
      for the order as well, and that section's step 3 is this one.
 4. Resolve the row with the provider's own record of what was returned.
 
@@ -925,23 +958,35 @@ while this row is open raises none, so read them all.
 2. **The intent reads `Captured`.** The money is refundable here again,
    since a failed refund no longer counts against what was taken. Ask again
    under a new id, for no more than is owed:
-   `POST /api/v1/payments/{orderId}/refunds` through the gateway, with the
-   same token.
+   `POST /api/v1/payments/{orderId}/refunds` through the gateway.
+   `$STAFF_TOKEN` is step 1's token, holding `payments:admin`; on a local
+   stack it is the `demo` login's, taken as `deploy/compose/README.md`
+   shows. The amount, currency and reason below are an example:
 
-   ```json
-   { "refundId": "<a new UUID>", "amount": 12.50, "currency": "EUR", "reason": "goods_returned" }
+   ```bash
+   REFUND_ID=$(uuidgen)
    ```
 
-   **The failed refund's own id is no retry**: it is a replay, answered
-   `200` with the same `Failed` refund and no call to the provider. The
-   answer lists the new refund. `Succeeded` is the money back; `Accepted` is
+   ```bash
+   curl -X POST -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: application/json" \
+     -d "{\"refundId\": \"$REFUND_ID\", \"amount\": 12.50, \"currency\": \"EUR\", \"reason\": \"goods_returned\"}" \
+     "$GATEWAY/api/v1/payments/$ORDER_ID/refunds"
+   ```
+
+   The same refund id is the same refund, so a retry asks the provider
+   once: mint the id once, keep it, and rerun only the `curl` after a lost
+   reply. **The failed refund's own id is no retry**: it is a replay,
+   answered `200` with the same `Failed` refund and no call to the provider.
+   The answer lists the new refund. `Succeeded` is the money back; `Accepted` is
    the provider's to settle, and Payments follows it; `Failed` leaves this
    row as it is. A `422` says why nothing was asked:
-   `payment.refund.above_refundable` for more than is left, and
+   `payment.refund.above_refundable` for more than is left,
    `payment.refund.partial_unsupported` where the channel returns only the
-   whole. Where the provider's reason is one no second request cures, a
-   refund window that has closed being the usual one, return the money by
-   whatever the business does outside the provider.
+   whole, `payment.refund.currency_mismatch` for a currency that is not the
+   payment's, and `payment.refund.id_in_use` for an id that already names
+   another refund. Where the provider's reason is one no second request
+   cures, a refund window that has closed being the usual one, return the
+   money by whatever the business does outside the provider.
 3. **The intent reads `Unreturned` or `Cancelled`.** The endpoint refuses
    both with `payment.refund.nothing_captured`, since it returns only money
    a capture took. `Unreturned` is money a channel took in one step
