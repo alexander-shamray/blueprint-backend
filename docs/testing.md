@@ -471,7 +471,7 @@ instruction. Three things about that filter are deliberate:
 - **The collector is `coverlet.MTP`**, a runner extension
   `Directory.Build.props` puts in every test project, so one option set
   serves the whole solution
-  ([ADR-253](backend-architecture/adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md));
+  ([ADR-254](backend-architecture/adr/ADR-254-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md));
   its licence is registered in
   [Appendix B](backend-architecture/appendix-b-licences.md).
 
@@ -480,7 +480,7 @@ instruction. Three things about that filter are deliberate:
 > `GetReferencedAssemblies` on the Domain assemblies; the coverage filter
 > instruments exactly those and nothing else, rewriting them on disk for the
 > run; and on the Linux runner a Domain assembly Microsoft's collector
-> instrumented, before ADR-253, reported a `netstandard` reference its source
+> instrumented, before ADR-254, reported a `netstandard` reference its source
 > cannot have. It did not reproduce on Windows, where the same collector
 > left the assembly byte-identical, so a green local suite says nothing
 > about this and the runner is the only thing that can. Adding `netstandard`

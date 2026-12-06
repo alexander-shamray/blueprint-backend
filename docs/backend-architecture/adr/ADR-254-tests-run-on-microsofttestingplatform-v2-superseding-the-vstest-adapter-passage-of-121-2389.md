@@ -1,4 +1,4 @@
-# ADR-253 — Tests run on Microsoft.Testing.Platform v2, superseding the VSTest-adapter passage of §12.1 (#2389)
+# ADR-254 — Tests run on Microsoft.Testing.Platform v2, superseding the VSTest-adapter passage of §12.1 (#2389)
 
 **Decision.** `dotnet test` runs on Microsoft.Testing.Platform, which
 `global.json`'s `test.runner` selects, and `xunit.v3` 4 is the framework on
