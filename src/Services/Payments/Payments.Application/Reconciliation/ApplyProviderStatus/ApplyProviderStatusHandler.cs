@@ -12,7 +12,7 @@ namespace Payments.Application.Reconciliation.ApplyProviderStatus;
 /// <summary>Moves an intent to what its provider holds, under the order's lock, as a notification would.</summary>
 /// <remarks>
 /// ADR-252: the answer goes through <see cref="ProviderVerdict"/>, and no row of the notification log is written,
-/// since the provider named no event. A second answer finds the intent owing no check and changes nothing.
+/// since the provider named no event. A second answer finds no check owed, unless money is still to go back.
 /// </remarks>
 public sealed class ApplyProviderStatusHandler(
     IPaymentOrderStore orders,
