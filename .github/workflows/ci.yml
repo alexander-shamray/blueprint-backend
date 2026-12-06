@@ -1089,10 +1089,10 @@ jobs:
           if-no-files-found: error
 
       # The step above runs on success only, so a red shard keeps its results
-      # here: the TRX, blame's sequence file and dump after a hang, and the first
-      # attempt's log. Not on cancel, which the concurrency group does to every
-      # superseded push; at the shard's usual pace a hang starts inside ten
-      # minutes, retry included, so blame fails it before the job's timeout.
+      # here: the TRX, the hang-dump extension's dump after a hang, and the
+      # first attempt's log. Not on cancel, which the concurrency group does to
+      # every superseded push; at the shard's usual pace a hang starts inside ten
+      # minutes, retry included, so the dump fails it before the job's timeout.
       - name: Keep a failed shard's results
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
