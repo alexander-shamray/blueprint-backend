@@ -161,6 +161,12 @@ never came and applies the answer by this record's rule, writing no row of
 the log. Of the work this record lists as owed that loop is done; the
 return of a late payment's money is not.
 
+**Amended by
+[ADR-253](ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)**:
+a `Cancelled` intent with no reference answers `409` only until a check
+or a redelivery records its reference, not for as long as the provider
+resends.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
