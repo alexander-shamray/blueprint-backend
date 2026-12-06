@@ -27,7 +27,7 @@ public static class ReconciliationOutcomes
     /// <summary>The provider took the refund and has not settled it; the next check asks again under its id.</summary>
     public const string Returning = "returning";
 
-    /// <summary>The provider refused the refund, which is for a person and is asked no more.</summary>
+    /// <summary>The money did not all go back and no check will move it: for a person, and asked no more.</summary>
     public const string Unreturned = "unreturned";
 
     /// <summary>The provider holds no payment under the reference.</summary>
