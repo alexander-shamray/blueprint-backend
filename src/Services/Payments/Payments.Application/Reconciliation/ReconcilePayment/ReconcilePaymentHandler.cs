@@ -72,7 +72,7 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
         return await ReturnAsync(provider, command.OrderId, answer, ct);
     }
 
-    /// <summary>Undoes a payment its order's cancellation ended, with no unit open, and records what came of it.</summary>
+    /// <summary>Undoes a payment its order's cancellation ended, with no unit open, and records the outcome.</summary>
     private async Task<Result<string>> ReturnAsync(
         IPaymentProvider provider,
         Guid orderId,

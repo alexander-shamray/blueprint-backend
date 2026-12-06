@@ -7,8 +7,8 @@ public sealed record PaymentView(Guid OrderId, OrderView Order, IntentView? Inte
 public sealed record OrderView(DateTimeOffset? PlacedAt, DateTimeOffset? CancelledAt);
 
 /// <summary>The action's kind and expiry, never its value, which is the payer's to use (ADR-235).</summary>
-/// <param name="PaidAfterCancellationAt">When money was reported for the payment after its order's cancellation.</param>
-/// <param name="ReturnedAt">When that money was recorded as returned; null while it is owed or was refused (ADR-255).</param>
+/// <param name="PaidAfterCancellationAt">When money was reported for it after its order's cancellation.</param>
+/// <param name="ReturnedAt">When that money was recorded as back; null while owed or refused (ADR-255).</param>
 public sealed record IntentView(
     string Status,
     string? Reference,

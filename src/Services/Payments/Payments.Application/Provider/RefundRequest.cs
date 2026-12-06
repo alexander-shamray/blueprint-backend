@@ -9,8 +9,8 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
     /// <remarks>ADR-234: the order's id under a fixed mask, so no refund keyed by an order's id replays it.</remarks>
     public static Guid OneStepRefundId(Guid orderId) => Masked(orderId, OneStepMask);
 
-    /// <summary>The id of the refund that returns money taken after an order's cancellation (ADR-255).</summary>
-    /// <remarks>A mask of its own, so it replays neither the one-step refund nor a refund keyed by the order.</remarks>
+    /// <summary>The id of the refund that returns money taken after an order's cancellation.</summary>
+    /// <remarks>ADR-255: its own mask, so it replays neither the one-step refund nor one keyed by the order.</remarks>
     public static Guid LateRefundId(Guid orderId) => Masked(orderId, LateMask);
 
     private static Guid Masked(Guid orderId, ReadOnlySpan<byte> mask)
