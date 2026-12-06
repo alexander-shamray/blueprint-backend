@@ -1,0 +1,147 @@
+using Common.Application;
+using Common.Infrastructure.Switching;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Payments.Application.Reconciliation;
+using Payments.Application.Reconciliation.ReconcilePayment;
+using Payments.Domain.Intents;
+
+namespace Payments.Infrastructure.Reconciliation;
+
+/// <summary>Claims the intents a check is owed for and has each reconciled with its provider (ADR-NNN).</summary>
+/// <remarks>
+/// The loop holds no rule of its own: what an answer means is <c>ReconcilePaymentCommand</c>'s, and the claim only
+/// says which payment is asked about next and when again.
+/// </remarks>
+public sealed class ReconciliationWorker(
+    IServiceScopeFactory scopes,
+    ILogger<ReconciliationWorker> log,
+    IOptions<ReconciliationOptions> options,
+    TimeProvider clock,
+    ReconciliationMetrics metrics,
+    OperatorSwitches? switches = null) : SwitchedPollingWorker(switches)
+{
+    // Written by the timer's pass alone, never by RunOnceAsync, which tests run side by side.
+    private bool _passFilled;
+
+    /// <summary>The name an operator lists to switch the reconciliation pass off (ADR-113).</summary>
+    public const string Name = "payments-reconciliation";
+
+    /// <summary>What a check that threw, or that its command refused, is counted as.</summary>
+    public const string Fault = "fault";
+
+    private static readonly Action<ILogger, Guid, string, Exception?> CheckFailed =
+        LoggerMessage.Define<Guid, string>(
+            LogLevel.Warning,
+            new EventId(1, nameof(CheckFailed)),
+            "Reconciling the payment for order {OrderId} on channel {Channel} failed; the row backs off.");
+
+    private static readonly Action<ILogger, Guid, string, Exception?> CheckRefused =
+        LoggerMessage.Define<Guid, string>(
+            LogLevel.Warning,
+            new EventId(2, nameof(CheckRefused)),
+            "Reconciling the payment for order {OrderId} was refused with {Code}; the row backs off.");
+
+    private static readonly Action<ILogger, Exception?> ClaimFailed =
+        LoggerMessage.Define(
+            LogLevel.Error,
+            new EventId(3, nameof(ClaimFailed)),
+            "Reconciliation claim failed; retrying next tick.");
+
+    private static readonly Action<ILogger, Guid, Exception?> ReleaseFailed =
+        LoggerMessage.Define<Guid>(
+            LogLevel.Error,
+            new EventId(4, nameof(ReleaseFailed)),
+            "Releasing the payment for order {OrderId} failed; it is asked about again when its lease lapses.");
+
+    public override string SwitchName => Name;
+
+    protected override TimeSpan PassInterval => options.Value.Tick;
+
+    // A full batch says more may be due, and each row asked about has moved off the head of the queue.
+    protected override bool PassFilled => _passFilled;
+
+    protected override TimeProvider TimerClock => clock;
+
+    protected override async Task RunPassAsync(CancellationToken stoppingToken)
+    {
+        // Before the claim, so a pass whose claim throws does not leave the last pass's answer standing.
+        _passFilled = false;
+        _passFilled = (await RunOnceAsync(stoppingToken)).Count >= options.Value.ClaimBatchSize;
+    }
+
+    protected override void OnPassFailed(Exception exception) => ClaimFailed(log, exception);
+
+    /// <summary>One claim-and-ask pass, public so tests drive it rather than race a timer (§12.4).</summary>
+    /// <returns>What each claimed payment's check came to, in the order they were asked.</returns>
+    public async Task<IReadOnlyList<string>> RunOnceAsync(CancellationToken ct)
+    {
+        ReconciliationOptions pace = options.Value;
+        ReconciliationPacing pacing = new(pace.Interval, pace.MaxInterval);
+
+        await using AsyncServiceScope claimScope = scopes.CreateAsyncScope();
+        ReconciliationClaims claims = claimScope.ServiceProvider.GetRequiredService<ReconciliationClaims>();
+
+        IReadOnlyList<ReconciliationWork> claimed = await claims.ClaimAsync(clock.GetUtcNow(), ct);
+        List<string> outcomes = new(claimed.Count);
+
+        foreach (ReconciliationWork work in claimed)
+        {
+            DateTimeOffset now = clock.GetUtcNow();
+            bool cancelled = work.Status == nameof(PaymentIntentStatus.Cancelled);
+
+            if (!cancelled)
+                metrics.PendingFor(work.Channel, now - work.CreatedAt);
+
+            string outcome = await CheckAsync(work, cancelled && now - work.CreatedAt >= pace.CancelledGrace, ct);
+
+            outcomes.Add(outcome);
+            metrics.Checked(work.Channel, outcome);
+
+            // Its own catch, so a database fault here is named as the release's rather than the claim's.
+            try
+            {
+                DateTimeOffset next = now + ReconciliationSchedule.Delay(work.CheckAttempts, outcome, pacing);
+                await claims.ReleaseAsync(work.OrderId, work.LockedUntil, next, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                ReleaseFailed(log, work.OrderId, ex);
+            }
+        }
+
+        return outcomes;
+    }
+
+    private async Task<string> CheckAsync(ReconciliationWork work, bool closing, CancellationToken ct)
+    {
+        // A scope per row, so a row that throws mid-write hands the next none of its tracked state.
+        await using AsyncServiceScope row = scopes.CreateAsyncScope();
+
+        try
+        {
+            Result<string> result = await row.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
+                new ReconcilePaymentCommand(
+                    work.OrderId,
+                    work.Channel,
+                    work.Reference,
+                    work.Amount,
+                    work.Currency,
+                    closing),
+                ct);
+
+            if (result.IsSuccess)
+                return result.Value;
+
+            CheckRefused(log, work.OrderId, result.Error.Code, null);
+            return Fault;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // The token, not the type: an outage, a refused credential and a defect all back the row off.
+            CheckFailed(log, work.OrderId, work.Channel, ex);
+            return Fault;
+        }
+    }
+}
