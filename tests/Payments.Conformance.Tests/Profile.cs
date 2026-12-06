@@ -75,15 +75,25 @@ public sealed class Profile
         JsonElement root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object
             || !root.TryGetProperty("currency", out JsonElement currency)
+            || currency.ValueKind != JsonValueKind.String
             || currency.GetString() is not { Length: 3 } code
             || !code.All(char.IsAsciiLetterUpper))
         {
             throw new ConformanceException("A profile is an object whose currency is three capital letters.");
         }
 
-        Dictionary<string, string> excused = [];
-        if (root.TryGetProperty("excused", out JsonElement excuses) && excuses.ValueKind == JsonValueKind.Object)
+        foreach (JsonProperty member in root.EnumerateObject())
         {
+            if (!Members.Contains(member.Name))
+                throw new ConformanceException($"A profile holds {member.Name}, which is no member of one.");
+        }
+
+        Dictionary<string, string> excused = [];
+        if (root.TryGetProperty("excused", out JsonElement excuses))
+        {
+            if (excuses.ValueKind != JsonValueKind.Object)
+                throw new ConformanceException("A profile's excused is an object of rules and their reasons.");
+
             foreach (JsonProperty excuse in excuses.EnumerateObject())
             {
                 if (!Rules.Contains(excuse.Name))
@@ -94,8 +104,11 @@ public sealed class Profile
         }
 
         Dictionary<string, long> amounts = [];
-        if (root.TryGetProperty("scenarios", out JsonElement scenarios) && scenarios.ValueKind == JsonValueKind.Object)
+        if (root.TryGetProperty("scenarios", out JsonElement scenarios))
         {
+            if (scenarios.ValueKind != JsonValueKind.Object)
+                throw new ConformanceException("A profile's scenarios is an object of scenarios by name.");
+
             foreach (JsonProperty scenario in scenarios.EnumerateObject())
             {
                 if (!Scenarios.Contains(scenario.Name))
@@ -130,12 +143,18 @@ public sealed class Profile
             }
         }
 
-        string? unknown = root.TryGetProperty("unknownReference", out JsonElement reference)
-            ? reference.GetString()
-            : null;
+        string? unknown = null;
+        if (root.TryGetProperty("unknownReference", out JsonElement reference))
+        {
+            unknown = reference.ValueKind == JsonValueKind.String && reference.GetString() is { Length: > 0 } given
+                ? given
+                : throw new ConformanceException("A profile's unknownReference is a reference, as text.");
+        }
 
         return new Profile(code, unknown, amounts, excused);
     }
+
+    private static readonly string[] Members = ["currency", "unknownReference", "scenarios", "excused"];
 
     private static string Reason(string name, JsonElement value) =>
         value.ValueKind == JsonValueKind.String && value.GetString() is { } reason && !string.IsNullOrWhiteSpace(reason)

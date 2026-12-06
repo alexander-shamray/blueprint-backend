@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Shouldly;
 using Xunit;
 
@@ -26,6 +27,32 @@ public sealed class SuiteInputTests
     [InlineData("""{ "currency": "EUR", "excused": { "authorised": "A scenario is excused where it is named." } }""")]
     public void A_profile_that_misnames_or_leaves_out_a_scenario_or_an_excuse_is_refused(string json) =>
         Should.Throw<ConformanceException>(() => Profile.Parse(json));
+
+    [Theory]
+    [InlineData("\"currency\": \"EUR\"", "\"currency\": 978")]
+    [InlineData("\"unknownReference\": \"psp_unknown\"", "\"unknownReference\": 7")]
+    [InlineData("\"unknownReference\"", "\"unknownRefrence\"")]
+    [InlineData("\"excused\": {", "\"excuses\": {")]
+    [InlineData("\"scenarios\": {", "\"scenarios\": [], \"other\": {")]
+    public void A_profile_whole_but_for_one_member_misnamed_or_mistyped_is_refused(string sound, string broken)
+    {
+        // From the simulator's profile, which parses: the one edit is all that is wrong with each.
+        string json = File.ReadAllText(ConformanceSettings.SimulatorProfile);
+        json.ShouldContain(sound);
+        Profile.Parse(json);
+
+        Should.Throw<ConformanceException>(() => Profile.Parse(json.Replace(sound, broken, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void A_profile_whose_excused_is_no_object_is_refused()
+    {
+        JsonNode profile = JsonNode.Parse(File.ReadAllText(ConformanceSettings.SimulatorProfile))!;
+        profile["excused"] = "none";
+
+        Should.Throw<ConformanceException>(() => Profile.Parse(profile.ToJsonString()))
+            .Message.ShouldContain("excused");
+    }
 
     [Fact]
     public void A_scenario_excused_with_a_reason_has_no_amount()
