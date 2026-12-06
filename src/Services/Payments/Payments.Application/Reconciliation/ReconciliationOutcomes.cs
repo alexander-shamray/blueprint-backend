@@ -14,7 +14,7 @@ public static class ReconciliationOutcomes
     /// <summary>A cancelled intent with no reference, whose channel holds nothing under its start key.</summary>
     public const string Unheld = "unheld";
 
-    /// <summary>Money the provider holds for a payment its order's cancellation ended, reported by this check.</summary>
+    /// <summary>Money a provider holds for a payment its order's cancellation ended, found by this check.</summary>
     /// <remarks>ADR-255: what the loop counts is what came of the return that follows it.</remarks>
     public const string Late = "late";
 
