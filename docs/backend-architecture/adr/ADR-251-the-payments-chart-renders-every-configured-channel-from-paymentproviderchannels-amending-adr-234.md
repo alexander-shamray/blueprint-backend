@@ -6,7 +6,8 @@
 `notificationSecretPreviousRef`, `returnUrl`, `description` and `locale`, and
 `paymentProvider.defaultChannel` names the one a new intent opens on. The
 flat `paymentProvider.*` keys keep rendering the one channel `default` for one
-release, and stating both is refused at render. This replaces the sentence of
+release; the flat address or a flat notification reference stated beside the
+map is refused at render, and a flat key reference is ignored. This replaces the sentence of
 [ADR-234](ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)'s
 *Consequences* that the chart renders one channel, named `default`, and that a
 deployment with a second sets its keys in its own overlay.
