@@ -835,8 +835,9 @@ the cancellation, whenever the provider sent the event.
      or the last check past the grace found no payment under the reference
      or one still pending; or `PaidAfterCancellationReportedAt` predates
      the release that added the return, or a pod of the release before it
-     checked the payment during the rollout. Look the reference up in the provider's own console and
-     void or refund there, by hand, whatever still stands.
+     checked the payment during the rollout. Look the reference up in the
+     provider's own console and void or refund there, by hand, whatever
+     still stands.
 4. Resolve the row with the provider's own record of what was returned.
 
 **More than one of these for a channel in a day is a fault in the
