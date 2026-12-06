@@ -197,7 +197,7 @@ public sealed class OrderProjection(
         {DeleteOwnerlessErasedSql}
         """;
 
-    /// <summary>What was taken and when, kept for a later read; E.6.10's response does not return it (ADR-257).</summary>
+    /// <summary>What was taken and when, kept for a later read; no response returns it yet (ADR-257).</summary>
     private const string CapturedSql =
         $"""
         MERGE bff.Orders WITH (HOLDLOCK) AS target

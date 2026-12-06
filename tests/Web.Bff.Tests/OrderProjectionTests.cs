@@ -94,7 +94,9 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             { "Confirmed", "Cancelled" }
         };
 
-        foreach (string other in new[] { "Authorised", "ActionRequired", "Captured", "Refunded", "Dispatched", "Delivered" })
+        string[] others = ["Authorised", "ActionRequired", "Captured", "Refunded", "Dispatched", "Delivered"];
+
+        foreach (string other in others)
         {
             foreach (string attributing in ordering)
                 pairs.Add(other, attributing);
