@@ -182,9 +182,74 @@ public sealed class ProviderSideTests : IDisposable
         _ingress.LogEntries.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task A_refund_verdict_reports_the_newest_accepted_refund_with_its_id_and_money_and_pins_its_read()
+    {
+        // ADR-258: the mappings answer an 08 refund 202 and say no more; the console is the provider's later word.
+        IngressAnswers(HttpStatusCode.NoContent);
+        Guid older = Guid.CreateVersion7();
+        Guid newer = Guid.CreateVersion7();
+        await RefundAsync("psp_08_k1", older, 1000);
+        await RefundAsync("psp_08_k2", newer, 525);
+        await RefundAsync("psp_10_k3", Guid.CreateVersion7(), 4210, HttpStatusCode.Created);
+
+        (await RunAsync("refund-succeeded")).ShouldBe(SimulatorCommand.Taken);
+
+        using JsonDocument sent = Sent();
+        sent.RootElement.GetProperty("reference").GetString().ShouldBe("psp_08_k2");
+        sent.RootElement.GetProperty("kind").GetString().ShouldBe(ProviderSide.RefundSucceeded);
+        sent.RootElement.GetProperty("refundId").GetGuid().ShouldBe(newer);
+        sent.RootElement.GetProperty("amountMinor").GetInt64().ShouldBe(525);
+
+        using JsonDocument read = await ReadAsync("psp_08_k2");
+        JsonElement listed = read.RootElement.GetProperty("refunds").EnumerateArray().ShouldHaveSingleItem();
+        listed.GetProperty("refundId").GetGuid().ShouldBe(newer);
+        listed.GetProperty("status").GetString().ShouldBe("succeeded");
+        listed.GetProperty("amountMinor").GetInt64().ShouldBe(525);
+        read.RootElement.GetProperty("status").GetString().ShouldBe(ProviderSide.Authorised, "the read is otherwise kept");
+        using JsonDocument other = await ReadAsync("psp_08_k1");
+        other.RootElement.GetProperty("refunds").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_refund_named_by_its_id_fails_and_a_second_refund_of_the_payment_keeps_the_first_in_the_read()
+    {
+        IngressAnswers(HttpStatusCode.NoContent);
+        Guid first = Guid.CreateVersion7();
+        Guid second = Guid.CreateVersion7();
+        await RefundAsync("psp_08_k1", first, 1000);
+        await RefundAsync("psp_08_k1", second, 525);
+
+        (await RunAsync("refund-succeeded", "--refund", first.ToString())).ShouldBe(SimulatorCommand.Taken);
+        (await RunAsync("refund-failed", "--refund", second.ToString())).ShouldBe(SimulatorCommand.Taken);
+
+        using JsonDocument read = await ReadAsync("psp_08_k1");
+        read.RootElement.GetProperty("refunds").EnumerateArray()
+            .Select(r => (r.GetProperty("refundId").GetGuid(), r.GetProperty("status").GetString()))
+            .ShouldBe([(first, "succeeded"), (second, "failed")]);
+        _ingress.LogEntries.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task With_no_refund_accepted_nothing_is_sent()
+    {
+        IngressAnswers(HttpStatusCode.NoContent);
+        await RefundAsync("psp_10_k1", Guid.CreateVersion7(), 4210, HttpStatusCode.Created);
+
+        (await RunAsync("refund-succeeded")).ShouldBe(SimulatorCommand.NotTaken);
+        (await RunAsync("refund-failed", "--refund", Guid.CreateVersion7().ToString()))
+            .ShouldBe(SimulatorCommand.NotTaken);
+
+        _ingress.LogEntries.ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData]
     [InlineData("approve")]
+    [InlineData("refund-succeeded", "--refund", "not-an-id")]
+    [InlineData("refund-failed", "--reference", "psp_08_k1")]
+    [InlineData("refund-failed", "--reason", "refused")]
+    [InlineData("authorise", "--refund", "0198c1f2-0000-7000-8000-000000000001")]
     [InlineData("authorise", "--reason", "card_declined")]
     [InlineData("decline", "--reason")]
     [InlineData("decline", "--reference", "a", "--reference", "b")]
@@ -236,6 +301,26 @@ public sealed class ProviderSideTests : IDisposable
         request.Headers.Add("Idempotency-Key", key);
         using HttpResponseMessage response = await _toSimulator.SendAsync(request, Ct);
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    // A refund as the adapter sends one, which the mappings answer by the reference alone.
+    private async Task RefundAsync(
+        string reference,
+        Guid refundId,
+        long amountMinor,
+        HttpStatusCode answer = HttpStatusCode.Accepted)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Post, $"v2/payments/{reference}/refunds")
+        {
+            Content = new StringContent(
+                $"{{\"refundId\":\"{refundId}\",\"amountMinor\":{amountMinor},\"currency\":\"EUR\"," +
+                "\"reason\":\"operator_refund\"}",
+                Encoding.UTF8,
+                "application/json")
+        };
+        request.Headers.Add("Idempotency-Key", $"refund:{refundId}");
+        using HttpResponseMessage response = await _toSimulator.SendAsync(request, Ct);
+        response.StatusCode.ShouldBe(answer);
     }
 
     private JsonDocument Sent() =>
