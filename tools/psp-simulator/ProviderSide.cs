@@ -78,11 +78,22 @@ public sealed class ProviderSide(HttpClient simulator, HttpClient payments, stri
         return found;
     }
 
+    /// <summary>An event id of the simulator's: one an event, and the same on each redelivery of it.</summary>
+    public static string NewEventId() => "evt_sim_" + Guid.NewGuid().ToString("N");
+
     /// <summary>Sends the refund's verdict, signed, with the refund's own id and money (ADR-258).</summary>
-    public async Task<HttpStatusCode> ReportRefundAsync(AcceptedRefund refund, string kind, CancellationToken ct)
+    public Task<HttpStatusCode> ReportRefundAsync(AcceptedRefund refund, string kind, CancellationToken ct) =>
+        ReportRefundAsync(refund, kind, NewEventId(), ct);
+
+    /// <summary>The same under <paramref name="eventId"/>, so a sender left unanswered sends its event again.</summary>
+    public async Task<HttpStatusCode> ReportRefundAsync(
+        AcceptedRefund refund,
+        string kind,
+        string eventId,
+        CancellationToken ct)
     {
         string body = NotificationSigner.Body(
-            "evt_sim_" + Guid.NewGuid().ToString("N"),
+            eventId,
             refund.Reference,
             kind,
             refund.AmountMinor,
@@ -145,14 +156,23 @@ public sealed class ProviderSide(HttpClient simulator, HttpClient payments, stri
     }
 
     /// <summary>Sends <paramref name="kind"/> for the payment, signed, and answers what Payments answered.</summary>
+    public Task<HttpStatusCode> ReportAsync(
+        OpenedPayment payment,
+        string kind,
+        string? reason,
+        CancellationToken ct) =>
+        ReportAsync(payment, kind, reason, NewEventId(), ct);
+
+    /// <summary>The same under <paramref name="eventId"/>, so a sender left unanswered sends its event again.</summary>
     public async Task<HttpStatusCode> ReportAsync(
         OpenedPayment payment,
         string kind,
         string? reason,
+        string eventId,
         CancellationToken ct)
     {
         string body = NotificationSigner.Body(
-            "evt_sim_" + Guid.NewGuid().ToString("N"),
+            eventId,
             payment.Reference,
             kind,
             payment.AmountMinor,
