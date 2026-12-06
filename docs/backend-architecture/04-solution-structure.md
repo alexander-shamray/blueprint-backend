@@ -966,7 +966,7 @@ rather than `latestPatch`: only one of the two makes that first sentence true.
 ```
 
 The `test` block puts `dotnet test` on Microsoft.Testing.Platform rather than
-VSTest ([ADR-253](adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md)).
+VSTest ([ADR-254](adr/ADR-254-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md)).
 
 > **Trap — `latestPatch` is not a pin, and the sentence above is only true
 > without it.** `latestPatch` accepts any patch inside the feature band, so it

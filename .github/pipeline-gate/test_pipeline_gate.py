@@ -2860,7 +2860,7 @@ def runs_workflow(command: str, folded: bool = False, header: str = ">") -> str:
 
 
 class RunTests(unittest.TestCase):
-    """A filter that selects nothing exits 8 unless ignored, and an ignored 8 is `stages`' to catch (ADR-253)."""
+    """A filter that selects nothing exits 8 unless ignored, and an ignored 8 is `stages`' to catch (ADR-254)."""
 
     STAGE = "dotnet test Platform.slnx --filter Category=Integration --ignore-exit-code 8 --report-trx"
 

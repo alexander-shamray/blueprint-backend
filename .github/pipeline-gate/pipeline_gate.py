@@ -2271,7 +2271,7 @@ def _ignored_exits(arguments: list[str]) -> set[str]:
 
 
 def check_runs(workflow_text: str) -> list[str]:
-    """Every `dotnet test` that ignores the no-tests exit is counted by `stages` (ADR-253)."""
+    """Every `dotnet test` that ignores the no-tests exit is counted by `stages` (ADR-254)."""
     problems: list[str] = []
     if "TESTINGPLATFORM_EXITCODE_IGNORE" in _uncommented_lines(workflow_text):
         problems.append(
