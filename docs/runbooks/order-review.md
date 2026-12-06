@@ -244,7 +244,7 @@ authorisation is a **refund**, and
 column at `AuthorisePayment` — Ordering has no refund *command* to send.
 
 **That is not the same as no automatic refund, and this page read it that
-way.** §3.2 also gives Payments a `Refund` aggregate, has it publish
+way.** §3.2 also gives Payments its refunds, has it publish
 `PaymentRefunded`, and lists `OrderCancelled` in its **Consumes** column — and
 `OrderCancelled`'s own contract says in as many words that "an authorisation
 that was taken is voided". Payments refunds off the event, autonomously.
