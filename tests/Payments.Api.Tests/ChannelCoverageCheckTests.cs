@@ -30,6 +30,25 @@ public sealed class ChannelCoverageCheckTests(ServiceFixture fixture) : IAsyncLi
     }
 
     [Fact]
+    public async Task Names_the_channel_of_an_unreturned_payment_whose_refund_is_still_asked_about()
+    {
+        // The reconciliation loop calls that channel until the accepted refund settles (ADR-258).
+        await IntentAsync("Unreturned", "idle");
+        Guid order = await IntentAsync("Unreturned", "retired");
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.Refunds
+                (RefundId, OrderId, Kind, Status, Reason, Reference, Amount, Currency, VoidedAt)
+            VALUES
+                (NEWID(), {0}, 'Refund', 'Accepted', N'one_step_unsupported', 'psp_v', 1.00, 'EUR',
+                 SYSDATETIMEOFFSET())
+            """,
+            order);
+
+        (await Check().UnconfiguredAsync(TestContext.Current.CancellationToken)).ShouldBe(["retired"]);
+    }
+
+    [Fact]
     public async Task Ignores_a_channel_only_closed_intents_name()
     {
         // No provider is called again for a declined or cancelled payment, so its channel may go.
