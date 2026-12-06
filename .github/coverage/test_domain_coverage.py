@@ -17,7 +17,7 @@ import domain_coverage
 
 
 def report(*methods: tuple[str, str, str, list[tuple[str, int]]]) -> str:
-    """A Cobertura document in the shape `Microsoft.CodeCoverage` emits.
+    """A Cobertura document in the shape the collector emits.
 
     Written out rather than fixtured from a real run on purpose: the structural
     claim under test is that `lines-valid` counts the lines under
@@ -86,9 +86,9 @@ class MergeTests(unittest.TestCase):
     def test_reading_the_same_report_twice_changes_nothing(self) -> None:
         """The property that makes the layout safe.
 
-        `--logger trx` leaves the run's merged attachment and the per-project
-        partials that fed it, so the same line arrives more than once by
-        construction. Under `max` that is idempotent; under `+` the figure
+        Each test project writes its own report, and a domain assembly that
+        several exercise is in each, so the same line arrives more than once
+        by construction. Under `max` that is idempotent; under `+` the figure
         would grow with the number of test projects.
         """
         path = self.write("once", report(("Common.Domain", "C", "M", [("1", 2), ("2", 0)])))

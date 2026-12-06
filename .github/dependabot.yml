@@ -55,10 +55,6 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: 'System.Security.Cryptography.*'
         update-types: [version-update:semver-major]
-      # xunit.v3 4 runs only on Microsoft.Testing.Platform v2, which refuses the
-      # VSTest dotnet test §12.1 runs on: a move of the runner, not a bump.
-      - dependency-name: 'xunit.v3*'
-        update-types: [version-update:semver-major]
       # Microsoft.AspNetCore.OpenApi 10 requires Microsoft.OpenApi below 3, so its
       # major moves with that package's, not on its own: a lone bump fails NU1608. The YAML reader's with it.
       - dependency-name: 'Microsoft.OpenApi*'

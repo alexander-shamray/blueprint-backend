@@ -13,8 +13,6 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
-    <PackageReference Include="xunit.runner.visualstudio" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Shouldly" />
     <!-- WebApplicationFactory over the real Program (§12.4); one suite, so no TestSupport library (§4.1). -->
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />

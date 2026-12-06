@@ -2900,8 +2900,8 @@ class StageTests(unittest.TestCase):
         )
 
     def test_an_empty_stage_is_caught(self) -> None:
-        """§12.1's trap: `dotnet test` exits zero on a filter that
-        selects nothing, so the step is green and the stage does not exist."""
+        """§12.1's trap: a stage ignores the runner's no-tests exit, so a
+        filter that selects nothing is green and the stage does not exist."""
         unit = self.stage("unit", trx(0, "Catalog.Domain.Tests", []))
         integration = self.stage("integration", trx(160, "Platform.IntegrationTests", ["c"]))
 

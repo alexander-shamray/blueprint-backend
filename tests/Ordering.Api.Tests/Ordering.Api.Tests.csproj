@@ -13,8 +13,6 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
-    <PackageReference Include="xunit.runner.visualstudio" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Shouldly" />
     <!-- The composition-root gate (§4.2), which reads type-level dependencies, not GetReferencedAssemblies. -->
     <PackageReference Include="NetArchTest.Rules" />
