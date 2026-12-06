@@ -40,7 +40,7 @@ has it raise one for a late payment. The BFF's projection consumes
 `PaymentCaptured` into two set-once columns of `bff.Orders`, and no
 response returns them.
 
-A provider's `captured` report, by notification or by a check, for an
+A provider's `captured` notification for an
 `Authorised` intent whose order is not cancelled and whose amount is within
 the one held moves the intent the same way and publishes `PaymentCaptured`
 once; for a `Captured` intent it is a `repeat`, as an `authorised` one is.
