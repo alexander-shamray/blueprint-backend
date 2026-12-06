@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Payments.Api.Tests;
 
-/// <summary>ADR-257's capture against a cancellation, a second capture and its own notification, on real locks.</summary>
+/// <summary>ADR-257's capture against a cancellation, a second capture and its notification, on real locks.</summary>
 /// <remarks>ADR-257: the capture is made after the order's lock is taken; these catch it moving.</remarks>
 [Collection(nameof(IntegrationCollection))]
 public sealed class CaptureRaceTests(ServiceFixture fixture) : IAsyncLifetime
