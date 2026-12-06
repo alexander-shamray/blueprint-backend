@@ -75,14 +75,12 @@ public static class ProviderVerdict
             _ => NotificationOutcomes.Conflict
         };
 
-    // More than was held is other money; less is a capture in part, which the provider may make (ADR-257).
-    // Nothing taken is a capture only of a hold of nothing, which a zero total is.
+    // More than was held is other money; less is a capture in part, down to nothing, as CapturePayment may ask.
     private static bool WithinHeld(PaymentIntent intent, ReportedPayment reported) =>
         string.Equals(intent.Currency, reported.Currency, StringComparison.Ordinal) &&
         PaymentAmounts.AtExponent(reported.Amount, intent.Currency) is var taken &&
-        PaymentAmounts.AtExponent(intent.Amount, intent.Currency) is var held &&
-        taken <= held &&
-        (taken > 0m || (taken == 0m && held == 0m));
+        taken >= 0m &&
+        taken <= PaymentAmounts.AtExponent(intent.Amount, intent.Currency);
 
     // The currency first: an amount is rounded at its own currency's exponent, and the reported one may be unknown.
     private static bool SameMoney(PaymentIntent intent, ReportedPayment reported) =>
