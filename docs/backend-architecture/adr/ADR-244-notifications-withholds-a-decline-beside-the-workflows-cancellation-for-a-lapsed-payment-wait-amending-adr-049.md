@@ -37,9 +37,7 @@ one that explains the outcome. A workflow cancellation for any other reason,
 a stock one or a code a newer publisher states, still sends a decline beside
 it, so a new workflow path that cancels ahead of a decline has to be added
 here. A timeout from a publisher that predates `Origin` is suppressed as the
-customer's, as it was. This file's name keeps the title the decision was
-first drafted under, a broader rule that would have suppressed every
-workflow decline but a declined payment's; Appendix A's row pairs the two.
+customer's, as it was.
 
 ---
 
