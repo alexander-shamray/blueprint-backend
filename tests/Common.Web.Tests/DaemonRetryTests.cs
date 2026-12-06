@@ -7,8 +7,6 @@ namespace Common.Web.Tests;
 /// <summary>When <see cref="DaemonRetry"/> tries a call again, and when it lets the failure through.</summary>
 public class DaemonRetryTests
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public async Task A_call_refused_short_of_the_last_attempt_is_tried_again_until_it_succeeds()
     {
@@ -17,7 +15,7 @@ public class DaemonRetryTests
         await DaemonRetry.RetryAsync(
             _ => ++calls < DaemonRetry.Attempts ? throw new TimeoutException("pipe busy") : Task.CompletedTask,
             TimeSpan.Zero,
-            Ct);
+            TestContext.Current.CancellationToken);
 
         calls.ShouldBe(DaemonRetry.Attempts);
     }
@@ -31,7 +29,7 @@ public class DaemonRetryTests
             () => DaemonRetry.RetryAsync(
                 _ => throw new TimeoutException($"attempt {++calls}"),
                 TimeSpan.Zero,
-                Ct));
+                TestContext.Current.CancellationToken));
 
         thrown.Message.ShouldBe($"attempt {DaemonRetry.Attempts}");
         calls.ShouldBe(DaemonRetry.Attempts);
@@ -73,7 +71,7 @@ public class DaemonRetryTests
                 },
                 budget,
                 TimeSpan.Zero,
-                Ct));
+                TestContext.Current.CancellationToken));
 
         thrown.Message.ShouldContain(budget.ToString());
         thrown.InnerException.ShouldBeAssignableTo<OperationCanceledException>();
@@ -88,7 +86,7 @@ public class DaemonRetryTests
                 _ => throw new OperationCanceledException("the client's own timeout"),
                 TimeSpan.FromMinutes(1),
                 TimeSpan.Zero,
-                Ct));
+                TestContext.Current.CancellationToken));
     }
 
     [Fact(Timeout = 10_000)]
@@ -100,7 +98,7 @@ public class DaemonRetryTests
             _ => ++calls == 1 ? new TaskCompletionSource().Task : Task.CompletedTask,
             TimeSpan.FromMilliseconds(50),
             TimeSpan.Zero,
-            Ct);
+            TestContext.Current.CancellationToken);
 
         calls.ShouldBe(2);
     }
@@ -114,7 +112,7 @@ public class DaemonRetryTests
             _ => ++calls == 1 ? new TaskCompletionSource<string>().Task : Task.FromResult($"attempt {calls}"),
             TimeSpan.FromMilliseconds(50),
             TimeSpan.Zero,
-            Ct);
+            TestContext.Current.CancellationToken);
 
         value.ShouldBe("attempt 2");
     }
@@ -133,7 +131,7 @@ public class DaemonRetryTests
                 },
                 TimeSpan.FromMilliseconds(50),
                 TimeSpan.Zero,
-                Ct));
+                TestContext.Current.CancellationToken));
 
         given.Count.ShouldBe(DaemonRetry.Attempts);
         given.ShouldAllBe(ct => ct.IsCancellationRequested, "a cancelled MassTransit start stops its bus");
@@ -142,7 +140,8 @@ public class DaemonRetryTests
     [Fact(Timeout = 10_000)]
     public async Task A_bounded_call_cancelled_by_its_caller_is_not_tried_again()
     {
-        using CancellationTokenSource cancelled = new();
+        using CancellationTokenSource cancelled =
+            CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         await cancelled.CancelAsync();
         int calls = 0;
 
