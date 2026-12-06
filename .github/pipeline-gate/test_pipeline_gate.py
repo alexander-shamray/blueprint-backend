@@ -2851,6 +2851,53 @@ class CodeTests(unittest.TestCase):
                 self.assertEqual(pipeline_gate._glob(pattern, path), expected)
 
 
+def runs_workflow(command: str, folded: bool = False) -> str:
+    """One step running `command`, as a literal block or folded one word per line."""
+    if folded:
+        body = "\n".join(f"          {word}" for word in command.split(" "))
+        return f"jobs:\n  build:\n    steps:\n      - name: Stage\n        run: >\n{body}\n"
+    return f"jobs:\n  build:\n    steps:\n      - name: Stage\n        run: |\n          {command}\n"
+
+
+class RunTests(unittest.TestCase):
+    """A filter that selects nothing exits 8 unless ignored, and an ignored 8 is `stages`' to catch (ADR-253)."""
+
+    STAGE = "dotnet test Platform.slnx --filter Category=Integration --ignore-exit-code 8 --report-trx"
+
+    def test_the_real_workflow_passes(self) -> None:
+        """The positive control, on what CI runs."""
+        self.assertEqual(pipeline_gate.check_runs(pipeline_gate.WORKFLOW.read_text(encoding="utf-8")), [])
+
+    def test_a_stage_written_where_stages_reads_passes(self) -> None:
+        for folded in (False, True):
+            with self.subTest(folded=folded):
+                text = runs_workflow(f"{self.STAGE} --results-directory ./TestResults/integration", folded)
+                self.assertEqual(pipeline_gate.check_runs(text), [])
+
+    def test_a_single_project_run_that_keeps_the_exit_passes(self) -> None:
+        text = runs_workflow("dotnet test tests/A.Tests/A.Tests.csproj --filter FullyQualifiedName~X")
+        self.assertEqual(pipeline_gate.check_runs(text), [])
+
+    def test_an_ignored_exit_outside_a_stage_directory_is_refused(self) -> None:
+        for directory in ("./TestResults/scaffold", "./elsewhere/unit", None):
+            for folded in (False, True):
+                with self.subTest(directory=directory, folded=folded):
+                    command = self.STAGE + (f" --results-directory {directory}" if directory else "")
+                    problems = pipeline_gate.check_runs(runs_workflow(command, folded))
+                    self.assertTrue(any("ignores exit 8" in problem for problem in problems))
+
+    def test_an_ignored_exit_with_no_trx_is_refused(self) -> None:
+        command = "dotnet test Platform.slnx '--ignore-exit-code=2;8' --results-directory ./TestResults/unit"
+        self.assertTrue(any("ignores exit 8" in problem for problem in pipeline_gate.check_runs(runs_workflow(command))))
+
+    def test_the_environment_variable_is_refused(self) -> None:
+        text = "env:\n  TESTINGPLATFORM_EXITCODE_IGNORE: '8'\n" + runs_workflow("dotnet test Platform.slnx")
+        self.assertTrue(any("TESTINGPLATFORM_EXITCODE_IGNORE" in problem for problem in pipeline_gate.check_runs(text)))
+
+    def test_no_test_command_fails_rather_than_passing(self) -> None:
+        self.assertTrue(pipeline_gate.check_runs(runs_workflow("dotnet build Platform.slnx")))
+
+
 class StageTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
