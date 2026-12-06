@@ -34,7 +34,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         // trace-context, sequential-key, random-key, inbox-index and claim-index ones are wiring every service
         // has; the rest are its own (§3.2).
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(23);
+        applied.Length.ShouldBe(24);
         applied[0].ShouldEndWith("_InitialCreate");
         applied[1].ShouldEndWith("_AddOutbox");
         applied[2].ShouldEndWith("_AddInbox");
@@ -58,6 +58,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[20].ShouldEndWith("_AddNotificationLog");
         applied[21].ShouldEndWith("_BinaryIntentReference");
         applied[22].ShouldEndWith("_DropIntentChannelDefault");
+        applied[23].ShouldEndWith("_AddIntentCheckSchedule");
     }
 
     [Fact]
@@ -115,6 +116,29 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
                 AND system_type_id = TYPE_ID('timestamp')
             """))
             .ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_migrator_indexes_only_the_intents_a_check_is_owed_for()
+    {
+        // ADR-NNN: the loop's claim reads this index, which stays the size of what is still waiting.
+        (await fixture.ScalarAsync<string>(
+            """
+            SELECT Value = i.filter_definition
+            FROM sys.indexes AS i
+            WHERE i.object_id = OBJECT_ID('payments.PaymentIntents')
+                AND i.name = 'IX_PaymentIntents_NextCheckAt'
+            """))
+            .ShouldBe("([NextCheckAt] IS NOT NULL)");
+
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(*)
+            FROM sys.columns
+            WHERE object_id = OBJECT_ID('payments.PaymentIntents')
+                AND name IN ('NextCheckAt', 'LockedUntil', 'CheckAttempts')
+            """))
+            .ShouldBe(3);
     }
 
     [Fact]

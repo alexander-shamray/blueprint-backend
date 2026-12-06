@@ -210,6 +210,11 @@ namespace Payments.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<int>("CheckAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset(7)");
 
@@ -223,6 +228,12 @@ namespace Payments.Infrastructure.Persistence.Migrations
                     b.Property<string>("DeclineReason")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset?>("LockedUntil")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("NextCheckAt")
+                        .HasColumnType("datetimeoffset(7)");
 
                     b.Property<string>("Reference")
                         .HasMaxLength(100)
@@ -242,6 +253,12 @@ namespace Payments.Infrastructure.Persistence.Migrations
                         .HasColumnName("RowVersion");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("NextCheckAt")
+                        .HasDatabaseName("IX_PaymentIntents_NextCheckAt")
+                        .HasFilter("[NextCheckAt] IS NOT NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("NextCheckAt"), new[] { "LockedUntil" });
 
                     b.HasIndex("Channel", "Reference")
                         .HasDatabaseName("IX_PaymentIntents_Channel_Reference")
