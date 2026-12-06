@@ -42,8 +42,10 @@ of content is `/validate-blueprint`.
    file. The uniqueness check is the one a per-file layout needs and a
    per-row match cannot give: two `/new-adr` runs on two branches each take
    `highest + 1` under different slugs, each row matches its own file, and
-   the duplicate number exists only after the merge — so it is caught here,
-   not there.
+   the duplicate number exists only after the merge. This read is the
+   per-file one; the ADR index gate's `--base origin/main` run is the check
+   made before the push, and its CI run the one on the merge commit
+   (`.github/adr-index-gate/` README, *How it runs*).
 6. **Root README.** `../../README.md`'s entry point still resolves.
 7. **Orphans.** Any file no other file links to, an ADR file included.
 
