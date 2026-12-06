@@ -7,7 +7,8 @@ pipeline gate's `stages`, whose subject is whether a suite ran at all.
 
 **The claim is the figure's correctness**: the domain layer's line coverage
 over the whole run, as §12.9 asks. What the figure is measured over is
-`coverage.runsettings`' filter, and `docs/testing.md` says why.
+the coverage filter in `Directory.Build.props`, and `docs/testing.md` says
+why.
 
 ## What it reads
 
@@ -25,13 +26,13 @@ artefacts decide how the reporter takes it:
 
 - `lines-valid` counts the lines under `class/methods/method/lines`, not
   under `class/lines`, so the merge keys on the first;
-- `--logger trx`, which the stage gate counts from, makes each test project
-  write a partial attachment beside the run's merged one, so the same line
-  arrives more than once.
+- each test project writes its own report, and a domain assembly that
+  several projects exercise is in each of them, so the same line arrives
+  more than once.
 
 Hits are therefore merged with `max` over a key that reproduces the
 collector's own `lines-valid`, and reading an attachment twice cannot
-inflate the figure. A run without the logger leaves a single file instead;
+inflate the figure. A run of one test project leaves a single file instead;
 the union is correct under either layout. It has a suite for that reason:
 arithmetic that is quietly wrong is worse than no figure.
 

@@ -192,6 +192,13 @@ def allow_list_appended(rendered) -> dict[str, str]:
     }
 
 
+
+def coverage_filter() -> str:
+    """§12.9's coverlet include filter, `[<assembly glob>]<type glob>`, as a regex over assembly names."""
+    text = (REPO_ROOT / "Directory.Build.props").read_text(encoding="utf-8")
+    assembly = re.search(r"--coverlet-include \[([^\]]+)\]", text).group(1)
+    return "^" + re.escape(assembly).replace(r"\*", ".*") + "$"
+
 class RendersTheTemplate(unittest.TestCase):
     def setUp(self):
         self.rendered = render()
@@ -1898,10 +1905,8 @@ class EveryGateSeesTheWorkerRender(unittest.TestCase):
                 f"{path} carries comments the gate has no reader for")
 
     def test_the_coverage_filter_matches_the_rendered_domain_assembly(self):
-        module_path = re.search(
-            r"<ModulePath>(.+?)</ModulePath>",
-            (REPO_ROOT / "coverage.runsettings").read_text(encoding="utf-8")).group(1)
-        self.assertRegex(f"{PROBE}.Domain.dll", module_path)
+        module_path = coverage_filter()
+        self.assertRegex(f"{PROBE}.Domain", module_path)
 
     def test_the_architecture_gates_name_the_rendered_assemblies(self):
         # §4.2's gates need a type per project, and the render's is the marker
@@ -2085,10 +2090,8 @@ class EveryGateSeesThePureConsumerRender(unittest.TestCase):
     def test_the_coverage_filter_sees_no_assembly_of_a_service_with_no_domain_project(self):
         # §12.9 measures the Domain assemblies, and §4.1 gives this shape none: the
         # filter's silence about it is the render's fact rather than the filter's miss.
-        module_path = re.search(
-            r"<ModulePath>(.+?)</ModulePath>",
-            (REPO_ROOT / "coverage.runsettings").read_text(encoding="utf-8")).group(1)
-        assemblies = [f"{PurePosixPath(p).stem}.dll" for p in self.rendered.created if p.endswith(".csproj")]
+        module_path = coverage_filter()
+        assemblies = [PurePosixPath(p).stem for p in self.rendered.created if p.endswith(".csproj")]
         self.assertTrue(assemblies)
         self.assertEqual([], [a for a in assemblies if re.search(module_path, a)])
 

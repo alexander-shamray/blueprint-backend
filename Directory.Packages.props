@@ -176,12 +176,15 @@
          non-Exe output and names this package as the alternative. Pinned to
          the runner's version because they ship as one release. -->
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
-    <!-- The VSTest adapter, and the reason `dotnet test` discovers anything.
-         Microsoft.NET.Test.Sdk is the host; it finds tests through an adapter,
-         and xunit.v3 does not carry one. Without this line the build succeeds,
-         the run reports zero tests, and CI is green on a suite it never ran. -->
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <!-- Microsoft.Testing.Platform's report, hang-dump and coverage options,
+         which every test project registers (ADR-253); a run naming an option
+         whose extension is absent exits 5 before any test. The two Microsoft
+         extensions are pinned to the platform version xunit.v3 brings;
+         coverlet stands in for Microsoft's collector, whose licence the
+         licence gate does not clear. -->
+    <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.3" />
+    <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
     <!-- TestServer without a host project. Mvc.Testing carries this
          transitively, but WebApplicationFactory<T> needs an entry point and

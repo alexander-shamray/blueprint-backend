@@ -9,8 +9,6 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
-    <PackageReference Include="xunit.runner.visualstudio" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Shouldly" />
     <!-- FluentValidation.TestHelper is named directly, so its package is referenced directly. -->
     <PackageReference Include="FluentValidation" />

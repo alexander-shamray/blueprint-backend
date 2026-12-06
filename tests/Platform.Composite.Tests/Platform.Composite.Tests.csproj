@@ -13,8 +13,6 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
-    <PackageReference Include="xunit.runner.visualstudio" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Shouldly" />
     <!-- The one SQL Server, broker and Redis pair the composite host's hosts share (§12.1), named by its world. -->
     <PackageReference Include="Testcontainers.MsSql" />

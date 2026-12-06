@@ -436,9 +436,10 @@ jobs:
 
       # Each mode's architecture tests, which read the rendered assemblies and
       # start no container: a template change that renders a layering violation
-      # compiles above and fails here. Every project must run at least one,
-      # because `dotnet test` exits zero on a filter that selected nothing; the
-      # TRX's `executed`, as the stage gate reads it, since `total` counts skips.
+      # compiles above and fails here. Every project must run at least one: the
+      # runner exits 8 on a filter that selected nothing (ADR-253), and the
+      # TRX's `executed`, as the stage gate reads it, holds the same floor
+      # should that code ever be ignored, since `total` counts skips.
       - name: Run the architecture tests it rendered
         run: |
           set -euo pipefail
@@ -447,7 +448,7 @@ jobs:
           for project in $projects; do
             dotnet test "tests/$project.Tests/$project.Tests.csproj" \
               --filter "FullyQualifiedName~ArchitectureTests" \
-              --logger "trx;LogFileName=$project.trx" --results-directory TestResults/scaffold
+              --report-trx --report-trx-filename "$project.trx" --results-directory TestResults/scaffold
             if ! grep -Eq 'executed="[1-9][0-9]*"' "TestResults/scaffold/$project.trx"; then
               echo "::error::$project.Tests ran no architecture test"
               exit 1
@@ -470,7 +471,7 @@ jobs:
           set -euo pipefail
           dotnet test tests/Platform.Composite.Tests/Platform.Composite.Tests.csproj --no-build \
             --filter "FullyQualifiedName~$SELECTS" \
-            --logger "trx;LogFileName=$SELECTS.trx" --results-directory TestResults/scaffold
+            --report-trx --report-trx-filename "$SELECTS.trx" --results-directory TestResults/scaffold
           if ! grep -Eq 'executed="[1-9][0-9]*"' "TestResults/scaffold/$SELECTS.trx"; then
             echo "::error::Platform.Composite.Tests ran no $SELECTS"
             exit 1
@@ -486,7 +487,7 @@ jobs:
           set -euo pipefail
           dotnet test tests/Platform.Composite.Tests/Platform.Composite.Tests.csproj --no-build \
             --filter "FullyQualifiedName~$SELECTS" \
-            --logger "trx;LogFileName=$SELECTS.trx" --results-directory TestResults/scaffold
+            --report-trx --report-trx-filename "$SELECTS.trx" --results-directory TestResults/scaffold
           if ! grep -Eq 'executed="[1-9][0-9]*"' "TestResults/scaffold/$SELECTS.trx"; then
             echo "::error::Platform.Composite.Tests ran no $SELECTS"
             exit 1
@@ -867,10 +868,10 @@ jobs:
 
       # The first seam is instrumentation rather than category. §4.2's
       # architecture gates read GetReferencedAssemblies on the Domain
-      # assemblies; coverage.runsettings instruments exactly those; and on this
-      # runner an instrumented Domain assembly reports a `netstandard`
-      # reference its source cannot have, where the same collector on Windows
-      # leaves the file byte-identical. So the gates run first and
+      # assemblies; the coverage filter instruments exactly those; and on this
+      # runner one Microsoft's collector instrumented reported a `netstandard`
+      # reference its source cannot have (§12.9), and coverlet (ADR-253)
+      # rewrites them on disk for the run. So the gates run first and
       # uninstrumented, where the question they ask is about the compiler's
       # output. Weakening the allow-list to admit `netstandard` was the
       # one-line alternative and is the wrong one: it would relax an
@@ -886,29 +887,30 @@ jobs:
       # that from a claim into a check in both directions: every test project
       # ran in some stage, and no test ran in two.
 
-      # `--logger trx` is what the stage gate counts from, and it is not free:
-      # it changes where the collector writes, so each stage leaves the run's
-      # merged attachment and one partial per test project. The reporter merges
-      # rather than assuming a single file, and its suite pins that.
+      # `--report-trx` is what the stage gate counts from: one TRX per test
+      # project. A project holding none of a stage's tests exits 8, so each
+      # whole-solution stage ignores that code (ADR-253) and the stage gate's
+      # floor is what refuses an empty stage.
       - name: Architecture gates
         if: needs.changes.outputs.code != 'false'
         run: >
           dotnet test Platform.slnx --no-build -c Release
           --filter "FullyQualifiedName~ArchitectureTests"
-          --logger trx
+          --ignore-exit-code 8
+          --report-trx
           --results-directory ./TestResults/architecture
 
-      # The collector is Microsoft.CodeCoverage, which arrives with
-      # Microsoft.NET.Test.Sdk and is therefore already in every test project:
-      # no package added, no licence-register entry owed.
+      # The collector is coverlet.MTP, which Directory.Build.props puts in every
+      # test project with its Domain-only filter (ADR-253). Each project
+      # writes its own Cobertura report, and the reporter merges them.
       - name: Unit stage
         if: needs.changes.outputs.code != 'false'
         run: >
           dotnet test Platform.slnx --no-build -c Release
           --filter "FullyQualifiedName!~ArchitectureTests&Category!=Integration"
-          --collect:"Code Coverage"
-          --settings coverage.runsettings
-          --logger trx
+          --ignore-exit-code 8
+          --coverlet --coverlet-output-format cobertura
+          --report-trx
           --results-directory ./TestResults/unit
 
       - name: Hand the two stages to the stage gate
@@ -1062,16 +1064,16 @@ jobs:
         # first attempt's results go, or the stage gate would count them twice.
         run: |
           set -o pipefail
-          # A silent testhost would otherwise run to the job's timeout and name
-          # nothing. Ten minutes without a test starting or ending, far above any
-          # passing test, has blame dump and kill it, and the log name the test.
+          # A silent test process would otherwise run to the job's timeout and
+          # name nothing. Ten minutes with no test ending, far above any passing
+          # test, has the hang-dump extension dump and kill it, naming the test.
           # The dump is full: a mini one holds no managed heap, and an awaited
           # hang, the usual one here, shows on no thread's stack.
           stage() {
-            dotnet test Platform.slnx --no-build -c Release --filter "$FILTER" \
-              --collect:"Code Coverage" --settings coverage.runsettings \
-              --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type full \
-              --logger trx --results-directory ./TestResults/integration
+            dotnet test Platform.slnx --no-build -c Release --filter "$FILTER" --ignore-exit-code 8 \
+              --coverlet --coverlet-output-format cobertura \
+              --hangdump --hangdump-timeout 10m --hangdump-type Full \
+              --report-trx --results-directory ./TestResults/integration
           }
           if stage 2>&1 | tee first-attempt.log; then exit 0; fi
           grep -qF "Testcontainers' static initialisation failed" first-attempt.log || exit 1
@@ -1249,7 +1251,7 @@ jobs:
           pattern: stages-integration-*
           path: TestResults/integration
 
-      # `dotnet test` exits zero on a filter that matches no test (§12.1), so
+      # Each stage ignores the runner's no-tests exit (ADR-253, §12.1), so
       # every filtered stage can be green and empty. This asserts a floor on
       # each, that every test project in Platform.slnx ran in one of them, and
       # that none ran in two.

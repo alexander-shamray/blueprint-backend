@@ -2249,7 +2249,7 @@ def read_stage(directory: Path) -> tuple[int, set[str], set[str]]:
     files = sorted(directory.rglob("*.trx"))
     if not files:
         raise SystemExit(
-            f"no *.trx under {directory}. The stage did not run, or --logger trx "
+            f"no *.trx under {directory}. The stage did not run, or --report-trx "
             "and --results-directory disagree about where to write."
         )
 
@@ -2329,8 +2329,8 @@ def check_stages(directories: list[Path], solution: Path = SOLUTION) -> list[str
 
         if total == 0:
             problems.append(
-                f"the {stage} stage ran no tests. `dotnet test` exits zero on a "
-                "filter that selects nothing (§12.1), so a green step says "
+                f"the {stage} stage ran no tests. Each stage ignores the "
+                "runner's no-tests exit (§12.1), so a green step says "
                 "nothing about whether this stage exists"
             )
         elif total < STAGE_FLOORS[stage]:

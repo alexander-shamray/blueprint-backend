@@ -9,8 +9,6 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
-    <PackageReference Include="xunit.runner.visualstudio" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Shouldly" />
     <!-- WebApplicationFactory over each real Program (§12.4), named directly by the journey. -->
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
