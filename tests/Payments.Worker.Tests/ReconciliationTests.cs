@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Payments.Worker.Tests;
 
-/// <summary>ADR-251: the worker asks a provider about each payment a check is owed for, under a lease.</summary>
+/// <summary>ADR-252: the worker asks a provider about each payment a check is owed for, under a lease.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
 {
@@ -197,7 +197,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     public async Task An_intent_no_check_can_tell_anything_about_is_never_claimed()
     {
         // What a pod of the release before leaves behind: a settled intent, or a cancelled one no provider
-        // holds, still marked as owing a check (ADR-251).
+        // holds, still marked as owing a check (ADR-252).
         await SeedAsync("Authorised", "psp_1", Due);
         await SeedAsync("Unreturned", "psp_06_a", Due);
         await SeedAsync("Cancelled", "", Due, cancelled: true);
@@ -211,7 +211,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     [Fact]
     public async Task A_full_batch_does_not_start_the_next_pass_before_its_tick()
     {
-        // ADR-251: the batch and the tick are what a provider is asked at, backlog or none.
+        // ADR-252: the batch and the tick are what a provider is asked at, backlog or none.
         typeof(ReconciliationWorker)
             .GetProperty("PassFilled", BindingFlags.Instance | BindingFlags.NonPublic)!
             .DeclaringType.ShouldNotBe(typeof(ReconciliationWorker));

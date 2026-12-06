@@ -136,7 +136,7 @@ public static class DependencyInjection
 
         services.AddHostedService<PaymentsRetentionService>();
 
-        // ADR-251's loop and its pace, refused at start where a deployment states one it cannot run at.
+        // ADR-252's loop and its pace, refused at start where a deployment states one it cannot run at.
         services
             .AddOptions<ReconciliationOptions>()
             .BindConfiguration(ReconciliationOptions.SectionName)

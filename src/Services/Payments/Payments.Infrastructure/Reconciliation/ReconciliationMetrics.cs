@@ -2,7 +2,7 @@ using System.Diagnostics.Metrics;
 
 namespace Payments.Infrastructure.Reconciliation;
 
-/// <summary>What the reconciliation loop asked and found (ADR-251).</summary>
+/// <summary>What the reconciliation loop asked and found (ADR-252).</summary>
 /// <remarks>Tagged by channel and outcome, never by order, so §13.3's cardinality rule holds.</remarks>
 public sealed class ReconciliationMetrics
 {

@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Payments.Application.Tests;
 
-/// <summary>ADR-251: the provider is asked with no unit of work open, and its answer applied in one.</summary>
+/// <summary>ADR-252: the provider is asked with no unit of work open, and its answer applied in one.</summary>
 public class ReconcilePaymentHandlerTests
 {
     private static readonly Guid Order = Guid.Parse("22222222-2222-2222-2222-222222222222");

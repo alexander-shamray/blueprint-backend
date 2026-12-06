@@ -1,6 +1,6 @@
 namespace Payments.Application.Reconciliation;
 
-/// <summary>What asking a provider about one payment came to, as the loop counts and paces by it (ADR-251).</summary>
+/// <summary>What asking a provider about one payment came to, as the loop counts and paces by it (ADR-252).</summary>
 public static class ReconciliationOutcomes
 {
     /// <summary>The intent took the verdict its provider holds: a notification that never arrived.</summary>

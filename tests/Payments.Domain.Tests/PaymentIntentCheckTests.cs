@@ -106,7 +106,7 @@ public class PaymentIntentCheckTests
         intent.ReportPaidAfterCancellation(Later).ShouldBeTrue();
         intent.ReportPaidAfterCancellation(Later.AddMinutes(1)).ShouldBeFalse();
 
-        // Whichever of a notification and a reconciliation comes second finds the report made (ADR-251).
+        // Whichever of a notification and a reconciliation comes second finds the report made (ADR-252).
         intent.DomainEvents.Count.ShouldBe(1);
         intent.PaidAfterCancellationReportedAt.ShouldBe(Later);
     }

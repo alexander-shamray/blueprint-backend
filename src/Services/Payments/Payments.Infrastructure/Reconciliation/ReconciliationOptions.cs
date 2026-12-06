@@ -10,7 +10,7 @@ internal sealed class ReconciliationOptionsValidator : IValidateOptions<Reconcil
         options.Fault() is { } fault ? ValidateOptionsResult.Fail(fault) : ValidateOptionsResult.Success;
 }
 
-/// <summary>The pace a provider is asked at about payments it has not reported on (ADR-251).</summary>
+/// <summary>The pace a provider is asked at about payments it has not reported on (ADR-252).</summary>
 public sealed class ReconciliationOptions
 {
     public const string SectionName = "Payments:Reconciliation";

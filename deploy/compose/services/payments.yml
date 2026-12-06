@@ -92,7 +92,7 @@ services:
 
   # ADR-250's second host: the loops that pace themselves, on the API's
   # database and no broker, since it consumes nothing; what its
-  # reconciliation decides is staged in the outbox the API drains (ADR-251).
+  # reconciliation decides is staged in the outbox the API drains (ADR-252).
   payments-worker:
     image: ${BLUEPRINT_REGISTRY:-blueprint.local}/payments-worker:${BLUEPRINT_TAG:-local}
     build:

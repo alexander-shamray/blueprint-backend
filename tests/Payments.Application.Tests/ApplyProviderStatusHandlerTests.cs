@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Payments.Application.Tests;
 
-/// <summary>ADR-251: what a provider answers when asked is applied as what it reports is, under the lock.</summary>
+/// <summary>ADR-252: what a provider answers when asked is applied as what it reports is, under the lock.</summary>
 public class ApplyProviderStatusHandlerTests
 {
     private const string Reference = "psp_1";
@@ -211,7 +211,7 @@ public class ApplyProviderStatusHandlerTests
     [Fact]
     public async Task A_settled_payment_left_owing_a_check_by_an_older_release_owes_none_after_one_answer()
     {
-        // A pod of the release before ADR-251 settles an intent and leaves NextCheckAt as it found it.
+        // A pod of the release before ADR-252 settles an intent and leaves NextCheckAt as it found it.
         PaymentIntent intent = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", Reference, Now);
         intent.ClearDomainEvents();
         typeof(PaymentIntent).GetProperty(nameof(PaymentIntent.NextCheckAt))!.SetValue(intent, Now);

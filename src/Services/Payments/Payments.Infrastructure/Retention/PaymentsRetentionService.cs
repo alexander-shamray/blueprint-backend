@@ -14,7 +14,7 @@ namespace Payments.Infrastructure.Retention;
 /// </remarks>
 public sealed class PaymentsRetentionService : SwitchedPollingWorker
 {
-    /// <summary>The name an operator lists to switch the purge off (ADR-113, ADR-251).</summary>
+    /// <summary>The name an operator lists to switch the purge off (ADR-113, ADR-252).</summary>
     public const string Name = "payments-retention";
 
     /// <summary>Slow on purpose: the window is measured in days.</summary>

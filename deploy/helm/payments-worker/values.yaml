@@ -1,6 +1,6 @@
 # Payments' worker host, per §15.3 and ADR-250: §15.3's worker shape on the
 # API's database, migrated by the API's chart. Nothing arrives at it; it
-# dials the database and, for ADR-251's reconciliation, the provider.
+# dials the database and, for ADR-252's reconciliation, the provider.
 
 workload:
   # Nothing dials this workload; every object the chart renders is named from
@@ -101,7 +101,7 @@ broker:
 redis:
   enabled: false
 
-# §3.2's provider, which ADR-251's reconciliation asks about payments it has
+# §3.2's provider, which ADR-252's reconciliation asks about payments it has
 # not reported on. The API's address and the API's Secret: one service, one
 # credential. Empty, and refused at render, for the payments chart's reason.
 paymentProvider:
@@ -143,7 +143,7 @@ networkPolicy:
 transport:
   plaintext: []
 
-# ADR-251 classes this host as one an operator may switch off, which ADR-104
+# ADR-252 classes this host as one an operator may switch off, which ADR-104
 # refuses the API: nothing an order waits on runs here. smoke.sh holds the
 # first value to the two ADRs' rows; the second is for an incident.
 suspendable: true

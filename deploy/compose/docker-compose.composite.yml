@@ -99,7 +99,7 @@ services:
       Hosts__payments-api__Payments__Channels__default__BaseUrl: "http://psp-simulator/"
       Hosts__payments-api__Payments__Channels__default__ApiKey: "local-dev-psp"
       Hosts__payments-api__Payments__Channels__default__NotificationSecret: "local-dev-notification-secret"
-      # ADR-250's worker, on the API's database and no broker, with the API's channel (ADR-251).
+      # ADR-250's worker, on the API's database and no broker, with the API's channel (ADR-252).
       Hosts__payments-worker__Payments__DefaultChannel: "default"
       Hosts__payments-worker__Payments__Channels__default__BaseUrl: "http://psp-simulator/"
       Hosts__payments-worker__Payments__Channels__default__ApiKey: "local-dev-psp"
