@@ -3,7 +3,7 @@ using Xunit;
 namespace Payments.Conformance.Tests.Protocol;
 
 /// <summary>
-/// §6.4's conformance suite: every rule of <see cref="ProtocolChecks"/> asked of the channel under test. This
+/// ADR-259's conformance suite: every rule of <see cref="ProtocolChecks"/> asked of the channel under test. This
 /// namespace is what the image runs; the suite's own tests are beside it and stay in the repository's run.
 /// </summary>
 [Collection(nameof(ChannelCollection))]
