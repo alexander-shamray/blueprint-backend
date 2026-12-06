@@ -205,6 +205,12 @@ an entry goes to the file covering its path and two agents suppressing findings
 in two trees never edit one. The README beside them argues why every one of
 them is still under the gate rather than beside the code it accepts.
 
+`docs/backend-architecture/appendix-a-adrs.md` was never on the list and is
+kept off it differently: every new ADR appends a row to its one table, so
+`.gitattributes` merges the file by union and two appended rows do not
+conflict. What a union merge can get wrong is refused by the gate its
+[README](../.github/adr-index-gate/README.md) describes.
+
 ## 5. The procedure
 
 What an agent does instead of touring the corpus:
