@@ -92,20 +92,17 @@
   </ItemGroup>
 
   <!--
-    §12.9's coverage filter, the Domain assemblies, and a report name per
-    project, since coverlet's default names by the millisecond and a parallel
-    run can write two reports under one name. Both act only when a run asks
-    coverlet for coverage.
+    §12.9's filter, the Domain assemblies, and a report named per project, as
+    coverlet's default name by the millisecond can collide in a parallel run.
   -->
   <PropertyGroup Label="Test runner" Condition="$(MSBuildProjectName.EndsWith('Tests'))">
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --coverlet-include [*.Domain]* --coverlet-file-prefix $(MSBuildProjectName)</TestingPlatformCommandLineArguments>
   </PropertyGroup>
 
   <!--
-    Deterministic builds everywhere; path normalisation only on CI, because
-    ContinuousIntegrationBuild rewrites PDB source paths to be
-    repository-relative and that breaks local step-through debugging. GitHub
-    Actions sets CI on every runner.
+    Deterministic builds everywhere; path normalisation only on CI, which GitHub
+    sets, as ContinuousIntegrationBuild's repository-relative PDB source paths
+    break local step-through debugging.
   -->
   <PropertyGroup Label="Build">
     <Deterministic>true</Deterministic>

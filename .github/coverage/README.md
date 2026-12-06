@@ -38,6 +38,12 @@ arithmetic that is quietly wrong is worse than no figure.
 
 ## How it runs
 
+Stdlib only, for the preference for adding no dependency; this runs after the
+build, so the licence gate's reason does not apply. That rules out
+`defusedxml`, and the stdlib parser is acceptable because of the input: these
+are artefacts `coverlet.MTP` wrote on the runner, under paths this step names,
+and a repository that could plant one could plant the script.
+
 Its suite runs in the fast job of [`ci.yml`](../workflows/ci.yml), and the
 report after the two instrumented stages. `docs/testing.md` has the
 invocation.
