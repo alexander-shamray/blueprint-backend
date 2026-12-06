@@ -119,6 +119,13 @@ Money a replayed Start finds taken in one step and not returned is still
 fault for a person. The return of a late payment's money, alerts on the
 loop's outcomes and their runbooks are still owed.
 
+**Amended by
+[ADR-255](ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)**,
+under which the reconciliation loop returns a late payment's money for a
+`Cancelled` intent; money captured after a void is still only reported. Of
+what this record's last paragraph lists as owed that return is done; the
+alerts and their runbooks are not.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

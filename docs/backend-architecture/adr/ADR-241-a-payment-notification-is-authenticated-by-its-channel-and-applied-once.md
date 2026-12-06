@@ -167,6 +167,13 @@ a `Cancelled` intent with no reference answers `409` only until a check
 or a redelivery records its reference, not for as long as the provider
 resends.
 
+**Amended by
+[ADR-255](ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)**,
+under which the reconciliation loop voids or refunds money reported for a
+`Cancelled` intent. This record's handler still calls no provider. Of the
+work this record lists as owed the return of a late payment's money is
+done; money captured after a void is still only reported.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

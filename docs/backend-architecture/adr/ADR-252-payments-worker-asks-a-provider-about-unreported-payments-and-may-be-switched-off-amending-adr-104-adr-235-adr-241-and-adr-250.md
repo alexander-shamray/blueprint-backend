@@ -144,6 +144,17 @@ dispatched. "Which nothing asks about" above no longer holds. Nor does
 the switch row's account of the worker off: a cancelled payment whose
 Start landed after a read by key found nothing is then not undone.
 
+**Amended by
+[ADR-255](ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)**,
+under which a report of money paid after a cancellation owes a check at
+once and no longer ends them, and the loop voids or refunds what the
+provider holds. "A report of money paid after a cancellation" among what
+ends a check, "reported as a notification would report it" as all that is
+done for a `Cancelled` intent with a reference, and "is still only
+reported" above no longer hold. The worker's row gains a line: while it is
+off, money paid after a cancellation is not returned. Alerts on the loop's
+outcomes and their runbooks are still owed.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
