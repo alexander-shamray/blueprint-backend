@@ -103,6 +103,9 @@ public static class DependencyInjection
             // ADR-257: Payments' report of a capture refused for good, which becomes a review the same way.
             x.AddConsumer<IntegrationEventConsumer<PaymentCaptureFailed>>();
 
+            // ADR-258: and its report of a refund refused for good.
+            x.AddConsumer<IntegrationEventConsumer<PaymentRefundFailed>>();
+
             // §3.2's Accepts column.
             x.AddConsumer<CommandConsumer<CancelOrder, CancelOrderCommand>>();
             x.AddConsumer<CommandConsumer<ConfirmOrder, ConfirmOrderCommand>>();
@@ -191,6 +194,7 @@ public static class DependencyInjection
                         // off the saga's, whose instance for a cancelled order may be gone.
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentReportedAfterCancellation>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentCaptureFailed>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<PaymentRefundFailed>>(context);
                     });
 
                 // Off the saga endpoint, for the reason StockEventsQueue states.
