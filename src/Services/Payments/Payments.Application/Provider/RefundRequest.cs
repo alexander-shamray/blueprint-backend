@@ -14,7 +14,7 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
     public static Guid LateRefundId(Guid orderId) => Masked(orderId, LateMask);
 
     /// <summary>The id of the refund that returns a captured payment when its order is cancelled.</summary>
-    /// <remarks>ADR-257: a third mask, so it replays neither of the two above nor a refund keyed by the order.</remarks>
+    /// <remarks>ADR-257: a third mask, so it replays neither of the two above nor a refund keyed by order.</remarks>
     public static Guid CancellationRefundId(Guid orderId) => Masked(orderId, CancellationMask);
 
     private static Guid Masked(Guid orderId, ReadOnlySpan<byte> mask)
