@@ -45,7 +45,8 @@ is the same money seen first by a notification: the payment is still pending,
 the loop will ask about it once it is `ReconciliationOptions.PendingAge` old,
 and this alert follows. Work it now; do not wait for the second report. A
 `mismatch` row for a refund's event is another case: the payment's money
-was taken, and the loop asks about its accepted refund on its next pass.
+was taken, and the loop asks about a refund still accepted when its check
+next falls due.
 
 ## Find the payments
 
