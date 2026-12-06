@@ -41,8 +41,8 @@ gateway forwards as the route `payments-refund`. The caller supplies the
 refund's id, so the same refund asked again changes nothing. It refunds a
 `Captured` intent, in full or in part, up to what was captured less every refund
 that has not failed, and in part only where the channel's capabilities offer
-`partialRefund`. A refusal is one of `RefundErrors`' codes and calls no
-provider. The intent stays `Captured` however much has gone back.
+`partialRefund`. A refusal is one of `RefundErrors`' codes and asks the
+provider for no refund. The intent stays `Captured` however much has gone back.
 
 `GET /v1/payments/{orderId}` lists the order's refunds in `refunds`, which
 replaces the one `refund` it answered. The BFF keeps each refund once in

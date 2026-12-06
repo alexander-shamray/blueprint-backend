@@ -2,7 +2,7 @@ using Common.Application;
 
 namespace Payments.Application.Refunds.RefundPayment;
 
-/// <summary>The stable codes a refund is refused with before any call is made (ADR-258).</summary>
+/// <summary>The stable codes a refund is refused with before any provider is asked for one (ADR-258).</summary>
 public static class RefundErrors
 {
     public static readonly Error NothingCaptured = Error.Rule(
