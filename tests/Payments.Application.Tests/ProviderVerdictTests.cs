@@ -148,6 +148,20 @@ public class ProviderVerdictTests
             .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "psp_1", taken, "EUR", Now));
     }
 
+    [Fact]
+    public void A_capture_of_nothing_is_applied_to_a_hold_of_nothing()
+    {
+        // A zero total is valid, and its despatch records a capture of zero the provider then reports.
+        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 0m, "EUR", "default", Now);
+        intent.Authorise("psp_1", Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, 0m), false, Now)
+            .ShouldBe(NotificationOutcomes.Applied);
+
+        intent.CapturedAmount.ShouldBe(0m);
+    }
+
     [Theory]
     [InlineData(42.11, "EUR")]
     [InlineData(42.10, "USD")]
