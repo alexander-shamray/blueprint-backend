@@ -130,3 +130,8 @@ tests/Platform.Composite.Tests/CompositeWorld.cs | credential-assignment | ed24b
 tests/Payments.Api.Tests/NeutralProtocolTests.cs | credential-assignment | ed24bc0bb03d | The invented signing secret of docs/protocols/README.md's worked example, which the suite asserts and only its own test channel uses.
 tests/Platform.Composite.Tests/CompositeWorld.cs | connection-string-password | c0df0ec81214 | A call that composes Section 14.1's local broker password for the suite's own container, not a literal.
 tests/Payments.TestSupport/PaymentsApiFactory.cs | credential-assignment | d2e5507bb6f9 | The notification secret §14.1 allows as a local-development placeholder; a test signs with it.
+tests/Payments.Conformance.Tests/Target.cs | credential-assignment | 29cd36554641 | The name of the environment variable the conformance suite reads a channel's key from, not a key (ADR-259).
+tests/Payments.Conformance.Tests/Target.cs | credential-assignment | c87a61452e34 | The name of the environment variable the conformance suite reads a notification secret from, not a secret (ADR-259).
+tests/Payments.Conformance.Tests/Target.cs | credential-assignment | 9f5482218873 | The provider key §14.1 allows as a local-development placeholder, the suite's default under the simulator's driver alone; the simulator ignores it.
+tests/Payments.Conformance.Tests/Target.cs | credential-assignment | d2e5507bb6f9 | The notification secret §14.1 allows as a local-development placeholder, the suite's default under the simulator's driver alone.
+tests/Payments.Conformance.Tests/Suite/ProtocolChecksTests.cs | credential-assignment | ed24bc0bb03d | The invented signing secret of docs/protocols/README.md's worked example, shared by the suite's own provider and listener and no channel.

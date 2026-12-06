@@ -98,6 +98,7 @@
     <Project Path="tests/Ordering.TestSupport/Ordering.TestSupport.csproj" />
     <Project Path="tests/Payments.Api.Tests/Payments.Api.Tests.csproj" />
     <Project Path="tests/Payments.Application.Tests/Payments.Application.Tests.csproj" />
+    <Project Path="tests/Payments.Conformance.Tests/Payments.Conformance.Tests.csproj" />
     <Project Path="tests/Payments.Domain.Tests/Payments.Domain.Tests.csproj" />
     <Project Path="tests/Payments.TestSupport/Payments.TestSupport.csproj" />
     <Project Path="tests/Payments.Worker.Tests/Payments.Worker.Tests.csproj" />

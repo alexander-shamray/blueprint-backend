@@ -1,0 +1,19 @@
+{
+  "currency": "EUR",
+  "unknownReference": "psp_unknown",
+  "scenarios": {
+    "authorised": { "amountMinor": 4210 },
+    "declined": { "amountMinor": 4201 },
+    "captured": { "amountMinor": 4206 },
+    "actionApproved": { "amountMinor": 4203 },
+    "actionDeclined": { "amountMinor": 4303 },
+    "actionUnanswered": { "amountMinor": 4204 },
+    "refundSucceeded": { "amountMinor": 4208 },
+    "refundFailed": { "amountMinor": 4308 }
+  },
+  "excused": {
+    "keyReuse": "The simulator's mappings keep nothing a call sent, so a key reused with other figures is answered as the first was.",
+    "readFollowsWrites": "The simulator's read answers fixed figures whatever was opened, captured or voided.",
+    "findByKey": "The simulator answers 404 for every start key but two scripted endings."
+  }
+}
