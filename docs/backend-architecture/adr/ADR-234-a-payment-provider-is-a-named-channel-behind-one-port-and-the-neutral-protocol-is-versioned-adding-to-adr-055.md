@@ -89,7 +89,8 @@ record makes "until" then is unchanged all the same.
 decline" above still holds of the fault, and the refund is now also a row: one
 refused is `Failed` and raises a `refund_failed` review, and one only accepted
 is settled later, when the intent is recorded as declined with
-`DeclineReasons.OneStepUnsupported` after all. Refund is called on one path
+`DeclineReasons.OneStepUnsupported` after all. For an intent already
+cancelled the fault still rolls the unit back and no row is written. Refund is called on one path
 more, for `RefundPayment`.
 
 ---
