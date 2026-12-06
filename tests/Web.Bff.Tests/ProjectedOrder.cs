@@ -35,6 +35,10 @@ public sealed record ProjectedOrder
 
     public string? TrackingNumber { get; init; }
 
+    public DateTimeOffset? CapturedAt { get; init; }
+
+    public decimal? CapturedAmount { get; init; }
+
     public string? PaymentActionKind { get; init; }
 
     public DateTimeOffset? PaymentActionExpiresAt { get; init; }

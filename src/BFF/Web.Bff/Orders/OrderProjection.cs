@@ -10,7 +10,7 @@ using Web.Bff.Privacy;
 
 namespace Web.Bff.Orders;
 
-/// <summary>ADR-051's order row, kept from eight events by set-once columns, so arrival order never matters.</summary>
+/// <summary>ADR-051's order row, kept from nine events by set-once columns, so arrival order never matters.</summary>
 /// <remarks>
 /// Public, because §6.2's scan is public-only. Each statement inserts a missing row (§10.7) and fills only null
 /// columns, which is what makes the inbox's later, separate commit safe to repeat (§9.5).
@@ -25,6 +25,7 @@ public sealed class OrderProjection(
       IIntegrationEventHandler<OrderCancelled>,
       IIntegrationEventHandler<PaymentAuthorised>,
       IIntegrationEventHandler<PaymentActionRequired>,
+      IIntegrationEventHandler<PaymentCaptured>,
       IIntegrationEventHandler<PaymentRefunded>,
       IIntegrationEventHandler<ShipmentDispatched>,
       IIntegrationEventHandler<ShipmentDelivered>
@@ -192,6 +193,25 @@ public sealed class OrderProjection(
                 PaymentActionKind      = @Kind,
                 PaymentActionExpiresAt = @ExpiresAt,
                 AsOf                   = @Now;
+
+        {DeleteOwnerlessErasedSql}
+        """;
+
+    /// <summary>What was taken and when, kept for a later read; E.6.10's response does not return it (ADR-257).</summary>
+    private const string CapturedSql =
+        $"""
+        MERGE bff.Orders WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId) AS source
+            ON target.OrderId = source.OrderId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, PaymentCurrency, CapturedAt, CapturedAmount, FirstSeenAt, AsOf)
+            VALUES (@OrderId, @PaymentCurrency, @OccurredAt, @Amount, @Now, @Now)
+        WHEN MATCHED AND target.CapturedAt IS NULL THEN
+            UPDATE SET
+                PaymentCurrency = COALESCE(target.PaymentCurrency, @PaymentCurrency),
+                CapturedAt      = @OccurredAt,
+                CapturedAmount  = @Amount,
+                AsOf            = @Now;
 
         {DeleteOwnerlessErasedSql}
         """;
@@ -364,6 +384,15 @@ public sealed class OrderProjection(
             },
             ct);
     }
+
+    public Task HandleAsync(PaymentCaptured integrationEvent, CancellationToken ct) =>
+        PaymentAsync(
+            CapturedSql,
+            integrationEvent.OrderId,
+            integrationEvent.Currency,
+            integrationEvent.Amount,
+            integrationEvent.OccurredAt,
+            ct);
 
     public Task HandleAsync(PaymentRefunded integrationEvent, CancellationToken ct) =>
         PaymentAsync(

@@ -68,6 +68,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
     [InlineData("Cancelled")]
     [InlineData("Authorised")]
     [InlineData("ActionRequired")]
+    [InlineData("Captured")]
     [InlineData("Refunded")]
     [InlineData("Dispatched")]
     [InlineData("Delivered")]
@@ -93,7 +94,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             { "Confirmed", "Cancelled" }
         };
 
-        foreach (string other in new[] { "Authorised", "ActionRequired", "Refunded", "Dispatched", "Delivered" })
+        foreach (string other in new[] { "Authorised", "ActionRequired", "Captured", "Refunded", "Dispatched", "Delivered" })
         {
             foreach (string attributing in ordering)
                 pairs.Add(other, attributing);
@@ -376,6 +377,22 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task A_capture_is_kept_once_with_its_currency_and_a_second_changes_nothing()
+    {
+        // ADR-257: the first capture is the only one Payments publishes for an order.
+        Guid order = Guid.CreateVersion7();
+
+        await ApplyAsync(OrderEvents.Captured(order, At));
+        await ApplyAsync(OrderEvents.Captured(order, At.AddMinutes(1)) with { Amount = 1m });
+
+        ProjectedOrder row = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        row.CapturedAt.ShouldBe(At);
+        row.CapturedAmount.ShouldBe(OrderEvents.Total);
+        row.PaymentCurrency.ShouldBe(OrderEvents.Currency);
+        row.AuthorisedAt.ShouldBeNull("a capture may arrive before the authorisation it followed");
+    }
+
+    [Fact]
     public async Task An_action_of_a_kind_no_client_knows_is_dropped()
     {
         Guid order = Guid.CreateVersion7();
@@ -486,10 +503,11 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
                     CancelOrigins.Workflow)),
             "Authorised" => ApplyAsync(OrderEvents.Authorised(order, at.AddMinutes(3))),
             "ActionRequired" => ApplyAsync(OrderEvents.ActionRequired(order, at.AddMinutes(3))),
+            "Captured" => ApplyAsync(OrderEvents.Captured(order, at.AddMinutes(4))),
             "Refunded" => ApplyAsync(OrderEvents.Refunded(order, at.AddMinutes(4))),
             "Dispatched" => ApplyAsync(OrderEvents.Dispatched(order, at.AddMinutes(5))),
             "Delivered" => ApplyAsync(OrderEvents.Delivered(order, at.AddMinutes(6))),
-            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "not one of the eight order events")
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "not one of the nine order events")
         };
     }
 
