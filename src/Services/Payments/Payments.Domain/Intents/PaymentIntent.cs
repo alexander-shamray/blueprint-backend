@@ -21,6 +21,9 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     public string? DeclineReason { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>When the provider is next asked about this payment; null once nothing is left to learn.</summary>
+    public DateTimeOffset? NextCheckAt { get; private set; }
+
     // Three columns rather than an owned type, so an intent with no action has no dependent to materialise.
     private string? ActionKind { get; set; }
     private string? ActionValue { get; set; }
@@ -49,6 +52,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         Amount = amount;
         Currency = currency;
         CreatedAt = now;
+        NextCheckAt = now;
     }
 
     /// <summary>The intent as it is committed before its provider is asked.</summary>
@@ -110,6 +114,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
 
         Status = PaymentIntentStatus.Authorised;
         Reference = reference;
+        NextCheckAt = null;
         ClearAction();
         Raise(new PaymentAuthorisedDomainEvent(Id, reference, Amount, Currency, now));
         return true;
@@ -125,6 +130,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
 
         Status = PaymentIntentStatus.Declined;
         DeclineReason = reason;
+        NextCheckAt = null;
         ClearAction();
         Raise(new PaymentDeclinedDomainEvent(Id, reason, now));
         return true;
@@ -145,6 +151,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
 
         Status = PaymentIntentStatus.Unreturned;
         Reference = reference;
+        NextCheckAt = null;
         return true;
     }
 
@@ -156,6 +163,11 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
 
         Status = PaymentIntentStatus.Cancelled;
         DeclineReason = DeclineReasons.OrderCancelled;
+
+        // The customer may still pay a payment the provider holds, and only a check finds that money (ADR-235).
+        if (Reference is null)
+            NextCheckAt = null;
+
         ClearAction();
         Raise(new PaymentDeclinedDomainEvent(Id, DeclineReasons.OrderCancelled, now));
         return true;
@@ -171,6 +183,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
             return false;
 
         Reference = reference;
+        NextCheckAt = null;
         return true;
     }
 
@@ -181,6 +194,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         if (Status != PaymentIntentStatus.Cancelled || Reference is null)
             return false;
 
+        NextCheckAt = null;
         Raise(new PaymentReportedAfterCancellationDomainEvent(Id, Reference, now));
         return true;
     }
@@ -193,6 +207,26 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
             return false;
 
         Raise(new PaymentReportedAfterCancellationDomainEvent(Id, Reference!, now));
+        return true;
+    }
+
+    /// <summary>Puts the next check off, for a payment its provider still has nothing to say about.</summary>
+    public bool CheckLater(DateTimeOffset next)
+    {
+        if (NextCheckAt is null)
+            return false;
+
+        NextCheckAt = next;
+        return true;
+    }
+
+    /// <summary>Ends the checks of a payment nothing more will be learnt about.</summary>
+    public bool StopChecking()
+    {
+        if (NextCheckAt is null)
+            return false;
+
+        NextCheckAt = null;
         return true;
     }
 
