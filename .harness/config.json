@@ -1,6 +1,7 @@
 {
   "repo": "alexander-shamray/blueprint-backend",
   "task_list": ".todo/blueprint-backend.md",
+  "deps_hold": ["MassTransit*"],
   "settings": {
     "env": {},
     "allow": [],
