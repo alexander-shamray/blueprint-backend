@@ -127,7 +127,7 @@ what this record's last paragraph lists as owed that return is done; the
 alerts and their runbooks are not.
 
 **Amended by
-[ADR-256](ADR-256-payments-notification-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-252-adr-253-and-adr-255.md)**:
+[ADR-256](ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)**:
 the alerts on the loop's outcomes and their runbooks are done, and "still
 owed" above no longer holds for them.
 
