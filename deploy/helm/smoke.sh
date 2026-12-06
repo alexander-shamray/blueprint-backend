@@ -1032,6 +1032,10 @@ refuses_chart payments 'payments: a channel name holding the configuration separ
     'which the host or its configuration keys would refuse' \
     --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"a__b":{"baseUrl":"https://psp.example.invalid/","apiKeySecretRef":{"name":"s","key":"k"}}}' \
     --set-string paymentProvider.defaultChannel=a__b
+refuses_chart payments 'payments: two channel names that differ only in case are refused' \
+    'differs from it only in case' \
+    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"card":{"baseUrl":"https://a.example.invalid/","apiKeySecretRef":{"name":"s","key":"k"}},"Card":{"baseUrl":"https://b.example.invalid/","apiKeySecretRef":{"name":"s","key":"k"}}}' \
+    --set-string paymentProvider.defaultChannel=card
 refuses_chart payments 'payments: a channel with no address is refused' \
     'paymentProvider.channels.card.baseUrl is required' \
     --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"card":{"apiKeySecretRef":{"name":"s","key":"k"}}}' \
