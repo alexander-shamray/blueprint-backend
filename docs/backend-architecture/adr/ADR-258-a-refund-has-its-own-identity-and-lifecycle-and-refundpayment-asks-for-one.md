@@ -104,8 +104,9 @@ may ask for more than the provider will give and be declined.
 
 A payment's first accepted refund owes its check at once, made on the loop's
 next pass once the payment is `ReconciliationOptions.PendingAge` old, which
-only a one-step refund can be short of, and one accepted while an earlier refund's check is waiting shares
-that check; the ones after it wait from the interval the payment's earlier
+only a one-step refund can be short of, and one accepted while an earlier
+refund's check is waiting shares that check; the ones after it wait from
+the interval the payment's earlier
 checks had reached, up to `ReconciliationOptions.MaxInterval`. The claim's
 new arm is an `EXISTS` over `IX_Refunds_OrderId` for rows the check's own
 index has already narrowed. A check that settles a refund counts `settled`,
