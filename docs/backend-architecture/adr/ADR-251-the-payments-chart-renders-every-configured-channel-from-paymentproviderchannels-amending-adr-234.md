@@ -22,7 +22,8 @@ thing until the flat keys go, and a deployment moving to the map must clear
 the flat address its environment overlay sets, or the render is refused. A
 channel name is narrowed past what the host accepts: `__` is the
 configuration separator, so a name holding it, or ending in `_`, is refused at
-render. The flat keys render no `ReturnUrl`, `Description` or `Locale`; a
+render, and so are two names that differ only in case, which the host's
+configuration reads as one. The flat keys render no `ReturnUrl`, `Description` or `Locale`; a
 deployment that wants them states the map, with a `default` entry if it wants
 that name. The network policy opens one egress rule for each distinct port the
 channels dial, to the one peer list `networkPolicy.paymentProvider` states, so
