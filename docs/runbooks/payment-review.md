@@ -94,9 +94,12 @@ because they disagree.
 - **`conflict`.** Read the status the log line names. A verdict recorded one
   way and reported the other is a provider that changed its mind or two
   payments under one reference; the provider's support is the next call.
-- **`unapplied`.** Money taken in one step for a payment that expected a
-  hold. Nothing here captures or refunds it; return it at the provider
-  unless the business decides to keep the order.
+- **`unapplied`.** Money taken in one step for a payment still pending,
+  which expected a hold. A capture reported for an authorised payment is
+  applied and is never counted here (ADR-257). Nothing here captures the
+  pending one, and the refund endpoint refuses a payment that is not
+  `Captured`; return it at the provider unless the business decides to
+  keep the order.
 - **`unreturned`.** The refund of money paid after a cancellation was
   declined, failed, or stands with money still held beside it. The order
   has a `payment_after_cancellation` review: follow that section of
