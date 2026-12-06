@@ -210,13 +210,13 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
 | **Inventory** | StockItem, Reservation | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
-| **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentRefunded`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment` |
+| **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
-| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved address, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
+| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved address, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
 ## E.2 §4: the solution tree and the scaffold
 
@@ -879,7 +879,7 @@ namespace per owning service, and every event is an `IIntegrationEvent`.
 |---|---|---|
 | Ordering | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
 | Inventory | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `ReserveStock`, `ReleaseStock` |
-| Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentRefunded`, `PaymentReportedAfterCancellation` | `AuthorisePayment` |
+| Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentReportedAfterCancellation` | `AuthorisePayment`, `CapturePayment` |
 | Shipping | `ShipmentDispatched`, `ShipmentDelivered` | |
 | Catalog | `ProductPublished`, `PriceChanged`, `ProductDiscontinued` | |
 | Privacy | `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `PersonalDataDeleteCompleted` |
@@ -890,7 +890,8 @@ who binds what. `OrderPlaced`, `OrderConfirmed` and `OrderCancelled` each carry
 ([ADR-099](adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md)).
 `PlacedLine` and `ConfirmedLine` are each their own record, and `StockLine` is
 the stock command's, so that versioning an order event does not version a
-command. `AuthorisePayment` carries an amount and a currency and no subject
+command. `AuthorisePayment` and `CapturePayment` each carry an amount and a
+currency and no subject
 ([ADR-028](adr/ADR-028-a-money-movement-command-carries-no-subject.md));
 Payments holds the order, payer included, and derives the subject from it.
 
@@ -979,6 +980,16 @@ MassTransit's own outbox on `OrderingDbContext`
 ([ADR-032](adr/ADR-032-the-sagas-outbox-is-masstransits-in-the-sagas-own-transaction.md)),
 and `FlagOrderForReviewHandler` writes `ordering.OrderReviews` from
 `Ordering.Application/Orders/FlagOrderForReview`.
+
+The money is taken on the despatch, and not by the saga. Payments consumes
+`ShipmentDispatched` on `payments-events` and captures the order's total,
+and accepts `CapturePayment` on `payments-commands` from a caller that
+takes less; the saga sends none. `PaymentCaptured` is its report, which the
+BFF's projection keeps. A capture the provider refuses for good is
+`PaymentCaptureFailed`, which Ordering consumes on `ordering-commands` and
+raises as a `capture_failed` review, since the instance finalised on that
+same despatch. A cancellation that finds the money taken refunds it
+([ADR-257](adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
 
 An order's consumer for `StockReserved` records it on the aggregate by
 dispatching a command, and `Order.ConfirmStock` is the transition it asks for.

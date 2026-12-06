@@ -176,6 +176,19 @@ done; money captured after a void is still only reported. "Money reported
 for a `Cancelled` intent is flagged for a person and not returned" above no
 longer holds: it is flagged and returned.
 
+**Amended by
+[ADR-257](ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)**,
+under which an intent has a `Captured` status. In the table above,
+`captured` leaves the `unapplied` row for an `Authorised` intent whose order
+is not cancelled: within the amount held it is `applied`, the intent moves
+and `PaymentCaptured` is published; above it, it is a `mismatch`; and for a
+`Captured` intent `captured` and `authorised` are each a `repeat`.
+"`captured` and the two refund events are logged and applied to nothing,
+because an intent has no captured status" above no longer holds of
+`captured`. Of the work this record lists as owed, "capture and the
+`Captured` status" is done; refund commands and the refund events' meaning
+are still owed.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

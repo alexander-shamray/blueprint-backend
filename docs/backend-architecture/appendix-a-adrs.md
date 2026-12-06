@@ -263,6 +263,7 @@ decision looks wrong.
 | **ADR-254** | [Tests run on Microsoft.Testing.Platform v2, superseding the VSTest-adapter passage of §12.1 (#2389)](adr/ADR-254-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md) |
 | **ADR-255** | [A late payment's money is returned by the reconciliation loop, amending ADR-241, ADR-250, ADR-252 and ADR-253](adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md) |
 | **ADR-256** | [Payments' ingress and reconciliation loop are alerted on, each with a runbook, amending ADR-250, ADR-252, ADR-253 and ADR-255](adr/ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md) |
+| **ADR-257** | [A payment is captured on despatch, and a capture refused for good is a review, amending ADR-234, ADR-235, ADR-241, ADR-245 and ADR-248](adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md) |
 
 ---
 

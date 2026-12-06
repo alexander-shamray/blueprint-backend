@@ -2234,6 +2234,7 @@ public static class ReviewReasons
     public const string CancelledAfterConfirmation = "cancelled_after_confirmation";
     public const string NotConfirmed = "not_confirmed";
     public const string PaymentAfterCancellation = "payment_after_cancellation";
+    public const string CaptureFailed = "capture_failed";
 }
 
 /// <summary>The wire codes for CancelOrder.Reason and OrderCancelled.Reason.</summary>
@@ -2798,14 +2799,22 @@ gives the saga's service no refund command to answer that with. A single
 "the process
 stalled" would describe the second pair backwards.
 
-`payment_after_cancellation` belongs with the money codes and is the one
-reason no saga raises. The payment service publishes
+`payment_after_cancellation` belongs with the money codes and is one of
+the two reasons no saga raises. The payment service publishes
 `PaymentReportedAfterCancellation` when a provider reports a payment for an
 intent a cancellation already ended, or a capture of an authorisation it
 voided, and this service consumes it on its commands queue and writes the row
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md),
 [ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)),
 so it can arrive long after the instance is gone.
+
+`capture_failed` is the second reason no saga raises, and the money code
+that runs the other way: the goods have left and the money has not come.
+The payment service takes the money when the despatch is reported, which
+is the event the instance finalises on, so a capture the provider refuses
+for good has no instance to tell. It publishes `PaymentCaptureFailed`, and
+this service consumes it on its commands queue and writes the row
+([ADR-257](adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
 
 `not_confirmed` joins the first group and is the only one of the three whose
 far end is **this service**: the other two wait on the stock and despatch
