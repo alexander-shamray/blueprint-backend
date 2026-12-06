@@ -105,6 +105,13 @@ a Start for a `Cancelled` intent is issued again only where the channel
 cannot say what it holds under the key, or says it holds a payment. The
 work is `StartPaymentCommand`'s, which `AuthorisePaymentCommand` dispatches.
 
+**Amended by
+[ADR-257](ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)**,
+under which an intent gains the status `Captured`, reached from
+`Authorised` on a capture. "A `PaymentIntent` has four statuses" above
+counts neither it nor ADR-246's `Unreturned`, and the release that carries
+it is made by this record's rule.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -42,6 +42,11 @@ are, and `tools/bff-replay` replays it as one of
 now nine. No email or push is sent, so a customer who closed the client learns
 of the payment only when it ends, as before.
 
+**Amended by
+[ADR-257](ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)**:
+`tools/bff-replay` replays `PaymentCaptured` too, so "now nine" above is
+ten.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

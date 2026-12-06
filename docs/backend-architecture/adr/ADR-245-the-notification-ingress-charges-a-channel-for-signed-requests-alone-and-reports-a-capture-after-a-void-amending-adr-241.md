@@ -57,6 +57,13 @@ a `Cancelled` intent with no reference is now asked about by the
 reconciliation loop, and answers `409` only until a check or a redelivery
 records its reference.
 
+**Amended by
+[ADR-257](ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)**:
+"a `captured` for an intent whose order is not cancelled is still
+`unapplied`" above no longer holds for an `Authorised` intent, which it
+moves to `Captured`. A `captured` for an `Authorised` intent whose order is
+cancelled is `late`, as this record decided.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

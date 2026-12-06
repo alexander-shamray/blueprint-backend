@@ -19,7 +19,8 @@ the five reasons are a wait that ran out — `not_despatched`,
 `stock_not_released`, `not_confirmed` — and the other two are an authorisation
 **Ordering** has no command to undo. A sixth, `payment_after_cancellation`, is
 raised by no saga at all: Payments reported money for an order that was
-already cancelled.
+already cancelled. A seventh, `capture_failed`, is raised by no saga either:
+Payments could not take the money for an order that has been despatched.
 
 **Those last two are not told apart by the saga state, and this page used to
 say they were.** The split is `cancelled_after_confirmation` where Shipping was
@@ -55,6 +56,7 @@ page assumed it was:
 | `cancelled_after_confirmation` | **Depends on which state raised it, and the row does not say.** From `Confirmed` it is finalised — the branch cancels nothing and finalises. From `Compensating` it is raised **mid-wait** and the instance stays until the stock half settles — `StockReleased`, or the ten-minute `ReleaseTimeout`. No payment verdict can be outstanding on that path: the only door onto it runs through `AwaitingConfirmation`, which the saga enters on a `PaymentAuthorised`. And [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) added two more raisings that differ from each other as much as from the pair above. The **despatch** branches in `AwaitingConfirmation` and `Confirmed` raise it when a cancellation had already been observed: both send `MarkOrderShipped` and finalise, so the instance is gone **and a parcel has left**. The **confirmation** branch in `AwaitingConfirmation` raises it when an `OrderConfirmed` arrives after a cancellation was observed, and then transitions to `Confirmed` — so the instance is **alive**, no parcel has necessarily left, and it can sit there for the three-day despatch wait. That is the one raising whose row can outlive this alert's hour by days. Query the state table; the procedures differ at step 2 |
 | `payment_authorised_during_compensation` | Raised mid-wait, when an authorisation lands after compensation has BEGUN — which is not the same as after a cancellation: `Compensating` is also reached from `PaymentDeclined` and the fifteen-minute payment timeout, where no `OrderCancelled` exists yet. The branch that raises this row is also the one that answers the payment half, so the stock half is all that is left: the instance stays until `StockReleased` or the ten-minute `ReleaseTimeout`, both well inside the hour this alerts on, and by the time you read the row it has normally finalised. Check, and branch. A `stock_not_released` row may join it. **Since [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) `AwaitingPayment` raises it as well, without entering `Compensating` at all**: an early `StockReleased` recorded the cancellation, the authorisation was escalated onto this row instead of confirming the order, and the instance **stays in `AwaitingPayment`** waiting for its own copy of the `OrderCancelled`, with `PaymentTimeout` still armed behind it |
 | `payment_after_cancellation` | **None raised it.** Payments reported the money and Ordering wrote the row off that event, so the instance may have been gone for hours (ADR-241) |
+| `capture_failed` | **None raised it.** Payments reported the refused capture and Ordering wrote the row off that event; the instance finalised on the despatch that asked for the capture (ADR-257) |
 
 For the finalised cases [`stuck-saga.md`](stuck-saga.md) will not catch this,
 which is why §13.6 gives it a row of its own rather than folding it into the
@@ -847,6 +849,43 @@ the cancellation, whenever the provider sent the event.
 integration, not a run of bad luck**: either the cancellation is not
 reaching the provider, or the provider confirms payments it accepted a
 cancellation for. Raise it with whoever owns the channel.
+
+### `capture_failed`
+
+The order was despatched, Payments asked the provider for the money it had
+authorised, and the provider refused for good
+([ADR-257](../backend-architecture/adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
+**The goods have left and the money has not come.** Nothing retries: a
+provider replays its first answer under the capture's key, so Payments
+records the refusal once and asks nobody again.
+
+No saga raised this row, so there is no instance to look for and
+[`stuck-saga.md`](stuck-saga.md) does not apply. A provider that is only
+unreachable raises nothing: that capture is redelivered until it answers.
+
+1. Read what Payments holds: `GET /api/v1/payments/{orderId}` with
+   `payments:admin`. The intent reads `Authorised`, and `captureFailedAt`
+   and `captureFailureReason` say when the capture was refused and why.
+   **An intent that reads `Captured` has since been paid**: the provider
+   reported the capture afterwards, and `capturedAmount` and `capturedAt`
+   say what was taken. Go to step 4.
+2. Read the reason. `authorisation_voided` is Payments' own: the order was
+   cancelled and its authorisation voided before the parcel left, so no
+   provider was asked, and a `cancelled_after_confirmation` row for the
+   same order is the other half of this one. Any other value is the
+   provider's code, an authorisation that expired being the usual one.
+3. Take the money another way or recover the goods, by whatever the
+   business does for an unpaid delivery. Payments has no command that
+   authorises the order a second time, so a capture made at the provider's
+   own console is the only one this platform records: its notification
+   moves the intent to `Captured`.
+4. Resolve the row with the provider's own record of what was taken, or
+   with the decision not to pursue it.
+
+**More than one of these for a channel in a day is a fault in the
+integration**: authorisations are expiring before despatch, or the channel
+is refusing captures it should take. Raise it with whoever owns the
+channel.
 
 ## Resolving
 
