@@ -9,14 +9,14 @@ namespace Payments.Application;
 public static class DependencyInjection
 {
     /// <param name="host">
-    /// The worker keeps no handler (ADR-250): each needs the channels only the API registers, which
-    /// <c>ValidateOnBuild</c> would refuse to find in the second process.
+    /// The worker keeps the handlers its loops dispatch and none the bus would call, since it has no bus (ADR-250,
+    /// ADR-NNN).
     /// </param>
     public static IServiceCollection AddPaymentsApplication(this IServiceCollection services, PaymentsHost host)
     {
         services.AddPluggableFrom(typeof(DependencyInjection).Assembly);   // §6.2
         if (host == PaymentsHost.Worker)
-            KeepNoHandler(services);
+            KeepNoBusHandler(services);
 
         services.AddDispatcher();
 
@@ -44,13 +44,13 @@ public static class DependencyInjection
         return services;
     }
 
-    private static void KeepNoHandler(IServiceCollection services)
+    private static void KeepNoBusHandler(IServiceCollection services)
     {
         ServiceDescriptor[] handlers =
         [
             .. services.Where(d =>
                 d.ServiceType.IsGenericType &&
-                PluggableInterfaces.All.Contains(d.ServiceType.GetGenericTypeDefinition()))
+                d.ServiceType.GetGenericTypeDefinition() == typeof(IIntegrationEventHandler<>))
         ];
 
         foreach (ServiceDescriptor descriptor in handlers)

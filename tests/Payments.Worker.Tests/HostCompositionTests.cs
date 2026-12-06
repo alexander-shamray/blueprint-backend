@@ -8,6 +8,10 @@ using Common.Infrastructure.Switching;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Payments.Application.Intents.AuthorisePayment;
+using Payments.Application.Provider;
+using Payments.Application.Reconciliation.ReconcilePayment;
+using Payments.Infrastructure.Provider;
 using Shouldly;
 using Xunit;
 
@@ -46,12 +50,35 @@ public class HostCompositionTests(HostCompositionTests.Factory factory) : IClass
     }
 
     [Fact]
-    public void The_worker_keeps_no_handler()
+    public void The_worker_keeps_the_handlers_its_loops_dispatch()
     {
-        // Each handler needs the channels only the API registers; one left here fails the host under ValidateOnBuild.
+        // ADR-NNN: the loop dispatches these, and the second re-issues Start through the command the API issues.
+        Registered.ShouldContain(d =>
+            d.ServiceType == typeof(ICommandHandler<ReconcilePaymentCommand, Result<string>>));
+        Registered.ShouldContain(d => d.ServiceType == typeof(ICommandHandler<AuthorisePaymentCommand, Result>));
+        Registered.ShouldContain(d => d.ServiceType == typeof(IPaymentChannels));
+    }
+
+    [Fact]
+    public void The_worker_holds_nothing_the_bus_would_call()
+    {
+        Type[] busFacing = [typeof(IIntegrationEventHandler<>), typeof(ICommandMessageMapper<,>)];
+
         Registered.ShouldNotContain(d =>
-            d.ServiceType.IsGenericType &&
-            PluggableInterfaces.All.Contains(d.ServiceType.GetGenericTypeDefinition()));
+            d.ServiceType.IsGenericType && busFacing.Contains(d.ServiceType.GetGenericTypeDefinition()));
+    }
+
+    [Fact]
+    public void The_worker_reads_the_operator_switch()
+    {
+        factory.Services.GetRequiredService<OperatorSwitches>().ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void The_worker_leaves_the_channel_coverage_check_to_the_api()
+    {
+        // One report of a dropped channel is enough, and both hosts are given the same channels.
+        Registered.ShouldNotContain(d => d.ImplementationType == typeof(ChannelCoverageCheck));
     }
 
     [Fact]

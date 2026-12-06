@@ -15,6 +15,7 @@ using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
+using Common.Infrastructure.Switching;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -102,7 +103,7 @@ public static class DependencyInjection
         if (host == PaymentsHost.Api)
             services.AddApiHalf(configuration);
         else
-            services.AddWorkerHalf();
+            services.AddWorkerHalf(configuration);
 
         // §6.5's read side, singleton as E.2.6's sample has it, on the runtime key rather than the migrator's (§7.1).
         services.AddSingleton<IDbConnectionFactory>(
@@ -116,8 +117,11 @@ public static class DependencyInjection
         return services;
     }
 
-    private static void AddWorkerHalf(this IServiceCollection services)
+    private static void AddWorkerHalf(this IServiceCollection services, IConfiguration configuration)
     {
+        // ADR-104's switch, which the API reads none of; with it comes ADR-115's readiness check.
+        services.AddOperatorSwitches(configuration);
+
         // ADR-250's window over the notification log, read at start as every host's options are (§15.4).
         services
             .AddOptions<NotificationLogOptions>()
