@@ -20,7 +20,9 @@ the five reasons are a wait that ran out — `not_despatched`,
 **Ordering** has no command to undo. A sixth, `payment_after_cancellation`, is
 raised by no saga at all: Payments reported money for an order that was
 already cancelled. A seventh, `capture_failed`, is raised by no saga either:
-Payments could not take the money for an order that has been despatched.
+Payments could not take the money for an order that has been despatched. An
+eighth, `refund_failed`, is raised by no saga either: Payments asked a
+provider to return money, and the provider did not.
 
 **Those last two are not told apart by the saga state, and this page used to
 say they were.** The split is `cancelled_after_confirmation` where Shipping was
@@ -57,6 +59,7 @@ page assumed it was:
 | `payment_authorised_during_compensation` | Raised mid-wait, when an authorisation lands after compensation has BEGUN — which is not the same as after a cancellation: `Compensating` is also reached from `PaymentDeclined` and the fifteen-minute payment timeout, where no `OrderCancelled` exists yet. The branch that raises this row is also the one that answers the payment half, so the stock half is all that is left: the instance stays until `StockReleased` or the ten-minute `ReleaseTimeout`, both well inside the hour this alerts on, and by the time you read the row it has normally finalised. Check, and branch. A `stock_not_released` row may join it. **Since [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) `AwaitingPayment` raises it as well, without entering `Compensating` at all**: an early `StockReleased` recorded the cancellation, the authorisation was escalated onto this row instead of confirming the order, and the instance **stays in `AwaitingPayment`** waiting for its own copy of the `OrderCancelled`, with `PaymentTimeout` still armed behind it |
 | `payment_after_cancellation` | **None raised it.** Payments reported the money and Ordering wrote the row off that event, so the instance may have been gone for hours (ADR-241) |
 | `capture_failed` | **None raised it.** Payments reported the refused capture and Ordering wrote the row off that event; the instance finalised on the despatch that asked for the capture (ADR-257) |
+| `refund_failed` | **None raised it.** Payments reported the refund that failed and Ordering wrote the row off that event; the order may be delivered, cancelled or neither, and no instance need exist (ADR-258) |
 
 For the finalised cases [`stuck-saga.md`](stuck-saga.md) will not catch this,
 which is why §13.6 gives it a row of its own rather than folding it into the
@@ -389,7 +392,7 @@ what to *do*, and the row says it.
 1. **Find out whether Payments already refunded it. This decides which
    branch you are in, and never on its own that you should pay.** Read
    `GET /api/v1/payments/{orderId}` through the gateway with a
-   `payments:admin` token: a `refund` in the answer means Payments voided it,
+   `payments:admin` token: a `Void` row in `refunds` means Payments voided it,
    and `intent.status` says whether there was anything to void. The provider's
    own console is the second source, for when Payments is itself the question.
    This is the same act on both codes and neither answer is the expected
@@ -803,7 +806,8 @@ the cancellation, whenever the provider sent the event.
    capture of an authorisation the cancellation voided
    ([ADR-245](../backend-architecture/adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)):
    nothing returns that money, so refund it at the provider by hand and go
-   to step 4.
+   to step 4. The refund endpoint does not apply: Payments holds no capture
+   for that intent and answers `payment.refund.nothing_captured`.
 2. Find the event in Payments' own log, which says what the provider
    reported and when. No row means a reconciliation check found the money
    and no notification said so
@@ -842,7 +846,8 @@ the cancellation, whenever the provider sent the event.
      the release that added the return, or a pod of the release before it
      checked the payment during the rollout. Look the reference up in the
      provider's own console and void or refund there, by hand, whatever
-     still stands.
+     still stands. A refund that failed has raised a `refund_failed` row
+     for the order as well, and that section's step 3 is this one.
 4. Resolve the row with the provider's own record of what was returned.
 
 **More than one of these for a channel in a day is a fault in the
@@ -893,6 +898,64 @@ money still only held.
 integration**: authorisations are expiring before despatch, or the channel
 is refusing captures it should take. Raise it with whoever owns the
 channel.
+
+### `refund_failed`
+
+Payments asked a provider to return money, and the provider refused, or
+took the refund and later reported it failed
+([ADR-258](../backend-architecture/adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
+**Money that was to go back has not.** Nothing retries: a provider replays
+its answer under the refund's id, so Payments records the failure once and
+asks nobody again.
+
+No saga raised this row, so there is no instance to look for and
+[`stuck-saga.md`](stuck-saga.md) does not apply. Any refund can raise it: an
+operator's, a cancellation's of money already taken, the one a channel that
+takes the money in one step owes at once, and a late payment's return. **One
+row stands for every refund of the order that has failed**: a second failure
+while this row is open raises none, so read them all.
+
+1. Read what Payments holds: `GET /api/v1/payments/{orderId}` with
+   `payments:admin`. Each entry of `refunds` whose `status` is `Failed`
+   carries its `amount`, the `reason` it was asked for and its
+   `failureReason`: the provider's own code where it refused, `refund_failed`
+   where it took the refund and failed it later. `intent.status` decides the
+   next step. **A refund that reads `Accepted` is not this row's**: the
+   provider holds it, and Payments is asking about it.
+2. **The intent reads `Captured`.** The money is refundable here again,
+   since a failed refund no longer counts against what was taken. Ask again
+   under a new id, for no more than is owed:
+   `POST /api/v1/payments/{orderId}/refunds` through the gateway, with the
+   same token.
+
+   ```json
+   { "refundId": "<a new UUID>", "amount": 12.50, "currency": "EUR", "reason": "goods_returned" }
+   ```
+
+   **The failed refund's own id is no retry**: it is a replay, answered
+   `200` with the same `Failed` refund and no call to the provider. The
+   answer lists the new refund. `Succeeded` is the money back; `Accepted` is
+   the provider's to settle, and Payments follows it; `Failed` leaves this
+   row as it is. A `422` says why nothing was asked:
+   `payment.refund.above_refundable` for more than is left, and
+   `payment.refund.partial_unsupported` where the channel returns only the
+   whole. Where the provider's reason is one no second request cures, a
+   refund window that has closed being the usual one, return the money by
+   whatever the business does outside the provider.
+3. **The intent reads `Unreturned` or `Cancelled`.** The endpoint refuses
+   both with `payment.refund.nothing_captured`, since it returns only money
+   a capture took. `Unreturned` is money a channel took in one step
+   ([ADR-246](../backend-architecture/adr/ADR-246-money-taken-in-one-step-and-not-returned-is-kept-unreturned-and-the-cancellation-that-follows-declines-nothing.md)),
+   and `Cancelled` a payment made after its order was cancelled, whose
+   `payment_after_cancellation` row is the other half of this one. Refund
+   at the provider's own console, by the intent's `reference`. Payments
+   does not record that refund: its notification names an id Payments does
+   not hold.
+4. Resolve the row with the provider's own record of what went back.
+
+**More than one of these for a channel in a day is a fault in the
+integration**: the channel is refusing refunds it should make, or accepting
+refunds it then fails. Raise it with whoever owns the channel.
 
 ## Resolving
 

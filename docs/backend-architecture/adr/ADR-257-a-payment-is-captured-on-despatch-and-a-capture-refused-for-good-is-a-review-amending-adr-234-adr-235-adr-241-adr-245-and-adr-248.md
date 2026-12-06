@@ -159,6 +159,17 @@ status. Payments' migration adds four nullable columns, and the BFF's two
 with a constraint, and neither moves a row. `payments-svc` gains the
 Shipping contracts in its broker grants.
 
+**Amended by
+[ADR-258](ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)**:
+"One it only accepts, or declines, writes no row and publishes nothing" and "is
+an error line and nothing else" above no longer hold. A cancellation's refund is
+a row whatever the provider answers: accepted, it is settled by its notification
+or by the loop, and declined, it raises a `refund_failed` review. "The
+reconciliation loop claims nothing it did not claim before" no longer holds
+either. The refund lifecycle this record lists as owed is built, but for the
+rename of `VoidedAt`, which is still owed; `Refund.Returned` is gone, and
+`Refund.Requested` writes that column.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

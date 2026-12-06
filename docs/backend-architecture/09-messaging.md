@@ -2235,6 +2235,7 @@ public static class ReviewReasons
     public const string NotConfirmed = "not_confirmed";
     public const string PaymentAfterCancellation = "payment_after_cancellation";
     public const string CaptureFailed = "capture_failed";
+    public const string RefundFailed = "refund_failed";
 }
 
 /// <summary>The wire codes for CancelOrder.Reason and OrderCancelled.Reason.</summary>
@@ -2652,10 +2653,10 @@ decline and timeout branches keep their literals because those transitions
 > **The money is a gap the last three rows state rather than close.** Undoing
 > an authorisation is a refund, and in
 > [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
-> `AuthorisePayment` is the only command in the **payment service's** Accepts
-> column and the saga's own service holds no money command at all — no
-> service accepts a refund
-> command, so the saga has none to send. Inventing one inside a state machine
+> the **payment service's** Accepts column holds no command that undoes an
+> authorisation and the saga's own service holds no money command at all —
+> the refund command there returns money already taken,
+> so the saga has none to send. Inventing one inside a state machine
 > would be a §3.2 decision taken in the wrong place, so the saga escalates and
 > the review row is what carries it. Which of the two money codes a refund
 > reaches, and
@@ -2800,7 +2801,7 @@ gives the saga's service no refund command to answer that with. A single
 stalled" would describe the second pair backwards.
 
 `payment_after_cancellation` belongs with the money codes and is one of
-the two reasons no saga raises. The payment service publishes
+the three reasons no saga raises. The payment service publishes
 `PaymentReportedAfterCancellation` when a provider reports a payment for an
 intent a cancellation already ended, or a capture of an authorisation it
 voided, and this service consumes it on its commands queue and writes the row
@@ -2815,6 +2816,15 @@ is the event the instance finalises on, so a capture the provider refuses
 for good has no instance to tell. It publishes `PaymentCaptureFailed`, and
 this service consumes it on its commands queue and writes the row
 ([ADR-257](adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
+
+`refund_failed` is the third, and the one money code of an order that need never
+have been cancelled: money was to go back and has not. The payment service
+publishes `PaymentRefundFailed` when a provider refuses a refund, or reports one
+it took as failed, whoever asked for it, and this service consumes it on its
+commands queue and writes the row
+([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
+A row is an order's and a reason's, so a second refund of that order failing
+while the first row is open adds none.
 
 `not_confirmed` joins the first group and is the only one of the three whose
 far end is **this service**: the other two wait on the stock and despatch

@@ -69,6 +69,13 @@ meant. `ReconciliationMetrics.Overdue` is now two things, an alert's
 threshold and a bucket bound, and a game-day case holds the rule's figure
 to it.
 
+**Amended by
+[ADR-258](ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)**:
+"a channel whose checks settle more payments than its notifications do" above
+now also counts a check that settled a refund, since the loop counts that
+`settled` too, and the second rule's `mismatch` may be a refund's money and not
+a payment's.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

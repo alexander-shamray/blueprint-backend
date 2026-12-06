@@ -59,6 +59,17 @@ it.
 the fault is thrown by `StartPaymentHandler`, which the bus's command and
 `ReconcilePaymentCommand` both dispatch.
 
+**Amended by
+[ADR-258](ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)**:
+"Nothing in this repository moves an intent out of `Unreturned`" above no longer
+holds. The one-step refund is a row, and where the provider only accepted it,
+its settlement as succeeded records the intent as declined with
+`DeclineReasons.OneStepUnsupported` and publishes `PaymentRefunded` and no
+`PaymentDeclined`. "A capture or a refund is recorded as `unapplied`" no longer
+holds of a refund event that names that refund. A refund the provider refused,
+or failed later, still leaves the intent `Unreturned` and the money a person's,
+now with a `refund_failed` review.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

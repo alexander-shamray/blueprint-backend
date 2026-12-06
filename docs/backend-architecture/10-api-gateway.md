@@ -130,8 +130,10 @@ The route file is the `ReverseProxy` section of
 `src/Gateway/Gateway.Api/appsettings.json`. Four of its routes carry the
 rules below; `catalog-write` and `catalog-own` are described after them,
 `privacy-erase` has `inventory-admin`'s shape, `payments-admin` has it for
-`GET` alone, so that no write under its path is the edge's to forward
-([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)),
+`GET` alone, so that the one write under its path the edge forwards is
+`payments-refund`'s single path and method
+([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md),
+[ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)),
 and `payments-action` is one path and method under `authenticated`, as
 `catalog-own` is:
 

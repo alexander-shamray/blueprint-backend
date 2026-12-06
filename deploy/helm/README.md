@@ -315,7 +315,8 @@ From then on every change to a workload is a dispatch of the rollout.
 ## A payment channel's notifications
 
 A channel reports what became of a payment by calling Payments, and that
-call is not the gateway's: `payments-admin` forwards `GET` alone
+call is not the gateway's: `payments-admin` forwards `GET` alone, and
+`payments-refund` one other path
 ([ADR-241](../../docs/backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
 Whatever delivers it in a deployment, a connector that speaks a real
 provider's dialect or an ingress of the deployment's own, is a workload

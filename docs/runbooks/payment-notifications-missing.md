@@ -18,7 +18,11 @@ notification had delivered: each one is a notification that never arrived.
 **The worker is now doing the ingress's work on this channel**, so every
 customer who pays through it waits at least `ReconciliationOptions.PendingAge`
 longer for their order to move, and longer still where the first check was
-too early.
+too early. A check that settled a refund the provider had only accepted is
+counted `settled` too
+([ADR-258](../backend-architecture/adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)):
+there the notification that never arrived is a `refund_succeeded` or a
+`refund_failed`.
 
 ## What is *not* affected
 
