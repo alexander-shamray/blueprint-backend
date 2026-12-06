@@ -92,9 +92,9 @@ about the pyramid. Where they disagree, this chapter wins.
 > **A suite that never ran looks exactly like a suite that passed.** `dotnet
 > test` runs on Microsoft.Testing.Platform
 > ([ADR-253](adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md)),
-> where a filter that selects nothing in a project exits 8. A run over the
-> whole solution has to ignore that exit, because most projects hold none of
-> a stage's tests, and then it exits **zero** on a stage that ran nothing —
+> where a filter that selects nothing in a project exits 8. A stage run over
+> the whole solution has to ignore that exit, because most projects hold
+> none of a stage's tests, and then it exits **zero** on a stage that ran nothing —
 > green CI over a suite nothing executed. So each stage is counted rather
 > than trusted (`docs/testing.md`). Every test project under `tests/`
 > references `xunit.v3`, and takes the runner's extensions from
