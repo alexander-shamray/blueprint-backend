@@ -1,4 +1,6 @@
 using System.Net;
+using Common.Infrastructure.Switching;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -42,7 +44,7 @@ public class HostSmokeTests(HostSmokeTests.UnreachableDatabaseFactory factory)
     }
 
     [Fact]
-    public void Ready_probe_reports_the_sql_check_and_no_bus()
+    public void Ready_probe_reports_the_sql_check_the_switches_and_no_bus()
     {
         // Registration, asserted directly, since unwired readiness and instant readiness look alike (§13.5).
         HealthCheckServiceOptions options = factory.Services
@@ -50,18 +52,25 @@ public class HostSmokeTests(HostSmokeTests.UnreachableDatabaseFactory factory)
             .Value;
 
         // The whole list: a bus check here would say the worker took a broker ADR-250 does not give it.
-        options.Registrations.Where(r => r.Tags.Contains("ready")).Select(r => r.Name).ShouldBe(["sql"]);
+        options.Registrations
+            .Where(r => r.Tags.Contains("ready"))
+            .Select(r => r.Name)
+            .ShouldBe(["sql", OperatorSwitchHealthCheck.Name], ignoreOrder: true);
     }
 
     [Fact]
-    public async Task Nothing_but_the_probes_is_served()
+    public void Nothing_but_the_probes_is_served()
     {
-        using HttpClient client = factory.CreateClient();
+        // The routes themselves, since a 401 is what an unmapped path and a guarded endpoint both answer (§11.4).
+        string?[] routes =
+        [
+            .. factory.Services
+                .GetRequiredService<EndpointDataSource>()
+                .Endpoints.OfType<RouteEndpoint>()
+                .Select(e => e.RoutePattern.RawText)
+        ];
 
-        HttpResponseMessage response =
-            await client.GetAsync("/v1/payments", TestContext.Current.CancellationToken);
-
-        // The fallback policy answers before routing finds no endpoint (§11.4).
-        response.StatusCode.ShouldBeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Unauthorized);
+        routes.ShouldNotBeEmpty();
+        routes.ShouldAllBe(route => route != null && route.StartsWith("/health/", StringComparison.Ordinal));
     }
 }
