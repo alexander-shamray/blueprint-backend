@@ -19,7 +19,7 @@ public sealed partial class ChannelCoverageCheck(
     ILogger<ChannelCoverageCheck> logger) : BackgroundService
 {
     /// <summary>The channels open intents name that no configured channel holds, in ordinal order.</summary>
-    /// <remarks>Open: pending, or authorised or captured with no refund yet, which a cancellation calls (ADR-257).</remarks>
+    /// <remarks>Open: pending, or held or captured with no refund yet, which a cancellation calls (ADR-257).</remarks>
     public async Task<IReadOnlyList<string>> UnconfiguredAsync(CancellationToken ct)
     {
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
