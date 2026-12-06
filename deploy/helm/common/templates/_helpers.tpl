@@ -631,7 +631,7 @@ it. */}}
 declares, so `paymentProvider.enabled` on another chart would mount Payments'
 provider Secret into a pod that never reads it. These name the owning
 charts, so a further chart growing one is a design change made here. Payments
-has two: its worker asks the provider what it has not reported (ADR-251). */}}
+has two: its worker asks the provider what it has not reported (ADR-252). */}}
 {{- if and (.Values.paymentProvider).enabled (not (has .Chart.Name (list "payments" "payments-worker"))) }}
 {{- fail (printf "paymentProvider.enabled is true on the %s chart, and only payments' two hosts register a provider (§3.2). This would mount the provider's Secret into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
 {{- end }}

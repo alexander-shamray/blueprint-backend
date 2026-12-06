@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Payments.Application.Tests;
 
-/// <summary>What a provider says about a payment is applied one way, whoever heard it (ADR-241, ADR-251).</summary>
+/// <summary>What a provider says about a payment is applied one way, whoever heard it (ADR-241, ADR-252).</summary>
 public class ProviderVerdictTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 18, 12, 0, 0, TimeSpan.Zero);
