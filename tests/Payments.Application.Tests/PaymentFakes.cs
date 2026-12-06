@@ -109,6 +109,12 @@ internal sealed class RecordingProvider : IPaymentProvider
 
     public List<RefundRequest> Refunds { get; } = [];
 
+    public ProviderPayment? Payment { get; set; }
+
+    public Exception? GetFault { get; set; }
+
+    public List<string> Gets { get; } = [];
+
     public Task<StartResult> StartAsync(StartRequest request, CancellationToken ct)
     {
         Requests.Add(request);
@@ -134,7 +140,11 @@ internal sealed class RecordingProvider : IPaymentProvider
 
     public Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken ct) => throw Unused();
 
-    public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) => throw Unused();
+    public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct)
+    {
+        Gets.Add(reference);
+        return GetFault is null ? Task.FromResult(Payment) : Task.FromException<ProviderPayment?>(GetFault);
+    }
 
     public ProviderNotification ReadNotification(ProviderNotificationRequest request, DateTimeOffset now) =>
         throw Unused();

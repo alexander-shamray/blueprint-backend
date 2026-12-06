@@ -97,18 +97,6 @@ public class PaymentIntentCheckTests
     }
 
     [Fact]
-    public void A_check_is_put_off_only_while_one_is_owed()
-    {
-        PaymentIntent owed = AwaitingCustomer();
-        owed.CheckLater(Later).ShouldBeTrue();
-        owed.NextCheckAt.ShouldBe(Later);
-
-        PaymentIntent settled = PaymentIntent.Authorised(OrderId.New(), 1m, "EUR", "default", "psp_1", Now);
-        settled.CheckLater(Later).ShouldBeFalse();
-        settled.NextCheckAt.ShouldBeNull();
-    }
-
-    [Fact]
     public void Checks_are_stopped_once()
     {
         PaymentIntent intent = AwaitingCustomer();

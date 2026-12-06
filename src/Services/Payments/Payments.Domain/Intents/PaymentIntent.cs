@@ -210,16 +210,6 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         return true;
     }
 
-    /// <summary>Puts the next check off, for a payment its provider still has nothing to say about.</summary>
-    public bool CheckLater(DateTimeOffset next)
-    {
-        if (NextCheckAt is null)
-            return false;
-
-        NextCheckAt = next;
-        return true;
-    }
-
     /// <summary>Ends the checks of a payment nothing more will be learnt about.</summary>
     public bool StopChecking()
     {
