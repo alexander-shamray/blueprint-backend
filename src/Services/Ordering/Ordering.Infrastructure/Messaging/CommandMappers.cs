@@ -86,7 +86,8 @@ public sealed class FlagOrderForReviewMapper
         ReviewReasons.PaymentAuthorisedDuringCompensation,
         ReviewReasons.CancelledAfterConfirmation,
         ReviewReasons.NotConfirmed,
-        ReviewReasons.PaymentAfterCancellation);
+        ReviewReasons.PaymentAfterCancellation,
+        ReviewReasons.CaptureFailed);
 
     public FlagOrderForReviewCommand Map(FlagOrderForReview message)
     {

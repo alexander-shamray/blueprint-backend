@@ -146,6 +146,9 @@ public class MessagingRegistrationTests
                 // ADR-241: money reported after a cancellation, read beside the saga and raised as a review.
                 typeof(IntegrationEventConsumer<PaymentReportedAfterCancellation>),
 
+                // ADR-257: a capture refused for good, raised as a review the same way.
+                typeof(IntegrationEventConsumer<PaymentCaptureFailed>),
+
                 // §3.2's Accepts column: a type missing here is sent into a queue that ignores it.
                 typeof(CommandConsumer<CancelOrder, CancelOrderCommand>),
                 typeof(CommandConsumer<ConfirmOrder, ConfirmOrderCommand>),
