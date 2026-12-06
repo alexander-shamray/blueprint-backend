@@ -463,8 +463,9 @@ instance; its outbox query answers the rest, by showing whether this order's
    cancellation to whoever is working it
    ([`order-review.md`](order-review.md)), because "the customer has since
    cancelled" changes what that person should do — a `not_despatched` review
-   becomes a refund conversation rather than an expedite. Discard with a
-   record once it has been passed on.
+   becomes a despatch to stop rather than one to expedite, with the money
+   Payments' to void or refund off that cancellation and the review's to
+   confirm. Discard with a record once it has been passed on.
 
 > **A run of these says placements are not reaching the saga at all.** One is
 > an interleaving §9.6 bounds but cannot prevent. Several for the same period
