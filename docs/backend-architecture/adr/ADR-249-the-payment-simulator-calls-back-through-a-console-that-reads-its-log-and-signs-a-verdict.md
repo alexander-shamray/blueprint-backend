@@ -47,6 +47,13 @@ reported for it is answered as ADR-241's table says, `late` for
 `authorised`. The conformance image that ADR-241 lists as owed is still
 owed; it will carry this side with the mappings.
 
+**Amended by
+[ADR-258](ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)**:
+"Only the two verdicts are offered" above no longer holds. The console also
+reports `refund_succeeded` or `refund_failed` for a refund the simulator
+answered `accepted`, the newest or the one named by its id, and pins the read of
+that payment to list the refund as settled.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

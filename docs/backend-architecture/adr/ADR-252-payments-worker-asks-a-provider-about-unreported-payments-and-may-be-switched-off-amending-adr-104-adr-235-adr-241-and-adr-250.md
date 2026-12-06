@@ -160,6 +160,17 @@ outcomes and their runbooks are still owed.
 the alerts on the loop's outcomes and the runbooks for them, which the
 last consequence above lists as owed, are done.
 
+**Amended by
+[ADR-258](ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)**,
+under which the loop also claims a `Captured` or an `Unreturned` intent that has
+an accepted refund, and settles each refund the provider's read shows settled.
+"Those `Pending` and those `Cancelled` with a reference" as all the loop claims,
+`Unreturned` among what ends a check, and "one in any other status owes none
+from then on" above no longer hold where such an intent has an accepted refund.
+The table gains a row: a `Captured` or `Unreturned` intent with an accepted
+refund is asked about by reference, and `ApplyProviderStatusCommand` settles its
+refunds.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

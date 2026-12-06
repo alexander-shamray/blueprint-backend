@@ -83,6 +83,15 @@ further path, a cancellation that finds the money captured. A captured
 payment can now be refunded on cancellation, and the one-step refund this
 record makes "until" then is unchanged all the same.
 
+**Amended by
+[ADR-258](ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)**:
+"a refund the provider refuses or only accepts is a fault for a person, never a
+decline" above still holds of the fault, and the refund is now also a row: one
+refused is `Failed` and raises a `refund_failed` review, and one only accepted
+is settled later, when the intent is recorded as declined with
+`DeclineReasons.OneStepUnsupported` after all. Refund is called on one path
+more, for `RefundPayment`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

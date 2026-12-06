@@ -21,9 +21,9 @@ The alert's `outcome` label says which it is:
 
 | `outcome` | What the provider said |
 |---|---|
-| `mismatch` | It authorised another amount or currency than the payment's own |
+| `mismatch` | It authorised another amount or currency than the payment's own, or shows a refund for other money than the refund's own (ADR-258) |
 | `conflict` | A status that contradicts the verdict recorded, or one the protocol does not name |
-| `unapplied` | A kind of report nothing applies yet: money taken in one step, or a refund's outcome ([ADR-246](../backend-architecture/adr/ADR-246-money-taken-in-one-step-and-not-returned-is-kept-unreturned-and-the-cancellation-that-follows-declines-nothing.md)) |
+| `unapplied` | A kind of report nothing applies: money taken in one step for a payment that expected a hold ([ADR-246](../backend-architecture/adr/ADR-246-money-taken-in-one-step-and-not-returned-is-kept-unreturned-and-the-cancellation-that-follows-declines-nothing.md)) |
 | `unreturned` | Money paid for an order already cancelled did not all go back ([ADR-255](../backend-architecture/adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)) |
 
 ## What is *not* affected
@@ -88,6 +88,9 @@ because they disagree.
   money. If the order's amount is right, the payment at the provider is to
   be voided or refunded there; if the provider's is, the order is wrong and
   that is Ordering's to answer. Either way it is a customer conversation.
+  A refund the provider shows for other money than was asked stays
+  `Accepted` here and is asked about again; the provider's console says
+  what it really returned.
 - **`conflict`.** Read the status the log line names. A verdict recorded one
   way and reported the other is a provider that changed its mind or two
   payments under one reference; the provider's support is the next call.
@@ -100,9 +103,13 @@ because they disagree.
   [order-review.md](order-review.md), which names the log line and its
   reasons.
 
-Payments has no command that settles a payment by hand. **Do not edit the
-row**: a status written in place raises no event, so Ordering never learns
-of it, and the next check finds the same disagreement.
+Payments has one command a person sends, a refund of money a capture took:
+`POST /api/v1/payments/{orderId}/refunds`, which
+[order-review.md](order-review.md) describes under `refund_failed`
+([ADR-258](../backend-architecture/adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
+Nothing else settles a payment by hand. **Do not edit the row**: a status
+written in place raises no event, so Ordering never learns of it, and the
+next check finds the same disagreement.
 
 ## Closing it
 

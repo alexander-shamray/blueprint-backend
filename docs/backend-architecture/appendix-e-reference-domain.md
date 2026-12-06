@@ -210,9 +210,9 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
 | **Inventory** | StockItem, Reservation | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
-| **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment` |
+| **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
@@ -879,7 +879,7 @@ namespace per owning service, and every event is an `IIntegrationEvent`.
 |---|---|---|
 | Ordering | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
 | Inventory | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `ReserveStock`, `ReleaseStock` |
-| Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentReportedAfterCancellation` | `AuthorisePayment`, `CapturePayment` |
+| Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | Shipping | `ShipmentDispatched`, `ShipmentDelivered` | |
 | Catalog | `ProductPublished`, `PriceChanged`, `ProductDiscontinued` | |
 | Privacy | `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `PersonalDataDeleteCompleted` |
@@ -890,8 +890,8 @@ who binds what. `OrderPlaced`, `OrderConfirmed` and `OrderCancelled` each carry
 ([ADR-099](adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md)).
 `PlacedLine` and `ConfirmedLine` are each their own record, and `StockLine` is
 the stock command's, so that versioning an order event does not version a
-command. `AuthorisePayment` and `CapturePayment` each carry an amount and a
-currency and no subject
+command. `AuthorisePayment`, `CapturePayment` and `RefundPayment` each carry
+an amount and a currency and no subject
 ([ADR-028](adr/ADR-028-a-money-movement-command-carries-no-subject.md));
 Payments holds the order, payer included, and derives the subject from it.
 
@@ -966,7 +966,7 @@ Payments consumes `OrderCancelled` too and voids an authorisation already
 taken, or ends a payment still pending on its customer and answers with the
 decline `Compensating` waits on
 ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md));
-no service accepts a refund command, so the saga escalates through
+no command undoes an authorisation, so the saga escalates through
 `FlagOrderForReview` instead. A payment a provider reports after that
 cancellation is not the saga's to see: Payments publishes
 `PaymentReportedAfterCancellation`, which Ordering consumes on
@@ -990,6 +990,16 @@ BFF's projection keeps. A capture the provider refuses for good is
 raises as a `capture_failed` review, since the instance finalised on that
 same despatch. A cancellation that finds the money taken refunds it
 ([ADR-257](adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
+
+A refund has an id of its own, and an order may have several. Payments accepts
+`RefundPayment` on `payments-commands`, and an operator's `POST
+/v1/payments/{orderId}/refunds`, for a captured payment's money in full or in
+part; the saga sends none. `PaymentRefunded` is published once for each refund
+that succeeds, with that refund's amount, and the BFF's projection keeps each
+one and reads their sum. A refund its provider fails is `PaymentRefundFailed`,
+which Ordering consumes on `ordering-commands` and raises as a `refund_failed`
+review
+([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
 
 An order's consumer for `StockReserved` records it on the aggregate by
 dispatching a command, and `Order.ConfirmStock` is the transition it asks for.
@@ -1107,6 +1117,7 @@ routes, by cluster and policy:
 | `inventory-admin` | `inventory` | `inventory:admin` | `/api/v1/inventory/{**catch-all}` |
 | `payments-admin` | `payments` | `payments:admin` | `GET /api/v1/payments/{**catch-all}` |
 | `payments-action` | `payments` | `authenticated` | `GET /api/v1/payments/{orderId}/action` |
+| `payments-refund` | `payments` | `payments:admin` | `POST /api/v1/payments/{orderId}/refunds` |
 | `privacy-erase` | `privacy` | `privacy:erase` | `/api/v1/privacy/{**catch-all}` |
 | `web-bff` | `web-bff` | `authenticated` | `/bff/v1/{**catch-all}` |
 | `web-bff-assistant` | `web-bff-assistant` | `authenticated` | `/bff/v1/assistant/{**catch-all}` |
@@ -1118,9 +1129,11 @@ routes, by cluster and policy:
 ([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)).
 **Catalog's write side is `catalog-write`**: the endpoint still requires
 `catalog:write`, and the route's `authenticated` is the edge's coarser check.
-**No write under Payments is the gateway's**: `payments-admin` matches
-`GET` alone, so the notification ingress, which a channel calls on Payments'
-own host, is not reachable from the edge
+**One write under Payments is the gateway's**, an operator's refund:
+`payments-refund` matches that one path for `POST`
+([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
+`payments-admin` matches `GET` alone, so the notification ingress, which a
+channel calls on Payments' own host, is not reachable from the edge
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
 **The action of a pending payment is `payments-action`**, the one Payments
 path a customer may reach, since a customer holds no permission; Payments
@@ -1445,10 +1458,12 @@ that arrives as `OrderCancelled`.
   write model to read a consistent status from the way §6.6's own remedy
   assumes.
 - **`refunded`**, a flag and a timestamp beside the status rather than a
-  member of it. `Refund.Voided` has one caller, the handler for
-  `OrderCancelled`, and it runs only where an authorisation exists — so every
-  refund follows a cancellation, and a refund as a status would overwrite the
-  `out_of_stock` and `declined` distinction the table above exists to draw.
+  member of it. A refund may follow a cancellation or a delivery, and an
+  order may have several
+  ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)),
+  so a refund as a status would overwrite the `out_of_stock` and `declined`
+  distinction the table above exists to draw, and a delivered order's own
+  status. The timestamp is the first refund's and the amount their sum.
 - **`cancellable`**, a hint as §10.7 words it. Only the order service knows:
   the rule is `Order.Cancel`'s, and during the window between a despatch
   reaching the saga and reaching this queue the hint reads `true` while the
