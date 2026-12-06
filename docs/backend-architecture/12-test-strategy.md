@@ -90,14 +90,16 @@ second goes stale on a different clock — a new runner flag changes nothing
 about the pyramid. Where they disagree, this chapter wins.
 
 > **A suite that never ran looks exactly like a suite that passed.** `dotnet
-> test` discovers through a VSTest adapter, and `xunit.v3` does not carry one:
-> `xunit.runner.visualstudio` is a separate package ([Appendix B](appendix-b-licences.md)).
-> Leave it off a test project and the build succeeds, the run reports no tests,
-> and the process exits **zero** — green CI over a suite nothing executed. Every
-> test project under `tests/` references all three of `xunit.v3`, the adapter
-> and `Microsoft.NET.Test.Sdk`, and the one that goes missing is the one
-> nothing turns red about. The `*.TestSupport` libraries reference none of the
-> three: they are not test projects (§4.1), hold no `[Fact]`, and take the
+> test` runs on Microsoft.Testing.Platform
+> ([ADR-253](adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md)),
+> where a filter that selects nothing in a project exits 8. A run over the
+> whole solution has to ignore that exit, because most projects hold none of
+> a stage's tests, and then it exits **zero** on a stage that ran nothing —
+> green CI over a suite nothing executed. So each stage is counted rather
+> than trusted (`docs/testing.md`). Every test project under `tests/`
+> references `xunit.v3`, and takes the runner's extensions from
+> `Directory.Build.props` by its name. The `*.TestSupport` libraries reference
+> neither: they are not test projects (§4.1), hold no `[Fact]`, and take the
 > fixture contract from `xunit.v3.extensibility.core` instead, which is what
 > lets a library share a fixture without becoming a suite.
 
@@ -2171,21 +2173,21 @@ to move a number. Watch the *trend* and watch coverage of the domain layer
 specifically — that is where it should be near-total, and where it is cheapest
 to achieve.
 
-That last sentence is an instruction until something measures it, so
-`coverage.runsettings` does:
+That last sentence is an instruction until something measures it, so the
+coverage filter in `Directory.Build.props` does:
 
 ```bash
 rm -rf ./TestResults
 dotnet test Platform.slnx --filter 'FullyQualifiedName!~ArchitectureTests&Category!=Integration' \
-    --collect:"Code Coverage" --settings coverage.runsettings \
+    --ignore-exit-code 8 --coverlet --coverlet-output-format cobertura \
     --results-directory ./TestResults/unit
 dotnet test Platform.slnx --filter "Category=Integration" \
-    --collect:"Code Coverage" --settings coverage.runsettings \
+    --ignore-exit-code 8 --coverlet --coverlet-output-format cobertura \
     --results-directory ./TestResults/integration
 py -3.12 .github/coverage/domain_coverage.py ./TestResults/unit ./TestResults/integration
 ```
 
-**Both flags after the settings file are load-bearing.** Without
+**Both flags around the collector are load-bearing.** Without
 `--results-directory` the collector writes under each test project's own
 `TestResults/` rather than the repo root, so the reporter finds nothing; the
 filter is what keeps §4.2's gates out of the instrumented run, for the reason
@@ -2193,7 +2195,7 @@ the callout below gives. Two invocations rather than one, because the figure
 is a union across §15.1's stages — the paragraph on the union below says why
 — and `docs/testing.md` carries the same block beside every other runner.
 
-The file filters the report to `.*\.Domain\.dll$` and emits Cobertura, and CI
+The filter keeps the report to `[*.Domain]*`, the Domain assemblies, and CI
 prints the figure to the job summary. **Reported, never gated** — a diagnostic
 wired to a build failure stops being read and starts being satisfied.
 
@@ -2222,17 +2224,20 @@ Three things about that filter are deliberate:
   projects. Domain types are exercised by application and API tests too, and a
   figure taken from `*.Domain.Tests` alone would under-report the thing it is
   named after.
-- **The collector arrives with `Microsoft.NET.Test.Sdk`**, so no package was
-  added and [Appendix B](appendix-b-licences.md) gained no entry. A coverage
-  figure is not worth a new dependency.
+- **The collector is a runner extension**, `coverlet.MTP`, which every test
+  project carries for the stages' shared options
+  ([ADR-253](adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md));
+  it has its own row in [Appendix B](appendix-b-licences.md).
 
 > **Measuring a layer changes it, and §4.2's gates are what noticed.** The
 > filter above instruments the Domain assemblies and nothing else — which are
 > exactly the assemblies the Domain gates read `GetReferencedAssemblies` on. On
-> the Linux runner an instrumented Domain assembly reports a `netstandard`
-> reference no source line can produce, and both gates go red on a CI run that
-> collects coverage. It does not reproduce on Windows, where the same
-> collector leaves the file byte-identical.
+> the Linux runner a Domain assembly Microsoft's collector instrumented
+> reported a `netstandard` reference no source line can produce, and both
+> gates went red on a CI run that collected coverage. It did not reproduce on
+> Windows, where the same collector left the file byte-identical. Coverlet,
+> the collector since [ADR-253](adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md),
+> rewrites the assembly on disk for the run, so the reason stands.
 >
 > So CI runs the gates **first and uninstrumented**, and collects coverage over
 > the complement. Admitting `netstandard` to the allow-list was the one-line

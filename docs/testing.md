@@ -183,7 +183,7 @@ else carries no category at all, so the two filters partition the suite:
 
 ```bash
 dotnet test Platform.slnx --filter "Category!=Integration"   # no daemon needed
-dotnet test Platform.slnx --filter "Category=Integration"    # the container half
+dotnet test Platform.slnx --filter "Category=Integration" --ignore-exit-code 8   # the container half
 ```
 
 **The trait is declared on the collection definition, not on each test class,
@@ -245,11 +245,11 @@ shards' filters partition the stage. Run here, the stage is one invocation:
 ```bash
 rm -rf ./TestResults
 dotnet test Platform.slnx --filter "FullyQualifiedName~ArchitectureTests" \
-    --logger trx --results-directory ./TestResults/architecture
+    --ignore-exit-code 8 --report-trx --results-directory ./TestResults/architecture
 dotnet test Platform.slnx --filter 'FullyQualifiedName!~ArchitectureTests&Category!=Integration' \
-    --logger trx --results-directory ./TestResults/unit
+    --ignore-exit-code 8 --report-trx --results-directory ./TestResults/unit
 dotnet test Platform.slnx --filter "Category=Integration" \
-    --logger trx --results-directory ./TestResults/integration
+    --ignore-exit-code 8 --report-trx --results-directory ./TestResults/integration
 
 py -3.12 .github/pipeline-gate/pipeline_gate.py stages \
     ./TestResults/architecture ./TestResults/unit ./TestResults/integration
@@ -442,10 +442,10 @@ measured over.
 ```bash
 rm -rf ./TestResults
 dotnet test Platform.slnx --filter 'FullyQualifiedName!~ArchitectureTests&Category!=Integration' \
-    --collect:"Code Coverage" --settings coverage.runsettings \
+    --ignore-exit-code 8 --coverlet --coverlet-output-format cobertura \
     --results-directory ./TestResults/unit
 dotnet test Platform.slnx --filter "Category=Integration" \
-    --collect:"Code Coverage" --settings coverage.runsettings \
+    --ignore-exit-code 8 --coverlet --coverlet-output-format cobertura \
     --results-directory ./TestResults/integration
 py -3.12 .github/coverage/domain_coverage.py ./TestResults/unit ./TestResults/integration
 ```
@@ -455,11 +455,11 @@ writes under each *test project's* own `TestResults/`, and the reporter,
 which defaults to `./TestResults` at the repo root, finds nothing and exits
 non-zero.
 
-`coverage.runsettings` filters the report to `.*\.Domain\.dll$` and emits
-Cobertura. That is §12.9's "watch coverage of the domain layer specifically —
-that is where it should be near-total, and where it is cheapest to achieve",
-made into an artefact instead of an instruction. Three things about that
-filter are deliberate:
+`Directory.Build.props` filters the report to `[*.Domain]*`, the Domain
+assemblies, and the run asks for Cobertura. That is §12.9's "watch coverage
+of the domain layer specifically — that is where it should be near-total,
+and where it is cheapest to achieve", made into an artefact instead of an
+instruction. Three things about that filter are deliberate:
 
 - **It is a pattern, not a list.** Every service's Domain matches it the day
   it exists. A list would have to be edited by whoever adds a service, which
@@ -468,19 +468,21 @@ filter are deliberate:
   test projects. Domain types are exercised by application and API tests too,
   and a figure taken from `*.Domain.Tests` alone would under-report the thing
   it is named after.
-- **The collector is `Microsoft.CodeCoverage`**, which arrives with
-  `Microsoft.NET.Test.Sdk` and is therefore already in every test project. No
-  package was added and no licence-register entry was needed
-  ([Appendix B](backend-architecture/appendix-b-licences.md)); a coverage
-  figure is not worth a new dependency.
+- **The collector is `coverlet.MTP`**, a runner extension
+  `Directory.Build.props` puts in every test project, so one option set
+  serves the whole solution
+  ([ADR-253](backend-architecture/adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md));
+  its licence is registered in
+  [Appendix B](backend-architecture/appendix-b-licences.md).
 
 > **The architecture gates run first and uninstrumented, and that seam is
 > instrumentation rather than preference.** §4.2's gates read
-> `GetReferencedAssemblies` on the Domain assemblies; `coverage.runsettings`
-> instruments exactly those and nothing else; and on the Linux runner an
-> instrumented Domain assembly reports a `netstandard` reference its source
-> cannot have. It does not reproduce on Windows, where the same collector
-> leaves the assembly byte-identical, so a green local suite says nothing
+> `GetReferencedAssemblies` on the Domain assemblies; the coverage filter
+> instruments exactly those and nothing else, rewriting them on disk for the
+> run; and on the Linux runner a Domain assembly Microsoft's collector
+> instrumented, before ADR-253, reported a `netstandard` reference its source
+> cannot have. It did not reproduce on Windows, where the same collector
+> left the assembly byte-identical, so a green local suite says nothing
 > about this and the runner is the only thing that can. Adding `netstandard`
 > to the Domain allow-list was the one-line alternative and is the wrong one:
 > it relaxes an architecture rule everywhere, for ever, and in every service
@@ -569,7 +571,7 @@ passes until code crosses it — §4.2 states that reach and what closing it wou
 cost. They need no container, so they are in the fast half:
 
 ```bash
-dotnet test Platform.slnx --filter "FullyQualifiedName~ArchitectureTests"
+dotnet test Platform.slnx --filter "FullyQualifiedName~ArchitectureTests" --ignore-exit-code 8
 ```
 
 If a change needs one of those gates relaxed, the gate is probably right and

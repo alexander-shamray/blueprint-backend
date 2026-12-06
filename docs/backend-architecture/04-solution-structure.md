@@ -180,10 +180,6 @@ reviewable.
 │                                       here because it is the reason src/,
 │                                       tests/ and tools/ above hold source alone
 │
-├── coverage.runsettings                What `--collect:"Code Coverage"` measures:
-│                                       the report filtered to `.*\.Domain\.dll$`,
-│                                       which is §12.9's "coverage of the domain
-│                                       layer specifically" as an artefact
 ├── Directory.Build.props               Shared MSBuild settings, and the file
 │                                       that puts output in artifacts/ — the
 │                                       only early-enough place for it, argued
@@ -962,9 +958,15 @@ rather than `latestPatch`: only one of the two makes that first sentence true.
   "sdk": {
     "version": "10.0.302",
     "rollForward": "disable"
+  },
+  "test": {
+    "runner": "Microsoft.Testing.Platform"
   }
 }
 ```
+
+The `test` block puts `dotnet test` on Microsoft.Testing.Platform rather than
+VSTest ([ADR-253](adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md)).
 
 > **Trap — `latestPatch` is not a pin, and the sentence above is only true
 > without it.** `latestPatch` accepts any patch inside the feature band, so it

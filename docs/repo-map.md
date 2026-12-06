@@ -138,7 +138,7 @@ TODO.md                      optional and gitignored: a link to the user's
                              docs/harness/working-rules.md, Issues and the
                              task list, names the helper that reads and
                              writes it
-global.json                  SDK pin (§4.4)
+global.json                  SDK pin and test runner (§4.4)
 .config/dotnet-tools.json    dotnet-ef, pinned to the EF Core version —
                              `dotnet tool restore` is the whole setup
 .harness/                    the shared harness in this repository:
@@ -158,7 +158,6 @@ artifacts/                   every build's output, git-ignored, in the shape
                              the walks under src/ carry no build output
 Directory.Packages.props     central package management, exact pins
 Platform.slnx                the solution, and the only list of its projects
-coverage.runsettings         the report filtered to `.*\.Domain\.dll$` (§12.9)
 .editorconfig                house style; a build input, not a hint
 .github/workflows/ci.yml     the text gates tested and then run beside
                              restore/build/test in three stages and the
