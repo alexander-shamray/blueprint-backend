@@ -1,12 +1,7 @@
-{{- /* §3.2's payment channels, read once and validated, as JSON: `default` is the
-channel a new intent takes (ADR-234) and `channels` maps each name to its
-address, key reference, optional notification secret references and optional
-ReturnUrl, Description and Locale. `paymentProvider.channels` is the map; with
-none, the flat `paymentProvider.*` keys render the one channel `default`, for
-one release. Stating both is refused: which one wins would be a guess. The name
-becomes a ConfigMap and an environment key, so what `AddPaymentChannels` accepts
-is narrowed once more: `__` is the configuration separator, and a name holding
-it, or ending in `_`, would read as a deeper key. Called only when
+{{- /* §3.2's payment channels, read once, validated and returned as JSON:
+`default` is the channel a new intent takes and `channels` maps each name to its
+settings. The map, the flat keys that render `default` beside it, and the
+narrowing of a name past the host's are ADR-251's. Called only when
 `paymentProvider.enabled`. */}}
 {{- define "commerce.paymentChannels" -}}
 {{- $pp := .Values.paymentProvider -}}
