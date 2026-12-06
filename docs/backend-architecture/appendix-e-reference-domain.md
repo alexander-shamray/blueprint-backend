@@ -1847,6 +1847,12 @@ The outbound-hop row of §12.1 has three suites in the reference domain:
 | `Shipping.Worker.Tests` | The first two properties, for the address read of [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md), against a stub Ordering on loopback |
 | `Notifications.Worker.Tests` | All three, for the contact read the same record adds: the first two against a stub Keycloak on loopback, and the realm against a real one, which is also the owner the read asks |
 
+§12.7's conformance suite is `tests/Payments.Conformance.Tests`, for the
+neutral payment protocol `docs/protocols/` owns. It runs in the unit stage
+on the payment simulator it starts in process, and its README owns what it
+is given and how a connector is held to it
+([ADR-259](adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)).
+
 ### E.7.2 The fixture and the suites it serves
 
 Ordering's domain tests are in `tests/Ordering.Domain.Tests/OrderTests.cs`,
@@ -2308,6 +2314,10 @@ whose entry point is `Ordering.Api.dll`, and its migrator's is
 as `filter: ordering` with the images `ordering-api` and `ordering-migrator`;
 every other service has its own pair there, and Notifications, with two
 hosts, its three (§15.2).
+
+§15.2's image that no chart rolls is `payments-conformance`, built from
+`tests/Payments.Conformance.Tests/Dockerfile` under `filter: conformance`,
+whose paths are that Dockerfile's inputs and no service's tree.
 
 ### E.9.3 The charts
 

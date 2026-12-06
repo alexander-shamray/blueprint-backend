@@ -353,7 +353,8 @@ tools/psp-simulator/         ADR-249's provider side for the payment
                              ingress and pins the simulator's read of it.
                              NotificationSigner lives here, so the tests
                              sign with the same copy; its suite is
-                             Payments.Api.Tests
+                             Payments.Api.Tests, and the conformance suite
+                             drives the simulator through it (ADR-259)
 tools/dead-letters/          the dead-letter queues' hands: list, inspect,
                              replay or discard over the Management API, a
                              dry run unless told otherwise, as the one broker
@@ -549,7 +550,12 @@ tests/                       per service: .Domain.Tests, .Application.Tests,
                              not, boots the composite host (ADR-226), and
                              fails on a gRPC method a host maps that has
                              no case comparing its in-process answer with
-                             the wire's (ADR-227)
+                             the wire's (ADR-227). And
+                             Payments.Conformance.Tests, ADR-259's suite for
+                             the neutral payment protocol: it references
+                             nothing of Payments, carries the one Dockerfile
+                             under tests/, and its README owns what it is
+                             given and how a connector is held to it
 ```
 
 **A `.TestSupport` project is not a test project (§4.1), and it exists for a

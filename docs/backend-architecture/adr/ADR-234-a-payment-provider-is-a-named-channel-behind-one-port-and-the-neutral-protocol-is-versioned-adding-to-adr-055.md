@@ -93,6 +93,13 @@ is settled later, when the intent is recorded as declined with
 cancelled the fault still rolls the unit back and no row is written. Refund
 is called on one path more, for `RefundPayment`.
 
+**Amended by
+[ADR-259](ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)**:
+the protocol has its conformance suite, `tests/Payments.Conformance.Tests`,
+which asks a channel each rule of the document from the outside and is
+published as the image `payments-conformance`. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

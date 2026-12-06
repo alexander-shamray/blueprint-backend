@@ -201,6 +201,10 @@ is still `unapplied`. "A refund no identity of its own yet" above no longer
 holds, and of the work this record lists as owed, "refund commands and the
 refund events' meaning" is done.
 
+**Amended by
+[ADR-259](ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)**:
+of the work this record lists as owed, the conformance image is done.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
