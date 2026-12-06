@@ -65,6 +65,40 @@ public sealed record PaymentReportedAfterCancellation : IIntegrationEvent
     public required string Reference { get; init; }
 }
 
+/// <summary>An authorised payment's money was taken (ADR-257).</summary>
+/// <remarks><see cref="Amount"/> is what was taken, which may be less than what was authorised.</remarks>
+public sealed record PaymentCaptured : IIntegrationEvent
+{
+    public required Guid MessageId { get; init; }
+
+    public required Guid CorrelationId { get; init; }
+
+    public required DateTimeOffset OccurredAt { get; init; }
+
+    public required Guid OrderId { get; init; }
+
+    public required string Reference { get; init; }
+
+    public required decimal Amount { get; init; }
+
+    public required string Currency { get; init; }
+}
+
+/// <summary>A capture was refused for good; Ordering consumes it and raises a review (ADR-257).</summary>
+/// <remarks><see cref="Reason"/> is an open code for a human, as <see cref="PaymentDeclined.Reason"/> is.</remarks>
+public sealed record PaymentCaptureFailed : IIntegrationEvent
+{
+    public required Guid MessageId { get; init; }
+
+    public required Guid CorrelationId { get; init; }
+
+    public required DateTimeOffset OccurredAt { get; init; }
+
+    public required Guid OrderId { get; init; }
+
+    public required string Reason { get; init; }
+}
+
 /// <summary>Published because Notifications consumes it, and §3.2 closes in both directions.</summary>
 public sealed record PaymentRefunded : IIntegrationEvent
 {
