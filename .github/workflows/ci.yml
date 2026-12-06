@@ -885,8 +885,8 @@ jobs:
       # ran in some stage, and no test ran in two.
 
       # The platform runs the test projects at once (ADR-254), and each host
-      # watches its configuration files, which outran the runner's 128 inotify
-      # instances on #2403; the limit is raised rather than the watching off.
+      # watches its configuration files, which can outrun the runner's 128
+      # inotify instances; the limit is raised rather than the watching off.
       - name: Raise the inotify instance limit
         if: needs.changes.outputs.code != 'false'
         run: sudo sysctl -w fs.inotify.max_user_instances=1024
