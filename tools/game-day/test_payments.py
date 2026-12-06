@@ -182,7 +182,8 @@ class Faults(unittest.TestCase):
     def test_the_settle_outlasts_the_rules_window_and_the_deadline_its_for(self):
         self.assertIn("[20m]", rule(faults.ALERT))
         self.assertEqual(20 * 60, faults.SETTLE.signal_seconds)
-        self.assertEqual(25 * 60, faults.DEADLINE.for_seconds)
+        held = re.search(r"for: (\d+)m", rule(faults.ALERT))
+        self.assertEqual(int(held.group(1)) * 60, faults.DEADLINE.for_seconds)
 
 
 class Refused(unittest.TestCase):
@@ -250,6 +251,8 @@ class TheIngress(unittest.TestCase):
         self.assertIn('LocalPayments = "http://localhost:5104/"',
                       (harness.ROOT / "tools/psp-simulator/SimulatorCommand.cs").read_text(encoding="utf-8"))
         self.assertEqual("http://localhost:5104", harness.PAYMENTS)
+        self.assertIn('"127.0.0.1:5104:8080"',
+                      (harness.ROOT / "deploy/compose/services/payments.yml").read_text(encoding="utf-8"))
 
 
 class TheOneWithNoScript(unittest.TestCase):
