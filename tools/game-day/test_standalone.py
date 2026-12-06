@@ -27,6 +27,8 @@ BACKLOG_QUEUE = "bff-order-events"
 # What a cause leaves that a restore cannot take back, per script: the orders it placed, and the contacts it dropped.
 ORDERS_PLACED = {"outbox_broker:0", "projection_lag:0", "address_refused:0", "contact_refused:0", "queue_backlog:0"}
 CONTACTS_DROPPED = {"contact_refused"}
+# The one cause that changes nothing a restore could find: what it sends is refused, and only the count remembers.
+DELIVERIES_REFUSED = {"payment_notifications_refused:0"}
 
 
 class Killed(BaseException):
@@ -51,9 +53,11 @@ class Stack:
                        "ordering-stock-events_skipped": [("real-2", "elsewhere")], BACKLOG_QUEUE: []}
         self.account_open = False
         self.orders = 0
+        self.deliveries = 0
         self.serial = 0
         self.world = harness.World(self.compose(), self.alerts(), self.order_book(), None, lambda message: None,
-                                   realm=self.realm(), traffic=self.traffic(), broker=self.broker())
+                                   realm=self.realm(), traffic=self.traffic(), broker=self.broker(),
+                                   ingress=self.ingress())
 
     def snapshot(self):
         return (dict(self.services), frozenset(self.rows), self.renamed,
@@ -125,6 +129,16 @@ class Stack:
                 return f"order-{outer.orders}"
 
         return Orders()
+
+    def ingress(self):
+        outer = self
+
+        class Ingress:
+            def unsigned(self, channel):
+                outer.deliveries += 1
+                return 401
+
+        return Ingress()
 
     def alerts(self):
         class Alerts:
@@ -212,7 +226,7 @@ class Apart(unittest.TestCase):
         with patches[0], patches[1]:
             self.assertEqual([], game_day.cause_only(phase, stack.world, spawn=spawn, held=lambda runbook: None,
                                                      landed=lambda runbook: []))
-        self.assertNotEqual(before, stack.snapshot(), f"{name}: the cause changed nothing")
+        self.assertTrue(before != stack.snapshot() or stack.deliveries, f"{name}: the cause changed nothing")
         if hasattr(module, "_top_up"):
             self.addCleanup(module._top_up.halt.set)
         restored = game_day.restore_only(fresh(name), stack.world, end=lambda runbook: None)
@@ -231,6 +245,7 @@ class Apart(unittest.TestCase):
                     stack = self.roundtrip(name, index)
                     self.assertEqual(f"{name}:{index}" in ORDERS_PLACED, stack.orders > 0, "the orders it placed")
                     self.assertEqual(name in CONTACTS_DROPPED, stack.contacts_dropped)
+                    self.assertEqual(f"{name}:{index}" in DELIVERIES_REFUSED, stack.deliveries > 0)
 
     def test_restore_before_any_cause_changes_nothing_and_takes_nothing_wider(self):
         for name in sorted(coverage.scripts()):
@@ -313,7 +328,8 @@ class CauseOnly(unittest.TestCase):
                     self.assertEqual([], stack.calls, "a sustained cause waits for its child")
                 else:
                     self.assertEqual([], handed)
-                    self.assertNotEqual(Stack().snapshot(), stack.snapshot(), "a plain cause has done its work")
+                    self.assertTrue(Stack().snapshot() != stack.snapshot() or stack.deliveries,
+                                    "a plain cause has done its work")
 
     def test_the_sustained_causes_are_the_ones_that_need_a_loop_to_stay_a_cause(self):
         sustained = {name for name in coverage.scripts() if getattr(fresh(name), "SUSTAINED", False)}

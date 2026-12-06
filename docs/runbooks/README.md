@@ -36,6 +36,11 @@ clock.
 | [`unscanned-shipment.md`](unscanned-shipment.md) | `UnscannedShipments` | yes |
 | [`contact-refused.md`](contact-refused.md) | `ContactReadRefused` | yes |
 | [`erasure-overdue.md`](erasure-overdue.md) | `ErasureRequestsOverdue` | yes |
+| [`payment-pending.md`](payment-pending.md) | `PaymentPendingOverdue` | yes |
+| [`payment-review.md`](payment-review.md) | `PaymentNeedsAPerson` | yes |
+| [`payment-notifications-refused.md`](payment-notifications-refused.md) | `PaymentNotificationsRefused` | yes |
+| [`payment-notifications-missing.md`](payment-notifications-missing.md) | `PaymentNotificationsMissing` | yes |
+| [`payment-reconciliation-faults.md`](payment-reconciliation-faults.md) | `PaymentReconciliationFaulting` | yes |
 | [`migration-failure.md`](migration-failure.md) | `MigrationJobFailed` | yes |
 | [`business-volume.md`](business-volume.md) | `BusinessVolumeDrop` | yes |
 | [`stuck-saga.md`](stuck-saga.md) | `StuckSaga` | **no — signal owed** |
