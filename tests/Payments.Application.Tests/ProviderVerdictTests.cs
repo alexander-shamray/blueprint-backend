@@ -1,0 +1,140 @@
+using Payments.Application.Intents;
+using Payments.Application.Provider;
+using Payments.Domain.Intents;
+using Payments.Domain.Notifications;
+using Payments.Domain.Orders;
+using Shouldly;
+using Xunit;
+
+namespace Payments.Application.Tests;
+
+/// <summary>What a provider says about a payment is applied one way, whoever heard it (ADR-241, ADR-NNN).</summary>
+public class ProviderVerdictTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 9, 18, 12, 0, 0, TimeSpan.Zero);
+
+    private static ReportedPayment Reported(string kind, decimal amount = 42.10m, string currency = "EUR") =>
+        new(kind, amount, currency, null);
+
+    private static PaymentIntent Pending()
+    {
+        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
+        PaymentAction action = new(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddHours(1));
+        intent.RequireAction("psp_1", action, Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        return intent;
+    }
+
+    private static PaymentIntent Cancelled()
+    {
+        PaymentIntent intent = Pending();
+        intent.Cancel(Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        return intent;
+    }
+
+    private static PaymentIntent Authorised()
+    {
+        PaymentIntent intent = Pending();
+        intent.Authorise("psp_1", Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        return intent;
+    }
+
+    [Fact]
+    public void An_authorisation_of_a_pending_payment_is_applied()
+    {
+        PaymentIntent intent = Pending();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised), false, Now)
+            .ShouldBe(NotificationOutcomes.Applied);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
+        intent.DomainEvents.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void A_decline_of_a_pending_payment_is_applied_with_its_reason()
+    {
+        PaymentIntent intent = Pending();
+
+        ProviderVerdict
+            .Apply(intent, new ReportedPayment(ProviderNotification.Declined, 0m, "EUR", "card_declined"), false, Now)
+            .ShouldBe(NotificationOutcomes.Applied);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Declined);
+        intent.DeclineReason.ShouldBe("card_declined");
+    }
+
+    [Fact]
+    public void A_decline_with_no_reason_is_the_providers()
+    {
+        PaymentIntent intent = Pending();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Declined), false, Now);
+
+        intent.DeclineReason.ShouldBe(DeclineReasons.DeclinedByProvider);
+    }
+
+    [Theory]
+    [InlineData(42.11, "EUR")]
+    [InlineData(42.10, "USD")]
+    public void An_authorisation_for_other_money_moves_nothing(decimal amount, string currency)
+    {
+        PaymentIntent intent = Pending();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised, amount, currency), false, Now)
+            .ShouldBe(NotificationOutcomes.Mismatch);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Pending);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_verdict_already_recorded_is_a_repeat()
+    {
+        ProviderVerdict.Apply(Authorised(), Reported(ProviderNotification.Authorised), false, Now)
+            .ShouldBe(NotificationOutcomes.Repeat);
+        ProviderVerdict.Apply(Cancelled(), Reported(ProviderNotification.Declined), false, Now)
+            .ShouldBe(NotificationOutcomes.Repeat);
+    }
+
+    [Theory]
+    [InlineData(ProviderNotification.Authorised)]
+    [InlineData(ProviderNotification.Captured)]
+    public void Money_reported_for_a_cancelled_payment_is_late(string kind)
+    {
+        PaymentIntent intent = Cancelled();
+
+        ProviderVerdict.Apply(intent, Reported(kind), true, Now).ShouldBe(NotificationOutcomes.Late);
+
+        intent.DomainEvents.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void A_capture_of_an_authorisation_its_cancelled_order_voided_is_late()
+    {
+        ProviderVerdict.Apply(Authorised(), Reported(ProviderNotification.Captured), true, Now)
+            .ShouldBe(NotificationOutcomes.Late);
+    }
+
+    [Theory]
+    [InlineData(ProviderNotification.Captured)]
+    [InlineData(ProviderNotification.RefundSucceeded)]
+    [InlineData(ProviderNotification.RefundFailed)]
+    public void What_has_no_lifecycle_yet_is_unapplied(string kind)
+    {
+        PaymentIntent intent = Pending();
+
+        ProviderVerdict.Apply(intent, Reported(kind), false, Now).ShouldBe(NotificationOutcomes.Unapplied);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Pending);
+    }
+
+    [Fact]
+    public void A_verdict_that_contradicts_the_recorded_one_is_a_conflict()
+    {
+        ProviderVerdict.Apply(Authorised(), Reported(ProviderNotification.Declined), false, Now)
+            .ShouldBe(NotificationOutcomes.Conflict);
+    }
+}
