@@ -13,8 +13,6 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
-    <PackageReference Include="xunit.runner.visualstudio" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Shouldly" />
     <!-- The real middleware pipeline in memory, since its pieces only fail together. -->
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />

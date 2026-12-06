@@ -9,8 +9,6 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
-    <PackageReference Include="xunit.runner.visualstudio" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Shouldly" />
     <!-- The real container: Dispatcher is internal (§6.2), so tests resolve it as a service would. -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />

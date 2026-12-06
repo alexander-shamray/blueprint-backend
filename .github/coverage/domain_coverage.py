@@ -21,8 +21,9 @@ Two properties of the artefacts decide how the merge is written:
 * `lines-valid` and `lines-covered` count the lines under
   `class/methods/method/lines`, not the ones under `class/lines`, so the merge
   keys on the first.
-* `--logger trx` makes each test project write its own partial attachment
-  beside the run's merged one, so the same line arrives more than once.
+* Each test project writes its own report, and a domain assembly that
+  several projects exercise is in each of them, so the same line arrives
+  more than once.
 
 Hits are therefore merged with `max` over an injective key, and reading an
 attachment twice cannot inflate the figure.
@@ -30,7 +31,7 @@ attachment twice cannot inflate the figure.
 Stdlib only, for the preference for adding no dependency; this runs after the
 build, so the licence gate's reason does not apply. That rules out
 `defusedxml`, and the stdlib parser is acceptable because of the input: these
-are artefacts `Microsoft.CodeCoverage` wrote on the runner, under paths this
+are artefacts `coverlet.MTP` wrote on the runner, under paths this
 step names, and a repository that could plant one could plant the script.
 
     python .github/coverage/domain_coverage.py TestResults/unit TestResults/integration
@@ -59,10 +60,11 @@ def find_reports(roots: list[Path]) -> list[Path]:
     """
     reports: list[Path] = []
     for root in roots:
-        found = sorted(root.rglob("*.cobertura.xml"))
+        # coverlet names a report `<project>.coverage.cobertura.<time>.xml`.
+        found = sorted(root.rglob("*.cobertura.*xml"))
         if not found:
             raise SystemExit(
-                f"no *.cobertura.xml under {root}. The collector did not run for "
+                f"no *.cobertura.*xml under {root}. The collector did not run for "
                 "that stage, or --results-directory pointed somewhere else."
             )
         reports += found
@@ -107,7 +109,7 @@ def render(hits: dict[LineKey, int], reports: list[Path]) -> str:
     if not hits:
         raise SystemExit(
             f"the {len(reports)} report(s) cover no lines. The ModulePaths filter "
-            "in coverage.runsettings matched no assembly, which is what a renamed "
+            "in Directory.Build.props matched no assembly, which is what a renamed "
             "or removed Domain project looks like from here."
         )
 
@@ -141,7 +143,7 @@ def render(hits: dict[LineKey, int], reports: list[Path]) -> str:
     lines += [
         "",
         "Reported, not gated (Section 12.9). The filter is `.*\\.Domain\\.dll$` in "
-        "`coverage.runsettings`; see `docs/testing.md`.",
+        "`Directory.Build.props`; see `docs/testing.md`.",
     ]
     return "\n".join(lines)
 

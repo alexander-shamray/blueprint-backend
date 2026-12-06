@@ -81,6 +81,27 @@
   </PropertyGroup>
 
   <!--
+    The runner's extensions, in every test project by the same name rule: CI
+    passes one option set to a whole-solution run, so a project missing one
+    fails the run (ADR-253).
+  -->
+  <ItemGroup Label="Test runner" Condition="$(MSBuildProjectName.EndsWith('Tests'))">
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
+    <PackageReference Include="coverlet.MTP" />
+  </ItemGroup>
+
+  <!--
+    §12.9's coverage filter, the Domain assemblies, and a report name per
+    project, since coverlet's default names by the millisecond and a parallel
+    run can write two reports under one name. Both act only when a run asks
+    coverlet for coverage.
+  -->
+  <PropertyGroup Label="Test runner" Condition="$(MSBuildProjectName.EndsWith('Tests'))">
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --coverlet-include [*.Domain]* --coverlet-file-prefix $(MSBuildProjectName)</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+
+  <!--
     Deterministic builds everywhere; path normalisation only on CI, because
     ContinuousIntegrationBuild rewrites PDB source paths to be
     repository-relative and that breaks local step-through debugging. GitHub
