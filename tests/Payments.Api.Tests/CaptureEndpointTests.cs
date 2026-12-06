@@ -185,9 +185,9 @@ public sealed class CaptureEndpointTests(ServiceFixture fixture) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task A_refund_the_provider_only_accepts_writes_no_refund_and_publishes_nothing()
+    public async Task A_refund_the_provider_only_accepts_is_a_row_that_waits_and_publishes_nothing_yet()
     {
-        // The simulator only accepts a refund of a payment whose amount ended 08; nothing settles it yet.
+        // The simulator only accepts a refund of a payment whose amount ended 08.
         Guid order = await AuthorisedAsync(10.08m);
         await PublishAsync(Dispatched(order));
         (await ColumnAsync(order, "Status")).ShouldBe("Captured");
@@ -195,11 +195,13 @@ public sealed class CaptureEndpointTests(ServiceFixture fixture) : IAsyncLifetim
         await PublishAsync(Cancelled(order));
 
         RefundCalls().ShouldBe(1);
-        (await RefundedAmountAsync(order)).ShouldBeNull("ADR-257: no row says the money is back");
+        (await RefundedAmountAsync(order)).ShouldBe("10.0800");
+        (await fixture.ScalarAsync<string>(
+            "SELECT Value = (SELECT Status FROM payments.Refunds WHERE OrderId = {0})",
+            order))
+            .ShouldBe("Accepted", "ADR-258: the row says the money is on its way, not that it is back");
         (await StagedAsync("PaymentRefunded")).ShouldBe(0);
-        fixture.CapturedLogs.Everything.ShouldContain(
-            line => line.Contains("the refund is pending", StringComparison.Ordinal),
-            "the money is a person's until refunds are settled, and the line is how they learn of it");
+        (await ColumnAsync(order, "CONVERT(varchar(40), NextCheckAt)")).ShouldNotBeNull("the loop settles it where no notification does");
     }
 
     /// <summary>An order placed and authorised over the broker, as the saga leaves it before despatch.</summary>

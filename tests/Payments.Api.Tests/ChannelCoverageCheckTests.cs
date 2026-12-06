@@ -46,12 +46,33 @@ public sealed class ChannelCoverageCheckTests(ServiceFixture fixture) : IAsyncLi
         Guid order = await IntentAsync("Authorised", "retired");
         await fixture.ExecuteAsync(
             """
-            INSERT INTO payments.Refunds (OrderId, Reference, Amount, Currency, VoidedAt)
-            VALUES ({0}, 'psp_v', 1.00, 'EUR', SYSDATETIMEOFFSET())
+            INSERT INTO payments.Refunds
+                (RefundId, OrderId, Kind, Status, Reason, Reference, Amount, Currency, VoidedAt, SettledAt)
+            VALUES
+                ({0}, {0}, 'Void', 'Succeeded', N'order_cancelled', 'psp_v', 1.00, 'EUR', SYSDATETIMEOFFSET(),
+                 SYSDATETIMEOFFSET())
             """,
             order);
 
         (await Check().UnconfiguredAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Names_a_captured_intents_channel_even_once_it_was_refunded()
+    {
+        // ADR-258: a refund may be asked of a captured payment for as long as it stands, whatever went back.
+        Guid order = await IntentAsync("Captured", "retired");
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.Refunds
+                (RefundId, OrderId, Kind, Status, Reason, Reference, Amount, Currency, VoidedAt, SettledAt)
+            VALUES
+                (NEWID(), {0}, 'Refund', 'Succeeded', N'goodwill', 'psp_v', 1.00, 'EUR', SYSDATETIMEOFFSET(),
+                 SYSDATETIMEOFFSET())
+            """,
+            order);
+
+        (await Check().UnconfiguredAsync(TestContext.Current.CancellationToken)).ShouldBe(["retired"]);
     }
 
     [Fact]

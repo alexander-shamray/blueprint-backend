@@ -59,4 +59,7 @@ public static class ReviewReasons
 
     /// <summary>A payment's capture was refused for good, for an order that may be on its way (ADR-257).</summary>
     public const string CaptureFailed = "capture_failed";
+
+    /// <summary>A refund of a payment was refused for good, so money owed to a customer is not back (ADR-258).</summary>
+    public const string RefundFailed = "refund_failed";
 }

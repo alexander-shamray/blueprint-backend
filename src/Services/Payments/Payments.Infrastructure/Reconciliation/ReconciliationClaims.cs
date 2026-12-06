@@ -22,17 +22,26 @@ internal sealed record ReconciliationWork(
 internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOptions<ReconciliationOptions> options)
 {
     // One statement selects and leases, so two replicas cannot take one row; READPAST skips another's. By status
-    // too: a pod of the release before settles an intent and leaves its check standing.
+    // too: a pod of the release before settles an intent and leaves its check standing. ADR-258: money that was
+    // taken is asked about only while a refund of it is accepted, which IX_Refunds_OrderId answers.
     private const string ClaimSql =
         """
         WITH claimable AS (
-            SELECT TOP (@BatchSize) *
-            FROM payments.PaymentIntents WITH (UPDLOCK, READPAST, ROWLOCK)
-            WHERE NextCheckAt <= @Now
-                AND Status IN ('Pending', 'Cancelled')
-                AND CreatedAt <= @OpenedBy
-                AND (LockedUntil IS NULL OR LockedUntil < @Now)
-            ORDER BY NextCheckAt
+            SELECT TOP (@BatchSize) i.*
+            FROM payments.PaymentIntents i WITH (UPDLOCK, READPAST, ROWLOCK)
+            WHERE i.NextCheckAt <= @Now
+                AND (
+                    i.Status IN ('Pending', 'Cancelled')
+                    OR (
+                        i.Status IN ('Captured', 'Unreturned')
+                        AND EXISTS (
+                            SELECT 1
+                            FROM payments.Refunds r
+                            WHERE r.OrderId = i.OrderId
+                                AND r.Status = 'Accepted')))
+                AND i.CreatedAt <= @OpenedBy
+                AND (i.LockedUntil IS NULL OR i.LockedUntil < @Now)
+            ORDER BY i.NextCheckAt
         )
         UPDATE claimable
         SET LockedUntil = DATEADD(second, @LeaseSeconds, @Now)

@@ -88,7 +88,8 @@ public sealed class ReconciliationWorker(
             DateTimeOffset now = clock.GetUtcNow();
             bool cancelled = work.Status == nameof(PaymentIntentStatus.Cancelled);
 
-            if (!cancelled)
+            // Pending alone: a captured payment's check is for its refund, and its age no payment waiting (ADR-258).
+            if (work.Status == nameof(PaymentIntentStatus.Pending))
                 metrics.PendingFor(work.Channel, now - work.CreatedAt);
 
             string outcome = await CheckAsync(work, cancelled && now - work.CreatedAt >= pace.CancelledGrace, ct);

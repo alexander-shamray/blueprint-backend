@@ -7,6 +7,8 @@ using Payments.Application.Reconciliation.ApplyProviderStatus;
 using Payments.Domain.Intents;
 using Payments.Domain.Intents.Events;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
+using Payments.Domain.Refunds.Events;
 using Shouldly;
 using Xunit;
 
@@ -24,6 +26,7 @@ public class ApplyProviderStatusHandlerTests
 
     private readonly LockingOrderStore _orders = new();
     private readonly RecordingIntents _intents;
+    private readonly RecordingRefunds _refunds = new();
 
     public ApplyProviderStatusHandlerTests() => _intents = new RecordingIntents(_orders);
 
@@ -59,7 +62,7 @@ public class ApplyProviderStatusHandlerTests
         string reference = Reference)
     {
         ApplyProviderStatusHandler handler =
-            new(_orders, _intents, new FixedClock(Now), NullLogger<ApplyProviderStatusHandler>.Instance);
+            new(_orders, _intents, _refunds, new FixedClock(Now), NullLogger<ApplyProviderStatusHandler>.Instance);
 
         Result<string> result = await handler.HandleAsync(
             new ApplyProviderStatusCommand(intent.Id.Value, reference, answer, closing),
@@ -318,5 +321,113 @@ public class ApplyProviderStatusHandlerTests
         (await Apply(intent, Answer("settling"))).ShouldBe(ReconciliationOutcomes.Conflict);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Pending);
+    }
+
+    private (PaymentIntent Intent, Refund Refund) AwaitingRefund(decimal amount = 10m)
+    {
+        PaymentIntent intent = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", Reference, Now);
+        intent.Capture(42.10m, Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        _intents.Seed(intent);
+
+        Refund refund = Refund.Requested(RefundId.New(), intent.Id, Reference, amount, "EUR", "goodwill", Now);
+        intent.AwaitRefund(Now).ShouldBeTrue();
+        _refunds.Seed(refund);
+        return (intent, refund);
+    }
+
+    private static ProviderPayment Taken(params ProviderRefund[] refunds) =>
+        new(Reference, ProviderPayment.Captured, 42.10m, 42.10m, "EUR", refunds);
+
+    [Theory]
+    [InlineData(ProviderRefund.Succeeded, RefundStatus.Succeeded)]
+    [InlineData(ProviderRefund.Failed, RefundStatus.Failed)]
+    public async Task An_accepted_refund_the_provider_shows_settled_is_settled_and_its_checks_end(
+        string shown,
+        RefundStatus settled)
+    {
+        // ADR-258: where no notification comes, the loop is what learns a refund's end.
+        (PaymentIntent intent, Refund refund) = AwaitingRefund();
+
+        (await Apply(intent, Taken(new ProviderRefund(refund.Id.Value, shown, 10m))))
+            .ShouldBe(ReconciliationOutcomes.Settled);
+
+        refund.Status.ShouldBe(settled);
+        refund.DomainEvents.ShouldHaveSingleItem().ShouldBeAssignableTo(
+            settled == RefundStatus.Succeeded
+                ? typeof(PaymentRefundedDomainEvent)
+                : typeof(PaymentRefundFailedDomainEvent));
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.NextCheckAt.ShouldBeNull();
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_refund_the_provider_still_holds_or_does_not_show_is_pending_and_asked_about_again()
+    {
+        (PaymentIntent intent, Refund refund) = AwaitingRefund();
+
+        (await Apply(intent, Taken(new ProviderRefund(refund.Id.Value, ProviderRefund.Accepted, 10m))))
+            .ShouldBe(ReconciliationOutcomes.Pending);
+        (await Apply(intent, Taken())).ShouldBe(ReconciliationOutcomes.Pending);
+
+        refund.Status.ShouldBe(RefundStatus.Accepted);
+        intent.NextCheckAt.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task A_refund_shown_settled_for_other_money_is_a_mismatch_for_a_person_and_stays_accepted()
+    {
+        (PaymentIntent intent, Refund refund) = AwaitingRefund();
+
+        (await Apply(intent, Taken(new ProviderRefund(refund.Id.Value, ProviderRefund.Succeeded, 9m))))
+            .ShouldBe(ReconciliationOutcomes.Mismatch);
+
+        refund.Status.ShouldBe(RefundStatus.Accepted);
+        refund.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_provider_with_no_answer_settles_no_refund()
+    {
+        (PaymentIntent intent, Refund refund) = AwaitingRefund();
+
+        (await Apply(intent, null)).ShouldBe(ReconciliationOutcomes.Unknown);
+
+        refund.Status.ShouldBe(RefundStatus.Accepted);
+        intent.NextCheckAt.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task A_captured_payment_whose_refunds_a_notification_settled_is_stale_and_no_longer_checked()
+    {
+        (PaymentIntent intent, Refund refund) = AwaitingRefund();
+        refund.Succeed(Now).ShouldBeTrue();
+        refund.ClearDomainEvents();
+
+        (await Apply(intent, Taken(new ProviderRefund(refund.Id.Value, ProviderRefund.Succeeded, 10m))))
+            .ShouldBe(ReconciliationOutcomes.Stale);
+
+        intent.NextCheckAt.ShouldBeNull();
+        refund.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Two_refunds_are_each_settled_as_the_read_shows_them_and_the_check_stays_while_one_waits()
+    {
+        (PaymentIntent intent, Refund first) = AwaitingRefund();
+        Refund second = Refund.Requested(RefundId.New(), intent.Id, Reference, 5m, "EUR", "goodwill", Now);
+        _refunds.Seed(second);
+
+        (await Apply(
+                intent,
+                Taken(
+                    new ProviderRefund(first.Id.Value, ProviderRefund.Succeeded, 10m),
+                    new ProviderRefund(second.Id.Value, ProviderRefund.Accepted, 5m))))
+            .ShouldBe(ReconciliationOutcomes.Settled);
+
+        first.Status.ShouldBe(RefundStatus.Succeeded);
+        second.Status.ShouldBe(RefundStatus.Accepted);
+        intent.NextCheckAt.ShouldNotBeNull();
     }
 }

@@ -1,7 +1,8 @@
 namespace Payments.Application.Admin.GetPayment;
 
 /// <summary>What Payments holds for one order, without the payer: an operator needs the money's state.</summary>
-public sealed record PaymentView(Guid OrderId, OrderView Order, IntentView? Intent, RefundView? Refund);
+/// <param name="Refunds">The order's void and every refund of it, oldest first; empty where there is none.</param>
+public sealed record PaymentView(Guid OrderId, OrderView Order, IntentView? Intent, IReadOnlyList<RefundView> Refunds);
 
 /// <summary>Both nullable, since either event can arrive first (§9.4).</summary>
 public sealed record OrderView(DateTimeOffset? PlacedAt, DateTimeOffset? CancelledAt);
@@ -27,4 +28,18 @@ public sealed record IntentView(
     DateTimeOffset? CaptureFailedAt = null,
     string? CaptureFailureReason = null);
 
-public sealed record RefundView(string Reference, DateTimeOffset VoidedAt);
+/// <summary>One row of money back (ADR-258): a void of a hold, or a refund under its own id.</summary>
+/// <param name="Kind"><c>Void</c> or <c>Refund</c>; a void returned no money that was taken.</param>
+/// <param name="Status"><c>Accepted</c> while the provider has only taken it, then <c>Succeeded</c> or <c>Failed</c>.</param>
+/// <param name="SettledAt">When it succeeded or failed; null while accepted.</param>
+public sealed record RefundView(
+    Guid RefundId,
+    string Kind,
+    string Status,
+    decimal Amount,
+    string Currency,
+    string Reason,
+    string Reference,
+    DateTimeOffset RequestedAt,
+    DateTimeOffset? SettledAt,
+    string? FailureReason);

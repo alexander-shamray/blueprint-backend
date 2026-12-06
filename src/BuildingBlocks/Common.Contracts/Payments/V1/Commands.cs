@@ -6,3 +6,10 @@ public sealed record AuthorisePayment(Guid OrderId, decimal Amount, string Curre
 /// <summary>Takes an authorised payment's money where the final amount is not the order's total (ADR-257).</summary>
 /// <remarks>At most what was authorised; a lower amount releases the rest. No subject, as above (ADR-028).</remarks>
 public sealed record CapturePayment(Guid OrderId, decimal Amount, string Currency);
+
+/// <summary>Returns money a captured payment took, in whole or in part, under the sender's own id (ADR-258).</summary>
+/// <remarks>
+/// <see cref="RefundId"/> is the refund's identity at the provider too, so the same command sent again is the
+/// same refund. <see cref="Reason"/> is an open code. No subject, as above (ADR-028).
+/// </remarks>
+public sealed record RefundPayment(Guid OrderId, Guid RefundId, decimal Amount, string Currency, string Reason);

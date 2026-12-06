@@ -42,7 +42,11 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         view.Intent.DeclineReason.ShouldBeNull();
         view.Intent.ActionKind.ShouldBeNull();
         view.Intent.ActionExpiresAt.ShouldBeNull();
-        view.Refund!.Reference.ShouldBe("psp_x");
+
+        // ADR-258: the void is the order's one row of money back, under the order's id.
+        RefundView refund = view.Refunds.ShouldHaveSingleItem();
+        refund.ShouldBe(new RefundView(
+            order, "Void", "Succeeded", 42.10m, "EUR", "order_cancelled", "psp_x", Voided, Voided, null));
 
         // The money, and the currency the char(3) column round-trips.
         view.Intent.Amount.ShouldBe(42.10m);
@@ -52,7 +56,54 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         view.Order.PlacedAt.ShouldBe(Placed);
         view.Order.CancelledAt.ShouldBe(Cancelled);
         view.Intent.CreatedAt.ShouldBe(IntentCreated);
-        view.Refund.VoidedAt.ShouldBe(Voided);
+    }
+
+    [Fact]
+    public async Task A_captured_payment_reads_each_of_its_refunds_oldest_first()
+    {
+        // ADR-258: several an order, each under its own id with its status, reason and instants.
+        Guid order = Guid.CreateVersion7();
+        Guid first = Guid.CreateVersion7();
+        Guid second = Guid.CreateVersion7();
+        Guid third = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt)
+            VALUES ({0}, NEWID(), 42.10, 'EUR', {4});
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Status, Amount, Currency, Channel, Reference, CreatedAt, CapturedAmount, CapturedAt)
+            VALUES ({0}, 'Captured', 42.10, 'EUR', 'default', 'psp_x', {4}, 42.10, {4});
+            INSERT INTO payments.Refunds
+                (RefundId, OrderId, Kind, Status, Reason, Reference, Amount, Currency, VoidedAt, SettledAt,
+                 FailureReason)
+            VALUES
+                ({3}, {0}, 'Refund', 'Accepted', N'goods_returned', 'psp_x', 3.00, 'EUR', {7}, NULL, NULL),
+                ({1}, {0}, 'Refund', 'Succeeded', N'goodwill', 'psp_x', 10.00, 'EUR', {5}, {6}, NULL),
+                ({2}, {0}, 'Refund', 'Failed', N'goodwill', 'psp_x', 5.00, 'EUR', {6}, {7}, N'refund_window_closed');
+            """,
+            order,
+            first,
+            second,
+            third,
+            Placed,
+            Cancelled,
+            IntentCreated,
+            Voided);
+
+        using HttpClient client = Admin();
+
+        PaymentView? view = await client.GetFromJsonAsync<PaymentView>(
+            $"/v1/payments/{order}",
+            TestContext.Current.CancellationToken);
+
+        view!.Intent!.Status.ShouldBe("Captured");
+        view.Refunds.ShouldBe(
+        [
+            new RefundView(first, "Refund", "Succeeded", 10m, "EUR", "goodwill", "psp_x", Cancelled, IntentCreated, null),
+            new RefundView(
+                second, "Refund", "Failed", 5m, "EUR", "goodwill", "psp_x", IntentCreated, Voided, "refund_window_closed"),
+            new RefundView(third, "Refund", "Accepted", 3m, "EUR", "goods_returned", "psp_x", Voided, null, null)
+        ]);
     }
 
     [Fact]
@@ -69,7 +120,7 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
             TestContext.Current.CancellationToken);
 
         view!.Intent.ShouldBeNull();
-        view.Refund.ShouldBeNull();
+        view.Refunds.ShouldBeEmpty();
     }
 
     [Fact]
@@ -88,7 +139,7 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         view!.Intent!.Status.ShouldBe("Declined");
         view.Intent.DeclineReason.ShouldBe(DeclineReasons.OrderCancelled);
         view.Intent.Reference.ShouldBeNull();
-        view.Refund.ShouldBeNull();
+        view.Refunds.ShouldBeEmpty();
     }
 
     [Fact]
@@ -276,8 +327,9 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
                 INSERT INTO payments.PaymentIntents (OrderId, Status, Amount, Currency, Channel, Reference, CreatedAt)
                 VALUES ({0}, 'Authorised', 42.10, 'EUR', 'default', 'psp_x', {5});
             IF {2} = 1
-                INSERT INTO payments.Refunds (OrderId, Reference, Amount, Currency, VoidedAt)
-                VALUES ({0}, 'psp_x', 42.10, 'EUR', {6});
+                INSERT INTO payments.Refunds
+                    (RefundId, OrderId, Kind, Status, Reason, Reference, Amount, Currency, VoidedAt, SettledAt)
+                VALUES ({0}, {0}, 'Void', 'Succeeded', N'order_cancelled', 'psp_x', 42.10, 'EUR', {6}, {6});
             """,
             order,
             authorised ? 1 : 0,

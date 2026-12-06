@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Payments.Domain.Intents.Events;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
 using Payments.Domain.Refunds.Events;
 using Payments.Infrastructure;
 using Shouldly;
@@ -42,7 +43,7 @@ public class OutboxSerialisationTests
     }
 
     [Fact]
-    public void All_seven_domain_events_are_stageable()
+    public void All_eight_domain_events_are_stageable()
     {
         // Named rather than counted, so an empty map fails and an added event is a decision.
         using ServiceProvider provider = Registered();
@@ -52,6 +53,7 @@ public class OutboxSerialisationTests
                 typeof(PaymentAuthorisedDomainEvent),
                 typeof(PaymentDeclinedDomainEvent),
                 typeof(PaymentRefundedDomainEvent),
+                typeof(PaymentRefundFailedDomainEvent),
                 typeof(PaymentReportedAfterCancellationDomainEvent),
                 typeof(PaymentActionRequiredDomainEvent),
                 typeof(PaymentCapturedDomainEvent),
@@ -95,7 +97,9 @@ public class OutboxSerialisationTests
             [typeof(PaymentCaptureFailedDomainEvent)] =
                 new PaymentCaptureFailedDomainEvent(Order, "capture_expired", Raised),
             [typeof(PaymentRefundedDomainEvent)] =
-                new PaymentRefundedDomainEvent(Order, "psp_1", 42.10m, "EUR", Raised)
+                new PaymentRefundedDomainEvent(Order, RefundId.New(), "psp_1", 42.10m, "EUR", Raised),
+            [typeof(PaymentRefundFailedDomainEvent)] =
+                new PaymentRefundFailedDomainEvent(Order, RefundId.New(), "refund_window_closed", Raised)
         };
 
         public static object Create(Type type) =>

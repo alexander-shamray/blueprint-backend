@@ -5,6 +5,8 @@ using Payments.Application.Provider;
 using Payments.Domain.Intents;
 using Payments.Domain.Intents.Events;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
+using Payments.Domain.Refunds.Events;
 using Shouldly;
 using Xunit;
 
@@ -23,6 +25,7 @@ public class ApplyStartResultHandlerTests
     private readonly LockingOrderStore _orders = new();
     private readonly RecordingIntents _intents;
     private readonly RecordingProvider _provider = new();
+    private readonly RecordingRefunds _refunds = new();
     private readonly OneChannel _channels;
 
     public ApplyStartResultHandlerTests()
@@ -35,6 +38,7 @@ public class ApplyStartResultHandlerTests
         new ApplyStartResultHandler(
                 _orders,
                 _intents,
+                _refunds,
                 _channels,
                 new FixedClock(Now),
                 NullLogger<ApplyStartResultHandler>.Instance)
@@ -116,6 +120,15 @@ public class ApplyStartResultHandlerTests
         _provider.Voids.ShouldBeEmpty();
         intent.Status.ShouldBe(PaymentIntentStatus.Declined);
         intent.DeclineReason.ShouldBe(DeclineReasons.OneStepUnsupported);
+
+        // ADR-258: the return is a refund of the order's, under the id its provider knows it by.
+        Refund row = _refunds.Added.ShouldHaveSingleItem();
+        row.Id.ShouldBe(new RefundId(refund));
+        row.Status.ShouldBe(RefundStatus.Succeeded);
+        row.Reason.ShouldBe(DeclineReasons.OneStepUnsupported);
+        row.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentRefundedDomainEvent(intent.Id, row.Id, "psp_1", 42.10m, "EUR", Now));
     }
 
     [Theory]
@@ -138,6 +151,18 @@ public class ApplyStartResultHandlerTests
         intent.Status.ShouldBe(PaymentIntentStatus.Unreturned);
         intent.Reference.ShouldBe("psp_1");
         intent.DomainEvents.ShouldBeEmpty();
+
+        // ADR-258: the row says which, and only a refund still in flight owes a check.
+        Refund row = _refunds.Added.ShouldHaveSingleItem();
+        row.Status.ShouldBe(refused ? RefundStatus.Failed : RefundStatus.Accepted);
+        intent.NextCheckAt.ShouldBe(refused ? null : Now);
+
+        if (refused)
+        {
+            row.DomainEvents
+                .ShouldHaveSingleItem()
+                .ShouldBe(new PaymentRefundFailedDomainEvent(intent.Id, row.Id, "refund_window_closed", Now));
+        }
     }
 
     [Fact]
@@ -175,6 +200,7 @@ public class ApplyStartResultHandlerTests
 
         intent.Status.ShouldBe(PaymentIntentStatus.Cancelled);
         intent.Reference.ShouldBeNull();
+        _refunds.Added.ShouldBeEmpty();
     }
 
     [Fact]
@@ -218,6 +244,7 @@ public class ApplyStartResultHandlerTests
         _provider.Voids.ShouldBeEmpty("a void does not return money that was taken");
         intent.Reference.ShouldBe("psp_1");
         intent.DomainEvents.ShouldBeEmpty();
+        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Succeeded);
     }
 
     [Fact]

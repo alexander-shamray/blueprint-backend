@@ -26,9 +26,10 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
     [Fact]
     public void The_rule_above_is_looking_at_the_bodies_this_host_binds()
     {
-        // The floor: this host binds no body yet, so the rule above is vacuous. The day one is mapped this test
-        // fails; name it here, which is what keeps a vacuous gate from quietly becoming a permanent one.
-        RequestExampleRule.Bodied(Endpoints).ShouldBeEmpty();
+        // The floor: an offender list is as green over an empty selection.
+        RequestExampleRule.Bodied(Endpoints)
+            .Select(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName)
+            .ShouldBe(["RefundPayment"]);
     }
 
     [Fact]

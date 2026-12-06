@@ -1,9 +1,12 @@
 using Common.Application;
 using Microsoft.Extensions.Logging.Abstractions;
+using Payments.Application.Provider;
 using Payments.Application.Reconciliation;
 using Payments.Application.Reconciliation.RecordLateReturn;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
+using Payments.Domain.Refunds.Events;
 using Shouldly;
 using Xunit;
 
@@ -18,6 +21,7 @@ public class RecordLateReturnHandlerTests
 
     private readonly LockingOrderStore _orders = new();
     private readonly RecordingIntents _intents;
+    private readonly RecordingRefunds _refunds = new();
 
     public RecordLateReturnHandlerTests() => _intents = new RecordingIntents(_orders);
 
@@ -36,13 +40,18 @@ public class RecordLateReturnHandlerTests
         return intent;
     }
 
-    private async Task<string> Record(PaymentIntent intent, string? refusal = null, string reference = Reference)
+    private async Task<string> Record(
+        PaymentIntent intent,
+        string? refusal = null,
+        string reference = Reference,
+        LateRefund? refund = null,
+        bool inFlight = false)
     {
         RecordLateReturnHandler handler =
-            new(_orders, _intents, new FixedClock(Now), NullLogger<RecordLateReturnHandler>.Instance);
+            new(_orders, _intents, _refunds, new FixedClock(Now), NullLogger<RecordLateReturnHandler>.Instance);
 
         Result<string> result = await handler.HandleAsync(
-            new RecordLateReturnCommand(intent.Id.Value, reference, refusal),
+            new RecordLateReturnCommand(intent.Id.Value, reference, refusal, refund, inFlight),
             TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
@@ -103,10 +112,75 @@ public class RecordLateReturnHandlerTests
     }
 
     [Fact]
+    public async Task A_late_refund_that_came_back_is_a_succeeded_row_under_its_own_id_and_one_event()
+    {
+        PaymentIntent intent = Cancelled();
+        LateRefund late = new(42.10m, "EUR", ProviderRefund.Succeeded);
+
+        (await Record(intent, refund: late)).ShouldBe(ReconciliationOutcomes.Returned);
+        (await Record(intent, refund: late)).ShouldBe(ReconciliationOutcomes.Stale, "the checks have ended");
+
+        Refund row = _refunds.Added.ShouldHaveSingleItem();
+        row.Id.ShouldBe(new RefundId(RefundRequest.LateRefundId(intent.Id.Value)));
+        row.Kind.ShouldBe(RefundKind.Refund);
+        row.Status.ShouldBe(RefundStatus.Succeeded);
+        row.Reason.ShouldBe(DeclineReasons.OrderCancelled);
+        row.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentRefundedDomainEvent(intent.Id, row.Id, Reference, 42.10m, "EUR", Now));
+    }
+
+    [Fact]
+    public async Task A_late_refund_in_flight_is_a_row_that_waits_and_the_checks_go_on()
+    {
+        PaymentIntent intent = Cancelled();
+        LateRefund late = new(42.10m, "EUR", ProviderRefund.Accepted);
+
+        (await Record(intent, refund: late, inFlight: true)).ShouldBe(ReconciliationOutcomes.Returning);
+        (await Record(intent, refund: late, inFlight: true)).ShouldBe(ReconciliationOutcomes.Returning);
+
+        Refund row = _refunds.Added.ShouldHaveSingleItem();
+        row.Status.ShouldBe(RefundStatus.Accepted);
+        row.DomainEvents.ShouldBeEmpty();
+        intent.NextCheckAt.ShouldNotBeNull();
+
+        // And the check that finds it settled moves the same row.
+        (await Record(intent, refund: late with { Status = ProviderRefund.Succeeded }))
+            .ShouldBe(ReconciliationOutcomes.Returned);
+        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Succeeded);
+    }
+
+    [Fact]
+    public async Task A_late_refund_that_failed_is_a_failed_row_and_a_report_for_a_person()
+    {
+        PaymentIntent intent = Cancelled();
+        LateRefund late = new(42.10m, "EUR", ProviderRefund.Failed);
+
+        (await Record(intent, "refund_window_closed", refund: late)).ShouldBe(ReconciliationOutcomes.Unreturned);
+
+        Refund row = _refunds.Added.ShouldHaveSingleItem();
+        row.Status.ShouldBe(RefundStatus.Failed);
+        row.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentRefundFailedDomainEvent(intent.Id, row.Id, "refund_window_closed", Now));
+    }
+
+    [Fact]
+    public async Task A_late_refund_for_a_payment_the_intent_does_not_hold_is_no_row()
+    {
+        PaymentIntent intent = Cancelled();
+
+        (await Record(intent, reference: "psp_2", refund: new LateRefund(1m, "EUR", ProviderRefund.Succeeded)))
+            .ShouldBe(ReconciliationOutcomes.Stale);
+
+        _refunds.Added.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task An_order_with_no_payment_is_stale()
     {
         RecordLateReturnHandler handler =
-            new(_orders, _intents, new FixedClock(Now), NullLogger<RecordLateReturnHandler>.Instance);
+            new(_orders, _intents, _refunds, new FixedClock(Now), NullLogger<RecordLateReturnHandler>.Instance);
 
         Result<string> result = await handler.HandleAsync(
             new RecordLateReturnCommand(Guid.NewGuid(), Reference, null),

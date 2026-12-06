@@ -5,6 +5,7 @@ using Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Payments.Domain.Intents.Events;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
 using Payments.Domain.Refunds.Events;
 using Shouldly;
 using Xunit;
@@ -65,16 +66,38 @@ public class PaymentsIntegrationEventMapperTests
     {
         OrderId order = OrderId.New();
 
+        RefundId refund = RefundId.New();
+
         PaymentRefunded contract = Mapper()
-            .Map([new PaymentRefundedDomainEvent(order, "psp_1", 42.10m, "EUR", Raised)])
+            .Map([new PaymentRefundedDomainEvent(order, refund, "psp_1", 42.10m, "EUR", Raised)])
             .ShouldHaveSingleItem()
             .ShouldBeOfType<PaymentRefunded>();
 
         contract.OrderId.ShouldBe(order.Value);
+        contract.RefundId.ShouldBe(refund.Value, "ADR-258: a consumer tells one refund of an order from the next");
         contract.CorrelationId.ShouldBe(order.Value);
         contract.Reference.ShouldBe("psp_1");
         contract.Amount.ShouldBe(42.10m);
         contract.Currency.ShouldBe("EUR");
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+    }
+
+    [Fact]
+    public void A_failed_refund_becomes_PaymentRefundFailed_with_its_refund_and_reason()
+    {
+        OrderId order = OrderId.New();
+        RefundId refund = RefundId.New();
+
+        PaymentRefundFailed contract = Mapper()
+            .Map([new PaymentRefundFailedDomainEvent(order, refund, "refund_window_closed", Raised)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<PaymentRefundFailed>();
+
+        contract.OrderId.ShouldBe(order.Value);
+        contract.CorrelationId.ShouldBe(order.Value);
+        contract.RefundId.ShouldBe(refund.Value);
+        contract.Reason.ShouldBe("refund_window_closed");
         contract.OccurredAt.ShouldBe(Raised);
         contract.MessageId.ShouldNotBe(Guid.Empty);
     }
@@ -162,7 +185,7 @@ public class PaymentsIntegrationEventMapperTests
             [
                 new PaymentAuthorisedDomainEvent(order, "psp_1", 42.10m, "EUR", Raised),
                 new PaymentDeclinedDomainEvent(order, "card_declined", Raised),
-                new PaymentRefundedDomainEvent(order, "psp_1", 42.10m, "EUR", Raised)
+                new PaymentRefundedDomainEvent(order, RefundId.New(), "psp_1", 42.10m, "EUR", Raised)
             ]);
 
         mapped.Select(c => c.GetType()).ShouldBe(

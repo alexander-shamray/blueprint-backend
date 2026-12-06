@@ -4,8 +4,10 @@ namespace Payments.Application.Reconciliation;
 public static class ReconciliationOutcomes
 {
     /// <summary>The intent took the verdict its provider holds: a notification that never arrived.</summary>
+    /// <remarks>ADR-258: or an accepted refund took the outcome its provider holds, for the same reason.</remarks>
     public const string Settled = "settled";
 
+    /// <summary>Nothing to apply yet: the payment has no verdict, or its accepted refund no outcome (ADR-258).</summary>
     public const string Pending = "pending";
 
     /// <summary>The intent had no reference, so Start was issued again under its key.</summary>
@@ -36,7 +38,7 @@ public static class ReconciliationOutcomes
     public const string Mismatch = "mismatch";
     public const string Conflict = "conflict";
 
-    /// <summary>A report with no lifecycle to apply it to yet, as ADR-241's is.</summary>
+    /// <summary>A report nothing here can apply: money taken in one step, reported for a pending intent.</summary>
     public const string Unapplied = "unapplied";
 
     /// <summary>The intent had moved on between the question and its answer.</summary>
