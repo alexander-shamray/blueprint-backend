@@ -43,9 +43,10 @@ is exported as a bucket bound because a threshold between two bounds is read
 as the bound below it, so an age just past that bound would fire, and the
 SDK's default bounds stop short of three hours. The loop's faults get a
 rule because the worker has no bus: an outage the API meets reaches an error
-queue, and one the worker meets alone reached nothing. They are tickets because the loop is itself the recovery:
-no one of these conditions stops an order, and the pair that does, a channel
-refusing notifications while the loop faults, raises two.
+queue, and one the worker meets alone reached nothing. They are tickets
+because the loop is itself the recovery: no one of these conditions stops an
+order, and the pair that does, a channel refusing notifications while the
+loop faults, raises two.
 **Consequences.** The floors, and the half each ratio turns on, have no
 symbol and no baseline behind them. They are starting values in the rule
 file, as [§13.7](../13-observability.md)'s targets are, and a deployment
