@@ -2851,11 +2851,11 @@ class CodeTests(unittest.TestCase):
                 self.assertEqual(pipeline_gate._glob(pattern, path), expected)
 
 
-def runs_workflow(command: str, folded: bool = False) -> str:
+def runs_workflow(command: str, folded: bool = False, header: str = ">") -> str:
     """One step running `command`, as a literal block or folded one word per line."""
     if folded:
         body = "\n".join(f"          {word}" for word in command.split(" "))
-        return f"jobs:\n  build:\n    steps:\n      - name: Stage\n        run: >\n{body}\n"
+        return f"jobs:\n  build:\n    steps:\n      - name: Stage\n        run: {header}\n{body}\n"
     return f"jobs:\n  build:\n    steps:\n      - name: Stage\n        run: |\n          {command}\n"
 
 
@@ -2885,6 +2885,13 @@ class RunTests(unittest.TestCase):
                     command = self.STAGE + (f" --results-directory {directory}" if directory else "")
                     problems = pipeline_gate.check_runs(runs_workflow(command, folded))
                     self.assertTrue(any("ignores exit 8" in problem for problem in problems))
+
+    def test_every_folded_header_is_unfolded(self) -> None:
+        """A chomping or indentation indicator, or a comment, must not hide the flags below it."""
+        for header in (">-", ">+", ">2", ">2-", ">  # one line"):
+            with self.subTest(header=header):
+                text = runs_workflow(f"{self.STAGE} --results-directory ./elsewhere", True, header)
+                self.assertTrue(any("ignores exit 8" in problem for problem in pipeline_gate.check_runs(text)))
 
     def test_an_ignored_exit_with_no_trx_is_refused(self) -> None:
         command = "dotnet test Platform.slnx '--ignore-exit-code=2;8' --results-directory ./TestResults/unit"
