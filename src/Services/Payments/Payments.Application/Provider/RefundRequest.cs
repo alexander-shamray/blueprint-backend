@@ -13,6 +13,10 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
     /// <remarks>ADR-255: its own mask, so it replays neither the one-step refund nor one keyed by the order.</remarks>
     public static Guid LateRefundId(Guid orderId) => Masked(orderId, LateMask);
 
+    /// <summary>The id of the refund that returns a captured payment when its order is cancelled.</summary>
+    /// <remarks>ADR-257: a third mask, so it replays neither of the two above nor a refund keyed by the order.</remarks>
+    public static Guid CancellationRefundId(Guid orderId) => Masked(orderId, CancellationMask);
+
     private static Guid Masked(Guid orderId, ReadOnlySpan<byte> mask)
     {
         Span<byte> bytes = stackalloc byte[16];
@@ -29,4 +33,7 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
 
     private static ReadOnlySpan<byte> LateMask =>
         [0x6c, 0x61, 0x74, 0x65, 0x2d, 0x70, 0x61, 0x79, 0x6d, 0x65, 0x6e, 0x74, 0x2d, 0x72, 0x65, 0x66];
+
+    private static ReadOnlySpan<byte> CancellationMask =>
+        [0x63, 0x61, 0x6e, 0x63, 0x65, 0x6c, 0x6c, 0x65, 0x64, 0x2d, 0x72, 0x65, 0x66, 0x75, 0x6e, 0x64];
 }

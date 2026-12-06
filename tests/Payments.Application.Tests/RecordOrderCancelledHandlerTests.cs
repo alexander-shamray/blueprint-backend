@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Payments.Application.Orders;
 using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Provider;
@@ -5,6 +6,7 @@ using Payments.Domain.Intents;
 using Payments.Domain.Intents.Events;
 using Payments.Domain.Orders;
 using Payments.Domain.Refunds;
+using Payments.Domain.Refunds.Events;
 using Shouldly;
 using Xunit;
 
@@ -27,7 +29,100 @@ public class RecordOrderCancelledHandlerTests
     }
 
     private RecordOrderCancelledHandler Handler() =>
-        new(_orders, _intents, _refunds, _channels, new FixedClock(Now));
+        new(
+            _orders,
+            _intents,
+            _refunds,
+            _channels,
+            new FixedClock(Now),
+            NullLogger<RecordOrderCancelledHandler>.Instance);
+
+    private PaymentIntent Captured(OrderId order, decimal taken = 42.10m)
+    {
+        PaymentIntent intent = PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddHours(-1));
+        intent.Capture(taken, Now.AddMinutes(-10)).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        _intents.Seed(intent);
+        return intent;
+    }
+
+    [Fact]
+    public async Task A_captured_intent_is_refunded_for_what_was_taken_under_its_own_refund_id()
+    {
+        OrderId order = OrderId.New();
+        Captured(order, taken: 40m);
+
+        await Handler().HandleAsync(
+            new RecordOrderCancelledCommand(order.Value, Now),
+            TestContext.Current.CancellationToken);
+
+        _provider.Voids.ShouldBeEmpty("a void does not return money that was taken");
+        _provider.Refunds.ShouldHaveSingleItem().ShouldBe(
+            new RefundRequest(
+                RefundRequest.CancellationRefundId(order.Value),
+                "psp_1",
+                40m,
+                "EUR",
+                DeclineReasons.OrderCancelled));
+
+        Refund refund = _refunds.Added.ShouldHaveSingleItem();
+        refund.Amount.ShouldBe(40m);
+        refund.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentRefundedDomainEvent(order, "psp_1", 40m, "EUR", Now));
+    }
+
+    [Fact]
+    public async Task A_captured_intent_already_refunded_is_not_refunded_twice()
+    {
+        OrderId order = OrderId.New();
+        Captured(order);
+        _refunds.Existing.Add(order);
+
+        await Handler().HandleAsync(
+            new RecordOrderCancelledCommand(order.Value, Now),
+            TestContext.Current.CancellationToken);
+
+        _provider.Refunds.ShouldBeEmpty();
+        _refunds.Added.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_refund_the_provider_only_accepts_or_declines_records_and_publishes_nothing(bool declined)
+    {
+        // ADR-257: nothing here settles it yet, so nothing says the money went back.
+        OrderId order = OrderId.New();
+        PaymentIntent intent = Captured(order);
+        _provider.RefundAnswer = declined
+            ? new RefundResult.Declined("refund_window_closed")
+            : new RefundResult.Accepted();
+
+        await Handler().HandleAsync(
+            new RecordOrderCancelledCommand(order.Value, Now),
+            TestContext.Current.CancellationToken);
+
+        _orders.Cancelled.ShouldHaveSingleItem();
+        _provider.Refunds.ShouldHaveSingleItem();
+        _refunds.Added.ShouldBeEmpty();
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_provider_that_cannot_refund_throws_and_records_no_refund()
+    {
+        OrderId order = OrderId.New();
+        Captured(order);
+        _provider.RefundFault = new PaymentProviderUnavailableException("down");
+
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
+            Handler().HandleAsync(
+                new RecordOrderCancelledCommand(order.Value, Now),
+                TestContext.Current.CancellationToken));
+        _refunds.Added.ShouldBeEmpty("the unit rolls back and §9.8 retries it whole");
+    }
 
     [Fact]
     public async Task An_authorised_intent_is_voided_under_the_void_key_and_refunded()
@@ -312,6 +407,12 @@ public class RecordOrderCancelledHandlerTests
 
         public Exception? VoidFault { get; set; }
 
+        public List<RefundRequest> Refunds { get; } = [];
+
+        public RefundResult RefundAnswer { get; set; } = new RefundResult.Succeeded();
+
+        public Exception? RefundFault { get; set; }
+
         public Task<StartResult> StartAsync(StartRequest request, CancellationToken ct) =>
             throw new NotSupportedException("Not exercised on the cancellation path.");
 
@@ -328,7 +429,14 @@ public class RecordOrderCancelledHandlerTests
 
         public Task<CaptureResult> CaptureAsync(CaptureRequest request, CancellationToken ct) => throw Unused();
 
-        public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct) => throw Unused();
+        public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct)
+        {
+            if (RefundFault is not null)
+                return Task.FromException<RefundResult>(RefundFault);
+
+            Refunds.Add(request);
+            return Task.FromResult(RefundAnswer);
+        }
 
         public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) => throw Unused();
 

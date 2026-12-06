@@ -37,6 +37,20 @@ public class StartResultTests
     }
 
     [Fact]
+    public void A_cancelled_orders_refund_of_a_capture_replays_no_other_refund_of_the_order()
+    {
+        // ADR-257: a third mask over the order's id.
+        Guid order = Guid.Parse("7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
+
+        Guid cancellation = RefundRequest.CancellationRefundId(order);
+        cancellation.ShouldBe(RefundRequest.CancellationRefundId(order), "the same on every retry");
+        cancellation.ShouldNotBe(order);
+        cancellation.ShouldNotBe(RefundRequest.OneStepRefundId(order));
+        cancellation.ShouldNotBe(RefundRequest.LateRefundId(order));
+        cancellation.ShouldNotBe(RefundRequest.CancellationRefundId(Guid.CreateVersion7()));
+    }
+
+    [Fact]
     public void An_action_required_answer_prints_without_its_payload()
     {
         // A record prints its members, and a record that holds one prints it too: a log line or an exception
