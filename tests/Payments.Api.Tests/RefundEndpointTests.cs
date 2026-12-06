@@ -282,6 +282,8 @@ public sealed class RefundEndpointTests(ServiceFixture fixture) : IAsyncLifetime
 
         await RefundedAsync(client, order, new RefundPaymentRequest(refund, 42.10m, "EUR", "goodwill"));
 
+        fault.Fired.ShouldBeTrue("the unit reached its commit with the refund asked for");
+        RefundCalls().ShouldBe(2, "the retried unit asks again");
         fixture.Provider.LogEntries
             .Where(e => e.RequestMessage!.Path!.EndsWith("/refunds", StringComparison.Ordinal))
             .Select(e => e.RequestMessage!.Headers!["Idempotency-Key"].Single())
