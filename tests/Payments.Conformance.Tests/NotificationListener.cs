@@ -110,7 +110,7 @@ public sealed class NotificationListener : IAsyncDisposable
         }
     }
 
-    /// <summary>Holds every signed delivery from now until the payment about to be opened has its reference.</summary>
+    /// <summary>For a fault, holds each signed delivery until the payment about to be opened has a reference.</summary>
     /// <remarks>ADR-259: a channel that reports unasked may deliver before its start is answered.</remarks>
     public void Await(Fault fault)
     {
