@@ -7,7 +7,7 @@ public static class ReconciliationOutcomes
     /// <remarks>ADR-258: or an accepted refund took the outcome its provider holds, for the same reason.</remarks>
     public const string Settled = "settled";
 
-    /// <summary>Nothing to apply yet: the payment has no verdict, or its accepted refund no outcome (ADR-258).</summary>
+    /// <summary>Nothing to apply yet: the payment has no verdict, or an accepted refund no outcome (ADR-258).</summary>
     public const string Pending = "pending";
 
     /// <summary>The intent had no reference, so Start was issued again under its key.</summary>

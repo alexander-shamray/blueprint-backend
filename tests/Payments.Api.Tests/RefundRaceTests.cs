@@ -131,7 +131,9 @@ public sealed class RefundRaceTests(ServiceFixture fixture) : IAsyncLifetime
 
             (await notified).ShouldBe(HttpStatusCode.NoContent, $"round {round}");
             (await checkedOn).Value.ShouldBeOneOf(ReconciliationOutcomes.Settled, ReconciliationOutcomes.Stale);
-            (await fixture.ScalarAsync<string>("SELECT Value = Status FROM payments.Refunds WHERE RefundId = {0}", refund))
+            (await fixture.ScalarAsync<string>(
+                    "SELECT Value = Status FROM payments.Refunds WHERE RefundId = {0}",
+                    refund))
                 .ShouldBe("Succeeded", $"round {round}");
             (await fixture.ScalarAsync<int>(
                 "SELECT Value = COUNT(NextCheckAt) FROM payments.PaymentIntents WHERE OrderId = {0}",

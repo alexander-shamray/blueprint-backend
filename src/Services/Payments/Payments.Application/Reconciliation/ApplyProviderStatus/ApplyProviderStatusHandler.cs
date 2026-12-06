@@ -13,9 +13,8 @@ namespace Payments.Application.Reconciliation.ApplyProviderStatus;
 
 /// <summary>Moves an intent to what its provider holds, under the order's lock, as a notification would.</summary>
 /// <remarks>
-/// ADR-252: the answer goes through <see cref="ProviderVerdict"/>, and no row of the notification log is written,
-/// since the provider named no event. A second answer finds no check owed, unless money is still to go back.
-/// ADR-258: where the money was taken, the check is for its accepted refunds, through <see cref="RefundVerdict"/>.
+/// ADR-252: the answer goes through <see cref="ProviderVerdict"/> and writes no row of the notification log; a
+/// second finds no check owed, unless money is still to go back. ADR-258: accepted refunds are settled here too.
 /// </remarks>
 public sealed class ApplyProviderStatusHandler(
     IPaymentOrderStore orders,
@@ -91,7 +90,8 @@ public sealed class ApplyProviderStatusHandler(
         Refund[] accepted = [.. held.Where(r => r is { Kind: RefundKind.Refund, Status: RefundStatus.Accepted })];
 
         // Nothing is awaited: a notification settled the last one, or a pod of the release before left the check.
-        if (accepted.Length == 0 || intent.Status is not (PaymentIntentStatus.Captured or PaymentIntentStatus.Unreturned))
+        if (accepted.Length == 0 ||
+            intent.Status is not (PaymentIntentStatus.Captured or PaymentIntentStatus.Unreturned))
         {
             intent.StopChecking();
             return ReconciliationOutcomes.Stale;

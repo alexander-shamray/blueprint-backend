@@ -225,7 +225,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     }
 
     /// <summary>The money taken in one step went back after all: declined, as if it had at once (ADR-258).</summary>
-    /// <remarks>Raises nothing: the saga's wait has lapsed or will, and a decline it no longer awaits faults.</remarks>
+    /// <remarks>Raises nothing (ADR-246): the saga's wait has lapsed or will, and a late decline faults.</remarks>
     public bool RecordOneStepReturn()
     {
         if (Status != PaymentIntentStatus.Unreturned)

@@ -206,7 +206,8 @@ public sealed class ProviderSideTests : IDisposable
         listed.GetProperty("refundId").GetGuid().ShouldBe(newer);
         listed.GetProperty("status").GetString().ShouldBe("succeeded");
         listed.GetProperty("amountMinor").GetInt64().ShouldBe(525);
-        read.RootElement.GetProperty("status").GetString().ShouldBe(ProviderSide.Authorised, "the read is otherwise kept");
+        read.RootElement.GetProperty("status").GetString()
+            .ShouldBe(ProviderSide.Authorised, "the read is otherwise kept");
         using JsonDocument other = await ReadAsync("psp_08_k1");
         other.RootElement.GetProperty("refunds").GetArrayLength().ShouldBe(0);
     }

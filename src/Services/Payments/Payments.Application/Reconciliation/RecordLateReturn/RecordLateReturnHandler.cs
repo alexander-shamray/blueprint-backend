@@ -81,7 +81,8 @@ public sealed class RecordLateReturnHandler(
 
         if (refund is null)
         {
-            refund = Refund.Requested(id, order, reference, late.Amount, late.Currency, DeclineReasons.OrderCancelled, now);
+            refund = Refund.Requested(
+                id, order, reference, late.Amount, late.Currency, DeclineReasons.OrderCancelled, now);
             refunds.Add(refund);
         }
 

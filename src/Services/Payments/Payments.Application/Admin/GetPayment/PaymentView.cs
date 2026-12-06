@@ -30,7 +30,7 @@ public sealed record IntentView(
 
 /// <summary>One row of money back (ADR-258): a void of a hold, or a refund under its own id.</summary>
 /// <param name="Kind"><c>Void</c> or <c>Refund</c>; a void returned no money that was taken.</param>
-/// <param name="Status"><c>Accepted</c> while the provider has only taken it, then <c>Succeeded</c> or <c>Failed</c>.</param>
+/// <param name="Status"><c>Accepted</c> while only taken, then <c>Succeeded</c> or <c>Failed</c>.</param>
 /// <param name="SettledAt">When it succeeded or failed; null while accepted.</param>
 public sealed record RefundView(
     Guid RefundId,
