@@ -1,14 +1,18 @@
 using Payments.Application;
+using System.Data.Common;
 using System.Diagnostics;
 using System.Net;
+using System.Reflection;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 using Payments.Infrastructure;
 using Payments.Infrastructure.Persistence;
+using Payments.Infrastructure.Persistence.Migrations;
 using Payments.TestSupport;
 using Common.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -131,6 +135,23 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
             """))
             .ShouldBe("([NextCheckAt] IS NOT NULL)");
 
+        // The claim's lease test reads LockedUntil from the index rather than the table.
+        (await fixture.ScalarAsync<string>(
+            """
+            SELECT Value = STRING_AGG(c.name, ',')
+            FROM sys.indexes AS i
+            INNER JOIN sys.index_columns AS ic
+                ON ic.object_id = i.object_id
+                AND ic.index_id = i.index_id
+                AND ic.is_included_column = 1
+            INNER JOIN sys.columns AS c
+                ON c.object_id = ic.object_id
+                AND c.column_id = ic.column_id
+            WHERE i.object_id = OBJECT_ID('payments.PaymentIntents')
+                AND i.name = 'IX_PaymentIntents_NextCheckAt'
+            """))
+            .ShouldBe("LockedUntil");
+
         (await fixture.ScalarAsync<int>(
             """
             SELECT Value = COUNT(*)
@@ -140,6 +161,65 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
             """))
             .ShouldBe(4);
     }
+
+    [Fact]
+    public async Task The_check_schedule_migration_backfills_only_the_intents_still_owed_a_check()
+    {
+        // ADR-252: rows written before the migration hold no NextCheckAt, so its UPDATE is what schedules them. A
+        // scratch database of its own, because the fixture's is already past the migration.
+        DbConnectionStringBuilder scratch = new() { ConnectionString = fixture.ConnectionString };
+        scratch["Database"] = "PaymentsBackfill" + Guid.NewGuid().ToString("N");
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        await using PaymentsDbContext db = new(
+            new DbContextOptionsBuilder<PaymentsDbContext>().UseSqlServer(scratch.ConnectionString).Options);
+        IMigrator migrator = db.GetService<IMigrator>();
+
+        try
+        {
+            await migrator.MigrateAsync(MigrationId<DropIntentChannelDefault>(), ct);
+
+            // Each row's channel names its case; the old pending one shows the grace binds only a cancellation.
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                DECLARE @now datetimeoffset(7) = SYSDATETIMEOFFSET();
+
+                INSERT INTO payments.PaymentIntents (OrderId, Amount, Currency, Channel, Status, Reference, CreatedAt)
+                VALUES
+                    (NEWID(), 10, 'EUR', 'pending-old',         'Pending',    NULL,     DATEADD(hour, -25, @now)),
+                    (NEWID(), 10, 'EUR', 'authorised',          'Authorised', 'psp_a',  DATEADD(hour, -1, @now)),
+                    (NEWID(), 10, 'EUR', 'cancelled-recent',    'Cancelled',  'psp_r',  DATEADD(hour, -1, @now)),
+                    (NEWID(), 10, 'EUR', 'cancelled-old',       'Cancelled',  'psp_o',  DATEADD(hour, -25, @now)),
+                    (NEWID(), 10, 'EUR', 'cancelled-unstarted', 'Cancelled',  NULL,     DATEADD(hour, -1, @now));
+                """,
+                ct);
+
+            await migrator.MigrateAsync(MigrationId<AddIntentCheckSchedule>(), ct);
+
+            (await db.Database
+                .SqlQueryRaw<string>(
+                    """
+                    SELECT Value = STRING_AGG(Channel, ',') WITHIN GROUP (ORDER BY Channel)
+                    FROM payments.PaymentIntents
+                    WHERE NextCheckAt = CreatedAt
+                    """)
+                .SingleAsync(ct))
+                .ShouldBe("cancelled-recent,pending-old");
+
+            (await db.Database
+                .SqlQueryRaw<int>("SELECT Value = COUNT(*) FROM payments.PaymentIntents WHERE NextCheckAt IS NOT NULL")
+                .SingleAsync(ct))
+                .ShouldBe(2, "a settled intent, or a cancelled one no provider holds, owes no check");
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync(ct);
+        }
+    }
+
+    private static string MigrationId<TMigration>()
+        where TMigration : Migration =>
+        typeof(TMigration).GetCustomAttribute<MigrationAttribute>()!.Id;
 
     [Fact]
     public async Task The_migrator_creates_the_refund_table_with_its_money_and_no_rowversion()
