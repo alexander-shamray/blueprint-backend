@@ -423,6 +423,28 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         seen.ShouldContain(("payments.reconciliation.pending.age", 600d, "default"));
     }
 
+    [Fact]
+    public async Task The_pending_age_is_exported_with_the_overdue_age_as_a_bucket_bound()
+    {
+        await using Factory worker = Worker();
+        List<Instrument> published = [];
+
+        using MeterListener listener = new();
+        listener.InstrumentPublished = (instrument, _) =>
+        {
+            if (instrument.Meter.Name == ReconciliationMetrics.MeterName)
+                published.Add(instrument);
+        };
+        listener.Start();
+
+        // Resolving it builds the instruments; §13.6's rule reads the histogram at this bound and at no other.
+        worker.Services.GetRequiredService<ReconciliationMetrics>();
+
+        Histogram<double> age = published.OfType<Histogram<double>>().ShouldHaveSingleItem();
+        age.Advice.ShouldNotBeNull().HistogramBucketBoundaries.ShouldNotBeNull()
+            .ShouldContain(ReconciliationMetrics.Overdue.TotalSeconds);
+    }
+
     private static string? Tag(ReadOnlySpan<KeyValuePair<string, object?>> tags, string name)
     {
         foreach (KeyValuePair<string, object?> tag in tags)
