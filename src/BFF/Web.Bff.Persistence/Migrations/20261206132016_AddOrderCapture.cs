@@ -4,9 +4,8 @@ namespace Web.Bff.Persistence.Migrations;
 
 /// <summary>An order keeps what Payments took and when, which no response returns yet (ADR-257).</summary>
 /// <remarks>
-/// Additive and nullable, and the currency's constraint is widened to count the new amount, so the version
-/// before reads and writes the table as it did (§7.4). Down clears the currency of a row only a capture gave
-/// one, which the narrower constraint would refuse.
+/// Additive and nullable, with the currency's constraint widened to count the new amount, so the version before
+/// reads and writes the table as it did (§7.4). Down clears a currency only a capture gave, which it would refuse.
 /// </remarks>
 public partial class AddOrderCapture : Migration
 {
