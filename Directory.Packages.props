@@ -177,7 +177,7 @@
          the runner's version because they ship as one release. -->
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
     <!-- The runner's report, hang-dump and coverage extensions, in every test
-         project (ADR-253): a run naming an absent one exits 5. The two
+         project (ADR-254): a run naming an absent one exits 5. The two
          Microsoft ones at the platform version xunit.v3 brings; coverlet,
          as Microsoft's collector carries a licence the gate refuses. -->
     <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />

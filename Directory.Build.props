@@ -83,7 +83,7 @@
   <!--
     The runner's extensions, in every test project by the same name rule: CI
     passes one option set to a whole-solution run, so a project missing one
-    fails the run (ADR-253).
+    fails the run (ADR-254).
   -->
   <ItemGroup Label="Test runner" Condition="$(MSBuildProjectName.EndsWith('Tests'))">
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />

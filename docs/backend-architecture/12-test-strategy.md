@@ -91,7 +91,7 @@ about the pyramid. Where they disagree, this chapter wins.
 
 > **A suite that never ran looks exactly like a suite that passed.** `dotnet
 > test` runs on Microsoft.Testing.Platform
-> ([ADR-253](adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md)),
+> ([ADR-254](adr/ADR-254-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md)),
 > where a filter that selects nothing in a project exits 8. A stage run over
 > the whole solution has to ignore that exit, because most projects hold
 > none of a stage's tests, and then it exits **zero** on a stage that ran
@@ -2226,7 +2226,7 @@ Three things about that filter are deliberate:
   named after.
 - **The collector is a runner extension**, `coverlet.MTP`, which every test
   project carries for the stages' shared options
-  ([ADR-253](adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md));
+  ([ADR-254](adr/ADR-254-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md));
   it has its own row in [Appendix B](appendix-b-licences.md).
 
 > **Measuring a layer changes it, and §4.2's gates are what noticed.** The
@@ -2236,7 +2236,7 @@ Three things about that filter are deliberate:
 > reported a `netstandard` reference no source line can produce, and both
 > gates went red on a CI run that collected coverage. It did not reproduce on
 > Windows, where the same collector left the file byte-identical. Coverlet,
-> the collector since [ADR-253](adr/ADR-253-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md),
+> the collector since [ADR-254](adr/ADR-254-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md),
 > rewrites the assembly on disk for the run, so the reason stands.
 >
 > So CI runs the gates **first and uninstrumented**, and collects coverage over

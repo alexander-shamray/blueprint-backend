@@ -439,7 +439,7 @@ jobs:
 
       # Each mode's architecture tests, which start no container: a template
       # rendering a layering violation compiles above and fails here. Each
-      # project must run one; the runner exits 8 on an empty filter (ADR-253),
+      # project must run one; the runner exits 8 on an empty filter (ADR-254),
       # and the TRX's `executed`, which the stage gate reads as `total` counts
       # skips, holds the floor should that exit ever be ignored.
       - name: Run the architecture tests it rendered
@@ -886,7 +886,7 @@ jobs:
 
       # `--report-trx` is what the stage gate counts from: one TRX per test
       # project. A project holding none of a stage's tests exits 8, so each
-      # whole-solution stage ignores that code (ADR-253) and the stage gate's
+      # whole-solution stage ignores that code (ADR-254) and the stage gate's
       # floor is what refuses an empty stage.
       - name: Architecture gates
         if: needs.changes.outputs.code != 'false'
@@ -898,7 +898,7 @@ jobs:
           --results-directory ./TestResults/architecture
 
       # The collector is coverlet.MTP, which Directory.Build.props puts in every
-      # test project with its Domain-only filter (ADR-253). Each project
+      # test project with its Domain-only filter (ADR-254). Each project
       # writes its own Cobertura report, and the reporter merges them.
       - name: Unit stage
         if: needs.changes.outputs.code != 'false'
@@ -1248,7 +1248,7 @@ jobs:
           pattern: stages-integration-*
           path: TestResults/integration
 
-      # Each stage ignores the runner's no-tests exit (ADR-253, §12.1), so
+      # Each stage ignores the runner's no-tests exit (ADR-254, §12.1), so
       # every filtered stage can be green and empty. This asserts a floor on
       # each, that every test project in Platform.slnx ran in one of them, and
       # that none ran in two.
