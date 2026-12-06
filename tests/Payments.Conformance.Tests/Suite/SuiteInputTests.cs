@@ -33,7 +33,7 @@ public sealed class SuiteInputTests
     [InlineData("\"unknownReference\": \"psp_unknown\"", "\"unknownReference\": 7")]
     [InlineData("\"unknownReference\"", "\"unknownRefrence\"")]
     [InlineData("\"excused\": {", "\"excuses\": {")]
-    [InlineData("\"scenarios\": {", "\"scenarios\": [], \"other\": {")]
+    [InlineData("\"currency\": \"EUR\",", "\"currency\": \"EUR\", \"other\": {},")]
     public void A_profile_whole_but_for_one_member_misnamed_or_mistyped_is_refused(string sound, string broken)
     {
         // From the simulator's profile, which parses: the one edit is all that is wrong with each.
@@ -42,6 +42,16 @@ public sealed class SuiteInputTests
         Profile.Parse(json);
 
         Should.Throw<ConformanceException>(() => Profile.Parse(json.Replace(sound, broken, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void A_profile_whose_scenarios_is_no_object_is_refused_for_that()
+    {
+        JsonNode profile = JsonNode.Parse(File.ReadAllText(ConformanceSettings.SimulatorProfile))!;
+        profile["scenarios"] = new JsonArray();
+
+        Should.Throw<ConformanceException>(() => Profile.Parse(profile.ToJsonString()))
+            .Message.ShouldContain("scenarios is an object");
     }
 
     [Fact]
