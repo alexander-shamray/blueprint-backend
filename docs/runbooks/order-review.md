@@ -873,10 +873,12 @@ money still only held.
    **An intent that reads `Captured` has since been paid**: the provider
    reported the capture afterwards, and `capturedAmount` and `capturedAt`
    say what was taken. Go to step 4.
-2. Read the reason. `authorisation_voided` is Payments' own: the order was
-   cancelled and its authorisation voided before the parcel left, so no
-   provider was asked, and a `cancelled_after_confirmation` row for the
-   same order is the other half of this one. Any other value is the
+2. Read the reason. `authorisation_voided` is Payments' own: it had
+   recorded the order's cancellation, and voided the authorisation, before
+   the capture was asked for, so no provider was asked. Where a despatch
+   asked, a `cancelled_after_confirmation` row for the same order is the
+   other half of this one; where a `CapturePayment` asked, no parcel need
+   have left and there is no such row. Any other value is the
    provider's code, an authorisation that expired being the usual one.
 3. Take the money another way or recover the goods, by whatever the
    business does for an unpaid delivery. Payments has no command that

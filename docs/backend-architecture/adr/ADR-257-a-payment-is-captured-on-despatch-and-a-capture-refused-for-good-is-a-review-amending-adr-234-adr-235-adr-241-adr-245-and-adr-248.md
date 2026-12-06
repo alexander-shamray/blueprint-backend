@@ -100,9 +100,11 @@ notification and moves the intent, so the read comes right; nothing
 withdraws the review.
 
 `authorisation_voided` is reported the same way though no provider refused
-anything: a parcel left for an order Payments had recorded as cancelled,
-and Ordering raises `cancelled_after_confirmation` for the same order by
-its own route. A person gets two rows for one fault.
+anything: a capture was asked for an order Payments had recorded as
+cancelled. Where a despatch asked, a parcel left, Ordering raises
+`cancelled_after_confirmation` for the same order by its own route, and a
+person gets two rows for one fault; where `CapturePayment` asked, this row
+is the only one.
 
 The saga is unchanged and waits on no capture: an order reads shipped
 whether or not its money was taken. `PaymentCaptured` reaches no customer,
