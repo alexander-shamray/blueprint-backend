@@ -104,6 +104,17 @@ other's.
 outcomes and their runbooks are done. "With no alert" and "still owed"
 above no longer hold.
 
+**Amended by
+[ADR-258](ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)**:
+"No event says the money went back, and no `Refund` row is written" and
+"`PaymentRefunded` is not published for the return" above no longer hold of a
+refund. A late payment's refund is a row under `RefundRequest.LateRefundId`; it
+publishes `PaymentRefunded` when it succeeds and `PaymentRefundFailed` when it
+fails, which raises a `refund_failed` review beside the
+`payment_after_cancellation` one. A void still writes no row and publishes
+nothing. "The scripted refund it only accepts never settles" no longer holds
+once the simulator's console reports its verdict.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

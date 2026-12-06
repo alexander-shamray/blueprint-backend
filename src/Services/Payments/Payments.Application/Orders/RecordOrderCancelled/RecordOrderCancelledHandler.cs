@@ -69,7 +69,7 @@ public sealed class RecordOrderCancelledHandler(
         return Result.Success();
     }
 
-    /// <summary>Refunds what is left of a captured payment's money, as one more refund of the order (ADR-258).</summary>
+    /// <summary>Refunds what is left of a captured payment, as one more refund of the order (ADR-258).</summary>
     private async Task<Result> ReturnAsync(PaymentIntent captured, IReadOnlyList<Refund> held, CancellationToken ct)
     {
         // Its own id, the same on every retry: a redelivery finds the row, a retried unit replays the refund.

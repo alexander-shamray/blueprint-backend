@@ -189,6 +189,18 @@ because an intent has no captured status" above no longer holds of
 `Captured` status" is done; refund commands and the refund events' meaning
 are still owed.
 
+**Amended by
+[ADR-258](ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)**,
+under which a refund has an id. In the table above, `refund_succeeded` and
+`refund_failed` leave the `unapplied` row where the event names a refund
+Payments holds: one that settles an `Accepted` refund is `applied`, and
+`PaymentRefunded` or `PaymentRefundFailed` is published; the verdict the refund
+already records is a `repeat` and the other one a `conflict`; another amount or
+currency than the refund's is a `mismatch`. An event that names no refund held
+is still `unapplied`. "A refund no identity of its own yet" above no longer
+holds, and of the work this record lists as owed, "refund commands and the
+refund events' meaning" is done.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
