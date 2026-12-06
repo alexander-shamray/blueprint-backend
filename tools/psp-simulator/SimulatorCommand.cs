@@ -27,7 +27,9 @@ public static class SimulatorCommand
 
     private const string UsageText =
         "usage: psp-simulator authorise [--reference <reference>]\n" +
-        "       psp-simulator decline [--reference <reference>] [--reason <code>]";
+        "       psp-simulator decline [--reference <reference>] [--reason <code>]\n" +
+        "       psp-simulator refund-succeeded [--refund <refund id>]\n" +
+        "       psp-simulator refund-failed [--refund <refund id>]";
 
     public static async Task<int> RunAsync(
         string[] args,
@@ -70,6 +72,9 @@ public static class SimulatorCommand
     {
         try
         {
+            if (line.Kind is ProviderSide.RefundSucceeded or ProviderSide.RefundFailed)
+                return await SettleAsync(side, line, output, error, ct);
+
             if (await side.FindAsync(line.Reference, ct) is not { } payment)
             {
                 await error.WriteLineAsync(
@@ -100,17 +105,53 @@ public static class SimulatorCommand
         }
     }
 
+    // ADR-258: an accepted refund's verdict, which the mappings cannot send; the caller catches a peer's silence.
+    private static async Task<int> SettleAsync(
+        ProviderSide side,
+        CommandLine line,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken ct)
+    {
+        if (await side.FindRefundAsync(line.Refund, ct) is not { } refund)
+        {
+            await error.WriteLineAsync(
+                line.Refund is null
+                    ? "The simulator's log holds no refund it answered accepted; " +
+                      "refund a payment opened at an amount ending 08."
+                    : $"The simulator's log holds no accepted refund {line.Refund}; a restart empties it.");
+            return NotTaken;
+        }
+
+        HttpStatusCode answer = await side.ReportRefundAsync(refund, line.Kind, ct);
+        string said =
+            $"{line.Kind} for refund {refund.RefundId} of {refund.Reference}, " +
+            $"{refund.AmountMinor} {refund.Currency}: {(int)answer}";
+        if (answer != HttpStatusCode.NoContent)
+        {
+            await error.WriteLineAsync($"{said}, {Meaning(answer)}");
+            return NotTaken;
+        }
+
+        await output.WriteLineAsync($"{said}, taken.");
+        await PinAsync(() => side.PinRefundAsync(refund, line.Kind, ct), error, ct);
+        return Taken;
+    }
+
     // Payments took the event whatever becomes of the pin, so a failed pin is said and the exit stays 0.
-    private static async Task PinAsync(
+    private static Task PinAsync(
         ProviderSide side,
         OpenedPayment payment,
         string kind,
         TextWriter error,
-        CancellationToken ct)
+        CancellationToken ct) =>
+        PinAsync(() => side.PinReadAsync(payment, kind, ct), error, ct);
+
+    private static async Task PinAsync(Func<Task> pin, TextWriter error, CancellationToken ct)
     {
         try
         {
-            await side.PinReadAsync(payment, kind, ct);
+            await pin();
         }
         catch (Exception e) when (Unanswered(e, ct))
         {
@@ -118,15 +159,26 @@ public static class SimulatorCommand
         }
     }
 
-    /// <summary>The verdict and its two options, or null for a line this command does not take.</summary>
+    /// <summary>The verdict and its options, or null for a line this command does not take.</summary>
     public static CommandLine? Parse(string[] args)
     {
-        if (args.Length == 0 || args[0] switch { "authorise" => false, "decline" => false, _ => true })
+        string? kind = args.Length == 0
+            ? null
+            : args[0] switch
+            {
+                "authorise" => ProviderSide.Authorised,
+                "decline" => ProviderSide.Declined,
+                "refund-succeeded" => ProviderSide.RefundSucceeded,
+                "refund-failed" => ProviderSide.RefundFailed,
+                _ => null
+            };
+        if (kind is null)
             return null;
 
-        string kind = args[0] == "authorise" ? ProviderSide.Authorised : ProviderSide.Declined;
+        bool settles = kind is ProviderSide.RefundSucceeded or ProviderSide.RefundFailed;
         string? reference = null;
         string? reason = null;
+        Guid? refund = null;
         for (int i = 1; i < args.Length; i += 2)
         {
             if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
@@ -134,8 +186,11 @@ public static class SimulatorCommand
 
             switch (args[i])
             {
-                case "--reference" when reference is null:
+                case "--reference" when reference is null && !settles:
                     reference = args[i + 1];
+                    break;
+                case "--refund" when refund is null && settles && Guid.TryParse(args[i + 1], out Guid id):
+                    refund = id;
                     break;
                 case "--reason" when reason is null && kind == ProviderSide.Declined:
                     reason = args[i + 1];
@@ -145,7 +200,7 @@ public static class SimulatorCommand
             }
         }
 
-        return new CommandLine(kind, reference, reason);
+        return new CommandLine(kind, reference, reason, refund);
     }
 
     // docs/protocols/README.md's table of answers, as a sender reads them.
@@ -174,4 +229,5 @@ public static class SimulatorCommand
 }
 
 /// <summary>A verdict to report on the start that answered <see cref="Reference"/>, or the newest waiting.</summary>
-public sealed record CommandLine(string Kind, string? Reference, string? Reason);
+/// <remarks>A refund's verdict names <see cref="Refund"/> instead, or takes the newest accepted (ADR-258).</remarks>
+public sealed record CommandLine(string Kind, string? Reference, string? Reason, Guid? Refund = null);
