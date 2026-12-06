@@ -489,7 +489,7 @@ groups:
       # unreturned money. Any one counts; the second branch is a series born
       # inside the window, which `increase` reads as nothing. The window is
       # twice ReconciliationOptions.MaxInterval, the wait such a payment is
-      # asked about again at.
+      # asked about again at; an unreturned one is counted once (ADR-255).
       - alert: PaymentNeedsAPerson
         expr: |
           sum by (service_name, channel, outcome) (
