@@ -884,7 +884,7 @@ jobs:
       # that from a claim into a check in both directions: every test project
       # ran in some stage, and no test ran in two.
 
-      # The platform runs the test projects at once (ADR-254), and each host
+      # A whole-solution run starts the test projects at once, and each host
       # watches its configuration files, which can outrun the runner's 128
       # inotify instances; the limit is raised rather than the watching off.
       - name: Raise the inotify instance limit
