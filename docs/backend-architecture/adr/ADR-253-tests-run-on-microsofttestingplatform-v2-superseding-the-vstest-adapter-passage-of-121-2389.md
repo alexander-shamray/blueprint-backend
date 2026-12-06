@@ -11,10 +11,11 @@ for `--coverlet`. It also sets coverlet's filter to the Domain assemblies and
 names each report for its project, replacing `coverage.runsettings`.
 Filters keep the VSTest syntax, which `xunit.v3` 4 reads from `--filter`.
 A filtered run over the whole solution passes `--ignore-exit-code 8`, since
-most projects hold none of a stage's tests. That run must write
+most projects hold none of a stage's tests. In `ci.yml` that run must write
 `--report-trx` into a stage directory that the stage gate floors, and the
-pipeline gate's `runs` subcommand refuses any other shape. A run of one
-project keeps exit 8.
+pipeline gate's `runs` subcommand refuses any other shape there; a local
+command in `docs/testing.md` is not gated. A run of one project keeps
+exit 8.
 This supersedes the passage of [§12.1](../12-test-strategy.md) that rested
 discovery on a VSTest adapter.
 **Why.** `xunit.v3` 4 ships only for Microsoft.Testing.Platform v2, and its
