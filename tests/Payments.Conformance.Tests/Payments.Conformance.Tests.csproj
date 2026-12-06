@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- ADR-259's conformance suite: the neutral payment protocol asked of a channel from the outside. It
+       references nothing of Payments, so what it asserts is the protocol's and never the adapter's. -->
+
+  <PropertyGroup>
+    <!-- xUnit v3 test projects are self-executing: the runner is compiled in
+         rather than loaded by a host, so the assembly has to be an Exe, and
+         that Exe is the entry point of the image built from the Dockerfile here. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Kestrel, for the listener a channel calls back and for the suite's own reference provider. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+    <!-- The simulator, started in process over its own mappings when no address is given. -->
+    <PackageReference Include="WireMock.Net" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ADR-249's provider side, which drives the simulator, and the one copy of the signing rule. -->
+    <ProjectReference Include="..\..\tools\psp-simulator\PspSimulator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The simulator's profile beside the binary, where the image and a test run both read it. -->
+    <None Include="simulator.profile.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
