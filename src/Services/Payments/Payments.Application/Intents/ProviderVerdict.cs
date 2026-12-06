@@ -40,7 +40,20 @@ public static class ProviderVerdict
             (PaymentIntentStatus.Authorised, ProviderNotification.Captured) when orderCancelled =>
                 intent.ReportCapturedAfterVoid(now) ? NotificationOutcomes.Late : NotificationOutcomes.Conflict,
 
-            // No report records money taken in one step until capture exists; only Start's answer does (ADR-246).
+            // ADR-257: a capture this service did not record is still the fact, for no more than was held.
+            (PaymentIntentStatus.Authorised, ProviderNotification.Captured) when !WithinHeld(intent, reported) =>
+                NotificationOutcomes.Mismatch,
+
+            (PaymentIntentStatus.Authorised, ProviderNotification.Captured) =>
+                intent.Capture(PaymentAmounts.AtExponent(reported.Amount, intent.Currency), now)
+                    ? NotificationOutcomes.Applied
+                    : NotificationOutcomes.Conflict,
+
+            // The capture already recorded, or the authorisation it took, told again.
+            (PaymentIntentStatus.Captured, ProviderNotification.Captured or ProviderNotification.Authorised) =>
+                NotificationOutcomes.Repeat,
+
+            // No report records money taken in one step; only Start's answer does (ADR-246, ADR-257).
             (_, ProviderNotification.Captured) => NotificationOutcomes.Unapplied,
 
             (PaymentIntentStatus.Pending, ProviderNotification.Authorised) when !SameMoney(intent, reported) =>
@@ -61,6 +74,13 @@ public static class ProviderVerdict
 
             _ => NotificationOutcomes.Conflict
         };
+
+    // More than was held is other money; less is a capture in part, which the provider may make (ADR-257).
+    private static bool WithinHeld(PaymentIntent intent, ReportedPayment reported) =>
+        string.Equals(intent.Currency, reported.Currency, StringComparison.Ordinal) &&
+        PaymentAmounts.AtExponent(reported.Amount, intent.Currency) is var taken &&
+        taken > 0m &&
+        taken <= PaymentAmounts.AtExponent(intent.Amount, intent.Currency);
 
     // The currency first: an amount is rounded at its own currency's exponent, and the reported one may be unknown.
     private static bool SameMoney(PaymentIntent intent, ReportedPayment reported) =>

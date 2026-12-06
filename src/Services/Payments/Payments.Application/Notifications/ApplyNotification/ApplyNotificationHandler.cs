@@ -9,7 +9,7 @@ using Payments.Domain.Orders;
 
 namespace Payments.Application.Notifications.ApplyNotification;
 
-/// <summary>Moves a pending intent to the verdict its channel reported, once, under the order's lock.</summary>
+/// <summary>Moves an intent to the verdict or capture its channel reported, once, under the order's lock.</summary>
 /// <remarks>
 /// ADR-241: no provider is called here. The log is asked after the lock is taken, so two deliveries of one event
 /// are applied one after the other and the second finds the first's row.

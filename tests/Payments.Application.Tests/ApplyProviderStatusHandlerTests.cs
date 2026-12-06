@@ -136,7 +136,7 @@ public class ApplyProviderStatusHandlerTests
     }
 
     [Fact]
-    public async Task Money_taken_in_one_step_is_not_applied_until_capture_exists()
+    public async Task Money_taken_in_one_step_is_not_applied_by_a_check()
     {
         PaymentIntent intent = Waiting();
 
@@ -144,6 +144,23 @@ public class ApplyProviderStatusHandlerTests
             .ShouldBe(ReconciliationOutcomes.Unapplied);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Pending);
+    }
+
+    [Fact]
+    public async Task A_captured_payment_owes_no_check_and_no_answer_moves_it()
+    {
+        // ADR-257: the loop claims nothing new, so an answer that finds a capture recorded is stale.
+        PaymentIntent intent = Waiting();
+        intent.Authorise(Reference, Now.AddMinutes(-2)).ShouldBeTrue();
+        intent.Capture(42.10m, Now.AddMinutes(-1)).ShouldBeTrue();
+        intent.ClearDomainEvents();
+
+        (await Apply(intent, Answer(ProviderPayment.Captured, captured: 42.10m)))
+            .ShouldBe(ReconciliationOutcomes.Stale);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.NextCheckAt.ShouldBeNull();
+        intent.DomainEvents.ShouldBeEmpty();
     }
 
     [Theory]
