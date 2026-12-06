@@ -27,6 +27,10 @@ public static class ProviderVerdict
                 NotificationOutcomes.Unapplied,
 
             // The cancellation raised the verdict (ADR-049); money reported after it is for a person.
+            // Once: a notification and a reconciliation may each find the same money (ADR-251).
+            (PaymentIntentStatus.Cancelled, ProviderNotification.Authorised or ProviderNotification.Captured)
+                when intent.PaidAfterCancellationReportedAt is not null => NotificationOutcomes.Repeat,
+
             (PaymentIntentStatus.Cancelled, ProviderNotification.Authorised or ProviderNotification.Captured) =>
                 intent.ReportPaidAfterCancellation(now) ? NotificationOutcomes.Late : NotificationOutcomes.Conflict,
 

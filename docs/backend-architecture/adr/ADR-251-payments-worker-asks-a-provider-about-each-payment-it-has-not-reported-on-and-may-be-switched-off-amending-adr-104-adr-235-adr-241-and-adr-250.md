@@ -1,21 +1,27 @@
-# ADR-251 — Payments' worker asks a provider about each payment it has not reported on, and may be switched off, amending ADR-104 and ADR-250
+# ADR-251 — Payments' worker asks a provider about each payment it has not reported on, and may be switched off, amending ADR-104, ADR-235, ADR-241 and ADR-250
 
 **Decision.** A `PaymentIntent` carries `NextCheckAt`: when its provider is
 next asked about it, or null where no check is owed. Opening an intent owes
 one. A verdict, a decline, `Unreturned` and a report of money paid after a
 cancellation each end it; a cancellation ends it only where the intent has
 no reference, since a payment the provider opened may still be paid.
+That report is made once: the intent keeps when, in
+`PaidAfterCancellationReportedAt`, and a second finding of the same money,
+by a notification or a check, is a repeat.
 
 `ReconciliationWorker`, a loop of Payments' worker host
 ([ADR-250](ADR-250-payments-gains-a-worker-host-that-rolls-in-place-and-purges-the-notification-log-amending-adr-153-and-adr-241.md)),
-claims the intents whose check is due under a lease, as Shipping's
+claims the intents whose check is due, those `Pending` and those
+`Cancelled` with a reference, under a lease, as Shipping's
 fulfilment loop claims shipments
 ([ADR-052](ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)):
 one statement selects and leases, a second replica's pass skips the rows,
 and a lease that lapses is taken again. The lease and the count of checks
 are columns of `payments.PaymentIntents` and no part of the aggregate. An
 intent younger than `ReconciliationOptions.PendingAge` is left to its
-notification.
+notification. The host refuses at start a lease shorter than
+`ReconciliationOptions.MinimumLeaseSeconds`, which a batch's calls could
+outlast.
 
 For each claimed intent the loop dispatches `ReconcilePaymentCommand`, which
 opens no unit of work, as
@@ -33,18 +39,25 @@ again and applies the answer through `ProviderVerdict`, the rule a
 notification's kind goes through
 ([ADR-241](ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)),
 so the two read one report one way. An intent that owes no check by then,
-or holds another reference, is left alone. It writes no row of the
-notification log: the provider named no event, and the intent's status is
-what makes a second answer change nothing.
+or holds another reference, is left alone, and one in any other status
+owes none from then on. It writes no row of the notification log: the
+provider named no event, and the check the intent no longer owes is what
+makes a second answer change nothing.
 
 A check that settles nothing is asked again after
 `ReconciliationOptions.Interval`, doubled at each check up to
 `ReconciliationOptions.MaxInterval`; one whose answer a person must look at
 (other money, a status the protocol does not name, money taken in one step)
-waits the ceiling at once and is logged as an error. A cancelled payment is
-checked until `ReconciliationOptions.CancelledGrace` after it was opened,
-and one its provider has ended is checked no more. The loop is counted on
-the `Payments.Reconciliation` meter by channel and outcome.
+waits the ceiling at once and is logged as an error, as is money a Start
+issued again finds taken and not returned
+([ADR-246](ADR-246-money-taken-in-one-step-and-not-returned-is-kept-unreturned-and-the-cancellation-that-follows-declines-nothing.md)).
+A cancelled payment is checked until `ReconciliationOptions.CancelledGrace`
+after it was opened: the first check past it is the last, and ends the
+checks whatever it could not apply, unless it finds money. A check that
+faults is not an answer and is asked again. One its provider has ended is
+checked no more. A pass starts on its tick and never before, however full
+the last. The loop is counted on the `Payments.Reconciliation` meter by
+channel and outcome.
 
 **The worker's composition.** This amends ADR-250, under which the worker
 held no handler, no channels and no switch. It now keeps every command and
@@ -83,7 +96,8 @@ The claim is on the intent's row because the intent is what is asked about
 and its status is what ends the asking: a table of its own would be a
 second place to forget a payment in. The price is that a claim moves the
 row's version, so a write that read the row before the claim and commits
-after it conflicts once and is repeated by its caller.
+after it conflicts once and is repeated: by the bus for a consumer, by the
+provider's resend for a notification.
 
 The answer is applied by the rule a notification is applied by because
 they are two reports of one fact, and a rule each would drift. No row is
@@ -104,9 +118,18 @@ states them under `Payments:Reconciliation`.
 A payment waiting on its customer is asked about through the whole of its
 wait, at the ceiling after the first few checks.
 
-Intents opened by a release before this one owe no check until the
-migration's backfill gives each pending one a check; one opened by an old
-pod during a rollout owes none and ends as it did before.
+The migration gives a check to each intent already pending and to each
+cancelled within the default grace that holds a reference. An intent an
+old pod opens during a rollout owes none and ends as it did before, and
+one an old pod settles keeps a check the claim passes over by its status.
+
+A notification that commits across a claim of its intent conflicts once
+and answers `409`, and the provider's resend applies it.
+
+Money paid after a cancellation is reported once whichever of a
+notification and a check finds it first, and however often. ADR-250's
+"reported as late a second time", for a resend after its row is purged, no
+longer holds.
 
 Money the provider holds for a cancelled payment is still only reported,
 by `PaymentReportedAfterCancellation`. Its return, alerts on the loop's

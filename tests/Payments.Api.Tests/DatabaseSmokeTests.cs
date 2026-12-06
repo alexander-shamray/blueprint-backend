@@ -136,9 +136,9 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
             SELECT Value = COUNT(*)
             FROM sys.columns
             WHERE object_id = OBJECT_ID('payments.PaymentIntents')
-                AND name IN ('NextCheckAt', 'LockedUntil', 'CheckAttempts')
+                AND name IN ('NextCheckAt', 'LockedUntil', 'CheckAttempts', 'PaidAfterCancellationReportedAt')
             """))
-            .ShouldBe(3);
+            .ShouldBe(4);
     }
 
     [Fact]

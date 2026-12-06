@@ -97,6 +97,21 @@ public class PaymentIntentCheckTests
     }
 
     [Fact]
+    public void A_payment_is_reported_paid_after_its_cancellation_once()
+    {
+        PaymentIntent intent = AwaitingCustomer();
+        intent.Cancel(Now);
+        intent.ClearDomainEvents();
+
+        intent.ReportPaidAfterCancellation(Later).ShouldBeTrue();
+        intent.ReportPaidAfterCancellation(Later.AddMinutes(1)).ShouldBeFalse();
+
+        // Whichever of a notification and a reconciliation comes second finds the report made (ADR-251).
+        intent.DomainEvents.Count.ShouldBe(1);
+        intent.PaidAfterCancellationReportedAt.ShouldBe(Later);
+    }
+
+    [Fact]
     public void Checks_are_stopped_once()
     {
         PaymentIntent intent = AwaitingCustomer();

@@ -1,4 +1,14 @@
+using Microsoft.Extensions.Options;
+using Payments.Infrastructure.Provider;
+
 namespace Payments.Infrastructure.Reconciliation;
+
+/// <summary>Refuses a pace the loop cannot run at, naming its key (§15.4).</summary>
+internal sealed class ReconciliationOptionsValidator : IValidateOptions<ReconciliationOptions>
+{
+    public ValidateOptionsResult Validate(string? name, ReconciliationOptions options) =>
+        options.Fault() is { } fault ? ValidateOptionsResult.Fail(fault) : ValidateOptionsResult.Success;
+}
 
 /// <summary>The pace a provider is asked at about payments it has not reported on (ADR-251).</summary>
 public sealed class ReconciliationOptions
@@ -14,8 +24,11 @@ public sealed class ReconciliationOptions
     /// <summary>Payments one pass asks about, which with <see cref="Tick"/> bounds what a provider is asked.</summary>
     public int ClaimBatchSize { get; set; } = 10;
 
-    /// <summary>Longer than a batch's calls, so a slow pass is not claimed again under itself.</summary>
-    public int LeaseSeconds { get; set; } = 120;
+    /// <summary>Longer than a batch's slowest calls, so a slow pass is not claimed again under itself.</summary>
+    public int LeaseSeconds { get; set; } = 600;
+
+    /// <summary>The shortest lease a batch may run under: each row may cost Start and its answer's unit.</summary>
+    public int MinimumLeaseSeconds => ClaimBatchSize * 2 * (int)ProviderHop.TotalRequestTimeout.TotalSeconds;
 
     /// <summary>The wait after a payment's first check, doubled after each later one.</summary>
     public TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(1);
@@ -29,11 +42,13 @@ public sealed class ReconciliationOptions
     /// <summary>What a host refuses to start on, or null.</summary>
     public string? Fault() =>
         PendingAge < TimeSpan.Zero ? $"{SectionName}:PendingAge is negative."
-        : Tick <= TimeSpan.Zero ? $"{SectionName}:Tick is not positive."
+        : Tick <= TimeSpan.Zero || Tick > TimeSpan.FromDays(1) ? $"{SectionName}:Tick is not within a day."
         : ClaimBatchSize is < 1 or > 100 ? $"{SectionName}:ClaimBatchSize is not between 1 and 100."
-        : LeaseSeconds < 1 ? $"{SectionName}:LeaseSeconds is not positive."
+        : LeaseSeconds < MinimumLeaseSeconds
+            ? $"{SectionName}:LeaseSeconds is under {MinimumLeaseSeconds}, which a batch's calls can outlast."
         : Interval < TimeSpan.FromSeconds(1) ? $"{SectionName}:Interval is under a second."
         : MaxInterval < Interval ? $"{SectionName}:MaxInterval is shorter than Interval."
+        : MaxInterval > TimeSpan.FromDays(30) ? $"{SectionName}:MaxInterval is over thirty days."
         : CancelledGrace < TimeSpan.Zero ? $"{SectionName}:CancelledGrace is negative."
         : null;
 }

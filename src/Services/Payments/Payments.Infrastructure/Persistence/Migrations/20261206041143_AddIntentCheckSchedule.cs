@@ -4,7 +4,7 @@ namespace Payments.Infrastructure.Persistence.Migrations;
 
 /// <summary>When an intent is next checked with its provider, and the reconciliation loop's claim (ADR-251).</summary>
 /// <remarks>
-/// Compatible with the version before (§7.4): it writes none of the three columns, so an intent it opens while both
+/// Compatible with the version before (§7.4): it writes none of the four columns, so an intent it opens while both
 /// run owes no check and waits on its notification, as every intent did before this.
 /// </remarks>
 public partial class AddIntentCheckSchedule : Migration
@@ -35,12 +35,23 @@ public partial class AddIntentCheckSchedule : Migration
             type: "datetimeoffset(7)",
             nullable: true);
 
-        // The payments already waiting are the ones the loop exists for; a settled one owes nothing.
+        migrationBuilder.AddColumn<DateTimeOffset>(
+            name: "PaidAfterCancellationReportedAt",
+            schema: "payments",
+            table: "PaymentIntents",
+            type: "datetimeoffset(7)",
+            nullable: true);
+
+        // The payments already waiting are the ones the loop exists for, with those a cancellation ended within
+        // ReconciliationOptions' default grace and a provider may still hold; a settled one owes nothing.
         migrationBuilder.Sql(
             """
             UPDATE payments.PaymentIntents
             SET    NextCheckAt = CreatedAt
-            WHERE  Status = 'Pending';
+            WHERE  Status = 'Pending'
+                OR (Status = 'Cancelled'
+                    AND Reference IS NOT NULL
+                    AND CreatedAt > DATEADD(hour, -24, SYSDATETIMEOFFSET()));
             """);
 
         migrationBuilder.CreateIndex(
@@ -71,6 +82,11 @@ public partial class AddIntentCheckSchedule : Migration
 
         migrationBuilder.DropColumn(
             name: "NextCheckAt",
+            schema: "payments",
+            table: "PaymentIntents");
+
+        migrationBuilder.DropColumn(
+            name: "PaidAfterCancellationReportedAt",
             schema: "payments",
             table: "PaymentIntents");
     }

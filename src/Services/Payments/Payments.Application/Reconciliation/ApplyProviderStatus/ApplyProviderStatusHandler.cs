@@ -48,23 +48,31 @@ public sealed class ApplyProviderStatusHandler(
             return Result.Success(ReconciliationOutcomes.Stale);
         }
 
+        // A pod of the release before settles an intent and leaves the check standing; no answer moves it now.
+        if (intent.Status is not (PaymentIntentStatus.Pending or PaymentIntentStatus.Cancelled))
+        {
+            intent.StopChecking();
+            return Result.Success(ReconciliationOutcomes.Stale);
+        }
+
         string outcome = command.Answer is { } answer
             ? Apply(intent, answer, record is { IsCancelled: true }, clock.GetUtcNow())
             : ReconciliationOutcomes.Unknown;
-
-        // A cancelled payment's checks end at the last one; a pending payment's end with its verdict.
-        if (command.Closing &&
-            intent.Status == PaymentIntentStatus.Cancelled &&
-            outcome is ReconciliationOutcomes.Pending or ReconciliationOutcomes.Unknown &&
-            intent.StopChecking())
-        {
-            outcome = ReconciliationOutcomes.Closed;
-        }
 
         if (outcome == ReconciliationOutcomes.Settled)
             Settled(log, command.OrderId, command.Answer!.Status, null);
         else if (outcome == ReconciliationOutcomes.Late || ReconciliationOutcomes.IsForAPerson(outcome))
             NotApplied(log, command.OrderId, command.Answer!.Status, outcome, null);
+
+        // A cancelled payment's checks end at the last one, whatever it could not apply; a pending payment's end
+        // with its verdict.
+        if (command.Closing &&
+            intent.Status == PaymentIntentStatus.Cancelled &&
+            outcome != ReconciliationOutcomes.Late &&
+            intent.StopChecking())
+        {
+            outcome = ReconciliationOutcomes.Closed;
+        }
 
         return Result.Success(outcome);
     }
