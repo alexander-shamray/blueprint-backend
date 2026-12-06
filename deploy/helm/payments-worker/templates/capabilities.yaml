@@ -1,0 +1,6 @@
+{{- /* The worker registers its provider unconditionally, as the API does
+(AddPaymentChannels), so the payments chart's refusal is this chart's too:
+switched off, the pod does not start. */}}
+{{- if not (.Values.paymentProvider).enabled }}
+{{- fail "paymentProvider.enabled is false on the payments-worker chart. The worker registers its provider unconditionally and does not start without both keys (§15.4)." }}
+{{- end }}

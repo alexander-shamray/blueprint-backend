@@ -1,6 +1,6 @@
 # Payments' worker host, per §15.3 and ADR-250: §15.3's worker shape on the
-# API's database, migrated by the API's chart. Nothing arrives at it, so what
-# is specific here is how much is switched off.
+# API's database, migrated by the API's chart. Nothing arrives at it; it
+# dials the database and, for ADR-251's reconciliation, the provider.
 
 workload:
   # Nothing dials this workload; every object the chart renders is named from
@@ -57,8 +57,9 @@ topologySpread:
     node: DoNotSchedule
     zone: ScheduleAnyway
 
-# One hosted loop to drain, whose statement in flight is a bounded delete.
-# Must exceed the host's own shutdown timeout — §15.3 carries the argument.
+# Two hosted loops to drain: a bounded delete, and a provider call whose
+# answer a later pass asks for again if this one is cut short. Must exceed
+# the host's own shutdown timeout — §15.3 carries the argument.
 terminationGracePeriodSeconds: 45
 
 probes:
@@ -100,6 +101,16 @@ broker:
 redis:
   enabled: false
 
+# §3.2's provider, which ADR-251's reconciliation asks about payments it has
+# not reported on. The API's address and the API's Secret: one service, one
+# credential. Empty, and refused at render, for the payments chart's reason.
+paymentProvider:
+  enabled: true
+  baseUrl: ""
+  apiKeySecretRef:
+    name: payments-provider
+    key: api-key
+
 observability:
   otlpEndpoint: http://otel-collector.observability:4317
   # The host's own service.name (§13.2). The pod's annotation states it, and
@@ -110,9 +121,9 @@ observability:
 extraConfigMaps: []
 
 # ADR-065's fence. Nothing in: the kubelet's probes are not a NetworkPolicy
-# peer. Out to the identity provider and the database beside every host's DNS
-# and telemetry; an empty list is refused wherever a capability above dials
-# it, since a rule with no peer admits all.
+# peer. Out to the identity provider, the database and the payment provider
+# beside every host's DNS and telemetry; an empty list is refused wherever a
+# capability above dials it, since a rule with no peer admits all.
 networkPolicy:
   ingressFrom: []
   egressTo: []
@@ -125,12 +136,21 @@ networkPolicy:
       - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: observability } }
   identity: { to: [] }
   database: { port: 1433, to: [] }
+  paymentProvider: { to: [] }
 
 # ADR-079's opt-out: the connection names this deployment runs in plaintext.
 # Empty, the host refuses every hop not encrypted and verified.
 transport:
   plaintext: []
 
-# ADR-104 gives Payments no switch, and this host reads none.
-suspendable: false
+# ADR-251 classes this host as one an operator may switch off, which ADR-104
+# refuses the API: nothing an order waits on runs here. smoke.sh holds the
+# first value to the two ADRs' rows; the second is for an incident.
+suspendable: true
 suspended: false
+
+# ADR-113's runtime switch: worker names to switch off while the pod runs,
+# which the host reloads from a mounted file without a restart. The names are
+# the host's: payments-reconciliation and payments-retention.
+switches:
+  off: []

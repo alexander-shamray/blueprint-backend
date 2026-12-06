@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Payments.Worker.Tests;
 
-/// <summary>ADR-NNN: the worker asks a provider about each payment a check is owed for, under a lease.</summary>
+/// <summary>ADR-251: the worker asks a provider about each payment a check is owed for, under a lease.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
 {

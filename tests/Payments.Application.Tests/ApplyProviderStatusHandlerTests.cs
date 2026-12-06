@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Payments.Application.Tests;
 
-/// <summary>ADR-NNN: what a provider answers when asked is applied as what it reports is, under the lock.</summary>
+/// <summary>ADR-251: what a provider answers when asked is applied as what it reports is, under the lock.</summary>
 public class ApplyProviderStatusHandlerTests
 {
     private const string Reference = "psp_1";

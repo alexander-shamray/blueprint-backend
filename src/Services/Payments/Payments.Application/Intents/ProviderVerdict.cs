@@ -10,7 +10,7 @@ public readonly record struct ReportedPayment(string Kind, decimal Amount, strin
 
 /// <summary>Applies a provider's word to an intent by the status it finds, and names what came of it.</summary>
 /// <remarks>
-/// ADR-241's table, in one place so a notification and a reconciliation cannot read one report two ways (ADR-NNN).
+/// ADR-241's table, in one place so a notification and a reconciliation cannot read one report two ways (ADR-251).
 /// The caller holds the order's lock; the answer is one of <see cref="NotificationOutcomes"/>.
 /// </remarks>
 public static class ProviderVerdict

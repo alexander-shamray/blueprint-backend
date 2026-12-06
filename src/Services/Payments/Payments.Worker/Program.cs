@@ -28,7 +28,7 @@ public partial class Program
         builder.Services.AddPaymentsApplication(PaymentsHost.Worker);       // §6.2
         builder.Services.AddPaymentsInfrastructure(builder.Configuration, PaymentsHost.Worker);   // §4.2, §7.1
 
-        // ADR-NNN: the loop asks the provider, so this host names its channels as the API does.
+        // ADR-251: the loop asks the provider, so this host names its channels as the API does.
         builder.Services.AddPaymentChannels(builder.Configuration, builder.Environment, coverageCheck: false);
 
         // No permission policy, as ADR-250 gives this host no API; the auth middleware stays, per §11.2 and ADR-030.

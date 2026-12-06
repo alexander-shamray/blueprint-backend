@@ -2,7 +2,7 @@ using Common.Application;
 
 namespace Payments.Application.Reconciliation.ReconcilePayment;
 
-/// <summary>Asks the provider about one payment a check is owed for, as the loop's claim read it (ADR-NNN).</summary>
+/// <summary>Asks the provider about one payment a check is owed for, as the loop's claim read it (ADR-251).</summary>
 /// <remarks>
 /// The provider is asked with no unit of work open, so the command opens none (ADR-235). Not keyed: every move it
 /// leads to is guarded by the intent's status under the order's lock.
