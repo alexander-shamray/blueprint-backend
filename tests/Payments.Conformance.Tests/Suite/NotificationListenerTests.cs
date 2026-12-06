@@ -41,6 +41,8 @@ public sealed class NotificationListenerTests
 
         listener.Await(Fault.Drop);
         Task<HttpResponseMessage> held = DeliverAsync(client, "psp_held");
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        held.IsCompleted.ShouldBeFalse("held, so the disarming is what lets it through");
         listener.Disarm();
 
         (await held).StatusCode.ShouldBe(HttpStatusCode.NoContent);
