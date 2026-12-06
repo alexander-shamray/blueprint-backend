@@ -1,6 +1,7 @@
 using Payments.Application.Intents;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
+using Payments.Domain.Intents.Events;
 using Payments.Domain.Notifications;
 using Payments.Domain.Orders;
 using Shouldly;
@@ -128,6 +129,77 @@ public class ProviderVerdictTests
     {
         ProviderVerdict.Apply(Authorised(), Reported(ProviderNotification.Captured), true, Now)
             .ShouldBe(NotificationOutcomes.Late);
+    }
+
+    [Theory]
+    [InlineData(42.10)]
+    [InlineData(40.00)]
+    public void A_capture_of_an_authorised_payment_is_applied_for_what_was_taken(decimal taken)
+    {
+        PaymentIntent intent = Authorised();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, taken), false, Now)
+            .ShouldBe(NotificationOutcomes.Applied);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.CapturedAmount.ShouldBe(taken);
+        intent.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "psp_1", taken, "EUR", Now));
+    }
+
+    [Theory]
+    [InlineData(42.11, "EUR")]
+    [InlineData(42.10, "USD")]
+    [InlineData(0, "EUR")]
+    public void A_capture_of_other_money_than_was_held_moves_nothing(decimal amount, string currency)
+    {
+        PaymentIntent intent = Authorised();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, amount, currency), false, Now)
+            .ShouldBe(NotificationOutcomes.Mismatch);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(ProviderNotification.Captured)]
+    [InlineData(ProviderNotification.Authorised)]
+    public void What_a_captured_payment_already_records_is_a_repeat(string kind)
+    {
+        PaymentIntent intent = Captured();
+
+        ProviderVerdict.Apply(intent, Reported(kind), false, Now).ShouldBe(NotificationOutcomes.Repeat);
+        ProviderVerdict.Apply(intent, Reported(kind), true, Now)
+            .ShouldBe(NotificationOutcomes.Repeat, "a cancellation after the capture refunds it; the report is old news");
+
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_decline_of_a_captured_payment_is_a_conflict()
+    {
+        ProviderVerdict.Apply(Captured(), Reported(ProviderNotification.Declined), false, Now)
+            .ShouldBe(NotificationOutcomes.Conflict);
+    }
+
+    [Fact]
+    public void A_capture_reported_for_money_taken_in_one_step_and_not_returned_is_unapplied()
+    {
+        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
+        intent.HoldUnreturned("psp_1").ShouldBeTrue();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, Now)
+            .ShouldBe(NotificationOutcomes.Unapplied, "ADR-246 stands");
+    }
+
+    private static PaymentIntent Captured()
+    {
+        PaymentIntent intent = Authorised();
+        intent.Capture(42.10m, Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        return intent;
     }
 
     [Theory]

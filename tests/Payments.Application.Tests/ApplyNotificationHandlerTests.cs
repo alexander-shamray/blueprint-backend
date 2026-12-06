@@ -187,15 +187,31 @@ public class ApplyNotificationHandlerTests
     }
 
     [Fact]
-    public async Task A_capture_of_an_authorisation_its_order_still_wants_is_unapplied()
+    public async Task A_capture_of_an_authorisation_its_order_still_wants_is_applied_and_logged()
     {
+        // ADR-257: a capture this service did not ask for, or whose own unit did not commit, is still the fact.
         PaymentIntent authorised = Authorised();
         _orders.Record = Placed(authorised, cancelledAt: null);
 
         await Apply(Reported(ProviderNotification.Captured));
 
+        authorised.Status.ShouldBe(PaymentIntentStatus.Captured);
+        authorised.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentCapturedDomainEvent>();
+        Row().Outcome.ShouldBe(NotificationOutcomes.Applied);
+    }
+
+    [Fact]
+    public async Task A_capture_reported_twice_under_two_event_ids_is_applied_once()
+    {
+        PaymentIntent authorised = Authorised();
+        _orders.Record = Placed(authorised, cancelledAt: null);
+
+        await Apply(Reported(ProviderNotification.Captured));
+        authorised.ClearDomainEvents();
+        await Apply(Reported(ProviderNotification.Captured) with { EventId = "evt_again" });
+
         authorised.DomainEvents.ShouldBeEmpty();
-        Row().Outcome.ShouldBe(NotificationOutcomes.Unapplied);
+        _log.Rows[1].Outcome.ShouldBe(NotificationOutcomes.Repeat);
     }
 
     [Fact]
