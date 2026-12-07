@@ -38,13 +38,23 @@ The alert's `outcome` label says which it is:
 
 ## Telling one order from a channel
 
-Compare what the channel captured with what it did not:
+Compare what each channel captured with what it did not, against the `Payments`
+database. The counter is no use here: `increase` misses the first count of each
+series, which for a refusal is usually the only one.
 
-```promql
-sum by (channel, outcome) (increase(payments_captures_total[1d]))
+```sql
+SELECT
+    i.Channel,
+    COUNT(i.CapturedAt) AS Captured,
+    COUNT(CASE WHEN i.CaptureFailureReason <> N'authorisation_voided' THEN 1 END) AS Declined,
+    COUNT(CASE WHEN i.CaptureFailureReason = N'authorisation_voided' THEN 1 END) AS Voided
+FROM payments.PaymentIntents i
+WHERE i.CapturedAt > DATEADD(day, -1, SYSDATETIMEOFFSET())
+   OR i.CaptureFailedAt > DATEADD(day, -1, SYSDATETIMEOFFSET())
+GROUP BY i.Channel;
 ```
 
-One `declined` beside many `captured` is one order's authorisation. Several on
+One declined beside many captured is one order's authorisation. Several on
 one channel are the integration: authorisations expire before the orders leave,
 or the channel refuses captures it should take. Work the orders below either
 way, and raise a run of them with whoever owns the channel. `voided` is never
