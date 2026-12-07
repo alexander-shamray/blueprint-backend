@@ -597,8 +597,10 @@ confidence nobody checked.
 > release ever stops auto-inserting.
 
 The **gateway** has its own pipeline and is the only place the platform's
-capacity limit is applied (§10.1); no service behind it calls `UseRateLimiter`,
-and the BFF calls it only for
+capacity limit is applied (§10.1); a service behind it calls `UseRateLimiter`
+only for
+[ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)'s
+per-address window on the notification ingress, and the BFF calls it only for
 [ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)'s per-customer limit on the assistant's routes
 that start work, opening a conversation and starting a turn, and
 [ADR-204](adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)'s
