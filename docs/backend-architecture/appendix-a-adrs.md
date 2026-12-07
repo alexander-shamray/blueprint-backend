@@ -268,6 +268,7 @@ decision looks wrong.
 | **ADR-259** | [The neutral payment protocol's conformance suite is a test project published as an image, and a profile says what selects each scenario, amending ADR-221, ADR-234, ADR-241 and ADR-249](adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md) |
 | **ADR-260** | [A refund accepted and not settled within an age is counted and alerted on (#2424), amending ADR-256 and ADR-258](adr/ADR-260-a-refund-accepted-and-not-settled-within-an-age-is-counted-and-alerted-on-2424-amending-adr-256-and-adr-258.md) |
 | **ADR-261** | [A late payment is checked until its money is back, and a capture is counted, amending ADR-108, ADR-234, ADR-255, ADR-256, ADR-257, ADR-258 and ADR-260](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md) |
+| **ADR-262** | [Each redelivery check is excused by itself, and the conformance image carries the checks alone (#2426), amending ADR-259](adr/ADR-262-each-redelivery-check-is-excused-by-itself-and-the-conformance-image-carries-the-checks-alone-2426-amending-adr-259.md) |
 
 ---
 
