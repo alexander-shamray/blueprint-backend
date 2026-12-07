@@ -9,6 +9,7 @@ from unittest import mock
 
 import harness
 import runbook_coverage as coverage
+from scenarios import payment_capture_failed as capture
 from scenarios import payment_notifications_refused as refused
 from scenarios import payment_pending as pending
 from scenarios import payment_reconciliation_faults as faults
@@ -38,8 +39,9 @@ def rule(alert):
 class World:
     """A stack that answers what a first step asks, and records what a cause sends."""
 
-    def __init__(self, sql="", lines=(), named=(), rows=(), status=401, series=True):
+    def __init__(self, sql="", lines=(), named=(), rows=(), status=401, series=True, routed=True):
         self.sql, self.lines, self.named, self.rows, self.status, self.series = sql, lines, named, rows, status, series
+        self.routed = routed
         self.sent, self.searches, self.queries = [], [], []
         outer = self
 
@@ -63,7 +65,21 @@ class World:
                 outer.sent.append(("unsigned", channel))
                 return outer.status
 
-        self.world = harness.World(Compose(), Alerts(), None, Logs(), lambda message: None, ingress=Ingress())
+        class Broker:
+            def open(self):
+                outer.sent.append(("broker", "open"))
+
+            def close(self):
+                outer.sent.append(("broker", "close"))
+
+            def publish(self, exchange, message_type, message):
+                outer.sent.append((exchange, message_type, message))
+                if not outer.routed:
+                    raise harness.GameDayError("not routed")
+                return "sent-1"
+
+        self.world = harness.World(Compose(), Alerts(), None, Logs(), lambda message: None, broker=Broker(),
+                                   ingress=Ingress())
 
 
 class Plants(unittest.TestCase):
@@ -175,6 +191,80 @@ class RefundOverdue(unittest.TestCase):
         self.assertTrue(refund.first_step(World(sql=row).world)[0])
         self.assertFalse(refund.first_step(World(sql=row.replace("Captured", "NULL")).world)[0])
         self.assertFalse(refund.first_step(World(sql="").world)[0])
+
+
+class CaptureFailed(unittest.TestCase):
+    def test_it_plants_one_payment_asks_for_its_capture_once_and_clears_the_password(self):
+        stack = World()
+        capture.cause(stack.world)
+        (database, plant), opened, sent, closed = stack.sent
+        self.assertEqual("Payments", database)
+        self.assertIn(f"('{capture.ORDER_ID}', N'Authorised', 42.10, 'EUR',", plant)
+        self.assertEqual((("broker", "open"), ("broker", "close")), (opened, closed))
+        self.assertEqual((capture.ENDPOINT, capture.MESSAGE_TYPE,
+                          {"orderId": capture.ORDER_ID, "amount": 42.10, "currency": "EUR"}), sent)
+        self.assertNotIn(capture.ORDER_ID, {module.ORDER_ID for module in (pending, review, faults, refund)})
+
+    def test_a_publish_that_was_not_routed_still_clears_the_password(self):
+        stack = World(routed=False)
+        with self.assertRaises(harness.GameDayError):
+            capture.cause(stack.world)
+        self.assertEqual(("broker", "close"), stack.sent[-1])
+
+    def test_restore_removes_the_payment_and_the_review_it_raised_and_nothing_wider(self):
+        stack = World()
+        capture.restore(stack.world)
+        self.assertEqual(
+            [("Payments", f"DELETE FROM payments.PaymentIntents WHERE OrderId = '{capture.ORDER_ID}';"),
+             ("Ordering", f"DELETE FROM ordering.OrderReviews WHERE OrderId = '{capture.ORDER_ID}';")], stack.sent)
+
+    def test_every_planted_column_is_one_the_table_has_and_no_check_is_owed(self):
+        model = source("Payments.Infrastructure", "Persistence", "Migrations", "PaymentsDbContextModelSnapshot.cs")
+        entity = model.split('Entity("Payments.Domain.Intents.PaymentIntent"', 1)[1].split("b.HasKey", 1)[0]
+        mapped = set(re.findall(r'b\.Property<[^>]+>\("(\w+)"\)', entity)) | set(
+            re.findall(r'\.HasColumnName\("(\w+)"\)', entity))
+        columns = {column.strip() for column in
+                   re.search(r"\(([\w, \n]+)\)\s+VALUES", capture._PLANT).group(1).split(",")}
+        self.assertLessEqual(columns, mapped)
+        self.assertNotIn("NextCheckAt", columns)
+
+    def test_the_message_is_the_contracts_and_the_endpoint_the_hosts(self):
+        contract = (harness.ROOT / "src/BuildingBlocks/Common.Contracts/Payments/V1/Commands.cs").read_text(
+            encoding="utf-8")
+        self.assertIn("namespace Common.Contracts.Payments.V1;", contract)
+        self.assertIn("record CapturePayment(Guid OrderId, decimal Amount, string Currency);", contract)
+        self.assertIn(f'CommandsQueue = "{capture.ENDPOINT}";',
+                      source("Payments.Infrastructure", "Messaging", "DependencyInjection.cs"))
+
+    def test_the_reference_is_one_the_simulator_declines_the_capture_of(self):
+        mapping = (harness.ROOT / "deploy/compose/psp-simulator/mappings/capture-declined.json").read_text(
+            encoding="utf-8")
+        self.assertIn('"/v2/payments/psp_07_*/capture"', mapping)
+        self.assertIn(f'"code": "{capture.REASON}"', mapping)
+        self.assertIn("N'psp_07_gameday'", capture._PLANT)
+
+    def test_the_rule_counts_the_ends_that_took_no_money_of_the_counter_the_host_records(self):
+        outcomes = dict(re.findall(r'const string (\w+) = "(\w+)";', source(
+            "Payments.Application", "Intents", "TakeCapture", "TakeCaptureCommand.cs")))
+        self.assertEqual({"Captured", "Declined", "Voided", "Unchanged"}, set(outcomes))
+        matched = set(re.findall(r'payments_captures_total\{outcome=~"([\w|]+)"', rule(capture.ALERT)))
+        self.assertEqual({f"{outcomes['Declined']}|{outcomes['Voided']}"}, matched)
+        self.assertIn('"payments.captures"', source(
+            "Payments.Application", "Intents", "CapturePayment", "CaptureMetrics.cs"))
+
+    def test_the_query_and_the_log_line_are_the_runbooks(self):
+        self.assertIn(squash(capture._REFUSED), squash(runbook(capture.RUNBOOK)))
+        self.assertIn("The capture for order … of payment … failed", squash(runbook(capture.RUNBOOK)))
+        self.assertIn("The capture for order {OrderId} of payment {Reference} failed", source(
+            "Payments.Application", "Intents", "TakeCapture", "TakeCaptureHandler.cs"))
+
+    def test_the_first_step_needs_the_planted_payment_refused_for_the_simulators_reason(self):
+        row = (f"{capture.ORDER_ID.upper()}|Authorised|default|psp_07_gameday|42.1000|EUR|2026-12-07 10:00|"
+               f"{capture.REASON}")
+        self.assertTrue(capture.first_step(World(sql=row).world)[0])
+        self.assertFalse(capture.first_step(World(sql=row.replace("Authorised", "Captured")).world)[0])
+        self.assertFalse(capture.first_step(World(sql=row.replace(capture.REASON, "authorisation_voided")).world)[0])
+        self.assertFalse(capture.first_step(World(sql="").world)[0])
 
 
 class Review(unittest.TestCase):
