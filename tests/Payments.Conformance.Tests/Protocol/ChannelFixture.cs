@@ -1,6 +1,4 @@
 using PspSimulator;
-using WireMock.Server;
-using WireMock.Settings;
 using Xunit;
 
 namespace Payments.Conformance.Tests.Protocol;
@@ -9,9 +7,8 @@ namespace Payments.Conformance.Tests.Protocol;
 /// The channel the environment names, or with none the simulator, started here over its own mappings
 /// (ADR-259). The simulator needs no daemon, and a run that can reach neither fails; it is never skipped.
 /// </summary>
-public sealed class ChannelFixture : IAsyncLifetime
+public sealed partial class ChannelFixture : IAsyncLifetime
 {
-    private WireMockServer? _simulator;
     private HttpClient? _toChannel;
     private HttpClient? _toListener;
     private NotificationListener? _listener;
@@ -23,7 +20,11 @@ public sealed class ChannelFixture : IAsyncLifetime
         ConformanceSettings settings = ConformanceSettings.Read(Environment.GetEnvironmentVariable);
         Profile profile = Profile.Load(settings.ProfilePath);
 
-        Uri address = settings.BaseAddress ?? StartSimulator();
+        Uri? started = settings.BaseAddress;
+        if (started is null)
+            StartSimulator(ref started);
+        Uri address = started ?? throw new ConformanceException(
+            $"{ConformanceSettings.BaseAddressKey} is not set: outside the repository the suite is given a channel.");
         _toChannel = new HttpClient { BaseAddress = address };
         _listener = await NotificationListener.StartAsync(settings.Listen, settings.Channel, settings.Secret);
         _toListener = new HttpClient { BaseAddress = _listener.Address };
@@ -51,34 +52,13 @@ public sealed class ChannelFixture : IAsyncLifetime
         _toListener?.Dispose();
         if (_listener is not null)
             await _listener.DisposeAsync();
-        _simulator?.Stop();
+        StopSimulator();
     }
 
-    private Uri StartSimulator()
-    {
-        _simulator = WireMockServer.Start(
-            new WireMockServerSettings { Urls = ["http://127.0.0.1:0"], StartAdminInterface = true });
-        _simulator.ReadStaticMappings(Mappings());
+    // Both are the repository's alone, in ChannelFixture.Simulator.cs, which the image leaves out (ADR-262).
+    partial void StartSimulator(ref Uri? address);
 
-        return new Uri(_simulator.Urls[0] + "/");
-    }
-
-    // Where Compose mounts them from (§14.1), found from the solution above the test's own output.
-    private static string Mappings()
-    {
-        for (DirectoryInfo? directory = new(AppContext.BaseDirectory);
-            directory is not null;
-            directory = directory.Parent)
-        {
-            string mappings = Path.Combine(directory.FullName, "deploy", "compose", "psp-simulator", "mappings");
-            if (File.Exists(Path.Combine(directory.FullName, "Platform.slnx")) && Directory.Exists(mappings))
-                return mappings;
-        }
-
-        throw new ConformanceException(
-            $"{ConformanceSettings.BaseAddressKey} is not set, and no repository holding the simulator's mappings " +
-            $"is above {AppContext.BaseDirectory}: outside the repository the suite is given a channel.");
-    }
+    partial void StopSimulator();
 }
 
 /// <summary>One channel, one check at a time: the listener tells whose notification is whose by their order.</summary>
