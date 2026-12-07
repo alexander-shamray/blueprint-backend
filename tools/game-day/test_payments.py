@@ -12,6 +12,7 @@ import runbook_coverage as coverage
 from scenarios import payment_notifications_refused as refused
 from scenarios import payment_pending as pending
 from scenarios import payment_reconciliation_faults as faults
+from scenarios import payment_refund_overdue as refund
 from scenarios import payment_review as review
 
 PAYMENTS = harness.ROOT / "src" / "Services" / "Payments"
@@ -121,6 +122,59 @@ class Pending(unittest.TestCase):
         self.assertTrue(pending.first_step(World(sql=row + "NULL").world)[0])
         self.assertFalse(pending.first_step(World(sql=row + "2026-12-06 10:00").world)[0])
         self.assertFalse(pending.first_step(World(sql="").world)[0])
+
+
+class RefundOverdue(unittest.TestCase):
+    def test_it_plants_one_payment_and_one_refund_and_removes_only_them(self):
+        stack = World()
+        refund.cause(stack.world)
+        refund.restore(stack.world)
+        (database, payment), (_, planted), (_, remove) = stack.sent
+        self.assertEqual("Payments", database)
+        self.assertIn(f"('{refund.ORDER_ID}', N'Captured',", payment)
+        self.assertIn(f"('{refund.REFUND_ID}', '{refund.ORDER_ID}', 'Refund', 'Accepted',", planted)
+        self.assertEqual([("payments.Refunds", "RefundId", refund.REFUND_ID),
+                          ("payments.PaymentIntents", "OrderId", refund.ORDER_ID)],
+                         re.findall(r"DELETE FROM ([\w.]+) WHERE (\w+) = '([0-9a-f-]+)';", remove))
+        self.assertNotIn(refund.ORDER_ID, {module.ORDER_ID for module in (pending, review, faults)})
+
+    def test_every_planted_column_is_one_its_table_has(self):
+        model = source("Payments.Infrastructure", "Persistence", "Migrations", "PaymentsDbContextModelSnapshot.cs")
+        for name, plant in (("Intents.PaymentIntent", refund._PLANT_PAYMENT), ("Refunds.Refund", refund._PLANT_REFUND)):
+            with self.subTest(name):
+                entity = model.split(f'Entity("Payments.Domain.{name}"', 1)[1].split("b.HasKey", 1)[0]
+                mapped = set(re.findall(r'b\.Property<[^>]+>\("(\w+)"\)', entity)) | set(
+                    re.findall(r'\.HasColumnName\("(\w+)"\)', entity))
+                columns = re.search(r"\(([\w, \n]+)\)\s+VALUES", plant).group(1)
+                self.assertLessEqual({column.strip() for column in columns.split(",")}, mapped)
+
+    def test_the_plant_is_past_the_options_age_and_the_query_names_it(self):
+        options = source("Payments.Infrastructure", "Reconciliation", "ReconciliationOptions.cs")
+        days = int(re.search(r"RefundOverdueAge \{ get; set; \} = TimeSpan\.FromDays\((\d+)\);", options).group(1))
+        self.assertGreater(refund.AGE_DAYS, days)
+        self.assertIn(f"DATEADD(day, -{days}, SYSDATETIMEOFFSET())", refund._OVERDUE)
+
+    def test_the_reference_is_one_the_simulator_reads_with_no_refund(self):
+        mapping = (harness.ROOT / "deploy/compose/psp-simulator/mappings/get-captured.json").read_text(encoding="utf-8")
+        self.assertIn('"/v2/payments/psp_06_*"', mapping)
+        self.assertIn('\\"refunds\\":[]', mapping)
+        self.assertIn("N'psp_06_gameday'", refund._PLANT_PAYMENT)
+        self.assertIn("N'psp_06_gameday'", refund._PLANT_REFUND)
+
+    def test_the_query_is_the_runbooks_and_the_gauge_the_rules(self):
+        self.assertIn(squash(refund._OVERDUE), squash(runbook(refund.RUNBOOK)))
+        metrics = source("Payments.Infrastructure", "Reconciliation", "ReconciliationMetrics.cs")
+        self.assertIn('"payments.refunds.overdue"', metrics)
+        self.assertIn("(payments_refunds_overdue) > 0", rule(refund.ALERT))
+        self.assertIn("Overdue-refund gauge read failed", metrics)
+        self.assertIn("Overdue-refund gauge read failed", runbook(refund.RUNBOOK))
+
+    def test_the_first_step_needs_the_planted_refund_and_its_captured_payment(self):
+        row = (f"{refund.REFUND_ID.upper()}|{refund.ORDER_ID.upper()}|10.0000|EUR|gameday|2026-12-01|default|"
+               "psp_06_gameday|Captured|2026-12-07|1")
+        self.assertTrue(refund.first_step(World(sql=row).world)[0])
+        self.assertFalse(refund.first_step(World(sql=row.replace("Captured", "NULL")).world)[0])
+        self.assertFalse(refund.first_step(World(sql="").world)[0])
 
 
 class Review(unittest.TestCase):

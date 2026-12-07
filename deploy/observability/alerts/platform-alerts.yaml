@@ -591,3 +591,21 @@ groups:
             channel this host does not hold. While it lasts, a payment whose
             notification was lost is not found.
           runbook_url: docs/runbooks/payment-reconciliation-faults.md
+
+      # A count of refunds already past ReconciliationOptions.RefundOverdueAge,
+      # so no `for`: the wait is the metric. `max`, as every replica reads the
+      # one table. ADR-260 argues the age and why no channel is on the gauge.
+      - alert: PaymentRefundOverdue
+        expr: max by (service_name) (payments_refunds_overdue) > 0
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "A refund accepted and not settled within its age on {{ $labels.service_name }}"
+          description: >-
+            A provider took a refund and has not said, within the configured
+            age, whether the money went back. The customer is owed it and no
+            event has told them anything. Waiting settles only what the
+            provider is still making and the reconciliation loop still asks
+            about; the runbook tells that from a verdict that was lost.
+          runbook_url: docs/runbooks/payment-refund-overdue.md
