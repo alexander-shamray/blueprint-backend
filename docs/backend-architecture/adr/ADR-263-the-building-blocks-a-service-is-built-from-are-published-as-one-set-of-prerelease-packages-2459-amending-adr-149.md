@@ -57,7 +57,9 @@ five packages, and a pin that only a test project reads ships five that differ
 in nothing but their version. Nothing here deletes old ones. A push skips a
 version the feed holds, which ADR-149 refuses to do, and is safe here because a
 version belongs to one run of one commit; what it buys is that a rerun finishes
-a set pushed in part. A run's number starts again if `ci.yml` is renamed, and
+a set pushed in part, which is why the set is pushed before the assistant's two:
+a rerun's push of those is refused, and a refusal skips what follows. A run's
+number starts again if `ci.yml` is renamed, and
 its versions would then sort below those published, so a rename raises the
 prefix. No check compares the C# surface with the last version's: a break is
 found by the consumer's compiler. A pull request packs the set but publishes
