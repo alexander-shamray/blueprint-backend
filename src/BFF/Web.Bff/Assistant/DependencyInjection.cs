@@ -32,22 +32,24 @@ public static class DependencyInjection
 
         services.AddRateLimiter(limiter =>
         {
+            // Neither policy limits a subject that is not a GUID: it holds no conversation and can start none (§11.4).
             limiter.AddPolicy(
                 AssistantEndpoints.StartPolicy,
-                context => RateLimitPartition.GetFixedWindowLimiter(
-                    context.RequestServices.GetRequiredService<ICurrentUser>().Id,
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = context.RequestServices
-                            .GetRequiredService<IOptions<AssistantOptions>>()
-                            .Value
-                            .TurnsPerMinute,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0
-                    }));
+                context => context.RequestServices.GetRequiredService<ICurrentUser>().TryGetId(out Guid customer)
+                    ? RateLimitPartition.GetFixedWindowLimiter(
+                        customer,
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = context.RequestServices
+                                .GetRequiredService<IOptions<AssistantOptions>>()
+                                .Value
+                                .TurnsPerMinute,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        })
+                    : RateLimitPartition.GetNoLimiter(Guid.Empty));
 
             // Held for the stream's life, which no start limit bounds: each reconnect is a new request (ADR-204).
-            // A subject that is not a GUID holds no conversation, so its request is the route's 404 (§11.4).
             limiter.AddPolicy(
                 AssistantEndpoints.StreamPolicy,
                 context => context.RequestServices.GetRequiredService<ICurrentUser>().TryGetId(out Guid customer)

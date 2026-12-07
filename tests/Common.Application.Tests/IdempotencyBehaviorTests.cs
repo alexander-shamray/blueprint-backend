@@ -266,6 +266,22 @@ public class IdempotencyBehaviorTests
     }
 
     [Fact]
+    public async Task A_caller_whose_subject_is_not_a_guid_claims_under_a_segment_of_its_own_and_gets_the_refusal()
+    {
+        // Apart from "system", so no such caller names a message-borne command's key (§8.5).
+        RecordingIdempotencyStore store = new();
+        string key = $"non-guid:{ProtectedCommand.OperationName}:{Command}";
+
+        Result<Guid> result = await Behaviour(store, StubCurrentUser.WithoutGuidSubject()).HandleAsync(
+            new ProtectedCommand(Command),
+            () => Task.FromResult(Result.Failure<Guid>(Error.NotFound("test.not_found", "No."))),
+            TestContext.Current.CancellationToken);
+
+        result.Error.Code.ShouldBe("test.not_found");
+        store.Calls.ShouldBe([$"claim {key}", $"release {key}"]);
+    }
+
+    [Fact]
     public void The_operation_segment_is_declared_and_is_not_the_type_name()
     {
         ProtectedCommand.OperationName.ShouldNotBe(nameof(ProtectedCommand));

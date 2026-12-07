@@ -81,6 +81,34 @@ public sealed class OrderOwnershipTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_caller_whose_subject_is_not_a_guid_gets_the_same_404()
+    {
+        OrderId order = await SeedOrderAsync(Bob);
+
+        HttpResponseMessage response = await CancelAsSubjectAsync(
+            order,
+            "service-account-1",
+            OrderingPermissions.Cancel);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await StatusOfAsync(order)).ShouldBe(nameof(OrderStatus.AwaitingStock));
+    }
+
+    [Fact]
+    public async Task An_admin_claim_is_asked_of_a_caller_whose_subject_is_not_a_guid()
+    {
+        OrderId order = await SeedOrderAsync(Bob);
+
+        HttpResponseMessage response = await CancelAsSubjectAsync(
+            order,
+            "service-account-1",
+            $"{OrderingPermissions.Cancel} orders:admin");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await StatusOfAsync(order)).ShouldBe(nameof(OrderStatus.Cancelled));
+    }
+
+    [Fact]
     public async Task An_unauthenticated_caller_gets_401_and_never_reaches_the_handler()
     {
         // The group's RequireAuthorization, one of two independent refusals beside the handler's guard.
@@ -133,12 +161,19 @@ public sealed class OrderOwnershipTests(ServiceFixture fixture) : IAsyncLifetime
         OrderId order,
         Guid? asUser,
         string? permissions = null,
+        string reason = CancelReasons.CustomerRequest) =>
+        CancelAsSubjectAsync(order, asUser?.ToString(), permissions, reason);
+
+    private Task<HttpResponseMessage> CancelAsSubjectAsync(
+        OrderId order,
+        string? subject,
+        string? permissions,
         string reason = CancelReasons.CustomerRequest)
     {
         HttpClient client = fixture.Factory.CreateClient();
-        if (asUser is not null)
+        if (subject is not null)
         {
-            client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, asUser.ToString());
+            client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, subject);
             client.DefaultRequestHeaders.Add(
                 TestAuthHandler.PermissionsHeader,
                 permissions ?? OrderingPermissions.Cancel);

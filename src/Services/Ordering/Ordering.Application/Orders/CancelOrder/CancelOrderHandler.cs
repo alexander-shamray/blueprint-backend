@@ -19,7 +19,7 @@ public sealed class CancelOrderHandler(IOrderRepository orders, ICurrentUser cur
         // a loaded aggregate, not one of OrderingPermissions' policies (§11.4).
         if (!command.IsSystemInitiated &&
             (!currentUser.IsAuthenticated ||
-                (order.CustomerId.Value != currentUser.Id &&
+                ((!currentUser.TryGetId(out Guid caller) || order.CustomerId.Value != caller) &&
                     !currentUser.HasPermission("orders:admin"))))
         {
             return Result.Failure(OrderErrors.NotFound);

@@ -441,6 +441,39 @@ public sealed class AssistantEndpointTests
     }
 
     [Fact]
+    public async Task A_caller_whose_subject_is_not_a_guid_writes_to_a_conversation_as_to_an_unknown_one()
+    {
+        // One permit a minute, so a second turn answering 404 shows the start limiter lets this caller past.
+        await using AssistantFactory factory = new(Setting(nameof(AssistantOptions.TurnsPerMinute), "1"));
+        using HttpClient owner = As(factory, _customer);
+        using HttpClient service = factory.CreateClient();
+        service.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "service-account-1");
+        string id = await OpenAsync(owner);
+        string conversation = $"/v1/assistant/conversations/{id}";
+
+        HttpResponseMessage[] answers =
+        [
+            await service.PostAsJsonAsync($"{conversation}/turns", new { text = "Hello" }, Ct),
+            await service.PostAsJsonAsync($"{conversation}/turns", new { text = "Hello" }, Ct),
+            await service.PostAsJsonAsync(
+                $"{conversation}/tool-results",
+                new { callId = "call-1", ok = true, content = "Done" },
+                Ct),
+            await service.PostAsync($"{conversation}/cancel", content: null, Ct),
+            await service.DeleteAsync(conversation, Ct)
+        ];
+
+        answers.Select(a => a.StatusCode).ShouldAllBe(status => status == HttpStatusCode.NotFound);
+        foreach (HttpResponseMessage answer in answers)
+        {
+            (await answer.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("title").GetString()
+                .ShouldBe("No such conversation");
+        }
+
+        (await owner.GetAsync(conversation, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task The_customer_s_text_reaches_the_provider_with_its_contact_details_redacted()
     {
         await using AssistantFactory factory = new();

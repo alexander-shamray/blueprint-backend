@@ -90,8 +90,14 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
         return result;
     }
 
-    // Bound from the principal (§11.4); every unauthenticated caller shares one segment, a residual §8.5 argues.
-    private string Subject() => currentUser.IsAuthenticated ? currentUser.Id.ToString() : "system";
+    // Bound from the principal (§11.4); callers with no GUID subject share a segment, residuals §8.5 argues.
+    private string Subject()
+    {
+        if (!currentUser.IsAuthenticated)
+            return "system";
+
+        return currentUser.TryGetId(out Guid id) ? id.ToString() : "non-guid";
+    }
 
     // Only a success's value is stored, since a Result survives no JSON round trip (§8.5).
     private static string Capture(TResult result, string fingerprint)
