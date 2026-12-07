@@ -1056,9 +1056,10 @@ invisible to a handler test that asserts on `Result.Failure` alone.
 > `WebApplication` host can.** Delete the line from a host's `Program.cs` and
 > every test in the repository stays green. `WebApplication` adds the
 > authentication and authorization middleware **itself** whenever the matching
-> services are registered; an explicit call moves them earlier in the pipeline,
-> which is what a composition root wants — they have to sit above anything that
-> logs the caller — but it is not what puts them there.
+> services are registered, ahead of everything the host adds; an explicit call
+> moves them later in the pipeline, below the exception handler and the
+> correlation ID, which is what a composition root wants
+> ([§4.2](04-solution-structure.md)), but it is not what puts them there.
 >
 > Keep the explicit calls: they are §4.2's specified shape, they are required
 > by any host that is not a `WebApplication`, and a pipeline whose order is
