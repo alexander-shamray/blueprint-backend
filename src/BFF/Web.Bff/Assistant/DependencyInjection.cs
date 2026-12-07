@@ -47,18 +47,21 @@ public static class DependencyInjection
                     }));
 
             // Held for the stream's life, which no start limit bounds: each reconnect is a new request (ADR-204).
+            // A subject that is not a GUID holds no conversation, so its request is the route's 404 (§11.4).
             limiter.AddPolicy(
                 AssistantEndpoints.StreamPolicy,
-                context => RateLimitPartition.GetConcurrencyLimiter(
-                    context.RequestServices.GetRequiredService<ICurrentUser>().Id,
-                    _ => new ConcurrencyLimiterOptions
-                    {
-                        PermitLimit = context.RequestServices
-                            .GetRequiredService<IOptions<AssistantOptions>>()
-                            .Value
-                            .StreamsPerCustomer,
-                        QueueLimit = 0
-                    }));
+                context => context.RequestServices.GetRequiredService<ICurrentUser>().TryGetId(out Guid customer)
+                    ? RateLimitPartition.GetConcurrencyLimiter(
+                        customer,
+                        _ => new ConcurrencyLimiterOptions
+                        {
+                            PermitLimit = context.RequestServices
+                                .GetRequiredService<IOptions<AssistantOptions>>()
+                                .Value
+                                .StreamsPerCustomer,
+                            QueueLimit = 0
+                        })
+                    : RateLimitPartition.GetNoLimiter(Guid.Empty));
 
             // §10.3's write, with the code that tells a client this host refused rather than the gateway (§10.5).
             // No Retry-After: its one form is the gateway's RetryAfterHeader, which this host cannot reference.

@@ -24,8 +24,9 @@ internal sealed class PreferencesService(IDispatcher dispatcher, ICurrentUser us
 
     public override async Task<PreferencesReply> Get(GetPreferencesRequest request, ServerCallContext context)
     {
-        IReadOnlyList<PreferenceState> states =
-            await dispatcher.QueryAsync(new GetPreferencesQuery(user.Id), context.CancellationToken);
+        IReadOnlyList<PreferenceState> states = await dispatcher.QueryAsync(
+            new GetPreferencesQuery(user.TryGetId(out Guid subject) ? subject : null),
+            context.CancellationToken);
 
         PreferencesReply reply = new();
         reply.Preferences.AddRange(states.Select(Wire));

@@ -125,7 +125,9 @@ public static class AssistantEndpoints
         group.MapGet(
             "/conversations/{id}",
             Results<Ok<ConversationView>, ProblemHttpResult> (string id, ICurrentUser user) =>
-                core.Find(CallerOf(user), id) is { } session ? TypedResults.Ok(session.View()) : Unknown(id));
+                user.TryGetId(out _) && core.Find(CallerOf(user), id) is { } session
+                    ? TypedResults.Ok(session.View())
+                    : Unknown(id));
 
         group
             .MapPost(
@@ -176,7 +178,7 @@ public static class AssistantEndpoints
             "/conversations/{id}/events",
             async Task (string id, long? after, HttpContext context, ICurrentUser user, CancellationToken ct) =>
             {
-                if (core.Find(CallerOf(user), id) is not { } session)
+                if (!user.TryGetId(out _) || core.Find(CallerOf(user), id) is not { } session)
                 {
                     await Unknown(id).ExecuteAsync(context);
 

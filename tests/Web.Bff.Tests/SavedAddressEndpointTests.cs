@@ -54,6 +54,19 @@ public sealed class SavedAddressEndpointTests(BffServiceFixture fixture) : IAsyn
     }
 
     [Fact]
+    public async Task A_caller_whose_subject_is_not_a_guid_is_answered_as_one_with_none_saved()
+    {
+        using HttpClient client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "service-account-1");
+
+        HttpResponseMessage response = await client.GetAsync(Route, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        body.RootElement.GetProperty("code").GetString().ShouldBe("address.not_found");
+    }
+
+    [Fact]
     public async Task A_saved_address_is_read_back_as_it_was_sent()
     {
         using HttpClient client = As(_buyer);

@@ -26,14 +26,19 @@ public static class OrderEndpoints
                     OrderReader orders,
                     CancellationToken ct,
                     int limit = OrderPage.DefaultLimit) =>
-                    Results.Ok(await orders.ListAsync(user.Id, cursor, limit, ct)))
+                    Results.Ok(
+                        user.TryGetId(out Guid buyer)
+                            ? await orders.ListAsync(buyer, cursor, limit, ct)
+                            : new CursorPage<OrderSummary>([], null)))
             .WithName("ListOrders");
 
         group
             .MapGet(
                 "/{id:guid}",
                 async (Guid id, ICurrentUser user, OrderReader orders, CancellationToken ct) =>
-                    (await orders.FindAsync(user.Id, id, ct)).ToHttpResult())
+                    (user.TryGetId(out Guid buyer)
+                        ? await orders.FindAsync(buyer, id, ct)
+                        : Result.Failure<OrderDetail>(OrderReadErrors.NotFound)).ToHttpResult())
             .WithName("GetOrder");
 
         // ADR-108: the detail route's answer first, then its changes. A 404 is answered before a stream opens.
@@ -49,12 +54,14 @@ public static class OrderEndpoints
                     OrderEventStream stream,
                     CancellationToken ct) =>
                 {
-                    Result<OrderDetail> first = await orders.FindAsync(user.Id, id, ct);
+                    Result<OrderDetail> first = user.TryGetId(out Guid buyer)
+                        ? await orders.FindAsync(buyer, id, ct)
+                        : Result.Failure<OrderDetail>(OrderReadErrors.NotFound);
 
                     if (first.IsFailure)
                         return first.ToHttpResult();
 
-                    await stream.RunAsync(context, user.Id, first.Value, lastEventId, ct);
+                    await stream.RunAsync(context, buyer, first.Value, lastEventId, ct);
 
                     return Results.Empty;
                 })

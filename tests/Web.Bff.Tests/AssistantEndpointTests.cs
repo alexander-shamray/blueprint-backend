@@ -425,6 +425,22 @@ public sealed class AssistantEndpointTests
     }
 
     [Fact]
+    public async Task A_caller_whose_subject_is_not_a_guid_reads_a_conversation_as_an_unknown_one()
+    {
+        await using AssistantFactory factory = new();
+        using HttpClient owner = As(factory, _customer);
+        using HttpClient service = factory.CreateClient();
+        service.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "service-account-1");
+        string id = await OpenAsync(owner);
+
+        HttpResponseMessage view = await service.GetAsync($"/v1/assistant/conversations/{id}", Ct);
+        HttpResponseMessage events = await service.GetAsync($"/v1/assistant/conversations/{id}/events", Ct);
+
+        view.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        events.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task The_customer_s_text_reaches_the_provider_with_its_contact_details_redacted()
     {
         await using AssistantFactory factory = new();
