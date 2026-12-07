@@ -263,8 +263,7 @@ class TouchSetGrammar(unittest.TestCase):
         # GitHub renders an indented or pipeless row, or one with a tab beside its label, as a table row the row
         # patterns never read, so a hidden `| Class | E |` beside a shown ` | Class | D |` would be judged as E. The
         # first seven rows are the payload's test_pr_helpers.py's, as are most of the rest, which pr-locality.sh
-        # refuses the same way. Only this gate refuses a label spelled by a character reference, a non-ASCII letter
-        # or a tag with a quoted `>`, shown as the table while the rows read are elsewhere, on either side of them.
+        # refuses the same way; README.md says which labels only this gate refuses.
         table = "| Class | D |\n| Touch set | docs/x.md |\n"
         for row in (" | Class | E |", "   | Touch set | src/y.py |", "Class | E |", "Touch set | src/y.py |",
                     "|\tClass | E |", "\t| Class | E |", "| Touch set\t| src/y.py |", "| class | E |",
