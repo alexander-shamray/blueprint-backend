@@ -20,6 +20,8 @@ public sealed class Profile
     public const string KeyReuse = "keyReuse";
     public const string ReadFollowsWrites = "readFollowsWrites";
     public const string FindByKey = "findByKey";
+    public const string RefusedRedelivery = "refusedRedelivery";
+    public const string UnansweredRedelivery = "unansweredRedelivery";
 
     /// <summary>Every scenario an amount selects; a profile names each or excuses it.</summary>
     public static readonly IReadOnlyList<string> Scenarios =
@@ -29,7 +31,10 @@ public sealed class Profile
     ];
 
     /// <summary>The checks no amount selects, which a profile may excuse and nothing else does.</summary>
-    public static readonly IReadOnlyList<string> Rules = [KeyReuse, ReadFollowsWrites, FindByKey];
+    public static readonly IReadOnlyList<string> Rules =
+    [
+        KeyReuse, ReadFollowsWrites, FindByKey, RefusedRedelivery, UnansweredRedelivery
+    ];
 
     private readonly Dictionary<string, long> _amounts;
 

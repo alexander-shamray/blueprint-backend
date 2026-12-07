@@ -24,10 +24,14 @@ public static partial class ProtocolChecks
         VerdictAsync(target, Profile.ActionDeclined, Declined, Fault.None, ct);
 
     private static Task RefusedNotificationAsync(Target target, CancellationToken ct) =>
-        VerdictAsync(target, Profile.ActionApproved, Authorised, Fault.Refuse, ct);
+        target.Excused(Profile.RefusedRedelivery)
+            ? Task.CompletedTask
+            : VerdictAsync(target, Profile.ActionApproved, Authorised, Fault.Refuse, ct);
 
     private static Task UnansweredNotificationAsync(Target target, CancellationToken ct) =>
-        VerdictAsync(target, Profile.ActionApproved, Authorised, Fault.Drop, ct);
+        target.Excused(Profile.UnansweredRedelivery)
+            ? Task.CompletedTask
+            : VerdictAsync(target, Profile.ActionApproved, Authorised, Fault.Drop, ct);
 
     private static Task RefundSucceededAsync(Target target, CancellationToken ct) =>
         SettledAsync(target, Profile.RefundSucceeded, RefundSucceeded, "succeeded", ct);

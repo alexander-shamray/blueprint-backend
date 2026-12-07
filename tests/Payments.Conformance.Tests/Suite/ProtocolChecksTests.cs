@@ -100,6 +100,29 @@ public sealed class ProtocolChecksTests
         said.ShouldBe(["excused, keyReuse: It keeps no key."]);
     }
 
+    [Theory]
+    [InlineData(
+        "refusedRedelivery",
+        "a notification refused with 409 is sent again as the same event",
+        "a notification left unanswered is sent again as the same event")]
+    [InlineData(
+        "unansweredRedelivery",
+        "a notification left unanswered is sent again as the same event",
+        "a notification refused with 409 is sent again as the same event")]
+    public async Task Each_redelivery_check_is_excused_by_itself(string rule, string excused, string held)
+    {
+        string excusing = Strict.Replace(
+            "\"scenarios\"",
+            $"\"excused\": {{ \"{rule}\": \"It sends again later.\" }}, \"scenarios\"",
+            StringComparison.Ordinal);
+        List<string> said = [];
+
+        await RunAsync(Flaw.NeverSendsAgain, excused, said, excusing);
+
+        said.ShouldBe([$"excused, {rule}: It sends again later."]);
+        await Should.ThrowAsync<ConformanceException>(() => RunAsync(Flaw.NeverSendsAgain, held, [], excusing));
+    }
+
     private static async Task RunAsync(Flaw flaw, string check, List<string> said, string profile = Strict)
     {
         await using ReferenceProvider provider = await ReferenceProvider.StartAsync(flaw);
