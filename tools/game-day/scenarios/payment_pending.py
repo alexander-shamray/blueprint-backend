@@ -12,10 +12,10 @@ RUNBOOK = "payment-pending.md"
 IMPACT = "none"
 ALERT = "PaymentPendingOverdue"
 FORCED_THROUGH_SQL = True
-# ReconciliationOptions.Tick to claim the row, then Interval to the second check: `increase` reads a series' first
+# ReconciliationOptions.Tick to claim the row, then Interval to the second check: `delta` reads a series' first
 # sample as nothing, and on a stack that has checked no pending payment the first check is that sample.
 DEADLINE = harness.Deadline(signal_seconds=15 + 60 + 15)
-# `increase(...[30m])` holds the planted age until its last sample leaves the window.
+# `delta(...[30m])` holds the planted age until its last sample leaves the window.
 SETTLE = harness.Deadline(signal_seconds=30 * 60)
 ORDER_ID = "6a3e0000-0000-4000-8000-0000000000a1"
 DATABASE = "Payments"

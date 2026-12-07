@@ -460,16 +460,16 @@ groups:
 
   - name: platform-payments
     rules:
-      # The highest bucket a check filled in the window, read at
-      # ReconciliationMetrics.Overdue, which the histogram exports as a bound.
-      # The window is twice ReconciliationOptions.MaxInterval, so two checks at
-      # the ceiling share it. No `for`, as the lanes argue: the wait is the
-      # metric. ADR-256 argues the age.
+      # The highest bucket a check filled, read at ReconciliationMetrics.Overdue,
+      # a bound the histogram exports (ADR-256). `delta`: `increase` stops its
+      # extrapolation at zero, so a bucket that began at none reads less than one
+      # above it, and an ordinary check as overdue. The window is twice
+      # ReconciliationOptions.MaxInterval. No `for`: the wait is the metric.
       - alert: PaymentPendingOverdue
         expr: |
           histogram_quantile(
             1,
-            sum by (service_name, channel, le) (increase(payments_reconciliation_pending_age_seconds_bucket[30m]))
+            sum by (service_name, channel, le) (delta(payments_reconciliation_pending_age_seconds_bucket[30m]))
           ) > 3600
         labels:
           severity: ticket

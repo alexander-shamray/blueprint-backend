@@ -123,6 +123,10 @@ class Pending(unittest.TestCase):
         self.assertGreater(pending.AGE_HOURS, hours)
         self.assertIn(f"DATEADD(hour, -{hours}, SYSDATETIMEOFFSET())", pending._OVERDUE)
 
+    def test_the_rule_scales_every_bucket_alike(self):
+        """`increase` scales a bucket that began at none less, and a bucket above it then reads as filled."""
+        self.assertIn("(delta(payments_reconciliation_pending_age_seconds_bucket[30m]))", rule(pending.ALERT))
+
     def test_the_reference_is_one_the_simulator_reads_as_pending(self):
         mapping = (harness.ROOT / "deploy/compose/psp-simulator/mappings/get-pending-display.json").read_text(
             encoding="utf-8")
