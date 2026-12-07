@@ -1089,15 +1089,15 @@ carries none either, so the `WHERE` clause cannot be pointed at another
 customer; and `CancelOrderHandler` above resolves ownership against the loaded
 aggregate rather than against anything the caller sent.
 
-**An owner's read, and a write that checks who owns the resource it loaded, take
-the subject with `TryGetId`; any other write that needs the subject takes
-`Id`.** A subject that is not a GUID is an authenticated caller who owns
-nothing, so a read answers it as it answers any such caller, and never with a
-500: [§10.7](10-api-gateway.md)'s 404 for one resource, an empty page for a
-list, and the defaults where a subject who has set nothing is shown them. A
-write that checks the owner answers the 404 it gives any other stranger, and a
-permission that overrides ownership is still asked. A limiter the BFF partitions
-by `ICurrentUser`'s subject lets that caller past, since the request behind it
+**An owner's read, and a write that answers 404 to a caller who does not own its
+resource, take the subject with `TryGetId`; any other write that needs the
+subject takes `Id`.** A subject that is not a GUID is an authenticated caller
+who owns nothing, so a read answers it as it answers any such caller, and never
+with a 500: [§10.7](10-api-gateway.md)'s 404 for one resource, an empty page for
+a list, and the defaults where a subject who has set nothing is shown them. Such
+a write answers the 404 it gives any other stranger, and a permission that
+overrides ownership is still asked. A limiter the BFF partitions by
+`ICurrentUser`'s subject lets that caller past, since the request behind it
 holds no stream and starts no work, and [§8.5](08-caching-redis.md) says which
 segment its idempotency key takes. A write that creates a record, or that
 changes the one kept under the caller's own subject, has no subject to write
