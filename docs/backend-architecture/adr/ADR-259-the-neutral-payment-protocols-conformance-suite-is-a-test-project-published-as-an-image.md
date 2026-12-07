@@ -98,6 +98,12 @@ is not a scenario here: it is Payments' handling, which
 [ADR-255](ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)
 owns, and a channel does nothing differently for it.
 
+**Amended by
+[ADR-262](ADR-262-each-redelivery-check-is-excused-by-itself-and-the-conformance-image-carries-the-checks-alone-2426-amending-adr-259.md)**:
+each redelivery check is a rule a profile excuses by itself, beside the three
+named above, and excusing the approval still excuses both. The image no longer
+carries the suite's own tests or the simulator it starts in process.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
