@@ -29,6 +29,10 @@ hold one to the suite:
      ghcr.io/<owner>/<repository>/payments-conformance:main
    ```
 
+   This repository's `payments-conformance` package is public: a pull needs
+   no login. Visibility is a registry setting no workflow sets, so it is the
+   owner's to keep, and a fork's package has its own.
+
 It exits 0 when every check held. Read the lines it prints that begin
 `conformance:` beside the result: each is a check the profile excused, and
 an excused check passes. The image is signed and attested as every image
