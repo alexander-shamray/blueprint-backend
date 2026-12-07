@@ -157,10 +157,26 @@ Work it in this order:
    real `ShipmentDispatched` land.
 3. **If not**, this becomes a cancellation and a customer conversation.
    Neither is automatable from here, which is the whole reason a human was
-   paged. Send `CancelOrder` (§11.4's endpoint): Payments voids the
-   authorisation off the `OrderCancelled` it publishes, or refunds what a
-   `CapturePayment` had already taken (ADR-257), so nothing is returned at
-   the provider by hand. **Confirm it; do not assume it**:
+   paged. Send `CancelOrder`, which is §11.4's endpoint. The order is the
+   customer's and not the caller's, so `$STAFF_TOKEN` is a `commerce-api`
+   token holding `orders:cancel`, which the endpoint asks for, and
+   `orders:admin`, without which it answers `404` as for an order that does
+   not exist. No shipped login holds `orders:admin`
+   (`deploy/compose/README.md`): grant that role to the operator's own
+   account in the identity provider and take a token after the grant.
+   `$GATEWAY` is the gateway's base address and `$ORDER_ID` the row's
+   `OrderId`:
+
+   ```bash
+   curl -X POST -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: application/json" \
+     -d '{"reason": "customer_request"}' \
+     "$GATEWAY/api/v1/orders/$ORDER_ID/cancel"
+   ```
+
+   Payments voids the authorisation off the `OrderCancelled` the order then
+   publishes, or refunds what a `CapturePayment` had already taken (ADR-257),
+   so nothing is returned at the provider by hand. **Confirm it; do not
+   assume it**:
    `GET /api/v1/payments/{orderId}` through the gateway with a
    `payments:admin` token lists the void or the refund in `refunds`. A
    refund that reads `Accepted` is on its way, and one that reads `Failed`
@@ -744,8 +760,9 @@ instruction, and `CurrentState` is half of it**:
      a fault on `ordering-commands`
      ([`error-queue.md`](error-queue.md)). **Recover the cancellation
      rather than the money**: work whichever of those two it is, and if
-     neither shows anything, send `CancelOrder` (§11.4's endpoint), which
-     publishes `OrderCancelled` and gives Payments the void it consumes.
+     neither shows anything, send `CancelOrder` as step 3 of
+     [`not_despatched`](#not_despatched) does, with the permissions it names,
+     which publishes `OrderCancelled` and gives Payments the void it consumes.
      `Order.Cancel` returns without raising on an order already cancelled,
      so a hand-sent one that races the staged copy costs nothing. Refunding
      by hand here is the same duplicate the live-instance branch warns
@@ -982,7 +999,8 @@ while this row is open raises none, so read them all.
    `POST /api/v1/payments/{orderId}/refunds` through the gateway.
    `$STAFF_TOKEN` is step 1's token, holding `payments:admin`; on a local
    stack it is the `demo` login's, taken as `deploy/compose/README.md`
-   shows. The amount, currency and reason below are an example:
+   shows. `$GATEWAY` is the gateway's base address and `$ORDER_ID` the row's
+   `OrderId`. The amount, currency and reason below are an example:
 
    ```bash
    REFUND_ID=$(uuidgen)
