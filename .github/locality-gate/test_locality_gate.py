@@ -273,7 +273,10 @@ class TouchSetGrammar(unittest.TestCase):
                     "| **Class** | E |", "| `Class` | E |", "| _Touch set_ | src/y.py |",
                     # As the page shows the label: references decoded, markup dropped, forms folded, look-alikes.
                     "| Cl&#97;ss | E |", "| &#67;lass | E |", "| <b>Class</b> | E |", "| Class<!-- x --> | E |",
-                    "| Cl\\ass | E |", "| Сlass | E |", "| Ｃｌａｓｓ | E |",
+                    "| Cl\\ass | E |", "| Сlass | E |", "| Ｃｌａｓｓ | E |", "| Τouch set | src/y.py |",
+                    "| Тоuсh ѕеt | src/y.py |", "| СӀаѕѕ | E |", "| Ϲlαss | E |", "| Touϲһ set | src/y.py |",
+                    "| Clάss | E |", "| ΤΟUCH SЁT | src/y.py |", "| Tσuch set | src/y.py |",
+                    "| Тоцch set | src/y.py |", "| *Тоиch set* | src/y.py |",
                     "| Touch set | src/y.py |", "| Cla​ss | E |", "> - | Class | E |",
                     "| Class: | E |", "| [Class](x) | E |", "| CIass | E |", "| C1ass | E |",
                     "| Cláss | E |", "| Clㅤass | E |", "| Touch-set | src/y.py |",
@@ -296,6 +299,27 @@ class TouchSetGrammar(unittest.TestCase):
         # The same spelling inside a fence is an example, and is still skipped.
         self.assertEqual(read_rows("```\n | Class | E |\nClass | E |\n| class | E |\n> | Class | E |\n```\n"
                                    + table), (["D"], ["docs/x.md"]))
+
+    def test_a_cell_in_another_script_of_a_label_s_length_is_no_row(self) -> None:
+        # A Cyrillic or Greek letter listed as drawing as one label letter, or as none, is read so, so a word in
+        # either script that merely has a label's length is another table's cell. A letter neither list names, of
+        # those scripts or another, still counts as a look-alike, failing closed.
+        table = "| Class | D |\n| Touch set | docs/x.md |\n"
+        # Сбаѕѕ differs from the label only by б, so it passes only while `_DRAWS_AS_NONE` names б.
+        for row in ("| Файлы | x |", "| Описание | x |", "| Слово | x |", "| Κλάση | x |", "| Ετικέτες | x |",
+                    "| Сбаѕѕ | x |"):
+            with self.subTest(row=row):
+                self.assertEqual(read_rows(table + row + "\n"), (["D"], ["docs/x.md"]))
+        # A mark lengthens no label: neither an iota subscript, which case folding makes a second letter, nor a
+        # standalone ypogegrammeni. п and г draw as ū and ī in the Serbian italic forms.
+        for row in ("| Ꮯlass | E |", "| Ццццц | x |", "| σσσσσ | x |", "| Toμch set | x |", "| Cλass | E |",
+                    "| Clᾳss | E |", "| Toucῃ set | x |", "| Clas\N{COMBINING GREEK YPOGEGRAMMENI}s | E |",
+                    "| Toпch set | x |", "| Clгss | E |"):
+            with self.subTest(row=row), self.assertRaisesRegex(
+                    InputRefused, "^a Class or Touch set row is indented, quoted, listed, marked up, in another case "
+                                  "or in look-alike letters, has no leading pipe or has a tab beside its label, "
+                                  "which GitHub may still show as the table$"):
+                read_rows(table + row + "\n")
 
     def test_a_row_after_an_html_block_start_is_refused(self) -> None:
         # GitHub folds a `<details>` away and drops a `<script>`, markdown inside included and past blank lines, and

@@ -56,6 +56,15 @@ _AUTOLINK = re.compile(r"<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<
 _INVISIBLE = frozenset("ᅟᅠ⠀ㅤﾠ")
 _SKELETON = str.maketrans("1i0", "llo")
 _LABELS = ("class", "touchset")
+# Cyrillic and Greek letters, stripped of their marks and case folded (`_fold`): those that draw as one label
+# letter, upright or italic, read as that letter, and those that draw as none, upright or italic and in the Serbian
+# and Macedonian italic forms too, as no letter. Every other letter, of these scripts (σ, which NFKC and case
+# folding make of the lunate sigma, ц, и, й, л, у, г, п, δ, θ, λ, μ and ν among them) or of any other, still counts
+# as a look-alike of any, failing closed.
+_CONFUSABLE = {"с": "c", "ӏ": "l", "і": "l", "а": "a", "ѕ": "s", "т": "t", "о": "o", "һ": "h", "н": "h", "е": "e",
+               "ι": "l", "α": "a", "τ": "t", "ο": "o", "υ": "u", "η": "h", "ε": "e"}
+_DRAWS_AS_NONE = frozenset("бвджзкмрфхчшщъыьюя" "βγζκξπρφχψω")
+_COVERED = ("CYRILLIC ", "GREEK ")
 # What CommonMark passes through as raw HTML and GitHub never shows: a comment, which `-->` ends, and a processing
 # instruction, declaration or CDATA section, which the HTML parser drops up to the first `>`.
 _HIDING_OPENER = re.compile(r"<!--|<\?|<!\[CDATA\[|<![A-Za-z]")
@@ -314,8 +323,7 @@ def _rowish(line: str) -> bool:
     """Whether GitHub could render the line as a Class or Touch set row, in any spelling.
 
     The label is read as its skeleton: references decoded, markup dropped, forms folded, case ignored, letters and
-    digits alone kept, invisible ones dropped, look-alike ASCII folded. A non-ASCII letter where the row's has an
-    ASCII one counts as a look-alike, failing closed where only a confusables table could tell them apart."""
+    digits alone kept, invisible ones dropped, look-alike ASCII folded, and other letters read by `_draws_as`."""
     rest = line[_ROW_LEAD.match(line).end():]
     # Which pipe ends the cell turns on backslash escapes, so the label before each one is judged.
     return any(_looks_like_a_label(rest[:at]) for at, char in enumerate(rest) if char == "|")
@@ -333,10 +341,29 @@ def _looks_like_a_label(text: str) -> bool:
 
 
 def _is_a_label(text: str) -> bool:
-    label = unicodedata.normalize("NFKC", text).casefold()
+    label = "".join(map(_fold, unicodedata.normalize("NFKC", text)))
     label = "".join(c for c in label if c.isalnum() and c not in _INVISIBLE).translate(_SKELETON)
-    return any(len(label) == len(want) and all(a == b or not a.isascii() for a, b in zip(label, want))
-               for want in _LABELS)
+    return any(len(label) == len(want) and all(map(_draws_as, label, want)) for want in _LABELS)
+
+
+def _fold(char: str) -> str:
+    # A mark draws no letter of its own, and a covered letter is folded from its base, so neither a ypogegrammeni,
+    # which case folding makes an ι, nor a Greek letter whose fold is two letters lengthens the label.
+    if unicodedata.combining(char):
+        return ""
+    if unicodedata.name(char, "").startswith(_COVERED):
+        return unicodedata.normalize("NFD", char)[0].casefold()
+    return char.casefold()
+
+
+def _draws_as(letter: str, want: str) -> bool:
+    if letter.isascii():
+        return letter == want
+    if not unicodedata.name(letter, "").startswith(_COVERED):
+        return True
+    if letter in _CONFUSABLE:
+        return _CONFUSABLE[letter] == want
+    return letter not in _DRAWS_AS_NONE
 
 
 def _cell(rest: str, row: str) -> str:
