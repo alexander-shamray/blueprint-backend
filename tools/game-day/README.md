@@ -326,9 +326,10 @@ dispatch is what times them. Each plant is an intent with no order behind it,
 and for `payment-refund-overdue` a refund of it, which the reconciliation loop
 claims as it would any other; the reference decides what the simulator
 answers, and none of those is settled, so nothing is published for an order no
-saga tracks. `payment-capture-failed` is the exception: its refusal is
-published, Ordering raises a `capture_failed` review off it, and the restore
-deletes that row with the intent. The faults script is the
+saga tracks. `payment-capture-failed` is the exception: its intent owes no
+check, so the loop never claims it and a `CapturePayment` message acts on it
+instead. The refusal is published, Ordering raises a `capture_failed` review off
+it, and the restore deletes that row with the intent. The faults script is the
 long one. Its row faults at 0, 1, 3, 7, 15 and 30 minutes, the rule should
 fire at about 28, and its window empties 20 minutes after the last fault: a
 restore that beats the fault at 30 ends the run near 37 minutes, and one
