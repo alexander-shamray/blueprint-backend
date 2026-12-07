@@ -14,7 +14,7 @@
 >
 > §13.2's `AddObservability` *does* register the
 > `Microsoft.Extensions.Caching.Hybrid` meter. **The package publishes no
-> meter.** `Microsoft.Extensions.Caching.Hybrid` 10.0.0 references
+> meter.** At the version the rule's comment records as read, it references
 > `System.Diagnostics.Tracing` and not `System.Diagnostics.Metrics` — it
 > reports through `HybridCacheEventSource` with `PollingCounter`, which is
 > EventCounters — so that `AddMeter` line collects nothing and would still

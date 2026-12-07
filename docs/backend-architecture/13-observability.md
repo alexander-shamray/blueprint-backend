@@ -1914,7 +1914,8 @@ move. Every runbook exists regardless, per §13.9.
 > owed an instrument, and a consumer is necessary and not sufficient: services
 > call `AddRedisConnections`, and the row is still unpublished.
 >
-> **`Microsoft.Extensions.Caching.Hybrid` 10.0.0 publishes no `Meter`.** The
+> **`Microsoft.Extensions.Caching.Hybrid` publishes no `Meter`**, at the
+> version the rule's comment in `awaiting-signal.yaml` records as read. The
 > assembly references `System.Diagnostics.Tracing` and not
 > `System.Diagnostics.Metrics`: it reports through `HybridCacheEventSource`
 > with `PollingCounter`, which is EventCounters. So the `AddMeter` line in

@@ -116,30 +116,10 @@ EXTERNAL_METRICS = {
         "Gauge", "kube-state-metrics — how long that Job has been active"),
 }
 
-# THE CACHE ROW HAS NO PREDICATE HERE, AND THAT IS A MEASUREMENT RATHER THAN A
-# SHRUG.
-#
-# An earlier version of this gate treated `hybrid_cache_hits` / `_misses` as
-# published once a host called `AddRedisConnections`, on the reasoning that what
-# that alert is owed is a consumer rather than an instrument. Reading the pinned
-# package settled it the other way: `Microsoft.Extensions.Caching.Hybrid`
-# 10.0.0 references `System.Diagnostics.Tracing` and **not**
-# `System.Diagnostics.Metrics` — it publishes through `HybridCacheEventSource`
-# with `PollingCounter`, so there is no `Meter` and no instrument for OTel to
-# collect. §13.2's `AddMeter("Microsoft.Extensions.Caching.Hybrid")` therefore
-# collects nothing today, and would still collect nothing with Redis wired.
-#
-# So a consumer is necessary and not sufficient, and gating on one would have
-# been worse than the gap it replaced: the gate would go red the day a host
-# wired Redis, somebody would move the rule into platform-alerts.yaml, and it
-# would sit there silent — a loaded alert that cannot fire, which is precisely
-# what the two-file split exists to prevent.
-#
-# What that row is really owed is an instrument: an EventCounters-to-OTel bridge
-# in this repository, or a package that publishes a Meter. The first would be a
-# `Create*` call and check 5 would see it. **The second is invisible to this
-# gate**, and is named in §13.6 and in the README as a residual rather than
-# left implicit — a gate cannot watch a dependency's internals.
+# The cache row has no predicate here: it is owed an instrument, and a host calling `AddRedisConnections`
+# publishes none, because the pinned HybridCache has no `Meter` (`awaiting-signal.yaml` records the read).
+# Gating on the consumer would move a rule that cannot fire into the loaded file. A bridge written here is a
+# `Create*` call check 5 sees; a package release that publishes a `Meter` is invisible to this gate (§13.6).
 
 # Services that host §9.4's dispatcher and publish NO outbox gauges, each with
 # the reason. Check 8 requires an entry here for every such service, so the
