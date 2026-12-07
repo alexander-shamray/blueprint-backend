@@ -209,7 +209,9 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
     /// <summary>The composite host's configuration over this world, for the named hosts or for every one.</summary>
     /// <remarks>The keys of <see cref="CompositeHost.DefaultsFile"/> with each port it names moved to a free one,
-    /// so the addresses that follow from the ports are the file's and not this suite's.</remarks>
+    /// so the addresses that follow from the ports are the file's and not this suite's. A Kestrel endpoint alone
+    /// moves to loopback too: the file means every interface, which here a workstation firewall stops to ask
+    /// about.</remarks>
     public IConfigurationRoot Configuration(params string[] run)
     {
         IConfigurationRoot defaults = new ConfigurationBuilder()
@@ -225,8 +227,11 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         {
             foreach ((string key, string? value) in defaults.AsEnumerable())
             {
-                if (value is not null)
-                    settings[key] = Port().Replace(value, port => Free(moved, held, port.Value));
+                if (value is null)
+                    continue;
+
+                string freed = Port().Replace(value, port => Free(moved, held, port.Value));
+                settings[key] = KestrelUrl().IsMatch(key) ? OnLoopback(freed) : freed;
             }
         }
         finally
@@ -625,10 +630,20 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         return free.ToString(CultureInfo.InvariantCulture);
     }
 
+    private static string OnLoopback(string url)
+    {
+        BindingAddress address = BindingAddress.Parse(url);
+
+        return $"{address.Scheme}://127.0.0.1:{address.Port.ToString(CultureInfo.InvariantCulture)}{address.PathBase}";
+    }
+
     // The port of an address: after the host's colon, and before a path or the end.
     [GeneratedRegex(@"(?<=:)\d{4,5}(?=/|$)")]
     private static partial Regex Port();
 
+    // The address a host listens on, where every other in the file is one it dials.
+    [GeneratedRegex(":Kestrel:Endpoints:[^:]+:Url$", RegexOptions.IgnoreCase)]
+    private static partial Regex KestrelUrl();
 }
 
 /// <summary>§12.4's test scheme with the client a token names, which a preference write records (ADR-120).</summary>

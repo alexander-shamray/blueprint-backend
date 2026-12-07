@@ -1,6 +1,8 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Shouldly;
 using Xunit;
@@ -26,6 +28,25 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
         CompositeHost.Named(world.Running).ShouldBe(HostTable.All.Select(row => row.Key));
 
         (await CompositeHost.ProbeAsync(world.Running)).ShouldBe(0);
+    }
+
+    [Fact]
+    public void Each_Kestrel_endpoint_the_world_gives_a_host_is_a_loopback_one()
+    {
+        // Wider than loopback, a run stops at a workstation firewall's prompt, which nobody answers unattended.
+        IConfigurationRoot configuration = world.Configuration();
+
+        foreach (string host in CompositeHost.Named(configuration))
+        {
+            List<string> urls = CompositeHost.EndpointsOf(configuration, host)
+                .GetSection("Kestrel:Endpoints")
+                .GetChildren()
+                .Select(endpoint => endpoint["Url"]!)
+                .ToList();
+
+            urls.ShouldNotBeEmpty(host);
+            urls.ShouldAllBe(url => IPAddress.IsLoopback(IPAddress.Parse(BindingAddress.Parse(url).Host)), host);
+        }
     }
 
     /// <summary>The walk under each value of <see cref="InProcessGrpc.EnabledKey"/>: the hops it makes are
@@ -74,7 +95,7 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
             "/bff/v1/checkout/quote",
             new { currency = Currency, lines = new[] { new { productId = product, quantity = 1 } } },
             ct);
-        quoted.StatusCode.ShouldBe(System.Net.HttpStatusCode.OK, await quoted.Content.ReadAsStringAsync(ct));
+        quoted.StatusCode.ShouldBe(HttpStatusCode.OK, await quoted.Content.ReadAsStringAsync(ct));
 
         Guid order = await CompositeWorld.PlacedAsync(edge, product, Currency);
 
