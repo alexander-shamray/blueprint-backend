@@ -68,9 +68,12 @@ every job that needs it
 > ([ADR-197](adr/ADR-197-write-grants-leave-the-jobs-that-run-a-pull-requests-code-1789-amending-adr-109-and-adr-149.md)),
 > and the rollout verifies the signature before Helm runs. The only other thing
 > `main` publishes is a node the diagram does not draw: the `publish-packages`
-> job, after the test stages and the `packages` job's pack, pushes each of the
-> AI assistant's two NuGet packages whose project changed to GitHub Packages
-> ([ADR-149](adr/ADR-149-the-ai-assistants-core-and-its-adapter-are-two-building-blocks-this-repository-publishes-as-nuget-packages-1346.md)).
+> job, after the test stages and the `packages` job's pack, pushes to GitHub
+> Packages each of the AI assistant's two NuGet packages whose project changed
+> ([ADR-149](adr/ADR-149-the-ai-assistants-core-and-its-adapter-are-two-building-blocks-this-repository-publishes-as-nuget-packages-1346.md))
+> and, as one set, the building blocks a service is built from, when one of
+> those blocks or a root file they are packed from changed
+> ([ADR-263](adr/ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md)).
 > No `Deploy:` node is live: there is no dev, staging or production environment,
 > which is why §15.5's canary is `workflow_dispatch` only and why the k6 SLO
 > run, the node after staging, waits on an environment this repository does
@@ -189,11 +192,12 @@ filter otherwise reads as "this service's own tree".
 do.** Every path under `src/` must be matched by **some** filter — the
 deployables (`Gateway`, `BFF`, and each directory under `Services/`) by their
 own, and `BuildingBlocks` by `inputs`, which `shared`, the anchor every
-service inherits, takes whole but for two blocks. Two filters are not
-deployables:
-`assistant` and `anthropic` match the AI assistant's two building blocks for
-the `packages` and `publish-packages` jobs alone, which check and push their
-NuGet packages
+service inherits, takes whole but for two blocks. Three filters are not
+deployables and serve the `packages` and `publish-packages` jobs alone:
+`building-blocks` matches what the published set is packed from
+([ADR-263](adr/ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md)),
+and `assistant` and `anthropic` match the AI assistant's two building blocks,
+whose NuGet packages those jobs check and push
 ([ADR-149](adr/ADR-149-the-ai-assistants-core-and-its-adapter-are-two-building-blocks-this-repository-publishes-as-nuget-packages-1346.md)),
 and `shared` excludes those blocks
 ([ADR-150](adr/ADR-150-the-assistant-packages-version-rule-is-checked-on-the-pull-request-and-their-blocks-leave-the-shared-filter-1447-amending-adr-149.md)),
@@ -1736,9 +1740,10 @@ reports
 ([ADR-224](adr/ADR-224-the-deployed-collector-files-a-pods-telemetry-under-the-service-name-and-track-its-chart-states-2166-amending-adr-022.md)).
 `service.version` is the obvious discriminator and is not one:
 [§13.2](13-observability.md)'s `BuildInfo` strips the source-revision suffix on
-purpose, and no host sets an assembly version — ADR-149's two packages set one,
-and `BuildInfo` reads the entry assembly, so the BFF that holds them still
-reports its own — so every build in the platform reports `1.0.0`.
+purpose, and no host sets an assembly version — the building blocks set one
+(ADR-149, ADR-263), and `BuildInfo` reads the entry assembly, so a host that
+holds them still reports its own — so every build in the platform reports
+`1.0.0`.
 Without a discriminator the analysis compares a
 release against itself, which passes every time — including on a canary that is
 on fire.

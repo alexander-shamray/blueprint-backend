@@ -77,6 +77,12 @@ the `packages` job packs and holds no grant, and a `publish-packages` job that
 no pull request reaches pushes what it packed. This record is otherwise
 unchanged.
 
+**Amended by
+[ADR-263](ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md)**:
+the two are no longer the only projects this repository publishes; the building
+blocks a service is built from are published beside them, as one set under a
+version of its own. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

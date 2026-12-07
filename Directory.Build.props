@@ -44,8 +44,8 @@
 
     <!--
       CA1716 flags a name reserved in another .NET language, and fires on `Error` (§10.5). It protects a VB or F#
-      consumer, and there is none: every consumer is C#, here or, for ADR-149's two packages, in blueprint-admin.
-      And §4.3 permits one assembly to cross a service boundary.
+      consumer, and there is none: every consumer is C#, here or in a repository that restores a package (ADR-149,
+      ADR-263). And §4.3 permits one assembly to cross a service boundary.
     -->
     <NoWarn>$(NoWarn);CA1716</NoWarn>
 
@@ -97,6 +97,19 @@
   -->
   <PropertyGroup Label="Test runner" Condition="$(MSBuildProjectName.EndsWith('Tests'))">
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --coverlet-include [*.Domain]* --coverlet-file-prefix $(MSBuildProjectName)</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+
+  <!--
+    The building blocks a service is built from, published as one set under one
+    version (ADR-263): every project in their directory but the assistant's two,
+    which carry a Version of their own (ADR-149), so a new block joins unasked.
+    CI passes the suffix on main; any other pack is `local`, which sorts below.
+  -->
+  <PropertyGroup Label="Platform packages"
+                 Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/BuildingBlocks/')) and !$(MSBuildProjectName.StartsWith('Common.Assistant'))">
+    <PackageId>Blueprint.$(MSBuildProjectName)</PackageId>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix Condition="'$(VersionSuffix)' == ''">local</VersionSuffix>
   </PropertyGroup>
 
   <!--

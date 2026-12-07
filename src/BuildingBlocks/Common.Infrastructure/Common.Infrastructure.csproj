@@ -2,6 +2,10 @@
 
   <!-- Settings from Directory.Build.props (§4.1). -->
 
+  <PropertyGroup>
+    <Description>The outbox, inbox, idempotency, caching, migration runner and client grant.</Description>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
