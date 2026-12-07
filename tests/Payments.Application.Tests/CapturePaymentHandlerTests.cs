@@ -1,279 +1,121 @@
+using System.Diagnostics.Metrics;
 using Common.Application;
 using Common.Contracts.Shipping.V1;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Payments.Application.Intents.CapturePayment;
-using Payments.Application.Orders;
-using Payments.Application.Provider;
-using Payments.Domain.Intents;
-using Payments.Domain.Intents.Events;
-using Payments.Domain.Orders;
+using Payments.Application.Intents.TakeCapture;
 using Shouldly;
 using Xunit;
 
 namespace Payments.Application.Tests;
 
-/// <summary>ADR-257's capture: one call under the order's lock, by the status the intent is found in.</summary>
-public class CapturePaymentHandlerTests
+/// <summary>ADR-261: what both capture triggers send, and what is counted once its unit has committed.</summary>
+public sealed class CapturePaymentHandlerTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
 
-    private readonly LockingOrderStore _orders = new();
-    private readonly RecordingIntents _intents;
-    private readonly RecordingProvider _provider = new();
-    private readonly OrderId _order = OrderId.New();
+    private readonly Guid _order = Guid.CreateVersion7();
+    private readonly ServiceProvider _services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+    private readonly List<(long Value, string Channel, string Outcome)> _counted = [];
+    private readonly MeterListener _listener = new();
+    private readonly CaptureMetrics _metrics;
 
     public CapturePaymentHandlerTests()
     {
-        _intents = new RecordingIntents(_orders);
-        _orders.Record = new PaymentOrderRecord(_order, Guid.CreateVersion7(), 42.10m, "EUR", Now.AddHours(-1), null);
+        IMeterFactory factory = _services.GetRequiredService<IMeterFactory>();
+        _metrics = new CaptureMetrics(factory);
+        Meter mine = factory.Create(CaptureMetrics.MeterName);
+
+        _listener.InstrumentPublished = (instrument, l) =>
+        {
+            // This test's meter, never one matched by name, since a MeterListener is process-wide.
+            if (ReferenceEquals(instrument.Meter, mine) && instrument.Name == "payments.captures")
+                l.EnableMeasurementEvents(instrument);
+        };
+        _listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
+        {
+            Dictionary<string, object?> read = tags.ToArray().ToDictionary(t => t.Key, t => t.Value);
+            _counted.Add((value, (string)read["channel"]!, (string)read["outcome"]!));
+        });
+        _listener.Start();
     }
 
-    private CapturePaymentHandler Handler() =>
-        new(
-            _orders,
-            _intents,
-            new OneChannel(_provider),
-            new FixedClock(Now),
-            NullLogger<CapturePaymentHandler>.Instance);
+    public void Dispose()
+    {
+        _listener.Dispose();
+        _services.Dispose();
+    }
 
-    private Task<Result> CaptureAsync(decimal? amount = null, string? currency = null) =>
-        Handler().HandleAsync(
-            new CapturePaymentCommand(_order.Value, amount, currency),
+    private Task<Result> CaptureAsync(
+        RecordingDispatcher dispatcher,
+        decimal? amount = null,
+        string? currency = null) =>
+        new CapturePaymentHandler(dispatcher, _metrics).HandleAsync(
+            new CapturePaymentCommand(_order, amount, currency),
             TestContext.Current.CancellationToken);
 
-    private PaymentIntent Authorised()
+    [Theory]
+    [InlineData(CaptureOutcome.Captured)]
+    [InlineData(CaptureOutcome.Declined)]
+    [InlineData(CaptureOutcome.Voided)]
+    public async Task What_a_capture_came_to_is_counted_once_under_its_channel(string outcome)
     {
-        PaymentIntent intent = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-30));
-        intent.ClearDomainEvents();
-        _intents.Seed(intent);
-        return intent;
+        RecordingDispatcher dispatcher = new(Result.Success(new CaptureOutcome("second", outcome)));
+
+        (await CaptureAsync(dispatcher, 40m, "EUR")).IsSuccess.ShouldBeTrue();
+
+        dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new TakeCaptureCommand(_order, 40m, "EUR"));
+        _counted.ShouldBe([(1L, "second", outcome)]);
     }
 
     [Fact]
-    public async Task A_dispatch_captures_the_orders_total_under_the_orders_key()
+    public async Task A_trigger_that_changed_nothing_is_no_capture()
     {
-        PaymentIntent intent = Authorised();
+        RecordingDispatcher dispatcher = new(Result.Success(new CaptureOutcome("second", CaptureOutcome.Unchanged)));
 
-        (await CaptureAsync()).IsSuccess.ShouldBeTrue();
+        (await CaptureAsync(dispatcher)).IsSuccess.ShouldBeTrue();
 
-        CaptureRequest request = _provider.Captures.ShouldHaveSingleItem();
-        request.ShouldBe(new CaptureRequest(_order.Value, "psp_1", 42.10m, "EUR"));
-        request.IdempotencyKey.ShouldBe($"capture:{_order.Value}");
-        _provider.CapabilityReads.ShouldBe(0, "a capture of everything held asks nothing first");
-
-        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
-        intent.CapturedAmount.ShouldBe(42.10m);
-        intent.DomainEvents
-            .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCapturedDomainEvent(_order, "psp_1", 42.10m, "EUR", Now));
+        _counted.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task The_orders_lock_is_taken_before_the_intent_is_read()
+    public async Task A_refusal_goes_back_to_the_bus_and_is_not_counted_here()
     {
-        Authorised();
+        RecordingDispatcher dispatcher = new(Result.Failure<CaptureOutcome>(CaptureErrors.NoAuthorisation));
 
-        await CaptureAsync();
+        (await CaptureAsync(dispatcher)).Error.ShouldBe(CaptureErrors.NoAuthorisation);
 
-        _orders.LockCalls.ShouldBe(1);
-        _intents.GetCallsBeforeLock.ShouldBe(0, "the lock is what serialises a capture against a cancellation");
-    }
-
-    [Fact]
-    public async Task A_lower_amount_is_captured_where_the_channel_takes_part()
-    {
-        PaymentIntent intent = Authorised();
-
-        (await CaptureAsync(40m, "EUR")).IsSuccess.ShouldBeTrue();
-
-        _provider.Captures.ShouldHaveSingleItem().Amount.ShouldBe(40m);
-        intent.CapturedAmount.ShouldBe(40m);
-        intent.DomainEvents
-            .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCapturedDomainEvent(_order, "psp_1", 40m, "EUR", Now));
-    }
-
-    [Fact]
-    public async Task A_lower_amount_is_refused_before_any_capture_where_the_channel_takes_only_the_whole()
-    {
-        PaymentIntent intent = Authorised();
-        _provider.PartialCapture = false;
-
-        Result result = await CaptureAsync(40m, "EUR");
-
-        result.Error.ShouldBe(CaptureErrors.PartialUnsupported);
-        _provider.Captures.ShouldBeEmpty();
-        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
-        intent.DomainEvents.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task The_whole_amount_is_captured_on_a_channel_that_takes_only_the_whole()
-    {
-        Authorised();
-        _provider.PartialCapture = false;
-
-        (await CaptureAsync(42.10m, "EUR")).IsSuccess.ShouldBeTrue();
-
-        _provider.Captures.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
-    }
-
-    [Fact]
-    public async Task More_than_was_authorised_is_refused_with_no_call()
-    {
-        PaymentIntent intent = Authorised();
-
-        Result result = await CaptureAsync(42.11m, "EUR");
-
-        result.Error.ShouldBe(CaptureErrors.AboveAuthorised);
-        _provider.Captures.ShouldBeEmpty();
-        _provider.CapabilityReads.ShouldBe(0);
-        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
-    }
-
-    [Fact]
-    public async Task Another_currency_is_refused_with_no_call()
-    {
-        Authorised();
-
-        Result result = await CaptureAsync(40m, "USD");
-
-        result.Error.ShouldBe(CaptureErrors.CurrencyMismatch);
-        _provider.Captures.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task The_second_trigger_finds_the_intent_captured_and_changes_nothing()
-    {
-        PaymentIntent intent = Authorised();
-        await CaptureAsync();
-        intent.ClearDomainEvents();
-
-        (await CaptureAsync(40m, "EUR")).IsSuccess.ShouldBeTrue();
-
-        _provider.Captures.Count.ShouldBe(1);
-        intent.CapturedAmount.ShouldBe(42.10m);
-        intent.DomainEvents.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task A_decline_is_kept_and_raised_once_and_the_intent_stays_authorised()
-    {
-        PaymentIntent intent = Authorised();
-        _provider.CaptureAnswer = new CaptureResult.Declined("capture_expired");
-
-        (await CaptureAsync()).IsSuccess.ShouldBeTrue("the trigger was served; the failure is the event's to say");
-
-        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
-        intent.CaptureFailedAt.ShouldBe(Now);
-        intent.DomainEvents
-            .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCaptureFailedDomainEvent(_order, "capture_expired", Now));
-    }
-
-    [Fact]
-    public async Task A_trigger_after_a_recorded_failure_asks_nobody_again()
-    {
-        PaymentIntent intent = Authorised();
-        _provider.CaptureAnswer = new CaptureResult.Declined("capture_expired");
-        await CaptureAsync();
-        intent.ClearDomainEvents();
-
-        (await CaptureAsync(40m, "EUR")).IsSuccess.ShouldBeTrue();
-
-        _provider.Captures.Count.ShouldBe(1, "the key would replay the refusal");
-        intent.DomainEvents.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task An_authorisation_its_orders_cancellation_voided_is_reported_failed_with_no_call()
-    {
-        PaymentIntent intent = Authorised();
-        _orders.Record = _orders.Record! with { CancelledAt = Now.AddMinutes(-1) };
-
-        (await CaptureAsync()).IsSuccess.ShouldBeTrue();
-
-        _provider.Captures.ShouldBeEmpty("the cancellation released what a capture would take");
-        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
-        intent.DomainEvents
-            .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCaptureFailedDomainEvent(_order, CaptureErrors.AuthorisationVoided, Now));
-    }
-
-    [Fact]
-    public async Task An_order_with_no_payment_has_nothing_to_capture()
-    {
-        Result result = await CaptureAsync();
-
-        result.Error.ShouldBe(CaptureErrors.NoAuthorisation);
-        _provider.Captures.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task A_payment_with_no_authorisation_has_nothing_to_capture()
-    {
-        PaymentIntent pending = PaymentIntent.Open(_order, 42.10m, "EUR", "default", Now);
-        _intents.Seed(pending);
-
-        Result result = await CaptureAsync();
-
-        result.Error.ShouldBe(CaptureErrors.NoAuthorisation);
-        result.Error.Type.ShouldBe(ErrorType.Rule, "a refusal is acknowledged and counted, never retried (§9.8)");
-        _provider.Captures.ShouldBeEmpty();
-        pending.Status.ShouldBe(PaymentIntentStatus.Pending);
-    }
-
-    [Fact]
-    public async Task A_provider_that_cannot_answer_throws_and_records_nothing()
-    {
-        PaymentIntent intent = Authorised();
-        _provider.CaptureFault = new PaymentProviderUnavailableException("down");
-
-        await Should.ThrowAsync<PaymentProviderUnavailableException>(() => CaptureAsync());
-
-        intent.Status.ShouldBe(PaymentIntentStatus.Authorised, "a fault is not a decline: the bus delivers it again");
-        intent.CaptureFailedAt.ShouldBeNull();
-        intent.DomainEvents.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task A_record_with_no_total_captures_what_the_intent_holds()
-    {
-        Authorised();
-        _orders.Record = null;
-
-        (await CaptureAsync()).IsSuccess.ShouldBeTrue();
-
-        _provider.Captures.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
+        _counted.ShouldBeEmpty("the consumer counts a command's refusal (§9.8)");
     }
 
     [Fact]
     public async Task ShipmentDispatched_asks_for_the_orders_total()
     {
-        RecordingDispatcher dispatcher = new();
+        RecordingDispatcher dispatcher = new(Result.Success());
 
         await new ShipmentDispatchedHandler(dispatcher, NullLogger<ShipmentDispatchedHandler>.Instance).HandleAsync(
             new ShipmentDispatched
             {
                 MessageId = Guid.CreateVersion7(),
-                CorrelationId = _order.Value,
+                CorrelationId = _order,
                 OccurredAt = Now,
-                OrderId = _order.Value,
+                OrderId = _order,
                 TrackingNumber = "TRK-1"
             },
             TestContext.Current.CancellationToken);
 
-        dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new CapturePaymentCommand(_order.Value, null, null));
+        dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new CapturePaymentCommand(_order, null, null));
     }
 
-    private sealed class RecordingDispatcher : IDispatcher
+    private sealed class RecordingDispatcher(Result answer) : IDispatcher
     {
         public List<object> Sent { get; } = [];
 
         public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken ct)
         {
             Sent.Add(command);
-            return Task.FromResult((TResult)(object)Result.Success());
+            return Task.FromResult((TResult)(object)answer);
         }
 
         public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken ct) =>
