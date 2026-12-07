@@ -101,8 +101,35 @@ Read the refund at the provider, by `RefundId` and by the payment's
 | The provider shows the refund | Do |
 |---|---|
 | Still being made | Take it up with the provider, with the `RefundId`. Tell the customer their refund is late and not lost |
-| Made, or failed | Payments was never told. Have the provider send the refund's notification again: the ingress settles the refund from it ([ADR-241](../backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)), and the order shows as refunded or raises its `refund_failed` review. Then find why neither the first notification nor the worker's read said so: a read that leaves the refund out, or names it by another id, is the channel's adapter to correct |
+| Made, or failed | Payments was not told, or did not apply what it was told: read its notifications, below |
 | Not at all | The provider took the request and lost it. Have it report the refund failed; until it does, the refund's amount counts as money on its way and cannot be refunded again here |
+
+For a refund the provider has made or failed, read what it has reported:
+
+```sql
+SELECT n.EventId, n.Kind, n.Amount, n.Currency, n.Outcome, n.ReceivedAt
+FROM payments.PaymentNotifications n
+WHERE n.OrderId = '<OrderId>'
+    AND n.Kind IN ('refund_succeeded', 'refund_failed')
+ORDER BY n.ReceivedAt;
+```
+
+The log names no refund, so match a row to its refund by its `EventId` at the
+provider.
+
+- **No row for the refund.** Its notification never arrived. Have the provider
+  send it again: the ingress settles the refund from it
+  ([ADR-241](../backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)),
+  and the order shows as refunded or raises its `refund_failed` review.
+- **A row whose `Outcome` is `unapplied` or `mismatch`.** It arrived and named a
+  refund Payments did not hold then, or other money. **Sent again under the
+  same event id it is taken and changes nothing**, because an event is applied
+  once. Have the provider report the refund as a new event, with the `RefundId`
+  and the amount the first query shows; where the money really differs, work it
+  as [`payment-review.md`](payment-review.md) does.
+
+Then find why the worker's read did not say so either: a read that leaves the
+refund out, or names it by another id, is the channel's adapter to correct.
 
 - **Do not edit the row.** A status written in place raises no event, so the
   customer is not told, the order does not show as refunded, and a failed
