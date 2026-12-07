@@ -941,6 +941,14 @@ two hosts — `blueprint-admin`'s console and the BFF — and referenced by no
 service, so what they are kept free of is any host's code
 ([ADR-149](adr/ADR-149-the-ai-assistants-core-and-its-adapter-are-two-building-blocks-this-repository-publishes-as-nuget-packages-1346.md)).
 
+**A service in another repository takes the same blocks as packages**, and
+what may be shared does not widen for it: CI publishes every building block but
+the assistant's two as one set, `Blueprint.Common.*`, under one prerelease
+version
+([ADR-263](adr/ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md)
+says how it is versioned, what it promises and how a consumer restores it).
+Every project here keeps its `ProjectReference`.
+
 `CurrencyMinorUnits` in `Common.Domain` is the one reference table among them
 ([ADR-067](adr/ADR-067-a-currencys-minor-unit-is-iso-4217s-held-once.md)):
 ISO 4217's minor units, which every context that counts money must read alike

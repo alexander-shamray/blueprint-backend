@@ -581,6 +581,8 @@ jobs:
       # packages job's pull-request check and the push to main (ADR-149, ADR-150).
       assistant: ${{ steps.changes.outputs.assistant }}
       anthropic: ${{ steps.changes.outputs.anthropic }}
+      # Empty on a dispatch too: it gates only the push to main (ADR-263).
+      building-blocks: ${{ steps.changes.outputs.building-blocks }}
       # Empty on a dispatch, which builds images and has no guard to test.
       guard: ${{ steps.changes.outputs.guard }}
       # Empty on a dispatch, which moves no package: the build's restore then
@@ -722,6 +724,14 @@ jobs:
               - 'src/BuildingBlocks/Common.Assistant/**'
             anthropic:
               - 'src/BuildingBlocks/Common.Assistant.Anthropic/**'
+            # The set ADR-263 publishes, and the root files it is packed from: its
+            # version is the run's, so a pin that moves ships without one raised.
+            building-blocks:
+              - 'src/BuildingBlocks/**'
+              - '!src/BuildingBlocks/Common.Assistant*/**'
+              - 'Directory.Build.props'
+              - 'Directory.Packages.props'
+              - 'global.json'
             # What edit-target-guard's two suites read, the hooks, scripts,
             # settings and skill examples under `.claude/`, and the workflow
             # that defines its matrix. Whole, so a suite that reads one more
@@ -1752,10 +1762,10 @@ jobs:
               Run $RUN_URL, image ${leg#image-retry-}, ref $REF_NAME; retried: ${retried:-no label of the expected shape}."
           done
 
-  # ADR-149's two packages. Packed on every run a stage reads, once the test
-  # stages pass, so a project that cannot pack fails its own pull request
-  # (ADR-198). The pack runs the branch's MSBuild files, so this job holds no
-  # grant (ADR-197).
+  # ADR-149's two packages and ADR-263's set. Packed on every run a stage reads,
+  # once the test stages pass, so a project that cannot pack fails its own pull
+  # request (ADR-198). The pack runs the branch's MSBuild files, so this job
+  # holds no grant (ADR-197).
   packages:
     if: needs.changes.outputs.code != 'false'
     needs: [changes, stage-gate]
@@ -1810,15 +1820,31 @@ jobs:
 
       # RepositoryUrl links each package to this repository on GitHub
       # Packages, which is what lets publish-packages' own token push it.
-      - name: Pack both packages
+      - name: Pack the assistant's two packages
         run: |
           for project in Common.Assistant Common.Assistant.Anthropic; do
             dotnet pack "src/BuildingBlocks/$project/$project.csproj" --configuration Release \
               "-p:RepositoryUrl=${{ github.server_url }}/${{ github.repository }}"
           done
 
+      # Every block but the assistant's, by directory and not by name, as
+      # Directory.Build.props names the set (ADR-263). The symbols are embedded
+      # because the feed serves no symbol package.
+      - name: Pack the building blocks
+        run: |
+          set -euo pipefail
+          for directory in src/BuildingBlocks/*/; do
+            project=$(basename "$directory")
+            case "$project" in Common.Assistant*) continue ;; esac
+            dotnet pack "$directory$project.csproj" --configuration Release \
+              "-p:VersionSuffix=$SUFFIX" -p:DebugType=embedded \
+              "-p:RepositoryUrl=${{ github.server_url }}/${{ github.repository }}"
+          done
+        env:
+          SUFFIX: ${{ github.event_name == 'push' && format('main.{0}', github.run_number) || 'local' }}
+
       - name: Hand the packages to the push
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.changes.outputs.assistant == 'true' || needs.changes.outputs.anthropic == 'true')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.changes.outputs.assistant == 'true' || needs.changes.outputs.anthropic == 'true' || needs.changes.outputs.building-blocks == 'true')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
@@ -1826,13 +1852,13 @@ jobs:
           path: artifacts/package/release/*.nupkg
           if-no-files-found: error
 
-  # Pushes what the packages job packed, and only the package whose project
+  # Pushes what the packages job packed, and only the package or the set that
   # changed; nothing here builds, so the grant runs no MSBuild file (ADR-197).
-  # There is no --skip-duplicate: a changed project that kept its
-  # Version and got past the pull request's check is refused by the feed here,
-  # instead of leaving a stale package.
+  # The assistant's pushes take no --skip-duplicate: a changed project that kept
+  # its Version and got past the pull request's check is refused by the feed
+  # here, instead of leaving a stale package.
   publish-packages:
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.changes.outputs.assistant == 'true' || needs.changes.outputs.anthropic == 'true') }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.changes.outputs.assistant == 'true' || needs.changes.outputs.anthropic == 'true' || needs.changes.outputs.building-blocks == 'true') }}
     needs: [changes, packages]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1865,5 +1891,17 @@ jobs:
       - name: Push Common.Assistant.Anthropic
         if: needs.changes.outputs.anthropic == 'true'
         run: dotnet nuget push packed/Common.Assistant.Anthropic.*.nupkg --source "$FEED" --api-key "$TOKEN"
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # One version to one run, so a duplicate is this run's own earlier attempt,
+      # and skipping it lets a rerun finish a set that was pushed in part (ADR-263).
+      - name: Push the building blocks
+        if: needs.changes.outputs.building-blocks == 'true'
+        run: |
+          set -euo pipefail
+          for package in packed/Blueprint.Common.*.nupkg; do
+            dotnet nuget push "$package" --source "$FEED" --api-key "$TOKEN" --skip-duplicate
+          done
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
