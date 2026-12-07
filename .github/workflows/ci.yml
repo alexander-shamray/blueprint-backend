@@ -1541,7 +1541,21 @@ jobs:
 
       # Each carries the filter too, so a leg that built nothing signs nothing.
       - name: Sign in to the registry
+        id: login
         if: ${{ needs.changes.outputs[matrix.filter] == 'true' && contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Note the failed sign-in to the registry
+        if: ${{ steps.login.outcome == 'failure' }}
+        run: bash .github/pipeline-gate/image_retry.sh note "Registry login"
+
+      - name: Sign in to the registry, second attempt
+        if: ${{ steps.login.outcome == 'failure' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -1556,7 +1570,7 @@ jobs:
         if: ${{ needs.changes.outputs[matrix.filter] == 'true' && contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' }}
         run: |
           set -euo pipefail
-          docker push "$REGISTRY/${{ matrix.image }}:${{ github.sha }}"
+          bash .github/pipeline-gate/image_retry.sh run "Push" docker push "$REGISTRY/${{ matrix.image }}:${{ github.sha }}"
           pushed=$(docker inspect --format '{{index .RepoDigests 0}}' "$REGISTRY/${{ matrix.image }}:${{ github.sha }}")
           digest="${pushed##*@}"
           if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
@@ -1566,7 +1580,17 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Install cosign
+        id: cosign
         if: ${{ needs.changes.outputs[matrix.filter] == 'true' && contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Note the failed install of cosign
+        if: ${{ steps.cosign.outcome == 'failure' }}
+        run: bash .github/pipeline-gate/image_retry.sh note "Cosign install"
+
+      - name: Install cosign, second attempt
+        if: ${{ steps.cosign.outcome == 'failure' }}
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # Keyless: the identity is this workflow on main, vouched for by the
@@ -1632,40 +1656,48 @@ jobs:
       - name: Move the main tag of ${{ matrix.image }}
         if: ${{ needs.changes.outputs[matrix.filter] == 'true' && contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' }}
         run: |
-          set -euo pipefail
-          tag="$REGISTRY/${{ matrix.image }}:main"
-          if config=$(docker buildx imagetools inspect "$tag" --format '{{json .Image}}' 2>&1); then
-            named=$(printf '%s' "$config" | jq -r '.config.Labels["org.opencontainers.image.revision"] // ""')
-          elif printf '%s' "$config" | grep -Eqi 'not found|manifest unknown'; then
-            named=""
-          else
-            echo "::error::The main tag of ${{ matrix.image }} could not be read, so it is not known to be older than this build: $config"
-            exit 1
-          fi
-          if [ -n "$named" ]; then
-            ancestor=0
-            git merge-base --is-ancestor "$named" "$GITHUB_SHA" || ancestor=$?
-            case "$ancestor" in
-              0) ;;
-              1) echo "::notice::The main tag of ${{ matrix.image }} names $named, which is not an ancestor of $GITHUB_SHA; a newer build finished first and the tag stays."; exit 0 ;;
-              *) echo "::error::Could not compare $named with $GITHUB_SHA."; exit 1 ;;
-            esac
-          fi
-          docker tag "$REGISTRY/${{ matrix.image }}:${{ github.sha }}" "$tag"
-          docker push "$REGISTRY/${{ matrix.image }}:main"
-          # From the registry: the local RepoDigests already hold $DIGEST from the push by sha.
-          moved=$(docker buildx imagetools inspect "$tag" | awk '$1 == "Digest:" && !found { print $2; found = 1 }')
-          if [ "$moved" != "$DIGEST" ]; then
-            # Runs on main overlap (ADR-109): a newer build moving the tag since this push is the tag going forward.
-            later=$(docker buildx imagetools inspect "$tag" --format '{{json .Image}}' | jq -r '.config.Labels["org.opencontainers.image.revision"] // ""')
-            [ -z "$later" ] || git fetch --quiet origin "$later" 2>/dev/null || true
-            if [ -n "$later" ] && [ "$later" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$later"; then
-              echo "::notice::The main tag of ${{ matrix.image }} names $later, a newer build that moved it after this push; the tag stays."
-              exit 0
+          # Retried whole, not at its push: a newer build can move the tag during the wait, so the
+          # second attempt asks again. Under its own bash, or the helper's `&&` would turn `-e` off.
+          move_main_tag() {
+            set -euo pipefail
+            tag="$REGISTRY/${{ matrix.image }}:main"
+            if config=$(docker buildx imagetools inspect "$tag" --format '{{json .Image}}' 2>&1); then
+              named=$(printf '%s' "$config" | jq -r '.config.Labels["org.opencontainers.image.revision"] // ""')
+            elif printf '%s' "$config" | grep -Eqi 'not found|manifest unknown'; then
+              named=""
+            else
+              echo "::error::The main tag of ${{ matrix.image }} could not be read, so it is not known to be older than this build: $config"
+              exit 1
             fi
-            echo "::error::The main tag of ${{ matrix.image }} was pushed but the registry has it name ${moved:-nothing}, not the signed digest $DIGEST."
-            exit 1
-          fi
+            if [ -n "$named" ]; then
+              ancestor=0
+              # A newer build can have moved the tag since the checkout, so its commit may not be here.
+              git fetch --quiet origin "$named" 2>/dev/null || true
+              git merge-base --is-ancestor "$named" "$GITHUB_SHA" || ancestor=$?
+              case "$ancestor" in
+                0) ;;
+                1) echo "::notice::The main tag of ${{ matrix.image }} names $named, which is not an ancestor of $GITHUB_SHA; a newer build finished first and the tag stays."; exit 0 ;;
+                *) echo "::error::Could not compare $named with $GITHUB_SHA."; exit 1 ;;
+              esac
+            fi
+            docker tag "$REGISTRY/${{ matrix.image }}:${{ github.sha }}" "$tag"
+            docker push "$REGISTRY/${{ matrix.image }}:main"
+            # From the registry: the local RepoDigests already hold $DIGEST from the push by sha.
+            moved=$(docker buildx imagetools inspect "$tag" | awk '$1 == "Digest:" && !found { print $2; found = 1 }')
+            if [ "$moved" != "$DIGEST" ]; then
+              # Runs on main overlap (ADR-109): a newer build moving the tag since this push is the tag going forward.
+              later=$(docker buildx imagetools inspect "$tag" --format '{{json .Image}}' | jq -r '.config.Labels["org.opencontainers.image.revision"] // ""')
+              [ -z "$later" ] || git fetch --quiet origin "$later" 2>/dev/null || true
+              if [ -n "$later" ] && [ "$later" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$later"; then
+                echo "::notice::The main tag of ${{ matrix.image }} names $later, a newer build that moved it after this push; the tag stays."
+                exit 0
+              fi
+              echo "::error::The main tag of ${{ matrix.image }} was pushed but the registry has it name ${moved:-nothing}, not the signed digest $DIGEST."
+              exit 1
+            fi
+          }
+          export -f move_main_tag
+          bash .github/pipeline-gate/image_retry.sh run "Main tag" bash -c move_main_tag
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
 

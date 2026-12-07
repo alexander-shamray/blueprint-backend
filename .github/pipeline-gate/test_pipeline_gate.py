@@ -927,6 +927,8 @@ class RetryTests(Fixture):
             ("images", (pipeline_gate.SBOM_ACTION,)),
             (pipeline_gate.PUBLISH_JOB, (
                 pipeline_gate.SBOM_ACTION,
+                pipeline_gate.LOGIN_ACTION,
+                pipeline_gate.COSIGN_ACTION,
                 pipeline_gate.PROVENANCE_ACTION,
                 pipeline_gate.SBOM_ATTESTATION_ACTION,
             )),
@@ -943,12 +945,18 @@ class RetryTests(Fixture):
             self.assertEqual(len(keep), 1, job)
             self.assertTrue(keep[0]["uses"].startswith(pipeline_gate.NOTE_ARTIFACT_ACTION))
 
-        signs = [
-            step for step in pipeline_gate.read_job_steps(workflow, pipeline_gate.PUBLISH_JOB)
-            if "cosign sign" in step.get("run", "")
-        ]
-        self.assertEqual(len(signs), 1)
-        self.assertIn(run, signs[0]["run"])
+        published = pipeline_gate.read_job_steps(workflow, pipeline_gate.PUBLISH_JOB)
+        for command, under_the_helper in (
+            ("cosign sign", f'bash {run} "Sign" cosign sign'),
+            (":${{ github.sha }}\" pushed=", f'bash {run} "Push" docker push "$REGISTRY/'),
+            # The whole move and not its push, so a second attempt asks again which build is newer.
+            ('docker push "$REGISTRY/${{ matrix.image }}:main"', f'bash {run} "Main tag" bash -c move_main_tag'),
+        ):
+            with self.subTest(command=command):
+                found = [step["run"] for step in published if command in step.get("run", "")]
+                self.assertEqual(len(found), 1)
+                self.assertEqual(found[0].count(run), 1)
+                self.assertIn(under_the_helper, found[0])
 
     def test_what_a_retry_recovered_from_reaches_the_tracker(self) -> None:
         """The artifacts' names and the job that posts them agree only by text,
