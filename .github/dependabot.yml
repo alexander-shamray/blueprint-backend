@@ -59,8 +59,8 @@ updates:
       # major moves with that package's, not on its own: a lone bump fails NU1608. The YAML reader's with it.
       - dependency-name: 'Microsoft.OpenApi*'
         update-types: [version-update:semver-major]
-      # The SimulatorImageTests hold this pin to the simulator image's tag, and not every release has an image, so it
-      # moves with the docker entry's bump of the mirror. The types are named so that a security update still opens.
+      # This pin is the simulator image's tag (§14.1), and not every release has an image, so it moves with the
+      # docker entry's bump of the mirror. The types are named so that a security update still opens.
       - dependency-name: 'WireMock.Net'
         update-types: [version-update:semver-patch, version-update:semver-minor, version-update:semver-major]
 
