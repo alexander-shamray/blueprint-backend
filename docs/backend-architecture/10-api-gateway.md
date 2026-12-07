@@ -1380,7 +1380,9 @@ this section is the forwarding.
 token the BFF forwards, and no request names one. A write carries the client's
 own counter, raised before every request, and an out-of-order write answers
 §10.5's 409 with a `code` and the counter the row holds, so the client sets its
-counter one past it and sends its present state again
+counter one past it and sends its present state again. A write the owning
+service does not order against the row, such as a sign-out that names another
+subject's live one, is told no counter
 ([ADR-121](adr/ADR-121-a-sign-out-above-a-cleared-device-row-moves-its-sequence-whoever-sends-it-and-an-invalid-token-answer-keeps-the-row-1034-474.md)).
 A route that is `Convergent` ([§8.5](08-caching-redis.md)) takes no idempotency
 key.
