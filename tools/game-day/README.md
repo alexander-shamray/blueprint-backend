@@ -107,6 +107,8 @@ is the route the tool's README gives for the local stack. The causes publish as
 that account too, through the Management API: its write grant covers every
 endpoint's exchange, and `test_broker_queues.py` reads the grant from
 `definitions.json` and fails if a cause sends somewhere it does not reach.
+`payment-capture-failed` publishes the same way and runs no tool, so its cause
+clears the password itself.
 
 The runbooks' `kubectl port-forward` is the one translation: Compose publishes
 15672 already. `DEAD_LETTERS_URL`, the tool's own variable, points both the

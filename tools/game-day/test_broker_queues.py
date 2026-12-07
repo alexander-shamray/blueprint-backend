@@ -13,7 +13,7 @@ import unittest
 from types import SimpleNamespace
 
 import harness
-from scenarios import error_queue, queue_backlog, skipped_queue
+from scenarios import error_queue, payment_capture_failed, queue_backlog, skipped_queue
 
 SRC = harness.ROOT / "src"
 DEFINITIONS = harness.ROOT / "deploy" / "compose" / "rabbitmq" / "definitions.json"
@@ -178,7 +178,8 @@ class Grants(unittest.TestCase):
     def test_the_operator_may_write_to_each_exchange_a_cause_sends_to(self):
         definitions = json.loads(DEFINITIONS.read_text(encoding="utf-8"))
         write = next(p["write"] for p in definitions["permissions"] if p["user"] == harness.OPERATOR)
-        for exchange in (error_queue.ENDPOINT, skipped_queue.ENDPOINT, queue_backlog.QUEUE):
+        for exchange in (
+                error_queue.ENDPOINT, skipped_queue.ENDPOINT, queue_backlog.QUEUE, payment_capture_failed.ENDPOINT):
             with self.subTest(exchange):
                 self.assertRegex(exchange, write)
 
