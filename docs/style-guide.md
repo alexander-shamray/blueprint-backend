@@ -580,7 +580,7 @@ file and a reviewer are the only things that do.
   ```csharp
   if (!command.IsSystemInitiated &&
       (!currentUser.IsAuthenticated ||
-          (order.CustomerId.Value != currentUser.Id &&
+          ((!currentUser.TryGetId(out Guid caller) || order.CustomerId.Value != caller) &&
               !currentUser.HasPermission("orders:admin"))))
   {
       return Result.Failure(OrderErrors.NotFound);
