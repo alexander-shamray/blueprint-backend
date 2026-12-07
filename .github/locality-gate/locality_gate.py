@@ -323,11 +323,13 @@ def _rowish(line: str) -> bool:
 
 def _looks_like_a_label(text: str) -> bool:
     # Markup is dropped as the page drops it, but `<Class:>` is an autolink the page shows as its text, and a
-    # reference may spell markup or be one, so the label is judged with markup kept, and both decoded and raw with
-    # markup dropped, each with autolinks dropped and read as their text.
+    # reference may spell markup or be one, so the label is judged with markup kept, and with markup dropped from
+    # the decoded text and from the raw text, that last read as it is and decoded, each with autolinks dropped and
+    # read as their text.
     unescaped = html.unescape(text)
-    return _is_a_label(unescaped) or any(_is_a_label(_LABEL_MARKUP.sub("", form)) for raw in (unescaped, text)
-                                         for form in (raw, _AUTOLINK.sub(r"\1", raw)))
+    decoded = [_LABEL_MARKUP.sub("", form) for form in (unescaped, _AUTOLINK.sub(r"\1", unescaped))]
+    raw = [_LABEL_MARKUP.sub("", form) for form in (text, _AUTOLINK.sub(r"\1", text))]
+    return any(map(_is_a_label, (unescaped, *decoded, *raw, *map(html.unescape, raw))))
 
 
 def _is_a_label(text: str) -> bool:
