@@ -100,6 +100,11 @@ which asks a channel each rule of the document from the outside and is
 published as the image `payments-conformance`. This record is otherwise
 unchanged.
 
+**Amended by
+[ADR-261](ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)**:
+the capture is called by `TakeCaptureHandler`, whose command
+`CapturePaymentCommand` dispatches, and not by `CapturePaymentHandler`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

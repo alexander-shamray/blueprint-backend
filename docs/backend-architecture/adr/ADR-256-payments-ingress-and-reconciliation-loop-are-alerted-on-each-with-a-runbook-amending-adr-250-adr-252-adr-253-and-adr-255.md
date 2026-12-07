@@ -82,6 +82,12 @@ a sixth rule stands beside the five above, for a refund its provider accepted
 and has not settled. It reads a gauge over the refunds and no check's outcome,
 so a loop switched off does not silence it as it does the overdue rule.
 
+**Amended by
+[ADR-261](ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)**:
+`ReconciliationOutcomes.IsForAPerson` names `unreturned`, so it no longer
+stands "beside them" in the second rule, and it is counted again while the money
+is held. A seventh rule stands beside these, for a capture refused for good.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

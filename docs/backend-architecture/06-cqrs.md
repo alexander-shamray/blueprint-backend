@@ -677,12 +677,16 @@ and are not miscounted.
 > to be finished by running the command again. A command whose handler
 > only dispatches such a command carries the marker too, since the
 > behaviour would refuse the inner one inside its unit, and makes no call
-> of its own. Those in the reference
-> domain are `StartPaymentCommand`, the `AuthorisePaymentCommand` that
-> dispatches it for the bus, and `ReconcilePaymentCommand`
+> of its own. So does a command that must act once the unit it dispatched
+> has committed, as a business count must (§13.3); a crash may lose what it
+> does then and no rerun finishes it, so it is a count and never a fact.
+> Those in the reference domain are `StartPaymentCommand`, the
+> `AuthorisePaymentCommand` that dispatches it for the bus,
+> `ReconcilePaymentCommand` and `CapturePaymentCommand`
 > ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md),
 > [ADR-252](adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md),
-> [ADR-253](adr/ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)).
+> [ADR-253](adr/ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md),
+> [ADR-261](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)).
 
 > **Nothing inside this transaction may make a network call to another
 > service.** The behaviour wraps the whole handler, so any remote call a handler

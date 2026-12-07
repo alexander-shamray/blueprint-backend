@@ -115,6 +115,13 @@ fails, which raises a `refund_failed` review beside the
 nothing. "The scripted refund it only accepts never settles" no longer holds
 once the simulator's console reports its verdict.
 
+**Amended by
+[ADR-261](ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)**:
+an `unreturned` payment keeps its check, so "the checks end" above no longer
+holds of one. A payment "counted `unreturned` though the money is back" is so
+counted once, since the next check finds the money back and records the return.
+A refund that failed is not sent again by the checks that follow.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -170,6 +170,15 @@ either. The refund lifecycle this record lists as owed is built, but for the
 rename of `VoidedAt`, which is still owed; `Refund.Returned` is gone, and
 `Refund.Requested` writes that column.
 
+**Amended by
+[ADR-261](ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)**:
+`CapturePaymentCommand` dispatches `TakeCaptureCommand`, whose handler is the
+one the table above describes. "No instrument counts captures or their refusals"
+no longer holds, and the metric and its alert are done, so the review is not
+"the only thing that tells a person an order left unpaid", though it is what
+stays once the alert has cleared. "A write moves the row's `asOf` with nothing a
+client can see changed" no longer holds either.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

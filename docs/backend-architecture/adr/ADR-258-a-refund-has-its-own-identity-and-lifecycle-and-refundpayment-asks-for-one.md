@@ -152,6 +152,11 @@ every such refund "asked about for ever": a cancelled payment's checks can end
 with its refund still accepted, and it is counted all the same. The capture's
 alert is still owed.
 
+**Amended by
+[ADR-261](ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)**:
+the capture's alert is done, and so is its metric. A late payment whose refund
+has failed is asked about until its money is back.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
