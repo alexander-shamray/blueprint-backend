@@ -19,7 +19,8 @@ COPY tests/Payments.Conformance.Tests/Payments.Conformance.Tests.csproj tests/Pa
 # One NuGet HTTP cache for every image's restore (§15.2).
 RUN --mount=type=cache,id=nuget-http-cache,target=/root/.nuget/http-cache,sharing=locked \
     NUGET_HTTP_CACHE_PATH=/root/.nuget/http-cache \
-    dotnet restore tests/Payments.Conformance.Tests/Payments.Conformance.Tests.csproj
+    dotnet restore tests/Payments.Conformance.Tests/Payments.Conformance.Tests.csproj \
+    -p:ConformanceImage=true
 
 # .editorconfig is a build input under ADR-019, as in every other image.
 COPY .editorconfig ./
@@ -28,7 +29,7 @@ COPY tests/Payments.Conformance.Tests/ tests/Payments.Conformance.Tests/
 # The app host stays, unlike a service's: xUnit v3 refuses to build a test
 # project without one.
 RUN dotnet publish tests/Payments.Conformance.Tests/Payments.Conformance.Tests.csproj \
-    -c $BUILD_CONFIGURATION -o /app/publish --no-restore
+    -c $BUILD_CONFIGURATION -o /app/publish --no-restore -p:ConformanceImage=true
 
 # The services' base, for Kestrel: the listener a channel calls back. No
 # shell, no root.
@@ -41,6 +42,6 @@ USER $APP_UID
 # the container's own.
 ENV CONFORMANCE_LISTEN=http://0.0.0.0:8080
 EXPOSE 8080
-# The protocol's checks alone: the suite's own tests stay in the repository.
+# The protocol's checks alone, which are all ConformanceImage compiles (ADR-262).
 # The spelling is xUnit's own runner's, which a test assembly run directly is.
 ENTRYPOINT ["dotnet", "Payments.Conformance.Tests.dll", "-namespace", "Payments.Conformance.Tests.Protocol"]

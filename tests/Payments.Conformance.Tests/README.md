@@ -109,3 +109,7 @@ passes every check with nothing excused, and each of its flaws fails the
 check that is there for it. A check added to `ProtocolChecks.All` runs in
 both without another line; a flaw added to `ReferenceProvider` needs its
 case in `ProtocolChecksTests`, which fails until it has one.
+
+The image is built with `-p:ConformanceImage=true`, which leaves out
+`Suite/`, the in-process simulator and their packages (ADR-262). A check
+that comes to need one of them fails the image's build and no test run.

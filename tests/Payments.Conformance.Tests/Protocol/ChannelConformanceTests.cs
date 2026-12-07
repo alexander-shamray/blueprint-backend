@@ -4,7 +4,7 @@ namespace Payments.Conformance.Tests.Protocol;
 
 /// <summary>
 /// ADR-259's conformance suite: every rule of <see cref="ProtocolChecks"/> asked of the channel under test. This
-/// namespace is what the image runs; the suite's own tests are beside it and stay in the repository's run.
+/// namespace is what the image runs; the suite's own tests are beside it and stay out of the image (ADR-262).
 /// </summary>
 [Collection(nameof(ChannelCollection))]
 public sealed class ChannelConformanceTests(ChannelFixture fixture)
