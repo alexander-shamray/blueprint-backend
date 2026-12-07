@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using Common.Contracts;
 using Common.Contracts.Ordering.V1;
@@ -7,6 +8,8 @@ using Common.Infrastructure.Outbox;
 using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
+using Payments.Application.Intents.CapturePayment;
+using Payments.Application.Intents.TakeCapture;
 using Payments.TestSupport;
 using Shouldly;
 using WireMock.Matchers;
@@ -187,6 +190,40 @@ public sealed class CaptureEndpointTests(ServiceFixture fixture) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_capture_is_counted_once_its_unit_commits_by_channel_and_outcome()
+    {
+        Guid taken = await AuthorisedAsync(42.10m);
+        Guid refused = await AuthorisedAsync(10.07m);
+        Guid released = await AuthorisedAsync(42.10m);
+        await PublishAsync(Cancelled(released));
+
+        List<string> counted = [];
+        using MeterListener listener = Captures(counted);
+
+        // §13.3: the first unit captures at the provider and rolls back, so it is no capture yet.
+        using (CommitFault fault = fixture.FailNextCommit())
+        {
+            await PublishAsync(Dispatched(taken));
+            fault.Fired.ShouldBeTrue();
+        }
+
+        await PublishAsync(Dispatched(refused));
+        await PublishAsync(Dispatched(released));
+
+        // A second trigger of each, which changes nothing.
+        await SendAsync(new CapturePayment(taken, 42.10m, "EUR"));
+        await SendAsync(new CapturePayment(refused, 10.07m, "EUR"));
+        await SendAsync(new CapturePayment(released, 42.10m, "EUR"));
+
+        counted.ShouldBe(
+            [
+                $"default:{CaptureOutcome.Captured}",
+                $"default:{CaptureOutcome.Declined}",
+                $"default:{CaptureOutcome.Voided}"
+            ]);
+    }
+
+    [Fact]
     public async Task CapturePayment_for_more_than_was_authorised_is_acknowledged_and_calls_nobody()
     {
         Guid order = await AuthorisedAsync(42.10m);
@@ -244,6 +281,27 @@ public sealed class CaptureEndpointTests(ServiceFixture fixture) : IAsyncLifetim
         (await StagedAsync("PaymentRefunded")).ShouldBe(0);
         (await ColumnAsync(order, "CONVERT(varchar(40), NextCheckAt)"))
             .ShouldNotBeNull("the loop settles it where no notification does");
+    }
+
+    /// <summary>Collects this host's capture counter, never one matched by name: a listener is process-wide.</summary>
+    private MeterListener Captures(List<string> counted)
+    {
+        Meter mine = fixture.Factory.Services.GetRequiredService<IMeterFactory>().Create(CaptureMetrics.MeterName);
+        MeterListener listener = new();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (ReferenceEquals(instrument.Meter, mine) && instrument.Name == "payments.captures")
+                l.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+        {
+            Dictionary<string, object?> read = tags.ToArray().ToDictionary(t => t.Key, t => t.Value);
+            lock (counted)
+                counted.Add($"{read["channel"]}:{read["outcome"]}");
+        });
+        listener.Start();
+
+        return listener;
     }
 
     /// <summary>An order placed and authorised over the broker, as the saga leaves it before despatch.</summary>

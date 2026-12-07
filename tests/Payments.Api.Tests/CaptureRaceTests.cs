@@ -2,6 +2,7 @@ using System.Net;
 using Common.Application;
 using Microsoft.Extensions.DependencyInjection;
 using Payments.Application.Intents.CapturePayment;
+using Payments.Application.Intents.TakeCapture;
 using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Provider;
 using Payments.TestSupport;

@@ -1,6 +1,6 @@
 using Common.Application;
 
-namespace Payments.Application.Intents.CapturePayment;
+namespace Payments.Application.Intents.TakeCapture;
 
 /// <summary>The stable codes a capture is refused with before any call is made (ADR-257).</summary>
 public static class CaptureErrors

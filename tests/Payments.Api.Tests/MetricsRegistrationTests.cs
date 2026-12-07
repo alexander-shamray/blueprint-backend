@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using Payments.Application;
+using Payments.Application.Intents.CapturePayment;
 using Payments.Infrastructure;
 using Payments.Infrastructure.Observability;
 using Payments.Infrastructure.Provider;
@@ -69,6 +70,7 @@ public class MetricsRegistrationTests
         registered.ShouldContain(typeof(MessagingMetrics));
         registered.ShouldContain(typeof(RequestMetrics));
         registered.ShouldContain(typeof(ProviderMetrics));
+        registered.ShouldContain(typeof(CaptureMetrics));
     }
 
     [Fact]
