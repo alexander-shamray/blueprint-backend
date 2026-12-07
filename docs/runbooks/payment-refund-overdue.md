@@ -117,8 +117,11 @@ ORDER BY n.ReceivedAt;
 The log names no refund, so match a row to its refund by its `EventId` at the
 provider.
 
-- **No row for the refund.** Its notification never arrived. Have the provider
-  send it again: the ingress settles the refund from it
+- **No row for the refund.** Its notification never arrived, or the ingress
+  refused it, which writes no row. Clear a refusal first, by
+  [`payment-notifications-refused.md`](payment-notifications-refused.md), or the
+  resend is refused as well. Then have the provider send it again: the ingress
+  settles the refund from it
   ([ADR-241](../backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)),
   and the order shows as refunded or raises its `refund_failed` review.
 - **A row whose `Outcome` is `unapplied` or `mismatch`.** It arrived and named a
