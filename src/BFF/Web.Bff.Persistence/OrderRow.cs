@@ -57,5 +57,6 @@ public sealed class OrderRow
     public DateTimeOffset FirstSeenAt { get; private set; }
 
     /// <summary>The BFF's clock at the row's last write, which both routes return.</summary>
+    /// <remarks>ADR-261: a write that only keeps a fact no response returns leaves it.</remarks>
     public DateTimeOffset AsOf { get; private set; }
 }

@@ -198,6 +198,7 @@ public sealed class OrderProjection(
         """;
 
     /// <summary>What was taken and when, kept for a later read; no response returns it yet (ADR-257).</summary>
+    /// <remarks>ADR-261: so <c>AsOf</c> moves only where the capture gives the payment its currency.</remarks>
     private const string CapturedSql =
         $"""
         MERGE bff.Orders WITH (HOLDLOCK) AS target
@@ -211,7 +212,7 @@ public sealed class OrderProjection(
                 PaymentCurrency = COALESCE(target.PaymentCurrency, @PaymentCurrency),
                 CapturedAt      = @OccurredAt,
                 CapturedAmount  = @Amount,
-                AsOf            = @Now;
+                AsOf            = CASE WHEN target.PaymentCurrency IS NULL THEN @Now ELSE target.AsOf END;
 
         {DeleteOwnerlessErasedSql}
         """;
