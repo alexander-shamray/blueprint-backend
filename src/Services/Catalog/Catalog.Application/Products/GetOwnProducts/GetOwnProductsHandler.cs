@@ -52,20 +52,23 @@ public sealed class GetOwnProductsHandler(IDbConnectionFactory connections, ICur
 
     public async Task<CursorPage<OwnProductDto>> HandleAsync(GetOwnProductsQuery query, CancellationToken ct)
     {
+        // A subject that is not a GUID sells nothing, so its list is empty (§11.4).
+        if (!currentUser.TryGetId(out Guid seller))
+            return new CursorPage<OwnProductDto>([], null);
+
         int limit = Math.Clamp(query.Limit, 1, MaxLimit);
 
         // Any cursor this read did not mint, the listing's included, is unreadable here and so the first page.
         (DateTimeOffset SortKey, Guid Id)? after = Cursor.Decode(query.Cursor);
         using IDbConnection connection = connections.Create();
 
-        // The endpoint's policy guarantees a subject, so Id throws only on a dispatch that bypassed it (§11.4).
         List<OwnProductDto> rows = (await connection.QueryAsync<OwnProductDto>(
             new CommandDefinition(
                 after is null ? FirstSql : AfterSql,
                 new
                 {
                     Take = limit + 1,
-                    SellerId = currentUser.Id,
+                    SellerId = seller,
                     AfterPublishedAt = after?.SortKey,
                     AfterId = after?.Id
                 },

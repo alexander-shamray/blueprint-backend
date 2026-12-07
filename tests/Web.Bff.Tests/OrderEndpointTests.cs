@@ -71,6 +71,26 @@ public sealed class OrderEndpointTests(BffServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task A_caller_whose_subject_is_not_a_guid_is_answered_as_one_who_owns_nothing()
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+        using HttpClient stranger = As(Guid.CreateVersion7());
+        using HttpClient service = fixture.Factory.CreateClient();
+        service.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "service-account-1");
+
+        HttpResponseMessage detail = await service.GetAsync($"/v1/orders/{order}", Ct);
+        HttpResponseMessage theirs = await stranger.GetAsync($"/v1/orders/{order}", Ct);
+
+        detail.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await Problem(detail)).ShouldBe(await Problem(theirs));
+
+        CursorPage<OrderSummary>? page = await service.GetFromJsonAsync<CursorPage<OrderSummary>>("/v1/orders", Ct);
+        page.ShouldNotBeNull().Items.ShouldBeEmpty();
+        page.NextCursor.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task The_wire_carries_section_10_7_s_names_and_the_list_carries_no_detail_members()
     {
         Guid order = Guid.CreateVersion7();

@@ -1181,6 +1181,10 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
 
     public async Task<CursorPage<OrderSummaryDto>> HandleAsync(GetOrderSummariesQuery query, CancellationToken ct)
     {
+        // A subject that is not a GUID has placed no order (§11.4).
+        if (!currentUser.TryGetId(out Guid customerId))
+            return new CursorPage<OrderSummaryDto>([], null);
+
         int limit = Math.Clamp(query.Limit, 1, 100);
         (DateTimeOffset PlacedAt, Guid Id)? after = Cursor.Decode(query.Cursor);
         using IDbConnection connection = connections.Create();
@@ -1193,7 +1197,7 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
                 new
                 {
                     // The one parameter that does not come from the query.
-                    CustomerId = currentUser.Id,
+                    CustomerId = customerId,
                     Take = limit + 1,
                     AfterPlacedAt = after?.PlacedAt,
                     AfterId = after?.Id
@@ -2138,6 +2142,9 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
 
     public async Task<CursorPage<OrderSummaryDto>> HandleAsync(GetOrderSummariesQuery query, CancellationToken ct)
     {
+        if (!currentUser.TryGetId(out Guid customerId))
+            return new CursorPage<OrderSummaryDto>([], null);
+
         int limit = Math.Clamp(query.Limit, 1, 100);
         (DateTimeOffset PlacedAt, Guid Id)? after = Cursor.Decode(query.Cursor);
         using IDbConnection connection = connections.Create();
@@ -2149,7 +2156,7 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
                 {
                     // Bound from the principal, not the query — §11.4, and the
                     // same substitution as the level-1 handler in §6.5.
-                    CustomerId = currentUser.Id,
+                    CustomerId = customerId,
                     Take = limit + 1,
                     AfterPlacedAt = after?.PlacedAt,
                     AfterId = after?.Id

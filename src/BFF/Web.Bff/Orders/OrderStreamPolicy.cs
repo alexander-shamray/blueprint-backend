@@ -39,8 +39,11 @@ public sealed class OrderStreamPolicy : IRateLimiterPolicy<Guid>
             });
     };
 
+    // A subject that is not a GUID owns no order, so its request is the route's 404 and holds no stream (§11.4).
     public RateLimitPartition<Guid> GetPartition(HttpContext httpContext) =>
-        RateLimitPartition.GetConcurrencyLimiter(
-            httpContext.RequestServices.GetRequiredService<ICurrentUser>().Id,
-            _ => new ConcurrencyLimiterOptions { PermitLimit = StreamsPerCustomer, QueueLimit = 0 });
+        httpContext.RequestServices.GetRequiredService<ICurrentUser>().TryGetId(out Guid buyer)
+            ? RateLimitPartition.GetConcurrencyLimiter(
+                buyer,
+                _ => new ConcurrencyLimiterOptions { PermitLimit = StreamsPerCustomer, QueueLimit = 0 })
+            : RateLimitPartition.GetNoLimiter(Guid.Empty);
 }
