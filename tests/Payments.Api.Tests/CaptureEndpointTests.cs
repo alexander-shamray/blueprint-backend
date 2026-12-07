@@ -9,8 +9,11 @@ using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Payments.TestSupport;
 using Shouldly;
+using WireMock.Matchers;
+using WireMock.RequestBuilders;
 using Xunit;
 using MessagingRegistration = Payments.Infrastructure.Messaging.DependencyInjection;
+using Response = WireMock.ResponseBuilders.Response;
 
 namespace Payments.Api.Tests;
 
@@ -146,6 +149,44 @@ public sealed class CaptureEndpointTests(ServiceFixture fixture) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task The_capture_key_under_other_figures_faults_unretried_and_the_dispatch_still_completes()
+    {
+        // ADR-257: what a dispatch's capture whose commit failed leaves, the key spent at the provider on the total.
+        Guid order = await AuthorisedAsync(42.10m);
+        fixture.Provider
+            .Given(Request.Create()
+                .WithPath("/v2/payments/*/capture")
+                .UsingPost()
+                .WithBody(new JsonPartialMatcher("{\"amountMinor\":4000}")))
+            .AtPriority(0)
+            .RespondWith(Response.Create().WithStatusCode(409));
+
+        // The error queue outlives the fixture's reset, so another test's fault may already be in it.
+        string errors = $"{MessagingRegistration.CommandsQueue}_error";
+        int before = await fixture.QueueDepthAsync(errors);
+
+        await SendAsync(new CapturePayment(order, 40.00m, "EUR"), drain: false);
+
+        await Eventually(
+            () => fixture.QueueDepthAsync(errors),
+            expected: before + 1,
+            because: "a 409 on the capture key is excluded from retry and faults straight to the error queue");
+        CaptureCalls().ShouldBe(1, "one consumer attempt, and the provider was asked once");
+        (await ColumnAsync(order, "Status")).ShouldBe("Authorised");
+        (await ColumnAsync(order, "CaptureFailureReason")).ShouldBeNull("a mismatch is no decline");
+        (await StagedAsync("PaymentCaptured")).ShouldBe(0);
+        (await StagedAsync("PaymentCaptureFailed")).ShouldBe(0);
+
+        await PublishAsync(Dispatched(order));
+
+        (await ColumnAsync(order, "CONVERT(varchar(30), CapturedAmount)")).ShouldBe("42.1000");
+        fixture.Provider.LogEntries
+            .Where(e => e.RequestMessage!.Path!.EndsWith("/capture", StringComparison.Ordinal))
+            .Select(e => e.RequestMessage!.Headers!["Idempotency-Key"].Single())
+            .ShouldBe([$"capture:{order}", $"capture:{order}"]);
+    }
+
+    [Fact]
     public async Task CapturePayment_for_more_than_was_authorised_is_acknowledged_and_calls_nobody()
     {
         Guid order = await AuthorisedAsync(42.10m);
@@ -217,7 +258,7 @@ public sealed class CaptureEndpointTests(ServiceFixture fixture) : IAsyncLifetim
     }
 
     /// <summary>Sends and waits for the inbox row under the transport id (§9.5).</summary>
-    private async Task SendAsync<T>(T message, Guid? messageId = null)
+    private async Task SendAsync<T>(T message, Guid? messageId = null, bool drain = true)
         where T : class
     {
         Guid id = messageId ?? Guid.CreateVersion7();
@@ -228,10 +269,13 @@ public sealed class CaptureEndpointTests(ServiceFixture fixture) : IAsyncLifetim
 
         await endpoint.Send(message, c => c.MessageId = id, TestContext.Current.CancellationToken);
 
-        await Eventually(
-            async () => (await fixture.InboxAsync(id)).Count,
-            expected: 1,
-            because: "the inbox row is written after the command has committed (§9.5)");
+        if (drain)
+        {
+            await Eventually(
+                async () => (await fixture.InboxAsync(id)).Count,
+                expected: 1,
+                because: "the inbox row is written after the command has committed (§9.5)");
+        }
     }
 
     private async Task PublishAsync<T>(T message)
