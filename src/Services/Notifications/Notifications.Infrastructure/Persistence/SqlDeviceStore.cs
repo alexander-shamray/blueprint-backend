@@ -111,7 +111,8 @@ internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptio
         WHERE InstallationId = @InstallationId;
 
         -- No row, or another subject's live one: a DELETE clears only the caller's (ADR-117), so nothing is written.
-        IF @Current IS NULL OR @Owner <> @SubjectId
+        -- A null caller owns no row (§11.4), and <> alone is unknown for it.
+        IF @Current IS NULL OR @Owner <> @SubjectId OR (@Owner IS NOT NULL AND @SubjectId IS NULL)
         BEGIN
             SELECT Outcome = 'Applied', Sequence = @Sequence;
             RETURN;

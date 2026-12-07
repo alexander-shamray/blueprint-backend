@@ -142,4 +142,24 @@ public sealed class DevicesTransportTests : IDisposable
             refused.StatusCode.ShouldBe(StatusCode.InvalidArgument);
         }
     }
+
+    [Fact]
+    public async Task A_sign_out_by_a_caller_whose_subject_is_not_a_guid_is_refused_only_for_its_sequence()
+    {
+        DevicesGrpc.DevicesClient client = Client(_authenticated, out GrpcChannel channel);
+        using (channel)
+        {
+            // The sequence is malformed so that the validator answers: past it is the database, unreachable here.
+            RpcException refused = await Should.ThrowAsync<RpcException>(
+                () => client.SignOutAsync(
+                        new SignOutRequest { InstallationId = Guid.CreateVersion7().ToString(), Sequence = 0 },
+                        [new(TestAuthHandler.UserHeader, "service-account-1")],
+                        cancellationToken: TestContext.Current.CancellationToken)
+                    .ResponseAsync);
+
+            refused.StatusCode.ShouldBe(StatusCode.InvalidArgument);
+            refused.Status.Detail.ShouldContain("Sequence");
+            refused.Status.Detail.ShouldNotContain("SubjectId");
+        }
+    }
 }
