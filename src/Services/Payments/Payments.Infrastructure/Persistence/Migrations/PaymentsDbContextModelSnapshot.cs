@@ -404,6 +404,10 @@ namespace Payments.Infrastructure.Persistence.Migrations
                     b.HasIndex("Order")
                         .HasDatabaseName("IX_Refunds_OrderId");
 
+                    b.HasIndex("RequestedAt")
+                        .HasDatabaseName("IX_Refunds_Accepted")
+                        .HasFilter("[Status] = 'Accepted'");
+
                     b.ToTable("Refunds", "payments");
                 });
 

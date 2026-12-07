@@ -44,6 +44,12 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
         // An order's refunds are summed under its lock, and the reconciliation claim asks for an accepted one.
         builder.HasIndex(r => r.Order).HasDatabaseName("IX_Refunds_OrderId");
 
+        // ADR-260: the overdue gauge counts accepted refunds by age, and the table is never purged.
+        builder
+            .HasIndex(r => r.RequestedAt)
+            .HasFilter("[Status] = 'Accepted'")
+            .HasDatabaseName("IX_Refunds_Accepted");
+
         // No rowversion: a refund is no root, and every writer of one holds its order's lock (ADR-258).
         builder.Ignore(r => r.DomainEvents);
     }

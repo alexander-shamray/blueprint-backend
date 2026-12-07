@@ -76,6 +76,12 @@ now also counts a check that settled a refund, since the loop counts that
 `settled` too, and the second rule's `mismatch` may be a refund's money and not
 a payment's.
 
+**Amended by
+[ADR-260](ADR-260-a-refund-accepted-and-not-settled-within-an-age-is-counted-and-alerted-on-2424-amending-adr-256-and-adr-258.md)**:
+a sixth rule stands beside the five above, for a refund its provider accepted
+and has not settled. It reads a gauge over the refunds and no check's outcome,
+so a loop switched off does not silence it as it does the overdue rule.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
