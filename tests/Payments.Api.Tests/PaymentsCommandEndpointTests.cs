@@ -106,11 +106,15 @@ public sealed class PaymentsCommandEndpointTests(ServiceFixture fixture) : IAsyn
         Guid order = Guid.CreateVersion7();
         await PublishAsync(Placed(order, 42.10m));
 
+        // The error queue outlives the fixture's reset, so another test's fault may already be in it.
+        string errors = $"{MessagingRegistration.CommandsQueue}_error";
+        int before = await fixture.QueueDepthAsync(errors);
+
         await SendAsync(new AuthorisePayment(order, 99.99m, "EUR"), drain: false);
 
         await Eventually(
-            () => fixture.QueueDepthAsync($"{MessagingRegistration.CommandsQueue}_error"),
-            expected: 1,
+            () => fixture.QueueDepthAsync(errors),
+            expected: before + 1,
             because: "a mismatch is excluded from retry and faults straight to the error queue §13.6 pages on");
         (await StatusAsync(order)).ShouldBeNull();
         ProviderCalls().ShouldBe(0);
