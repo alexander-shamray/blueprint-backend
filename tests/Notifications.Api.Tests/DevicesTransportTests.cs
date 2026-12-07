@@ -162,4 +162,22 @@ public sealed class DevicesTransportTests : IDisposable
             refused.Status.Detail.ShouldNotContain("SubjectId");
         }
     }
+
+    [Fact]
+    public async Task A_sign_out_by_an_empty_subject_is_an_invalid_argument()
+    {
+        DevicesGrpc.DevicesClient client = Client(_authenticated, out GrpcChannel channel);
+        using (channel)
+        {
+            RpcException refused = await Should.ThrowAsync<RpcException>(
+                () => client.SignOutAsync(
+                        new SignOutRequest { InstallationId = Guid.CreateVersion7().ToString(), Sequence = 1 },
+                        [new(TestAuthHandler.UserHeader, Guid.Empty.ToString())],
+                        cancellationToken: TestContext.Current.CancellationToken)
+                    .ResponseAsync);
+
+            refused.StatusCode.ShouldBe(StatusCode.InvalidArgument);
+            refused.Status.Detail.ShouldContain("SubjectId");
+        }
+    }
 }

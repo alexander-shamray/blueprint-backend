@@ -7,7 +7,7 @@ public sealed class SignOutDeviceValidator : AbstractValidator<SignOutDeviceComm
 {
     public SignOutDeviceValidator()
     {
-        RuleFor(c => c.SubjectId).NotEmpty().When(c => c.SubjectId is not null);
+        RuleFor(c => c.SubjectId).NotEqual(Guid.Empty);
         RuleFor(c => c.InstallationId).NotEmpty();
         RuleFor(c => c.Sequence).GreaterThan(0);
     }
