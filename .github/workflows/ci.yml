@@ -1882,6 +1882,19 @@ jobs:
           name: packages
           path: packed
 
+      # One version to one run, so a duplicate is this run's own earlier attempt,
+      # and skipping it lets a rerun finish a set that was pushed in part (ADR-263).
+      # First, because a rerun's assistant push is refused and skips what follows.
+      - name: Push the building blocks
+        if: needs.changes.outputs.building-blocks == 'true'
+        run: |
+          set -euo pipefail
+          for package in packed/Blueprint.Common.*.nupkg; do
+            dotnet nuget push "$package" --source "$FEED" --api-key "$TOKEN" --skip-duplicate
+          done
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Push Common.Assistant
         if: needs.changes.outputs.assistant == 'true'
         run: dotnet nuget push packed/Common.Assistant.[0-9]*.nupkg --source "$FEED" --api-key "$TOKEN"
@@ -1891,17 +1904,5 @@ jobs:
       - name: Push Common.Assistant.Anthropic
         if: needs.changes.outputs.anthropic == 'true'
         run: dotnet nuget push packed/Common.Assistant.Anthropic.*.nupkg --source "$FEED" --api-key "$TOKEN"
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # One version to one run, so a duplicate is this run's own earlier attempt,
-      # and skipping it lets a rerun finish a set that was pushed in part (ADR-263).
-      - name: Push the building blocks
-        if: needs.changes.outputs.building-blocks == 'true'
-        run: |
-          set -euo pipefail
-          for package in packed/Blueprint.Common.*.nupkg; do
-            dotnet nuget push "$package" --source "$FEED" --api-key "$TOKEN" --skip-duplicate
-          done
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
