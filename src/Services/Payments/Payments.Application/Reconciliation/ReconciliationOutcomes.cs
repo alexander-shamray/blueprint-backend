@@ -23,13 +23,17 @@ public static class ReconciliationOutcomes
     /// <summary>That money, which an earlier report named and nothing has returned yet.</summary>
     public const string ReturnOwed = "return_owed";
 
+    /// <summary>That money, whose refund failed: read again to see it back, never refunded again (ADR-261).</summary>
+    public const string ReturnRefused = "return_refused";
+
     /// <summary>The money went back: an authorisation was voided or a capture refunded.</summary>
     public const string Returned = "returned";
 
     /// <summary>The provider took the refund and has not settled it; the next check asks again under its id.</summary>
     public const string Returning = "returning";
 
-    /// <summary>The money did not all go back and no check will move it: for a person, and asked no more.</summary>
+    /// <summary>The money did not all go back and no check will move it: for a person, who returns it.</summary>
+    /// <remarks>ADR-261: found again by each check until the provider shows the money back.</remarks>
     public const string Unreturned = "unreturned";
 
     /// <summary>The provider holds no payment under the reference.</summary>
@@ -48,5 +52,5 @@ public static class ReconciliationOutcomes
     public const string Closed = "closed";
 
     /// <summary>The outcomes after which the same question is not worth asking again soon.</summary>
-    public static bool IsForAPerson(string outcome) => outcome is Mismatch or Conflict or Unapplied;
+    public static bool IsForAPerson(string outcome) => outcome is Mismatch or Conflict or Unapplied or Unreturned;
 }

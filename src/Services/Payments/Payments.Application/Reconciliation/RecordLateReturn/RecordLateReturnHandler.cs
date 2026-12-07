@@ -9,8 +9,11 @@ using Payments.Domain.Refunds;
 
 namespace Payments.Application.Reconciliation.RecordLateReturn;
 
-/// <summary>Ends the checks of a late payment under the order's lock, by what its return came to (ADR-255).</summary>
-/// <remarks>ADR-258: a refund it made is a row of the order's, settled here as the provider's read has it.</remarks>
+/// <summary>Records what a late payment's return came to, under the order's lock (ADR-255).</summary>
+/// <remarks>
+/// ADR-258: a refund it made is a row of the order's, settled here as the provider's read has it. ADR-261: only
+/// the money's return ends the checks.
+/// </remarks>
 public sealed class RecordLateReturnHandler(
     IPaymentOrderStore orders,
     IPaymentIntentRepository intents,
@@ -56,8 +59,7 @@ public sealed class RecordLateReturnHandler(
 
         if (command.Refusal is { } reason)
         {
-            // A refusal is replayed under the refund's id, so asking again would only say it again.
-            intent.StopChecking();
+            // ADR-261: the check stays owed, so the outcome is counted again until the provider shows the money back.
             Refused(log, command.OrderId, command.Reference, reason, null);
             return Result.Success(ReconciliationOutcomes.Unreturned);
         }

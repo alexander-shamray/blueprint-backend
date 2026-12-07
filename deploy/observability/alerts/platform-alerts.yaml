@@ -485,11 +485,11 @@ groups:
             is no longer going anywhere.
           runbook_url: docs/runbooks/payment-pending.md
 
-      # ReconciliationOutcomes.IsForAPerson's outcomes and ADR-255's
-      # unreturned money. Any one counts; the second branch is a series born
-      # inside the window, which `increase` reads as nothing. The window is
-      # twice ReconciliationOptions.MaxInterval, the wait such a payment is
-      # asked about again at; an unreturned one is counted once (ADR-255).
+      # ReconciliationOutcomes.IsForAPerson's outcomes. Any one counts; the
+      # second branch is a series born inside the window, which `increase`
+      # reads as nothing. The window is twice
+      # ReconciliationOptions.MaxInterval, the wait such a payment is asked
+      # about again at, so the alert holds while the disagreement does.
       - alert: PaymentNeedsAPerson
         expr: |
           sum by (service_name, channel, outcome) (
@@ -509,9 +509,10 @@ groups:
           description: >-
             A provider holds money this service has not accounted for: another
             amount or currency than the order's, a status that contradicts the
-            one recorded, or a kind of report nothing applies. No retry changes
-            what the provider says, so the payment waits for somebody to read
-            both sides and decide.
+            one recorded, a kind of report nothing applies, or money paid after
+            a cancellation that did not go back. No retry changes what the
+            provider says, so the payment waits for somebody to read both sides
+            and decide.
           runbook_url: docs/runbooks/payment-review.md
 
       # More refused than a stray handful, and more than the channel took.

@@ -863,24 +863,45 @@ the cancellation, whenever the provider sent the event.
    WHERE OrderId = @orderId;
    ```
 
-   - **`NextCheckAt` is set.** The return is still owed and will be tried:
-     the pass has not reached it, the provider is unreachable, a refund is
-     accepted and not yet settled, or `payments-reconciliation` is switched
-     off. Refunding by hand now races it. Wait, or switch the worker on.
-   - **`NextCheckAt` is null.** Nothing retries it. Either the refund did
-     not go through, and `payments-worker` logged *"The payment for
-     cancelled order … was not returned in full"* with its reason: the
-     provider's own code where it declined, `refund_failed` where it took
-     the refund and later failed it, `refund_short` where that refund
-     stands and money is still held beside it;
-     or the last check past the grace found no payment under the reference
-     or one still pending; or `PaidAfterCancellationReportedAt` predates
-     the release that added the return, or a pod of the release before it
-     checked the payment during the rollout. Look the reference up in the
-     provider's own console and void or refund there, by hand, whatever
-     still stands: the refund endpoint refuses a `Cancelled` intent
-     (ADR-258). A refund that failed has raised a `refund_failed` row
-     for the order as well, and that section's step 3 is this one.
+   - **`NextCheckAt` is set, and `payments-worker` logged *"The payment for
+     cancelled order … was not returned in full"* for the order.** The refund
+     did not go through and is not sent again. The line's reason is the
+     provider's own code where it declined, then `refund_refused` at each
+     check after that one; `refund_failed` where it took the refund and later
+     failed it; `refund_short` where that refund stands and money is still
+     held beside it. Look the reference up in the provider's own console and
+     refund there, by hand, whatever still stands: the refund endpoint
+     refuses a `Cancelled` intent (ADR-258). The next check finds the money
+     back, stamps `PaidAfterCancellationReturnedAt` and ends the checks
+     ([ADR-261](../backend-architecture/adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)).
+     A refund that failed has raised a `refund_failed` row for the order as
+     well, and that section's step 3 is this one.
+   - **`NextCheckAt` is set, and there is no such line.** The return is still
+     owed and will be tried: the pass has not reached it, the provider is
+     unreachable, a refund is accepted and not yet settled, or
+     `payments-reconciliation` is switched off. Refunding by hand now races
+     it. Wait, or switch the worker on.
+   - **`NextCheckAt` is null.** Nothing retries it. Either the last check past
+     the grace found no payment under the reference, one still pending, or a
+     status the protocol does not name; or `PaidAfterCancellationReportedAt`
+     predates the release that added the return; or a pod of a release before
+     this one ended the checks, with the line above logged once or not at all.
+     Void or refund by hand at the provider, as above.
+
+   **Money returned where the provider cannot show it**, by a bank transfer
+   for one, leaves every check finding it held, and `PaymentNeedsAPerson`
+   firing. Once the customer has it, record the return in the `Payments`
+   database. Nothing is published for it, as the row is the whole record:
+
+   ```sql
+   UPDATE payments.PaymentIntents
+   SET PaidAfterCancellationReturnedAt = SYSDATETIMEOFFSET(), NextCheckAt = NULL
+   WHERE OrderId = @orderId
+       AND Status = 'Cancelled'
+       AND PaidAfterCancellationReportedAt IS NOT NULL
+       AND PaidAfterCancellationReturnedAt IS NULL;
+   ```
+
 4. Resolve the row with the provider's own record of what was returned.
 
 **More than one of these for a channel in a day is a fault in the
@@ -939,7 +960,7 @@ took the refund and later reported it failed
 ([ADR-258](../backend-architecture/adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
 **Money that was to go back has not.** Nothing retries: a provider replays
 its answer under the refund's id, so Payments records the failure once and
-asks nobody again.
+never sends that refund again.
 
 No saga raised this row, so there is no instance to look for and
 [`stuck-saga.md`](stuck-saga.md) does not apply. Any refund can raise it: an
@@ -994,8 +1015,10 @@ while this row is open raises none, so read them all.
    and `Cancelled` a payment made after its order was cancelled, whose
    `payment_after_cancellation` row is the other half of this one. Refund
    at the provider's own console, by the intent's `reference`. Payments
-   does not record that refund: its notification names an id Payments does
-   not hold.
+   writes no refund for it, since its notification names an id Payments does
+   not hold. For a `Cancelled` payment the next check finds the money back and
+   records the return, as step 3 of `payment_after_cancellation` says; for an
+   `Unreturned` one nothing does.
 4. Resolve the row with the provider's own record of what went back.
 
 **More than one of these for a channel in a day is a fault in the

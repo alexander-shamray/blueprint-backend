@@ -205,8 +205,8 @@ class Review(unittest.TestCase):
         names = re.search(r"IsForAPerson\(string outcome\) => outcome is ([\w ]+);", outcomes).group(1).split(" or ")
         codes = {re.search(rf'const string {name} = "(\w+)";', outcomes).group(1) for name in names}
         matched = set(re.search(r'outcome=~"([\w|]+)"', rule(review.ALERT)).group(1).split("|"))
-        self.assertEqual({"mismatch", "conflict", "unapplied"}, codes)
-        self.assertLessEqual(codes, matched)
+        self.assertEqual({"mismatch", "conflict", "unapplied", "unreturned"}, codes)
+        self.assertEqual(codes, matched)
 
 
 class Faults(unittest.TestCase):

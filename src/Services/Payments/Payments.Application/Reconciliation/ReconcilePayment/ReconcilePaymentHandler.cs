@@ -19,6 +19,9 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
     /// <summary>The refusal recorded for a refund its provider took and later reported failed.</summary>
     public const string RefundFailed = "refund_failed";
 
+    /// <summary>The refusal recorded at each check after the one whose refund the provider refused (ADR-261).</summary>
+    public const string RefundRefused = "refund_refused";
+
     /// <summary>The refusal recorded where this service's refund stands and money is still held beside it.</summary>
     public const string RefundShort = "refund_short";
 
@@ -66,20 +69,26 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
 
         if (applied.IsFailure ||
             answer is null ||
-            applied.Value is not (ReconciliationOutcomes.Late or ReconciliationOutcomes.ReturnOwed))
+            applied.Value is not (
+                ReconciliationOutcomes.Late or
+                ReconciliationOutcomes.ReturnOwed or
+                ReconciliationOutcomes.ReturnRefused))
         {
             return applied;
         }
 
         // ADR-255: the report is committed, so a fault from here on leaves a check that finds the money again.
-        return await ReturnAsync(provider, command.OrderId, answer, ct);
+        bool refused = applied.Value == ReconciliationOutcomes.ReturnRefused;
+        return await ReturnAsync(provider, command.OrderId, answer, refused, ct);
     }
 
     /// <summary>Undoes a payment its order's cancellation ended, with no unit open, and records the outcome.</summary>
+    /// <param name="refused">The refund under this service's id has failed, so none is sent again.</param>
     private async Task<Result<string>> ReturnAsync(
         IPaymentProvider provider,
         Guid orderId,
         ProviderPayment held,
+        bool refused,
         CancellationToken ct)
     {
         string? refusal = null;
@@ -97,22 +106,30 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
             if (own is not null)
                 late = new LateRefund(own.Amount, held.Currency, own.Status);
 
-            if (own is { Status: ProviderRefund.Failed })
+            bool covered = back >= held.CapturedAmount;
+            bool accepted = held.Refunds.Any(r => r.Status == ProviderRefund.Accepted);
+
+            // ADR-261: whether the money is back is asked first, as a person returns what this refund could not.
+            if (!covered && own is { Status: ProviderRefund.Failed })
             {
                 // Sent again, a refund the provider took and then failed would be replayed as taken for ever.
                 refusal = RefundFailed;
             }
-            else if (held.Refunds.Any(r => r.Status == ProviderRefund.Accepted) &&
-                (back >= held.CapturedAmount || own is not null))
+            else if (accepted && (covered || own is not null))
             {
                 return await InFlightAsync(orderId, held.Reference, late, ct);
             }
-            else if (back < held.CapturedAmount && own is not null)
+            else if (!covered && own is not null)
             {
                 // Sent again for the shortfall, its id would replay the answer to the first amount.
                 refusal = RefundShort;
             }
-            else if (back < held.CapturedAmount)
+            else if (!covered && refused)
+            {
+                // Sent again, its id would replay the refusal, or not match once a person has returned a part.
+                refusal = RefundRefused;
+            }
+            else if (!covered)
             {
                 // Less what a person already returned by hand, which is not returned twice.
                 decimal owed = held.CapturedAmount - back;
