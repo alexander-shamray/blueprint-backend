@@ -73,14 +73,20 @@ for the first two; this gate is §3 enforced.
   `Файлы` that merely has a label's length is no row. Any other non-ASCII
   letter counts as a look-alike, failing closed. The payload's
   `.claude/scripts/pr-locality.sh` refuses most of the forms above the same
-  way, from the harness sync that brought it here. Only this gate refuses a
-  row after a fence opened after a list item, block quote or HTML block when
-  a line less indented than its opener sits inside it; a decoy label spelled
-  by a character reference, a non-ASCII letter, a tag whose quoted
-  attribute holds `>` or an autolink; and a mid-line tag that is
-  self-closed, outside the helper's list of hiding elements, or whose
-  closer follows a backtick, backslash or link destination. There the
-  helper passes a body CI refuses until blueprint-harness mirrors them.
+  way. The known cases only this gate refuses, where the helper passes a
+  body CI refuses, are:
+  - a row after a fence opened after a list item, block quote or HTML block
+    when a line less indented than its opener sits inside it;
+  - a row in a fence after a line that opens with `<` and starts no block,
+    such as an autolink, a lone `<` or a comment closed on its line;
+  - a decoy label spelled by a character reference or a non-ASCII letter,
+    in a tag whose quoted attribute holds `>`, or beside an autolink, as in
+    `| <https://x.y>Class | E |`;
+  - a decoy label that ends at a pipe other than the first unescaped one, as
+    in `Class \| x | E |`;
+  - a mid-line hiding tag that is self-closed, or one left open whose element
+    is outside the helper's list of hiding elements, such as `<form>`;
+  - a mid-line tag or a `]:` mark inside a code span.
 - [`classes.yml`](classes.yml), the one place the class → tree-set map
   lives. The contract's table states each class in words and cites the file.
   It is read by a parser that accepts the one shape the file's header states
