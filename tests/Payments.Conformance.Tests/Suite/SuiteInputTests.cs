@@ -13,7 +13,9 @@ public sealed class SuiteInputTests
         // A fourth excuse here is a rule the suite stops asking of the simulator in CI, so it is a reviewed edit.
         Profile profile = Profile.Load(ConformanceSettings.SimulatorProfile);
 
-        profile.Excused.Keys.ShouldBe(Profile.Rules, ignoreOrder: true);
+        profile.Excused.Keys.ShouldBe(
+            [Profile.KeyReuse, Profile.ReadFollowsWrites, Profile.FindByKey],
+            ignoreOrder: true);
         Profile.Scenarios.ShouldAllBe(scenario => profile.Amount(scenario) != null);
     }
 

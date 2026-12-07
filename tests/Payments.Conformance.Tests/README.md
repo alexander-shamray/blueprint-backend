@@ -74,11 +74,15 @@ the profile names the amount, in minor units, that selects each scenario:
 [`simulator.profile.json`](simulator.profile.json) is the simulator's and
 the example. A scenario the sandbox has no course for is written
 `{ "excused": "<why>" }` in place of its amount, and the top-level
-`excused` object may excuse, each with a reason, the three rules no amount
-selects: `keyReuse`, `readFollowsWrites` and `findByKey`. A name the suite
-does not know, a scenario left out and an excuse with no reason refuse the
-run. `unknownReference` names a reference the channel holds nothing under,
-for a channel that cannot be asked about one made up.
+`excused` object may excuse, each with a reason, the rules no amount
+selects: `keyReuse`, `readFollowsWrites`, `findByKey`, `refusedRedelivery`
+and `unansweredRedelivery`
+([ADR-262](../../docs/backend-architecture/adr/ADR-262-each-redelivery-check-is-excused-by-itself-and-the-conformance-image-carries-the-checks-alone-2426-amending-adr-259.md)).
+The last two are the notification refused with `409` and the one left
+unanswered, each sent again from the `actionApproved` amount. A name the
+suite does not know, a scenario left out and an excuse with no reason refuse
+the run. `unknownReference` names a reference the channel holds nothing
+under, for a channel that cannot be asked about one made up.
 
 ## The driver
 
