@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Infrastructure.Messaging;
 using Microsoft.Extensions.Hosting;
+using Payments.Application.Intents.CapturePayment;
 using Payments.Infrastructure.Provider;
 
 namespace Payments.Infrastructure.Observability;
@@ -17,12 +18,14 @@ public sealed class MetricsInitialiser : IHostedService
         OutboxMetrics outbox,
         MessagingMetrics messaging,
         RequestMetrics requests,
-        ProviderMetrics provider)
+        ProviderMetrics provider,
+        CaptureMetrics captures)
     {
         ArgumentNullException.ThrowIfNull(outbox);
         ArgumentNullException.ThrowIfNull(messaging);
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(provider);
+        ArgumentNullException.ThrowIfNull(captures);
     }
 
     // `cancellationToken`, not `ct`: CA1725 keeps the interface's name, an error under ADR-019.

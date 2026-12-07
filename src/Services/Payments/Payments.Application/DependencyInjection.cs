@@ -1,4 +1,5 @@
 using Payments.Application.Integration;
+using Payments.Application.Intents.CapturePayment;
 using Common.Application;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +30,9 @@ public static class DependencyInjection
         // The clock (§5.4) and the request histogram (§13.3), which LoggingBehavior injects.
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<RequestMetrics>();
+
+        // ADR-261's captures, counted by the command both triggers send.
+        services.AddSingleton<CaptureMetrics>();
 
         // Registration order is pipeline order; idempotency sits inside validation and outside the transaction (§6.3).
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));

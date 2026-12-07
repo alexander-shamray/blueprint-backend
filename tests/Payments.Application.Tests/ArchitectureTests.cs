@@ -1,5 +1,6 @@
 using System.Reflection;
 using Common.Application;
+using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
 using NetArchTest.Rules;
@@ -17,6 +18,7 @@ public class ArchitectureTests
     {
         // §4.2's second row as an allow-list: Dapper is §6.5's read side and brings System.Data.Common, and
         // Common.Domain is here because the mapper's IDomainEvent puts it among the references.
+        // System.Diagnostics.DiagnosticSource carries CaptureMetrics' Meter and Counter<T> (§13.3).
         string[] allowed =
         [
             "Payments.Domain",
@@ -30,6 +32,7 @@ public class ArchitectureTests
             "Microsoft.Extensions.Logging.Abstractions",
             "System.Collections",
             "System.Data.Common",
+            "System.Diagnostics.DiagnosticSource",
             "System.Linq",
             "System.Linq.Expressions",
             "System.Runtime"
@@ -100,7 +103,10 @@ public class ArchitectureTests
                 .GetConstructors()
                 .SelectMany(c => c.GetParameters())
                 .Select(p => p.ParameterType)
-                .Where(t => t != typeof(IDispatcher) && t != typeof(IPaymentChannels))
+                .Where(t =>
+                    t != typeof(IDispatcher) &&
+                    t != typeof(IPaymentChannels) &&
+                    t != typeof(CaptureMetrics))
                 .Select(t => t.Name)
                 .ToArray();
 
