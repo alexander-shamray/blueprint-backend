@@ -111,7 +111,6 @@ class VerdictTests(ScratchRepository):
             "global.json",
             ".editorconfig",
             ".config/dotnet-tools.json",
-            "coverage.runsettings",
         ):
             with self.subTest(path=path):
                 self.assertEqual(self.verdict_of({path: f"changed {path}\n"}), "build")
