@@ -138,7 +138,7 @@ class MoveTheMainTagTests(unittest.TestCase):
     """ci.yml's own step, run over a registry in a file and real history."""
 
     def setUp(self) -> None:
-        directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.temp = Path(directory.name)
         self.tag = self.temp / "tag"
