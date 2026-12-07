@@ -65,6 +65,9 @@ public sealed class ApplyProviderStatusHandler(
             ? Apply(intent, answer, record is { IsCancelled: true }, clock.GetUtcNow())
             : ReconciliationOutcomes.Unknown;
 
+        if (outcome == ReconciliationOutcomes.ReturnOwed && await ReturnFailedAsync(order, ct))
+            outcome = ReconciliationOutcomes.ReturnRefused;
+
         if (outcome == ReconciliationOutcomes.Settled)
             Settled(log, command.OrderId, command.Answer!.Status, null);
         else if (outcome == ReconciliationOutcomes.Late || ReconciliationOutcomes.IsForAPerson(outcome))
@@ -74,13 +77,23 @@ public sealed class ApplyProviderStatusHandler(
         // that is checked until it is back (ADR-255). A pending payment's end with its verdict.
         if (command.Closing &&
             intent.Status == PaymentIntentStatus.Cancelled &&
-            outcome is not (ReconciliationOutcomes.Late or ReconciliationOutcomes.ReturnOwed) &&
+            outcome is not (
+                ReconciliationOutcomes.Late or
+                ReconciliationOutcomes.ReturnOwed or
+                ReconciliationOutcomes.ReturnRefused) &&
             intent.StopChecking())
         {
             outcome = ReconciliationOutcomes.Closed;
         }
 
         return Result.Success(outcome);
+    }
+
+    /// <summary>Whether the refund that returns a late payment has failed, which its id would only replay.</summary>
+    private async Task<bool> ReturnFailedAsync(OrderId order, CancellationToken ct)
+    {
+        RefundId late = new(RefundRequest.LateRefundId(order.Value));
+        return (await refunds.ListAsync(order, ct)).Any(r => r.Id == late && r.Status == RefundStatus.Failed);
     }
 
     /// <summary>Settles each accepted refund the provider's read shows settled; a notification never came.</summary>

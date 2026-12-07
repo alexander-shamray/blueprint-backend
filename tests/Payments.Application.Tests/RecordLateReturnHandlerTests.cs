@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Payments.Application.Tests;
 
-/// <summary>ADR-255: what came of returning a late payment's money ends its checks, under the lock.</summary>
+/// <summary>ADR-255: what came of returning a late payment's money is recorded under the lock.</summary>
 public class RecordLateReturnHandlerTests
 {
     private const string Reference = "psp_1";
@@ -71,13 +71,18 @@ public class RecordLateReturnHandlerTests
     }
 
     [Fact]
-    public async Task A_refused_return_ends_the_checks_and_records_no_return()
+    public async Task A_refused_return_is_recorded_as_none_and_the_checks_go_on_until_the_money_is_back()
     {
         PaymentIntent intent = Cancelled();
 
         (await Record(intent, "refund_window_closed")).ShouldBe(ReconciliationOutcomes.Unreturned);
+        (await Record(intent, "refund_refused")).ShouldBe(ReconciliationOutcomes.Unreturned);
 
+        // ADR-261: what the alert counts is each check that finds the money still held.
         intent.PaidAfterCancellationReturnedAt.ShouldBeNull();
+        intent.NextCheckAt.ShouldNotBeNull();
+
+        (await Record(intent)).ShouldBe(ReconciliationOutcomes.Returned);
         intent.NextCheckAt.ShouldBeNull();
     }
 
@@ -163,6 +168,10 @@ public class RecordLateReturnHandlerTests
         row.DomainEvents
             .ShouldHaveSingleItem()
             .ShouldBe(new PaymentRefundFailedDomainEvent(intent.Id, row.Id, "refund_window_closed", Now));
+
+        // ADR-261: the next check reads the same failure, and says it to nobody twice.
+        (await Record(intent, "refund_failed", refund: late)).ShouldBe(ReconciliationOutcomes.Unreturned);
+        _refunds.Added.ShouldHaveSingleItem().DomainEvents.ShouldHaveSingleItem();
     }
 
     [Fact]

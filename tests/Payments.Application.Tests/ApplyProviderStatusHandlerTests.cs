@@ -209,6 +209,29 @@ public class ApplyProviderStatusHandlerTests
         intent.NextCheckAt.ShouldNotBeNull();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_late_payment_whose_refund_failed_is_still_held_and_its_refund_not_owed_again(bool closing)
+    {
+        // ADR-261: checked past its grace too, since money was found and is not back.
+        PaymentIntent intent = Cancelled();
+        intent.ReportPaidAfterCancellation(Now);
+        Refund refund = Refund.Requested(
+            new RefundId(RefundRequest.LateRefundId(intent.Id.Value)),
+            intent.Id, Reference, 42.10m, "EUR", DeclineReasons.OrderCancelled, Now);
+        _refunds.Seed(refund);
+
+        (await Apply(intent, Answer(ProviderPayment.Captured, captured: 42.10m), closing))
+            .ShouldBe(ReconciliationOutcomes.ReturnOwed, "a refund that has not failed is asked about under its id");
+
+        refund.Fail("refund_window_closed", Now);
+
+        (await Apply(intent, Answer(ProviderPayment.Captured, captured: 42.10m), closing))
+            .ShouldBe(ReconciliationOutcomes.ReturnRefused);
+        intent.NextCheckAt.ShouldNotBeNull();
+    }
+
     [Fact]
     public async Task A_late_payment_its_provider_no_longer_holds_is_recorded_returned()
     {

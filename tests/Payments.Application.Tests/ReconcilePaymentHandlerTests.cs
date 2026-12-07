@@ -315,6 +315,48 @@ public class ReconcilePaymentHandlerTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public async Task A_late_refund_the_provider_refused_is_never_sent_again_while_the_money_is_held(int byHand)
+    {
+        // ADR-261: a refusal is no refund the read shows, so the row recorded by the check before says it.
+        _provider.Payment = byHand == 0
+            ? Held(ProviderPayment.Captured)
+            : Held(ProviderPayment.Captured, new ProviderRefund(Guid.NewGuid(), ProviderRefund.Succeeded, byHand));
+        _dispatcher.Applied = ReconciliationOutcomes.ReturnRefused;
+
+        (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Unreturned);
+
+        _provider.Refunds.ShouldBeEmpty();
+        _dispatcher.Sent[^1].ShouldBe(
+            new RecordLateReturnCommand(Order, "psp_1", ReconcilePaymentHandler.RefundRefused));
+    }
+
+    [Theory]
+    [InlineData(ProviderRefund.Accepted, true, ReconciliationOutcomes.Returning)]
+    [InlineData(ProviderRefund.Succeeded, true, ReconciliationOutcomes.Returned)]
+    [InlineData(ProviderRefund.Accepted, false, ReconciliationOutcomes.Returning)]
+    [InlineData(ProviderRefund.Succeeded, false, ReconciliationOutcomes.Returned)]
+    public async Task Money_a_person_returned_after_this_services_refund_failed_is_back(
+        string byHand,
+        bool shown,
+        string outcome)
+    {
+        // Shown: the provider took the refund and failed it. Not shown: it refused the refund when asked.
+        ProviderRefund theirs = new(Guid.NewGuid(), byHand, 42.10m);
+        ProviderRefund own = new(RefundRequest.LateRefundId(Order), ProviderRefund.Failed, 42.10m);
+        _provider.Payment = shown
+            ? Held(ProviderPayment.Captured, own, theirs)
+            : Held(ProviderPayment.Captured, theirs);
+        _dispatcher.Applied = ReconciliationOutcomes.ReturnRefused;
+
+        (await Reconcile("psp_1")).ShouldBe(outcome);
+
+        _provider.Refunds.ShouldBeEmpty();
+        _dispatcher.Sent.OfType<RecordLateReturnCommand>().ShouldAllBe(c => c.Refusal == null);
+    }
+
+    [Theory]
     [InlineData(ProviderRefund.Accepted, ReconciliationOutcomes.Returning)]
     [InlineData(ProviderRefund.Succeeded, ReconciliationOutcomes.Unreturned)]
     public async Task A_late_refund_that_stands_and_no_longer_covers_the_capture_is_never_sent_again(
