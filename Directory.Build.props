@@ -100,10 +100,9 @@
   </PropertyGroup>
 
   <!--
-    The building blocks a service is built from, published as one set under one
-    version (ADR-263): every project in their directory but the assistant's two,
-    which carry a Version of their own (ADR-149), so a new block joins unasked.
-    CI passes the suffix on main; any other pack is `local`, which sorts below.
+    ADR-263's published set: by directory, so a new block joins unasked, less
+    the assistant's two, which carry a Version of their own (ADR-149). CI passes
+    the suffix on main; any other pack is `local`, which sorts below it.
   -->
   <PropertyGroup Label="Platform packages"
                  Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/BuildingBlocks/')) and !$(MSBuildProjectName.StartsWith('Common.Assistant'))">
