@@ -284,7 +284,9 @@ class TouchSetGrammar(unittest.TestCase):
                     "| <Cl:a>s<b></b>s | E |", "| <Cl@a>s<!-- x -->s | E |",
                     "| <Cl:a>s<span title=\"&quot;\">s | E |",
                     # A reference that unbalances a tag's quotes once decoded, which only the raw text drops.
-                    "| <span title=\"&quot;\">Class | E |"):
+                    "| <span title=\"&quot;\">Class | E |",
+                    # The same beside a reference that spells a letter, read only by decoding after the raw drop.
+                    "| Cl&#97;<span title=\"&quot;\">ss | E |", "| <Cl:a>&#115;<span title=\"&quot;\">s | E |"):
             for text in (table + row + "\n", row + "\n\n" + table):
                 with self.subTest(row=row, first=text.startswith(row)), self.assertRaisesRegex(
                         InputRefused, "^a Class or Touch set row is indented, quoted, listed, marked up, in another "
