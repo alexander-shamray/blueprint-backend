@@ -28,11 +28,12 @@ of those suites is in `Platform.slnx`, so a green solution says nothing about
 any of them; read the workflows, not this file, for what exists.
 
 To run one locally, do what its workflow step does, from the directory the
-step runs in, with `py -3.12` in place of `python`. A suite is
-`py -3.12 -m unittest` or `py -3.12 -m unittest discover -s <dir>` as the
-step spells it; the gate is the command its enforcing step runs. Each tree
-under `deploy/` carries a README stating what its gate asserts and, more
-usefully, what it does not — the chart gate reaches no cluster, the
+step runs in, with `py -3.12` in place of `python`. A suite is the command
+its test step spells. The gate is the command its enforcing step runs, except
+where *Running a gate on its own* below gives another, or `gates.yml` runs
+the base commit's copy, where a local run is of the checkout's own. Several
+trees under `deploy/` carry a README stating what their gate asserts and,
+more usefully, what it does not — the chart gate reaches no cluster, the
 observability gate no Prometheus, the realm gate a file locally and a live
 realm only from a workflow holding a credential, and nothing in the canary
 tree has established that a replica ratio is a traffic ratio.
