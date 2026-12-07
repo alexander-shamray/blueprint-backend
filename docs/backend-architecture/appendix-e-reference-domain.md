@@ -1456,7 +1456,9 @@ that arrives as `OrderCancelled`.
   value from one clock, which is what makes it well defined when four streams
   feed the row; §10.7 states what it does and does not say, and the BFF has no
   write model to read a consistent status from the way §6.6's own remedy
-  assumes.
+  assumes. What a capture took is kept and returned by neither route, so it
+  moves `asOf` only where it gives the payment its currency
+  ([ADR-261](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)).
 - **`refunded`**, a flag and a timestamp beside the status rather than a
   member of it. A refund may follow a cancellation or a delivery, and an
   order may have several
@@ -2070,15 +2072,19 @@ this table says whose signal each reads.
 | Payment notifications missing | Payments' worker and API | `payments.reconciliation` against `payments.notifications` |
 | Payment reconciliation faulting | Payments' worker | `payments.reconciliation`, by outcome |
 | Payment refund overdue | Payments' worker | `payments.refunds.overdue`, with `ReconciliationOptions.RefundOverdueAge` |
+| Payment capture failed | Payments' API | `payments.captures`, by outcome |
 | Saga age | Ordering | the saga instances in `ordering.OrderFulfilmentStates` |
 | Orders awaiting review | Ordering | the rows in `ordering.OrderReviews` |
 
 The Payments rows are
 [ADR-256](adr/ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)'s,
 but for the refund's, which is
-[ADR-260](adr/ADR-260-a-refund-accepted-and-not-settled-within-an-age-is-counted-and-alerted-on-2424-amending-adr-256-and-adr-258.md)'s.
+[ADR-260](adr/ADR-260-a-refund-accepted-and-not-settled-within-an-age-is-counted-and-alerted-on-2424-amending-adr-256-and-adr-258.md)'s,
+and the capture's, which is
+[ADR-261](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)'s.
 `payments.provider.unavailable` carries no rule of its own: an outage the
-API meets reaches `payments-commands_error`, which the error-queue row pages
+API meets reaches `payments-commands_error`, or `payments-events_error` for a
+despatch's capture or a cancellation's void, which the error-queue row pages
 on, and one the worker alone meets is the faulting row's, whose runbook
 reads the counter to tell the two apart.
 

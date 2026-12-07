@@ -1216,7 +1216,8 @@ ordinary, and so is a redelivery. Ranking is what makes both harmless. §6.6's
 minted by one service's clock, while these are minted by several hosts, and a
 rank is monotonic without a clock. The projection exposes its staleness
 (§6.6) as `asOf`, its own clock at the last write: it says when the projection
-last learned something and **not** that nothing has happened since. Money is
+last learned something and **not** that nothing has happened since. A write
+that only keeps a fact no response returns leaves it where it was. Money is
 the server's numbers, an amount and a currency; the client formats and never
 computes, which is §10.1's rule against aggregating a figure the client has to
 redo.
