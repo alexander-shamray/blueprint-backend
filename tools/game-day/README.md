@@ -263,6 +263,12 @@ names in its header one it has to work around.
   so a reader who greps the line for the wording finds nothing. The scripts
   filter on that field (`Logs.search(..., exception=)`) and say so in their
   headers.
+- **`increase` does not scale a histogram's buckets alike.** It stops its
+  extrapolation at zero, so a bucket that began the window at none reads less
+  than one above it that had counted before. `PaymentPendingOverdue` takes the
+  highest bucket filled, and stayed true on one check of a payment ten minutes
+  old after every overdue check had left the window. The rule now reads
+  `delta`, which scales them by one factor.
 - **`DeliveryLagHigh` cannot see a consumer's first export.** The runbook's
   lookalike paragraph says why a crash loop raises no lag; `queue_backlog.py`
   pauses the consumer for that reason and not with the row's `stop`.
@@ -289,12 +295,12 @@ three, and the erasure-overdue run, fired.
 | `unscanned-shipment` | `UnscannedShipments` | a four-day-old Booked shipment planted through SQL | 4m08s |
 | `unattributed-order` | `UnattributedOrders` | an unowned payment fact planted through SQL, held 900 seconds | 18m40s |
 | `erasure-overdue` | `ErasureRequestsOverdue` | an Open request due a day ago planted through SQL, which Privacy's sweep marks | not timed |
-| `payment-pending` | `PaymentPendingOverdue` | a two-hour-old Pending intent planted through SQL, under a reference the simulator reads as pending | not run |
-| `payment-review` | `PaymentNeedsAPerson` | a Pending intent of 1.00 EUR planted through SQL, which the simulator reads as 42.10 authorised | not run |
-| `payment-reconciliation-faults` | `PaymentReconciliationFaulting` | a Pending intent planted through SQL on a channel no host configures, held past the 25-minute `for:` | not run |
-| `payment-notifications-refused` | `PaymentNotificationsRefused` | eleven unsigned deliveries to the `default` channel's ingress | not run |
-| `payment-refund-overdue` | `PaymentRefundOverdue` | a refund accepted six days ago planted through SQL with its captured payment, under a reference the simulator reads with no refund | not run |
-| `payment-capture-failed` | `PaymentNotCaptured` | an Authorised intent planted through SQL, under a reference whose capture the simulator declines, and a `CapturePayment` for it sent to `payments-commands` | not run |
+| `payment-pending` | `PaymentPendingOverdue` | a two-hour-old Pending intent planted through SQL, under a reference the simulator reads as pending | 34m57s |
+| `payment-review` | `PaymentNeedsAPerson` | a Pending intent of 1.00 EUR planted through SQL, which the simulator reads as 42.10 authorised | 32m46s |
+| `payment-reconciliation-faults` | `PaymentReconciliationFaulting` | a Pending intent planted through SQL on a channel no host configures, held past the 25-minute `for:` | 37m23s |
+| `payment-notifications-refused` | `PaymentNotificationsRefused` | eleven unsigned deliveries to the `default` channel's ingress | 32m21s |
+| `payment-refund-overdue` | `PaymentRefundOverdue` | a refund accepted six days ago planted through SQL with its captured payment, under a reference the simulator reads with no refund | 5m17s |
+| `payment-capture-failed` | `PaymentNotCaptured` | an Authorised intent planted through SQL, under a reference whose capture the simulator declines, and a `CapturePayment` for it sent to `payments-commands` | 32m20s |
 | `error-rate` | `ErrorRateGateway`, then `ErrorRateService` | `stop ordering-api` behind the gateway; then `stop sql` under the services | 27m36s |
 | `latency` | `Latency` | `pause sql` under the loop, held past the 10-minute `for:` | 24m18s |
 | `outbox-growth` | `OutboxGrowth` | `stop rabbitmq`, 1100 Broker rows planted through SQL and 20 more every 30 seconds | 14m34s |
@@ -319,22 +325,44 @@ fetched until that expires. Their restore gives the grant back, reads the
 account back, restarts the worker, and then waits out the rule's 30-minute
 window, which is why they take over half an hour.
 
-**The Payments rows have not been run on a stack**: their cases in
-`test_payments.py` hold each plant, query and log pattern to the table, the
-simulator's mappings, the runbook and the host's own wording, and the first
-dispatch is what times them. Each plant is an intent with no order behind it,
-and for `payment-refund-overdue` a refund of it, which the reconciliation loop
-claims as it would any other; the reference decides what the simulator
-answers, and none of those is settled, so nothing is published for an order no
-saga tracks. `payment-capture-failed` is the exception: its intent owes no
-check, so the loop never claims it and a `CapturePayment` message acts on it
-instead. The refusal is published, Ordering raises a `capture_failed` review off
-it, and the restore deletes that row with the intent. The faults script is the
-long one. Its row faults at 0, 1, 3, 7, 15 and 30 minutes, the rule should
-fire at about 28, and its window empties 20 minutes after the last fault: a
-restore that beats the fault at 30 ends the run near 37 minutes, and one
-that does not ends it past 50, which the job's 60 leave little room for.
-`payment-notifications-missing.md` has no script: the simulator keeps no
+**The Payments rows were measured on 2026-12-07**, on one stack and not each
+alone: their rows and alerts do not meet, so five started together and
+`payment-review` followed once `PaymentPendingOverdue` had fired, because both
+record the age histogram. Every alert fired inside its deadline, and none was
+moved:
+
+| Alert | Fired after, seconds | Deadline |
+|---|---|---|
+| `PaymentNotCaptured` | 132 | 210 |
+| `PaymentRefundOverdue` | 136 | 180 |
+| `PaymentNotificationsRefused` | 140 | 180 |
+| `PaymentNeedsAPerson` | 160 | 210 |
+| `PaymentPendingOverdue` | 261, then 234 | 270 |
+| `PaymentReconciliationFaulting` | 1758 | 1770 |
+
+The 261 and the 1758 are the deadline paragraph's bad phase: the sample that
+held the second check arrived a second after an evaluation, so each alert waited
+out a whole export, evaluation and report. `payment-pending`'s runtime is its
+second run's, on a restarted worker, after the rule stopped reading an ordinary
+check as an overdue one (*Findings the runs made*). The metric and label names
+the six rules read were read from that stack's Prometheus, and the age
+histogram's `le` values are the bounds `ReconciliationMetrics` declares,
+`Overdue` among them, in seconds.
+
+`test_payments.py` holds each plant, query and log pattern to the table, the
+simulator's mappings, the runbook and the host's own wording. Each plant is an
+intent with no order behind it, and for `payment-refund-overdue` a refund of it,
+which the reconciliation loop claims as it would any other; the reference
+decides what the simulator answers, and none of those is settled, so nothing is
+published for an order no saga tracks. `payment-capture-failed` is the
+exception: its intent owes no check, so the loop never claims it and a
+`CapturePayment` message acts on it instead. The refusal is published, Ordering
+raises a `capture_failed` review off it, and the restore deletes that row with
+the intent. The faults script is the long one. Its row faults at 0, 1, 3, 7, 15
+and 30 minutes, and its window empties 20 minutes after the last fault. The
+deadline runs out before the fault at 30, so the restore comes first whether or
+not the alert fired, and the run ends near its 37 minutes and inside the job's
+60. `payment-notifications-missing.md` has no script: the simulator keeps no
 state, so no read of a payment it left pending ever answers a verdict.
 
 ## The order
@@ -372,9 +400,9 @@ runbook fits alone, with at most 22 minutes to spare before the stack's pull
 and start, which a runtime does not include. A job that times out still runs
 its teardown.
 
-Why it is not scheduled: the timed runbooks alone are about three and a half
-hours of runner time, and the suite already runs on every pull request that
-changes what a script reads, which is where an alert rule and its script drift
-apart. A schedule would add a nightly cost to catch a stack that changed under
-an unchanged rule, and nothing has yet shown that happen. It is a new decision,
+Why it is not scheduled: the timed runbooks alone are over six hours of runner
+time, and the suite already runs on every pull request that changes what a
+script reads, which is where an alert rule and its script drift apart. A
+schedule would add a nightly cost to catch a stack that changed under an
+unchanged rule, and nothing has yet shown that happen. It is a new decision,
 owed an issue, once a runbook goes stale between dispatches.
