@@ -301,8 +301,8 @@ just come up. `error-rate` is two runs in one, and its two phases fired after
 with nine services over a second, which is the runbook's *everything slow
 together* shape, where the script's first step now goes on to that section's
 three reads as `docker stats`, the engine's CPU and memory, and the container's
-limits (that run predates them), and a cold cache is not caused, because nothing
-reads `HybridCache` yet for a paused `redis-cache` to slow. `outbox-growth`
+limits (that run predates them), and a cold cache is not caused, because the
+scenario's probes request nothing that reads `HybridCache`. `outbox-growth`
 fired after 738 of 780 and asserted `OutboxBrokerLaneStalled` beside it: with
 the broker stopped the age gauge is high too, so the runbook's own first check
 sends its reader to `outbox-broker.md`, which is the right answer for this cause
