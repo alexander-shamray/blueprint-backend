@@ -93,8 +93,9 @@ taking the money another way and closing the row.
 
 - **Do not send `CapturePayment` again.** Payments answers a recorded refusal by
   doing nothing, and the provider would replay it.
-- **Do not edit the row.** A status written in place raises no event, so the
-  order never shows as paid for.
+- **Do not edit the row.** A status written in place publishes no
+  `PaymentCaptured`, so no other service learns of it, and Payments then claims
+  money its provider may not have taken.
 
 ## Closing it
 
