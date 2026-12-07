@@ -2069,11 +2069,14 @@ this table says whose signal each reads.
 | Payment notifications refused | Payments' API | `payments.notifications`, by outcome |
 | Payment notifications missing | Payments' worker and API | `payments.reconciliation` against `payments.notifications` |
 | Payment reconciliation faulting | Payments' worker | `payments.reconciliation`, by outcome |
+| Payment refund overdue | Payments' worker | `payments.refunds.overdue`, with `ReconciliationOptions.RefundOverdueAge` |
 | Saga age | Ordering | the saga instances in `ordering.OrderFulfilmentStates` |
 | Orders awaiting review | Ordering | the rows in `ordering.OrderReviews` |
 
-The five Payments rows are
-[ADR-256](adr/ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)'s.
+The Payments rows are
+[ADR-256](adr/ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)'s,
+but for the refund's, which is
+[ADR-260](adr/ADR-260-a-refund-accepted-and-not-settled-within-an-age-is-counted-and-alerted-on-2424-amending-adr-256-and-adr-258.md)'s.
 `payments.provider.unavailable` carries no rule of its own: an outage the
 API meets reaches `payments-commands_error`, which the error-queue row pages
 on, and one the worker alone meets is the faulting row's, whose runbook
@@ -2435,6 +2438,7 @@ host's code reads it, and the host refuses to start without a required one.
 | `Payments__Channels__<name>__*` | as the `default` rows above | as the `default` rows above | **Payments only**; every other channel carries the same keys under its own name, `BaseUrl` and `ApiKey` required for each, which the chart renders from `paymentProvider.channels` and the host reads as `Payments:Channels:<name>` ([ADR-251](adr/ADR-251-the-payments-chart-renders-every-configured-channel-from-paymentproviderchannels-amending-adr-234.md)) |
 | `Payments__Notifications__PermitLimit`, `Payments__Notifications__AddressPermitLimit`, `Payments__Notifications__WindowSeconds` | Config | ConfigMap | **Payments only**; the ingress's windows for one sending address and for one channel's signed requests, defaulting in `NotificationIngressOptions` ([ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)) |
 | `Payments__Reconciliation__PendingAge`, `Payments__Reconciliation__Tick`, `Payments__Reconciliation__ClaimBatchSize`, `Payments__Reconciliation__LeaseSeconds`, `Payments__Reconciliation__Interval`, `Payments__Reconciliation__MaxInterval`, `Payments__Reconciliation__CancelledGrace` | Config | ConfigMap | **Payments' worker only**; the pace a provider is asked at about payments it has not reported on, defaulting in `ReconciliationOptions`, and the host refuses to start on a pace it cannot run at (ADR-252) |
+| `Payments__Reconciliation__RefundOverdueAge` | Config | ConfigMap | **Payments' worker only**; how long a refund may stay accepted before it is counted as overdue, defaulting in `ReconciliationOptions`, and the host refuses to start on one outside its bounds (ADR-260) |
 | `Payments__NotificationLog__Retention` | Config | ConfigMap | **Payments' worker only**; how long the notification log keeps a row, defaulting in `NotificationLogOptions`, and the host refuses to start on one under its minimum (ADR-250) |
 | `Carrier__BaseUrl` | Config | Helm `carrier.baseUrl` → ConfigMap | ✓ — **Shipping only**; the carrier's address, and the host refuses to start without it |
 | `Carrier__ApiKey` | Secret | Helm `carrier.apiKeySecretRef` → External Secrets | ✓ — **Shipping only**; the carrier's credential, and the host refuses to start without it |

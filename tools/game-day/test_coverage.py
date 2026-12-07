@@ -29,7 +29,7 @@ class RealTree(unittest.TestCase):
                          "contact_refused", "unscanned_shipment", "unattributed_order", "erasure_overdue",
                          "error_rate", "latency", "outbox_growth", "error_queue", "skipped_queue",
                          "payment_pending", "payment_review", "payment_reconciliation_faults",
-                         "payment_notifications_refused"}
+                         "payment_notifications_refused", "payment_refund_overdue"}
                         <= coverage.scripts())
 
     def test_every_runbook_without_a_script_is_one_that_cannot_run_on_compose(self):
