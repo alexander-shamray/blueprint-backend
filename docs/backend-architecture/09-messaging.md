@@ -2654,9 +2654,11 @@ decline and timeout branches keep their literals because those transitions
 > an authorisation is a refund, and in
 > [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
 > the **payment service's** Accepts column holds no command that undoes an
-> authorisation and the saga's own service holds no money command at all —
-> the refund command there returns money already taken,
-> so the saga has none to send. Inventing one inside a state machine
+> authorisation and the saga's own service accepts no money command at all.
+> The refund command that column does hold returns money already taken, and
+> the saga sends none
+> ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)),
+> so the saga has nothing to send. Inventing one inside a state machine
 > would be a §3.2 decision taken in the wrong place, so the saga escalates and
 > the review row is what carries it. Which of the two money codes a refund
 > reaches, and
@@ -2796,9 +2798,10 @@ genuinely has not moved. `cancelled_after_confirmation` and
 `payment_authorised_during_compensation` are the opposite — they exist because
 **money is authorised and cancellation is the workflow's outcome**, and
 [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
-gives the saga's service no refund command to answer that with. A single
-"the process
-stalled" would describe the second pair backwards.
+gives the saga's service no command to answer that with: it sends no refund,
+and the refund command an operator sends returns only money already taken
+([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
+A single "the process stalled" would describe the second pair backwards.
 
 `payment_after_cancellation` belongs with the money codes and is one of
 the three reasons no saga raises. The payment service publishes
@@ -2853,7 +2856,7 @@ this saga, so neither code predicts whether it has; the runbook checks on
 both rather than expecting an answer on either.
 **`Shipping` is the difference**: `cancelled_after_confirmation` means Shipping
 was told and a despatch may be moving, `payment_authorised_during_compensation`
-means it was not. Ordering having no refund command is true of both; it is not
+means it was not. Ordering sending no refund command is true of both; it is not
 what separates them.
 
 **That distinction is between the codes and not between the states.**
