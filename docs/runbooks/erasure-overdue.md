@@ -37,7 +37,7 @@ Which holder is silent, and what has Privacy seen of it. `$STAFF_TOKEN` is a
 `commerce-api` token holding `privacy:erase`; on a local stack it is the
 `privacy` login's, taken as `deploy/compose/README.md` shows. `$GATEWAY` is
 the gateway's base address and `$REQUEST_ID` the overdue request's
-`RequestId`, which the first query below lists:
+`RequestId`, which the first database query below lists:
 
 ```bash
 curl -H "Authorization: Bearer $STAFF_TOKEN" \
