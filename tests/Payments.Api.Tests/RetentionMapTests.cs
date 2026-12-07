@@ -39,7 +39,11 @@ public class RetentionMapTests
         new(
             typeof(ReconciliationOptions),
             nameof(ReconciliationOptions.CancelledGrace),
-            "how long a cancelled payment is asked about, after which its row is unchanged")
+            "how long a cancelled payment is asked about, after which its row is unchanged"),
+        new(
+            typeof(ReconciliationOptions),
+            nameof(ReconciliationOptions.RefundOverdueAge),
+            "the age an accepted refund is counted at, which keeps nothing (ADR-260)")
     ];
 
     [Fact]

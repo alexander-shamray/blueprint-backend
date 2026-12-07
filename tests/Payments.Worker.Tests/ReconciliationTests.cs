@@ -97,6 +97,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         options.Interval.ShouldBe(TimeSpan.FromMinutes(1));
         options.MaxInterval.ShouldBe(TimeSpan.FromMinutes(15));
         options.CancelledGrace.ShouldBe(TimeSpan.FromHours(24));
+        options.RefundOverdueAge.ShouldBe(TimeSpan.FromDays(5));
     }
 
     [Fact]
@@ -416,6 +417,8 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     [InlineData("Tick", "1.00:00:01")]
     [InlineData("MaxInterval", "30.00:00:01")]
     [InlineData("ClaimBatchSize", "0")]
+    [InlineData("RefundOverdueAge", "00:00:00")]
+    [InlineData("RefundOverdueAge", "365.00:00:01")]
     public async Task A_pace_the_loop_cannot_run_at_refuses_the_host_and_names_its_key(string key, string value)
     {
         await using Factory worker = new(fixture.ConnectionString, "http://psp.invalid/", key, value);
@@ -500,6 +503,75 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_refund_accepted_for_longer_than_its_age_is_counted_until_it_settles()
+    {
+        // ADR-260: by the refund's own row, whatever its payment's status and whether or not a check is owed.
+        DateTimeOffset old = Now - new ReconciliationOptions().RefundOverdueAge - TimeSpan.FromMinutes(1);
+        Guid asked = await SeedAsync("Captured", "psp_r_1", old);
+        await RefundAsync(asked, "psp_r_1", "Accepted", requestedAt: old);
+        Guid unasked = await SeedAsync("Cancelled", "psp_r_2", old);
+        Guid forgotten = await RefundAsync(unasked, "psp_r_2", "Accepted", requestedAt: old);
+        await fixture.ExecuteAsync(
+            "UPDATE payments.PaymentIntents SET NextCheckAt = NULL WHERE OrderId = {0};", unasked);
+
+        Guid young = await SeedAsync("Captured", "psp_r_3", old);
+        await RefundAsync(young, "psp_r_3", "Accepted", requestedAt: old.AddMinutes(2));
+        Guid ended = await SeedAsync("Captured", "psp_r_4", old);
+        await RefundAsync(ended, "psp_r_4", "Succeeded", requestedAt: old);
+        await RefundAsync(ended, "psp_r_4", "Failed", requestedAt: old);
+        await using Factory worker = Worker();
+
+        OverdueRefunds(worker).ShouldBe([2]);
+
+        await fixture.ExecuteAsync("UPDATE payments.Refunds SET Status = 'Succeeded' WHERE RefundId = {0};", forgotten);
+        OverdueRefunds(worker).ShouldBe([1]);
+    }
+
+    [Fact]
+    public async Task No_refund_overdue_reads_zero_and_the_age_is_the_deployments()
+    {
+        Guid order = await SeedAsync("Captured", "psp_r_1", Due);
+        await RefundAsync(order, "psp_r_1", "Accepted");
+        await using Factory standing = Worker();
+        await using Factory hasty = new(
+            fixture.ConnectionString,
+            fixture.Provider.Urls[0] + "/",
+            nameof(ReconciliationOptions.RefundOverdueAge),
+            "00:05:00");
+
+        OverdueRefunds(standing).ShouldBe([0], "none overdue is a value, not an absent series");
+        OverdueRefunds(hasty).ShouldBe([1]);
+    }
+
+    [Fact]
+    public async Task An_overdue_read_that_fails_is_absent_rather_than_a_healthy_zero()
+    {
+        await using PaymentsWorkerFactory worker = new(HostSmokeTests.UnreachableSql);
+
+        OverdueRefunds(worker).ShouldBeEmpty();
+    }
+
+    /// <summary>What this host's overdue gauge reports in one collection, by its own meter factory's meter.</summary>
+    private static List<int> OverdueRefunds(PaymentsWorkerFactory worker)
+    {
+        worker.Services.GetRequiredService<ReconciliationMetrics>();
+        IMeterFactory factory = worker.Services.GetRequiredService<IMeterFactory>();
+        List<int> read = [];
+
+        using MeterListener listener = new();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name == "payments.refunds.overdue" && ReferenceEquals(instrument.Meter.Scope, factory))
+                l.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<int>((_, value, _, _) => read.Add(value));
+        listener.Start();
+        listener.RecordObservableInstruments();
+
+        return read;
+    }
+
+    [Fact]
     public async Task The_pending_age_is_exported_with_the_overdue_age_as_a_bucket_bound()
     {
         await using Factory worker = Worker();
@@ -573,7 +645,12 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     /// <summary>A refund of the order as ADR-258 keeps it, asked for when the order's check fell due.</summary>
-    private async Task<Guid> RefundAsync(Guid order, string reference, string status, Guid? id = null)
+    private async Task<Guid> RefundAsync(
+        Guid order,
+        string reference,
+        string status,
+        Guid? id = null,
+        DateTimeOffset? requestedAt = null)
     {
         id ??= Guid.NewGuid();
 
@@ -589,7 +666,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
             order,
             status,
             reference,
-            Due);
+            requestedAt ?? Due);
 
         return id.Value;
     }

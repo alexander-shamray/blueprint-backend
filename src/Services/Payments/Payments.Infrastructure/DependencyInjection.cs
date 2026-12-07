@@ -143,6 +143,14 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<ReconciliationOptions>, ReconciliationOptionsValidator>();
 
+        // ADR-260's gauge, on the runtime key with the bounded connect AddApiHalf gives the outbox's.
+        string metricsConnectionString = MetricsConnectionString(configuration);
+        services.AddSingleton<IRefundStats>(sp =>
+            new RefundStats(
+                new SqlConnectionFactory(metricsConnectionString),
+                sp.GetRequiredService<IOptions<ReconciliationOptions>>(),
+                sp.GetRequiredService<TimeProvider>()));
+
         services.AddSingleton<ReconciliationClaims>();
         services.AddSingleton<ReconciliationMetrics>();
         services.AddHostedService<ReconciliationWorker>();
@@ -152,11 +160,7 @@ public static class DependencyInjection
     {
         // §13.6's outbox gauges, singletons so one meter holds one set of instruments. OutboxStats runs in gauge
         // callbacks, so it gets the runtime key (§7.1) with its own bounded connect timeout, which no query inherits.
-        string metricsConnectionString =
-            new SqlConnectionStringBuilder(configuration.GetConnectionString("Payments"))
-            {
-                ConnectTimeout = OutboxStats.ConnectTimeoutSeconds
-            }.ConnectionString;
+        string metricsConnectionString = MetricsConnectionString(configuration);
 
         services.AddSingleton<IOutboxStats>(sp =>
             new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
@@ -181,4 +185,10 @@ public static class DependencyInjection
         // §9.4's, §9.5's and §8.5's retention. Last, so first stopped: an interrupted purge loses nothing.
         services.AddHostedService<RetentionPurgeService>();
     }
+
+    private static string MetricsConnectionString(IConfiguration configuration) =>
+        new SqlConnectionStringBuilder(configuration.GetConnectionString("Payments"))
+        {
+            ConnectTimeout = OutboxStats.ConnectTimeoutSeconds
+        }.ConnectionString;
 }
