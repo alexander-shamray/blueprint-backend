@@ -63,6 +63,11 @@ is the one thing shared between streams: a count of each subject's open
 streams, in one replica's memory, holding no event and no row. This record is
 otherwise unchanged.
 
+**Amended by
+[ADR-261](ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)**:
+a capture that changes no response leaves the row's `AsOf` where it was, so the
+stream sends nothing for it.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
