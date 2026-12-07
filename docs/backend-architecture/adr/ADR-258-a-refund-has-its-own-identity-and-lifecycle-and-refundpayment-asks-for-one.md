@@ -144,6 +144,14 @@ constraint, before Payments' validator. The saga is unchanged and sends no
 command does not undo. The simulator keeps no state, so its console pins the
 read of a payment to list the refund it settled.
 
+**Amended by
+[ADR-260](ADR-260-a-refund-accepted-and-not-settled-within-an-age-is-counted-and-alerted-on-2424-amending-adr-256-and-adr-258.md)**:
+"alerts nobody" above no longer holds of an accepted refund that never settles,
+and the alert and the instrument listed as owed for refunds are done. Nor is
+every such refund "asked about for ever": a cancelled payment's checks can end
+with its refund still accepted, and it is counted all the same. The capture's
+alert is still owed.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -39,6 +39,9 @@ public sealed class ReconciliationOptions
     /// <summary>How long after it was opened a cancelled payment its provider still holds pending is checked.</summary>
     public TimeSpan CancelledGrace { get; set; } = TimeSpan.FromHours(24);
 
+    /// <summary>How long a refund may stay accepted before it is counted as overdue (ADR-260).</summary>
+    public TimeSpan RefundOverdueAge { get; set; } = TimeSpan.FromDays(5);
+
     /// <summary>What a host refuses to start on, or null.</summary>
     public string? Fault() =>
         PendingAge < TimeSpan.Zero ? $"{SectionName}:PendingAge is negative."
@@ -50,5 +53,7 @@ public sealed class ReconciliationOptions
         : MaxInterval < Interval ? $"{SectionName}:MaxInterval is shorter than Interval."
         : MaxInterval > TimeSpan.FromDays(30) ? $"{SectionName}:MaxInterval is over thirty days."
         : CancelledGrace < TimeSpan.Zero ? $"{SectionName}:CancelledGrace is negative."
+        : RefundOverdueAge <= TimeSpan.Zero || RefundOverdueAge > TimeSpan.FromDays(365)
+            ? $"{SectionName}:RefundOverdueAge is not within a year."
         : null;
 }
