@@ -24,10 +24,9 @@ class CommandsEnforceTheEditingBoundariesTheyState(unittest.TestCase):
     """
 
     # The one tree each command's job is, exempt because denying it would break
-    # the command rather than bound it. `.claude` is not exempt: settings denies
-    # specific children rather than the tree, so a new `.claude/policies.md`
-    # would be editable by both commands. It is denied in the two commands
-    # instead, which leaves the worktree root writable.
+    # the command rather than bound it. `.claude` is not exempt: settings.json
+    # denies nothing under it, so each command's own frontmatter is its only
+    # deny there, on that tree, which leaves the worktree root writable.
     SUBJECTS = {
         "validate-blueprint.md": {"docs"},
         "review-branch.md": set(),
