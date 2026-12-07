@@ -169,6 +169,10 @@ class Stack:
 
             def publish(self, exchange, message_type, message):
                 outer.serial += 1
+                if "CapturePayment" in message_type:
+                    # Payments consumes it and publishes the refusal, off which Ordering raises a review.
+                    outer.rows.add(("ordering.OrderReviews", message["orderId"]))
+                    return f"game-day-{outer.serial}"
                 queue = (f"{exchange}_error" if "CancelOrder" in message_type
                          else f"{exchange}_skipped" if "Unrouted" in message_type else exchange)
                 outer.queues.setdefault(queue, []).append((f"game-day-{outer.serial}", harness.SOURCE_ADDRESS))
