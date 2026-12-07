@@ -232,10 +232,13 @@ architecture exists to avoid.
 > will has not been built — there is nobody to migrate, and a V2 buys a window
 > for an audience of nobody. The contract may then be changed in place.
 >
-> **Two conditions, both required.** No **service** in the solution may consume
-> the version — a fact about which consumers are registered, not a judgement;
-> and the change must be recorded in an ADR, so that "there was no consumer" is
-> something a later reader can check rather than take on trust.
+> **Two conditions, both required.** No **service** may consume the version:
+> none in the solution — a fact about which consumers are registered, not a
+> judgement — and none in a repository that restores the published contracts
+> ([ADR-263](adr/ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md)),
+> which is asked of that repository; and the change must be recorded in an ADR,
+> so that "there was no consumer" is something a later reader can check rather
+> than take on trust.
 >
 > **A test is not a consumer, and the distinction has to be stated or the
 > condition is unusable.** §12.6's suite round-trips every contract through the

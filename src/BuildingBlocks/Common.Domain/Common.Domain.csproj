@@ -2,4 +2,8 @@
 
   <!-- Settings from Directory.Build.props (§4.1); no dependencies at all, per §4.2's first row. -->
 
+  <PropertyGroup>
+    <Description>Base types for a domain model: entities, aggregate roots, value objects and domain events.</Description>
+  </PropertyGroup>
+
 </Project>

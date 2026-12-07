@@ -2,6 +2,10 @@
 
   <!-- Settings from Directory.Build.props (§4.1); Common.Domain for the domain events §7.5's ports carry. -->
 
+  <PropertyGroup>
+    <Description>The CQRS dispatcher, its pipeline behaviours, and Result and Error.</Description>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- Packages, not a framework reference: §4.2 keeps ASP.NET Core out of Application. -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />

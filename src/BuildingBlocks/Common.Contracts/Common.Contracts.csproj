@@ -2,4 +2,8 @@
 
   <!-- No packages or references: every service references this, so anything here would travel (§4.3, §9.1). -->
 
+  <PropertyGroup>
+    <Description>The integration events and commands that cross a service boundary, versioned by namespace.</Description>
+  </PropertyGroup>
+
 </Project>

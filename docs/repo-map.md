@@ -474,10 +474,10 @@ src/BuildingBlocks/
                                scoped key carrier
   Common.Assistant/            the AI assistant's provider-neutral core,
                                referencing no package, and
-  Common.Assistant.Anthropic/  its adapter over the Anthropic SDK: the two
-                               projects this repository publishes as NuGet
-                               packages, and no service's to reference
-                               (ADR-149)
+  Common.Assistant.Anthropic/  its adapter over the Anthropic SDK: each a
+                               NuGet package under a version of its own, and
+                               no service's to reference (ADR-149); the other
+                               blocks are published as one set (ADR-263)
   Common.Contracts/            §4.3's one assembly that crosses a service
                                boundary. No packages and no project references,
                                and both absences are the point — anything this

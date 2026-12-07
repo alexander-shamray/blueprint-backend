@@ -2,6 +2,10 @@
 
   <!-- Settings from Directory.Build.props (§4.1); a library every host references, so not the Web SDK. -->
 
+  <PropertyGroup>
+    <Description>Host defaults: telemetry, health, authentication, OpenAPI and ProblemDetails.</Description>
+  </PropertyGroup>
+
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
