@@ -139,9 +139,10 @@ the gate goes red and names the rule to move. An "awaiting signal" list that
 nothing re-checks would quietly become a list of alerts nobody ever turned on.
 
 **The cache row is the one check 5 cannot keep honest, and that is a measured
-residual rather than an oversight.** `Microsoft.Extensions.Caching.Hybrid`
-10.0.0 references `System.Diagnostics.Tracing` and not
-`System.Diagnostics.Metrics` — it reports through `HybridCacheEventSource` with
+residual rather than an oversight.** `Microsoft.Extensions.Caching.Hybrid`, at
+the version the rule's comment in `awaiting-signal.yaml` records as read,
+references `System.Diagnostics.Tracing` and not `System.Diagnostics.Metrics` —
+it reports through `HybridCacheEventSource` with
 `PollingCounter`, so there is **no `Meter`** behind the name §13.2 registers,
 and wiring Redis would not change that. An earlier version of this gate treated
 a call to `AddRedisConnections` as the signal arriving; that was written, tested
