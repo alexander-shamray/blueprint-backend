@@ -1,7 +1,12 @@
 using Payments.Infrastructure.Persistence;
 using Payments.Migrator;
 using Common.TestSupport;
+using MassTransit;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using WireMock.Server;
 using WireMock.Settings;
 
@@ -32,6 +37,20 @@ public sealed class ServiceFixture()
 
     /// <summary>Every line the host has logged since the last reset.</summary>
     public CapturedLogs CapturedLogs => Factory.CapturedLogs;
+
+    /// <summary>A host of a test's own, the fixture's but for <paramref name="configure"/> and its bus.</summary>
+    /// <remarks>
+    /// <see cref="MassTransitHostedService"/> does not stop a bus that is still starting, so a host disposed early
+    /// would go on consuming the fixture's queues.
+    /// </remarks>
+    public WebApplicationFactory<Program> DeriveHost(Action<IWebHostBuilder> configure) =>
+        Factory.WithWebHostBuilder(builder =>
+        {
+            configure(builder);
+            builder.ConfigureTestServices(services => services.Remove(services.Single(d =>
+                d.ServiceType == typeof(IHostedService) &&
+                d.ImplementationType == typeof(MassTransitHostedService))));
+        });
 
     /// <summary>Messages a queue holds, read from the broker, or zero when the queue does not exist yet.</summary>
     public async Task<int> QueueDepthAsync(string queue)
