@@ -36,7 +36,10 @@ internal sealed class DevicesService(IDispatcher dispatcher, ICurrentUser user) 
     public override async Task<DeviceReply> SignOut(SignOutRequest request, ServerCallContext context)
     {
         Result<DeviceWrite> written = await dispatcher.SendAsync(
-            new SignOutDeviceCommand(user.Id, Installation(request.InstallationId), request.Sequence),
+            new SignOutDeviceCommand(
+                user.TryGetId(out Guid subject) ? subject : null,
+                Installation(request.InstallationId),
+                request.Sequence),
             context.CancellationToken);
 
         return Reply(written.Value);

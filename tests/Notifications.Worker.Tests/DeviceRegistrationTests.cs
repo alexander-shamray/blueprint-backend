@@ -46,7 +46,7 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
         Guid subject, Guid installation, string token, long sequence, byte[] key) =>
         SendAsync(new RegisterDeviceCommand(subject, installation, Platform, App, token, sequence, key));
 
-    private Task<DeviceWrite> SignOutAsync(Guid subject, Guid installation, long sequence) =>
+    private Task<DeviceWrite> SignOutAsync(Guid? subject, Guid installation, long sequence) =>
         SendAsync(new SignOutDeviceCommand(subject, installation, sequence));
 
     private Task<string?> TokenAsync(Guid installation) =>
@@ -246,6 +246,27 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
 
         (await TokenAsync(installation)).ShouldBe("token-a");
         (await SequenceAsync(installation)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_sign_out_by_a_caller_whose_subject_is_not_a_guid_is_answered_as_any_strangers()
+    {
+        Guid owner = Guid.CreateVersion7();
+        Guid installation = Guid.CreateVersion7();
+        await RegisterAsync(owner, installation, "token-a", 1);
+
+        (await SignOutAsync(null, installation, 2)).ShouldBe(new DeviceWrite(DeviceWriteOutcome.Applied, 2));
+
+        (await TokenAsync(installation)).ShouldBe("token-a");
+        (await SubjectAsync(installation)).ShouldBe(owner);
+        (await SequenceAsync(installation)).ShouldBe(1);
+
+        // A cleared row is ordered whoever asks (ADR-121).
+        await SignOutAsync(owner, installation, 2);
+        (await SignOutAsync(null, installation, 1)).ShouldBe(new DeviceWrite(DeviceWriteOutcome.Stale, 2));
+        (await SignOutAsync(null, installation, 2)).ShouldBe(new DeviceWrite(DeviceWriteOutcome.Repeated, 2));
+        (await SignOutAsync(null, installation, 3)).ShouldBe(new DeviceWrite(DeviceWriteOutcome.Applied, 3));
+        (await SequenceAsync(installation)).ShouldBe(3);
     }
 
     [Fact]
