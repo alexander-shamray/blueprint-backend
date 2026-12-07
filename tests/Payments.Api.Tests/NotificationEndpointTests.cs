@@ -2,9 +2,11 @@ using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text;
 using Common.Infrastructure.Outbox;
+using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Payments.Api.Endpoints;
 using Payments.Application.Provider;
 using Payments.Domain.Notifications;
@@ -221,7 +223,7 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
     public async Task A_channel_past_its_limit_answers_429_and_another_channel_is_served()
     {
         // A host of its own: the limit is the host's, and the fixture's must stay generous for every other test.
-        await using WebApplicationFactory<Program> limited = fixture.Factory.WithWebHostBuilder(builder => builder
+        await using WebApplicationFactory<Program> limited = fixture.DeriveHost(builder => builder
             .UseSetting($"{NotificationIngressOptions.SectionName}:PermitLimit", "2")
             .UseSetting(ProviderRegistration.BaseUrlKey("second"), PaymentsApiFactory.UnreachableProvider)
             .UseSetting(ProviderRegistration.ApiKeyKey("second"), PaymentsApiFactory.LocalProviderApiKey)
@@ -241,7 +243,7 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
     public async Task A_refused_request_spends_no_channels_window_and_a_name_that_is_none_is_never_limited()
     {
         // ADR-245: the channel's window is taken after the signature, so refused traffic of any volume leaves it.
-        await using WebApplicationFactory<Program> limited = fixture.Factory.WithWebHostBuilder(builder => builder
+        await using WebApplicationFactory<Program> limited = fixture.DeriveHost(builder => builder
             .UseSetting($"{NotificationIngressOptions.SectionName}:PermitLimit", "1"));
         using HttpClient client = limited.CreateClient();
 
@@ -261,7 +263,7 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
     [Fact]
     public async Task An_address_past_its_window_answers_429_before_its_signature_is_read()
     {
-        await using WebApplicationFactory<Program> limited = fixture.Factory.WithWebHostBuilder(builder => builder
+        await using WebApplicationFactory<Program> limited = fixture.DeriveHost(builder => builder
             .UseSetting($"{NotificationIngressOptions.SectionName}:AddressPermitLimit", "2"));
         using HttpClient client = limited.CreateClient();
 
@@ -270,6 +272,16 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
         (await SendAsync(client, Channel, "another-secret", body)).ShouldBe(HttpStatusCode.Unauthorized);
         (await SendAsync(client, Channel, Secret, body)).ShouldBe(HttpStatusCode.Conflict);
         (await SendAsync(client, Channel, Secret, body)).ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task A_derived_host_starts_no_bus_to_outlive_it_on_the_fixtures_queues()
+    {
+        await using WebApplicationFactory<Program> derived = fixture.DeriveHost(_ => { });
+
+        derived.Services.GetServices<IHostedService>().ShouldNotContain(
+            service => service is MassTransitHostedService,
+            "stopped before it is ready, MassTransit's bus starts anyway and takes the fixture's messages");
     }
 
     [Fact]
