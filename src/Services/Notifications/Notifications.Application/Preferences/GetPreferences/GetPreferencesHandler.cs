@@ -8,8 +8,10 @@ public sealed class GetPreferencesHandler(IConsentJournal journal, RequiredPairs
 {
     public async Task<IReadOnlyList<PreferenceState>> HandleAsync(GetPreferencesQuery query, CancellationToken ct)
     {
-        Dictionary<ConsentPair, ConsentEntry> newest = (await journal.NewestAsync(query.SubjectId, ct))
-            .ToDictionary(entry => new ConsentPair(entry.Topic, entry.Channel));
+        IReadOnlyList<ConsentEntry> entries =
+            query.SubjectId is { } subject ? await journal.NewestAsync(subject, ct) : [];
+        Dictionary<ConsentPair, ConsentEntry> newest =
+            entries.ToDictionary(entry => new ConsentPair(entry.Topic, entry.Channel));
 
         return
         [

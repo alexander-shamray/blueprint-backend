@@ -20,7 +20,9 @@ public static class SavedAddressEndpoints
             .MapGet(
                 "/",
                 async (ICurrentUser user, SavedAddressStore store, CancellationToken ct) =>
-                    (await store.FindAsync(user.Id, ct)).ToHttpResult())
+                    (user.TryGetId(out Guid customer)
+                        ? await store.FindAsync(customer, ct)
+                        : Result.Failure<SavedAddress>(SavedAddressErrors.NotFound)).ToHttpResult())
             .WithName("GetSavedAddress");
 
         group

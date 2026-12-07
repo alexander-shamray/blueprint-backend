@@ -74,6 +74,23 @@ public sealed class PreferencesTransportTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_read_by_a_caller_whose_subject_is_not_a_guid_is_every_pair_unset()
+    {
+        PreferencesGrpc.PreferencesClient client = Client(_authenticated, out GrpcChannel channel);
+        using (channel)
+        {
+            // The database is unreachable, so an answer at all means the journal was not asked.
+            PreferencesReply reply = await client.GetAsync(
+                new GetPreferencesRequest(),
+                [new(TestAuthHandler.UserHeader, "service-account-1")],
+                cancellationToken: TestContext.Current.CancellationToken);
+
+            reply.Preferences.ShouldNotBeEmpty();
+            reply.Preferences.ShouldAllBe(p => p.Source != Preference.Types.Source.Set);
+        }
+    }
+
     [Theory]
     [InlineData("topic")]
     [InlineData("channel")]

@@ -731,6 +731,22 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task The_own_list_of_a_caller_whose_subject_is_not_a_guid_is_empty()
+    {
+        await PublishAsync("Walnut desk");
+        using HttpRequestMessage request = new(HttpMethod.Get, "/v1/catalog/products/mine");
+        request.Headers.Add(TestAuthHandler.UserHeader, "service-account-1");
+        request.Headers.Add(TestAuthHandler.PermissionsHeader, CatalogPermissions.Write);
+
+        HttpResponseMessage response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using JsonDocument page = JsonDocument.Parse(
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        page.RootElement.GetProperty("items").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
     public async Task The_openapi_document_describes_the_one_product_read()
     {
         // The document is not anonymous (§11.4), so this caller is named.

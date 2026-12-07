@@ -220,6 +220,23 @@ public sealed class OrderEventStreamTests(BffServiceFixture fixture) : IAsyncLif
     }
 
     [Fact]
+    public async Task A_caller_whose_subject_is_not_a_guid_gets_the_404_before_any_stream_opens()
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+        using HttpClient stranger = As(Guid.CreateVersion7());
+        using HttpClient service = fixture.Factory.CreateClient();
+        service.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "service-account-1");
+
+        using HttpResponseMessage response = await OpenAsync(service, order);
+        using HttpResponseMessage theirs = await OpenAsync(stranger, order);
+
+        // The limiter partitions on the subject above the handler, so it must admit the caller for the 404 to be sent.
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await ProblemAsync(response)).ShouldBe(await ProblemAsync(theirs));
+    }
+
+    [Fact]
     public async Task A_buyer_s_streams_past_the_bound_are_refused_with_the_order_stream_s_code()
     {
         Guid order = Guid.CreateVersion7();

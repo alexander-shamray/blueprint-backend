@@ -1004,9 +1004,10 @@ the `TestAuthHandler` of [§12.4](12-test-strategy.md).
 > writes it out rather than inheriting the framework default, because nothing
 > else in the platform would notice it changing: a realm test proves the token
 > carries `sub`, and a unit test over an injected principal starts from a
-> `NameIdentifier` that is already there. Both stay green while every
-> authenticated request throws on a perfectly valid token. The end-to-end
-> assertion belongs in the one suite that starts from a signed token.
+> `NameIdentifier` that is already there. Both stay green while, on a perfectly
+> valid token, every write that takes `Id` throws and every owner's read answers
+> as though the caller owned nothing. The end-to-end assertion belongs in the
+> one suite that starts from a signed token.
 
 `NameClaimType = "preferred_username"` in §11.3 does **not** compete with this.
 It sets what `ClaimsPrincipal.Identity.Name` returns — a display name, for logs
@@ -1087,6 +1088,15 @@ reads `currentUser.Id`; `GetOrderSummariesQuery` (§6.5, rewritten in §6.6)
 carries none either, so the `WHERE` clause cannot be pointed at another
 customer; and `CancelOrderHandler` above resolves ownership against the loaded
 aggregate rather than against anything the caller sent.
+
+**An owner's read takes the subject with `TryGetId`, and a write with `Id`.** A
+subject that is not a GUID is an authenticated caller who owns nothing, so a
+read answers it as it answers any such caller, and never with a 500:
+[§10.7](10-api-gateway.md)'s 404 for one resource, an empty page for a list,
+and the defaults where a subject who has set nothing is shown them. A
+concurrency limit partitioned by the subject lets that caller past, since the
+404 behind it holds no stream. A write has no subject to record, and `Id`
+throws.
 
 **The rule reaches past record fields** — §10.3's rate-limit partition key,
 named above, is already one — **and [§8.5](08-caching-redis.md) is where
@@ -1326,8 +1336,9 @@ satisfy.
 > as the **complete** set: supply one and the built-ins are never created. The
 > realm imports, the login succeeds, and the access token loses `sub`,
 > `preferred_username`, `email` and `realm_access` at once. `sub` is the one
-> that matters, because `ICurrentUser.Id` reads it and would throw on every
-> authenticated request in every service. `kc-admin-api` is the one exception:
+> that matters, because `ICurrentUser` reads it: every write that takes `Id`
+> would throw, and every owner's read would answer as though the caller owned
+> nothing (§11.4). `kc-admin-api` is the one exception:
 > Keycloak adds it by a step of its own once the clients are in, too late for a
 > client naming it, so the export defines it
 > ([ADR-207](adr/ADR-207-the-contact-readers-client-holds-keycloaks-kc-admin-api-scope-defined-in-the-realm-from-keycloak-2682-2003-amending-adr-052.md)).
