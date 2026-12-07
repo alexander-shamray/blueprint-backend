@@ -2145,10 +2145,14 @@ single most common cause of a green suite over a broken application.
 **A protocol this platform writes down has a suite that holds its far side.**
 The adapter's tests hold the caller to the document; a conformance suite
 holds whatever serves it, the simulator in CI and an adopter's connector
-from its own repository, by the same checks run from the same image. It
-references nothing of the calling service, takes the far side's address and
-secret as input, and has a suite of its own, since a check the simulator
-cannot fail is otherwise never seen to fail
+from its own repository, by checks that come from one project. CI runs that
+project as tests, against the simulator, and publishes it as an image, which
+is what the adopter runs
+([ADR-262](adr/ADR-262-each-redelivery-check-is-excused-by-itself-and-the-conformance-image-carries-the-checks-alone-2426-amending-adr-259.md)
+says what the image leaves out). The suite references nothing of the calling
+service, takes the far side's address and secret as input, and has tests of
+its own, since a check the simulator cannot fail is otherwise never seen to
+fail
 ([ADR-259](adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)).
 [E.7.1](appendix-e-reference-domain.md#e71-the-journey-and-the-outbound-hops)
 names the one in the reference domain.
