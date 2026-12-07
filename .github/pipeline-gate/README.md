@@ -47,14 +47,19 @@ attempt once and waits for the second
 reading a cancelled one with the first.
 
 `image_retry.sh` lives beside it for the same reason: the two image jobs run
-Build, SBOM, Sign, Provenance and SBOM attestation through it, once more after
-a failure and a wait, and `image-retry-report` posts what a leg recovered from
-on the flaky tests tracker. A shell command runs under it; an action cannot, so
-it takes `continue-on-error`, a `note` step and a second attempt, which `images`
-holds in that shape and the suite holds the real workflow to. Signing twice is
-safe, as checked against cosign's pinned release: a second attempt signs with a
-new key, so Rekor's 409 for an entry it already holds does not arise, and
-`cosign verify` passes on any one signature that verifies.
+Build and SBOM through it, and `publish-images` its registry sign-in, Push,
+cosign install, Sign, Provenance, SBOM attestation and move of the `main` tag,
+once more after a failure and a wait, and `image-retry-report` posts what a leg
+recovered from on the flaky tests tracker. A shell command runs under it; an
+action cannot, so it takes `continue-on-error`, a `note` step and a second
+attempt, which `images` holds in that shape and the suite holds the real
+workflow to. Signing twice is safe, as checked against cosign's pinned release:
+a second attempt signs with a new key, so Rekor's 409 for an entry it already
+holds does not arise, and `cosign verify` passes on any one signature that
+verifies. The move of the `main` tag is retried whole and never at its push
+alone, since a newer build can move the tag during the wait and only a second
+reading of it keeps the move forward
+([ADR-134](../../docs/backend-architecture/adr/ADR-134-each-image-has-a-main-tag-that-names-its-newest-signed-build-and-compose-names-the-image-beside-its-build-1111-adding-to-adr-109.md)).
 
 ## What a pull request may skip
 

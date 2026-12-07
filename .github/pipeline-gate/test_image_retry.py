@@ -10,6 +10,36 @@ import unittest
 from pathlib import Path
 
 HELPER = Path(__file__).resolve().parent / "image_retry.sh"
+WORKFLOW = Path(__file__).resolve().parents[1] / "workflows" / "ci.yml"
+DIGEST = "sha256:" + "a" * 64
+NEWER_DIGEST = "sha256:" + "b" * 64
+
+# A registry of one tag, kept as `<revision> <digest>`. A failed push may leave the tag to a newer build.
+DOCKER = r"""#!/usr/bin/env bash
+case "$1 ${2:-}" in
+  "buildx imagetools")
+    [ -f "$STATE/tag" ] || { echo "not found" >&2; exit 1; }
+    read -r revision digest < "$STATE/tag"
+    if [ "$#" -gt 4 ]; then
+      echo "{\"config\":{\"Labels\":{\"org.opencontainers.image.revision\":\"$revision\"}}}"
+    else
+      echo "Digest: $digest"
+    fi
+    ;;
+  "push "*)
+    echo push >> "$STATE/pushes"
+    if [ "$(wc -l < "$STATE/pushes")" -le "$FAILED_PUSHES" ]; then
+      [ -z "$NEWER" ] || echo "$NEWER" > "$STATE/tag"
+      exit 1
+    fi
+    echo "$GITHUB_SHA $DIGEST" > "$STATE/tag"
+    ;;
+esac
+"""
+# Every filter the step gives jq reads the one label, and a Windows jq ends its line with a carriage return.
+JQ = r"""#!/usr/bin/env bash
+sed -n 's/.*revision":"\([0-9a-f]*\)".*/\1/p'
+"""
 
 
 def find_bash() -> str | None:
@@ -102,6 +132,91 @@ class ImageRetryTests(unittest.TestCase):
             with self.subTest(arguments=arguments):
                 self.assertEqual(self.helper(*arguments).returncode, 2)
         self.assertFalse(self.record.exists())
+
+
+class MoveTheMainTagTests(unittest.TestCase):
+    """ci.yml's own step, run over a registry in a file and real history."""
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(directory.cleanup)
+        self.temp = Path(directory.name)
+        self.tag = self.temp / "tag"
+        self.origin, self.checkout, stubs = (self.temp / name for name in ("origin", "checkout", "stubs"))
+
+        self.git(self.temp, "init", "--quiet", "--initial-branch=main", str(self.origin))
+        self.older, self.built = self.commit(), self.commit()
+        self.git(self.temp, "clone", "--quiet", str(self.origin), str(self.checkout))
+        # After the clone, as a build that lands while this one runs is.
+        self.newer = self.commit()
+
+        helper = self.checkout / ".github" / "pipeline-gate" / HELPER.name
+        helper.parent.mkdir(parents=True)
+        shutil.copy(HELPER, helper)
+        stubs.mkdir()
+        for name, text in (("docker", DOCKER), ("jq", JQ)):
+            (stubs / name).write_text(text, encoding="utf-8", newline="\n")
+            (stubs / name).chmod(0o755)
+
+    def git(self, directory: Path, *arguments: str) -> str:
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false")
+        return subprocess.run(
+            ["git", "-C", str(directory), *identity, *arguments],
+            capture_output=True, text=True, encoding="utf-8", check=True,
+        ).stdout.strip()
+
+    def commit(self) -> str:
+        self.git(self.origin, "commit", "--quiet", "--allow-empty", "--message", "c")
+        return self.git(self.origin, "rev-parse", "HEAD")
+
+    def move(self, *, failed_pushes: int = 0, newer: str = "") -> subprocess.CompletedProcess[str]:
+        lines = WORKFLOW.read_text(encoding="utf-8").splitlines()
+        start = lines.index("        run: |", lines.index("      - name: Move the main tag of ${{ matrix.image }}"))
+        end = lines.index("        env:", start)
+        script = "\n".join(line[10:] for line in lines[start + 1:end])
+        script = script.replace("${{ matrix.image }}", "web").replace("${{ github.sha }}", self.built)
+        return subprocess.run(
+            [BASH, "-e", "-c", script],
+            capture_output=True, text=True, encoding="utf-8", check=False, cwd=self.checkout,
+            env={
+                **os.environ,
+                "PATH": os.pathsep.join((str(self.temp / "stubs"), os.environ["PATH"])),
+                "RUNNER_TEMP": self.temp.as_posix(), "IMAGE_RETRY_WAIT_SECONDS": "0",
+                "REGISTRY": "registry.invalid", "GITHUB_SHA": self.built, "DIGEST": DIGEST,
+                "STATE": self.temp.as_posix(), "FAILED_PUSHES": str(failed_pushes), "NEWER": newer,
+            },
+        )
+
+    def pushes(self) -> int:
+        record = self.temp / "pushes"
+        return len(record.read_text(encoding="utf-8").splitlines()) if record.exists() else 0
+
+    def test_a_push_that_recovers_moves_the_tag_and_is_noted(self) -> None:
+        self.tag.write_text(f"{self.older} {NEWER_DIGEST}\n", encoding="utf-8")
+
+        result = self.move(failed_pushes=1)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.tag.read_text(encoding="utf-8").split(), [self.built, DIGEST])
+        self.assertEqual((self.temp / "image-retries.txt").read_text(encoding="utf-8"), "Main tag\n")
+
+    def test_a_tag_a_newer_build_moved_during_the_wait_stays(self) -> None:
+        """A retry of the push alone would move the tag back (ADR-134)."""
+        result = self.move(failed_pushes=1, newer=f"{self.newer} {NEWER_DIGEST}")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("::notice::", result.stdout)
+        self.assertEqual(self.pushes(), 1)
+        self.assertEqual(self.tag.read_text(encoding="utf-8").split(), [self.newer, NEWER_DIGEST])
+
+    def test_a_push_that_fails_twice_fails_the_step(self) -> None:
+        """`-e` holds inside the helper, so the read-back cannot pass a push that failed."""
+        self.tag.write_text(f"{self.built} {DIGEST}\n", encoding="utf-8")
+
+        result = self.move(failed_pushes=5)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.pushes(), 2)
 
 
 if __name__ == "__main__":
