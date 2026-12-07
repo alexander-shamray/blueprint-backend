@@ -456,6 +456,37 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         row.AuthorisedAt.ShouldBeNull("a capture may arrive before the authorisation it followed");
     }
 
+    [Theory]
+    [InlineData("Authorised")]
+    [InlineData("Refunded")]
+    public async Task A_capture_no_response_shows_leaves_as_of_where_it_was(string before)
+    {
+        // ADR-261: a client that hears a moved AsOf reads the order again, and would find it as it was.
+        Guid order = Guid.CreateVersion7();
+        await EventAsync("Placed", order);
+        await EventAsync(before, order);
+        DateTimeOffset asOf = (await fixture.OrderAsync(order)).ShouldNotBeNull().AsOf;
+
+        await EventAsync("Captured", order);
+
+        ProjectedOrder row = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        row.CapturedAmount.ShouldBe(OrderEvents.Total);
+        row.AsOf.ShouldBe(asOf);
+    }
+
+    [Fact]
+    public async Task A_capture_that_gives_the_payment_its_currency_moves_as_of()
+    {
+        // Ahead of the authorisation it followed, it is what makes the response's payment part appear.
+        Guid order = Guid.CreateVersion7();
+        await EventAsync("Placed", order);
+        DateTimeOffset asOf = (await fixture.OrderAsync(order)).ShouldNotBeNull().AsOf;
+
+        await EventAsync("Captured", order);
+
+        (await fixture.OrderAsync(order)).ShouldNotBeNull().AsOf.ShouldBeGreaterThan(asOf);
+    }
+
     [Fact]
     public async Task An_action_of_a_kind_no_client_knows_is_dropped()
     {
