@@ -26,6 +26,7 @@ public class ReconciliationScheduleTests
     [InlineData(ReconciliationOutcomes.Mismatch)]
     [InlineData(ReconciliationOutcomes.Conflict)]
     [InlineData(ReconciliationOutcomes.Unapplied)]
+    [InlineData(ReconciliationOutcomes.Unreturned)]
     public void An_outcome_for_a_person_waits_the_ceiling_at_once(string outcome)
     {
         ReconciliationSchedule.Delay(0, outcome, Pacing).ShouldBe(TimeSpan.FromMinutes(15));

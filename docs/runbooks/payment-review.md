@@ -107,15 +107,17 @@ because they disagree.
   declined, failed, or stands with money still held beside it. The order
   has a `payment_after_cancellation` review: follow that section of
   [order-review.md](order-review.md), which names the log line and its
-  reasons.
+  reasons, and how to record money returned where the provider cannot show
+  it.
 
 Payments has one command a person sends, a refund of money a capture took:
 `POST /api/v1/payments/{orderId}/refunds`, which
 [order-review.md](order-review.md) describes under `refund_failed`
 ([ADR-258](../backend-architecture/adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
-Nothing else settles a payment by hand. **Do not edit the row**: a status
-written in place raises no event, so Ordering never learns of it, and the
-next check finds the same disagreement.
+Nothing else settles a payment by hand. **Do not edit the row**, but for the
+one statement order-review.md gives for money returned where the provider
+cannot show it: a status written in place raises no event, so Ordering never
+learns of it, and the next check finds the same disagreement.
 
 ## Closing it
 
@@ -125,7 +127,13 @@ alert stays while the disagreement does. **It also clears when the order is
 cancelled**: the loop then voids or refunds what the provider holds and
 counts what that came to, and only `unreturned` among those is this alert's
 ([ADR-255](../backend-architecture/adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)).
-An `unreturned` payment is counted once and asked about no more, so its
-alert clears a window later with the money still held. Close on the
-provider's console showing the payment voided, refunded or matched, not on
-the alert.
+An `unreturned` payment is asked about and counted again until the provider
+shows its money back, so its alert stays until then
+([ADR-261](../backend-architecture/adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)).
+Close on the provider's console showing the payment voided, refunded or
+matched, not on the alert. **It goes quiet with the money still held** while
+nothing asks, with the worker down or `payments-reconciliation` switched off;
+while the checks fault, which is
+[`payment-reconciliation-faults.md`](payment-reconciliation-faults.md)'s; and
+for good once a last check past the grace finds no payment under the reference,
+one still pending, or a status the protocol does not name.

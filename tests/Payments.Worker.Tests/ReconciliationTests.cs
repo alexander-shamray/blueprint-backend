@@ -207,8 +207,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         (await RowAsync(order)).ShouldBe($"Cancelled|{Now.AddMinutes(1):O}|unleased|1");
         (await LateAsync(order)).ShouldBe("reported|owed");
 
-        await fixture.ExecuteAsync(
-            "UPDATE payments.PaymentIntents SET NextCheckAt = {1} WHERE OrderId = {0}", order, Due);
+        await DueAgainAsync(order);
 
         (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Returning]);
 
@@ -216,15 +215,34 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_late_refund_its_provider_refuses_is_left_to_a_person_and_checked_no_more()
+    public async Task A_late_refund_its_provider_refuses_is_counted_until_a_person_has_returned_the_money()
     {
-        Guid order = await SeedAsync("Cancelled", "psp_06_09_a", Due, cancelled: true);
+        Guid order = await SeedAsync("Cancelled", "psp_06_09_a", Now.AddHours(-25), cancelled: true);
         await using Factory worker = Worker();
 
         (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Unreturned]);
 
-        (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|1");
+        // ADR-261: past its grace too, and at the ceiling at once, so PaymentNeedsAPerson holds on the next count.
+        (await RowAsync(order)).ShouldBe($"Cancelled|{Now.AddMinutes(15):O}|unleased|1");
         (await LateAsync(order)).ShouldBe("reported|owed");
+
+        await DueAgainAsync(order);
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Unreturned]);
+
+        fixture.Provider.LogEntries
+            .Count(e => e.RequestMessage?.Method == "POST")
+            .ShouldBe(1, "the refund its provider refused is never sent again");
+        (await ReportsAsync()).ShouldBe(1);
+        (await RefundFailuresAsync()).ShouldBe(1, "the second check tells nobody again");
+
+        // The person returns it at the provider, under an id of the provider's own.
+        Reads("psp_06_09_a", Guid.NewGuid(), "succeeded", minor: 4210);
+        await DueAgainAsync(order);
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Returned]);
+
+        (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|3");
+        (await LateAsync(order)).ShouldBe("reported|returned");
     }
 
     [Fact]
@@ -672,7 +690,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     /// <summary>Has the simulator read the payment as captured with the one refund in the status given.</summary>
-    private void Reads(string reference, Guid refund, string status) =>
+    private void Reads(string reference, Guid refund, string status, int minor = 1000) =>
         fixture.Provider
             .Given(Request.Create().WithPath($"/v2/payments/{reference}").UsingGet())
             .AtPriority(1)
@@ -682,11 +700,17 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
                 .WithBody(
                     $"{{\"reference\":\"{reference}\",\"status\":\"captured\",\"authorisedMinor\":4210," +
                     "\"capturedMinor\":4210,\"currency\":\"EUR\",\"refunds\":[{" +
-                    $"\"refundId\":\"{refund}\",\"status\":\"{status}\",\"amountMinor\":1000}}]}}"));
+                    $"\"refundId\":\"{refund}\",\"status\":\"{status}\",\"amountMinor\":{minor}}}]}}"));
 
-    private async Task<int> ReportsAsync() =>
-        (await fixture.OutboxAsync())
-            .Count(r => r.MessageType.EndsWith("PaymentReportedAfterCancellation", StringComparison.Ordinal));
+    private Task DueAgainAsync(Guid order) =>
+        fixture.ExecuteAsync("UPDATE payments.PaymentIntents SET NextCheckAt = {1} WHERE OrderId = {0}", order, Due);
+
+    private Task<int> ReportsAsync() => StagedAsync("PaymentReportedAfterCancellation");
+
+    private Task<int> RefundFailuresAsync() => StagedAsync("PaymentRefundFailed");
+
+    private async Task<int> StagedAsync(string contract) =>
+        (await fixture.OutboxAsync()).Count(r => r.MessageType.EndsWith(contract, StringComparison.Ordinal));
 
     /// <summary>Whether money was reported for the intent after its cancellation, and whether it went back.</summary>
     private async Task<string> LateAsync(Guid order)
