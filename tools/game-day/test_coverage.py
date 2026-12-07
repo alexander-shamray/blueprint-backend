@@ -197,7 +197,7 @@ class Scenarios(unittest.TestCase):
     def test_a_rule_over_a_window_names_a_settle_as_long_as_the_window(self):
         for name, module in self.modules():
             with self.subTest(name):
-                window = re.search(r"(?:increase|rate)\(\w+(?:\{[^}]*\})?\[(\d+)m\]\)", self.block(module))
+                window = re.search(r"(?:increase|delta|rate)\(\w+(?:\{[^}]*\})?\[(\d+)m\]\)", self.block(module))
                 if window:
                     self.assertGreaterEqual(module.SETTLE.signal_seconds, int(window.group(1)) * 60)
                 else:
