@@ -610,3 +610,30 @@ groups:
             provider is still making and the reconciliation loop still asks
             about; the runbook tells that from a verdict that was lost.
           runbook_url: docs/runbooks/payment-refund-overdue.md
+
+      # CaptureOutcome's two ends with no money. A refusal is counted once, so
+      # any one counts and the second branch is PaymentNeedsAPerson's. It
+      # clears a window later with the order unpaid; ADR-261 says why.
+      - alert: PaymentNotCaptured
+        expr: |
+          sum by (service_name, channel, outcome) (
+            increase(payments_captures_total{outcome=~"declined|voided"}[30m])
+          ) > 0
+          or
+          sum by (service_name, channel, outcome) (
+            payments_captures_total{outcome=~"declined|voided"}
+            unless
+            payments_captures_total{outcome=~"declined|voided"} offset 30m
+          ) > 0
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "A capture on channel {{ $labels.channel }} was {{ $labels.outcome }}"
+          description: >-
+            Payments went to take the money an order had authorised and will
+            not get it: the provider refused for good, or the order's
+            cancellation had already released the hold. Where a despatch asked,
+            the goods have left unpaid. Nothing asks again, so the order waits
+            for somebody to take the money another way.
+          runbook_url: docs/runbooks/payment-capture-failed.md
