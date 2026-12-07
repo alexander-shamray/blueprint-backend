@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <!-- ADR-262: the image's publish sets ConformanceImage and carries the checks alone, so neither the
-       suite's own tests nor the simulator they and a run with no address start is in it. -->
+       suite's own tests nor the simulator a run with no address starts is in it. -->
   <ItemGroup Condition="'$(ConformanceImage)' != 'true'">
     <PackageReference Include="Shouldly" />
     <!-- The simulator, started in process over its own mappings when no address is given. -->
