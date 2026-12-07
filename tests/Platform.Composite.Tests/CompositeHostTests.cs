@@ -38,11 +38,9 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
 
         foreach (string host in CompositeHost.Named(configuration))
         {
-            List<string> urls = CompositeHost.EndpointsOf(configuration, host)
-                .GetSection("Kestrel:Endpoints")
-                .GetChildren()
-                .Select(endpoint => endpoint["Url"]!)
-                .ToList();
+            IConfiguration endpoints = CompositeHost.EndpointsOf(configuration, host);
+            List<string> urls =
+                [.. endpoints.GetSection("Kestrel:Endpoints").GetChildren().Select(endpoint => endpoint["Url"]!)];
 
             urls.ShouldNotBeEmpty(host);
             urls.ShouldAllBe(url => IPAddress.IsLoopback(IPAddress.Parse(BindingAddress.Parse(url).Host)), host);
