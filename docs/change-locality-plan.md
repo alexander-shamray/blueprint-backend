@@ -103,8 +103,9 @@ their tests are scanned in by `PluggableInterfaces`, so a new slice needs
 none of the per-service mutexes the contract names, and two agents meet only
 when both need the same one.
 
-**Why `.claude/**` is one agent.** `settings.json` self-locks and `ship.md`
-is one file.
+**Why `.claude/**` is one agent.** `ship.md` is one file, and a
+`settings.json` change applies on Claude Code's schedule rather than at the
+write (`harness-boundaries.md`, *Settings self-lock and permission root*).
 
 **Why two mutexes are removed rather than listed.** A file every PR edits
 is a mutex for as long as it keeps that shape, so step 2 rewrites
@@ -325,9 +326,8 @@ partitions, the mutex list, and "never write a count". Three departures:
 
 - `docs/superpowers/` stays frozen.
 - No ADR is edited; step 3 moves text verbatim.
-- `.claude/settings.json` is the harness's own boundary and its deny list
-  is lifted and restored by the repository owner, never by a step; no step
-  here depends on its content, and none edits it.
+- `.claude/settings.json` is the harness's own boundary: no step here
+  depends on its content, and none edits it.
 - The blueprint's rules do not change anywhere in steps 0 to 9. This is a
   change to where facts live and who may write them, not to what they say.
 

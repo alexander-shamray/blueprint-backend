@@ -123,10 +123,10 @@ a run under 5M, measured.
 
 ## 3. The sequence
 
-Steps 4–7 edit `.claude/commands/`, `agents/` or `scripts/`, which
-`settings.json` denies, so each lifts the deny for its own PR with
-`settings.json` last, per `harness-boundaries.md`, and they land one at a
-time.
+Steps 4–7 edit `.claude/commands/`, `agents/` or `scripts/`, and they land
+one at a time. `settings.json` denied those trees until 2026-12-06
+(`harness-boundaries.md`, *Edit denies and agent self-protection*), so a
+step landing before then had to lift the deny for its own PR.
 
 ### Step 1 — measure, and fix the quality bar
 
@@ -231,7 +231,8 @@ change outside the repository. The plan had asked for 260,000, which
 fires under 250k, the largest whose replay read under 150k on both
 spans; the owner kept 500,000. Rejected also: the same key in the
 committed `.claude/settings.json`, which would hold the window to this
-repository alone but is a self-locking harness change of its own.
+repository alone but was then a self-locking harness change of its own,
+since the file denied itself until 2026-12-06.
 
 **The bar follows the window** (`token-usage.md`, 2026-11-14). Over the
 thirteen days after it the window held every automatic compaction under

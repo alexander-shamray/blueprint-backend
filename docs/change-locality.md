@@ -161,7 +161,7 @@ One worktree and one branch per agent, via `/branch`. Safe to run at once:
 | `src/Services/Ordering/**`, `tests/Ordering.*` | |
 | one project under `src/BuildingBlocks/` and its tests | never two agents on `Common.Infrastructure` at once |
 | one of `deploy/**`, `.github/**`, or one chapter under `docs/backend-architecture/` | one chapter per agent |
-| `.claude/**` | one agent only: `settings.json` self-locks and `ship.md` is one file |
+| `.claude/**` | one agent only: `ship.md` is one file, and a `settings.json` change applies on Claude Code's schedule (`docs/harness-boundaries.md`, *Settings self-lock and permission root*) |
 
 ### Two agents inside one service
 
