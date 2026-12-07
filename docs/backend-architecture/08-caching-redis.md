@@ -637,8 +637,14 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
         return result;
     }
 
-    // Bound from the principal (§11.4); every unauthenticated caller shares one segment, a residual §8.5 argues.
-    private string Subject() => currentUser.IsAuthenticated ? currentUser.Id.ToString() : "system";
+    // Bound from the principal (§11.4); callers with no GUID subject share a segment, residuals §8.5 argues.
+    private string Subject()
+    {
+        if (!currentUser.IsAuthenticated)
+            return "system";
+
+        return currentUser.TryGetId(out Guid id) ? id.ToString() : "non-guid";
+    }
 
     // Only a success's value is stored, since a Result survives no JSON round trip (§8.5).
     private static string Capture(TResult result, string fingerprint)
@@ -725,15 +731,16 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
 > disclosure with the roles reversed. Neither path touches the caller's
 > identity at any point.
 
-> **The invariant holds for authenticated callers and for nobody else, and that
-> is this section's largest residual.** `ICurrentUser.IsAuthenticated` is false
-> for a message-borne command *and* for an anonymous HTTP request — the port
-> says so in as many words, on `IsAuthenticated`'s own summary, and §11.4's
+> **The invariant holds for a caller whose subject is a GUID and for nobody
+> else, and that is this section's largest residual.**
+> `ICurrentUser.IsAuthenticated` is false for a message-borne command *and* for
+> an anonymous HTTP request — the port says so in as many words, on
+> `IsAuthenticated`'s own summary, and §11.4's
 > `IsAuthenticated => Caller is not null` is what implements it. So `"system"`
 > is not one caller: it is every caller who is not one — though it cannot
-> collide with an authenticated subject, which is a `Guid` rendered `"D"`, and
-> no `Guid` spells a word. Two consequences, and the first is a rule rather
-> than an observation:
+> collide with an authenticated caller's segment, which is a `Guid` rendered
+> `"D"` or the callout below's other word, and no `Guid` spells a word. Two
+> consequences, and the first is a rule rather than an observation:
 >
 > - **An idempotent command's endpoint must require authentication.** On an
 >   anonymous endpoint — and this platform has them, §10.2's listing is one —
@@ -758,6 +765,16 @@ public sealed class IdempotencyBehavior<TCommand, TResult>(
 >   this path there is exactly one. Naming a fixed segment is the smallest
 >   thing that keeps a principal-less command from claiming under no subject
 >   at all.
+
+> **An authenticated caller whose subject is not a GUID claims under
+> `"non-guid"`, which every such caller shares.** It is apart from `"system"`,
+> so none of them names a message-borne command's key. The claim is taken so
+> that the handler runs and an ownership check answers its 404 (§11.4); that
+> refusal, and the throw of a handler that binds `ICurrentUser.Id`, each release
+> it. What completes under the segment is therefore a command that reads no
+> subject, and its replay tells a second such caller only that the command it
+> also sent has been applied. So an idempotent command that reads no subject
+> returns no value, or the replay would hand one caller another's.
 
 > **Trap — JSON round-tripping the `Result` itself.** It is the obvious body for
 > both halves and it cannot work in either direction. `System.Text.Json`
@@ -1680,12 +1697,11 @@ The doubles are all local to the suite, because `Common.Application.Tests`
 references no service. `RecordingIdempotencyStore`, in
 `IdempotencyDoubles.cs`, is an in-memory, token-checked store with a `Calls`
 log each member appends to, the `Tokens` map, and a `CompleteFault` that throws
-from `CompleteAsync` for the hold case; `StubCurrentUser.Authenticated(id)` and
-`StubCurrentUser.Anonymous()` are the callers the subject segment
-distinguishes. A service's callers, stated through its own
-`TestAuthHandler`, cannot
-be reached from here — §4.3 permits one assembly across a service boundary and
-a test helper is not it.
+from `CompleteAsync` for the hold case; `StubCurrentUser.Authenticated(id)`,
+`StubCurrentUser.WithoutGuidSubject()` and `StubCurrentUser.Anonymous()` are the
+callers the subject segment distinguishes. A service's callers, stated through
+its own `TestAuthHandler`, cannot be reached from here — §4.3 permits one
+assembly across a service boundary and a test helper is not it.
 
 **Asserting on the sequence rather than on a count** is what §6.3's suite does
 with its `PipelineLog`, and it is what makes the hold test's `claim`,

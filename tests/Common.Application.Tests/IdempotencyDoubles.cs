@@ -115,14 +115,15 @@ internal sealed class StubCurrentUser : ICurrentUser
 {
     private readonly Guid? _id;
 
-    private StubCurrentUser(Guid? id)
+    private StubCurrentUser(Guid? id, bool isAuthenticated)
     {
         _id = id;
+        IsAuthenticated = isAuthenticated;
     }
 
-    public bool IsAuthenticated => _id is not null;
+    public bool IsAuthenticated { get; }
 
-    public Guid Id => _id ?? throw new InvalidOperationException("No authenticated caller.");
+    public Guid Id => _id ?? throw new InvalidOperationException("No subject that is a GUID.");
 
     public bool TryGetId(out Guid id)
     {
@@ -130,10 +131,13 @@ internal sealed class StubCurrentUser : ICurrentUser
         return _id is not null;
     }
 
-    public static StubCurrentUser Authenticated(Guid id) => new(id);
+    public static StubCurrentUser Authenticated(Guid id) => new(id, isAuthenticated: true);
+
+    /// <summary>A signed-in caller whose subject is not a GUID, so <see cref="Id"/> throws (§11.4).</summary>
+    public static StubCurrentUser WithoutGuidSubject() => new(null, isAuthenticated: true);
 
     /// <summary>No caller: an anonymous HTTP request or a message-borne command alike (§8.5).</summary>
-    public static StubCurrentUser Anonymous() => new(null);
+    public static StubCurrentUser Anonymous() => new(null, isAuthenticated: false);
 
     public bool HasPermission(string permission) => false;
 }

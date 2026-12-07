@@ -747,6 +747,38 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task A_caller_whose_subject_is_not_a_guid_gets_the_404_another_seller_does_from_both_writes()
+    {
+        HttpResponseMessage published = await PublishAsync("Walnut desk", 19.99m);
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+        using HttpRequestMessage price = new(HttpMethod.Put, $"/v1/catalog/products/{id}/price")
+        {
+            Content = JsonContent.Create(new { CommandId = Guid.CreateVersion7(), Amount = 24.50m, Currency = "EUR" })
+        };
+        using HttpRequestMessage withdrawal = new(HttpMethod.Post, $"/v1/catalog/products/{id}/withdrawal")
+        {
+            Content = JsonContent.Create(new { CommandId = Guid.CreateVersion7() })
+        };
+
+        foreach (HttpRequestMessage request in new[] { price, withdrawal })
+        {
+            request.Headers.Add(TestAuthHandler.UserHeader, "service-account-1");
+            request.Headers.Add(TestAuthHandler.PermissionsHeader, CatalogPermissions.Write);
+
+            HttpResponseMessage response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+
+            response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+                .ShouldContain("\"code\":\"product.not_found\"");
+        }
+
+        ItemDto? item = await _client.GetFromJsonAsync<ItemDto>(
+            $"/v1/catalog/products/{id}",
+            TestContext.Current.CancellationToken);
+        item.ShouldNotBeNull().Amount.ShouldBe(19.99m);
+    }
+
+    [Fact]
     public async Task The_openapi_document_describes_the_one_product_read()
     {
         // The document is not anonymous (§11.4), so this caller is named.

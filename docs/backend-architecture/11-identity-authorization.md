@@ -832,7 +832,7 @@ if (order is null)
 // a loaded aggregate, not one of OrderingPermissions' policies (§11.4).
 if (!command.IsSystemInitiated &&
     (!currentUser.IsAuthenticated ||
-        (order.CustomerId.Value != currentUser.Id &&
+        ((!currentUser.TryGetId(out Guid caller) || order.CustomerId.Value != caller) &&
             !currentUser.HasPermission("orders:admin"))))
 {
     return Result.Failure(OrderErrors.NotFound);
@@ -1005,9 +1005,9 @@ the `TestAuthHandler` of [§12.4](12-test-strategy.md).
 > else in the platform would notice it changing: a realm test proves the token
 > carries `sub`, and a unit test over an injected principal starts from a
 > `NameIdentifier` that is already there. Both stay green while, on a perfectly
-> valid token, every write that takes `Id` throws and every owner's read answers
-> as though the caller owned nothing. The end-to-end assertion belongs in the
-> one suite that starts from a signed token.
+> valid token, every write that takes `Id` throws, and every owner's read and
+> ownership check answers as though the caller owned nothing. The end-to-end
+> assertion belongs in the one suite that starts from a signed token.
 
 `NameClaimType = "preferred_username"` in §11.3 does **not** compete with this.
 It sets what `ClaimsPrincipal.Identity.Name` returns — a display name, for logs
@@ -1089,29 +1089,33 @@ carries none either, so the `WHERE` clause cannot be pointed at another
 customer; and `CancelOrderHandler` above resolves ownership against the loaded
 aggregate rather than against anything the caller sent.
 
-**An owner's read takes the subject with `TryGetId`, and a write with `Id`.** A
-subject that is not a GUID is an authenticated caller who owns nothing, so a
-read answers it as it answers any such caller, and never with a 500:
-[§10.7](10-api-gateway.md)'s 404 for one resource, an empty page for a list,
-and the defaults where a subject who has set nothing is shown them. A
-concurrency limit partitioned by the subject lets that caller past, since the
-404 behind it holds no stream. A write has no subject to record, and `Id`
-throws.
+**An owner's read, and a write that checks who owns the resource it loaded, take
+the subject with `TryGetId`; any other write that needs the subject takes
+`Id`.** A subject that is not a GUID is an authenticated caller who owns
+nothing, so a read answers it as it answers any such caller, and never with a
+500: [§10.7](10-api-gateway.md)'s 404 for one resource, an empty page for a
+list, and the defaults where a subject who has set nothing is shown them. A
+write that checks the owner answers the 404 it gives any other stranger, and a
+permission that overrides ownership is still asked. A limiter the BFF partitions
+by `ICurrentUser`'s subject lets that caller past, since the request behind it
+holds no stream and starts no work, and [§8.5](08-caching-redis.md) says which
+segment its idempotency key takes. A write that creates a record, or that
+changes the one kept under the caller's own subject, has no subject to write
+under, and `Id` throws.
 
 **The rule reaches past record fields** — §10.3's rate-limit partition key,
 named above, is already one — **and [§8.5](08-caching-redis.md) is where
 getting it wrong costs the most.** An idempotency key is not a field on
 anything either, and it is built from a client-generated `CommandId` — so a key
 that names only the command type and that value is one any caller can claim on
-another's behalf. It is
-therefore scoped by `ICurrentUser.Id` for the same reason `PlaceOrderCommand`
-carries no `CustomerId`. The consequence of getting it wrong is sharper there
-than here: the replay branch returns a stored result **without running the
-handler**, so the subject is never bound from the principal at all. The gate in
-front of it still runs — authentication and the endpoint's policy happen before
-the dispatcher — which is what makes the failure quiet: a genuine authenticated
-caller, correctly admitted, handed a record the rule above exists to keep from
-them.
+another's behalf. It is therefore scoped by `ICurrentUser`'s subject for the
+same reason `PlaceOrderCommand` carries no `CustomerId`. The consequence of
+getting it wrong is sharper there than here: the replay branch returns a stored
+result **without running the handler**, so the subject is never bound from the
+principal at all. The gate in front of it still runs — authentication and the
+endpoint's policy happen before the dispatcher — which is what makes the failure
+quiet: a genuine authenticated caller, correctly admitted, handed a record the
+rule above exists to keep from them.
 
 **The absence is the mechanism.** Keeping the field and checking it in the
 handler — `command.CustomerId != currentUser.Id → Result.Failure` — is sound
@@ -1337,8 +1341,8 @@ satisfy.
 > realm imports, the login succeeds, and the access token loses `sub`,
 > `preferred_username`, `email` and `realm_access` at once. `sub` is the one
 > that matters, because `ICurrentUser` reads it: every write that takes `Id`
-> would throw, and every owner's read would answer as though the caller owned
-> nothing (§11.4). `kc-admin-api` is the one exception:
+> would throw, and every owner's read and ownership check would answer as though
+> the caller owned nothing (§11.4). `kc-admin-api` is the one exception:
 > Keycloak adds it by a step of its own once the clients are in, too late for a
 > client naming it, so the export defines it
 > ([ADR-207](adr/ADR-207-the-contact-readers-client-holds-keycloaks-kc-admin-api-scope-defined-in-the-realm-from-keycloak-2682-2003-amending-adr-052.md)).

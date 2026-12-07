@@ -548,7 +548,7 @@ Every ordering constraint below is stated rather than left to the sample of
 | `UseRequestTimeouts` below `UseExceptionHandler` | Above it, the handler answers the cancelled request first, as a 499, and §10.5's 504 is never written ([ADR-066](adr/ADR-066-a-request-past-its-hosts-deadline-is-answered-504.md)) |
 | `UseAuthentication` before `UseAuthorization` | **Every authenticated request 401s** — in a `WebApplication` too. Omitting a call is repaired by auto-insertion; writing both in the wrong order is not, because the markers they set suppress it. See the callout below |
 | `UseAuthentication` before `UseRateLimiter` (gateway only) | Same empty `User`, but this one does not 403 — §10.3's per-user partition key silently degrades to per-IP, and everyone behind one NAT shares a single bucket. **Silent is the measured half**: reversing the two leaves every test in `Gateway.Api.Tests` green, the authenticated-partition test included, so nothing in the repository is watching this line (see below) |
-| `UseRateLimiter` below `UseAuthorization` (BFF only) | The assistant's partition is the caller's subject ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)), and the one on starting work reads it through `ICurrentUser.Id`, which throws without one: above authorization, an anonymous request to open a conversation answers 500 rather than §11.4's 401, and `AssistantEndpointTests`' anonymous case fails |
+| `UseAuthentication` before `UseRateLimiter` (BFF only) | The partitions of the assistant's limits ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)) and the order stream's ([ADR-222](adr/ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md)) are the caller's subject, and a request without one is let past ([§11.4](11-identity-authorization.md)): above authentication no request has one, so no customer is limited, and the cases of `AssistantEndpointTests` and `OrderEventStreamTests` that go past a bound fail |
 | `UseForwardedHeaders` above the limiter, and **below** the handler and the correlation ID (gateway only) | Two rules meeting: putting it first means a fault parsing a forwarded header unwinds past no exception handler, and anything the middleware logs runs outside the correlation scope. Neither of those two reads the address, so nothing is lost by letting them wrap it — while the limiter, which does read it, stays below. `ForwardedHeadersTests` covers the lower half: below `UseRateLimiter`, two forwarded addresses collapse onto the one connection the gateway can see |
 | Both before endpoint mapping | `RequireAuthorization` has nothing to evaluate against |
 | Health endpoints mapped **anonymous** | Probes 401, Kubernetes reads that as unhealthy, and the pod is killed in a loop |
@@ -835,7 +835,7 @@ when the policy is built, on a preflight rather than at startup. The three
 refusals stay three guards rather than one condition because they fail for
 different reasons and each message says which.
 
-> **Nothing tests the limiter's place below authentication.**
+> **Nothing tests the gateway limiter's place below authentication.**
 > `RateLimitedRouteTests`'
 > `The_authenticated_policy_gives_each_subject_its_own_bucket` proves two
 > authenticated subjects hold independent buckets — the property the subject
@@ -846,9 +846,9 @@ different reasons and each message says which.
 > the authenticated bucket does not collapse onto the shared fallback there is
 > unexplained, and an unexplained pass is not a guard.
 >
-> So the row above is two claims of different standing. That the failure is
-> **silent** is measured. That the partition **degrades to per-IP** is
-> reasoned from the code and is not observed by anything. Keep the order, and
+> So the gateway's row above is two claims of different standing. That the
+> failure is **silent** is measured. That the partition **degrades to per-IP**
+> is reasoned from the code and is not observed by anything. Keep the order, and
 > do not believe a test is holding it.
 
 In the gateway, rate limiting sits **between** authentication and

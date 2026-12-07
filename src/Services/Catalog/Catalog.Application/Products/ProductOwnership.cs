@@ -11,5 +11,5 @@ internal static class ProductOwnership
     /// 403 would confirm the product exists; a product with no seller belongs to no caller.
     /// </summary>
     public static bool IsCallers(Product product, ICurrentUser currentUser) =>
-        currentUser.IsAuthenticated && product.Seller == new SellerId(currentUser.Id);
+        currentUser.TryGetId(out Guid caller) && product.Seller == new SellerId(caller);
 }

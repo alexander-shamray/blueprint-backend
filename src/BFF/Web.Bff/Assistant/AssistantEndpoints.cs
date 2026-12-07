@@ -125,7 +125,7 @@ public static class AssistantEndpoints
         group.MapGet(
             "/conversations/{id}",
             Results<Ok<ConversationView>, ProblemHttpResult> (string id, ICurrentUser user) =>
-                user.TryGetId(out _) && core.Find(CallerOf(user), id) is { } session
+                Held(core, user, id) is { } session
                     ? TypedResults.Ok(session.View())
                     : Unknown(id));
 
@@ -137,7 +137,7 @@ public static class AssistantEndpoints
                     StartTurn? request,
                     ICurrentUser user) =>
                 {
-                    if (core.Find(CallerOf(user), id) is not { } session)
+                    if (Held(core, user, id) is not { } session)
                         return Unknown(id);
 
                     if (request is null || string.IsNullOrWhiteSpace(request.Text) ||
@@ -178,7 +178,7 @@ public static class AssistantEndpoints
             "/conversations/{id}/events",
             async Task (string id, long? after, HttpContext context, ICurrentUser user, CancellationToken ct) =>
             {
-                if (!user.TryGetId(out _) || core.Find(CallerOf(user), id) is not { } session)
+                if (Held(core, user, id) is not { } session)
                 {
                     await Unknown(id).ExecuteAsync(context);
 
@@ -196,7 +196,7 @@ public static class AssistantEndpoints
                 ClientToolResult? result,
                 ICurrentUser user) =>
             {
-                if (core.Find(CallerOf(user), id) is not { } session)
+                if (Held(core, user, id) is not { } session)
                     return Unknown(id);
 
                 if (result is null || result.CallId is null || result.Ok is null || result.Content is null)
@@ -224,7 +224,7 @@ public static class AssistantEndpoints
             "/conversations/{id}/cancel",
             Results<NoContent, ProblemHttpResult> (string id, ICurrentUser user) =>
             {
-                if (core.Find(CallerOf(user), id) is not { } session)
+                if (Held(core, user, id) is not { } session)
                     return Unknown(id);
 
                 session.Cancel();
@@ -235,8 +235,12 @@ public static class AssistantEndpoints
         group.MapDelete(
             "/conversations/{id}",
             Results<NoContent, ProblemHttpResult> (string id, ICurrentUser user) =>
-                core.Delete(CallerOf(user), id) ? TypedResults.NoContent() : Unknown(id));
+                user.TryGetId(out _) && core.Delete(CallerOf(user), id) ? TypedResults.NoContent() : Unknown(id));
     }
+
+    // A subject that is not a GUID holds no conversation, so a route answers it as it does a stranger (§11.4).
+    private static AssistantSession? Held(AssistantCore core, ICurrentUser user, string id) =>
+        user.TryGetId(out _) ? core.Find(CallerOf(user), id) : null;
 
     // The subject alone: the core sends no caller to the provider, and a display name would be personal data.
     private static Caller CallerOf(ICurrentUser user)
