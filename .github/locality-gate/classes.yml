@@ -85,7 +85,6 @@ D:
   - '.gitignore'
   - '.dockerignore'
   - 'Directory.Build.props'
-  - 'coverage.runsettings'
   - '.mcp.json'
   - '.codeindexignore'
 
