@@ -66,7 +66,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
     /// <summary>The real host holding the contact reader's credential, through its own grant check.</summary>
     public ContactHost Granted { get; private set; } = null!;
 
-    /// <summary>The granted host naming an SMS provider, which is what makes it read a number (ADR-269).</summary>
+    /// <summary>The granted host naming an SMS provider, which is what makes it read a number (ADR-270).</summary>
     public ContactHost Texting { get; private set; } = null!;
 
     /// <summary>The same host holding a credential with no grant, refused by its own check before any read.</summary>

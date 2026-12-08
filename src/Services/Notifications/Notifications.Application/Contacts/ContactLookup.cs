@@ -10,7 +10,7 @@ public abstract record ContactLookup
     /// <summary>A mailbox, and a language tag and number where held; its text names none (§13.4).</summary>
     /// <remarks>
     /// A null <c>Number</c> was not asked for, as a deployment with no SMS provider never reads one;
-    /// <see cref="ContactLimits.NoNumber"/> is the owner's answer that there is none (ADR-269).
+    /// <see cref="ContactLimits.NoNumber"/> is the owner's answer that there is none (ADR-270).
     /// </remarks>
     public sealed record Found(string Email, string? Locale, string? Number = null) : ContactLookup
     {

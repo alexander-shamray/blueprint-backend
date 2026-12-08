@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Neutral SMS provider protocol
   version: "1"
-  summary: What Notifications speaks to an SMS provider (ADR-269).
+  summary: What Notifications speaks to an SMS provider (ADR-270).
   description: >
     A provider is anything that serves this route: the simulator in this
     repository, or an adopter's connector in front of a real aggregator. The

@@ -44,7 +44,7 @@ public partial class Program
         // key are refused outside Development, where the worker generates a key.
         builder.Services.AddPushChannel(builder.Configuration, builder.Environment);
 
-        // The SMS provider behind ISmsChannel, registered only while its address is named (ADR-269).
+        // The SMS provider behind ISmsChannel, registered only while its address is named (ADR-270).
         builder.Services.AddSmsChannel(builder.Configuration, builder.Environment);
 
         // ADR-052's contact read; its address is read, and its scheme checked, eagerly (ADR-055).

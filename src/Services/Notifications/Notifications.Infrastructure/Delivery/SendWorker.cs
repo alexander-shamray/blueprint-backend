@@ -239,7 +239,7 @@ public sealed class SendWorker(
             return ended;
         }
 
-        // Written while a provider was named: it waits for one again, or for the age above (ADR-269).
+        // Written while a provider was named: it waits for one again, or for the age above (ADR-270).
         if (work.Channel == ConsentVocabulary.Sms && !sp.GetRequiredService<DeliveryChannels>().Sms)
             throw new InvalidOperationException("An SMS notice was claimed and no SMS provider is configured.");
 
@@ -366,7 +366,7 @@ public sealed class SendWorker(
                 work.Languages!.Split(','),
                 work.Channel);
 
-            // Mail's alone: an SMS provider takes a repeated id once, so its resend is no duplicate (ADR-269).
+            // Mail's alone: an SMS provider takes a repeated id once, so its resend is no duplicate (ADR-270).
             if (work.Channel == ConsentVocabulary.Email)
                 sp.GetRequiredService<NotificationMetrics>().Resent();
 
@@ -408,7 +408,7 @@ public sealed class SendWorker(
         };
     }
 
-    /// <summary>Hands the text to the SMS provider; null when it took it, else why it never will (ADR-269).</summary>
+    /// <summary>Hands the text to the SMS provider; null when it took it, else why it never will (ADR-270).</summary>
     private static async Task<string?> TextAsync(
         IServiceProvider sp,
         SendWork work,
@@ -528,7 +528,7 @@ public sealed class SendWorker(
 
         if (stale is not null)
         {
-            // A row from before numbers were read cannot say whether there is one, so the notice waits (ADR-269).
+            // A row from before numbers were read cannot say whether there is one, so the notice waits (ADR-270).
             if (work.Channel == ConsentVocabulary.Sms && answer is ContactLookup.Found { Number: null })
                 ExceptionDispatchInfo.Throw(stale);
 

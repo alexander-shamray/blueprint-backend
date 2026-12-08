@@ -297,7 +297,7 @@ from Keycloak 26.8.2 the contact reader's client holds Keycloak's
 service validates. This record is otherwise unchanged.
 
 **Amended by
-[ADR-269](ADR-269-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)**,
+[ADR-270](ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)**,
 under which Notifications' contact read also keeps the customer's verified
 phone number, from two attributes of the same Keycloak user, while the
 deployment names an SMS provider.

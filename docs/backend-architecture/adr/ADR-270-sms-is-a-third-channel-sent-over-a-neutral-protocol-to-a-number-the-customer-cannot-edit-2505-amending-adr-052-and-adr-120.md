@@ -1,4 +1,4 @@
-# ADR-269 — SMS is a third channel, sent over a neutral protocol to a number the customer cannot edit (#2505), amending ADR-052 and ADR-120
+# ADR-270 — SMS is a third channel, sent over a neutral protocol to a number the customer cannot edit (#2505), amending ADR-052 and ADR-120
 
 **Decision.** Notifications sends the seven order events by SMS as well as by
 mail and push. An SMS notice is a `NotificationLog` row of its own, written
@@ -70,6 +70,7 @@ notice and the number through the rows they already cover.
 - A conformance suite in [§12.7](../12-test-strategy.md)'s form, which is owed
   before a chart can name a connector. Until then the simulator is the only
   far side, and the worker's tests hold it and the document to the adapter.
+
 **Why.** An order message has to reach a customer who reads no mail and has
 installed no app, and in some of the markets the platform is configured for
 SMS is the ordinary channel for it. The number is Keycloak's because the

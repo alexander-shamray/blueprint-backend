@@ -10,7 +10,7 @@ using Xunit;
 namespace Notifications.Worker.Tests;
 
 /// <summary>The SMS protocol's document names what the adapter sends and reads, and nothing else.</summary>
-/// <remarks>ADR-269: a document nothing reads is the one that falls behind the adapter.</remarks>
+/// <remarks>ADR-270: a document nothing reads is the one that falls behind the adapter.</remarks>
 public sealed class SmsProtocolDocumentTests
 {
     [Fact]

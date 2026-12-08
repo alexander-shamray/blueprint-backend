@@ -97,7 +97,7 @@ services:
       Apns__BaseUrl: "http://push-simulator/"
       Apns__TeamId: "LOCALTEAM1"
       Apns__KeyId: "LOCALKEY01"
-      # The SMS provider, named and keyed together or not at all (ADR-269). The simulator takes any key, and plain
+      # The SMS provider, named and keyed together or not at all (ADR-270). The simulator takes any key, and plain
       # HTTP is Development's alone.
       Sms__BaseUrl: "http://sms-simulator/"
       Sms__ApiKey: "local-dev-sms"

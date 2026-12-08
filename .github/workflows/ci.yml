@@ -778,7 +778,7 @@ jobs:
               - '.github/workflows/ci.yml'
               - 'docs/backend-architecture/13-observability.md'
               - 'docs/personal-data.md'
-              # ProtocolDocumentTests and SmsProtocolDocumentTests read these (ADR-234, ADR-269).
+              # ProtocolDocumentTests and SmsProtocolDocumentTests read these (ADR-234, ADR-270).
               - 'docs/protocols/**'
 
   # What IDE0055 cannot read — the byte-order mark and the final newline —

@@ -12,7 +12,7 @@ public static class WaitingSteps
     /// <summary>The relay, once a mail notice's intent is stamped.</summary>
     public const string Relay = "relay";
 
-    /// <summary>The SMS provider, once an SMS notice's intent is stamped (ADR-269).</summary>
+    /// <summary>The SMS provider, once an SMS notice's intent is stamped (ADR-270).</summary>
     public const string Sms = "sms";
 
     /// <summary>A push notice's devices or language, before it fans out (the push design's section 4).</summary>

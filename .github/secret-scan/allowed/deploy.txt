@@ -180,7 +180,7 @@ deploy/compose/services/catalog.yml | credential-assignment | e5d152deced8 | The
 deploy/compose/push-simulator/mappings/token.json | credential-assignment | 2b4543fd9d28 | The simulator's fixed access token, which no provider issues or checks.
 deploy/compose/services/notifications.yml | credential-assignment | 5e9846d95da2 | Fcm__TokenUri, the simulator's token endpoint address and no credential.
 
-# ADR-269's SMS provider key, Section 14.1's local default. docs/secrets.md tabulates it.
+# ADR-270's SMS provider key, Section 14.1's local default. docs/secrets.md tabulates it.
 deploy/compose/services/notifications.yml | credential-assignment | f3fd862ab18e | Section 14.1's local default for the simulated SMS provider's key; the simulator ignores it.
 deploy/compose/docker-compose.composite.yml | credential-assignment | f3fd862ab18e | The same key, given to the composite host's worker.
 

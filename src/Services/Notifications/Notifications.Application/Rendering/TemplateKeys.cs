@@ -53,7 +53,7 @@ public static class TemplateKeys
     /// <summary>What each key's push or SMS template may name: the order's reference, nothing else personal.</summary>
     /// <remarks>
     /// A subset of <see cref="Placeholders"/>: both are shown on a lock screen to whoever holds the device, and every
-    /// carrier sees the whole content, so neither carries an amount or a tracking number (ADR-269).
+    /// carrier sees the whole content, so neither carries an amount or a tracking number (ADR-270).
     /// </remarks>
     public static IReadOnlyDictionary<string, IReadOnlySet<string>> LockScreenPlaceholders { get; } =
         Placeholders.Keys.ToDictionary(

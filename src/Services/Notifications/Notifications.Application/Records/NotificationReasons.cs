@@ -9,7 +9,7 @@ public static class NotificationReasons
     /// <summary>The contact's mailbox does not parse or carries a line break, so nothing was sent.</summary>
     public const string NotAMailbox = "not_a_mailbox";
 
-    /// <summary>An SMS notice whose customer holds no number the owner has proved (ADR-269).</summary>
+    /// <summary>An SMS notice whose customer holds no number the owner has proved (ADR-270).</summary>
     public const string NoNumber = "no_number";
 
     public const string GaveUp = "gave_up";

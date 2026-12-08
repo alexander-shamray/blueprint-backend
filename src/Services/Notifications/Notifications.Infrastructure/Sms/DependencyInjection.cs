@@ -39,7 +39,7 @@ public static class DependencyInjection
         services.AddSingleton<SmsMetrics>();
         services.AddSingleton<SmsBreaker>();
 
-        // A push notice only once an app is named (ADR-117), and an SMS one only once a provider is (ADR-269).
+        // A push notice only once an app is named (ADR-117), and an SMS one only once a provider is (ADR-270).
         services.AddSingleton(sp => new DeliveryChannels(
             push: sp.GetRequiredService<IOptions<PushOptions>>().Value.Apps.Count > 0,
             sms: baseAddress is not null));

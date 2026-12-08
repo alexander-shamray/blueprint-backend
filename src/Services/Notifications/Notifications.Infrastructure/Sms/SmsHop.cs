@@ -3,7 +3,7 @@ namespace Notifications.Infrastructure.Sms;
 /// <summary>The SMS provider call's budget, sized to a worker's leased row (§9.7).</summary>
 /// <remarks>
 /// The relay's numbers, as both are third parties a notice waits on. A retry is safe here, since the notice's id is
-/// the message's (ADR-269). Public for the reason <c>Program</c> is (§4.2).
+/// the message's (ADR-270). Public for the reason <c>Program</c> is (§4.2).
 /// </remarks>
 public static class SmsHop
 {

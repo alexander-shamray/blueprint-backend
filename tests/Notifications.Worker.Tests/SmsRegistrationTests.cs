@@ -14,7 +14,7 @@ using SmsRegistration = Notifications.Infrastructure.Sms.DependencyInjection;
 
 namespace Notifications.Worker.Tests;
 
-/// <summary>ADR-269's start-up rules for the provider, and its hop as §9.7's rules ask.</summary>
+/// <summary>ADR-270's start-up rules for the provider, and its hop as §9.7's rules ask.</summary>
 public sealed class SmsRegistrationTests
 {
     private const string Provider = "https://sms.example.invalid/connector";
