@@ -41,6 +41,8 @@ public class BffFactory : WebApplicationFactory<Program>
     /// <summary>The app the fixture's deployment pushes to on APNs.</summary>
     public const string ApnsApp = "com.example.shop.ios";
 
+    private const string ExporterTimeoutKey = "OTEL_EXPORTER_OTLP_TIMEOUT";
+
     public Uri? PricingAddress { get; set; }
 
     public Uri? StockAddress { get; set; }
@@ -85,6 +87,9 @@ public class BffFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // 200 ms, or disposal flushes logs and spans for ten seconds to a collector no test runs.
+        builder.UseSetting(ExporterTimeoutKey, "200");
+
         foreach ((string key, string? value) in Settings)
             builder.UseSetting(key, value);
 
