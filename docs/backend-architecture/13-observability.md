@@ -2186,15 +2186,20 @@ deploy/observability/
   slo/          slo.js — the k6 run of §13.7 and §15.1
   stress/       stress.js — the k6 run that finds the knee, local only (ADR-157)
   check.py      the gate; see deploy/observability/README.md
+  Dockerfile    the image a stack elsewhere loads them from (ADR-278)
 ```
 
 **Nothing here deploys Prometheus or Grafana.** §15.3's charts cover this
-platform's own workloads, so how these files reach a running stack — a
-`PrometheusRule`, a ConfigMap, a sidecar-discovered folder — is a decision no
-chapter has taken. What the directory guarantees is that the content is
-reviewed, versioned and internally consistent, which is the half a UI loses.
-The local stack is the one place they are loaded: §14.1's `grafana` service
-reads the loaded rule file and the dashboards at start, and
+platform's own workloads, so how a running stack loads these files — a
+`PrometheusRule`, a ConfigMap, a mounted image — is a decision no chapter has
+taken. What the directory guarantees is that the content is reviewed, versioned
+and internally consistent, which is the half a UI loses.
+**A stack elsewhere takes them without a checkout**: CI publishes the loaded
+rule file and the dashboards as the image `observability-rules`, under the
+building blocks' version, so rules at a version expect the blocks at that one
+([ADR-278](adr/ADR-278-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)).
+The local stack is the one place this repository loads them: §14.1's `grafana`
+service reads the loaded rule file and the dashboards at start, and
 `deploy/observability/README.md` says how and what it leaves out.
 
 The dashboards follow the ownership split in the table above: golden signals
@@ -2330,7 +2335,8 @@ exporter, so what they need is that the broker the host uses is scraped with
 its metrics split by queue, as
 [`deploy/compose/rabbitmq/Dockerfile`](../../deploy/compose/rabbitmq/Dockerfile)
 sets it. No chart here deploys a Prometheus, so whoever runs the cluster's loads
-the rule file there (§13.8).
+the rule file there, from the image published at the version of the blocks the
+host is built on (§13.8).
 
 ### Which rules then cover it
 

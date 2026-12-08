@@ -70,6 +70,11 @@ elsewhere. **Revisit trigger:** a consumer that needs a compatibility promise,
 which is when the surface is gated against a baseline and stable versions are
 cut.
 
+**Amended by
+[ADR-278](ADR-278-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)**:
+the alert rules and dashboards are published as an image under the set's
+version, and a change to them publishes the set too.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

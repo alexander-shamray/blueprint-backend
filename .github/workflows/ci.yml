@@ -11,7 +11,8 @@ on:
     branches: [main]
   # The backfill of ADR-109: `publish-images` is path-filtered, so a service no
   # push has touched since signing began has no signed image for deploy.yml to
-  # verify. A dispatch from main builds, pushes and signs every image once.
+  # verify. A dispatch from main builds, pushes and signs every image once, but
+  # for ADR-278's, whose version only a push gives.
   workflow_dispatch:
 
 # Read-only by default. A job needing more says so, and none holds a write grant
@@ -29,6 +30,8 @@ env:
   # looking at a recent one (ADR-199), and an SBOM a signed image needs is in
   # its attestation (ADR-109).
   ARTIFACT_RETENTION_DAYS: 14
+  # The suffix of the one version ADR-263's packages and ADR-278's rules share.
+  SET_SUFFIX: ${{ github.event_name == 'push' && format('main.{0}', github.run_number) || 'local' }}
 
 concurrency:
   # On main each commit has a group of its own: a run cancelled, or replaced
@@ -563,7 +566,7 @@ jobs:
     runs-on: ubuntu-latest
     # A dispatch has no change to read, so every output but the package,
     # guard and restore-audit ones is true: the run exists to build and sign
-    # every image once (ADR-109).
+    # every image but ADR-278's once (ADR-109).
     outputs:
       catalog: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.catalog }}
       ordering: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.ordering }}
@@ -582,8 +585,10 @@ jobs:
       # packages job's pull-request check and the push to main (ADR-149, ADR-150).
       assistant: ${{ steps.changes.outputs.assistant }}
       anthropic: ${{ steps.changes.outputs.anthropic }}
-      # Empty on a dispatch too: it gates only the push to main (ADR-263).
-      building-blocks: ${{ steps.changes.outputs.building-blocks }}
+      # False on a dispatch, which publishes no set (ADR-263), so no rules under
+      # its version either; spelled out because an image leg reads it (ADR-278).
+      building-blocks: ${{ steps.changes.outputs.building-blocks || 'false' }}
+      set-version: ${{ steps.set.outputs.version }}
       # Empty on a dispatch, which builds images and has no guard to test.
       guard: ${{ steps.changes.outputs.guard }}
       # Empty on a dispatch, which moves no package: the build's restore then
@@ -595,6 +600,17 @@ jobs:
       code: ${{ github.event_name != 'pull_request' || steps.changes.outputs.code != 'false' || steps.changes.outputs.stage-inputs != 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Name the building blocks' version
+        id: set
+        run: |
+          set -euo pipefail
+          prefix=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props)
+          if ! [[ "$prefix" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=Directory.Build.props::Read '$prefix' as the one <VersionPrefix>, which is no version."
+            exit 1
+          fi
+          echo "version=$prefix-$SET_SUFFIX" >> "$GITHUB_OUTPUT"
 
       - name: Detect changed services
         id: changes
@@ -740,12 +756,18 @@ jobs:
               - 'src/BuildingBlocks/Common.Assistant.Anthropic/**'
             # The set ADR-263 publishes, and the root files it is packed from: its
             # version is the run's, so a pin that moves ships without one raised.
+            # ADR-278's rules ship with it under that version, so what their
+            # Dockerfile copies publishes the set too.
             building-blocks:
               - 'src/BuildingBlocks/**'
               - '!src/BuildingBlocks/Common.Assistant*/**'
               - 'Directory.Build.props'
               - 'Directory.Packages.props'
               - 'global.json'
+              - '.dockerignore'
+              - 'deploy/observability/Dockerfile'
+              - 'deploy/observability/alerts/platform-alerts.yaml'
+              - 'deploy/observability/dashboards/**'
             # What edit-target-guard's two suites read, the hooks, scripts,
             # settings and skill examples under `.claude/`, and the workflow
             # that defines its matrix. Whole, so a suite that reads one more
@@ -1334,7 +1356,7 @@ jobs:
   # Built with an SBOM on a pull request, holding no grant while the branch's
   # Dockerfiles run; publish-images does the same on main and pushes, signs and
   # attests too, each by digest (ADR-109, ADR-197). `pipeline-gate images` asserts
-  # every Dockerfile under src/ and tests/ appears below with its SBOM.
+  # every Dockerfile in its IMAGE_TREES appears below with its SBOM.
   images:
     # Skipped on main alone: a skipped job is never expanded, so its one check is
     # named with the expression below unevaluated, and no pull request reads that.
@@ -1417,6 +1439,10 @@ jobs:
           - filter: composite
             image: composite
             dockerfile: src/Composite/Platform.Composite/Dockerfile
+          # ADR-278's alert rules and dashboards, loaded by a stack elsewhere and rolled nowhere.
+          - filter: building-blocks
+            image: observability-rules
+            dockerfile: deploy/observability/Dockerfile
     steps:
       # The index has to resolve, and nothing else here would say if it did
       # not. `needs.changes.outputs[matrix.filter]` on a name no filter defines
@@ -1452,6 +1478,7 @@ jobs:
           --tag "$REGISTRY/${{ matrix.image }}:${{ github.sha }}"
           --label org.opencontainers.image.source=https://github.com/${{ github.repository }}
           --label org.opencontainers.image.revision=${{ github.sha }}
+          --build-arg SET_VERSION=${{ needs.changes.outputs.set-version }}
           .
 
       # ADR-071: an SBOM from the built image, as SPDX JSON in a workflow
@@ -1539,6 +1566,7 @@ jobs:
           --tag "$REGISTRY/${{ matrix.image }}:${{ github.sha }}"
           --label org.opencontainers.image.source=https://github.com/${{ github.repository }}
           --label org.opencontainers.image.revision=${{ github.sha }}
+          --build-arg SET_VERSION=${{ needs.changes.outputs.set-version }}
           .
 
       # The artefact is also the file the attestation below reads, so the two
@@ -1683,7 +1711,7 @@ jobs:
       # moved only after the attestations, and only forward: runs finish out of
       # order (ADR-109), so the commit the tag names now must be an ancestor of
       # this one. A leg that built nothing leaves the tag where it was, and a
-      # dispatch gives an image no push has touched its first.
+      # dispatch gives an image no push has touched its first, ADR-278's aside.
       - name: Move the main tag of ${{ matrix.image }}
         if: ${{ needs.changes.outputs[matrix.filter] == 'true' && contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' }}
         run: |
@@ -1731,6 +1759,30 @@ jobs:
           bash .github/pipeline-gate/image_retry.sh run "Main tag" bash -c move_main_tag
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
+
+      # The tag a stack pins beside the packages (ADR-278). Given once, after the
+      # attestations: a rerun's build has other bytes, so a tag that is there
+      # stays, as the feed's own version does.
+      - name: Tag ${{ matrix.image }} with the building blocks' version
+        if: ${{ matrix.filter == 'building-blocks' && needs.changes.outputs[matrix.filter] == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          tag_version() {
+            set -euo pipefail
+            tag="$REGISTRY/${{ matrix.image }}:$SET_VERSION"
+            if answer=$(docker buildx imagetools inspect "$tag" 2>&1); then
+              echo "::notice::$tag is already there, from an earlier attempt of this run, and stays."
+              exit 0
+            elif ! printf '%s' "$answer" | grep -Eqi 'not found|manifest unknown'; then
+              echo "::error::$tag could not be read, so it is not known to be free: $answer"
+              exit 1
+            fi
+            docker tag "$REGISTRY/${{ matrix.image }}:${{ github.sha }}" "$tag"
+            docker push "$tag"
+          }
+          export -f tag_version
+          bash .github/pipeline-gate/image_retry.sh run "Version tag" bash -c tag_version
+        env:
+          SET_VERSION: ${{ needs.changes.outputs.set-version }}
 
       # A retry hides the failure it recovered from, so image-retry-report posts it.
       # Only after success, since a leg still red says so itself,
@@ -1850,7 +1902,8 @@ jobs:
 
       # Every block but the assistant's, by directory and not by name, as
       # Directory.Build.props names the set (ADR-263). The symbols are embedded
-      # because the feed serves no symbol package.
+      # because the feed serves no symbol package. Each is looked for under the
+      # version the rules' image carries, so the two cannot differ (ADR-278).
       - name: Pack the building blocks
         run: |
           set -euo pipefail
@@ -1858,11 +1911,15 @@ jobs:
             project=$(basename "$directory")
             case "$project" in Common.Assistant*) continue ;; esac
             dotnet pack "$directory$project.csproj" --configuration Release \
-              "-p:VersionSuffix=$SUFFIX" -p:DebugType=embedded \
+              "-p:VersionSuffix=$SET_SUFFIX" -p:DebugType=embedded \
               "-p:RepositoryUrl=${{ github.server_url }}/${{ github.repository }}"
+            if [ ! -f "artifacts/package/release/Blueprint.$project.$SET_VERSION.nupkg" ]; then
+              echo "::error::$project was not packed as $SET_VERSION, the version the alert rules' image says it expects."
+              exit 1
+            fi
           done
         env:
-          SUFFIX: ${{ github.event_name == 'push' && format('main.{0}', github.run_number) || 'local' }}
+          SET_VERSION: ${{ needs.changes.outputs.set-version }}
 
       - name: Hand the packages to the push
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.changes.outputs.assistant == 'true' || needs.changes.outputs.anthropic == 'true' || needs.changes.outputs.building-blocks == 'true')

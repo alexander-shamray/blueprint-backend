@@ -428,6 +428,16 @@ class ImageTests(Fixture):
         self.assertIn("tests/Suite.Tests/Dockerfile is built by no entry", problems[0])
         self.assertIn("tests/Suite.Tests/Dockerfile starts a stage FROM floating:latest", problems[1])
 
+    def test_the_observability_trees_dockerfile_is_an_image_too(self) -> None:
+        """ADR-278's rules are published, so their Dockerfile is held where Compose's, in the same parent, is not."""
+        (self.root / "deploy/observability").mkdir(parents=True)
+        (self.root / "deploy/observability/Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+
+        problems = pipeline_gate.check_images(self.root)
+
+        self.assertEqual(len(problems), 1)
+        self.assertIn("deploy/observability/Dockerfile is built by no entry", problems[0])
+
     def test_a_matrix_entry_naming_no_dockerfile_is_caught(self) -> None:
         """The reverse direction. Path-filtered, this fails on the day the
         entry is next selected — months after the rename, in a job nobody

@@ -53,6 +53,7 @@ WORKFLOW = ROOT / WORKFLOW_PATH
 
 LOADED_RULES = OBSERVABILITY / "alerts" / "platform-alerts.yaml"
 AWAITING_RULES = OBSERVABILITY / "alerts" / "awaiting-signal.yaml"
+DOCKERFILE = OBSERVABILITY / "Dockerfile"
 CHAPTER = ROOT / "docs" / "backend-architecture" / "13-observability.md"
 CORRELATION_MIDDLEWARE = ROOT / "src" / "BuildingBlocks" / "Common.Web" / "CorrelationIdExtensions.cs"
 SCOPE_KEY = re.compile(r"BeginScope\(new Dictionary<string, object> \{ \[\"(\w+)\"\]")
@@ -617,6 +618,9 @@ def main() -> int:
     #    happened (#155).
     check_chapter_inventories(runbooks)
 
+    # 10. The published image holds the files judged above and no other.
+    check_published_image()
+
     # 7. The workflow's triggers cover every path this script reads outside its
     #    own tree — asserted on BOTH triggers, because a merged change that
     #    skips the gate on `main` is the same defect one branch later.
@@ -670,6 +674,22 @@ def check_dashboards(instruments: set[str]) -> None:
         variables = {v.get("name") for v in document.get("templating", {}).get("list", [])}
         if "correlation_id" in variables:
             check_correlation_queries(path.name, compared)
+
+
+def check_published_image() -> None:
+    """ADR-278's image: the loaded rules and the whole dashboards directory, so a new dashboard joins unasked."""
+    expected = [
+        ("deploy/observability/alerts/platform-alerts.yaml", "/alerts/"),
+        ("deploy/observability/dashboards/", "/dashboards/"),
+    ]
+    # Every COPY or ADD, so one with a flag reads as a pair nothing expects rather than as no line.
+    copied = [
+        tuple(arguments.split())
+        for arguments in re.findall(r"^\s*(?:COPY|ADD)\s+(.*?)\s*$", read(DOCKERFILE), re.M | re.I)
+    ]
+    if sorted(copied) != expected:
+        fail(f"{DOCKERFILE.name}: copies {copied}, not {expected}. It publishes what this gate "
+             f"judged, and awaiting-signal.yaml's rules cannot fire")
 
 
 def data_source_type(source: object) -> str:
