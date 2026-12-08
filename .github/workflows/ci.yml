@@ -587,7 +587,7 @@ jobs:
       anthropic: ${{ steps.changes.outputs.anthropic }}
       # False on a dispatch, which publishes no set (ADR-263), so no rules under
       # its version either; spelled out because an image leg reads it (ADR-278).
-      building-blocks: ${{ steps.changes.outputs.building-blocks || 'false' }}
+      building-blocks: ${{ github.event_name == 'workflow_dispatch' && 'false' || steps.changes.outputs.building-blocks }}
       set-version: ${{ steps.set.outputs.version }}
       # Empty on a dispatch, which builds images and has no guard to test.
       guard: ${{ steps.changes.outputs.guard }}
