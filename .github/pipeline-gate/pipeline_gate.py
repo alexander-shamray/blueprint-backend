@@ -177,9 +177,10 @@ def check_filters(root: Path = ROOT) -> list[str]:
 # images
 # --------------------------------------------------------------------------
 
-# Where an image this repository publishes has its Dockerfile: the deployables, and the conformance suites a
-# connector elsewhere pulls (ADR-259, ADR-275). deploy/compose/ holds Dockerfiles Compose builds and nothing publishes.
-IMAGE_TREES = ("src", "tests")
+# Where an image this repository publishes has its Dockerfile: the deployables, the conformance suites a connector
+# elsewhere pulls (ADR-259, ADR-275) and the alert rules a stack elsewhere loads (ADR-278). deploy/compose/ holds
+# Dockerfiles Compose builds and nothing publishes.
+IMAGE_TREES = ("src", "tests", "deploy/observability")
 
 
 def read_image_matrix(workflow_text: str) -> list[tuple[str, str]]:
@@ -234,7 +235,7 @@ def check_images(root: Path = ROOT) -> list[str]:
     }
     if not on_disk:
         problems.append(
-            "found no Dockerfile under src/ or tests/: the forward check would pass "
+            "found no Dockerfile under " + ", ".join(IMAGE_TREES) + ": the forward check would pass "
             "vacuously, so the search is what is broken"
         )
     for dockerfile in sorted(on_disk - declared):
@@ -2513,7 +2514,7 @@ def main(argv: list[str]) -> int:
         if code := fail(problems, "the images matrix in ci.yml"):
             return code
         print(
-            "pipeline-gate: every Dockerfile under src/ and tests/ is built by a matrix entry, every build has an SBOM, "
+            "pipeline-gate: every published Dockerfile is built by a matrix entry, every build has an SBOM, "
             "is pushed, signed and attested on main, and the rollout verifies it before Helm."
         )
         return 0

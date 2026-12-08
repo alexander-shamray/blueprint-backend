@@ -23,6 +23,7 @@ stress/
   sample.mjs              Docker and SQL Server readings while it runs
   summarise.mjs           the per-step table and the knee, afterwards
 check.py                  the gate — run it before pushing
+Dockerfile                the loaded rules and the dashboards, as an image
 ```
 
 ## The gate
@@ -37,7 +38,8 @@ it in `.github/workflows/observability.yml`, path-filtered.
 
 It asserts the following. The first two are §13.9's pairing in both directions;
 the middle ones are §13.6's third leg — *"an alert has three parts: a condition,
-a signal and a procedure"* — and the last is the gate watching its own inputs.
+a signal and a procedure"* — and the seventh is the gate watching its own
+inputs.
 
 | | |
 |---|---|
@@ -50,6 +52,7 @@ a signal and a procedure"* — and the last is the gate watching its own inputs.
 | 7 | The workflow's triggers cover every path outside this tree that the gate reads |
 | 8 | Every service with a Domain project hosts §9.4's dispatcher and one with none hosts none; every service hosting it publishes its gauges or is on a declared exemption |
 | 9 | §13.6's and §13.9's tables name exactly the runbooks on disk, both ways |
+| 10 | The published image copies the loaded rule file and the dashboards, and nothing else |
 
 **Check 9 is checks 1 and 2 aimed at the chapter instead of the rule files.**
 Those two pair `alerts/*.yaml` with `docs/runbooks` and never open
@@ -242,11 +245,52 @@ file at all.
 
 No deployed environment's Prometheus or Grafana is deployed by this
 repository — §15.3's charts cover the platform's own workloads and nothing
-else. How these files reach a deployed Prometheus (a `PrometheusRule`, a
-ConfigMap, a sidecar-discovered folder) is a decision for whoever owns the
-observability stack, and no chapter has taken it. What this directory
-guarantees is that the content is reviewed, versioned and internally
-consistent.
+else. How a deployed Prometheus loads these files (a `PrometheusRule`, a
+ConfigMap, a mounted image) is a decision for whoever owns the observability
+stack, and no chapter has taken it. What this directory guarantees is that the
+content is reviewed, versioned and internally consistent.
+
+### From another repository
+
+CI publishes `platform-alerts.yaml` and the dashboards as an image that holds
+files and runs nothing, `ghcr.io/<owner>/<repository>/observability-rules`
+([ADR-278](../../docs/backend-architecture/adr/ADR-278-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)).
+
+**Which building blocks a version expects is the version itself.** The image's
+tag is the version of the `Blueprint.Common.*` packages its rules were checked
+with, so a stack pins the tag its services pin the packages at, and the two move
+together. Under any other pairing a rule can read a series that the blocks do
+not publish, and such a rule does not fail, it stays silent. An image pulled by
+digest or by `main` carries the same version in a label:
+
+```bash
+docker pull <image>
+docker image inspect <image> \
+  --format '{{ index .Config.Labels "org.opencontainers.image.version" }}'
+```
+
+In Compose the image is mounted as a directory, with no copy of a file:
+
+```yaml
+services:
+  prometheus:
+    volumes:
+      - type: image
+        source: ghcr.io/<owner>/<repository>/observability-rules:<version>
+        target: /etc/platform
+```
+
+Prometheus' `rule_files` then names `/etc/platform/alerts/platform-alerts.yaml`,
+and a Grafana with the same mount takes `/etc/platform/dashboards` as the `path`
+of a file provider, as
+[`dashboards.yaml`](../compose/grafana/dashboards.yaml) does. Where a stack
+cannot mount an image, `COPY --from=<image> / /etc/platform/` in its own
+Dockerfile takes the files out.
+
+What the rules need of a host and a collector is
+[§13.10](../../docs/backend-architecture/13-observability.md#1310-what-a-host-built-on-the-building-blocks-is-observed-for)'s.
+`runbook_url` is a path in this repository, at the commit the image's
+`org.opencontainers.image.revision` label names.
 
 ## The SLO run
 

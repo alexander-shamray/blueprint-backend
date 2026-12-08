@@ -436,7 +436,9 @@ deploy/observability/        §13.8's dashboards, §13.6's alert rules and
                              published by NOTHING — which is what makes that
                              list self-clearing instead of a list of alerts
                              nobody ever turned on. It reaches no Prometheus
-                             and does not validate rule syntax, and says so
+                             and does not validate rule syntax, and says so.
+                             `Dockerfile` is the loaded rules and the
+                             dashboards as a published image (ADR-278)
 deploy/objectstore/          §10.8's permissions asked of a deployed store.
                              `provision.py` names what the production
                              Environment lacks and sets it; `store_check.py`
