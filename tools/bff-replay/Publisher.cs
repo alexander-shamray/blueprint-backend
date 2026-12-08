@@ -5,7 +5,7 @@ namespace BffReplay;
 /// <summary>A service whose outbox holds some of ADR-051's ten events, read by an operator's login.</summary>
 public sealed record Publisher(string Name, string Schema)
 {
-    /// <summary>The four, each by the schema its service's <c>OutboxMessageConfiguration</c> maps.</summary>
+    /// <summary>The four, each by the schema its service's context maps the outbox to.</summary>
     public static readonly IReadOnlyList<Publisher> All =
     [
         new("Catalog", "catalog"),
