@@ -1,0 +1,278 @@
+openapi: 3.1.0
+info:
+  title: Neutral carrier protocol
+  version: "1"
+  summary: What Shipping speaks to a carrier (ADR-275).
+  description: >
+    A carrier is anything that serves these routes: the simulator in this
+    repository, or an adopter's connector in front of a real carrier. Shipping
+    books a shipment, may cancel it, and reads its events. The carrier is only
+    ever called: it sends nothing, and Shipping has no route for it to call.
+    README.md beside this file owns the address and key a carrier needs outside
+    development and the rules for changing a version or a key.
+
+
+    Each write carries an Idempotency-Key, and a repeat of a key is answered as
+    the first answered request under it was, so a booking whose answer was lost
+    is not made twice. A refusal of the key, a 408, a 429 and a 5xx are not
+    answers and are not remembered: Shipping asks again under the same key and
+    expects one. Shipping sends one key with one body only. A key is remembered
+    at least as long as the deployment's Fulfilment:GiveUpAge, after which
+    Shipping no longer repeats it.
+
+
+    An answer this document does not give, a 3xx among them, and a body that
+    breaks its schema are faults: nothing in them is recorded, and the shipment
+    is asked about again later. A member this document does not name is ignored
+    by both sides. x-caller holds the figures Shipping calls with.
+servers:
+  - url: "{carrier}"
+    description: The carrier's configured base address. A path in it is kept.
+    variables:
+      carrier:
+        default: http://carrier-simulator
+security:
+  - carrierKey: []
+# Durations are ISO 8601, and each figure is held to the constant Shipping runs on (ADR-275).
+x-caller:
+  # The least time between two reads of one booking's events. It is longer after a failed
+  # read, and where more bookings are read than the worker's replicas have turns for.
+  pollInterval: PT30S
+  # Reads one worker replica has in flight, each of another booking.
+  readsAtOnce: 20
+  # How long after its shipment was created a booking with no delivery is still read.
+  trackedFor: P90D
+  # One request, and one call with its repeat.
+  requestTimeout: PT8S
+  callTimeout: PT19S
+  requestsPerCall: 2
+  # The largest answer read, in bytes.
+  maxAnswerBytes: 131072
+  # How far ahead of Shipping's clock an event may say it occurred.
+  clockSkew: PT5M
+paths:
+  /v1/shipments:
+    post:
+      operationId: bookShipment
+      summary: Book one shipment to one address.
+      description: >
+        Both answers are final for the shipment. A refused one is not offered
+        again.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BookingRequest" }
+      responses:
+        "201":
+          description: Booked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+        "401": { $ref: "#/components/responses/KeyUnknown" }
+        "403": { $ref: "#/components/responses/KeyForbidden" }
+        "422":
+          description: Refused; the carrier will never take this shipment.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/shipments/{reference}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/Reference"
+    post:
+      operationId: cancelShipment
+      summary: Withdraw a booking whose parcel the carrier has not taken.
+      description: The request has no body.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Cancelled; the parcel will not move.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: cancelled }
+        "401": { $ref: "#/components/responses/KeyUnknown" }
+        "403": { $ref: "#/components/responses/KeyForbidden" }
+        "409":
+          description: >
+            Too late; the carrier has the parcel, and Shipping goes on reading
+            its events.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: too_late }
+                  code:
+                    type: string
+                    description: Why, for the carrier's own log. Shipping does not record it.
+        "429": { $ref: "#/components/responses/TooMany" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/shipments/{reference}/events:
+    parameters:
+      - $ref: "#/components/parameters/Reference"
+    get:
+      operationId: readEvents
+      summary: Everything that has happened to a booking.
+      description: >
+        Shipping learns of a collection or a delivery from this read and from
+        nothing else. A booking is due a read when it is made, and again an
+        x-caller pollInterval after each read, until it is delivered or
+        cancelled or x-caller trackedFor has passed. An event is acted on at
+        the first read that lists it.
+      responses:
+        "200":
+          description: The booking's events so far, in any order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Events" }
+        "401": { $ref: "#/components/responses/KeyUnknown" }
+        "403": { $ref: "#/components/responses/KeyForbidden" }
+        "404":
+          description: >
+            The carrier holds no booking under the reference, or has nothing to
+            say of it yet. Read as no events.
+        "429": { $ref: "#/components/responses/TooMany" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+components:
+  securitySchemes:
+    carrierKey:
+      type: http
+      scheme: bearer
+      description: >
+        The carrier's configured key, on every request. A carrier refuses a
+        request without it.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Opaque to the carrier, and one per shipment for each of the two writes.
+      schema: { type: string, minLength: 1, maxLength: 100 }
+    Reference:
+      name: reference
+      in: path
+      required: true
+      description: The reference the carrier gave when the shipment was booked.
+      schema: { $ref: "#/components/schemas/Reference" }
+  responses:
+    KeyUnknown:
+      description: No key, or one the carrier does not know. Nothing was done, and Shipping asks again later.
+    KeyForbidden:
+      description: The key may not do this. Treated as 401 is.
+    TooMany:
+      description: Too many requests. Shipping asks again later; it does not read Retry-After.
+    Unavailable:
+      description: >
+        The carrier cannot answer now. Shipping asks again later, as it does
+        after any 408, any other 5xx or no answer.
+  schemas:
+    Reference:
+      type: string
+      minLength: 1
+      maxLength: 64
+      description: >
+        One booking's own. One path segment of visible characters, never "." or
+        "..": Shipping records it and escapes it into the two later routes.
+    BookingRequest:
+      type: object
+      required: [shipmentId, orderId, address]
+      description: >
+        All the carrier is told. It holds no recipient's name or telephone
+        number, no coordinates, and nothing of the parcel: no contents, weight,
+        size or value.
+      properties:
+        shipmentId:
+          type: string
+          format: uuid
+          description: Shipping's own id for the shipment.
+        orderId:
+          type: string
+          format: uuid
+          description: The order's id, by which a person asks the carrier about a booking (ADR-129).
+        address: { $ref: "#/components/schemas/Address" }
+    Address:
+      type: object
+      required: [line1, city, postalCode, country]
+      description: A postal address, as the customer gave it with the order.
+      properties:
+        line1: { type: string, minLength: 1, maxLength: 200 }
+        line2:
+          type: [string, "null"]
+          maxLength: 200
+          description: Null or absent for an address with one line.
+        city: { type: string, minLength: 1, maxLength: 100 }
+        postalCode: { type: string, minLength: 1, maxLength: 32 }
+        country:
+          type: string
+          pattern: "^[A-Z]{2}$"
+          description: ISO 3166-1 alpha-2.
+    Booking:
+      type: object
+      required: [status, reference, trackingNumber]
+      properties:
+        status: { const: booked }
+        reference: { $ref: "#/components/schemas/Reference" }
+        trackingNumber:
+          type: string
+          maxLength: 64
+          pattern: "^(?!.*  )[\\p{Lu}\\p{Ll}\\p{Lt}\\p{Lo}\\p{Nd}]([-_ \\p{Lu}\\p{Ll}\\p{Lt}\\p{Lo}\\p{Nd}]*[\\p{Lu}\\p{Ll}\\p{Lt}\\p{Lo}\\p{Nd}])?$"
+          description: >
+            What the customer is sent to follow the parcel by. Letters and
+            digits of any script, with hyphens, underscores and single spaces
+            between them, so that it links nowhere (ADR-084).
+    Refusal:
+      type: object
+      required: [status, code]
+      properties:
+        status: { const: refused }
+        code:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: A stable code of visible characters, recorded as the reason.
+    Events:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/Event" }
+          description: >
+            All of them at every read. One that cannot be read, and one too many,
+            refuse the whole answer.
+    Event:
+      type: object
+      required: [id, status, occurredAt]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: >
+            The carrier's own id for this event, of visible characters, the same
+            at every read and no other event's of this booking. Shipping applies
+            an id once, and compares ids without the spaces they end with.
+        status:
+          anyOf:
+            - enum: [collected, in_transit, delivered]
+            - type: string
+          description: >
+            collected - the carrier has the parcel, which despatches the order;
+            delivered - the recipient has it, and a collection never listed is
+            taken as made; in_transit and any other word are kept and change
+            nothing.
+        occurredAt:
+          type: string
+          format: date-time
+          description: At most x-caller clockSkew ahead of Shipping's clock.
