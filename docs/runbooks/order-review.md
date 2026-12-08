@@ -183,9 +183,9 @@ Work it in this order:
    refund that reads `Accepted` is on its way, and one that reads `Failed`
    has raised a `refund_failed` row, whose [section](#refund_failed) is the
    procedure. An intent that reads `OnDelivery` held nothing (ADR-270), so
-   its empty `refunds` is the right answer. The saga finalised on the timeout, so its own copy of that
-   `OrderCancelled` finds no instance and faults:
-   [`error-queue.md`](error-queue.md) expects it.
+   its empty `refunds` is the right answer. The saga finalised on the
+   timeout, so its own copy of that `OrderCancelled` finds no instance and
+   faults: [`error-queue.md`](error-queue.md) expects it.
 
 ### `stock_not_released`
 

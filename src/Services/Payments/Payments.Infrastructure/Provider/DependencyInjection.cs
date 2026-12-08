@@ -165,7 +165,7 @@ public static class DependencyInjection
             Optional(configuration[NotificationSecretPreviousKey(name)]));
     }
 
-    /// <summary>A channel collected on delivery, which is its name and the secret its reports are signed with.</summary>
+    /// <summary>A channel collected on delivery, which is its name and the secret its reports are signed by.</summary>
     private static PaymentChannelSettings ReadOnDelivery(IConfiguration configuration, string name, string kind)
     {
         // Not echoed, as a refused name is not. Exactly, since a misspelt kind read as a provider would be refused

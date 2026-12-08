@@ -17,7 +17,7 @@ using ProviderRegistration = Payments.Infrastructure.Provider.DependencyInjectio
 
 namespace Payments.Api.Tests;
 
-/// <summary>ADR-270's channel through a host that defaults to it: from the opening to each ending at the door.</summary>
+/// <summary>ADR-270's channel through a host that defaults to it: from opening to each ending at the door.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class OnDeliveryChannelTests(ServiceFixture fixture) : IAsyncLifetime
 {
