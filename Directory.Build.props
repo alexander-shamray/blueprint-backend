@@ -87,6 +87,13 @@
     <PackageReference Include="coverlet.MTP" />
   </ItemGroup>
 
+  <!-- The exporter's timeout for the hosts a test builds. Not in ADR-262's image, which builds none and copies
+       only its own directory. -->
+  <ItemGroup Label="Test hosts"
+             Condition="$(MSBuildProjectName.EndsWith('Tests')) And '$(ConformanceImage)' != 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)tests/ExporterTimeout.cs" Link="ExporterTimeout.cs" />
+  </ItemGroup>
+
   <!--
     §12.9's filter, the Domain assemblies, and a report named per project, as
     coverlet's default name by the millisecond can collide in a parallel run.
