@@ -1342,7 +1342,9 @@ read by a test.
 decides that the BFF keeps a resource of which each subject has one. In the
 reference domain that is the saved delivery address, whose contract is
 [Appendix E.6.12](appendix-e-reference-domain.md#e612-the-saved-delivery-address);
-this section is the shape of any such resource.
+this section is the shape of any such resource, and of one of which a subject
+keeps several
+([ADR-272](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md)).
 
 **The path is singular, because a subject has one resource and no id to name.**
 The subject is the principal's (§11.4) and no request names one, so there is no
@@ -1352,6 +1354,14 @@ route to another subject's resource and no 403 to confirm that one exists. A
 it, or was erased — three states a client cannot and need not tell apart; a
 `DELETE` answers 204 whether or not there was one to delete. A `PUT` and a
 `DELETE` repeated leave the state the first left (§8.5).
+
+**Where a subject keeps several, the path is plural and the client mints the
+id.** `PUT` and `DELETE` name one item, with the semantics above, so a save
+whose reply was lost is repeated without an idempotency key. The row's key
+begins with the subject, so an id is unique within one subject's items and
+another's names nothing in them. The number a subject keeps is bounded, so the
+`GET` answers them all, unpaged and empty where there are none, and a `PUT`
+under a new id past the bound is §10.5's 422 with a code.
 
 **The body is validated by the rule the dependent write applies and by no
 more**, so a value that saves is one that write accepts. A format no value
@@ -1363,11 +1373,11 @@ value in its own request and its contract does not change, so a saved value that
 has gone stale cannot redirect a write the subject did not confirm. No service
 reads it.
 
-**Retention and erasure are written beside the creation.** The row has no
+**Retention and erasure are written beside the creation.** A row has no
 window: it lasts until the subject replaces or deletes it, or an erasure request
 deletes it (§11.7). The BFF's handler for `PersonalDataDeleteRequested` deletes
-the subject's row in the transaction that deletes their other rows and counts it
-in the request's audit row, unless the row was saved under that request
+each of the subject's rows in the transaction that deletes their other rows and
+counts it in the request's audit row, unless it was saved under that request
 ([ADR-135](adr/ADR-135-a-saved-address-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-saved-1172-amending-adr-107.md)),
 and does nothing for a copy of a request whose audit row it already holds
 closed

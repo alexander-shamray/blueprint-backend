@@ -278,6 +278,7 @@ decision looks wrong.
 | **ADR-269** | [A deployment's own route permissions are configuration (#2515)](adr/ADR-269-a-deployments-own-route-permissions-are-configuration-2515.md) |
 | **ADR-270** | [SMS is a third channel, sent over a neutral protocol to a number the customer cannot edit (#2505), amending ADR-052 and ADR-120](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md) |
 | **ADR-271** | [A payment on delivery is a channel that holds nothing, and is captured when its collection is reported (#2517), amending ADR-234, ADR-241, ADR-251, ADR-257 and ADR-258](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md) |
+| **ADR-272** | [A customer keeps several saved addresses, each with its delivery details (#2504), amending ADR-107](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md) |
 
 ---
 
