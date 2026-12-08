@@ -19,12 +19,19 @@ public sealed class ErasureRequest : AggregateRoot<Guid>
     /// <summary>The longest reason an amendment may give.</summary>
     public const int MaxReasonLength = 400;
 
+    /// <summary>The longest limit on retention a request takes: past a century it is a typing mistake, and the date it
+    /// gives soon has no <see cref="DateTimeOffset"/>.</summary>
+    public static readonly TimeSpan MaxRetentionLimit = TimeSpan.FromDays(36_525);
+
     private string _respondersCsv = "";
     private readonly List<ErasureCompletion> _completions = [];
     private readonly List<ErasureAmendment> _amendments = [];
 
     /// <summary>The subject, or null once the request has closed and only the hash remains.</summary>
     public Guid? SubjectId { get; private set; }
+
+    /// <summary>Whose data this asks for; a subject has at most one unclosed request of each kind (ADR-276).</summary>
+    public SubjectKind SubjectKind { get; private set; }
 
     public ErasureStatus Status { get; private set; }
 
@@ -33,11 +40,14 @@ public sealed class ErasureRequest : AggregateRoot<Guid>
     /// <summary>When the request becomes overdue if it is still open (ADR-092).</summary>
     public DateTimeOffset DueAt { get; private set; }
 
+    /// <summary>The latest a holder may keep a record past this request, which only a reissue makes later, or null when
+    /// it may keep none (ADR-276).</summary>
+    public DateTimeOffset? MayRetainUntil { get; private set; }
+
     /// <summary>The holders expected to answer: the set it was raised with, as any amendment left it.</summary>
     public IReadOnlyList<string> Responders => _respondersCsv.Split(',');
 
-    /// <summary>Every answer heard, including any from a name outside the set, which is flagged and not
-    /// counted.</summary>
+    /// <summary>Every answer heard, including any the request does not count.</summary>
     public IReadOnlyList<ErasureCompletion> Completions => _completions.AsReadOnly();
 
     /// <summary>Each change an operator made to the set, in order.</summary>
@@ -78,7 +88,9 @@ public sealed class ErasureRequest : AggregateRoot<Guid>
         Guid subjectId,
         IReadOnlyCollection<string> responders,
         TimeSpan completionSlo,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        SubjectKind kind = SubjectKind.Customer,
+        TimeSpan retentionLimit = default)
     {
         if (requestId == Guid.Empty)
             throw new DomainException("An erasure request needs an id.");
@@ -93,16 +105,19 @@ public sealed class ErasureRequest : AggregateRoot<Guid>
         if (unfit is not null)
             throw new DomainException(unfit);
 
+        DateTimeOffset? mayRetainUntil = LatestRetention(kind, now, retentionLimit);
         ErasureRequest request = new()
         {
             Id = requestId,
             SubjectId = subjectId,
+            SubjectKind = kind,
+            MayRetainUntil = mayRetainUntil,
             Status = ErasureStatus.Open,
             RaisedAt = now,
             DueAt = now + completionSlo,
             _respondersCsv = string.Join(',', responders)
         };
-        request.Raise(new ErasureRequestedDomainEvent(requestId, subjectId, now));
+        request.Ask(subjectId, now);
         return request;
     }
 
@@ -111,7 +126,11 @@ public sealed class ErasureRequest : AggregateRoot<Guid>
     /// </summary>
     /// <remarks>A closed request ignores a late answer, since the subject is no longer here to match it to
     /// (ADR-092).</remarks>
-    public CompletionOutcome RecordCompletion(string responder, int count, DateTimeOffset now)
+    public CompletionOutcome RecordCompletion(
+        string responder,
+        int count,
+        DateTimeOffset now,
+        DateTimeOffset? retainedUntil = null)
     {
         if (!IsResponderName(responder))
             throw new DomainException("A completion names a holder by a valid name.");
@@ -123,20 +142,23 @@ public sealed class ErasureRequest : AggregateRoot<Guid>
             return CompletionOutcome.Ignored;
 
         bool expected = IsExpected(responder);
+        bool counted = expected && Admits(retainedUntil);
+        bool countedBefore = IsCounted(responder);
 
-        foreach (ErasureCompletion heard in _completions)
-        {
-            if (heard.Responder == responder)
-            {
-                heard.Repeat(count, now);
-                return expected ? CompletionOutcome.Repeated : CompletionOutcome.Unexpected;
-            }
-        }
-
-        _completions.Add(new ErasureCompletion(responder, count, expected, now));
+        ErasureCompletion? heard = _completions.Find(c => c.Responder == responder);
+        if (heard is null)
+            _completions.Add(new ErasureCompletion(responder, count, counted, now, retainedUntil));
+        else
+            heard.Repeat(count, counted, now, retainedUntil);
 
         if (!expected)
             return CompletionOutcome.Unexpected;
+
+        if (!counted)
+            return CompletionOutcome.RetainedTooLong;
+
+        if (countedBefore)
+            return CompletionOutcome.Repeated;
 
         if (Missing.Count == 0)
             Close(now);
@@ -155,11 +177,11 @@ public sealed class ErasureRequest : AggregateRoot<Guid>
         return true;
     }
 
-    /// <summary>
-    /// Asks the holders again under the same request, with a fresh time to answer in. False for a closed request,
-    /// which no longer holds the subject to ask about (ADR-092).
-    /// </summary>
-    public bool Reissue(TimeSpan completionSlo, DateTimeOffset now)
+    /// <summary>Asks the holders again under the same request, with a fresh time to answer in; false for a closed one,
+    /// which no longer holds the subject to ask about (ADR-092).</summary>
+    /// <remarks>A longer limit lets a holder that kept a record too long be counted when it answers again. A shorter
+    /// one moves nothing, since a holder may have been counted under the longer (ADR-276).</remarks>
+    public bool Reissue(TimeSpan completionSlo, DateTimeOffset now, TimeSpan retentionLimit = default)
     {
         if (completionSlo <= TimeSpan.Zero)
             throw new DomainException("A reissue needs a positive time to complete in.");
@@ -167,11 +189,15 @@ public sealed class ErasureRequest : AggregateRoot<Guid>
         if (Status == ErasureStatus.Closed || SubjectId is not { } subject)
             return false;
 
+        DateTimeOffset? latest = LatestRetention(SubjectKind, RaisedAt, retentionLimit);
+        if (MayRetainUntil is null || latest > MayRetainUntil)
+            MayRetainUntil = latest;
+
         Status = ErasureStatus.Open;
         DueAt = now + completionSlo;
         OverdueAt = null;
         Reissues++;
-        Raise(new ErasureRequestedDomainEvent(Id, subject, now));
+        Ask(subject, now);
         return true;
     }
 
@@ -205,7 +231,7 @@ public sealed class ErasureRequest : AggregateRoot<Guid>
         _respondersCsv = string.Join(',', AmendedSet(add, remove));
 
         foreach (ErasureCompletion heard in _completions)
-            heard.Recount(IsExpected(heard.Responder));
+            heard.Recount(IsExpected(heard.Responder) && Admits(heard.RetainedUntil));
 
         _amendments.Add(new ErasureAmendment(_amendments.Count + 1, add, remove, reason, amendedBy, now));
 
@@ -285,6 +311,35 @@ public sealed class ErasureRequest : AggregateRoot<Guid>
             ? $"The holders together are over {MaxRespondersLength} characters, the width the set is stored in."
             : null;
     }
+
+    /// <summary>Whether a holder may be given this long to keep a record; zero is none at all.</summary>
+    public static bool IsRetentionLimit(TimeSpan limit) => limit >= TimeSpan.Zero && limit <= MaxRetentionLimit;
+
+    // An event for each kind, since a holder of the other kind's data must not hear the request at all (ADR-276).
+    private void Ask(Guid subjectId, DateTimeOffset now) =>
+        Raise(SubjectKind switch
+        {
+            SubjectKind.Customer => new ErasureRequestedDomainEvent(Id, subjectId, now),
+            SubjectKind.Worker => new WorkerErasureRequestedDomainEvent(Id, subjectId, now),
+            _ => throw new DomainException($"No holder is asked about a subject of kind {SubjectKind}.")
+        });
+
+    private static DateTimeOffset? LatestRetention(SubjectKind kind, DateTimeOffset raisedAt, TimeSpan limit)
+    {
+        if (!IsRetentionLimit(limit))
+            throw new DomainException("A limit on retention is not negative, and no longer than a century.");
+
+        if (limit == TimeSpan.Zero)
+            return null;
+
+        // A customer's holders anonymise what the law has them keep, so none has a record to keep (ADR-276).
+        if (kind == SubjectKind.Customer)
+            throw new DomainException("A request about a customer lets no holder keep a record past it.");
+
+        return raisedAt + limit;
+    }
+
+    private bool Admits(DateTimeOffset? retainedUntil) => retainedUntil is null || retainedUntil <= MayRetainUntil;
 
     // The set in its current order, less what goes, then what arrives in the order given.
     private List<string> AmendedSet(IReadOnlyCollection<string> add, IReadOnlyCollection<string> remove)

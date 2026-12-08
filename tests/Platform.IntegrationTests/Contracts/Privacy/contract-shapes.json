@@ -1,16 +1,24 @@
 {
-  "Common.Contracts.Privacy.V1.PersonalDataDeleteCompleted": {
-    "Count": "required System.Int32",
-    "RequestId": "required System.Guid",
-    "Responder": "required System.String"
-  },
   "Common.Contracts.Privacy.V1.PersonalDataDeleteClosed": {
     "CorrelationId": "required System.Guid",
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "RequestId": "required System.Guid"
   },
+  "Common.Contracts.Privacy.V1.PersonalDataDeleteCompleted": {
+    "Count": "required System.Int32",
+    "RequestId": "required System.Guid",
+    "Responder": "required System.String",
+    "RetainedUntil": "System.DateTimeOffset?"
+  },
   "Common.Contracts.Privacy.V1.PersonalDataDeleteRequested": {
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "RequestId": "required System.Guid",
+    "SubjectId": "required System.Guid"
+  },
+  "Common.Contracts.Privacy.V1.WorkerPersonalDataDeleteRequested": {
     "CorrelationId": "required System.Guid",
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",

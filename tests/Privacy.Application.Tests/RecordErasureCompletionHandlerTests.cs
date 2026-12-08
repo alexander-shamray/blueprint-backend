@@ -70,6 +70,20 @@ public class RecordErasureCompletionHandlerTests
     }
 
     [Fact]
+    public async Task A_holder_that_keeps_a_record_past_the_request_is_a_success_that_is_not_counted()
+    {
+        ErasureRequest request = Held("ordering");
+
+        Result result = await Handler().HandleAsync(
+            new RecordErasureCompletionCommand(Request, "ordering", 1, Now.AddYears(5)),
+            TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue("the answer is worth keeping, as a stray one is");
+        request.Status.ShouldBe(ErasureStatus.Open);
+        request.Completions.ShouldHaveSingleItem().RetainedUntil.ShouldBe(Now.AddYears(5));
+    }
+
+    [Fact]
     public async Task An_answer_for_a_request_nobody_raised_is_a_not_found_the_consumer_acks()
     {
         Result result = await Handler().HandleAsync(

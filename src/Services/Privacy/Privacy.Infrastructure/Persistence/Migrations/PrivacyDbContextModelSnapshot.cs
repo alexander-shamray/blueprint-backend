@@ -18,7 +18,7 @@ namespace Privacy.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("privacy")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -156,6 +156,9 @@ namespace Privacy.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("DueAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<DateTimeOffset?>("MayRetainUntil")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<DateTimeOffset?>("OverdueAt")
                         .HasColumnType("datetimeoffset(7)");
 
@@ -179,6 +182,11 @@ namespace Privacy.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("SubjectId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("SubjectKind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<byte[]>("Version")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -198,7 +206,7 @@ namespace Privacy.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_ErasureRequests_Open")
                         .HasFilter("[Status] = 'Open'");
 
-                    b.HasIndex("SubjectId")
+                    b.HasIndex("SubjectId", "SubjectKind")
                         .IsUnique()
                         .HasDatabaseName("UX_ErasureRequests_Subject")
                         .HasFilter("[SubjectId] IS NOT NULL");
@@ -261,6 +269,9 @@ namespace Privacy.Infrastructure.Persistence.Migrations
                                 .HasColumnType("bit");
 
                             b1.Property<DateTimeOffset>("ReceivedAt")
+                                .HasColumnType("datetimeoffset(7)");
+
+                            b1.Property<DateTimeOffset?>("RetainedUntil")
                                 .HasColumnType("datetimeoffset(7)");
 
                             b1.HasKey("RequestId", "Responder");

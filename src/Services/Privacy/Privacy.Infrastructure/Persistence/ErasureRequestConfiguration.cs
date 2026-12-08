@@ -17,10 +17,13 @@ internal sealed class ErasureRequestConfiguration : IEntityTypeConfiguration<Era
         // Personal data until the request closes, so it is nullable and indexed only while it is present.
         builder.Property(r => r.SubjectId);
 
-        // One request carries a subject's id at a time. The repository's per-subject lock serialises a race, and
-        // this index is the backstop behind it (TakeLockSql).
+        // By name, never by number (§7.2).
+        builder.Property(r => r.SubjectKind).HasConversion<string>().HasMaxLength(16);
+
+        // One request of a kind carries a subject's id at a time (ADR-276). The repository's per-subject lock
+        // serialises a race, and this index is the backstop behind it (TakeLockSql).
         builder
-            .HasIndex(r => r.SubjectId)
+            .HasIndex(r => new { r.SubjectId, r.SubjectKind })
             .IsUnique()
             .HasDatabaseName("UX_ErasureRequests_Subject")
             .HasFilter("[SubjectId] IS NOT NULL");
@@ -37,6 +40,7 @@ internal sealed class ErasureRequestConfiguration : IEntityTypeConfiguration<Era
 
         builder.Property(r => r.RaisedAt);
         builder.Property(r => r.DueAt);
+        builder.Property(r => r.MayRetainUntil);
         builder.Property(r => r.ClosedAt);
         builder.Property(r => r.OverdueAt);
         builder.Property(r => r.Reissues);
@@ -64,6 +68,7 @@ internal sealed class ErasureRequestConfiguration : IEntityTypeConfiguration<Era
                 completion.Property(c => c.Count);
                 completion.Property(c => c.Counted);
                 completion.Property(c => c.ReceivedAt);
+                completion.Property(c => c.RetainedUntil);
             });
 
         builder

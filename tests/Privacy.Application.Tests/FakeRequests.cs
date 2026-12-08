@@ -12,8 +12,8 @@ internal sealed class FakeRequests : IErasureRequestRepository
 
     public void Hold(ErasureRequest request) => _byId[request.Id] = request;
 
-    public Task<ErasureRequest?> GetUnclosedForSubjectAsync(Guid subjectId, CancellationToken ct) =>
-        Task.FromResult(_byId.Values.FirstOrDefault(r => r.SubjectId == subjectId));
+    public Task<ErasureRequest?> GetUnclosedForSubjectAsync(Guid subjectId, SubjectKind kind, CancellationToken ct) =>
+        Task.FromResult(_byId.Values.FirstOrDefault(r => r.SubjectId == subjectId && r.SubjectKind == kind));
 
     public Task<ErasureRequest?> GetLockedAsync(Guid requestId, CancellationToken ct) =>
         Task.FromResult(_byId.GetValueOrDefault(requestId));

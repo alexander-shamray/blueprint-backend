@@ -15,6 +15,7 @@ internal sealed class PrivacyIntegrationEventMapper : IIntegrationEventMapper
     private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = new()
     {
         [typeof(ErasureRequestedDomainEvent)] = e => ToContract((ErasureRequestedDomainEvent)e),
+        [typeof(WorkerErasureRequestedDomainEvent)] = e => ToContract((WorkerErasureRequestedDomainEvent)e),
         [typeof(ErasureRequestClosedDomainEvent)] = e => ToContract((ErasureRequestClosedDomainEvent)e)
     };
 
@@ -35,6 +36,16 @@ internal sealed class PrivacyIntegrationEventMapper : IIntegrationEventMapper
 
     // The correlation is the request, so a holder's answer and the request it answers share one trace.
     private static PersonalDataDeleteRequested ToContract(ErasureRequestedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.RequestId,
+        OccurredAt = e.OccurredAt,
+        RequestId = e.RequestId,
+        SubjectId = e.SubjectId
+    };
+
+    // A type of its own, so a holder of customers' data is never handed a worker's request to misread (ADR-276).
+    private static WorkerPersonalDataDeleteRequested ToContract(WorkerErasureRequestedDomainEvent e) => new()
     {
         MessageId = Guid.CreateVersion7(),
         CorrelationId = e.RequestId,

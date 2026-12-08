@@ -13,7 +13,7 @@ internal sealed class ErasureStats(IDbConnectionFactory connections) : IErasureS
 
     private const string OverdueSql = "SELECT COUNT(*) FROM privacy.ErasureRequests WHERE Status = 'Overdue';";
 
-    // A holder in the request's set, as any amendment left it, heard from not at all or only as a stray.
+    // A holder in the request's set, as any amendment left it, with no answer that counts.
     private const string MissingSql =
         """
         SELECT Responder = holder.value, Requests = COUNT(*)

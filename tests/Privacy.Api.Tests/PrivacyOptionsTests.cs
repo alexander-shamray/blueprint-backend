@@ -2,6 +2,7 @@ using Common.TestSupport;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Privacy.Application.ErasureRequests;
+using Privacy.Domain.ErasureRequests;
 using Privacy.Infrastructure;
 using Shouldly;
 using Xunit;
@@ -80,6 +81,47 @@ public class PrivacyOptionsTests
         ValidateOptionsResult result = Validate([], TimeSpan.Zero);
 
         result.Failures.ShouldNotBeNull().Count().ShouldBe(2);
+    }
+
+    private static ValidateOptionsResult ValidateWorkers(string[] responders, TimeSpan limit) =>
+        new PrivacyOptionsValidator().Validate(
+            name: null,
+            new PrivacyOptions
+            {
+                Responders = Holders,
+                CompletionSlo = Month,
+                WorkerResponders = responders,
+                WorkerRetentionLimit = limit
+            });
+
+    [Fact]
+    public void Workers_holders_are_accepted_with_a_limit_and_without_one()
+    {
+        ValidateWorkers(["payroll"], TimeSpan.FromDays(2_000)).Succeeded.ShouldBeTrue();
+        ValidateWorkers(["payroll"], TimeSpan.Zero).Succeeded.ShouldBeTrue();
+        ValidateWorkers(["payroll"], ErasureRequest.MaxRetentionLimit).Succeeded.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_workers_holder_that_is_not_a_name_is_refused_under_its_own_setting()
+    {
+        ValidateWorkers(["Payroll"], TimeSpan.Zero).FailureMessage.ShouldNotBeNull()
+            .ShouldContain("Privacy:WorkerResponders");
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(36_526)]
+    public void A_limit_no_request_could_be_raised_with_is_refused(int days)
+    {
+        ValidateWorkers(["payroll"], TimeSpan.FromDays(days)).FailureMessage.ShouldNotBeNull()
+            .ShouldContain("Privacy:WorkerRetentionLimit");
+    }
+
+    [Fact]
+    public void A_limit_for_nobody_is_refused()
+    {
+        ValidateWorkers([], TimeSpan.FromDays(1)).FailureMessage.ShouldNotBeNull().ShouldContain("names nobody");
     }
 
     [Fact]

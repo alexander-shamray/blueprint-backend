@@ -24,16 +24,29 @@ public sealed class RecordErasureCompletionHandler(
             new EventId(2, nameof(Closed)),
             "Request {RequestId} closed: every holder in its set has answered.");
 
+    private static readonly Action<ILogger, Guid, string, Exception?> RetainedTooLong =
+        LoggerMessage.Define<Guid, string>(
+            LogLevel.Warning,
+            new EventId(3, nameof(RetainedTooLong)),
+            "Request {RequestId} heard that {Responder} keeps records past what the request admits; not counted.");
+
     public async Task<Result> HandleAsync(RecordErasureCompletionCommand command, CancellationToken ct)
     {
         ErasureRequest? request = await requests.GetLockedAsync(command.RequestId, ct);
         if (request is null)
             return Result.Failure(ErasureRequestErrors.NotFound);
 
-        CompletionOutcome outcome = request.RecordCompletion(command.Responder, command.Count, clock.GetUtcNow());
+        CompletionOutcome outcome = request.RecordCompletion(
+            command.Responder,
+            command.Count,
+            clock.GetUtcNow(),
+            command.RetainedUntil);
 
         if (outcome == CompletionOutcome.Unexpected)
             Stray(log, command.RequestId, command.Responder, null);
+
+        if (outcome == CompletionOutcome.RetainedTooLong)
+            RetainedTooLong(log, command.RequestId, command.Responder, null);
 
         if (request.Status == ErasureStatus.Closed && outcome == CompletionOutcome.Counted)
             Closed(log, command.RequestId, null);

@@ -35,6 +35,7 @@ public class RaiseErasureRequestHandlerTests
         ErasureRequest added = _requests.Added.ShouldHaveSingleItem();
         result.Value.ShouldBe(added.Id);
         added.SubjectId.ShouldBe(Subject);
+        added.SubjectKind.ShouldBe(SubjectKind.Customer, "a caller that names no kind asks about a customer");
         added.Status.ShouldBe(ErasureStatus.Open);
         added.Responders.ShouldBe(_options.Responders);
         added.RaisedAt.ShouldBe(Now);
@@ -64,6 +65,57 @@ public class RaiseErasureRequestHandlerTests
 
         _requests.Added.ShouldHaveSingleItem().Responders
             .ShouldBe(["ordering", "payments", "shipping", "notifications", "bff"]);
+    }
+
+    [Fact]
+    public async Task A_worker_gets_a_request_for_the_workers_holders_and_their_limit()
+    {
+        _options.WorkerResponders = ["payroll", "couriers"];
+        _options.WorkerRetentionLimit = TimeSpan.FromDays(2_000);
+
+        Result<Guid> result = await Handler().HandleAsync(
+            new RaiseErasureRequestCommand(Subject, nameof(SubjectKind.Worker)),
+            TestContext.Current.CancellationToken);
+
+        ErasureRequest added = _requests.Added.ShouldHaveSingleItem();
+        result.Value.ShouldBe(added.Id);
+        added.SubjectKind.ShouldBe(SubjectKind.Worker);
+        added.Responders.ShouldBe(["payroll", "couriers"]);
+        added.MayRetainUntil.ShouldBe(Now + TimeSpan.FromDays(2_000));
+        added.DueAt.ShouldBe(Now + Slo, "the time to answer in is the same for both kinds");
+    }
+
+    [Fact]
+    public async Task A_person_who_is_both_has_a_request_of_each_kind()
+    {
+        _options.WorkerResponders = ["payroll"];
+        Result<Guid> customer = await Handler().HandleAsync(
+            new RaiseErasureRequestCommand(Subject, nameof(SubjectKind.Customer)),
+            TestContext.Current.CancellationToken);
+
+        Result<Guid> worker = await Handler().HandleAsync(
+            new RaiseErasureRequestCommand(Subject, nameof(SubjectKind.Worker)),
+            TestContext.Current.CancellationToken);
+
+        worker.Value.ShouldNotBe(customer.Value);
+        _requests.Added.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task With_no_holder_of_a_workers_data_a_request_about_one_is_refused()
+    {
+        Result<Guid> result = await Handler().HandleAsync(
+            new RaiseErasureRequestCommand(Subject, nameof(SubjectKind.Worker)),
+            TestContext.Current.CancellationToken);
+
+        result.Error.ShouldBe(ErasureRequestErrors.NoHolderForKind);
+        _requests.Added.ShouldBeEmpty("a request nobody answers would close on no answer");
+    }
+
+    [Fact]
+    public void A_kind_with_no_configured_set_is_refused()
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => _options.For((SubjectKind)7));
     }
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider

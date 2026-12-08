@@ -1559,11 +1559,29 @@ Rules for each service's consumer:
 - **Report completion.** The privacy service tracks which services have
   responded and escalates on timeout. Silence is not success.
 
+**A request is about one kind of subject, and each kind has its own holders.**
+The kinds are `SubjectKind`'s: a customer, or a worker the adopter employs. The
+rules above and the diagram are a customer's, and a worker's holder follows the
+same ones. Each kind is asked by an event of its own, so a holder of customers'
+data never hears a request about a worker, and somebody who is both has a
+request of each. A deployment that names no holder of a worker's data refuses a
+request about one
+([ADR-276](adr/ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md)).
+
+**A worker's holder may keep past the request what employment law has it keep.**
+It erases the rest and answers with the date the last kept record goes. Until it
+deletes that record it uses it for that duty alone and gives it to no other
+holder, whose check does not ask a closed request about data given out after the
+close. Its answer counts only when the date is within the limit stored on the
+request; past it the holder is still missing. A customer's holder has no such
+answer: it anonymises what it must keep (ADR-276).
+
 A service outside this repository follows the same rules, and keeps its audit
 record in a form of its own. It is named in the responder set like any other
 holder and answers on a broker account of its own, whose grant is stated and
-checked; a request that names one which is absent goes overdue and never closes
-without it, unless an operator removes it
+checked for a customer's holder and not yet for a worker's (ADR-276); a request
+that names one which is absent goes overdue and never closes without it, unless
+an operator removes it
 ([ADR-273](adr/ADR-273-a-responder-outside-the-platform-is-an-account-of-its-own-on-the-grant-one-answer-takes-2518-amending-adr-036.md);
 the steps are in
 [`deploy/compose/rabbitmq/README.md`](../../deploy/compose/rabbitmq/README.md)).

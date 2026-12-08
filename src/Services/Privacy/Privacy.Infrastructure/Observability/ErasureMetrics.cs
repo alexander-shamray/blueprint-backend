@@ -3,8 +3,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Privacy.Infrastructure.Observability;
 
-/// <summary>The gauges that make a holder's silence visible: requests overdue, and who has
-/// not answered (ADR-092).</summary>
+/// <summary>The gauges that make a holder's silence visible: requests overdue, and who has given no answer that
+/// counts (ADR-092).</summary>
 public sealed class ErasureMetrics
 {
     /// <summary>The outbox gauges' meter, which §13.2's service prefix covers.</summary>
@@ -27,7 +27,7 @@ public sealed class ErasureMetrics
             "privacy.erasure.overdue",
             () => Total(stats, logger),
             unit: "{request}",
-            description: "Erasure requests past their due time with a holder still to answer.");
+            description: "Erasure requests past their due time with a holder not yet counted.");
 
         // Only holders missing from something, so an absent series is none missing or a failed read, which
         // GaugeReadFailed logs; the name is a closed set.
@@ -35,7 +35,7 @@ public sealed class ErasureMetrics
             "privacy.erasure.overdue.missing",
             () => PerResponder(stats, logger),
             unit: "{request}",
-            description: "Overdue erasure requests each holder has not answered, by holder.");
+            description: "Overdue erasure requests with no answer that counts from a holder, by holder.");
     }
 
     /// <summary>Contained, since the collector abandons its pass on an exception (§13.6).</summary>

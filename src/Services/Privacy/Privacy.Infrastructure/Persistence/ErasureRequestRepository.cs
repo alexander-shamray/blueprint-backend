@@ -21,14 +21,19 @@ internal sealed class ErasureRequestRepository(PrivacyDbContext db) : IErasureRe
     internal const int LockNotTakenNumber = 50001;
 
     /// <summary>
-    /// Serialised per subject: a second raise waits for the first to commit and then finds its request, instead of
-    /// losing on the unique index with a fault (TakeLockSql).
+    /// Serialised per subject, whichever the kind: a second raise waits for the first to commit and then finds its
+    /// request, instead of losing on the unique index with a fault (TakeLockSql).
     /// </summary>
-    public async Task<ErasureRequest?> GetUnclosedForSubjectAsync(Guid subjectId, CancellationToken ct)
+    public async Task<ErasureRequest?> GetUnclosedForSubjectAsync(
+        Guid subjectId,
+        SubjectKind kind,
+        CancellationToken ct)
     {
         await TakeLockAsync($"privacy.erasure.subject.{subjectId:N}", ct);
 
-        return await db.ErasureRequests.FirstOrDefaultAsync(r => r.SubjectId == subjectId, ct);
+        return await db.ErasureRequests.FirstOrDefaultAsync(
+            r => r.SubjectId == subjectId && r.SubjectKind == kind,
+            ct);
     }
 
     /// <summary>

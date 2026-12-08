@@ -115,6 +115,11 @@ margin, which a close Privacy now publishes lets each holder stamp.
 under which Payments' step leaves an order whose request ids list the request
 being handled, and a placement is checked against Payments' own audit rows.
 
+**Amended by [ADR-276](ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md).**
+A request is about one kind of subject, and what this record says of the set
+holds for each kind. A worker's holder may answer that it keeps a record past
+the request, and is counted when the request admits the date.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

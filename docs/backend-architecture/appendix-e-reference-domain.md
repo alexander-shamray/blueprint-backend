@@ -215,7 +215,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
-| **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
+| **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
 | **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
 ## E.2 §4: the solution tree and the scaffold
@@ -892,7 +892,7 @@ namespace per owning service, and every event is an `IIntegrationEvent`.
 | Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | Shipping | `ShipmentDispatched`, `ShipmentDelivered` | |
 | Catalog | `ProductPublished`, `PriceChanged`, `ProductDiscontinued` | |
-| Privacy | `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `PersonalDataDeleteCompleted` |
+| Privacy | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `PersonalDataDeleteCompleted` |
 
 [E.1.1](#e11-32-the-service-responsibilities-table)'s Accepts and Consumes columns are the owner of
 who binds what. `OrderPlaced`, `OrderConfirmed` and `OrderCancelled` each carry
@@ -1375,6 +1375,12 @@ and moves after that only by an operator's recorded amendment
 ([ADR-136](adr/ADR-136-an-operator-may-amend-an-unclosed-erasure-requests-responder-set-recorded-with-who-when-and-why-1177-amending-adr-092.md));
 `OrderConfirmed` carries no postal address although Shipping cannot act without
 one, which Shipping reads from its owner instead (ADR-052).
+
+Those are a customer's holders. No service of the reference domain keeps a
+worker's data, so `Privacy:WorkerResponders` is empty, a request about a worker
+is refused, and `WorkerPersonalDataDeleteRequested`, beside the other three in
+`Common.Contracts.Privacy.V1`, has no consumer here
+([ADR-276](adr/ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md)).
 
 ### E.6.10 The buyer's order read
 
@@ -2549,8 +2555,9 @@ section that no environment ever sets and nothing checks.
 §15.4's inventory holds the keys every host shares, the gateway's own and the
 identity grant of a host that calls out. These are the keys one service's code
 reads and §15.4 does not list, in the same columns. A key joins a chart when its
-host's code reads it, the two `Sms__` keys excepted until ADR-270's hold can be
-written, and the host refuses to start without a required one.
+host's code reads it, the two `Sms__` keys and the two `Privacy__Worker` keys
+excepted until ADR-270's hold and ADR-276's can be written, and the host refuses
+to start without a required one.
 
 | Key | Kind | Source | Required |
 |---|---|---|---|
@@ -2574,6 +2581,8 @@ written, and the host refuses to start without a required one.
 | `Fulfilment__GiveUpAge` | Config | Helm `fulfilment.giveUpAge` → ConfigMap, defaulted in the chart | ✓ — **Shipping only**; [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s give-up age for a pending shipment, and [ADR-054](adr/ADR-054-a-shipment-stops-waiting-on-its-carrier-at-an-age.md)'s for an unanswered cancellation; the host refuses to start without it |
 | `Privacy__Responders__0…n` | Config | Helm `privacy.responders` → ConfigMap | ✓ — **Privacy only**; [ADR-092](adr/ADR-092-privacy-is-a-seventh-service-and-its-responder-set-is-fixed-when-a-request-is-raised.md)'s holders, read once when a request is raised and stored on it, and the host refuses to start without one, on a repeated name, or on one that is not a lower-case name of letters, digits and hyphens |
 | `Privacy__CompletionSlo` | Config | Helm `privacy.completionSlo` → ConfigMap | ✓ — **Privacy only**; how long a request may stay open before it is overdue, the adopter's reading of the law (ADR-053), and the host refuses to start without it |
+| `Privacy__WorkerResponders__0…n` | Config | No chart carries it yet ([ADR-276](adr/ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md)) | — **Privacy only**; the holders of a worker's data, held to the same rule as the customer's, and absent, a request about a worker is refused |
+| `Privacy__WorkerRetentionLimit` | Config | No chart carries it yet, as above | — **Privacy only**; how long after a request about a worker a holder may keep a record, the adopter's reading of the law (ADR-053); absent, none, and the host refuses to start on one past `ErasureRequest.MaxRetentionLimit` or set with no holder named |
 | `Mail__Host` | Config | Helm `mail.host` → ConfigMap | ✓ — **Notifications only**; the relay's host name, and the host refuses to start without it |
 | `Mail__Port` | Config | Helm `mail.port` → ConfigMap, defaulted in the chart | ✓ — **Notifications only**; the relay's submission port |
 | `Mail__From` | Config | Helm `mail.from` → ConfigMap | ✓ — **Notifications only**; the one sender every message carries, and the domain each `Message-ID` is minted under |
