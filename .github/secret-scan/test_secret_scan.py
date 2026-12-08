@@ -267,6 +267,13 @@ class NearMisses(unittest.TestCase):
         self.assertEqual(found("env-assignment", "TOKEN_PATTERN = re.compile(r'x')"), [])
         self.assertEqual(found("env-assignment", "        _token = someOtherToken;"), [])
         self.assertEqual(found("env-assignment", "# SQL_PASSWORD=Tr0ub4dor"), [])
+        # A count, as a Python module constant and as a `.env` line, and a fraction.
+        self.assertEqual(found("env-assignment", "MIN_TOKENS = 70"), [])
+        self.assertEqual(found("env-assignment", "TOKEN_TTL_SECONDS=86400"), [])
+        self.assertEqual(found("env-assignment", "TOKEN_RATIO = 0.75"), [])
+        # A longer number may be a PIN or a numeric password, and a value that only starts with digits is no count.
+        self.assertEqual(found("env-assignment", "SQL_PASSWORD=123456"), ["123456"])
+        self.assertEqual(found("env-assignment", "SQL_PASSWORD=70Tr0ub4dor"), ["70Tr0ub4dor"])
 
     def test_yaml_credential_value(self):
         # A boolean and a null are the YAML scalars a switch is made of.

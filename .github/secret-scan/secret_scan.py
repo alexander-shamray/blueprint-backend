@@ -314,16 +314,15 @@ RULES: list[Rule] = [
         group="value",
         flags=re.IGNORECASE),
 
-    # A `.env` file, a Compose list item or a Dockerfile `ENV` or `ARG` line, where the value
-    # is not quoted. The value has to be a bare word, or this fires on every
-    # module-level assignment in Python and C#: whitespace, brackets, quotes and
-    # a trailing `;` or `,` describe an expression, not a password. The quoted
-    # form is left to the rule above rather than reported twice.
+    # A `.env` file, a Compose list item or a Dockerfile `ENV` or `ARG` line, where the value is not quoted. The value
+    # has to be a bare word, or this fires on every module-level assignment in Python and C#: whitespace, brackets,
+    # quotes and a trailing `;` or `,` describe an expression, not a password. The quoted form is left to the rule
+    # above rather than reported twice, and a number the YAML rule below skips as a count is skipped here too.
     Rule(
         "env-assignment",
         "an environment-style assignment gives a credential-shaped name a value",
         rf"^[ \t]*(?:-[ \t]+|(?:ENV|ARG)[ \t]+)?(?:export[ \t]+)?(?P<name>{CREDENTIAL_NAME})[ \t]*=[ \t]*"
-        r"(?P<value>[^\s\"'()\[\]<>;,]+)[ \t]*$",
+        r"(?![0-9]{1,5}(?:\.[0-9]+)?[ \t]*$)(?P<value>[^\s\"'()\[\]<>;,]+)[ \t]*$",
         group="value",
         flags=re.IGNORECASE,
         reject=names_itself),
