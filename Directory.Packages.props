@@ -170,7 +170,7 @@
          xUnit v2 → v3 changed IAsyncLifetime from Task to ValueTask (§12.4):
          a major that drifts in silently breaks every fixture in the repo. -->
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
-    <!-- The fixture contract (IAsyncLifetime, TestContext) for
+    <!-- The fixture contract (IAsyncLifetime, TestContext) and [Fact] for
          Common.TestSupport, which is a Library — xunit.v3 itself refuses
          non-Exe output and names this package as the alternative. Pinned to
          the runner's version because they ship as one release. -->
