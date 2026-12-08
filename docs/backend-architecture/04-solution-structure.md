@@ -76,9 +76,10 @@ reviewable.
 │   │                                   network: a scripted provider, and
 │   │                                   recorded stream bodies
 │   ├── Common.TestSupport/             The body every service's
-│   │                                   ServiceFixture derives from (ADR-056).
-│   │                                   Not a test project, and not a
-│   │                                   building block
+│   │                                   ServiceFixture derives from (ADR-056),
+│   │                                   and the suites every service runs alike
+│   │                                   (ADR-265). Not a test project, and not
+│   │                                   a building block
 │   ├── Gateway.Api.Tests/              The route file of §10.2, over the real
 │   │                                   host: policy resolution, prefix strips,
 │   │                                   the limiter of §10.3 driven until it

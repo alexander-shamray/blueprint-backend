@@ -562,7 +562,10 @@ inside a checkout:
   so that two suites can share a fixture without referencing each other, and
   `Common.TestSupport` is the body those fixtures derive from
   ([ADR-056](backend-architecture/adr/ADR-056-a-services-fixture-derives-from-one-shared-body-under-tests.md)).
-  None holds a `[Fact]`.
+  None is run. The `[Fact]`s `Common.TestSupport` holds are in abstract
+  classes, and run in each service's own test project, under that project's
+  class name
+  ([ADR-265](backend-architecture/adr/ADR-265-a-suite-every-service-runs-alike-is-an-abstract-class-in-commontestsupport-2465-adding-to-adr-056.md)).
 - **Ordering's handler tests live in `Ordering.Api.Tests`**, not in
   `Ordering.Application.Tests` where §12.1's row would put them: `ICurrentUser`
   is `HttpContextCurrentUser`, and a handler resolved in a bare scope has no

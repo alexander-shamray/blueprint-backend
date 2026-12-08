@@ -68,15 +68,11 @@
     </WarningsNotAsErrors>
   </PropertyGroup>
 
-  <!--
-    CA1707 bans underscores in member names, and every test name in §12 is a
-    sentence written with them, because a test name is read in a failure report
-    by someone not looking at the code. Scoped to test projects by name, so a
-    `_`-laden member in production code still fails the build; EndsWith('Tests')
-    rather than '.Tests' because Platform.IntegrationTests (§12.6) ends with
-    the word and not the dotted suffix.
-  -->
-  <PropertyGroup Label="Test analysis" Condition="$(MSBuildProjectName.EndsWith('Tests'))">
+  <!-- CA1707 bans the underscores a test name is written with (§12.2). Off by project name, so production
+       code still fails on one: EndsWith('Tests'), not '.Tests', for Platform.IntegrationTests (§12.6), and
+       Common.TestSupport for the suites it holds (ADR-265). -->
+  <PropertyGroup Label="Test analysis"
+                 Condition="$(MSBuildProjectName.EndsWith('Tests')) Or '$(MSBuildProjectName)' == 'Common.TestSupport'">
     <NoWarn>$(NoWarn);CA1707</NoWarn>
   </PropertyGroup>
 
