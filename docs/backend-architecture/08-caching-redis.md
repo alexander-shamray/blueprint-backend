@@ -1055,7 +1055,7 @@ is in the inbox one table over.
 /// </remarks>
 public sealed class IdempotencyMarker(string key, DateTimeOffset committedAt = default)
 {
-    /// <summary>Named once, so each service's mapping and <c>RetentionPurgeService</c>'s SQL agree.</summary>
+    /// <summary>Named once, so the mapping and <c>RetentionPurgeService</c>'s SQL agree.</summary>
     public const string RowVersionColumn = "RowVersion";
 
     /// <summary>SQL Server's 900-byte clustered-key limit at two bytes a character.</summary>
@@ -1078,7 +1078,7 @@ at a controlled age, and a fixture is the only caller that should.
 
 **What makes that default reachable is `ValueGenerated.OnAdd` over it, and the
 mapping writes both calls rather than leaning on the one that implies the
-other.** The service's `IEntityTypeConfiguration` writes
+other.** `IdempotencyMarkerConfiguration` writes
 `.HasDefaultValueSql("SYSDATETIMEOFFSET()")` **and** `.ValueGeneratedOnAdd()`
 on the property: the first supplies the DDL default, the second is what leaves
 the column out of the insert while the property holds its sentinel and reads
@@ -1105,14 +1105,15 @@ on the entity instead is `RowVersionColumn` above: the mapping and the two
 statements that read the column all have to agree about its name, and that is
 the one place that says it.
 
-**Each service declares the shadow property the way it declares the schema.**
-The same `IEntityTypeConfiguration` that names the table and its schema also
+**The shadow property is declared once, for every service.**
+`IdempotencyMarkerConfiguration`, beside the entity
+([ADR-264](adr/ADR-264-the-outbox-inbox-and-marker-tables-are-mapped-once-in-the-building-block-2465-amending-adr-037-and-adr-041.md)),
 writes `.Property<byte[]>(IdempotencyMarker.RowVersionColumn)`, with
 `.IsRowVersion()` and `.IsRequired()` after it, taking the name from the entity
 rather than from a literal of its own — so the mapping and the SQL cannot
-drift, and a service that omits the line fails its own purge on the first pass
-with `Invalid column name 'RowVersion'` rather than deleting the wrong row
-quietly. `IsRequired()` is not decoration there: a shadow `byte[]` is optional
+drift, and a table without the column fails its purge on the first pass with
+`Invalid column name 'RowVersion'` rather than deleting the wrong row quietly.
+`IsRequired()` is not decoration there: a shadow `byte[]` is optional
 by convention and this column never is, because SQL Server stamps a
 `rowversion` on every insert and on every update — the rows an `ALTER TABLE`
 adds it to included. Left optional, the model would hand the purge a candidate

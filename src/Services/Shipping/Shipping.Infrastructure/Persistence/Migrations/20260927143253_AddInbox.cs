@@ -1,3 +1,4 @@
+using Common.Infrastructure.Inbox;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Shipping.Infrastructure.Persistence.Migrations;

@@ -1,3 +1,4 @@
+using Common.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Payments.Infrastructure.Persistence.Migrations;

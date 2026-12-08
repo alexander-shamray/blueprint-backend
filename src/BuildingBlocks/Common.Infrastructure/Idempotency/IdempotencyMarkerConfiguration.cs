@@ -1,15 +1,14 @@
-using Common.Infrastructure.Idempotency;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace Privacy.Infrastructure.Persistence;
+namespace Common.Infrastructure.Idempotency;
 
-/// <summary>§8.5's durable marker, mapped here for the reason <see cref="InboxMessageConfiguration"/> gives.</summary>
-internal sealed class IdempotencyMarkerConfiguration : IEntityTypeConfiguration<IdempotencyMarker>
+/// <summary>§8.5's durable marker, mapped once for every service; only the schema is its own (ADR-264).</summary>
+public sealed class IdempotencyMarkerConfiguration(string schema) : IEntityTypeConfiguration<IdempotencyMarker>
 {
     public void Configure(EntityTypeBuilder<IdempotencyMarker> builder)
     {
-        builder.ToTable("IdempotencyMarkers", "privacy");
+        builder.ToTable("IdempotencyMarkers", schema);
 
         // The key alone: §8.5 puts {subject}:{operation}:{commandId} inside it, so there is no second axis.
         builder.HasKey(marker => marker.Key);
