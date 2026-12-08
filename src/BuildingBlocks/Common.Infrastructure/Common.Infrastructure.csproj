@@ -34,7 +34,7 @@
     <!-- The migrators' shared runner (§7.4): MigrateAsync, its pending list and the database creator; the unit
          of work's transaction (§6.3). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
-    <!-- IncludeProperties, for the outbox's claim index (ADR-264). -->
+    <!-- IncludeProperties, for the outbox's claim index (ADR-264) and the erasure check's (ADR-267). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <!-- SqlConnectionFactory (§6.5), named directly though the EF provider carries it. -->
     <PackageReference Include="Microsoft.Data.SqlClient" />

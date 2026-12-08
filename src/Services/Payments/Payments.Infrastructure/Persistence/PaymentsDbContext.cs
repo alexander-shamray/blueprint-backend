@@ -2,6 +2,7 @@ using Common.Domain;
 using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
+using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Payments.Domain.Intents;
 using Payments.Domain.Notifications;
@@ -45,6 +46,7 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
         modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration(schema));
         modelBuilder.ApplyConfiguration(new InboxMessageConfiguration(schema));
         modelBuilder.ApplyConfiguration(new IdempotencyMarkerConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new PersonalDataErasureConfiguration(schema));
     }
 
     /// <summary>§7.2's global conventions, for every row this context maps.</summary>

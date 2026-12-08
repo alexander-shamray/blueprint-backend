@@ -3,6 +3,7 @@ using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Tracing;
+using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Shipping.Domain.Shipments;
@@ -39,6 +40,7 @@ public sealed class ShippingDbContext(DbContextOptions<ShippingDbContext> option
         modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration(schema));
         modelBuilder.ApplyConfiguration(new InboxMessageConfiguration(schema));
         modelBuilder.ApplyConfiguration(new IdempotencyMarkerConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new PersonalDataErasureConfiguration(schema));
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

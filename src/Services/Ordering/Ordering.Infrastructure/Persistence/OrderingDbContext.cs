@@ -2,6 +2,7 @@ using Common.Domain;
 using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
+using Common.Infrastructure.Persistence;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -43,6 +44,7 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
         modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration(schema));
         modelBuilder.ApplyConfiguration(new InboxMessageConfiguration(schema));
         modelBuilder.ApplyConfiguration(new IdempotencyMarkerConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new PersonalDataErasureConfiguration(schema));
 
         // ADR-032's three tables, which MassTransit maps itself; a configuration of ours would be a second
         // definition of a schema the library owns (§7.2), so KeySagaOutboxOnInboxKey amends its mapping and

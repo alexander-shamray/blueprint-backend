@@ -1,6 +1,7 @@
 using Common.Domain;
 using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
+using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Application.Records;
 
@@ -41,6 +42,7 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
         // The scan reads this assembly alone, so the building block's tables are applied by name (ADR-264).
         modelBuilder.ApplyConfiguration(new InboxMessageConfiguration(schema));
         modelBuilder.ApplyConfiguration(new IdempotencyMarkerConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new PersonalDataErasureConfiguration(schema));
     }
 
     /// <summary>§7.2's global conventions, which govern every row this context maps.</summary>

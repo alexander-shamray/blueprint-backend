@@ -1533,7 +1533,8 @@ Rules for each service's consumer:
   and when its request closed
   ([ADR-139](adr/ADR-139-an-erasure-check-asks-no-request-that-closed-before-its-data-left-the-owner-882.md)).
   It is `Common.Domain`'s `PersonalDataErasure`, which each holder maps to a
-  table in its own schema.
+  table in its own schema with the one shared configuration
+  ([ADR-267](adr/ADR-267-the-erasure-audit-table-is-mapped-once-in-the-building-block-2477-amending-adr-264.md)).
 - **Idempotent.** The message is delivered at least once, and a second erasure
   of already-erased data must succeed silently.
 - **A writer asks its own audit rows after it writes.** A holder fed by
