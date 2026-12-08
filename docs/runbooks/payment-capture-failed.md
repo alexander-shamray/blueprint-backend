@@ -58,6 +58,10 @@ WHERE i.CapturedAt > DATEADD(day, -1, SYSDATETIMEOFFSET())
 GROUP BY i.Channel;
 ```
 
+**On a channel collected on delivery read neither count as this alert's**:
+`Declined` there is customers who refused or paid short, and a short payment is
+counted under `Captured` as well.
+
 One declined beside many captured is one order's authorisation. Several on
 one channel are the integration: authorisations expire before the orders leave,
 or the channel refuses captures it should take. Work the orders below either
@@ -84,10 +88,14 @@ WHERE i.CaptureFailedAt > DATEADD(day, -1, SYSDATETIMEOFFSET())
 ORDER BY i.CaptureFailedAt;
 ```
 
-Run it against the `Payments` database. `Payments.Api` also logs each one as an
-error, with the reason: *"The capture for order … of payment … failed"*. **A row
-that reads `Captured` has since been paid**: the provider reported a capture
-made at its own console, and nothing is owed.
+Run it against the `Payments` database. **A row that reads `OnDelivery`, or
+`Captured` with the reason `collected_short`, is a payment on delivery** and not
+this alert's: work it by *Paid on delivery* in
+[order-review.md](order-review.md#capture_failed). `Payments.Api` logs each of
+the others as an error, with the reason: *"The capture for order … of payment …
+failed"*. **Any other row that reads `Captured` has since been paid**: the
+provider reported a capture made at its own console, or the money was collected
+on a later visit, and nothing is owed.
 
 ## Fix it
 
@@ -106,5 +114,5 @@ taking the money another way and closing the row.
 **The alert clears a window after the last refusal, whether or not anybody was
 paid**
 ([ADR-261](../backend-architecture/adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)).
-Close on the reviews: every order the query lists is `Captured`, or its
-`capture_failed` review is resolved.
+Close on the reviews: every order the query lists is `Captured` for a reason
+other than `collected_short`, or its `capture_failed` review is resolved.
