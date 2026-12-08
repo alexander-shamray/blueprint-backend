@@ -221,9 +221,9 @@ Every rule and metric panel here, and each query of the SLO run, selects by
 service only such a series, or selects by none, as the queue and migration
 rules do, and none selects a span, so they read in that form what they read in
 the baseline. The correlation-id dashboard chooses no host in either form: its
-log lines are each host's own and it reads a trace by id. **The stress summary is the exception, and what it names by
-service is the baseline's alone**: `stress/summarise.mjs` groups
-MassTransit's receive counter and the
+log lines are each host's own and it reads a trace by id. **The stress summary
+is the exception, and what it names by service is the baseline's alone**:
+`stress/summarise.mjs` groups MassTransit's receive counter and the
 runtime's thread-pool and GC readings by service, and those two meters are
 the process's there, under the composite host's one name, so its consumer
 map and its two rankings name one service. A trace names its hosts in both
