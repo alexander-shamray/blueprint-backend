@@ -1,3 +1,5 @@
+using Common.Domain;
+
 namespace Web.Bff.Orders;
 
 /// <summary>E.6.10's wire shape from the projection's rows: every rule the response states, and no query.</summary>
@@ -75,7 +77,7 @@ public static class OrderView
         row.Currency is null ? [] : lines.OrderBy(l => l.LineNumber);
 
     private static Money LineTotal(OrderLineReadRow line, OrderReadRow row) =>
-        new(line.UnitPrice * line.Quantity, row.Currency!);
+        new(LineAmount.Of(line.UnitPrice, line.Quantity, row.Currency!), row.Currency!);
 
     private static PaymentFacts? PaymentOf(OrderReadRow row) =>
         row.PaymentCurrency is null

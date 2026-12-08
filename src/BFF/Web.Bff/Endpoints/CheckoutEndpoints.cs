@@ -1,5 +1,6 @@
 using System.Globalization;
 using Catalog.Pricing.V1;
+using Common.Domain;
 using Common.Web;
 using FluentValidation;
 
@@ -96,7 +97,12 @@ public static class CheckoutEndpoints
                         int quantity = quantities[pricedProduct];
 
                         lines.Add(
-                            new QuoteLine(pricedProduct, price.Name, amount, quantity, amount * quantity));
+                            new QuoteLine(
+                                pricedProduct,
+                                price.Name,
+                                amount,
+                                quantity,
+                                LineAmount.Of(amount, quantity, request.Currency)));
                     }
 
                     HashSet<Guid> priced = [.. lines.Select(line => line.ProductId)];

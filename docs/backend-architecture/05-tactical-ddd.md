@@ -106,7 +106,8 @@ public readonly record struct Money
         if (quantity < 0)
             throw new DomainException("Money cannot be multiplied by a negative quantity.");
 
-        return new Money(money.Amount * quantity, money.Currency);
+        // The platform's one line amount, so a quote and an order agree (ADR-268).
+        return new Money(LineAmount.Of(money.Amount, quantity, money.Currency), money.Currency);
     }
 
     private static void EnsureSameCurrency(Money left, Money right)
@@ -129,7 +130,11 @@ amount of defensive code from the rest of the system.
 from `CurrencyMinorUnits` in `Common.Domain`, ISO 4217's minor units held once
 for every context that keeps its own `Money`
 ([ADR-067](adr/ADR-067-a-currencys-minor-unit-is-iso-4217s-held-once.md)).
-That is the one fact the contexts share here: the value object itself stays
+`LineAmount` beside it multiplies a unit price by a quantity and rounds the
+same way; the operator above and the BFF's quote and order view call it, so a
+line costs the same wherever it is shown
+([ADR-268](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md)).
+Those are what the contexts share here: the value object itself stays
 each context's, as [§4.3](04-solution-structure.md) asks.
 
 ## 5.4 An aggregate

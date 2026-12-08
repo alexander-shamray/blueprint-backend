@@ -68,6 +68,21 @@ public sealed class QuoteEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_line_total_is_rounded_at_the_currencys_exponent_before_it_is_summed()
+    {
+        _catalog.Prices[Chair] = ("Chair", 0.015m, "GBP");
+        _catalog.Prices[Desk] = ("Desk", 0.015m, "GBP");
+        using HttpClient client = Caller();
+
+        QuoteResponse? quote = await client.Quote("GBP", TestContext.Current.CancellationToken, (Chair, 3), (Desk, 3));
+
+        // 0.045 a line, half to even (ADR-268); a sum rounded instead of its lines would be 0.09.
+        quote.ShouldNotBeNull();
+        quote.Lines.ShouldAllBe(line => line.LineTotal == 0.04m);
+        quote.Total.ShouldBe(0.08m);
+    }
+
+    [Fact]
     public async Task A_lower_case_currency_is_quoted_in_the_upper_case_an_order_carries()
     {
         using HttpClient client = Caller();
