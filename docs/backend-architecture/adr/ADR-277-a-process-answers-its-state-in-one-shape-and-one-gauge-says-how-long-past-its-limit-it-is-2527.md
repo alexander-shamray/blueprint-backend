@@ -16,7 +16,13 @@ instance, by process and state, or zero. One rule, `StuckProcess`
 ([§9.6](../09-messaging.md)) keeps the names it had, beside the shared ones. A
 state's limit is `FulfilmentProcessStats.Margin` past the longest timer armed
 in it, read from the same options the saga takes its delays from.
-**Why.** Ordering alone could say what state a process was in, and the next
+
+**Privacy's erasure request is older and stays as it is.** It outlives a request
+too, and keeps its own read and its own overdue alert (ADR-092). Each request
+carries the date it is due, which no limit for a state can say, and its read
+answers who has not replied beside what each holder said.
+
+**Why.** Each process so far had a read and an alert of its own, and the next
 service would have invented its own names for the same four facts, so an
 operator's tool would learn each. The alert was worse off: written for this one
 saga, with its states and thresholds in the rule, and not loaded, because the
