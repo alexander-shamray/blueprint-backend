@@ -158,6 +158,46 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         return true;
     }
 
+    /// <summary>The order goes ahead with nothing held: its money is collected on delivery (ADR-270).</summary>
+    /// <remarks>ADR-252's check ends here, since no provider holds a payment to ask about.</remarks>
+    public bool ConfirmOnDelivery(string reference, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(reference))
+            throw new DomainException("A payment collected on delivery needs a reference to be reported by.");
+
+        if (Status != PaymentIntentStatus.Pending)
+            return false;
+
+        Status = PaymentIntentStatus.OnDelivery;
+        Reference = reference;
+        NextCheckAt = null;
+        Raise(new PaymentAuthorisedDomainEvent(Id, reference, Amount, Currency, now, OnDelivery: true));
+        return true;
+    }
+
+    /// <summary>Money was collected on delivery: what was due, or less, which is for a person (ADR-270).</summary>
+    /// <remarks>
+    /// ADR-270: the amount is the fact either way. A shortfall is the rest of the capture failing, and money taken
+    /// for a cancelled order is what ADR-241 reports; an earlier refusal stands in the way of neither.
+    /// </remarks>
+    public bool Collect(decimal amount, bool orderCancelled, DateTimeOffset now)
+    {
+        if (amount < 0m || amount > Amount)
+            throw new DomainException("A collection takes no less than nothing and no more than was due.");
+
+        if (Status != PaymentIntentStatus.OnDelivery)
+            return false;
+
+        Take(amount, now);
+
+        if (orderCancelled)
+            Raise(new PaymentReportedAfterCancellationDomainEvent(Id, Reference!, now));
+        else if (amount < Amount)
+            FailCapture(DeclineReasons.CollectedShort, now);
+
+        return true;
+    }
+
     /// <summary>The authorised money was taken: all of it, or the lower amount the order came to.</summary>
     /// <remarks>
     /// ADR-257: only from <see cref="PaymentIntentStatus.Authorised"/>, whoever says so, this service's own capture
@@ -171,26 +211,27 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         if (Status != PaymentIntentStatus.Authorised)
             return false;
 
-        Status = PaymentIntentStatus.Captured;
-        CapturedAmount = amount;
-        CapturedAt = now;
-        Raise(new PaymentCapturedDomainEvent(Id, Reference!, amount, Currency, now));
+        Take(amount, now);
         return true;
     }
 
-    /// <summary>A capture was refused for good; the intent stays authorised and a person decides (ADR-257).</summary>
-    /// <remarks>Once (ADR-257): the capture's key would replay the refusal, so a later trigger asks nobody.</remarks>
+    /// <summary>A capture was refused for good; the intent stays where it was and a person decides (ADR-257).</summary>
+    /// <remarks>
+    /// Once (ADR-257): the capture's key would replay the refusal, so a later trigger asks nobody. ADR-270: a
+    /// payment refused on delivery is the same failure, and a second attempt's refusal adds nothing to it.
+    /// </remarks>
     public bool RecordCaptureFailure(string reason, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(reason))
             throw new DomainException("A failed capture needs a reason.");
 
-        if (Status != PaymentIntentStatus.Authorised || CaptureFailedAt is not null)
+        if (Status is not (PaymentIntentStatus.Authorised or PaymentIntentStatus.OnDelivery) ||
+            CaptureFailedAt is not null)
+        {
             return false;
+        }
 
-        CaptureFailedAt = now;
-        CaptureFailureReason = reason;
-        Raise(new PaymentCaptureFailedDomainEvent(Id, reason, now));
+        FailCapture(reason, now);
         return true;
     }
 
@@ -313,6 +354,21 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
 
         NextCheckAt = null;
         return true;
+    }
+
+    private void Take(decimal amount, DateTimeOffset now)
+    {
+        Status = PaymentIntentStatus.Captured;
+        CapturedAmount = amount;
+        CapturedAt = now;
+        Raise(new PaymentCapturedDomainEvent(Id, Reference!, amount, Currency, now));
+    }
+
+    private void FailCapture(string reason, DateTimeOffset now)
+    {
+        CaptureFailedAt = now;
+        CaptureFailureReason = reason;
+        Raise(new PaymentCaptureFailedDomainEvent(Id, reason, now));
     }
 
     private void ClearAction()

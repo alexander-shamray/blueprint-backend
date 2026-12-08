@@ -1,6 +1,10 @@
 namespace Common.Contracts.Payments.V1;
 
 /// <summary>The saga confirms the order on it, passing <see cref="Reference"/> on (§9.6).</summary>
+/// <remarks>
+/// ADR-270: with <see cref="OnDelivery"/> nothing is held, and <see cref="Amount"/> is what is due on delivery.
+/// Absent from a message of the version before, whose every authorisation was a hold.
+/// </remarks>
 public sealed record PaymentAuthorised : IIntegrationEvent
 {
     public required Guid MessageId { get; init; }
@@ -16,6 +20,8 @@ public sealed record PaymentAuthorised : IIntegrationEvent
     public required decimal Amount { get; init; }
 
     public required string Currency { get; init; }
+
+    public bool OnDelivery { get; init; }
 }
 
 /// <summary><see cref="Reason"/> is an open code for a human, never branched on or a dimension (ADR-049).</summary>
@@ -65,7 +71,7 @@ public sealed record PaymentReportedAfterCancellation : IIntegrationEvent
     public required string Reference { get; init; }
 }
 
-/// <summary>An authorised payment's money was taken (ADR-257).</summary>
+/// <summary>A payment's money was taken, from a hold (ADR-257) or on delivery (ADR-270).</summary>
 /// <remarks><see cref="Amount"/> is what was taken, which may be less than what was authorised.</remarks>
 public sealed record PaymentCaptured : IIntegrationEvent
 {
@@ -85,7 +91,10 @@ public sealed record PaymentCaptured : IIntegrationEvent
 }
 
 /// <summary>A capture was refused for good; Ordering consumes it and raises a review (ADR-257).</summary>
-/// <remarks><see cref="Reason"/> is an open code for a human, as <see cref="PaymentDeclined.Reason"/> is.</remarks>
+/// <remarks>
+/// <see cref="Reason"/> is an open code for a human, as <see cref="PaymentDeclined.Reason"/> is. ADR-270: money
+/// due on delivery and not collected is one too, beside a <see cref="PaymentCaptured"/> where a part was.
+/// </remarks>
 public sealed record PaymentCaptureFailed : IIntegrationEvent
 {
     public required Guid MessageId { get; init; }

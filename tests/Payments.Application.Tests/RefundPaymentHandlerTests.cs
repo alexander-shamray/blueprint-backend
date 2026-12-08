@@ -311,4 +311,16 @@ public class RefundPaymentHandlerTests
 
         channels.Asked.ShouldBe(["elsewhere"]);
     }
+
+    [Fact]
+    public async Task A_refund_a_person_makes_waits_for_its_report_and_owes_no_check()
+    {
+        PaymentIntent intent = Captured();
+        _provider.RefundAnswer = new RefundResult.AwaitingReport();
+
+        (await RefundAsync(42.10m)).IsSuccess.ShouldBeTrue();
+
+        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Accepted);
+        intent.NextCheckAt.ShouldBeNull("ADR-270: the channel has nobody to ask");
+    }
 }

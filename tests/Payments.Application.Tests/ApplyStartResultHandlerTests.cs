@@ -311,4 +311,30 @@ public class ApplyStartResultHandlerTests
         await Should.ThrowAsync<InvariantViolationException>(
             () => Apply(stray, new StartResult.Authorised("psp_1")));
     }
+
+    [Fact]
+    public async Task An_answer_that_the_money_is_due_on_delivery_lets_the_order_go_ahead()
+    {
+        PaymentIntent intent = Pending("cash");
+
+        await Apply(intent, new StartResult.OnDelivery("ord_1"));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
+        intent.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Id, "ord_1", 42.10m, "EUR", Now, OnDelivery: true));
+    }
+
+    [Fact]
+    public async Task An_answer_due_on_delivery_for_a_cancelled_order_has_nothing_to_return()
+    {
+        PaymentIntent intent = Cancelled();
+
+        (await Apply(intent, new StartResult.OnDelivery("ord_1"))).IsSuccess.ShouldBeTrue();
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Cancelled);
+        intent.DomainEvents.ShouldBeEmpty();
+        _provider.Voids.ShouldBeEmpty();
+        _refunds.Added.ShouldBeEmpty();
+    }
 }

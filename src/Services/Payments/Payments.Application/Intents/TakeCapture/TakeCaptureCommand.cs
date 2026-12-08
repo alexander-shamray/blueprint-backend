@@ -22,6 +22,6 @@ public sealed record CaptureOutcome(string Channel, string Outcome)
     /// <summary>The order's cancellation had released the authorisation, so nobody was asked.</summary>
     public const string Voided = "voided";
 
-    /// <summary>An earlier trigger took the money or was refused it, and this one changed nothing.</summary>
+    /// <summary>An earlier trigger ended it, or its money is due on delivery (ADR-270): nothing changed.</summary>
     public const string Unchanged = "unchanged";
 }
