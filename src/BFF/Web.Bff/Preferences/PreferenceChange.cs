@@ -15,7 +15,9 @@ internal sealed class PreferenceWriteValidator : AbstractValidator<PreferenceWri
     public PreferenceWriteValidator()
     {
         RuleFor(w => w.Topic).Must(t => PreferenceRules.Topics.Contains(t)).WithMessage("is not a topic of this API.");
-        RuleFor(w => w.Channel).Must(c => PreferenceRules.Channels.Contains(c)).WithMessage("must be email or push.");
+        RuleFor(w => w.Channel)
+            .Must(c => PreferenceRules.Channels.Contains(c))
+            .WithMessage("must be email, push or sms.");
         RuleFor(w => w.OptedIn).NotNull().WithMessage("must be true or false.");
     }
 }

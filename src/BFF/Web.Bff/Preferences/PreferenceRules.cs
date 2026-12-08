@@ -19,5 +19,5 @@ public static class PreferenceRules
         "shipment-delivered"
     ];
 
-    public static readonly IReadOnlyList<string> Channels = ["email", "push"];
+    public static readonly IReadOnlyList<string> Channels = ["email", "push", "sms"];
 }
