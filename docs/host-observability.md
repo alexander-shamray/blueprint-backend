@@ -122,11 +122,11 @@ publishes a gauge or consumes an event.
 ## What it does not get
 
 - **One id across requests and messages.** No message has a field for the
-  request's id. An integration event carries `IIntegrationEvent.CorrelationId`, a business id
-  the host's mapper chose ([§9.1](backend-architecture/09-messaging.md)), a
-  command carries none, and the blocks open no log scope with either around a
-  consumer. What joins the two sides is the trace id, which is on the log
-  records of both.
+  request's id. An integration event carries `IIntegrationEvent.CorrelationId`,
+  a business id the host's mapper chose
+  ([§9.1](backend-architecture/09-messaging.md)), a command carries none, and
+  the blocks open no log scope with either around a consumer. What joins the two
+  sides is the trace id, which is on the log records of both.
 - **The correlation id back, on a callback from an outside system.** A callback
   is a new request, so it has a new id unless the caller sends
   `X-Correlation-Id` with a value the middleware adopts. The blocks put no such
