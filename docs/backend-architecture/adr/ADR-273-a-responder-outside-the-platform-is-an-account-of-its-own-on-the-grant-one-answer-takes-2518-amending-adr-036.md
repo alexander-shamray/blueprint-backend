@@ -51,6 +51,12 @@ obligation ADR-036 makes it. Two adopters' files judged apart can still claim
 one prefix, and a platform service added later can take a prefix an adopter
 already uses.
 
+**Amended by
+[ADR-278](ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md)**:
+a grant may read the events of other contexts, each named in full, and publish
+the service's own, so the gate no longer refuses either. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
