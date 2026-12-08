@@ -1,0 +1,5 @@
+# An event §3.2's table has a host publish and no row consume, because the
+# service that consumes it is an adopter's, one per line as
+# `<host> <event> ADR-<nnn>`, the ADR being the one that says so. A line whose
+# event a row here consumes, or that its host no longer publishes, fails the
+# gate until it is deleted.
