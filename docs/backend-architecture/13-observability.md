@@ -299,6 +299,10 @@ nowhere, so the default is safe. Revisit it if anyone introduces string
 concatenation into SQL, because that is the change that moves a literal from
 the parameter list into the text.
 
+**[`docs/host-observability.md`](../host-observability.md) is the operational
+half of this chapter for a host built on the building blocks**: what it calls,
+where it sends, which of §13.6's rules then cover it and what it does not get.
+
 ## 13.3 Domain metrics
 
 Infrastructure metrics tell you the servers are healthy. Business metrics tell
