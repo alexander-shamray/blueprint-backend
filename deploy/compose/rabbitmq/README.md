@@ -92,9 +92,9 @@ are.
 
    In a cluster, in a chart of your own, it is the same variable, from a Secret
    of the service's own, `loyalty-rabbitmq` by the platform's naming, whose
-   value is an `amqps://` address. No chart of the platform's is edited, and none
-   declares an account, an exchange or a binding. A chart that depends on this
-   repository's `commerce-common` library sets `broker.enabled` and
+   value is an `amqps://` address. No chart of the platform's is edited, and
+   none declares an account, an exchange or a binding. A chart that depends on
+   this repository's `commerce-common` library sets `broker.enabled` and
    `broker.secretRef`, as `deploy/helm/catalog/values.yaml` does.
 
 5. **Let the service declare its exchanges and bindings.** MassTransit does it.

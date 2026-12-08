@@ -828,7 +828,8 @@ def outside_grant(name: str, entry: dict, events: set[str]) -> dict[str, dict[st
         owe("answering an erasure request", VERBS, derived_names(f"{name}-privacy"))
         owe("answering an erasure request", ("configure", "write"), [COMPLETIONS])
         # A holder hears the request of each kind of subject it holds, and a grant naming neither owes the customer's.
-        for event in [*(filter(named, requests) if any(map(named, requests)) else requests[:1]), *erasure - {*requests}]:
+        heard = [event for event in requests if named(event)] or requests[:1]
+        for event in [*heard, *erasure - {*requests}]:
             hear("answering an erasure request", event)
     for event in filter(named, events - erasure):
         hear(f"consuming `{event}`", event)
