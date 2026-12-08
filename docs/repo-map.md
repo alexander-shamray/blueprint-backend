@@ -113,8 +113,7 @@ docs/protocols/              the wire formats spoken to a third party's
                              ProtocolDocumentTests,
                              SmsProtocolDocumentTests and
                              CarrierProtocolDocumentTests hold each adapter's
-                             routes, methods, answers and body shapes to its
-                             document
+                             routes, methods and body shapes to its document
 docs/runbooks/               NOT one per alert: a procedure two alerts share
                              is declared, with its reason, in check.py's
                              SHARED_RUNBOOKS. Plus a README that is
