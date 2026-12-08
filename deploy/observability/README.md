@@ -15,6 +15,7 @@ alerts/
 dashboards/
   golden-signals.json     RED per service, plus §13.7's two request rows
   outbox.json             the two lanes of §9.4, kept apart
+  correlation.json        one request's log lines and traces, by its id
 slo/
   slo.js                  the k6 SLO run of §13.7 and §15.1
 stress/
@@ -45,7 +46,7 @@ a signal and a procedure"* — and the last is the gate watching its own inputs.
 | 3 | No alert is defined in both rule files |
 | 4 | Every metric a **loaded** rule reads is published by something |
 | 5 | Every metric an **awaiting-signal** rule reads is published by **nothing** |
-| 6 | Every dashboard panel's metric is published |
+| 6 | Every dashboard panel's metric is published; a dashboard that takes a correlation id compares it with the name §10.4's scope writes, or with `trace_id`, and with the first at least once |
 | 7 | The workflow's triggers cover every path outside this tree that the gate reads |
 | 8 | Every service with a Domain project hosts §9.4's dispatcher and one with none hosts none; every service hosting it publishes its gauges or is on a declared exemption |
 | 9 | §13.6's and §13.9's tables name exactly the runbooks on disk, both ways |
@@ -113,6 +114,35 @@ a `Create` call inside `#if false` would still count as published, because
 excluding one means implementing defined symbols, `#elif` and nesting — a
 compiler rather than a scanner. `src/` contains no `#if` today. Named here as
 not covered rather than implied, on `deploy/helm/smoke.sh`'s terms.
+
+## One correlation id
+
+`dashboards/correlation.json` takes one value, the correlation id a response
+or a problem body quoted, and is how a deployed environment follows that
+request. Its panels follow what carries the id
+([§13.10](../../docs/backend-architecture/13-observability.md#1310-what-a-host-built-on-the-building-blocks-is-observed-for)):
+
+| Panel | What it reads |
+|---|---|
+| Log lines carrying the id | Each host's lines written inside `UseCorrelationId`'s scope |
+| Traces of the id | The trace ids on those lines, each linking to its spans and to every line of the trace |
+| The trace the id names | The spans, for an id a host minted, which is the trace id ([§10.4](../../docs/backend-architecture/10-api-gateway.md#104-correlation)) |
+| Log lines of that trace | The same, by trace id, so a consumer's lines are among them |
+
+**An id a caller supplied is on no span**, so the last two panels have
+nothing to read for it, and Grafana marks the trace panel as failed. Follow a
+trace id from the second panel instead. A request that wrote no log line
+leaves no row there, and a callback from an outside system is a new request,
+joined by the reference it carries rather than by this id.
+
+**What the environment has to hold.** A Loki fed over OTLP, so that the host
+is the `service_name` label and `CorrelationId` and `trace_id` are structured
+metadata under those names, and a Tempo, each a Grafana data source. The two
+data source variables are hidden, so that the id is the one thing a reader
+sets; where there are several of a kind, `var-loki` or `var-tempo` in the
+address picks one. The two links open Grafana's Explore, so a reader needs
+access to it. A trace a deployment's sampler dropped has log lines and no
+spans.
 
 ## Why there are two rule files
 
@@ -187,10 +217,11 @@ runs in one process
 ([ADR-226](../../docs/backend-architecture/adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md)),
 each exports the meters its own factory made under its own `service.name`
 ([ADR-230](../../docs/backend-architecture/adr/ADR-230-in-the-composite-host-one-provider-owns-every-span-and-each-meter-no-hosts-factory-made-adding-to-adr-226.md)).
-Every rule and panel here, and each query of the SLO run, selects by service
-only such a series, or selects by none, as the queue and migration rules do,
-and none selects a span, so they read in that form what they read in the
-baseline. **The stress summary is the exception, and what it names by
+Every rule and metric panel here, and each query of the SLO run, selects by
+service only such a series, or selects by none, as the queue and migration
+rules do, and none selects a span, so they read in that form what they read in
+the baseline. The correlation-id dashboard chooses no host in either form: its
+log lines are each host's own and it reads a trace by id. **The stress summary is the exception, and what it names by
 service is the baseline's alone**: `stress/summarise.mjs` groups
 MassTransit's receive counter and the
 runtime's thread-pool and GC readings by service, and those two meters are
@@ -203,7 +234,7 @@ forms
 
 **Locally, they are loaded at start.** §14.1's `grafana` service mounts
 `platform-alerts.yaml` into the Prometheus its image bundles and provisions
-both dashboards into a *Platform* folder; `deploy/compose/README.md` gives the
+the dashboards into a *Platform* folder; `deploy/compose/README.md` gives the
 read that lists what it loaded, and the Compose smoke holds the loaded rule
 count to this file's. **`awaiting-signal.yaml` is deliberately not mounted**:
 its rules read instruments that do not exist, which is why it is a second

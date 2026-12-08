@@ -54,6 +54,11 @@ WORKFLOW = ROOT / WORKFLOW_PATH
 LOADED_RULES = OBSERVABILITY / "alerts" / "platform-alerts.yaml"
 AWAITING_RULES = OBSERVABILITY / "alerts" / "awaiting-signal.yaml"
 CHAPTER = ROOT / "docs" / "backend-architecture" / "13-observability.md"
+CORRELATION_MIDDLEWARE = ROOT / "src" / "BuildingBlocks" / "Common.Web" / "CorrelationIdExtensions.cs"
+SCOPE_KEY = re.compile(r"BeginScope\(new Dictionary<string, object> \{ \[\"(\w+)\"\]")
+
+# The names a LogQL expression compares with a dashboard's correlation_id variable.
+COMPARED_WITH_THE_ID = re.compile(r"(\w+)\s*(?:=~|!=|!~|=)\s*\"\$\{?correlation_id\}?\"")
 
 # EVERY PATH OUTSIDE deploy/observability THAT THIS SCRIPT READS, declared once.
 #
@@ -635,26 +640,57 @@ def check_dashboards(instruments: set[str]) -> None:
             fail(f"{path.name}: not valid JSON — {error}")
             continue
 
-        expressions = [
-            target["expr"]
+        targets = [
+            ((target.get("datasource") or panel.get("datasource") or {}).get("type", "prometheus"), target)
             for panel in panels_in(document.get("panels", []))
             for target in panel.get("targets", [])
-            if "expr" in target
         ]
 
         # Subject again: a dashboard whose panels this cannot read would pass
         # the loop below by having nothing to check. Row panels carry no
         # targets, so the assertion is per FILE rather than per panel.
-        if not expressions:
+        if not any("expr" in target or "query" in target for _, target in targets):
             fail(f"{path.name}: no panel expressions found — the reader, not the file")
             continue
 
-        for expression in expressions:
-            for metric in sorted(metrics_in(expression)):
-                if not is_published(metric, instruments):
-                    fail(
-                        f"{path.name}: a panel reads `{metric}`, which no C# instrument "
-                        f"declares and EXTERNAL_METRICS does not list")
+        compared: set[str] = set()
+        for kind, target in targets:
+            if kind == "prometheus":
+                for metric in sorted(metrics_in(target.get("expr", ""))):
+                    if not is_published(metric, instruments):
+                        fail(
+                            f"{path.name}: a panel reads `{metric}`, which no C# instrument "
+                            f"declares and EXTERNAL_METRICS does not list")
+            elif kind == "loki":
+                compared.update(COMPARED_WITH_THE_ID.findall(target.get("expr", "")))
+            elif kind != "tempo":
+                # A source this cannot judge would otherwise pass unread.
+                fail(f"{path.name}: a panel queries `{kind}`, which this gate has no check for")
+
+        variables = {v.get("name") for v in document.get("templating", {}).get("list", [])}
+        if "correlation_id" in variables:
+            check_correlation_queries(path.name, compared)
+
+
+def correlation_scope_key() -> str | None:
+    """The log attribute §10.4's middleware writes the id under, read from its scope."""
+    match = SCOPE_KEY.search(strip_comments(read(CORRELATION_MIDDLEWARE)))
+    return match.group(1) if match else None
+
+
+def check_correlation_queries(name: str, compared: set[str]) -> None:
+    """A log query over a name nothing writes draws an empty panel, which reads as "no such request"."""
+    key = correlation_scope_key()
+    if key is None:
+        fail("CorrelationIdExtensions.cs: found no log scope — the pattern, not the file")
+        return
+
+    # trace_id is the log record's own, for the id a host minted from its trace (§10.4).
+    for other in sorted(compared - {key, "trace_id"}):
+        fail(f"{name}: a log query compares the id with `{other}`, which §10.4's scope does not write")
+
+    if key not in compared:
+        fail(f"{name}: no log query filters `{key}`, the name §10.4's scope writes")
 
 
 def panels_in(panels: list[dict[str, object]]) -> list[dict[str, object]]:

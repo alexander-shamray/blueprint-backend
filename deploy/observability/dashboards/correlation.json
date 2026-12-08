@@ -1,0 +1,152 @@
+{
+  "uid": "platform-correlation",
+  "title": "Platform — one correlation id",
+  "description": "The log lines and traces of one request, by its correlation id (§10.4). §13.10 says what carries the id: a request's log lines do, a consumer's do not, and the trace id is what joins the two.",
+  "tags": ["platform", "correlation", "incident"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "refresh": "",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "correlation_id",
+        "label": "Correlation id",
+        "type": "textbox",
+        "query": "",
+        "current": {}
+      },
+      {
+        "name": "loki",
+        "type": "datasource",
+        "query": "loki",
+        "hide": 2,
+        "current": {}
+      },
+      {
+        "name": "tempo",
+        "type": "datasource",
+        "query": "tempo",
+        "hide": 2,
+        "current": {}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "logs",
+      "title": "Log lines carrying the id — every host a request reached",
+      "description": "The lines written inside UseCorrelationId's scope, by each host the request, or a call made for it, passed. Not here: a consumer's lines, which carry no request id, and the exception handler's own, written above the middleware.",
+      "datasource": { "type": "loki", "uid": "${loki}" },
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 0 },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": false,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Ascending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=~\".+\"} | CorrelationId=\"$correlation_id\" | CorrelationId!=\"\"",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Traces of the id — one row per trace and host that logged it",
+      "description": "Read from the lines above, so it finds the traces of an id a caller supplied, which is on no span. A request that logged no line has no row. Click a trace id for its spans, or for every line of that trace, a consumer's included.",
+      "datasource": { "type": "loki", "uid": "${loki}" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 12 },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "trace_id" },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the trace",
+                    "targetBlank": true,
+                    "url": "/explore?schemaVersion=1&panes=%7B%22a%22:%7B%22datasource%22:%22${tempo}%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22queryType%22:%22traceql%22,%22query%22:%22${__value.raw}%22%7D%5D,%22range%22:%7B%22from%22:%22${__from}%22,%22to%22:%22${__to}%22%7D%7D%7D"
+                  },
+                  {
+                    "title": "Every log line of the trace",
+                    "targetBlank": true,
+                    "url": "/explore?schemaVersion=1&panes=%7B%22a%22:%7B%22datasource%22:%22${loki}%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22expr%22:%22%7Bservice_name%3D~%5C%22.%2B%5C%22%7D%20%7C%20trace_id%3D%5C%22${__value.raw}%5C%22%22%7D%5D,%22range%22:%7B%22from%22:%22${__from}%22,%22to%22:%22${__to}%22%7D%7D%7D"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true },
+            "renameByName": { "Value #A": "lines" }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (trace_id, service_name) (count_over_time({service_name=~\".+\"} | CorrelationId=\"$correlation_id\" | CorrelationId!=\"\" | trace_id!=\"\" [$__range]))",
+          "queryType": "instant",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "traces",
+      "title": "The trace the id names — only an id a host minted",
+      "description": "An id a host mints is the request's trace id (§10.4), so its spans show here, those past the broker included. An id a caller supplied is on no span: this panel then has nothing to read, and the table above holds the traces.",
+      "datasource": { "type": "tempo", "uid": "${tempo}" },
+      "gridPos": { "h": 14, "w": 24, "x": 0, "y": 20 },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "traceql",
+          "query": "$correlation_id"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "Log lines of that trace — consumers included",
+      "description": "By trace id rather than by correlation id, so it holds what a consumer logged and the lines written above the middleware. Empty for an id a caller supplied: follow a trace id from the table above instead. A callback from an outside system is a new request with a new id and trace, joined by the reference it carries.",
+      "datasource": { "type": "loki", "uid": "${loki}" },
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 34 },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": false,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Ascending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=~\".+\"} | trace_id=\"$correlation_id\" | trace_id!=\"\"",
+          "queryType": "range"
+        }
+      ]
+    }
+  ]
+}

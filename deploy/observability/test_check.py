@@ -1,5 +1,6 @@
 """check.py's per-service outbox-gauge check, over a throwaway source tree."""
 
+import json
 import pathlib
 import shutil
 import tempfile
@@ -224,6 +225,56 @@ class DashboardTests(unittest.TestCase):
             check.check_dashboards(set())
 
         self.assertTrue(any("`unpublished_total`" in f for f in failures), failures)
+
+
+class CorrelationDashboardTests(unittest.TestCase):
+    def failures(self, *targets: tuple[str, dict[str, str]]) -> list[str]:
+        """What check_dashboards says of one dashboard with a panel per (datasource type, target)."""
+        root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        (root / "dashboards").mkdir()
+        (root / "dashboards" / "one.json").write_text(
+            json.dumps({
+                "templating": {"list": [{"name": "correlation_id", "type": "textbox"}]},
+                "panels": [{"datasource": {"type": kind}, "targets": [target]} for kind, target in targets],
+            }),
+            encoding="utf-8")
+
+        with (
+            mock.patch.object(check, "OBSERVABILITY", root),
+            mock.patch.object(check, "failures", []) as failures,
+        ):
+            check.check_dashboards(set())
+
+        return failures
+
+    def test_a_log_query_and_a_trace_query_are_not_read_as_metrics(self) -> None:
+        found = self.failures(
+            ("loki", {"expr": '{service_name=~".+"} | CorrelationId="$correlation_id"'}),
+            ("loki", {"expr": '{service_name=~".+"} | trace_id="${correlation_id}"'}),
+            ("tempo", {"query": "$correlation_id"}))
+
+        self.assertEqual(found, [])
+
+    def test_a_name_the_middleware_does_not_write_is_refused(self) -> None:
+        found = self.failures(
+            ("loki", {"expr": '{service_name=~".+"} | CorrelationId="$correlation_id"'}),
+            ("loki", {"expr": '{service_name=~".+"} | correlation_id="$correlation_id"'}))
+
+        self.assertTrue(any("`correlation_id`" in f for f in found), found)
+
+    def test_a_dashboard_that_never_filters_on_the_scope_key_is_refused(self) -> None:
+        found = self.failures(("loki", {"expr": '{service_name=~".+"} | trace_id="$correlation_id"'}))
+
+        self.assertTrue(any("no log query" in f for f in found), found)
+
+    def test_a_data_source_the_gate_cannot_judge_is_refused(self) -> None:
+        found = self.failures(("elasticsearch", {"query": "anything"}))
+
+        self.assertTrue(any("`elasticsearch`" in f for f in found), found)
+
+    def test_the_scope_key_is_read_from_the_middleware(self) -> None:
+        self.assertEqual(check.correlation_scope_key(), "CorrelationId")
 
 
 if __name__ == "__main__":
