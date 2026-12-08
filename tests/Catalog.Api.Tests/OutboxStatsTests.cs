@@ -1,5 +1,4 @@
 using Catalog.Infrastructure;
-using Catalog.Infrastructure.Observability;
 using Catalog.TestSupport;
 using Catalog.TestSupport.Outbox;
 using Common.Application;

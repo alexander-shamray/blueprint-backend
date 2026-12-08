@@ -1,5 +1,4 @@
 using Inventory.Infrastructure;
-using Inventory.Infrastructure.Observability;
 using Inventory.TestSupport;
 using Inventory.TestSupport.Outbox;
 using Common.Application;

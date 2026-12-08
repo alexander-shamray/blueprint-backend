@@ -1,5 +1,4 @@
 using Shipping.Infrastructure;
-using Shipping.Infrastructure.Observability;
 using Shipping.TestSupport;
 using Shipping.TestSupport.Outbox;
 using Common.Application;

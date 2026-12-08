@@ -1,5 +1,4 @@
 using Ordering.Infrastructure;
-using Ordering.Infrastructure.Observability;
 using Ordering.TestSupport;
 using Ordering.TestSupport.Outbox;
 using Common.Application;

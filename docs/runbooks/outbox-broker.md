@@ -4,7 +4,7 @@
 |---|---|
 | Alert | `OutboxBrokerLaneStalled`, in `deploy/observability/alerts/platform-alerts.yaml` |
 | Condition | `outbox.oldest.age{lane="Broker"}` > 2 minutes |
-| Signal | `OutboxMetrics`, the service's `Infrastructure/Observability` ([§13.6](../backend-architecture/13-observability.md)) |
+| Signal | `OutboxMetrics`, in `src/BuildingBlocks/Common.Infrastructure/Outbox` ([§13.6](../backend-architecture/13-observability.md)) |
 | Owner | Platform — a broker-lane stall is usually a shared-broker fault ([§13.8](../backend-architecture/13-observability.md)) |
 
 ## Whose service

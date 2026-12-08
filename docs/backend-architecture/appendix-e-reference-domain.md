@@ -506,6 +506,7 @@ line fails `ValidateOnBuild` rather than failing silently.
 
         services.AddSingleton<IOutboxStats>(sp =>
             new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
+        services.AddSingleton(new OutboxMeter("Ordering.Outbox"));
         services.AddSingleton<OutboxMetrics>();
 
         // Constructs the metrics singletons at start, before the bus, so they exist for the first message (§13.6).
@@ -2012,7 +2013,7 @@ meter, and a service's own meters are `Catalog.*` by that rule.
 | §13.3, the business-metrics type | `src/Services/<Service>/<Service>.Application/Orders/OrderMetrics.cs`, `namespace <Service>.Application.Orders;`, `factory.Create("<Service>.Orders")` | `src/Services/Ordering/Ordering.Application/Orders/OrderMetrics.cs`, `namespace Ordering.Application.Orders;`, `factory.Create("Ordering.Orders")` |
 | §13.3, the projection that records it | `<Service>.Infrastructure/Projections/` | `Ordering.Infrastructure/Projections/` |
 | §13.5, the readiness registration | `Add<Service>Infrastructure` in `src/Services/<Service>/<Service>.Infrastructure/DependencyInjection.cs`, `GetConnectionString("<Service>")` | `AddOrderingInfrastructure` in `src/Services/Ordering/Ordering.Infrastructure/DependencyInjection.cs`, `GetConnectionString("Ordering")` |
-| §13.6, the outbox gauges and their registration | `src/Services/<Service>/<Service>.Infrastructure/Observability/`, the same `DependencyInjection.cs` | `src/Services/Ordering/Ordering.Infrastructure/Observability/`, Ordering's `DependencyInjection.cs` |
+| §13.6, the outbox gauges' registration and the initialiser | `new OutboxMeter("<Service>.Outbox")` in the same `DependencyInjection.cs`, `src/Services/<Service>/<Service>.Infrastructure/Observability/` | `new OutboxMeter("Ordering.Outbox")` in Ordering's `DependencyInjection.cs`, `src/Services/Ordering/Ordering.Infrastructure/Observability/` |
 | §13.6, where `OrderMetrics` lives and its registration test | `<Service>.Application`, `tests/<Service>.Api.Tests/MetricsRegistrationTests.cs` | `Ordering.Application`, `tests/Ordering.Api.Tests/MetricsRegistrationTests.cs` |
 | §14.1, a service's migrator and API unit | `<service>-migrator`, `<service>-api`, `<Service>.Migrator`, `<Service>.Api`, `<SERVICE>_CONNECTION` | `deploy/compose/services/ordering.yml`, the unit below |
 | §14.1, running a host under the override | `<Service>.Api`, `ConnectionStrings__<Service>`, `<service>-svc` | `Ordering.Api`, `ConnectionStrings__Ordering`, `ordering-svc` |

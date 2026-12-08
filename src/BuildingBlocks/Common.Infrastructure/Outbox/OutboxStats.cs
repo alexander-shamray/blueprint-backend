@@ -1,23 +1,21 @@
 using System.Data;
 using Common.Application;
-using Common.Infrastructure.Outbox;
 using Dapper;
 using Microsoft.Extensions.Caching.Memory;
 
-namespace Privacy.Infrastructure.Observability;
+namespace Common.Infrastructure.Outbox;
 
 /// <summary>§13.6's <see cref="IOutboxStats"/> over three aggregate queries, briefly cached.</summary>
 /// <remarks>It throws, and <see cref="OutboxMetrics"/> contains that into an absent series.</remarks>
-internal sealed class OutboxStats : IOutboxStats, IDisposable
+public sealed class OutboxStats : IOutboxStats, IDisposable
 {
-    /// <summary>Shows a stall within one export interval, yet damps a burst of scrapes.</summary>
-    /// <remarks>Per question and lane, as §13.6 specifies; <c>GetOrCreate</c> takes no lock.</remarks>
+    /// <summary>Per question and lane: shows a stall within one export interval, yet damps a burst.</summary>
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(5);
 
     /// <summary>Bounds each statement, because gauge callbacks run on the metric reader's own thread.</summary>
     private const int CommandTimeoutSeconds = 2;
 
-    /// <summary>The open, which a command timeout does not bound; <c>AddPrivacyInfrastructure</c> applies it.</summary>
+    /// <summary>The open, which a command timeout does not bound; each service's registration applies it.</summary>
     public const int ConnectTimeoutSeconds = 2;
 
     private readonly IDbConnectionFactory _connections;

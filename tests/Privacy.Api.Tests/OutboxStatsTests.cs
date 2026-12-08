@@ -1,5 +1,4 @@
 using Privacy.Infrastructure;
-using Privacy.Infrastructure.Observability;
 using Privacy.TestSupport;
 using Privacy.TestSupport.Outbox;
 using Common.Application;

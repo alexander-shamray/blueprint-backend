@@ -32,6 +32,9 @@ internal sealed class RecordedMeasurements : IDisposable
             Tags.FirstOrDefault(t => t.Key == name).Value?.ToString();
     }
 
+    /// <summary>Asks the observable instruments for their values, which nothing pushes.</summary>
+    public void Collect() => _listener.RecordObservableInstruments();
+
     /// <summary>Every measurement one instrument took, in order.</summary>
     public IReadOnlyList<Measurement> For(string instrument)
     {

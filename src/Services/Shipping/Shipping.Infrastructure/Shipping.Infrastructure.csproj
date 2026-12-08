@@ -11,7 +11,7 @@
     <!-- The bus (§9); no RabbitMQ health-check package, as AddMassTransit registers the bus check itself. -->
     <PackageReference Include="MassTransit.RabbitMQ" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
-    <!-- The stats types' brief cache of §13.6's gauge reads. -->
+    <!-- ShipmentStats' MemoryCache (§13.6), named directly though Common.Infrastructure carries it. -->
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
     <!-- The carrier's typed client (§3.1's anti-corruption layer) and the address read's pipeline. -->
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
