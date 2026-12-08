@@ -179,6 +179,14 @@ no longer holds, and the metric and its alert are done, so the review is not
 stays once the alert has cleared. "A write moves the row's `asOf` with nothing a
 client can see changed" no longer holds either.
 
+**Amended by
+[ADR-270](ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)**:
+`Captured` is reached from `OnDelivery` as well as from `Authorised`. The
+table's second row no longer holds of an `OnDelivery` intent: a despatch finds
+nothing to do there, and `CapturePayment` is refused under a code of its own.
+`PaymentCaptureFailed` is also what a payment refused or collected short on
+delivery publishes, and in the second case the intent is `Captured`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

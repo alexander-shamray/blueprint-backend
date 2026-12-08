@@ -205,6 +205,12 @@ refund events' meaning" is done.
 [ADR-259](ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)**:
 of the work this record lists as owed, the conformance image is done.
 
+**Amended by
+[ADR-270](ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)**:
+the table above has rows of its own for an intent that is `OnDelivery`, whose
+money this ingress is the only way to record. A `declined` report for one leaves
+the intent where it is, and a `captured` one for less than was due is applied.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
