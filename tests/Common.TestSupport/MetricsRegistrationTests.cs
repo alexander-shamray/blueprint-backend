@@ -9,17 +9,20 @@ using Xunit;
 namespace Common.TestSupport;
 
 /// <summary>§13.6's registration rules, over the <c>ServiceCollection</c> a service's own helpers fill.</summary>
-/// <remarks>Each service derives one with its own <c>MetricsInitialiser</c>, and no fixture (ADR-266).</remarks>
+/// <remarks>Each service host derives one with its own initialiser, and no fixture (ADR-266).</remarks>
 public abstract class MetricsRegistrationTests<TInitialiser>
     where TInitialiser : class, IHostedService
 {
-    /// <summary>Types deliberately not forced, each with the reason its instrument can go unbuilt.</summary>
+    /// <summary>Types deliberately not forced, each with the reason the initialiser need not build it.</summary>
     protected virtual IReadOnlyDictionary<Type, string> NotForced => ReadOnlyDictionary<Type, string>.Empty;
 
     /// <summary>Runs each host helper that registers a metrics type, over unreachable configuration (§12.4).</summary>
     protected abstract ServiceCollection BuildServices();
 
-    /// <summary>The metrics types those helpers register beside the two every service has.</summary>
+    /// <summary>The building blocks' types the host registers; a host that has no bus may lack the first.</summary>
+    protected virtual IReadOnlyCollection<Type> SharedMetrics => [typeof(MessagingMetrics), typeof(RequestMetrics)];
+
+    /// <summary>The metrics types those helpers register beside <see cref="SharedMetrics"/>.</summary>
     protected abstract IReadOnlyCollection<Type> OwnMetrics { get; }
 
     // The collection, not a built provider, which cannot enumerate its registrations.
@@ -58,7 +61,7 @@ public abstract class MetricsRegistrationTests<TInitialiser>
     [Fact]
     public void The_metrics_selector_actually_selects_something()
     {
-        Type[] known = [typeof(MessagingMetrics), typeof(RequestMetrics), .. OwnMetrics];
+        Type[] known = [.. SharedMetrics, .. OwnMetrics];
 
         known.ShouldBeSubsetOf(Registered());
     }
