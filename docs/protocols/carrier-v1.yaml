@@ -284,5 +284,4 @@ components:
           format: date-time
           description: >
             At most x-caller clockSkew ahead of Shipping's clock. The offset is
-            required: Shipping does not refuse a time without one, and reads it
-            as its own host's.
+            required.
