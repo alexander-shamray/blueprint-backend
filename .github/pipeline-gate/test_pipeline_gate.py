@@ -982,7 +982,7 @@ class RetryTests(Fixture):
                 self.assertIn("continue-on-error", attempts[0])
             first, second = (s for s in steps if s.get("uses", "").strip().startswith(pipeline_gate.SBOM_ACTION))
             self.assertNotEqual(first["artifact-name"].strip(), second["artifact-name"].strip(), job)
-            keep =[step for step in steps if "image-retries.txt" in step.get("path", "")]
+            keep = [step for step in steps if "image-retries.txt" in step.get("path", "")]
             self.assertEqual(len(keep), 1, job)
             self.assertTrue(keep[0]["uses"].startswith(pipeline_gate.NOTE_ARTIFACT_ACTION))
 
