@@ -263,6 +263,30 @@ class CorrelationDashboardTests(unittest.TestCase):
 
         self.assertTrue(any("`correlation_id`" in f for f in found), found)
 
+    def test_a_wrong_name_is_refused_however_the_variable_is_spelled(self) -> None:
+        for value in ('`$correlation_id`', '"${correlation_id:raw}"', '".*$correlation_id.*"'):
+            with self.subTest(value=value):
+                found = self.failures(
+                    ("loki", {"expr": '{service_name=~".+"} | CorrelationId="$correlation_id"'}),
+                    ("loki", {"expr": '{service_name=~".+"} | RequestId=~' + value}))
+
+                self.assertTrue(any("`RequestId`" in f for f in found), found)
+
+    def test_a_data_source_named_as_a_string_is_refused_rather_than_a_crash(self) -> None:
+        root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        (root / "dashboards").mkdir()
+        (root / "dashboards" / "old.json").write_text(
+            '{"panels": [{"datasource": "Loki", "targets": [{"expr": "x"}]}]}', encoding="utf-8")
+
+        with (
+            mock.patch.object(check, "OBSERVABILITY", root),
+            mock.patch.object(check, "failures", []) as failures,
+        ):
+            check.check_dashboards(set())
+
+        self.assertTrue(any("`Loki`" in f for f in failures), failures)
+
     def test_a_dashboard_that_never_filters_on_the_scope_key_is_refused(self) -> None:
         found = self.failures(("loki", {"expr": '{service_name=~".+"} | trace_id="$correlation_id"'}))
 
