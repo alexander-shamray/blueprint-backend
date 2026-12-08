@@ -99,10 +99,12 @@ about the pyramid. Where they disagree, this chapter wins.
 > stage is counted rather than trusted (`docs/testing.md`). Every test
 > project under `tests/` references `xunit.v3`, and takes the runner's
 > extensions from `Directory.Build.props` by its name. The `*.TestSupport`
-> libraries reference neither: they are not test projects (§4.1), hold no
-> `[Fact]`, and take the fixture contract from `xunit.v3.extensibility.core`
-> instead, which is what lets a library share a fixture without becoming a
-> suite.
+> libraries reference neither: they are not test projects (§4.1), and take the
+> fixture contract from `xunit.v3.extensibility.core` instead, which is what
+> lets a library share a fixture without becoming a suite. A service's holds
+> no `[Fact]`. `Common.TestSupport` holds some, in abstract classes alone, and
+> each runs in the test projects that derive from it
+> ([ADR-265](adr/ADR-265-a-suite-every-service-runs-alike-is-an-abstract-class-in-commontestsupport-2465-adding-to-adr-056.md)).
 
 ## 12.2 The TDD cycle applied
 
@@ -145,7 +147,9 @@ red test; make it compile first, then watch it fail.
 > forbids underscores in member names and [ADR-019](adr/ADR-019-warnings-are-errors-and-the-editorconfig-is-a-build-input.md)
 > makes an analyser warning an error, so the name above fails the build until
 > the rule is turned off. `Directory.Build.props` turns it off for projects
-> whose name ends `Tests` and nowhere else. The convention wins because a test
+> whose name ends `Tests` and for `Common.TestSupport`, whose shared suites
+> ([ADR-265](adr/ADR-265-a-suite-every-service-runs-alike-is-an-abstract-class-in-commontestsupport-2465-adding-to-adr-056.md))
+> are named the same way, and nowhere else. The convention wins because a test
 > name is read in a failure report by somebody who is not looking at the code,
 > and `CannotCancelAnOrderThatHasShipped` is worse at that job than the
 > underscores are at anything.

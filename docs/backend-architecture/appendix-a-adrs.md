@@ -271,6 +271,7 @@ decision looks wrong.
 | **ADR-262** | [Each redelivery check is excused by itself, and the conformance image carries the checks alone (#2426), amending ADR-259](adr/ADR-262-each-redelivery-check-is-excused-by-itself-and-the-conformance-image-carries-the-checks-alone-2426-amending-adr-259.md) |
 | **ADR-263** | [The building blocks a service is built from are published as one set of prerelease packages (#2459), amending ADR-149](adr/ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md) |
 | **ADR-264** | [The outbox, inbox and marker tables are mapped once, in the building block (#2465), amending ADR-037 and ADR-041](adr/ADR-264-the-outbox-inbox-and-marker-tables-are-mapped-once-in-the-building-block-2465-amending-adr-037-and-adr-041.md) |
+| **ADR-265** | [A suite every service runs alike is an abstract class in Common.TestSupport (#2465), adding to ADR-056](adr/ADR-265-a-suite-every-service-runs-alike-is-an-abstract-class-in-commontestsupport-2465-adding-to-adr-056.md) |
 
 ---
 
