@@ -9,7 +9,7 @@ and it fails naming the row and the name that differ.
 
 | Subcommand | Refuses | Reads |
 |---|---|---|
-| `check` | a name a row's Publishes, Consumes or Accepts cell holds and its host's code does not, and the reverse; a host under `src/Services/` or `src/BFF/` with no row, and a row with no host; a name in a Consumes cell that is not in exactly one Publishes cell, and a name in a Publishes cell that is in no Consumes cell, which are §3.2's own two closure comparisons; and an `owed.txt` line that is malformed or no longer a difference | §3.2's table, and per host the contract types its `*IntegrationEventMapper.cs` maps to, the events its endpoints bind with `ConfigureConsumer<IntegrationEventConsumer<T>>`, the `Event<T>` properties of a `MassTransitStateMachine<TState>` its endpoints bind with `ConfigureSaga<TState>`, and the commands it binds with `ConfigureConsumer<CommandConsumer<T, …>>` |
+| `check` | a name a row's Publishes, Consumes or Accepts cell holds and its host's code does not, and the reverse; a host under `src/Services/` or `src/BFF/` with no row, and a row with no host; a name in a Consumes cell that is not in exactly one Publishes cell, and a name in a Publishes cell that is in no Consumes cell and no `outside.txt` line, which are §3.2's own two closure comparisons; an `owed.txt` line that is malformed or no longer a difference; and an `outside.txt` line that is malformed or no longer true | §3.2's table, and per host the contract types its `*IntegrationEventMapper.cs` maps to, the events its endpoints bind with `ConfigureConsumer<IntegrationEventConsumer<T>>`, the `Event<T>` properties of a `MassTransitStateMachine<TState>` its endpoints bind with `ConfigureSaga<TState>`, and the commands it binds with `ConfigureConsumer<CommandConsumer<T, …>>` |
 | `report` | nothing | the same code, printed as JSON per host: the table the code implies, for a sibling repository's broker map to compare with |
 
 **Bound, not registered.** An `AddConsumer` line with no `ConfigureConsumer`
@@ -28,6 +28,11 @@ until it is deleted, so the list empties itself as the work lands.
 **Nothing is committed but the check.** The generated table is printed, never
 written to the tree: a committed copy would be a second owner of §3.2's facts,
 and the diff against the appendix is what the gate is for.
+
+**`outside.txt` is the one way an event may have a publisher and no consumer
+here**: the service that consumes it is an adopter's, and the line names the ADR
+that says so. Nothing checks that such a service exists. A line fails once a row
+consumes its event or its host stops publishing it.
 
 ## How it runs
 

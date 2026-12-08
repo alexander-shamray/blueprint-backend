@@ -59,6 +59,7 @@ class Fixture(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.owed = self.root / "owed.txt"
+        self.outside = self.root / "outside.txt"
         self.write(str(messaging_gate.TABLE_FILE), TABLE_TEXT)
         for path, text in FILES.items():
             self.write(path, text)
@@ -75,7 +76,7 @@ class Fixture(unittest.TestCase):
         target.write_text(text.replace(old, new), encoding="utf-8")
 
     def check(self) -> list[str]:
-        return messaging_gate.check(self.root, self.owed)
+        return messaging_gate.check(self.root, self.owed, self.outside)
 
 
 class TableAgainstCode(Fixture):
@@ -223,6 +224,33 @@ class Closure(Fixture):
             "§3.2 has OrderShipped consumed and published by [], not exactly one row"])
 
     def test_a_published_event_no_row_consumes_is_caught(self) -> None:
+        self.leave_order_placed_unread()
+
+        self.assertEqual(self.check(), ["§3.2 has OrderPlaced published by ['Ordering'] and consumed by no row"])
+
+    def test_an_event_consumed_outside_is_excused_and_only_for_the_host_the_line_names(self) -> None:
+        self.leave_order_placed_unread()
+        self.outside.write_text("# a comment\nOrdering OrderPlaced ADR-001\n", encoding="utf-8")
+        self.assertEqual(self.check(), [])
+
+        self.outside.write_text("Catalog OrderPlaced ADR-001\n", encoding="utf-8")
+        problems = self.check()
+        self.assertIn("§3.2 has OrderPlaced published by ['Ordering'] and consumed by no row", problems)
+        self.assertTrue(any(p.startswith("outside.txt says Catalog publishes OrderPlaced") for p in problems), problems)
+
+    def test_a_line_for_an_event_a_row_consumes_is_caught(self) -> None:
+        self.outside.write_text("Ordering OrderPlaced ADR-001\n", encoding="utf-8")
+
+        problems = self.check()
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("outside.txt says Ordering publishes OrderPlaced"), problems)
+
+    def test_a_line_that_names_no_record_is_refused(self) -> None:
+        self.outside.write_text("Ordering OrderPlaced #471\n", encoding="utf-8")
+
+        self.assertIn("outside.txt:1 is not `<host> <event> ADR-<nnn>`", self.check()[0])
+
+    def leave_order_placed_unread(self) -> None:
         appendix = str(messaging_gate.TABLE_FILE)
         self.edit(appendix, "`OrderPlaced` (its own — the saga starts on it), ", "")
         self.edit(appendix, "| **Inventory** | StockItem | `StockLevelChanged` | `OrderPlaced` |",
@@ -232,8 +260,6 @@ class Closure(Fixture):
                      "src/BFF/Web.Bff/Messaging/DependencyInjection.cs",
                      "src/Services/Ordering/Ordering.Infrastructure/Messaging/OrderFulfilmentSaga.cs"):
             self.write(path, "")
-
-        self.assertEqual(self.check(), ["§3.2 has OrderPlaced published by ['Ordering'] and consumed by no row"])
 
 
 class Parser(Fixture):
