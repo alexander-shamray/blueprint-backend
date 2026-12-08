@@ -166,11 +166,11 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
                 });
         });
 
-        // A refused declare is retried for ever, so the budget is what turns a grant too narrow into a failure.
+        // A refused declare is retried for ever, and a cancelled start stops the bus with no limit of its own (#2555).
         using CancellationTokenSource bounded =
             CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         bounded.CancelAfter(DeliveryBudget);
-        await bus.StartAsync(bounded.Token);
+        await bus.StartAsync(bounded.Token).WaitAsync(DeliveryBudget * 2, TestContext.Current.CancellationToken);
 
         return bus;
     }
