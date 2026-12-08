@@ -236,4 +236,102 @@ public class ProviderVerdictTests
         ProviderVerdict.Apply(Authorised(), Reported(ProviderNotification.Declined), false, Now)
             .ShouldBe(NotificationOutcomes.Conflict);
     }
+
+    private static PaymentIntent DueOnDelivery()
+    {
+        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "cash", Now);
+        intent.ConfirmOnDelivery("ord_1", Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        return intent;
+    }
+
+    [Theory]
+    [InlineData(42.10, 1)]
+    [InlineData(30.00, 2)]
+    public void A_collection_on_delivery_is_applied_and_a_short_one_reports_its_shortfall(decimal amount, int raised)
+    {
+        PaymentIntent intent = DueOnDelivery();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, amount), false, Now)
+            .ShouldBe(NotificationOutcomes.Applied);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.CapturedAmount.ShouldBe(amount);
+        intent.DomainEvents.Count.ShouldBe(raised);
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, 12.10m), false, Now)
+            .ShouldBe(NotificationOutcomes.Repeat, "an order is collected once, whatever a second report says");
+        intent.CapturedAmount.ShouldBe(amount);
+    }
+
+    [Theory]
+    [InlineData(42.11, "EUR")]
+    [InlineData(42.10, "USD")]
+    [InlineData(0.00, "EUR")]
+    public void A_collection_that_is_not_of_this_payments_money_moves_nothing(decimal amount, string currency)
+    {
+        PaymentIntent intent = DueOnDelivery();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, amount, currency), false, Now)
+            .ShouldBe(NotificationOutcomes.Mismatch);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(null, DeclineReasons.RefusedOnDelivery)]
+    [InlineData("goods_damaged", "goods_damaged")]
+    public void A_refusal_on_delivery_fails_the_capture_once_and_a_later_collection_still_applies(
+        string? reason,
+        string kept)
+    {
+        PaymentIntent intent = DueOnDelivery();
+        ReportedPayment refused = new(ProviderNotification.Declined, 0m, "EUR", reason);
+
+        ProviderVerdict.Apply(intent, refused, false, Now).ShouldBe(NotificationOutcomes.Applied);
+        ProviderVerdict.Apply(intent, refused, false, Now).ShouldBe(NotificationOutcomes.Repeat);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
+        intent.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentCaptureFailedDomainEvent(intent.Id, kept, Now));
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, Now)
+            .ShouldBe(NotificationOutcomes.Applied);
+    }
+
+    [Fact]
+    public void A_collection_for_a_cancelled_order_is_late_and_keeps_the_money_on_record()
+    {
+        PaymentIntent intent = DueOnDelivery();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), true, Now)
+            .ShouldBe(NotificationOutcomes.Late);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured, "a refund returns what is recorded as taken");
+        intent.DomainEvents.OfType<PaymentReportedAfterCancellationDomainEvent>().ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void A_refusal_for_a_cancelled_order_says_nothing_new()
+    {
+        PaymentIntent intent = DueOnDelivery();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Declined), true, Now)
+            .ShouldBe(NotificationOutcomes.Repeat);
+
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_hold_reported_for_a_payment_due_on_delivery_is_a_conflict()
+    {
+        PaymentIntent intent = DueOnDelivery();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised), false, Now)
+            .ShouldBe(NotificationOutcomes.Conflict);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
+    }
 }

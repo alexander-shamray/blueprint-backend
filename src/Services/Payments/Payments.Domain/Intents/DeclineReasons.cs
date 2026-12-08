@@ -11,4 +11,10 @@ public static class DeclineReasons
 
     /// <summary>ADR-241's: a channel reported a decline and gave no code of its own.</summary>
     public const string DeclinedByProvider = "declined_by_provider";
+
+    /// <summary>ADR-270's: nothing was collected on delivery, and the report gave no code of its own.</summary>
+    public const string RefusedOnDelivery = "refused_on_delivery";
+
+    /// <summary>ADR-270's: less was collected on delivery than the order came to.</summary>
+    public const string CollectedShort = "collected_short";
 }

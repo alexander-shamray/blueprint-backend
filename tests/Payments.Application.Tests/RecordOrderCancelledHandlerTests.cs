@@ -434,6 +434,26 @@ public class RecordOrderCancelledHandlerTests
     }
 
     [Fact]
+    public async Task A_payment_due_on_delivery_has_nothing_to_release_or_return()
+    {
+        OrderId order = OrderId.New();
+        PaymentIntent intent = PaymentIntent.Open(order, 42.10m, "EUR", "cash", Now.AddHours(-1));
+        intent.ConfirmOnDelivery("ord_1", Now.AddHours(-1)).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        _intents.Seed(intent);
+
+        await Handler().HandleAsync(
+            new RecordOrderCancelledCommand(order.Value, Now),
+            TestContext.Current.CancellationToken);
+
+        _provider.Voids.ShouldBeEmpty();
+        _provider.Refunds.ShouldBeEmpty();
+        _refunds.Added.ShouldBeEmpty();
+        intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery, "a late collection must still find it");
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task The_void_goes_to_the_channel_the_intent_was_opened_on()
     {
         OrderId order = OrderId.New();

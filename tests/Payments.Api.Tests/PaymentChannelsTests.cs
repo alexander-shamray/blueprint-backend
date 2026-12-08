@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Payments.Application;
 using Payments.Application.Provider;
 using Payments.Infrastructure.Provider;
 using Payments.TestSupport;
@@ -166,6 +167,82 @@ public sealed class PaymentChannelsTests : IDisposable
             channels.For("default").StartAsync(Start(), ct));
         _first.LogEntries.Count.ShouldBe(sentBefore, "an open circuit sends nothing");
     }
+
+    [Fact]
+    public async Task A_channel_collected_on_delivery_is_its_kind_and_its_secret_and_dials_nobody()
+    {
+        Dictionary<string, string?> settings = Channel("default", "https://psp.example/");
+        Merge(settings, OnDelivery("cash"));
+        using ServiceProvider services = Build(settings, Environments.Production);
+        IPaymentProvider cash = services.GetRequiredService<IPaymentChannels>().For("cash");
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        (await cash.StartAsync(Start(), ct)).ShouldBe(new StartResult.OnDelivery(Order.ToString()));
+        (await cash.FindAsync("start:1", ct)).ShouldBeNull("nothing is ever held for a payment with no answer");
+        (await cash.RefundAsync(new RefundRequest(Order, "ord_1", 1m, "EUR", "goodwill"), ct))
+            .ShouldBe(new RefundResult.AwaitingReport());
+    }
+
+    [Fact]
+    public async Task A_channel_collected_on_delivery_faults_rather_than_act_on_a_payment_it_never_held()
+    {
+        // A channel's name whose kind changed under its open payments: an answer here would lose a provider's hold.
+        using ServiceProvider services = Build(OnDelivery("default"));
+        IPaymentProvider cash = services.GetRequiredService<IPaymentChannels>().For("default");
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        await Should.ThrowAsync<PaymentMismatchException>(() => cash.VoidAsync(new VoidRequest(Order, "psp_1"), ct));
+        await Should.ThrowAsync<PaymentMismatchException>(() => cash.GetAsync("psp_1", ct));
+        await Should.ThrowAsync<PaymentMismatchException>(
+            () => cash.CaptureAsync(new CaptureRequest(Order, "psp_1", 1m, "EUR"), ct));
+    }
+
+    [Theory]
+    [InlineData("OnDelivery")]
+    [InlineData("card")]
+    public void A_kind_that_is_not_the_one_there_is_refuses_to_start(string kind)
+    {
+        Dictionary<string, string?> settings = OnDelivery("default");
+        settings["Payments:Channels:default:Kind"] = kind;
+
+        string message = Refusal(settings);
+
+        message.ShouldContain("Payments:Channels:default:Kind");
+        message.ShouldNotContain($"'{kind}'");
+    }
+
+    [Theory]
+    [InlineData("BaseUrl")]
+    [InlineData("ApiKey")]
+    [InlineData("ReturnUrl")]
+    [InlineData("Description")]
+    [InlineData("Locale")]
+    public void A_channel_collected_on_delivery_states_nothing_of_a_provider(string key)
+    {
+        Dictionary<string, string?> settings = OnDelivery("default");
+        settings[$"Payments:Channels:default:{key}"] = "stated";
+
+        Refusal(settings).ShouldContain($"Payments:Channels:default:{key}");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void A_channel_collected_on_delivery_with_nothing_to_sign_its_reports_refuses_to_start(string? value)
+    {
+        Dictionary<string, string?> settings = OnDelivery("default");
+        settings["Payments:Channels:default:NotificationSecret"] = value;
+
+        Refusal(settings).ShouldContain("Payments:Channels:default:NotificationSecret");
+    }
+
+    private static Dictionary<string, string?> OnDelivery(string name) =>
+        new()
+        {
+            ["Payments:DefaultChannel"] = "default",
+            [$"Payments:Channels:{name}:Kind"] = "on-delivery",
+            [$"Payments:Channels:{name}:NotificationSecret"] = PaymentsApiFactory.LocalNotificationSecret
+        };
 
     // Loopback only: the default binds every interface, which a workstation's firewall stops to ask about.
     internal static WireMockServer Loopback() =>

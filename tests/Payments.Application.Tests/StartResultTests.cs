@@ -64,7 +64,7 @@ public class StartResultTests
     }
 
     [Fact]
-    public void The_four_results_are_the_only_four()
+    public void The_five_results_are_the_only_five()
     {
         // Every type in the assembly, public or not: a record's copy
         // constructor is protected, so a nested type is not the only one
@@ -74,7 +74,7 @@ public class StartResultTests
             .Where(t => t.IsSubclassOf(typeof(StartResult)))
             .Select(t => t.Name)
             .ShouldBe(
-                ["Authorised", "Captured", "Declined", "ActionRequired"],
+                ["Authorised", "Captured", "Declined", "ActionRequired", "OnDelivery"],
                 ignoreOrder: true,
                 "a transient fault is an exception, so it can never reach the saga as a decline");
     }

@@ -43,6 +43,12 @@ public sealed class ApplyStartResultHandler(
             new EventId(3, nameof(UndoneAfterCancellation)),
             "Order {OrderId} was cancelled while its provider was asked; payment {Reference} was undone.");
 
+    private static readonly Action<ILogger, Guid, string, Exception?> DueOnDelivery =
+        LoggerMessage.Define<Guid, string>(
+            LogLevel.Information,
+            new EventId(4, nameof(DueOnDelivery)),
+            "Payment for order {OrderId} is due on delivery as {Reference}; nothing is held.");
+
     public async Task<Result<StartApplied>> HandleAsync(ApplyStartResultCommand command, CancellationToken ct)
     {
         OrderId order = new(command.OrderId);
@@ -73,6 +79,11 @@ public sealed class ApplyStartResultHandler(
                     PaymentAction action = new(waiting.Action.Kind, waiting.Action.Payload, waiting.ExpiresAt);
                     if (intent.RequireAction(waiting.Reference, action, now))
                         AwaitingCustomer(log, order.Value, waiting.Reference, null);
+                    break;
+
+                case StartResult.OnDelivery due:
+                    if (intent.ConfirmOnDelivery(due.Reference, now))
+                        DueOnDelivery(log, order.Value, due.Reference, null);
                     break;
 
                 // ADR-234: money taken in one step goes back at once, as a refund of its own (ADR-258).

@@ -47,7 +47,8 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         OrderId = e.OrderId.Value,
         Reference = e.Reference,
         Amount = PaymentAmounts.AtExponent(e.Amount, e.Currency),
-        Currency = e.Currency
+        Currency = e.Currency,
+        OnDelivery = e.OnDelivery
     };
 
     private static PaymentDeclined ToContract(PaymentDeclinedDomainEvent e) => new()

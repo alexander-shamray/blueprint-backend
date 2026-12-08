@@ -23,6 +23,7 @@
     "Currency": "required System.String",
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
+    "OnDelivery": "System.Boolean",
     "OrderId": "required System.Guid",
     "Reference": "required System.String"
   },

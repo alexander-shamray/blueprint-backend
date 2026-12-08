@@ -21,6 +21,10 @@ public static class RefundAnswers
                 refund.Fail(declined.Reason, now);
                 break;
 
+            // ADR-270: accepted too, with no check owed, since the channel has nobody to ask.
+            case RefundResult.AwaitingReport:
+                break;
+
             // Accepted: a notification settles it, or the reconciliation loop where none comes.
             default:
                 intent.AwaitRefund(now);

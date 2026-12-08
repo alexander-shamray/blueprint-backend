@@ -23,10 +23,11 @@ public sealed class ChannelCoverageCheckTests(ServiceFixture fixture) : IAsyncLi
         await IntentAsync("Authorised", "retired");
         await IntentAsync("Authorised", "moved");
         await IntentAsync("Captured", "kept");
+        await IntentAsync("OnDelivery", "collected");
         await IntentAsync("Authorised", PaymentsApiFactory.Channel);
 
         (await Check().UnconfiguredAsync(TestContext.Current.CancellationToken))
-            .ShouldBe(["kept", "moved", "retired"]);
+            .ShouldBe(["collected", "kept", "moved", "retired"]);
     }
 
     [Fact]

@@ -44,6 +44,18 @@ public class PaymentsIntegrationEventMapperTests
         contract.Currency.ShouldBe("EUR");
         contract.OccurredAt.ShouldBe(Raised);
         contract.MessageId.ShouldNotBe(Guid.Empty);
+        contract.OnDelivery.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_payment_due_on_delivery_says_that_nothing_is_held()
+    {
+        Mapper()
+            .Map([new PaymentAuthorisedDomainEvent(OrderId.New(), "ord_1", 42.10m, "EUR", Raised, OnDelivery: true)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<PaymentAuthorised>()
+            .OnDelivery
+            .ShouldBeTrue();
     }
 
     [Fact]

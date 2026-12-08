@@ -17,6 +17,11 @@ public static class DependencyInjection
     public const string DefaultChannelKey = $"{Section}:DefaultChannel";
     public const string ChannelsKey = $"{Section}:Channels";
 
+    /// <summary>The kind of a channel that has no provider; every other channel states none (ADR-270).</summary>
+    public const string OnDeliveryKind = "on-delivery";
+
+    public static string KindKey(string channel) => $"{ChannelsKey}:{channel}:Kind";
+
     public static string BaseUrlKey(string channel) => $"{ChannelsKey}:{channel}:BaseUrl";
 
     // The setting's name, never its value.
@@ -83,7 +88,10 @@ public static class DependencyInjection
         if (coverageCheck)
             services.AddHostedService<ChannelCoverageCheck>();
 
-        foreach (PaymentChannelSettings channel in channels.Values)
+        // The factory itself, which a host whose every channel is collected on delivery still resolves (ADR-270).
+        services.AddHttpClient();
+
+        foreach (PaymentChannelSettings channel in channels.Values.Where(c => c.BaseAddress is not null))
             AddClient(services, channel);
 
         return services;
@@ -98,6 +106,9 @@ public static class DependencyInjection
     {
         string baseUrlKey = BaseUrlKey(name);
         string apiKeyKey = ApiKeyKey(name);
+
+        if (Optional(configuration[KindKey(name)]) is { } kind)
+            return ReadOnDelivery(configuration, name, kind);
 
         string? configured = configuration[baseUrlKey];
         if (string.IsNullOrWhiteSpace(configured))
@@ -152,6 +163,43 @@ public static class DependencyInjection
             Optional(configuration[DescriptionKey(name)]),
             Optional(configuration[LocaleKey(name)]),
             Optional(configuration[NotificationSecretPreviousKey(name)]));
+    }
+
+    /// <summary>A channel collected on delivery, which is its name and the secret its reports are signed with.</summary>
+    private static PaymentChannelSettings ReadOnDelivery(IConfiguration configuration, string name, string kind)
+    {
+        // Not echoed, as a refused name is not. Exactly, since a misspelt kind read as a provider would be refused
+        // for an address it should not have.
+        if (!string.Equals(kind, OnDeliveryKind, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"{KindKey(name)} is not '{OnDeliveryKind}', the one kind a channel states; " +
+                "a channel with a provider states none (ADR-270).");
+        }
+
+        // A channel half one kind and half the other is a mistake in one of them, and which one is not a guess to make.
+        string[] providers =
+            [BaseUrlKey(name), ApiKeyKey(name), ReturnUrlKey(name), DescriptionKey(name), LocaleKey(name)];
+        if (providers.FirstOrDefault(key => Optional(configuration[key]) is not null) is { } stated)
+        {
+            throw new InvalidOperationException(
+                $"{stated} is configured, and a channel whose kind is '{OnDeliveryKind}' has no provider (ADR-270).");
+        }
+
+        // Required here alone: the report is the only way such a payment's money is ever recorded.
+        string? secret = Optional(configuration[NotificationSecretKey(name)]);
+        if (secret is null)
+        {
+            throw new InvalidOperationException(
+                $"{NotificationSecretKey(name)} is not configured. Nothing could report what the channel collected.");
+        }
+
+        return new PaymentChannelSettings(
+            name,
+            BaseAddress: null,
+            ApiKey: null,
+            secret,
+            NotificationSecretPrevious: Optional(configuration[NotificationSecretPreviousKey(name)]));
     }
 
     private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;

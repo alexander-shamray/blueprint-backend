@@ -247,4 +247,22 @@ public class TakeCaptureHandlerTests
 
         _provider.Captures.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
     }
+
+    [Fact]
+    public async Task A_dispatch_takes_nothing_that_is_due_on_delivery_and_an_amount_asked_for_is_refused()
+    {
+        PaymentIntent intent = PaymentIntent.Open(_order, 42.10m, "EUR", "cash", Now.AddMinutes(-30));
+        intent.ConfirmOnDelivery("ord_1", Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        _intents.Seed(intent);
+
+        (await CaptureAsync()).Value.Outcome.ShouldBe(CaptureOutcome.Unchanged);
+        Result asked = await CaptureAsync(40m, "EUR");
+
+        asked.Error.ShouldBe(CaptureErrors.CollectedOnDelivery);
+        asked.Error.Type.ShouldBe(ErrorType.Rule, "a refusal is acknowledged and counted, never retried (§9.8)");
+        _provider.Captures.ShouldBeEmpty();
+        intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
 }
