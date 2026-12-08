@@ -493,7 +493,7 @@ ones a reader would otherwise go looking for in this section and fail to find:
 |---|---|---|
 | `RequestMetrics` | here, `Common.Application` | `request.duration` — the command and query p95 rows |
 | `MessagingMetrics` | here, `Common.Infrastructure` | `messaging.delivery.lag`, `projection.lag` |
-| `OutboxMetrics` | §13.6, each publishing service's `*.Infrastructure` | `outbox.oldest.age`, read once per lane |
+| `OutboxMetrics` | §13.6, `Common.Infrastructure`; registered by each publishing service | `outbox.oldest.age`, read once per lane |
 | ASP.NET Core instrumentation | the framework, enabled in §13.2 | `http.server.request.duration` — the availability row |
 
 `RequestMetrics` is Application because `LoggingBehavior` injects it and the
@@ -1506,12 +1506,16 @@ exception.
 All three gauges carry `lane`, so one query serves both lanes and every alert
 above can say which one it is talking about. The constructor and its per-lane
 read, from `OutboxMetrics.cs` in
-`src/Services/<Service>/<Service>.Infrastructure/Observability/`:
+`src/BuildingBlocks/Common.Infrastructure/Outbox/`:
 
 ```csharp
-    public OutboxMetrics(IMeterFactory factory, IOutboxStats stats, ILogger<OutboxMetrics> logger)
+    public OutboxMetrics(
+        IMeterFactory factory,
+        OutboxMeter outboxMeter,
+        IOutboxStats stats,
+        ILogger<OutboxMetrics> logger)
     {
-        Meter meter = factory.Create(MeterName);
+        Meter meter = factory.Create(outboxMeter.Name);
 
         meter.CreateObservableGauge(
             "outbox.oldest.age",
@@ -1519,14 +1523,15 @@ read, from `OutboxMetrics.cs` in
             unit: "s",
             description: "Age of the oldest unprocessed row, per lane.");
 
-        // The growth alert needs a count, which the age gauge cannot supply (§13.6).
+        // Depth, per lane: the growth alert needs a count, which the age gauge cannot supply.
         meter.CreateObservableGauge(
             "outbox.pending.count",
             () => PerLane(lane => stats.PendingCount(lane), logger),
             unit: "{message}",
             description: "Unprocessed rows, per lane.");
 
-        // Per lane matters most here: a Broker abandonment and a Local one differ in blast radius and recovery.
+        // Per lane most of all: a Broker abandonment leaves other services uninformed, a Local one leaves
+        // this service's own read model wrong.
         meter.CreateObservableGauge(
             "outbox.abandoned.count",
             () => PerLane(lane => stats.AbandonedCount(lane), logger),
@@ -1534,8 +1539,10 @@ read, from `OutboxMetrics.cs` in
             description: "Rows past the attempt cap, per lane.");
     }
 
-    /// <summary>Lanes from the enum, so a new lane cannot be left without a gauge.</summary>
-    /// <remarks>Contained, since the collector abandons its pass on an exception (§13.6).</remarks>
+    /// <summary>One measurement per lane, read from the enum so that no lane can lack a gauge.</summary>
+    /// <remarks>
+    /// Contained, because the collector abandons its pass on an exception; <see cref="GaugeReadFailed"/> reports it.
+    /// </remarks>
     private static List<Measurement<double>> PerLane(Func<OutboxLane, double> read, ILogger logger)
     {
         List<Measurement<double>> measurements = [];
@@ -1550,7 +1557,7 @@ read, from `OutboxMetrics.cs` in
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // Every lane is dropped: one missing from a `max by (lane)` reads as a healthy zero, not as no data.
+                // Every lane dropped, not just this one: a lane missing from `max by (lane)` reads as a healthy zero.
                 GaugeReadFailed(logger, exception);
                 return [];
             }
@@ -1561,14 +1568,15 @@ read, from `OutboxMetrics.cs` in
         return measurements;
     }
 
-    /// <summary>The enum's name, as the <c>Lane</c> column stores it, so SQL, C# and PromQL agree.</summary>
+    /// <summary>The enum's own name, the spelling the <c>Lane</c> column and §9.4's dispatcher use too.</summary>
     private static KeyValuePair<string, object?> Tag(OutboxLane lane) =>
         new("lane", lane.ToString());
 ```
 
-`MeterName`, declared above it in the same file, is the contract with §13.2's
-service prefix: an instrument on a meter outside it is collected by nothing and
-alerted on in vain. The `lane` tag is the enum's own name, as the `Lane`
+`OutboxMeter` is the meter's name, which each publishing service registers
+because the type is shared and the name is not: it is the contract with §13.2's
+service prefix, and an instrument on a meter outside it is collected by nothing
+and alerted on in vain. The `lane` tag is the enum's own name, as the `Lane`
 column stores it and §9.4's dispatcher compares against it, because a
 hand-written lowercase tag would give one value three spellings across SQL, C#
 and PromQL, and an alert querying the wrong one matches no series and never
@@ -1581,9 +1589,9 @@ callback that throws does not fail alone: `RecordObservableInstruments`
 propagates and abandons the rest of the pass, so one failing read could stop
 unrelated observable instruments being collected. Every lane is dropped rather
 than only the failing one, because a lane missing from a `max by (lane)` reads
-as a healthy zero rather than as no data. `GaugeReadFailed`, also declared
-above, is the only thing that separates a contained failure from a healthy
-quiet lane, because both are an absent series.
+as a healthy zero rather than as no data. `GaugeReadFailed`, declared above the
+constructor in the same file, is the only thing that separates a contained
+failure from a healthy quiet lane, because both are an absent series.
 
 > **Containment answers a transient outage; the log is what answers a permanent
 > one.** An absent series is the right reading of a database that is briefly
@@ -1609,16 +1617,16 @@ behind it. The port is `IOutboxStats.cs`, beside `OutboxMetrics.cs`:
 
 ```csharp
 /// <summary>The three questions §13.6's gauges ask of the outbox table, each per lane.</summary>
-/// <remarks>The lane is not optional: the two lanes fail differently and need different people (§13.6).</remarks>
+/// <remarks>The lane is never optional: the two lanes fail differently and need different people (§13.6).</remarks>
 public interface IOutboxStats
 {
-    /// <summary>Seconds since the oldest unprocessed row, or zero when the lane is empty.</summary>
+    /// <summary>Seconds since the lane's oldest unprocessed row was raised, or zero when it is empty.</summary>
     double OldestAgeSeconds(OutboxLane lane);
 
     /// <summary>Unprocessed rows on this lane, abandoned ones included.</summary>
     int PendingCount(OutboxLane lane);
 
-    /// <summary>Unprocessed rows past §9.4's attempt cap, which will never be delivered.</summary>
+    /// <summary>Unprocessed rows on this lane past §9.4's attempt cap, which will never be delivered.</summary>
     int AbandonedCount(OutboxLane lane);
 }
 ```
@@ -1645,7 +1653,7 @@ The hint and the third query, from the constructor:
         // Named, since a plan compiled on an empty outbox can scan the clustered index while it stays cached (ADR-195).
         string unprocessed = $"{table.QualifiedName} WITH (INDEX({OutboxMessage.UnprocessedIndex}))";
 
-        // The dispatcher's cap (§9.4), not a copy that could drift from the loop it describes.
+        // The dispatcher's own cap, so this gauge cannot disagree with §9.4's claim loop.
         // A leased row may still be being tried, since the claim counts its attempt before the outcome (ADR-211).
         _abandonedSql =
             $"""
@@ -1671,7 +1679,7 @@ connection is open and SqlClient waits fifteen seconds for that by default.
 One without the other is a safeguard that is stated and absent:
 
 ```csharp
-    /// <summary><c>double</c> throughout: the age is one, and a count is widened for the gauge anyway.</summary>
+    /// <summary>One shape for all three; <c>double</c>, because the gauge widens a count anyway.</summary>
     private double Read(string key, string sql, OutboxLane lane) =>
         _cache.GetOrCreate(
             key,
@@ -1680,7 +1688,7 @@ One without the other is a safeguard that is stated and absent:
                 entry.AbsoluteExpirationRelativeToNow = CacheFor;
                 using IDbConnection connection = _connections.Create();
 
-                // MIN over an empty lane is NULL; COUNT never is, so one coalesce serves both.
+                // MIN over an empty lane is NULL, and COUNT never is, so one coalesce serves all three.
                 return connection.ExecuteScalar<double?>(
                     new CommandDefinition(
                         sql,
@@ -1718,6 +1726,7 @@ it refuse to start. Both of Infrastructure's metrics types are registered in
 
         services.AddSingleton<IOutboxStats>(sp =>
             new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
+        services.AddSingleton(new OutboxMeter("<Service>.Outbox"));
         services.AddSingleton<OutboxMetrics>();
 
         // Constructs the metrics singletons at start, before the bus, so they exist for the first message (§13.6).
@@ -1735,7 +1744,8 @@ Singleton registration alone is lazy: the instruments appear on first
 resolve, which for a class nothing injects is never. `MetricsInitialiser`
 forces construction at startup, for every one that exists, and it is
 registered by Infrastructure, which may reference Application; the reverse
-would not compile. It is `MetricsInitialiser.cs`, beside `OutboxMetrics.cs`:
+would not compile. It is `MetricsInitialiser.cs`, in
+`src/Services/<Service>/<Service>.Infrastructure/Observability/`:
 
 ```csharp
 /// <summary>Builds every metrics type at startup: an instrument never constructed does not exist (§13.6).</summary>
@@ -1945,15 +1955,16 @@ services those are, if any, is `OUTBOX_METRICS_EXEMPT` in
 precisely the silent case this section exists to prevent — arriving through a
 service missing from a series rather than through a metric nobody declared.
 
-§13.3 places `OutboxMetrics` in each publishing service's `*.Infrastructure`,
-so the gap closes one service at a time, by registering the type and paying
-for it with a copy. **The template closes it for every publishing service
-after it**: in the reference domain ([E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)), Catalog, which §4.5's
-scaffold renders, registers the gauges, and
-the scaffold copies them and §13.2's prefix exports them — so a
-rendered publisher publishes them from its first boot, a pure consumer hosts
-no dispatcher to owe them, and the exemption list holds a service only when
-somebody writes its reason down.
+`OutboxMetrics` is one type in `Common.Infrastructure`, and each publishing
+service registers it with its own meter name and table, so the gap closes one
+service at a time, by those registrations. **The template closes it for every
+publishing service after it**: in the reference domain
+([E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)),
+Catalog, which §4.5's scaffold renders, makes those registrations, the scaffold
+copies them and §13.2's prefix exports the gauges — so a rendered publisher
+publishes them from its first boot, a pure consumer hosts no dispatcher to owe
+them, and the exemption list holds a service only when somebody writes its
+reason down.
 
 What the gate adds is that an absence cannot be quiet. `check.py` requires
 every service hosting the dispatcher to publish the gauges **or** to be on a

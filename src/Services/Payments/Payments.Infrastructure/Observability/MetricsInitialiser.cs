@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Infrastructure.Messaging;
+using Common.Infrastructure.Outbox;
 using Microsoft.Extensions.Hosting;
 using Payments.Application.Intents.CapturePayment;
 using Payments.Infrastructure.Provider;

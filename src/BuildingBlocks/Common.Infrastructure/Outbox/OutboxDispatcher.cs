@@ -22,7 +22,7 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
     /// <summary>The name an operator lists to switch the dispatcher off (ADR-113).</summary>
     public const string Name = "outbox-dispatcher";
 
-    /// <summary>§9.4's attempt cap, public so §13.6's abandoned-rows gauge reads this number, not a copy.</summary>
+    /// <summary>§9.4's attempt cap, which §13.6's abandoned-rows gauge reads; public for the suites.</summary>
     public const int MaxAttempts = 10;
 
     /// <summary>How many rows one claim leases, public so §13.6's runbook sizes this number, not a copy.</summary>

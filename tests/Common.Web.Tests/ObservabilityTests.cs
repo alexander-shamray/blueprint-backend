@@ -399,10 +399,10 @@ public class ObservabilityTests
 
         root.ShouldNotBeNull($"No Platform.slnx above '{AppContext.BaseDirectory}'.");
 
-        // A factory's Create, a Meter's constructor, and the two constants that hold a name (MeterName, and
-        // OutboundMeter.Name, which only a file named for a meter may use).
+        // A factory's Create, a Meter's constructor, the shared gauges' OutboxMeter, and the two constants that
+        // hold a name (MeterName, and OutboundMeter.Name, which only a file named for a meter may use).
         Regex created = new(
-            """\w*[Ff]actory\.Create\("([^"]+)"\)|new Meter\("([^"]+)"|MeterName\s*=\s*"([^"]+)[\x22]""");
+            """\w*[Ff]actory\.Create\("([^"]+)"\)|new (?:Outbox)?Meter\("([^"]+)"|MeterName\s*=\s*"([^"]+)[\x22]""");
         Regex meterConstant = new("""\bconst string Name = "([^"]+)";""");
         Dictionary<string, List<string>> byService = [];
 
@@ -428,6 +428,14 @@ public class ObservabilityTests
 
                 if (Path.GetFileName(file).Contains("Meter", StringComparison.Ordinal))
                     matches = matches.Concat(meterConstant.Matches(text));
+
+                // The gauges' type is Common.Infrastructure's, so its meter's name is read beside the registration.
+                if (text.Contains("AddSingleton<OutboxMetrics>", StringComparison.Ordinal))
+                {
+                    matches.ShouldContain(
+                        m => m.Value.StartsWith("new OutboxMeter(", StringComparison.Ordinal),
+                        $"{file} registers OutboxMetrics and no OutboxMeter was read there");
+                }
 
                 foreach (Match match in matches)
                 {

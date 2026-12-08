@@ -58,13 +58,8 @@ COPIED = frozenset(
         # §7.4's command timeout and the shared runner's registration, reaching
         # the migrator by the same route.
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/MigratorCommand.cs",
-        # §13.6's per-lane gauges. They travel for the reason the outbox table
-        # does: every publishing service hosts the dispatcher, the alerts group by
-        # service_name, and a rendered service without them is covered by
-        # alerts that can never fire for it — which reads exactly like health.
-        "src/Services/Catalog/Catalog.Infrastructure/Observability/IOutboxStats.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Observability/OutboxStats.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Observability/OutboxMetrics.cs",
+        # What builds §13.6's instruments at start. A rendered publisher whose outbox
+        # gauges nothing built is covered by alerts that can never fire for it.
         "src/Services/Catalog/Catalog.Infrastructure/Observability/MetricsInitialiser.cs",
         "src/Services/Catalog/Catalog.Migrator/Catalog.Migrator.csproj",
         "src/Services/Catalog/Catalog.Migrator/Dockerfile",
@@ -290,9 +285,6 @@ PURE_CONSUMER_OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/EfDomainEventCollector.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/OutboxPublisher.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/OutboxMessageConfiguration.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Observability/IOutboxStats.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Observability/OutboxStats.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Observability/OutboxMetrics.cs",
         "tests/Catalog.Domain.Tests/ArchitectureTests.cs",
         "tests/Catalog.Domain.Tests/Catalog.Domain.Tests.csproj",
         "tests/Catalog.Api.Tests/MessageTypeMapValidatorTests.cs",

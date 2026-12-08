@@ -100,6 +100,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IOutboxStats>(sp =>
             new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
+        services.AddSingleton(new OutboxMeter("Shipping.Outbox"));
         services.AddSingleton<OutboxMetrics>();
 
         // §13.6's shipment gauges, on the same bounded connection for OutboxStats' reason. Through a factory, so

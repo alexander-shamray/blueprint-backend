@@ -5,9 +5,11 @@ namespace Privacy.Infrastructure.Observability;
 
 /// <summary>The gauges that make a holder's silence visible: requests overdue, and who has
 /// not answered (ADR-092).</summary>
-/// <remarks>On <see cref="OutboxMetrics.MeterName"/>, so §13.2's service prefix covers them.</remarks>
 public sealed class ErasureMetrics
 {
+    /// <summary>The outbox gauges' meter, which §13.2's service prefix covers.</summary>
+    public const string MeterName = "Privacy.Outbox";
+
     // CA1848 (ADR-019), as OutboxMetrics does.
     private static readonly Action<ILogger, Exception?> GaugeReadFailed =
         LoggerMessage.Define(
@@ -18,7 +20,7 @@ public sealed class ErasureMetrics
 
     public ErasureMetrics(IMeterFactory factory, IErasureStats stats, ILogger<ErasureMetrics> logger)
     {
-        Meter meter = factory.Create(OutboxMetrics.MeterName);
+        Meter meter = factory.Create(MeterName);
 
         // Always one measurement, zero included, so that none overdue reads as a value and not as no data.
         meter.CreateObservableGauge(
