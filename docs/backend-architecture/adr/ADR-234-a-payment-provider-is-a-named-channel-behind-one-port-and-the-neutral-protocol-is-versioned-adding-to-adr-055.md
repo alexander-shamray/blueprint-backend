@@ -105,6 +105,14 @@ unchanged.
 the capture is called by `TakeCaptureHandler`, whose command
 `CapturePaymentCommand` dispatches, and not by `CapturePaymentHandler`.
 
+**Amended by
+[ADR-270](ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)**:
+a channel need not have a provider. One of the kind `on-delivery` has a
+notification secret and no address, credential or pipeline, and its adapter,
+`OnDeliveryProvider`, is the second in this repository and speaks the
+protocol's notification alone. A start has a fifth answer, that the payment is
+due on delivery.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
