@@ -549,6 +549,37 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
             Carrier().GetEventsAsync("crr_x", TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData("2026-01-02T09:00:00")]
+    [InlineData("2026-01-02")]
+    public async Task An_event_time_with_no_offset_is_refused_with_the_page(string occurredAt)
+    {
+        string page = $"{{\"events\":[{{\"id\":\"e1\",\"status\":\"collected\",\"occurredAt\":\"{occurredAt}\"}}]}}";
+        _server
+            .Given(Request.Create().WithPath("/v1/shipments/crr_x/events").UsingGet())
+            .AtPriority(0)
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(page));
+
+        await Should.ThrowAsync<CarrierUnavailableException>(() =>
+            Carrier().GetEventsAsync("crr_x", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task An_event_time_keeps_the_offset_the_carrier_gave_it()
+    {
+        string page =
+            "{\"events\":[{\"id\":\"e1\",\"status\":\"collected\",\"occurredAt\":\"2026-01-02T09:00:00+05:00\"}]}";
+        _server
+            .Given(Request.Create().WithPath("/v1/shipments/crr_x/events").UsingGet())
+            .AtPriority(0)
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(page));
+
+        IReadOnlyList<CarrierEvent> read = await Carrier()
+            .GetEventsAsync("crr_x", TestContext.Current.CancellationToken);
+
+        read.ShouldHaveSingleItem().OccurredAt.Offset.ShouldBe(TimeSpan.FromHours(5));
+    }
+
     [Fact]
     public async Task A_page_longer_than_the_bound_is_refused()
     {
