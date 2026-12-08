@@ -205,16 +205,15 @@ Platform.slnx                the solution, and the only list of its projects
                              check per gate concluded by a job that checks
                              nothing out, and the duplication gate as a job
                              of its own, whose name is its check. It has no
-                             path filter, since what
-                             each judges is a property of every pull request
-                             and a filter could only make it skippable. The
-                             closure and locality gates run on `edited`,
-                             because a description edit with no push behind
-                             it changes their verdict; the commit gate does
-                             not, since a body edit changes no commit; the
-                             comment gate runs on `labeled` and
-                             `unlabeled`, being the one check that reads a
-                             label. ci.yml on any of these would rebuild the
+                             path filter, since what each judges is a
+                             property of every pull request and a filter
+                             could only make it skippable. It runs on
+                             `edited` for the closure and locality gates,
+                             whose verdict a description edit with no push
+                             behind it changes, and on `labeled` and
+                             `unlabeled` for the comment gate, the one check
+                             that reads a label; every run judges every
+                             gate. ci.yml on any of these would rebuild the
                              solution for a change that alters nothing it
                              builds. Each gate's README owns why its judge is
                              read from the base commit
