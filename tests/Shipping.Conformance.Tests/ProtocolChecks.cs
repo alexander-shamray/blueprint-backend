@@ -153,7 +153,7 @@ public static class ProtocolChecks
             answer.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
             $"{act} answered {(int)answer.Status}, neither 401 nor 403.");
 
-    /// <summary>Reads a booking until it lists <paramref name="status"/>, holding each read to the one before.</summary>
+    /// <summary>Reads a booking until it lists <paramref name="status"/>, each read held to the one before.</summary>
     private static async Task<IReadOnlyList<Event>> UntilAsync(
         Target target,
         string reference,
