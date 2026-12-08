@@ -54,8 +54,8 @@ already uses.
 **Amended by
 [ADR-278](ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md)**:
 a grant may read the events of other contexts, each named in full, and publish
-the service's own, so the gate no longer refuses either. This record is otherwise
-unchanged.
+the service's own, so the gate no longer refuses either. This record is
+otherwise unchanged.
 
 ---
 

@@ -91,8 +91,8 @@ are.
    your shell or your `.env`.
 
    In a cluster, in a chart of your own, it is the same variable, from a Secret
-   of the service's own, `loyalty-rabbitmq` by the platform's naming, whose value
-   is an `amqps://` address. No chart of the platform's is edited, and none
+   of the service's own, `loyalty-rabbitmq` by the platform's naming, whose
+   value is an `amqps://` address. No chart of the platform's is edited, and none
    declares an account, an exchange or a binding. A chart that depends on this
    repository's `commerce-common` library sets `broker.enabled` and
    `broker.secretRef`, as `deploy/helm/catalog/values.yaml` does.
@@ -109,9 +109,10 @@ are.
    any exchange but its own or the endpoint's
    ([ADR-191](../../../docs/backend-architecture/adr/ADR-191-a-consumer-takes-a-delivery-only-through-its-types-exchange-or-its-endpoints-own-1684-amending-adr-036.md)).
 
-The account publishes no platform event and sends no platform command. It reads
-no queue of the platform's. The check also refuses it the events of another
-service outside the platform.
+The account publishes no platform event, and sends no platform command but
+`PersonalDataDeleteCompleted`, its answer to an erasure request. It reads no
+queue of the platform's. The check also refuses it the events of another service
+outside the platform.
 
 ## Name a responder outside the platform
 
@@ -120,7 +121,10 @@ The responder's name is its service's, and is no longer than
 
 1. **Give it its account**, steps 1 to 3 above, with the part that answers
    erasure requests. Where that is all it does, start from
-   [`outside-responder.json`](outside-responder.json).
+   [`outside-responder.json`](outside-responder.json). The examples are for a
+   customer's holder. A worker's names `WorkerPersonalDataDeleteRequested` where
+   they name `PersonalDataDeleteRequested`, and one that holds both names both
+   ([ADR-276](../../../docs/backend-architecture/adr/ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md)).
 
 2. **Deploy the service**, connected as `loyalty-svc`. On a durable queue named
    `loyalty-privacy` it consumes two events:
