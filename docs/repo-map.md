@@ -558,8 +558,9 @@ tests/                       per service: .Domain.Tests, .Application.Tests,
                              nothing of Payments, carries the one Dockerfile
                              under tests/, and its README owns what it is
                              given and how a connector is held to it.
-                             ExporterTimeout.cs is no project's: it is linked
-                             into every one by Directory.Build.props
+                             ExporterTimeout.cs is no project's:
+                             Directory.Build.props links it into every test
+                             project
 ```
 
 **A `.TestSupport` project is not a test project (§4.1), and it exists for a
