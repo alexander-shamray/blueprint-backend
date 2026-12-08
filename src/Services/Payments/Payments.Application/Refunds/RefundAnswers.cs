@@ -21,7 +21,7 @@ public static class RefundAnswers
                 refund.Fail(declined.Reason, now);
                 break;
 
-            // ADR-270: accepted too, with no check owed, since the channel has nobody to ask.
+            // ADR-271: accepted too, with no check owed, since the channel has nobody to ask.
             case RefundResult.AwaitingReport:
                 break;
 

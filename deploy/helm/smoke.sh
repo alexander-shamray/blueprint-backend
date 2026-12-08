@@ -1045,7 +1045,7 @@ refuses_chart payments 'payments: a channel with no key reference is refused' \
     'paymentProvider.channels.card.apiKeySecretRef.name is required' \
     --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"card":{"baseUrl":"https://psp.example.invalid/"}}' \
     --set-string paymentProvider.defaultChannel=card
-# ADR-270: a channel collected on delivery is its kind and its notification
+# ADR-271: a channel collected on delivery is its kind and its notification
 # secret. It dials nobody, so beside the two above it opens no port, and alone
 # it leaves the fence with no provider rule at all.
 ON_DELIVERY='{"kind":"on-delivery","notificationSecretRef":{"name":"cash","key":"notification-secret"}}'

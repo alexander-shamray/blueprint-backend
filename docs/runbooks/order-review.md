@@ -62,7 +62,7 @@ page assumed it was:
 | `cancelled_after_confirmation` | **Depends on which state raised it, and the row does not say.** From `Confirmed` it is finalised — the branch cancels nothing and finalises. From `Compensating` it is raised **mid-wait** and the instance stays until the stock half settles — `StockReleased`, or the ten-minute `ReleaseTimeout`. No payment verdict can be outstanding on that path: the only door onto it runs through `AwaitingConfirmation`, which the saga enters on a `PaymentAuthorised`. And [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) added two more raisings that differ from each other as much as from the pair above. The **despatch** branches in `AwaitingConfirmation` and `Confirmed` raise it when a cancellation had already been observed: both send `MarkOrderShipped` and finalise, so the instance is gone **and a parcel has left**. The **confirmation** branch in `AwaitingConfirmation` raises it when an `OrderConfirmed` arrives after a cancellation was observed, and then transitions to `Confirmed` — so the instance is **alive**, no parcel has necessarily left, and it can sit there for the three-day despatch wait. That is the one raising whose row can outlive this alert's hour by days. Query the state table; the procedures differ at step 2 |
 | `payment_authorised_during_compensation` | Raised mid-wait, when an authorisation lands after compensation has BEGUN — which is not the same as after a cancellation: `Compensating` is also reached from `PaymentDeclined` and the fifteen-minute payment timeout, where no `OrderCancelled` exists yet. The branch that raises this row is also the one that answers the payment half, so the stock half is all that is left: the instance stays until `StockReleased` or the ten-minute `ReleaseTimeout`, both well inside the hour this alerts on, and by the time you read the row it has normally finalised. Check, and branch. A `stock_not_released` row may join it. **Since [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) `AwaitingPayment` raises it as well, without entering `Compensating` at all**: an early `StockReleased` recorded the cancellation, the authorisation was escalated onto this row instead of confirming the order, and the instance **stays in `AwaitingPayment`** waiting for its own copy of the `OrderCancelled`, with `PaymentTimeout` still armed behind it |
 | `payment_after_cancellation` | **None raised it.** Payments reported the money and Ordering wrote the row off that event, so the instance may have been gone for hours (ADR-241) |
-| `capture_failed` | **None raised it.** Payments reported the refused capture and Ordering wrote the row off that event; the instance finalised on the despatch, which asked for the capture (ADR-257) or sent out a parcel to be paid for on delivery (ADR-270) |
+| `capture_failed` | **None raised it.** Payments reported the refused capture and Ordering wrote the row off that event; the instance finalised on the despatch, which asked for the capture (ADR-257) or sent out a parcel to be paid for on delivery (ADR-271) |
 | `refund_failed` | **None raised it.** Payments reported the refund that failed and Ordering wrote the row off that event; the order may be delivered, cancelled or neither, and no instance need exist (ADR-258) |
 
 For the finalised cases [`stuck-saga.md`](stuck-saga.md) will not catch this,
@@ -182,7 +182,7 @@ Work it in this order:
    `payments:admin` token lists the void or the refund in `refunds`. A
    refund that reads `Accepted` is on its way, and one that reads `Failed`
    has raised a `refund_failed` row, whose [section](#refund_failed) is the
-   procedure. An intent that reads `OnDelivery` held nothing (ADR-270), so
+   procedure. An intent that reads `OnDelivery` held nothing (ADR-271), so
    its empty `refunds` is the right answer. The saga finalised on the
    timeout, so its own copy of that `OrderCancelled` finds no instance and
    faults: [`error-queue.md`](error-queue.md) expects it.
@@ -441,7 +441,7 @@ what to *do*, and the row says it.
    `CapturePayment` (ADR-257): the cancellation's entry is then of kind
    `Refund`, and its `status` says whether the money is back, on its way
    or, as `Failed`, the [`refund_failed`](#refund_failed) section's. One that
-   reads `OnDelivery` held nothing and was paid nothing (ADR-270): there is no
+   reads `OnDelivery` held nothing and was paid nothing (ADR-271): there is no
    money to return, and only the order and the parcel are left to settle. The
    provider's own console is the second source, for when Payments is itself
    the question.
@@ -863,7 +863,7 @@ the cancellation, whenever the provider sent the event.
    for that intent and answers `payment.refund.nothing_captured`. An intent
    that reads `Captured` was collected on delivery, for an order cancelled
    before the parcel came back
-   ([ADR-270](../backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)):
+   ([ADR-271](../backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)):
    no worker returns it. Ask for the refund as step 2 of `refund_failed` does,
    for `capturedAmount`, have the money handed back, and go to step 4 once the
    refund reads `Succeeded`.
@@ -947,7 +947,7 @@ records the refusal once and asks nobody again.
 
 **Where the order is paid on delivery, nobody was asked for money, and the
 door is where it stopped**
-([ADR-270](../backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)):
+([ADR-271](../backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)):
 the customer refused to pay, or paid less than was due. Start at step 1, whose
 two on-delivery cases have steps of their own below.
 
@@ -1059,7 +1059,7 @@ while this row is open raises none, so read them all.
    the provider's to settle, and Payments follows it; `Failed` leaves this
    row as it is. For a payment collected on delivery `Accepted` is a refund
    no provider makes: hand the money back, and have the channel report it made,
-   which is the only thing that settles it (ADR-270). A `422` says why nothing
+   which is the only thing that settles it (ADR-271). A `422` says why nothing
    was asked:
    `payment.refund.above_refundable` for more than is left,
    `payment.refund.partial_unsupported` where the channel returns only the

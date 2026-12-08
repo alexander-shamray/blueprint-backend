@@ -125,7 +125,7 @@ spec:
     {{- if (.Values.paymentProvider).enabled }}
     {{- /* One rule per distinct port the channels dial, unless a port is stated: a
     stated one wins, as for every other peer. A channel collected on delivery
-    dials nobody, so a host with no other has no rule here (ADR-270). */}}
+    dials nobody, so a host with no other has no rule here (ADR-271). */}}
     {{- $ports := dict }}
     {{- range $c := (include "commerce.paymentChannels" . | fromJson).channels }}
     {{- if $c.baseUrl }}{{- $_ := set $ports (include "commerce.urlPort" $c.baseUrl) true }}{{- end }}

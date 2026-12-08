@@ -1,4 +1,4 @@
-# ADR-270 — A payment on delivery is a channel that holds nothing, and is captured when its collection is reported (#2517), amending ADR-234, ADR-241, ADR-251, ADR-257 and ADR-258
+# ADR-271 — A payment on delivery is a channel that holds nothing, and is captured when its collection is reported (#2517), amending ADR-234, ADR-241, ADR-251, ADR-257 and ADR-258
 
 **Decision.** A payment channel may be of the kind `on-delivery`, stated as
 `Payments:Channels:<name>:Kind`. Such a channel has no provider: no address,

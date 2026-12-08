@@ -194,7 +194,7 @@ Payments lets the order go ahead with the event an authorisation publishes,
 marked so that no reader shows an amount as held, and records the money when
 the channel reports it collected. A refusal or a shortfall at the door is a
 review for a person, and moves no order —
-[ADR-270](adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md).
+[ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md).
 
 **A cell names a message; it does not say what the message means when there is
 nothing to do.** `ReleaseStock` is where that gap was load-bearing, and it is
