@@ -23,6 +23,12 @@ the carrier's copy, as it could not reach the address. An adopter's carrier
 that refuses a field it does not know must have the adapter drop this one, and
 the pinned shape is where that edit shows.
 
+**Amended by
+[ADR-275](ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)**:
+the shape is a published protocol in which a carrier ignores a member it does
+not know, so a carrier that refuses one is mended by its connector, not the
+adapter.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

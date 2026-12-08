@@ -9,6 +9,7 @@ and bodies.
 | Protocol | Document | Spoken by | Simulator |
 |---|---|---|---|
 | Payment provider, version 2 | [`payment-provider-v2.yaml`](payment-provider-v2.yaml) | `HttpPaymentProvider` | [`deploy/compose/psp-simulator/`](../../deploy/compose/psp-simulator/README.md) |
+| Carrier, version 1 | [`carrier-v1.yaml`](carrier-v1.yaml) | `HttpCarrierGateway` | [`deploy/compose/carrier-simulator/`](../../deploy/compose/carrier-simulator/README.md) |
 | SMS provider, version 1 | [`sms-provider-v1.yaml`](sms-provider-v1.yaml) | `HttpSmsChannel` | [`deploy/compose/sms-simulator/`](../../deploy/compose/sms-simulator/README.md) |
 
 Whatever serves the payment protocol is held to it by the conformance
@@ -16,9 +17,40 @@ suite, [`tests/Payments.Conformance.Tests/`](../../tests/Payments.Conformance.Te
 the simulator in CI, and a connector from its own repository by the image
 built from that project
 ([ADR-259](../backend-architecture/adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)).
-A rule added to the payment document is a check added there. The SMS protocol's
-suite is owed before a chart can name a provider
+The carrier's is held the same way by
+[`tests/Shipping.Conformance.Tests/`](../../tests/Shipping.Conformance.Tests/README.md)
+([ADR-275](../backend-architecture/adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)).
+A rule added to either document is a check added to its suite. The SMS
+protocol's suite is owed before a chart can name a provider
 ([ADR-270](../backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
+
+## Being Shipping's carrier
+
+A deployment names its carrier by an address and a key, `Carrier__BaseUrl` and
+`Carrier__ApiKey`, which its chart takes as `carrier.baseUrl` and the Secret
+`carrier.apiKeySecretRef` names. Outside the Development environment:
+
+- **The address is `https`.** Shipping does not start on an `http` one, because
+  every request carries the key. The carrier's certificate has to chain to an
+  authority the worker's image trusts and to name the address's host; Shipping
+  presents no certificate of its own.
+- **The key is required, and is sent as `Authorization: Bearer <key>`** on every
+  request. Shipping starts in no environment without one, and cannot tell
+  whether the carrier checks it; the conformance suite can.
+- **The address may hold a path, which is kept**, and no user name, query or
+  fragment. A redirect is not followed: it is a fault, as any answer the
+  document does not give is.
+- **Its address ranges are known and do not move.** The chart takes them as
+  `networkPolicy.carrier.to` and does not render without them
+  ([ADR-065](../backend-architecture/adr/ADR-065-every-workload-is-fenced-by-a-default-deny-networkpolicy.md)).
+
+A carrier that accepts two keys at once has its key rotated with no request
+refused ([`docs/secrets.md`](../secrets.md)).
+
+**Shipping polls, and a carrier never calls it.** How often, how many at once
+and for how long are the document's `x-caller`, held to the constants Shipping
+runs on. A carrier that only calls back needs a connector that keeps the events
+it is sent and serves them to the read.
 
 ## Signing a notification
 
@@ -86,9 +118,14 @@ for one release after its last caller in this repository is gone, unless
 nothing outside the repository ever spoke it, in which case it goes with
 that caller. Version 1 of the payment protocol went that way. An added
 optional member, or a new value a reader is already required to refuse, is
-not a new version. Version 2 gained the read by a start's key that way: an
-optional operation behind an optional capability, which a channel that
-does not state it is never asked for
+not a new version. Nor is a figure moved in a document's `x-caller` that only
+paces the caller. One that bounds an answer, as the carrier's `maxAnswerBytes`
+and `clockSkew` do, is a new version when it is lowered: a deployed peer may
+already send what the new figure refuses.
+
+Version 2 of the payment protocol gained the read by a start's key as an
+optional operation behind an optional capability, which a channel that does
+not state it is never asked for
 ([ADR-253](../backend-architecture/adr/ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)).
 
 ## Changing a key
@@ -101,6 +138,13 @@ consuming endpoint stopped until none of its messages is in flight. For
 Payments those are the endpoints whose consumers call the provider
 (ADR-070), `payments-events` and `payments-commands`. Version 2 changed the
 key that opens a payment from `authorise:{OrderId}` to `start:{OrderId}`.
+
+Shipping's two, `book:{ShipmentId}` and `cancel:{ShipmentId}`, are repeated
+from its table and not from a queue, so stopping the host drains nothing. A
+release that changes one is made with `shipping-events`, which records every
+shipment and cancellation, stopped (ADR-113) and `fulfilment-worker` left
+running until no shipment is pending and no cancellation is unanswered; the
+endpoint starts again once no pod of the old version is left.
 
 A key for an act the peer was never sent before is not a changed key. The
 void of a payment authorised after its order's cancellation has one of its

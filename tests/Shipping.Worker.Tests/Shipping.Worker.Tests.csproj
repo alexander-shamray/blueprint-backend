@@ -26,6 +26,8 @@
     <PackageReference Include="NSubstitute" />
     <!-- The carrier's stand-in, loading the simulator's own mappings. -->
     <PackageReference Include="WireMock.Net" />
+    <!-- Reads the neutral protocol's document, to compare it with the adapter (ADR-275). -->
+    <PackageReference Include="Microsoft.OpenApi.YamlReader" />
     <!-- Named although transitive, because the grant check's suite writes its tokens with JwtSecurityToken. -->
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
   </ItemGroup>
