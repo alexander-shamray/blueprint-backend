@@ -115,6 +115,10 @@ public sealed class SmsChannelTests : IClassFixture<SmsSimulator>, IDisposable
 
         unavailable.Of("transient").ShouldBe(SmsHop.MaxRetryAttempts + 1, "each attempt timed out once");
         unavailable.Value.ShouldBe(SmsHop.MaxRetryAttempts + 1);
+
+        // WireMock logs a request when its delayed answer ends, which must land in this test and not the next.
+        await HeldUntilLoggedAsync(SmsHop.MaxRetryAttempts + 1);
+        _simulator.Server.LogEntries.Count.ShouldBe(SmsHop.MaxRetryAttempts + 1);
     }
 
     [Fact]
@@ -192,6 +196,14 @@ public sealed class SmsChannelTests : IClassFixture<SmsSimulator>, IDisposable
         }
 
         return await Should.ThrowAsync<SmsUnavailableException>(() => sending);
+    }
+
+    private async Task HeldUntilLoggedAsync(int requests)
+    {
+        DateTimeOffset until = DateTimeOffset.UtcNow.AddSeconds(30);
+
+        while (_simulator.Server.LogEntries.Count < requests && DateTimeOffset.UtcNow < until)
+            await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
     }
 
     private void Answer(int status, string body) =>
