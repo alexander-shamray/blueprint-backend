@@ -69,7 +69,7 @@ sitting on.
 ## What the local Grafana loads
 
 The `grafana` service starts with `deploy/observability/`'s loaded rule file
-in its bundled Prometheus and both of that tree's dashboards in a *Platform*
+in its bundled Prometheus and that tree's dashboards in a *Platform*
 folder; [its README](../observability/README.md#loading-them) says which file
 is left out and why. The rules are Prometheus's, not Grafana-managed, so they
 are read through the data source — `/api/v1/provisioning/alert-rules` and the
