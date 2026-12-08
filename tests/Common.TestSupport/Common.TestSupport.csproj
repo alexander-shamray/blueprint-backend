@@ -1,14 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Not a test project (§4.1): the body every service's ServiceFixture derives from (ADR-056). -->
+  <!-- Not a test project (§4.1): the body every service's ServiceFixture derives from (ADR-056), and the
+       suites every service runs alike, as abstract classes (ADR-265). -->
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- IAsyncLifetime and TestContext; not xunit.v3, which refuses Library output. -->
+    <!-- IAsyncLifetime, TestContext and the shared suites' [Fact]; not xunit.v3, which refuses Library output. -->
     <PackageReference Include="xunit.v3.extensibility.core" />
+    <!-- The shared suites' assertions (ADR-265). -->
+    <PackageReference Include="Shouldly" />
     <!-- WebApplicationFactory, which each service's factory derives from (§12.4). -->
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <!-- Real SQL Server, per ADR-010. -->
@@ -22,7 +25,8 @@
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <!-- The relational raw-SQL surface the helpers read and write through. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
-    <!-- A topology-only bus that declares Privacy's receive endpoint, which a holder's send does not (ADR-190). -->
+    <!-- A topology-only bus that declares Privacy's receive endpoint, which a holder's send does not (ADR-190),
+         and the core package's in-memory harness, for the shared inbox suite (ADR-265). -->
     <PackageReference Include="MassTransit.RabbitMQ" />
   </ItemGroup>
 
