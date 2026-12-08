@@ -1970,6 +1970,14 @@ class RendersAPureConsumer(unittest.TestCase):
                          "DomainEventCollector", "AssemblyMarker", "AddDomainEventDispatcher"):
                 self.assertNotIn(name, text, f"{path} names {name}")
 
+    def test_the_infrastructure_references_dapper_only_if_it_uses_it(self):
+        # Both sides, so a file that comes back using it fails here rather than in the rendered build.
+        prefix = f"src/Services/{PROBE}/{PROBE}.Infrastructure/"
+        self.assertNotIn(
+            'PackageReference Include="Dapper"', self.created(f"{prefix}{PROBE}.Infrastructure.csproj"))
+        users = [p for p, t in self.rendered.created.items() if p.startswith(prefix) and "using Dapper;" in t]
+        self.assertEqual([], users)
+
     def test_it_keeps_the_inbox_the_purge_the_migrator_the_probes_and_the_bus(self):
         infrastructure = self.created(f"src/Services/{PROBE}/{PROBE}.Infrastructure/DependencyInjection.cs")
         self.assertIn("services.AddSingleton(new InboxTable(schema));", infrastructure)

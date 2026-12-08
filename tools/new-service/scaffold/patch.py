@@ -968,6 +968,8 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "  <!-- Domain and Application, and any package besides, per §4.2's third row. -->\n",
             "  <!-- Application, and any package besides, per §4.2's third row; §4.1 gives this service no Domain. -->\n",
         ),
+        # OutboxStats, omitted here, is the template's last user of it.
+        ("    <PackageReference Include=\"Dapper\" />\n", ""),
         (
             "    <!-- OutboxStats' MemoryCache (§13.6), named directly though Common.Infrastructure carries it. -->\n"
             "    <PackageReference Include=\"Microsoft.Extensions.Caching.Memory\" />\n",
