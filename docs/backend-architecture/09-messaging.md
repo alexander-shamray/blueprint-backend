@@ -1815,15 +1815,15 @@ waiting on has ordinarily gone.
 > rather than a wall
 > ([ADR-039](adr/ADR-039-the-markers-purge-asks-the-claim-rather-than-out-counting-it.md)).
 
-**What the carve-out costs is smaller than it reads.** No retention test here
-substitutes the clock at all: every one of them reaches a window by *ageing a
-row* instead, which is simpler and closer to what the table actually looks
-like. The marker's do the same, at ages far enough either side of the window
-that nothing rests on the staging clock and the server's agreeing to the
-second. So what the marker gives up is a seam nothing currently uses. The
-argument for keeping it on the other two is that theirs are the windows this
-chapter tells a reader to check against their broker — not that a test is
-exercising the substitution today.
+**What the carve-out costs is smaller than it reads.** A retention test
+reaches a window by *ageing a row*, which is simpler and closer to what the
+table actually looks like. The marker's do the same, at ages far enough either
+side of the window that nothing rests on the staging clock and the server's
+agreeing to the second. The tests that do move the registered clock are about
+the split itself: the outbox's and the inbox's cutoffs follow it, and the
+marker's does not. So what the marker gives up is a seam its own window tests
+do not need. The argument for keeping it on the other two is that theirs are
+the windows this chapter tells a reader to check against their broker.
 
 Two of its details are decisions rather than defaults. It **logs and swallows**
 a failed pass, because an exception out of `ExecuteAsync` stops the host and a
