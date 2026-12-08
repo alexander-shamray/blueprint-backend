@@ -782,6 +782,13 @@ def retried(step: str, step_id: str, label: str) -> str:
 RETRIED_SBOM = retried(SBOM_STEP, "sbom", "SBOM")
 
 
+def renamed(second_name: str) -> str:
+    """The retried SBOM step, each attempt naming its artifact."""
+    named = retried(SBOM_STEP + "          artifact-name: sbom-first\n", "sbom", "SBOM")
+    head, tail = named.rsplit("artifact-name: sbom-first", 1)
+    return head + f"artifact-name: {second_name}" + tail
+
+
 class RetryTests(Fixture):
     """A step that may fail is followed by its noted second attempt, and the
     duplicate leaves every other images check true."""
@@ -888,6 +895,38 @@ class RetryTests(Fixture):
         self.assertEqual(len(problems), 1)
         self.assertIn("not what the first attempt does", problems[0])
 
+    def test_a_second_sbom_attempt_may_upload_under_its_own_name(self) -> None:
+        """An upload refuses a name the run holds, and the first attempt may have landed its artifact."""
+        self.assertEqual(pipeline_gate.check_retries(WORKFLOW.replace(SBOM_STEP, renamed("sbom-second"))), [])
+
+    def test_a_second_sbom_attempt_may_not_drop_or_blank_the_name(self) -> None:
+        """With none, the action makes one up, which is not a name this workflow chose."""
+        for line in ("", "          artifact-name:\n"):
+            with self.subTest(line=line):
+                head, tail = renamed("sbom-second").rsplit("          artifact-name: sbom-second\n", 1)
+
+                problems = pipeline_gate.check_retries(WORKFLOW.replace(SBOM_STEP, head + line + tail))
+
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("not what the first attempt does", problems[0])
+
+    def test_the_name_is_the_only_difference_an_sbom_attempt_may_have(self) -> None:
+        head, tail = renamed("sbom-second").rsplit("          output-file: sbom-", 1)
+
+        problems = pipeline_gate.check_retries(WORKFLOW.replace(SBOM_STEP, head + "          output-file: x-" + tail))
+
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("not what the first attempt does", problems[0])
+
+    def test_another_actions_second_attempt_keeps_its_artifact_name(self) -> None:
+        """The allowance is the SBOM action's: elsewhere the name may be what the step is for."""
+        workflow = WORKFLOW.replace(SBOM_STEP, renamed("sbom-second").replace("anchore/sbom-action@", "other/act@"))
+
+        problems = pipeline_gate.check_retries(workflow)
+
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("not what the first attempt does", problems[0])
+
     def test_keeping_the_note_may_fail_alone(self) -> None:
         """Losing the record of a retry is no reason to fail the leg it recovered."""
         keep = (
@@ -941,7 +980,9 @@ class RetryTests(Fixture):
                 attempts = [step for step in steps if step.get("uses", "").strip().startswith(action)]
                 self.assertEqual(len(attempts), 2, f"{job}: {action}")
                 self.assertIn("continue-on-error", attempts[0])
-            keep = [step for step in steps if "image-retries.txt" in step.get("path", "")]
+            first, second = (s for s in steps if s.get("uses", "").strip().startswith(pipeline_gate.SBOM_ACTION))
+            self.assertNotEqual(first["artifact-name"].strip(), second["artifact-name"].strip(), job)
+            keep =[step for step in steps if "image-retries.txt" in step.get("path", "")]
             self.assertEqual(len(keep), 1, job)
             self.assertTrue(keep[0]["uses"].startswith(pipeline_gate.NOTE_ARTIFACT_ACTION))
 

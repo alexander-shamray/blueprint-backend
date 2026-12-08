@@ -1454,6 +1454,7 @@ jobs:
         if: ${{ steps.sbom.outcome == 'failure' }}
         run: bash .github/pipeline-gate/image_retry.sh note "SBOM"
 
+      # Its own artifact name: an upload refuses one the run holds.
       - name: SBOM for ${{ matrix.image }}, second attempt
         if: ${{ steps.sbom.outcome == 'failure' }}
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
@@ -1461,7 +1462,7 @@ jobs:
           image: ${{ matrix.image }}:${{ github.sha }}
           format: spdx-json
           output-file: sbom-${{ matrix.image }}.spdx.json
-          artifact-name: sbom-${{ matrix.image }}.spdx.json
+          artifact-name: sbom-${{ matrix.image }}-second-attempt.spdx.json
           upload-artifact-retention: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
       # A retry hides the failure it recovered from, so image-retry-report posts it.
@@ -1539,6 +1540,7 @@ jobs:
         if: ${{ steps.sbom.outcome == 'failure' }}
         run: bash .github/pipeline-gate/image_retry.sh note "SBOM"
 
+      # Its own artifact name: an upload refuses one the run holds.
       - name: SBOM for ${{ matrix.image }}, second attempt
         if: ${{ steps.sbom.outcome == 'failure' }}
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
@@ -1546,7 +1548,7 @@ jobs:
           image: ${{ matrix.image }}:${{ github.sha }}
           format: spdx-json
           output-file: sbom-${{ matrix.image }}.spdx.json
-          artifact-name: sbom-${{ matrix.image }}.spdx.json
+          artifact-name: sbom-${{ matrix.image }}-second-attempt.spdx.json
           upload-artifact-retention: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
       # Each carries the filter too, so a leg that built nothing signs nothing.

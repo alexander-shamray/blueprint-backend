@@ -568,6 +568,17 @@ def _what_it_does(step: dict[str, str]) -> dict[str, str]:
     return {key: value.strip() for key, value in step.items() if key not in ATTEMPT_KEYS}
 
 
+def _repeats(first: dict[str, str], second: dict[str, str]) -> bool:
+    """Whether the second attempt does what the first does, an SBOM's artifact name aside.
+
+    An upload refuses a name the run holds, and a failed first attempt may have landed its artifact.
+    """
+    done, again = _what_it_does(first), _what_it_does(second)
+    if done.get("uses", "").startswith(SBOM_ACTION) and done.get("artifact-name") and again.get("artifact-name"):
+        again["artifact-name"] = done["artifact-name"]
+    return done == again
+
+
 def _keeps_the_retry_record(step: dict[str, str]) -> bool:
     return step.get("uses", "").strip().startswith(NOTE_ARTIFACT_ACTION) and RETRY_RECORD in step.get("path", "")
 
@@ -636,7 +647,7 @@ def check_retries(workflow_text: str) -> list[str]:
                     "that fails the job when it fails too, so the first attempt's failure can pass"
                 )
                 continue
-            if _what_it_does(second) != _what_it_does(step):
+            if not _repeats(step, second):
                 problems.append(
                     f"{subject} and its second attempt is not what the first attempt does, so what "
                     "the image carries would depend on which attempt ran"
