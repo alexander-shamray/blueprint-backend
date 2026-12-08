@@ -77,7 +77,7 @@ reviewable.
 │   │                                   recorded stream bodies
 │   ├── Common.TestSupport/             The body every service's
 │   │                                   ServiceFixture derives from (ADR-056),
-│   │                                   and the suites every service runs alike
+│   │                                   and the suites services share
 │   │                                   (ADR-265). Not a test project, and not
 │   │                                   a building block
 │   ├── Gateway.Api.Tests/              The route file of §10.2, over the real
