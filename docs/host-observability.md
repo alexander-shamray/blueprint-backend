@@ -121,8 +121,8 @@ publishes a gauge or consumes an event.
 
 ## What it does not get
 
-- **One id across requests and messages.** The request's id reaches no message.
-  An integration event carries `IIntegrationEvent.CorrelationId`, a business id
+- **One id across requests and messages.** No message has a field for the
+  request's id. An integration event carries `IIntegrationEvent.CorrelationId`, a business id
   the host's mapper chose ([§9.1](backend-architecture/09-messaging.md)), a
   command carries none, and the blocks open no log scope with either around a
   consumer. What joins the two sides is the trace id, which is on the log

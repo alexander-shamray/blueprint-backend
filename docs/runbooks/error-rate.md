@@ -51,9 +51,9 @@ raise after the incident.
 
 ## Read one failing request end to end
 
-A correlation ID is on the response and the request's log lines and on no span
-([§10.4](../backend-architecture/10-api-gateway.md)), so it finds the trace ID,
-and the trace ID reconstructs the path.
+A correlation ID is on the response and the request's log lines, and one the
+caller sent is on no span ([§10.4](../backend-architecture/10-api-gateway.md)),
+so use it to find the trace ID, which reconstructs the path.
 
 1. Take the trace ID from a failing response's `traceId`, where it is the second
    field, or from any log line that carries its `X-Correlation-Id`.
