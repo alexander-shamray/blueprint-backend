@@ -122,6 +122,9 @@ public static class DependencyInjection
 
     private static void AddWorkerHalf(this IServiceCollection services, IConfiguration configuration)
     {
+        // §13.6's initialiser for this host's types, before the loops that record on them.
+        services.AddHostedService<WorkerMetricsInitialiser>();
+
         // ADR-104's switch, which the API reads none of; with it comes ADR-115's readiness check.
         services.AddOperatorSwitches(configuration);
 

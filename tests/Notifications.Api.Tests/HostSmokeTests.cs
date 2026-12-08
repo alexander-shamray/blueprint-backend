@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Notifications.Infrastructure.Observability;
 using Shouldly;
 using Xunit;
 
@@ -60,6 +61,8 @@ public class HostSmokeTests(NotificationsApiFactory factory) : IClassFixture<Not
                 .Where(type => type.Assembly.GetName().Name is { } name &&
                     (name.StartsWith("Notifications.", StringComparison.Ordinal) ||
                         name.StartsWith("MassTransit", StringComparison.Ordinal)))
+                // §13.6's initialiser builds this host's metrics type and runs nothing.
+                .Where(type => type != typeof(ApiMetricsInitialiser))
                 .Select(type => type.FullName ?? type.Name)
         ];
 

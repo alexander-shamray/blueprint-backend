@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Payments.Api.Endpoints;
 using Payments.Application;
 using Payments.Application.Intents.CapturePayment;
 using Payments.Infrastructure;
@@ -16,9 +17,16 @@ namespace Payments.Api.Tests;
 public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsInitialiser>
 {
     protected override IReadOnlyCollection<Type> OwnMetrics =>
-        [typeof(OutboxMetrics), typeof(ProviderMetrics), typeof(CaptureMetrics)];
+        [typeof(OutboxMetrics), typeof(ProviderMetrics), typeof(CaptureMetrics), typeof(NotificationMetrics)];
 
-    /// <summary>All three registration helpers, over configuration that reaches nothing (§12.4).</summary>
+    protected override IReadOnlyDictionary<Type, string> NotForced => new Dictionary<Type, string>
+    {
+        [typeof(NotificationMetrics)] =
+            "the rate limiter builds NotificationRatePolicy, which takes it, as the host starts; " +
+            "HostSmokeTests holds that"
+    };
+
+    /// <summary>All four registration helpers, over configuration that reaches nothing (§12.4).</summary>
     /// <remarks>With <c>AddPaymentChannels</c>, since <see cref="ProviderMetrics"/> is registered there.</remarks>
     protected override ServiceCollection BuildServices()
     {
@@ -40,6 +48,7 @@ public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsI
         services.AddPaymentsApplication(PaymentsHost.Api);
         services.AddPaymentsInfrastructure(configuration, PaymentsHost.Api);
         services.AddPaymentChannels(configuration, new TestEnvironment());
+        services.AddNotificationIngress();
 
         return services;
     }

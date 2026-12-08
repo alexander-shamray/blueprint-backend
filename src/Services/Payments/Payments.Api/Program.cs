@@ -40,14 +40,8 @@ public partial class Program
             .AddAuthorizationBuilder()
             .AddPolicy(PaymentsPermissions.Admin, p => p.RequirePermission(PaymentsPermissions.Admin));
 
-        // ADR-245's two windows for the notification ingress, validated at start as every host's options are (§15.4).
-        builder.Services
-            .AddOptions<NotificationIngressOptions>()
-            .BindConfiguration(NotificationIngressOptions.SectionName)
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-        builder.Services.AddSingleton<NotificationMetrics>();
-        builder.Services.AddSingleton<NotificationBudget>();
+        // ADR-241's ingress and ADR-245's two windows over it.
+        builder.Services.AddNotificationIngress();
         builder.Services.AddRateLimiter(o =>
             o.AddPolicy<string, NotificationRatePolicy>(NotificationRatePolicy.Name));
 

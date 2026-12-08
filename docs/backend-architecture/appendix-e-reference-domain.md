@@ -2038,10 +2038,16 @@ meter, and a service's own meters are `Catalog.*` by that rule.
   its own evidence.
 - *Hosts with no public API (§13.5, §13.6).* Shipping and Notifications both
   ship a migrator and register a SQL check, and neither has a public API, so
-  `RequestMetrics` would never exist on either. The BFF's readiness set is its
+  without an initialiser `RequestMetrics` would not exist on either until its
+  first dispatched command. The BFF's readiness set is its
   own SQL and the bus, but its SQL alone on its assistant release
   ([ADR-223](adr/ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md)), and Catalog's hop is
   kept out of it.
+- *Second hosts (§13.6).* `Payments.Worker` has `WorkerMetricsInitialiser`,
+  and `Notifications.Api` has `ApiMetricsInitialiser`, whose one type is
+  `RequestMetrics`, as that host has no bus. `Payments.Api` names its own
+  `NotificationMetrics` in `NotForced`: the rate limiter builds
+  `NotificationRatePolicy`, which takes it, as the host starts.
 - *Work outside a consumer (§13.6, queue backlog).* Shipping's fulfilment and
   tracking passes keep their work in the service's own tables, so the backlog
   alert cannot see them; §15.3 names the gauge that does.

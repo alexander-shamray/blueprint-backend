@@ -515,8 +515,8 @@ counting one against the other will find a difference that is not a defect,
 which is why it is said here rather than left to be noticed.
 
 `RequestMetrics` is registered by `AddOrderingApplication` (§4.2) and forced at
-startup by each service's `MetricsInitialiser` (§13.6), because "a behaviour
-injects it" is not the same as "something has constructed it". From
+startup by each service host's initialiser (§13.6), because "a behaviour injects
+it" is not the same as "something has constructed it". From
 `src/BuildingBlocks/Common.Application/RequestMetrics.cs`:
 
 ```csharp
@@ -1742,7 +1742,7 @@ a second instance.
 
 Singleton registration alone is lazy: the instruments appear on first
 resolve, which for a class nothing injects is never. `MetricsInitialiser`
-forces construction at startup, for every one that exists, and it is
+forces construction at startup, for every one not excused below, and it is
 registered by Infrastructure, which may reference Application; the reverse
 would not compile. It is `MetricsInitialiser.cs`, in
 `src/Services/<Service>/<Service>.Infrastructure/Observability/`:
@@ -1796,15 +1796,23 @@ the outbox — and a replica can run for an hour with none. And
 nobody has to remember to add it: the test below reads what its
 `BuildServices` registers rather than this list, so an unforced metrics type
 fails a build the day a helper run there registers it. A type that
-`Program.cs` registers by itself is outside that test, and so is a host with
-no derived class of its own, such as a service's second host.
+`Program.cs` registers by itself is outside that test, so a host with a
+metrics type in its own project registers it in a helper, and runs that
+helper there too.
+
+**A service's second host has an initialiser and a derived class of its
+own.** The two hosts register different types, and an initialiser that takes
+a type its host does not register stops that host from starting. It sits
+beside `MetricsInitialiser`, named for its host
+([E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)).
 
 **The test for membership is not "is it a gauge".** It is *"can this service run
-for an hour without constructing it"* — and for every metrics type in this
-document the answer is yes, which is why each belongs in that constructor as it
-comes to exist. **All four are there.** For `MessagingMetrics` the yes is a
-host's that runs no outbox dispatcher: a dispatcher injects it, so a host
-that runs one builds it at start (§13.3).
+for an hour without constructing it"* — and for each of the four types in the
+sample above the answer is yes, which is why **all four are there.** For
+`MessagingMetrics` the yes is a host's that runs no outbox dispatcher: a
+dispatcher injects it, so a host that runs one builds it at start (§13.3). A
+type its host always builds at start may go in `NotForced` below instead, with
+a test that holds the reason.
 
 That includes `RequestMetrics`, and the reasoning that would exclude it is the
 worked example. `LoggingBehavior` injects it, a behaviour
@@ -1814,7 +1822,8 @@ what `IDispatcher` handles; a health probe is mapped by `MapHealthChecks`
 (§13.5) and never enters the pipeline. A canary before cutover, a replica behind
 a rate limiter, or a service whose traffic has simply stopped all publish
 nothing — and **a service with no public API at all** (§3.2; the reference
-domain's two are in [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) never builds it under any circumstances.
+domain's two are in [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) builds it only when a message, a
+worker's pass or an internal call dispatches its first command.
 
 `OrderMetrics` is the second worked example, and a different failure. Its call
 site is the projection (§6.6), not the handler that places the order, so no
@@ -1827,11 +1836,11 @@ Reachability is not decidable from a type, so no test can assert the rule as
 stated. What a test *can* do is refuse to let a metrics type appear without
 somebody deciding, and make the decision the thing under review. From
 `tests/Common.TestSupport/MetricsRegistrationTests.cs`, the class each
-service's own derives from
+service host's own derives from
 ([ADR-266](adr/ADR-266-a-shared-suite-that-needs-no-host-takes-no-fixture-and-asks-the-service-by-abstract-members-2465-amending-adr-265.md)):
 
 ```csharp
-    /// <summary>Types deliberately not forced, each with the reason its instrument can go unbuilt.</summary>
+    /// <summary>Types deliberately not forced, each with the reason the initialiser need not build it.</summary>
     protected virtual IReadOnlyDictionary<Type, string> NotForced => ReadOnlyDictionary<Type, string>.Empty;
 
     // The collection, not a built provider, which cannot enumerate its registrations.
@@ -1867,8 +1876,8 @@ service's own derives from
     }
 ```
 
-`NotForced` is empty, and a service overrides it only when someone argues a
-name in a pull request. `TInitialiser` is the service's `MetricsInitialiser`.
+`NotForced` is empty, and a host overrides it only when someone argues a
+name in a pull request. `TInitialiser` is the host's initialiser.
 `BuildServices` is the derived class's, in the host's own test project, and
 runs every helper of the host's that registers a metrics type. The one in
 `tests/<Service>.Api.Tests/MetricsRegistrationTests.cs` runs both

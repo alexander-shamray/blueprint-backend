@@ -31,7 +31,7 @@ public static class DependencyInjection
 {
     /// <param name="host">
     /// Which of the service's two hosts is composing (ADR-118): the API shares the database and none of the
-    /// worker's consumers, loops or meters, so a second process never runs a second set of them.
+    /// worker's consumers or loops, so a second process never runs a second set of them.
     /// </param>
     public static IServiceCollection AddNotificationsInfrastructure(
         this IServiceCollection services,
@@ -98,6 +98,9 @@ public static class DependencyInjection
         if (host == NotificationsHost.Api)
         {
             services.AddSingleton<IValidateOptions<NotificationsJurisdictionOptions>, RequiredPairsValidator>();
+
+            // §13.6's initialiser for this host, whose one metrics type is the pipeline's.
+            services.AddHostedService<ApiMetricsInitialiser>();
             return services;
         }
 
