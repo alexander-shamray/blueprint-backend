@@ -3173,7 +3173,7 @@ dual write.
 ### Reading the saga's state
 
 `GET /v1/orders/{id}/saga` answers the instance's own word about one order, in
-the shape every service's read of a long-running process has
+the shape `MapProcessState` gives a read of a long-running process
 ([ADR-277](adr/ADR-277-a-process-answers-its-state-in-one-shape-and-one-gauge-says-how-long-past-its-limit-it-is-2527.md)):
 `process`, which is `order-fulfilment` here, `id`, `state`, `since`, the time
 it entered that state, and `waitsFor`, every answer it is still owed. It adds
