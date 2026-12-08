@@ -98,6 +98,9 @@ public static class ProtocolChecks
 
         // Under the same idempotency key, since a refusal of the bearer key is no answer to the booking.
         Booked(await target.Carrier.BookAsync(offer, ct), "A booking refused for its key and sent again with it");
+
+        // A remembered answer holds the booking's reference, so it is no more anybody's than the booking was.
+        KeyRefused(await target.Carrier.BookWithKeyAsync(offer, null, ct), "A booking made and repeated with no key");
     }
 
     private static async Task CancelledAsync(Target target, CancellationToken ct)

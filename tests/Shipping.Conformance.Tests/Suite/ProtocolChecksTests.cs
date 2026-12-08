@@ -70,6 +70,7 @@ public sealed class ProtocolChecksTests
     [InlineData(Flaw.UnreadMemberIsNoText, TooLate, "A booking answered a code")]
     [InlineData(Flaw.TakesAnyKey, RefusesKey, "neither 401 nor 403")]
     [InlineData(Flaw.RemembersARefusedKey, RefusesKey, "sent again with it")]
+    [InlineData(Flaw.AnswersAReplayToAnyKey, RefusesKey, "repeated with no key")]
     [InlineData(Flaw.CancelsOnce, Cancelled, "A cancellation replayed")]
     [InlineData(Flaw.CancelsACollectedParcel, TooLate, "of a collected parcel")]
     [InlineData(Flaw.NeverDelivers, Delivered, "no event with status delivered")]

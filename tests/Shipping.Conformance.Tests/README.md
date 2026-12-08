@@ -67,7 +67,7 @@ object may excuse, each with a reason, the rules no address selects:
 |---|---|
 | `ownReference` | Two shipments are booked under two references |
 | `unknownReference` | A reference the carrier never gave has no events |
-| `refusesKey` | A booking without the carrier's key is refused with `401` or `403`, and is made once it is sent with the key |
+| `refusesKey` | A booking without the carrier's key is refused with `401` or `403`, is made once it is sent with the key, and is refused again when repeated without it |
 
 A name the suite does not know, a scenario left out and an excuse with no
 reason refuse the run. A top-level `unknownReference`, beside `scenarios`, names
