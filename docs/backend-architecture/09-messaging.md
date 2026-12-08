@@ -1476,6 +1476,12 @@ public sealed class CancelOrderMapper : ICommandMessageMapper<CancelOrder, Cance
 > authenticates as `dead-letter-operator`, whose `write` covers every endpoint
 > because a replay is that act, and that residual is argued in
 > [ADR-072](adr/ADR-072-a-person-replays-dead-letters-as-a-broker-account-of-its-own.md).
+> A service outside this repository authenticates as an account of its own too,
+> declared in its adopter's file: it publishes under its own namespace, hears the
+> platform events its grant names, and writes none of them
+> ([ADR-278](adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md);
+> the steps are in
+> [`deploy/compose/rabbitmq/README.md`](../../deploy/compose/rabbitmq/README.md)).
 >
 > **What it does not buy is `configure` exclusivity**, and that is structural
 > rather than an omission. A consumer declares the exchange it binds, so

@@ -136,6 +136,11 @@ a responder outside the platform has an account of its own, declared in a file
 its adopter keeps and not in `definitions.json`. This record is otherwise
 unchanged.
 
+**Amended by
+[ADR-278](ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md)**:
+any service outside the platform may have such an account, whose grant says what
+it consumes and publishes. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
