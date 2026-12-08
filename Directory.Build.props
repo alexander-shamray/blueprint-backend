@@ -87,8 +87,8 @@
     <PackageReference Include="coverlet.MTP" />
   </ItemGroup>
 
-  <!-- The exporter's timeout for the hosts a test builds. Not in ADR-262's image, which builds none and copies
-       only its own directory. -->
+  <!-- The exporter's timeout for the hosts a test builds. Not in ADR-262's image, whose one host exports nothing
+       and whose build does not copy the file. -->
   <ItemGroup Label="Test hosts"
              Condition="$(MSBuildProjectName.EndsWith('Tests')) And '$(ConformanceImage)' != 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)tests/ExporterTimeout.cs" Link="ExporterTimeout.cs" />
