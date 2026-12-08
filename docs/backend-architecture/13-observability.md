@@ -1609,11 +1609,11 @@ failure from a healthy quiet lane, because both are an absent series.
 `IOutboxStats` is read from a singleton on the collector's schedule, so it must
 not hold a `DbContext` — a metrics singleton that captured a scoped one would
 hold a connection open for the life of the process — and it satisfies that by
-never asking for one. §6.5's `IDbConnectionFactory` is itself a singleton
-holding a connection string, so it is injected directly and the reads are
-Dapper on a connection the caller disposes. Every member takes the lane,
-because each question has a different answer per lane and a different runbook
-behind it. The port is `IOutboxStats.cs`, beside `OutboxMetrics.cs`:
+never asking for one. It takes §6.5's `IDbConnectionFactory`, which holds only
+a connection string, and the registration below hands it one of its own, so the
+reads are Dapper on a connection the caller disposes. Every member takes the
+lane, because each question has a different answer per lane and a different
+runbook behind it. The port is `IOutboxStats.cs`, beside `OutboxMetrics.cs`:
 
 ```csharp
 /// <summary>The three questions §13.6's gauges ask of the outbox table, each per lane.</summary>
