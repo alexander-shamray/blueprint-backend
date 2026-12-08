@@ -1823,7 +1823,7 @@ what `IDispatcher` handles; a health probe is mapped by `MapHealthChecks`
 a rate limiter, or a service whose traffic has simply stopped all publish
 nothing — and **a service with no public API at all** (§3.2; the reference
 domain's two are in [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) builds it only when a message, a
-worker's pass or an internal call dispatches its first command.
+worker's pass or an internal call dispatches its first command or query.
 
 `OrderMetrics` is the second worked example, and a different failure. Its call
 site is the projection (§6.6), not the handler that places the order, so no

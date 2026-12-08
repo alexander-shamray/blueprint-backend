@@ -2039,7 +2039,7 @@ meter, and a service's own meters are `Catalog.*` by that rule.
 - *Hosts with no public API (§13.5, §13.6).* Shipping and Notifications both
   ship a migrator and register a SQL check, and neither has a public API, so
   without an initialiser `RequestMetrics` would not exist on either until its
-  first dispatched command. The BFF's readiness set is its
+  first dispatched command or query. The BFF's readiness set is its
   own SQL and the bus, but its SQL alone on its assistant release
   ([ADR-223](adr/ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md)), and Catalog's hop is
   kept out of it.
