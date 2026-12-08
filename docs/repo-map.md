@@ -90,11 +90,6 @@ docs/secrets.md              how a secret reaches a pod and how each kind is
                              rotated — the operational half of §15.4 on
                              testing.md's exact terms, and §15.4 keeps the
                              inventory and wins any disagreement
-docs/host-observability.md   what a host built on the building blocks calls and
-                             where it sends to be observed, which alert rules
-                             then cover it and what it does not get — the
-                             operational half of §13 on secrets.md's terms, and
-                             §13 wins any disagreement
 docs/personal-data.md        where personal data lives — a row per holding
                              with its owner, window, erasure path and store —
                              the operational half of §11.7 on secrets.md's
