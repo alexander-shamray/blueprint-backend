@@ -3,6 +3,7 @@ using Notifications.Infrastructure;
 using Notifications.Infrastructure.Contacts;
 using Notifications.Infrastructure.Mail;
 using Notifications.Infrastructure.Push;
+using Notifications.Infrastructure.Sms;
 using Common.Infrastructure.Identity;
 using Common.Web;
 
@@ -42,6 +43,9 @@ public partial class Program
         // The providers behind IPushChannel, each registered only while an app names it; plain HTTP and a missing
         // key are refused outside Development, where the worker generates a key.
         builder.Services.AddPushChannel(builder.Configuration, builder.Environment);
+
+        // The SMS provider behind ISmsChannel, registered only while its address is named (ADR-269).
+        builder.Services.AddSmsChannel(builder.Configuration, builder.Environment);
 
         // ADR-052's contact read; its address is read, and its scheme checked, eagerly (ADR-055).
         builder.Services.AddContactSource(builder.Configuration, builder.Environment);

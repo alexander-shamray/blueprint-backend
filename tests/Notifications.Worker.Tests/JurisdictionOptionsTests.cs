@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Notifications.Application.Contacts;
+using Notifications.Application.Delivery;
 using Notifications.Application.Rendering;
 using Notifications.Infrastructure.Jurisdiction;
 using Notifications.TestSupport;
@@ -25,11 +26,12 @@ public sealed class JurisdictionOptionsTests
     };
 
     /// <summary>The production binding and validator over a configuration of the test's own.</summary>
-    private static ServiceProvider Validating(Dictionary<string, string?> values)
+    private static ServiceProvider Validating(Dictionary<string, string?> values, bool sms = false)
     {
         ServiceCollection services = new();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
         services.AddSingleton(new ContactOptions());
+        services.AddSingleton(new DeliveryChannels(push: false, sms));
         services
             .AddOptions<NotificationsJurisdictionOptions>()
             .BindConfiguration(NotificationsJurisdictionOptions.SectionName)
@@ -73,7 +75,8 @@ public sealed class JurisdictionOptionsTests
     [InlineData("Jurisdiction:Languages:1", "kk", "'kk' twice")]
     [InlineData("Jurisdiction:ContactRetention", "23:59:59", "StaleCeiling")]
     [InlineData("Jurisdiction:ConsentRetention", null, "ConsentRetention")]
-    [InlineData("Jurisdiction:Required:0", "order-placed/sms", "order-placed/sms")]
+    [InlineData("Jurisdiction:Required:0", "order-placed/fax", "order-placed/fax")]
+    [InlineData("Jurisdiction:Required:0", "order-placed/sms", "no SMS provider is configured")]
     [InlineData("Jurisdiction:Required:0", "order-placed", "Jurisdiction:Required:0")]
     public void Each_refusal_names_what_to_fix(string key, string? value, string named)
     {
@@ -83,6 +86,15 @@ public sealed class JurisdictionOptionsTests
             () => provider.GetRequiredService<IStartupValidator>().Validate());
 
         thrown.Message.ShouldContain(named);
+    }
+
+    [Fact]
+    public void A_duty_to_text_customers_is_served_once_a_provider_is_named()
+    {
+        using ServiceProvider provider =
+            Validating(With("Jurisdiction:Required:0", "order-placed/sms"), sms: true);
+
+        Should.NotThrow(() => provider.GetRequiredService<IStartupValidator>().Validate());
     }
 
     [Fact]

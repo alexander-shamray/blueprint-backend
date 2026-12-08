@@ -1,0 +1,2 @@
+The money for your order has been refunded.
+Order: {OrderId}

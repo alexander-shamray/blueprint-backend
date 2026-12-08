@@ -675,6 +675,9 @@ jobs:
               - *shared
               - 'src/Services/Notifications/**'
               - 'tests/Notifications.*/**'
+              - 'deploy/compose/push-simulator/**'
+              - 'deploy/compose/sms-simulator/**'
+              - 'docs/protocols/**'
             privacy:
               - *shared
               - 'src/Services/Privacy/**'
@@ -775,7 +778,7 @@ jobs:
               - '.github/workflows/ci.yml'
               - 'docs/backend-architecture/13-observability.md'
               - 'docs/personal-data.md'
-              # ProtocolDocumentTests reads the protocol's document (ADR-234).
+              # ProtocolDocumentTests and SmsProtocolDocumentTests read these (ADR-234, ADR-269).
               - 'docs/protocols/**'
 
   # What IDE0055 cannot read — the byte-order mark and the final newline —

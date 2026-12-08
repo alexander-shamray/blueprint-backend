@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using Common.Application;
 using Common.Infrastructure.Switching;
 using Common.Infrastructure.Tracing;
@@ -14,15 +15,17 @@ using Notifications.Application.Preferences;
 using Notifications.Application.Privacy;
 using Notifications.Application.Records;
 using Notifications.Application.Rendering;
+using Notifications.Application.Sms;
 using Notifications.Infrastructure.Mail;
 using Notifications.Infrastructure.Observability;
+using Notifications.Infrastructure.Sms;
 
 namespace Notifications.Infrastructure.Delivery;
 
-/// <summary>Claims notices under a lease: sends a mail notice, and fans a push notice out to its deliveries.</summary>
+/// <summary>Claims notices under a lease: sends mail and SMS, and fans a push notice out to its deliveries.</summary>
 /// <remarks>
 /// <c>FulfilmentWorker</c>'s shape with <c>TrackingWorker</c>'s rows at once. No consumer calls out (ADR-052), and
-/// a crash after the relay's accept leaves a row whose intent says so; <see cref="PushSendWorker"/> sends a push.
+/// a crash after an accept leaves a row whose intent says so; <see cref="PushSendWorker"/> sends a push.
 /// </remarks>
 public sealed class SendWorker(
     IServiceScopeFactory scopes,
@@ -37,7 +40,7 @@ public sealed class SendWorker(
     /// <remarks><see cref="SendPacingOptions"/> carries the batch a host runs on (ADR-157).</remarks>
     public const int ClaimBatchSize = 10;
 
-    /// <summary>Above <c>MailHop.TotalTimeout</c> plus <c>ContactHop.TotalRequestTimeout</c>.</summary>
+    /// <summary>Above <see cref="SendPacingOptions.SendRowBudget"/>.</summary>
     public const int LeaseSeconds = 45;
 
     /// <summary>How long a pass under way at a stop runs before its token fires; above one row's calls.</summary>
@@ -46,18 +49,18 @@ public sealed class SendWorker(
     /// <summary>What a pass under way at a stop leaves of the host's drain for its last commit (§15.3).</summary>
     public static readonly TimeSpan CommitRoom = TimeSpan.FromSeconds(5);
 
-    // CA1848 (ADR-019); a line about a row names it by its ids and never by its mailbox (§13.4).
+    // CA1848 (ADR-019); a line about a row names it by its ids and never by its mailbox or number (§13.4).
     private static readonly Action<ILogger, Exception?> ClaimFailed =
         LoggerMessage.Define(
             LogLevel.Error,
             new EventId(1, nameof(ClaimFailed)),
             "Send claim failed; retrying next tick.");
 
-    private static readonly Action<ILogger, DateTimeOffset?, Exception?> Parked =
-        LoggerMessage.Define<DateTimeOffset?>(
+    private static readonly Action<ILogger, string, DateTimeOffset?, Exception?> Parked =
+        LoggerMessage.Define<string, DateTimeOffset?>(
             LogLevel.Debug,
             new EventId(2, nameof(Parked)),
-            "The relay's breaker is open until {ParkedUntil}; only push notices are claimed.");
+            "The {Channel} channel's breaker is open until {ParkedUntil}; its notices are not claimed.");
 
     private static readonly Action<ILogger, Guid, Guid, Exception?> PassFailed =
         LoggerMessage.Define<Guid, Guid>(
@@ -132,14 +135,14 @@ public sealed class SendWorker(
             LogLevel.Warning,
             new EventId(13, nameof(Resending)),
             "Notification {NotificationId} on order {OrderId} was claimed after its intent; it is sent again under " +
-            "the same Message-ID.");
+            "the same identifier.");
 
     private static readonly Action<ILogger, Guid, Guid, Exception?> SentUncommitted =
         LoggerMessage.Define<Guid, Guid>(
             LogLevel.Error,
             new EventId(14, nameof(SentUncommitted)),
-            "The relay accepted notification {NotificationId} on order {OrderId}, but the outcome was not committed; " +
-            "the next pass sends it again under the same Message-ID.");
+            "Notification {NotificationId} on order {OrderId} was accepted, but the outcome was not committed; the " +
+            "next pass sends it again under the same identifier.");
 
     private static readonly Action<ILogger, Guid, Guid, Exception?> Outgrown =
         LoggerMessage.Define<Guid, Guid>(
@@ -181,6 +184,20 @@ public sealed class SendWorker(
             new EventId(20, nameof(Dispatched)),
             "Push notification {NotificationId} on order {OrderId} fanned out to {Devices} device(s).");
 
+    private static readonly Action<ILogger, Guid, Guid, SmsFault, Exception?> SmsUnavailable =
+        LoggerMessage.Define<Guid, Guid, SmsFault>(
+            LogLevel.Warning,
+            new EventId(21, nameof(SmsUnavailable)),
+            "Notification {NotificationId} on order {OrderId} met the SMS provider unavailable ({Cause}); the row " +
+            "backs off.");
+
+    private static readonly Action<ILogger, Guid, Guid, SmsFault, Exception?> SmsRefused =
+        LoggerMessage.Define<Guid, Guid, SmsFault>(
+            LogLevel.Error,
+            new EventId(22, nameof(SmsRefused)),
+            "The SMS provider refused notification {NotificationId} on order {OrderId} as a deployment fault " +
+            "({Cause}); the row backs off until the key, the address or the provider is fixed.");
+
     public override string SwitchName => Name;
 
     protected override TimeSpan PassInterval => pacing.Value.SendTick;
@@ -189,12 +206,12 @@ public sealed class SendWorker(
     protected override TimeSpan? StopDrain => DrainBudget;
 
     protected override Task RunPassAsync(CancellationToken stoppingToken) =>
-        new MailRows(this, scopes, log).RunAsync(stoppingToken, Drain);
+        new NoticeRows(this, scopes, log).RunAsync(stoppingToken, Drain);
 
     protected override void OnPassFailed(Exception exception) => ClaimFailed(log, exception);
 
     /// <summary>One claim-and-send pass, public so tests drive it rather than race a timer (§12.4).</summary>
-    public Task<SendPass> RunOnceAsync(CancellationToken ct) => new MailRows(this, scopes, log).RunAsync(ct, ct);
+    public Task<SendPass> RunOnceAsync(CancellationToken ct) => new NoticeRows(this, scopes, log).RunAsync(ct, ct);
 
     /// <summary>One leased row, step by step; true when it reached an outcome (ADR-049, ADR-052).</summary>
     internal async Task<bool> SendAsync(
@@ -221,6 +238,10 @@ public sealed class SendWorker(
 
             return ended;
         }
+
+        // Written while a provider was named: it waits for one again, or for the age above (ADR-269).
+        if (work.Channel == ConsentVocabulary.Sms && !sp.GetRequiredService<DeliveryChannels>().Sms)
+            throw new InvalidOperationException("An SMS notice was claimed and no SMS provider is configured.");
 
         OrderRecord? order = await sp.GetRequiredService<IOrderRecordRepository>().GetAsync(work.OrderId, ct);
 
@@ -282,7 +303,7 @@ public sealed class SendWorker(
         if (work.SendStartedAt is null)
         {
             PreferenceState consent =
-                await ConsentChecks.StateAsync(sp, customer, work.TemplateKey, ConsentVocabulary.Email, ct);
+                await ConsentChecks.StateAsync(sp, customer, work.TemplateKey, work.Channel, ct);
 
             if (!consent.OptedIn)
             {
@@ -311,15 +332,18 @@ public sealed class SendWorker(
             return unknown;
         }
 
+        if (work.Channel == ConsentVocabulary.Sms && contact.Number == ContactLimits.NoNumber)
+            return await UndeliverableAsync(sp, work, NotificationReasons.NoNumber, ct);
+
         NotificationParameters parameters = ParametersFormat.Read(work.Parameters);
         TemplateRenderer renderer = sp.GetRequiredService<TemplateRenderer>();
         RenderedMessage message;
 
         if (work.SendStartedAt is null)
         {
-            message = renderer.Render(work.TemplateKey, parameters, contact.Locale);
+            message = renderer.Render(work.TemplateKey, parameters, contact.Locale, work.Channel);
 
-            // The intent, committed before the send, so a crash after the relay's accept leaves a row that says so.
+            // The intent, committed before the send, so a crash after an accept leaves a row that says so.
             bool started = await CommitAsync(
                 sp,
                 work,
@@ -334,16 +358,36 @@ public sealed class SendWorker(
         }
         else
         {
-            // A send that may have reached the relay: the stamped text again, under the same Message-ID, and counted.
+            // A send that may have been accepted: the stamped text again, under the same identifier.
             message = renderer.Render(
                 work.TemplateKey,
                 parameters,
                 work.TemplateVersion!.Value,
-                work.Languages!.Split(','));
-            sp.GetRequiredService<NotificationMetrics>().Resent();
+                work.Languages!.Split(','),
+                work.Channel);
+
+            // Mail's alone: an SMS provider takes a repeated id once, so its resend is no duplicate (ADR-269).
+            if (work.Channel == ConsentVocabulary.Email)
+                sp.GetRequiredService<NotificationMetrics>().Resent();
+
             Resending(log, work.NotificationId, work.OrderId, null);
         }
 
+        string? refusal = work.Channel == ConsentVocabulary.Sms
+            ? await TextAsync(sp, work, contact, message, work.CreatedAt + giveUpAge, ct)
+            : await MailAsync(sp, work, contact, message, ct);
+
+        return refusal is null ? await CompleteAsync(sp, work) : await UndeliverableAsync(sp, work, refusal, ct);
+    }
+
+    /// <summary>Hands the message to the relay; null when it took it, else why it never will.</summary>
+    private static async Task<string?> MailAsync(
+        IServiceProvider sp,
+        SendWork work,
+        ContactLookup.Found contact,
+        RenderedMessage message,
+        CancellationToken ct)
+    {
         MailResult result = await sp.GetRequiredService<IMailChannel>().SendAsync(
             new OutboundMail(
                 contact.Email,
@@ -356,9 +400,32 @@ public sealed class SendWorker(
 
         return result switch
         {
-            MailResult.Accepted => await CompleteAsync(sp, work),
-            MailResult.Refused refused => await RefusedAsync(sp, work, refused.Reason, ct),
+            MailResult.Accepted => null,
+            MailResult.Refused { Reason: MailRefusal.RecipientRefused } => NotificationReasons.RecipientRefused,
+            MailResult.Refused { Reason: MailRefusal.NotAMailbox } => NotificationReasons.NotAMailbox,
+            MailResult.Refused refused => throw new InvalidOperationException($"Unknown refusal {refused.Reason}."),
             _ => throw new InvalidOperationException($"Unknown relay answer {result.GetType().Name}.")
+        };
+    }
+
+    /// <summary>Hands the text to the SMS provider; null when it took it, else why it never will (ADR-269).</summary>
+    private static async Task<string?> TextAsync(
+        IServiceProvider sp,
+        SendWork work,
+        ContactLookup.Found contact,
+        RenderedMessage message,
+        DateTimeOffset giveUpAt,
+        CancellationToken ct)
+    {
+        SmsResult result = await sp.GetRequiredService<ISmsChannel>().SendAsync(
+            new OutboundSms(work.NotificationId, contact.Number!, message.Body, giveUpAt),
+            ct);
+
+        return result switch
+        {
+            SmsResult.Accepted => null,
+            SmsResult.Refused => NotificationReasons.RecipientRefused,
+            _ => throw new InvalidOperationException($"Unknown SMS provider answer {result.GetType().Name}.")
         };
     }
 
@@ -460,7 +527,13 @@ public sealed class SendWorker(
             await reads.GetOrStart(customer, () => ContactReader.ReadAsync(sp, customer, ct));
 
         if (stale is not null)
+        {
+            // A row from before numbers were read cannot say whether there is one, so the notice waits (ADR-269).
+            if (work.Channel == ConsentVocabulary.Sms && answer is ContactLookup.Found { Number: null })
+                ExceptionDispatchInfo.Throw(stale);
+
             ServedStale(log, work.NotificationId, work.OrderId, customer, stale);
+        }
 
         return answer;
     }
@@ -469,7 +542,7 @@ public sealed class SendWorker(
     {
         try
         {
-            // Never cancelled: the relay holds the message, and an abandoned commit would send it twice. A row already
+            // Never cancelled: the message was accepted, and an abandoned commit would send it twice. A row already
             // Sent is a retry after a lost acknowledgement (§6.3): the first attempt committed, so it is done.
             return await CommitAsync(
                 sp,
@@ -479,25 +552,18 @@ public sealed class SendWorker(
         }
         catch (Exception ex)
         {
-            // The relay holds the message and the row does not say so; its intent makes the next pass a counted resend.
+            // The message was accepted and the row does not say so; its intent makes the next pass a resend.
             SentUncommitted(log, work.NotificationId, work.OrderId, ex);
             throw;
         }
     }
 
-    private async Task<bool> RefusedAsync(
+    private async Task<bool> UndeliverableAsync(
         IServiceProvider sp,
         SendWork work,
-        MailRefusal refusal,
+        string reason,
         CancellationToken ct)
     {
-        string reason = refusal switch
-        {
-            MailRefusal.RecipientRefused => NotificationReasons.RecipientRefused,
-            MailRefusal.NotAMailbox => NotificationReasons.NotAMailbox,
-            _ => throw new InvalidOperationException($"Unknown refusal {refusal}.")
-        };
-
         bool ended = await CommitAsync(sp, work, (n, now) => n.MarkUndeliverable(reason, now), ct);
 
         if (ended)
@@ -506,7 +572,7 @@ public sealed class SendWorker(
         return ended;
     }
 
-    // The type picks the line, never whether the row backs off; none of them quotes a mailbox (§13.4).
+    // The type picks the line, never whether the row backs off; none of them quotes a mailbox or a number (§13.4).
     private void Fault(SendWork work, Exception ex)
     {
         switch (ex)
@@ -516,6 +582,12 @@ public sealed class SendWorker(
                 break;
             case MailUnavailableException relay:
                 RelayRefused(log, work.NotificationId, work.OrderId, relay.Cause, ex);
+                break;
+            case SmsUnavailableException { Cause: SmsFault.Transient } provider:
+                SmsUnavailable(log, work.NotificationId, work.OrderId, provider.Cause, ex);
+                break;
+            case SmsUnavailableException provider:
+                SmsRefused(log, work.NotificationId, work.OrderId, provider.Cause, ex);
                 break;
             case ContactSourceRefusedException:
                 ContactRefused(log, work.NotificationId, work.OrderId, ex);
@@ -529,28 +601,39 @@ public sealed class SendWorker(
         }
     }
 
-    /// <summary>The mail pass's steps for <see cref="ClaimPass{TWork, TClaims, TState}"/>.</summary>
-    private sealed class MailRows(SendWorker worker, IServiceScopeFactory scopes, ILogger log)
-        : ClaimPass<SendWork, SendClaims, MailPass>(scopes)
+    /// <summary>The notice pass's steps for <see cref="ClaimPass{TWork, TClaims, TState}"/>.</summary>
+    private sealed class NoticeRows(SendWorker worker, IServiceScopeFactory scopes, ILogger log)
+        : ClaimPass<SendWork, SendClaims, NoticePass>(scopes)
     {
-        // An open breaker parks the mail notices, so they keep their backoff and nothing reaches a queue (§9.7), and a
-        // push notice still fans out. Past the break a pass claims as usual; its first send probes.
-        protected override MailPass Begin(IServiceProvider claimScope)
+        // An open breaker parks its channel's notices, so they keep their backoff and nothing reaches a queue (§9.7),
+        // and the others still go. Past the break a pass claims as usual; its first send probes.
+        protected override NoticePass Begin(IServiceProvider claimScope)
         {
             MailPipeline relay = claimScope.GetRequiredService<MailPipeline>();
-            bool mailParked = relay.IsOpen;
-            if (mailParked)
-                Parked(log, relay.ParkedUntil, null);
+            BreakerPark provider = claimScope.GetRequiredService<SmsBreaker>().Park;
+            List<string> parked = [];
 
-            return new MailPass(mailParked, new ContactReads());
+            if (relay.IsOpen)
+            {
+                parked.Add(ConsentVocabulary.Email);
+                Parked(log, ConsentVocabulary.Email, relay.ParkedUntil, null);
+            }
+
+            if (provider.IsOpen)
+            {
+                parked.Add(ConsentVocabulary.Sms);
+                Parked(log, ConsentVocabulary.Sms, provider.ParkedUntil, null);
+            }
+
+            return new NoticePass(parked, new ContactReads());
         }
 
         protected override Task<IReadOnlyList<SendWork>> ClaimAsync(
             SendClaims claims,
-            MailPass state,
-            CancellationToken rows) => claims.ClaimAsync(state.MailParked, rows);
+            NoticePass state,
+            CancellationToken rows) => claims.ClaimAsync(state.Parked, rows);
 
-        // A child of the intake that wrote the row, so the contact read and the relay's send join the order's trace;
+        // A child of the intake that wrote the row, so the contact read and the send join the order's trace;
         // parent rather than link, as the outbox argues, the wait in the table being real (§9.4).
         protected override Activity? StartSpan(SendWork work)
         {
@@ -563,7 +646,7 @@ public sealed class SendWorker(
         protected override Task<bool> SendAsync(
             IServiceProvider row,
             SendClaims claims,
-            MailPass state,
+            NoticePass state,
             SendWork work,
             CancellationToken ct) => worker.SendAsync(row, claims, work, state.Reads, ct);
 
@@ -578,7 +661,7 @@ public sealed class SendWorker(
             BackOffFailed(log, work.NotificationId, work.OrderId, exception);
     }
 
-    private readonly record struct MailPass(bool MailParked, ContactReads Reads);
+    private readonly record struct NoticePass(IReadOnlyList<string> Parked, ContactReads Reads);
 
     /// <summary>One of the record's moves, committed; false when the row had outgrown it and nothing changed.</summary>
     private static Task<bool> CommitAsync(

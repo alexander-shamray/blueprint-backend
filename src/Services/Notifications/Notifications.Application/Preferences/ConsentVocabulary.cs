@@ -13,6 +13,8 @@ public static class ConsentVocabulary
 
     public const string Push = "push";
 
+    public const string Sms = "sms";
+
     /// <summary>The widest topic name, the journal's column width.</summary>
     public const int MaxTopicLength = 64;
 
@@ -22,7 +24,7 @@ public static class ConsentVocabulary
     /// <summary>The <c>azp</c> claim a write is recorded under: a Keycloak client id, at most 255 characters.</summary>
     public const int MaxClientLength = 255;
 
-    public static readonly IReadOnlyList<string> Channels = [Email, Push];
+    public static readonly IReadOnlyList<string> Channels = [Email, Push, Sms];
 
     /// <summary>The seven order events, each a service message, named by its template key.</summary>
     public static readonly IReadOnlyList<string> ServiceTopics =

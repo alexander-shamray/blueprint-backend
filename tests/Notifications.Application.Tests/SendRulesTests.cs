@@ -143,9 +143,24 @@ public class SendRulesTests
     [MemberData(nameof(Ages))]
     public void A_stored_contact_s_age_is_read_against_both_numbers(int minutes, ContactAge expected)
     {
-        ContactRecord stored = new("aigerim@example.test", "kk", Now.AddMinutes(-minutes));
+        ContactRecord stored = new("aigerim@example.test", "kk", null, Now.AddMinutes(-minutes));
 
         SendRules.AgeOf(stored, Now, new ContactOptions()).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(null, 5, ContactAge.Stale)]
+    [InlineData(null, 24 * 60, ContactAge.Expired)]
+    [InlineData(ContactLimits.NoNumber, 5, ContactAge.Fresh)]
+    [InlineData("+99900000001", 5, ContactAge.Fresh)]
+    public void A_row_that_never_asked_for_a_number_is_not_fresh_where_one_is_needed(
+        string? number,
+        int minutes,
+        ContactAge expected)
+    {
+        ContactRecord stored = new("aigerim@example.test", "kk", number, Now.AddMinutes(-minutes));
+
+        SendRules.AgeOf(stored, Now, new ContactOptions(), needsNumber: true).ShouldBe(expected);
     }
 
     [Fact]
@@ -158,7 +173,7 @@ public class SendRulesTests
     public void A_contact_fetched_ahead_of_this_host_s_clock_is_fresh()
     {
         // The stored instant is the clock of whichever replica wrote it.
-        ContactRecord stored = new("aigerim@example.test", null, Now.AddSeconds(5));
+        ContactRecord stored = new("aigerim@example.test", null, null, Now.AddSeconds(5));
 
         SendRules.AgeOf(stored, Now, new ContactOptions()).ShouldBe(ContactAge.Fresh);
     }

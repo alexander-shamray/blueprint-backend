@@ -7,8 +7,8 @@ namespace Notifications.Application.Rendering;
 
 /// <summary>Every template the service ships, parsed and checked once, so a defect fails the host at start.</summary>
 /// <remarks>
-/// A cancellation's map and a push template are each files beside the mail template, versioned with a row's stamp
-/// (ADR-053 rule 4), so a third language is files alone (ADR-053 rule 2).
+/// A cancellation's map, a push template and an SMS template are each files beside the mail template, versioned
+/// with a row's stamp (ADR-053 rule 4), so a third language is files alone (ADR-053 rule 2).
 /// </remarks>
 public sealed class TemplateSet
 {
@@ -21,8 +21,16 @@ public sealed class TemplateSet
     private const string Extension = ".txt";
     private const string ReasonsSuffix = "reasons";
     private const string PushSuffix = "push";
+    private const string SmsSuffix = "sms";
     private const string SubjectPrefix = "Subject: ";
     private const string TitlePrefix = "Title: ";
+
+    /// <summary>A channel with a template series of its own beside mail's, by the suffix its files carry.</summary>
+    private static readonly Dictionary<string, string> SuffixOf = new(StringComparer.Ordinal)
+    {
+        [ConsentVocabulary.Push] = PushSuffix,
+        [ConsentVocabulary.Sms] = SmsSuffix
+    };
 
     private static readonly Lazy<TemplateSet> Shipped = new(() => Parse(EmbeddedFiles()));
 
@@ -78,10 +86,13 @@ public sealed class TemplateSet
                 if (key == TemplateKeys.OrderCancelled && !_reasons.ContainsKey((version, language)))
                     missing.Add(NameOf(key, version, language, ReasonsSuffix));
 
-                int push = _current[(key, ConsentVocabulary.Push)];
+                foreach ((string channel, string suffix) in SuffixOf)
+                {
+                    int current = _current[(key, channel)];
 
-                if (!_templates.ContainsKey((key, ConsentVocabulary.Push, push, language)))
-                    missing.Add(NameOf(key, push, language, PushSuffix));
+                    if (!_templates.ContainsKey((key, channel, current, language)))
+                        missing.Add(NameOf(key, current, language, suffix));
+                }
             }
         }
 
@@ -141,8 +152,8 @@ public sealed class TemplateSet
             if (!current.ContainsKey((key, ConsentVocabulary.Email)))
                 refusals.Add($"{Folder}{key}: no template is shipped for this key at any version.");
 
-            if (!current.ContainsKey((key, ConsentVocabulary.Push)))
-                refusals.Add($"{Folder}{key}: no push template is shipped for this key at any version.");
+            foreach (string channel in SuffixOf.Keys.Where(c => !current.ContainsKey((key, c))))
+                refusals.Add($"{Folder}{key}: no {channel} template is shipped for this key at any version.");
         }
 
         if (refusals.Count > 0)
@@ -158,31 +169,19 @@ public sealed class TemplateSet
     private static Template? TemplateIn(string file, FileName name, string text, List<string> refusals)
     {
         int before = refusals.Count;
-        int end = text.IndexOf('\n', StringComparison.Ordinal);
-        string first = end < 0 ? text : text[..end];
-        string body = end < 0 ? "" : text[(end + 1)..].Trim('\n');
 
-        bool push = name.Channel == ConsentVocabulary.Push;
-        string prefix = push ? TitlePrefix : SubjectPrefix;
-        string heading = push ? "title" : "subject";
+        // An SMS is its body alone, so its file has no heading line.
+        (string subject, string body) = name.Channel == ConsentVocabulary.Sms
+            ? ("", text.Trim('\n'))
+            : HeadedIn(file, name.Channel, text, refusals);
 
-        if (!first.StartsWith(prefix, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(first[prefix.Length..]))
-        {
-            refusals.Add($"{file}: its first line is not '{prefix}' and a {heading}.");
-            return null;
-        }
-
-        string subject = first[prefix.Length..].Trim();
-
-        // No value another service wrote may reach a header or a lock screen's title, so neither names a placeholder.
-        if (subject.AsSpan().IndexOfAny('{', '}') >= 0)
-            refusals.Add($"{file}: its {heading} names a placeholder, and a {heading} may name none.");
-
-        if (string.IsNullOrWhiteSpace(body))
+        if (refusals.Count == before && string.IsNullOrWhiteSpace(body))
             refusals.Add($"{file}: it has no body.");
 
-        IReadOnlySet<string> allowed = (push ? TemplateKeys.PushPlaceholders : TemplateKeys.Placeholders)[name.Key];
-        string kind = push ? "push placeholders" : "placeholders";
+        bool mail = name.Channel == ConsentVocabulary.Email;
+        IReadOnlySet<string> allowed =
+            (mail ? TemplateKeys.Placeholders : TemplateKeys.LockScreenPlaceholders)[name.Key];
+        string kind = mail ? "placeholders" : $"{name.Channel} placeholders";
         List<TemplatePart>? parts = PartsOf(file, body, refusals);
         foreach (TemplatePart part in parts?.Where(p => p.IsPlaceholder) ?? [])
         {
@@ -193,6 +192,35 @@ public sealed class TemplateSet
         return refusals.Count == before && parts is not null
             ? new Template(name.Key, name.Version, name.Language, subject, parts, name.Channel)
             : null;
+    }
+
+    private static (string Subject, string Body) HeadedIn(
+        string file,
+        string channel,
+        string text,
+        List<string> refusals)
+    {
+        int end = text.IndexOf('\n', StringComparison.Ordinal);
+        string first = end < 0 ? text : text[..end];
+        string body = end < 0 ? "" : text[(end + 1)..].Trim('\n');
+
+        bool push = channel == ConsentVocabulary.Push;
+        string prefix = push ? TitlePrefix : SubjectPrefix;
+        string heading = push ? "title" : "subject";
+
+        if (!first.StartsWith(prefix, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(first[prefix.Length..]))
+        {
+            refusals.Add($"{file}: its first line is not '{prefix}' and a {heading}.");
+            return ("", "");
+        }
+
+        string subject = first[prefix.Length..].Trim();
+
+        // No value another service wrote may reach a header or a lock screen's title, so neither names a placeholder.
+        if (subject.AsSpan().IndexOfAny('{', '}') >= 0)
+            refusals.Add($"{file}: its {heading} names a placeholder, and a {heading} may name none.");
+
+        return (subject, body);
     }
 
     // Every brace opens a placeholder of letters alone: a template is text and {Name}, never an expression.
@@ -303,9 +331,11 @@ public sealed class TemplateSet
 
             string[] parts = name[Folder.Length..^Extension.Length].Split('.');
             bool reasons = parts.Length == 4 && parts[3] == ReasonsSuffix;
-            bool push = parts.Length == 4 && parts[3] == PushSuffix;
+            string? channel = parts.Length == 4
+                ? SuffixOf.Where(s => s.Value == parts[3]).Select(s => s.Key).SingleOrDefault()
+                : null;
 
-            if (parts.Length != (reasons || push ? 4 : 3))
+            if (parts.Length != (reasons || channel is not null ? 4 : 3))
                 return null;
 
             string version = parts[1];
@@ -321,7 +351,7 @@ public sealed class TemplateSet
                     int.Parse(version.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture),
                     language,
                     reasons,
-                    push ? ConsentVocabulary.Push : ConsentVocabulary.Email)
+                    channel ?? ConsentVocabulary.Email)
                 : null;
         }
     }

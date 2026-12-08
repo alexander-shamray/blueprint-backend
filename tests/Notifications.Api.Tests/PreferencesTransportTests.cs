@@ -104,7 +104,7 @@ public sealed class PreferencesTransportTests : IDisposable
                 request.Topic = "newsletter";
                 break;
             case "channel":
-                request.Channel = "sms";
+                request.Channel = "fax";
                 break;
             default:
                 request.ReadVersion = "not-a-guid";

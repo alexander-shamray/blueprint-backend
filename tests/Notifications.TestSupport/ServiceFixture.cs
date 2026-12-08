@@ -252,7 +252,12 @@ public sealed class ServiceFixture()
         $"/admin/realms/{NotificationsWorkerFactory.LocalRealm}/users/{customer:D}";
 
     /// <summary>Keycloak answering one user, with a name the adapter must never bind.</summary>
-    public void ContactAnswers(Guid customer, string email, string? locale = null, TimeSpan? delay = null)
+    public void ContactAnswers(
+        Guid customer,
+        string email,
+        string? locale = null,
+        TimeSpan? delay = null,
+        string? number = null)
     {
         JsonObject user = new()
         {
@@ -264,8 +269,18 @@ public sealed class ServiceFixture()
             ["emailVerified"] = true
         };
 
+        JsonObject attributes = [];
         if (locale is not null)
-            user["attributes"] = new JsonObject { ["locale"] = new JsonArray(locale) };
+            attributes["locale"] = new JsonArray(locale);
+
+        if (number is not null)
+        {
+            attributes["phoneNumber"] = new JsonArray(number);
+            attributes["phoneNumberVerified"] = new JsonArray("true");
+        }
+
+        if (attributes.Count > 0)
+            user["attributes"] = attributes;
 
         IResponseBuilder response = Response
             .Create()
@@ -356,13 +371,18 @@ public sealed class ServiceFixture()
     }
 
     /// <summary>A stored contact fetched <paramref name="age"/> ago, through the store the worker reads.</summary>
-    public async Task StageContactAsync(Guid customer, string email, string? locale, TimeSpan age)
+    public async Task StageContactAsync(
+        Guid customer,
+        string email,
+        string? locale,
+        TimeSpan age,
+        string? number = null)
     {
         await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
 
         await scope.ServiceProvider.GetRequiredService<IContactStore>().SaveAsync(
             customer,
-            new ContactLookup.Found(email, locale),
+            new ContactLookup.Found(email, locale, number),
             DateTimeOffset.UtcNow - age,
             TestContext.Current.CancellationToken);
     }

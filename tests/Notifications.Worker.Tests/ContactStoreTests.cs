@@ -26,7 +26,7 @@ public sealed class ContactStoreTests(ServiceFixture fixture) : IAsyncLifetime
 
         await SaveAsync(customer, Kazakh, Fetched);
 
-        (await ReadAsync(customer)).ShouldBe(new ContactRecord(Kazakh.Email, Kazakh.Locale, Fetched));
+        (await ReadAsync(customer)).ShouldBe(new ContactRecord(Kazakh.Email, Kazakh.Locale, null, Fetched));
     }
 
     [Fact]
@@ -39,7 +39,22 @@ public sealed class ContactStoreTests(ServiceFixture fixture) : IAsyncLifetime
         await SaveAsync(customer, later, Fetched.AddMinutes(20));
 
         (await CountAsync(customer)).ShouldBe(1);
-        (await ReadAsync(customer)).ShouldBe(new ContactRecord(later.Email, null, Fetched.AddMinutes(20)));
+        (await ReadAsync(customer)).ShouldBe(new ContactRecord(later.Email, null, null, Fetched.AddMinutes(20)));
+    }
+
+    [Theory]
+    [InlineData(ContactLimits.NoNumber)]
+    [InlineData("+999000000000000")]
+    public async Task A_number_and_its_asked_for_absence_round_trip_and_a_save_that_asked_for_none_clears_it(
+        string number)
+    {
+        Guid customer = Guid.CreateVersion7();
+
+        await SaveAsync(customer, Kazakh with { Number = number }, Fetched);
+        (await ReadAsync(customer)).ShouldNotBeNull().Number.ShouldBe(number);
+
+        await SaveAsync(customer, Kazakh, Fetched.AddMinutes(20));
+        (await ReadAsync(customer)).ShouldNotBeNull().Number.ShouldBeNull("a deployment that texts nobody keeps none");
     }
 
     [Fact]
@@ -111,9 +126,9 @@ public sealed class ContactStoreTests(ServiceFixture fixture) : IAsyncLifetime
         string[] columns = await fixture.ColumnsAsync("notifications", "ContactRecords");
 
         columns.ShouldBe(
-            ["CustomerId", "Email", "Locale", "FetchedAt"],
+            ["CustomerId", "Email", "Locale", "Number", "FetchedAt"],
             ignoreOrder: true,
-            "ADR-052: the mailbox, the locale and the instant, and nothing else Keycloak offered");
+            "ADR-052: the mailbox, the locale, the number and the instant, and nothing else Keycloak offered");
     }
 
     private Task<int> CountAsync(Guid customer) =>
