@@ -116,7 +116,7 @@ public sealed class KeycloakContactSourceTests(KeycloakFixture keycloak)
         bool proved,
         string expected)
     {
-        // The realm export's user profile declares both attributes, or Keycloak would drop them (ADR-269).
+        // The realm export's user profile declares both attributes, or Keycloak would drop them (ADR-270).
         string mailbox = Mailbox();
         Guid customer = await keycloak.CreateUserAsync(mailbox, number: "+99900000001", numberVerified: proved);
 

@@ -20,7 +20,7 @@ internal sealed class ContactRecordRowConfiguration : IEntityTypeConfiguration<C
         // varchar: a language tag is ASCII by the shape the adapter holds it to before a row is written.
         builder.Property(r => r.Locale).HasMaxLength(LanguageTag.MaxLength).IsUnicode(false);
 
-        // Null where no number was asked for, and empty where the owner gives none (ADR-269).
+        // Null where no number was asked for, and empty where the owner gives none (ADR-270).
         builder.Property(r => r.Number).HasMaxLength(PhoneNumber.MaxLength).IsUnicode(false);
 
         // ContactRetention's purge, which deletes a row by the instant it was last fetched (ADR-052).

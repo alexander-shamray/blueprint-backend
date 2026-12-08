@@ -8,7 +8,7 @@ namespace Notifications.Infrastructure.Contacts;
 /// <summary>The client half of ADR-052's contact read, over Keycloak's admin API.</summary>
 /// <remarks>
 /// Binds <c>enabled</c>, the mailbox and its flag, the locale (ADR-052, ADR-086), and the number and its flag while an
-/// SMS provider is named (ADR-269); nothing else reaches a type. A transient outcome escapes to the caller.
+/// SMS provider is named (ADR-270); nothing else reaches a type. A transient outcome escapes to the caller.
 /// </remarks>
 internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metrics, DeliveryChannels channels)
     : IContactSource
@@ -116,7 +116,7 @@ internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metr
     private static string? Locale(JsonElement user) =>
         Attribute(user, "locale") is { } locale && LanguageTag.IsOne(locale) ? locale : null;
 
-    // One nobody proved, or not E.164, is no number and no fault: the mailbox beside it stands (ADR-269).
+    // One nobody proved, or not E.164, is no number and no fault: the mailbox beside it stands (ADR-270).
     private static string Number(JsonElement user) =>
         Attribute(user, VerifiedAttribute) == "true" &&
         Attribute(user, NumberAttribute) is { } number &&

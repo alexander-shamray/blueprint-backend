@@ -66,7 +66,7 @@ public static class SendRules
 
     /// <summary>A stored contact against ADR-052's two numbers; the ceiling's instant is not served.</summary>
     /// <remarks>
-    /// A row written before a number was read is never fresh where one is needed, so the owner is asked (ADR-269).
+    /// A row written before a number was read is never fresh where one is needed, so the owner is asked (ADR-270).
     /// </remarks>
     public static ContactAge AgeOf(
         ContactRecord? contact,

@@ -17,7 +17,7 @@ using Xunit;
 
 namespace Notifications.Worker.Tests;
 
-/// <summary>ADR-269 against SQL Server and the simulator: an SMS notice from its claim to its end.</summary>
+/// <summary>ADR-270 against SQL Server and the simulator: an SMS notice from its claim to its end.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simulator)
     : IClassFixture<SmsSimulator>, IAsyncLifetime

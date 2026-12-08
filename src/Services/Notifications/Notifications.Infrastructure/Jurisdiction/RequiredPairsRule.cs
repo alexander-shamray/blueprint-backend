@@ -43,7 +43,7 @@ internal static class RequiredPairsRule
             .Where(value => !channels.Sms &&
                 ConsentPair.TryParse(value, out ConsentPair? pair) &&
                 pair.Value.Channel == ConsentVocabulary.Sms)
-            .Select(value => $"{Key} names '{value}', and no SMS provider is configured (ADR-269).");
+            .Select(value => $"{Key} names '{value}', and no SMS provider is configured (ADR-270).");
 
     /// <summary>The set the validators passed at start; a pair that fails to parse here is a defect.</summary>
     public static RequiredPairs From(IOptions<NotificationsJurisdictionOptions> options) =>
