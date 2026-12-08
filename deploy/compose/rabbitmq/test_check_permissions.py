@@ -1476,6 +1476,25 @@ class AResponderOutsideThePlatform(OutsideThePlatform):
                                     ("read", f"MassTransit:Fault--{close}--"))],
             self.judge(definitions))
 
+    def test_a_workers_holder_hears_the_workers_request(self):
+        customer, worker = gate.ERASURE_REQUESTS
+        text = json.dumps(self.example())
+        self.assertEqual([], self.judge(json.loads(text.replace(customer, worker))))
+        self.assertEqual([], self.judge(json.loads(text.replace(customer, f"{customer}|{worker}"))))
+
+    def test_hearing_a_workers_request_is_answering_it(self):
+        event = f"{gate.PRIVACY_CONTRACTS}{gate.ERASURE_REQUESTS[1]}"
+        definitions = self.example()
+        permission(definitions, self.USER).update(
+            configure=f"^(loyalty-|MassTransit:|{event}$)", write="^(loyalty-|MassTransit:)",
+            read=f"^(loyalty-|MassTransit:ReceiveFault$|{event}$|MassTransit:Fault--{event}--$)")
+        failures = self.judge(definitions)
+        for verb, resource in (("write", "privacy-completions"),
+                               ("read", f"{gate.PRIVACY_CONTRACTS}{gate.ERASURE_CLOSE}")):
+            self.assertIn(f"{self.USER}: {verb} does not cover `{resource}`, which answering an erasure request takes",
+                          failures)
+        self.assertFalse(any(f"`{gate.PRIVACY_CONTRACTS}{gate.ERASURE_REQUESTS[0]}`" in f for f in failures), failures)
+
     def test_a_grant_past_it_is_refused(self):
         cases = [
             ("read", "^privacy-completions$", "privacy-completions"),
@@ -1571,7 +1590,7 @@ class AResponderOutsideThePlatform(OutsideThePlatform):
             self.assertEqual([], self.judge())
 
     def test_a_renamed_contract_is_refused_rather_than_unread(self):
-        with mock.patch.object(gate, "ERASURE_EVENTS", ("PersonalDataEraseRequested",)):
+        with mock.patch.object(gate, "ERASURE_REQUESTS", ("PersonalDataEraseRequested",)):
             failures = self.judge()
         self.assertTrue(any("no source declares ['PersonalDataEraseRequested']" in f for f in failures), failures)
 
