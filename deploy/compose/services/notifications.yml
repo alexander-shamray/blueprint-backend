@@ -46,6 +46,15 @@ services:
       - ../push-simulator/mappings:/app/__admin/mappings:ro
     ports: [ "127.0.0.1:5192:80" ]
 
+  # The SMS provider's neutral protocol, scripted by the number's prefix (../sms-simulator/README.md), under the push
+  # simulator's rules for its mappings, its tag and its port.
+  sms-simulator:
+    image: sheyenrath/wiremock.net:2.31.0
+    command: [ "--ReadStaticMappings", "true" ]
+    volumes:
+      - ../sms-simulator/mappings:/app/__admin/mappings:ro
+    ports: [ "127.0.0.1:5193:80" ]
+
   notifications-worker:
     image: ${BLUEPRINT_REGISTRY:-blueprint.local}/notifications-worker:${BLUEPRINT_TAG:-local}
     build:
@@ -88,6 +97,10 @@ services:
       Apns__BaseUrl: "http://push-simulator/"
       Apns__TeamId: "LOCALTEAM1"
       Apns__KeyId: "LOCALKEY01"
+      # The SMS provider, named and keyed together or not at all (ADR-269). The simulator takes any key, and plain
+      # HTTP is Development's alone.
+      Sms__BaseUrl: "http://sms-simulator/"
+      Sms__ApiKey: "local-dev-sms"
       # ADR-052's contact read: the realm's admin API, under the realm that issues this host's token. Read and
       # checked at start; plain HTTP is Development's alone (§15.4).
       ContactSource__BaseUrl: "http://keycloak:8080/"
@@ -107,7 +120,7 @@ services:
       Jurisdiction__ContactRetention: "13.00:00:00"
       Jurisdiction__OrderRetention: "97.00:00:00"
       Jurisdiction__ConsentRetention: "1009.00:00:00"
-      # ADR-120's reference values: every order email is a duty, so the journal governs push alone
+      # ADR-120's reference values: every order email is a duty, so the journal governs push and SMS
       # and today's mail is unchanged. notifications-api states the same list below.
       Jurisdiction__Required__0: "order-placed/email"
       Jurisdiction__Required__1: "order-confirmed/email"
@@ -132,6 +145,7 @@ services:
       rabbitmq: { condition: service_healthy }
       mailpit: { condition: service_healthy }
       push-simulator: { condition: service_started }
+      sms-simulator: { condition: service_started }
       # The first contact read asks the realm for a token, which races the import under service_started.
       keycloak: { condition: service_healthy }
 

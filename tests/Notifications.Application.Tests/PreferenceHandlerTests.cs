@@ -104,12 +104,12 @@ public class PreferenceHandlerTests
         states.Single(s => s is { Topic: "shipment-dispatched", Channel: "push" })
             .ShouldBe(new PreferenceState("shipment-dispatched", "push", false, PreferenceSource.Set, Now,
                 withdrawn.EntryId));
-        states.Count(s => s.Source == PreferenceSource.Default).ShouldBe(12);
+        states.Count(s => s.Source == PreferenceSource.Default).ShouldBe(19);
     }
 
     [Theory]
     [InlineData("newsletter", "email", "Topic")]
-    [InlineData("order-placed", "sms", "Channel")]
+    [InlineData("order-placed", "fax", "Channel")]
     [InlineData("order-placed", "email", "Client")]
     public void The_validator_refuses_a_word_outside_the_vocabulary_or_a_missing_client(
         string topic,

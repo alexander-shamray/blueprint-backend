@@ -135,8 +135,8 @@ Three things before raising it:
   call twice; it does nothing for a limit. A count past the limit turns a slow
   processor into a throttled one.
 - **Rule the dependency out.** A worker held to its timeout by a slow carrier,
-  relay, push provider or Keycloak shows the same overdue climb, and more
-  replicas wait on it faster; the sections below say how to tell.
+  relay, SMS provider, push provider or Keycloak shows the same overdue climb,
+  and more replicas wait on it faster; the sections below say how to tell.
 - **Not during a rollout.** §15.5's first rung scales the stable Deployment
   for its weight and, when it ends, restores the count it found on a rollback
   and the promoted release's declared count on a promotion, so a change made
@@ -177,15 +177,16 @@ worker's replica count above says.
 consumers write a `Pending` row in `NotificationLog` for each channel the
 deployment sends on — and, for Ordering's three events, the order record —
 and acknowledge. Everything that leaves the service is a worker's: the
-contact read and the mail are the send worker's, which also fans a push
-notice out into one `PushDeliveries` row per device, and each push is the
-push send worker's. So `messaging.delivery.lag` for `Notifications.Worker`
-stops when a consumer starts and never sees a wait on Keycloak, the relay or
-a push provider, and `notifications-events` stays shallow while every
-notification waits behind a relay that is down: its breaker parks the queue
-of rows rather than the messages, so nothing piles up on the broker and
-nothing reaches `_error`. The relay's breaker parks mail notices alone, and a
-push provider's parks its own platform's deliveries alone.
+contact read, the mail and the SMS are the send worker's, which also fans a
+push notice out into one `PushDeliveries` row per device, and each push is
+the push send worker's. So `messaging.delivery.lag` for `Notifications.Worker`
+stops when a consumer starts and never sees a wait on Keycloak, the relay, the
+SMS provider or a push provider, and `notifications-events` stays shallow while
+every notification waits behind a relay that is down: its breaker parks the
+queue of rows rather than the messages, so nothing piles up on the broker and
+nothing reaches `_error`. The relay's breaker parks mail notices alone, the SMS
+provider's parks SMS notices alone, and a push provider's parks its own
+platform's deliveries alone.
 
 Its signal is `notifications.waiting`, the gauge of `Pending` notices and
 deliveries past their first backoff, by the `step` they wait on. Read the step
@@ -203,11 +204,17 @@ before anything else:
   Keycloak healthy, the step also counts a row this version cannot render:
   the worker's error line "stores parameters this version cannot read" names
   it, and it waits for a replica that can read it or for
-  `DeliveryOptions.GiveUpAge`.
+  `DeliveryOptions.GiveUpAge`. It also counts an SMS notice whose deployment
+  has stopped naming a provider, which waits the same way for one.
 - **`relay`** — the relay is down or refusing. `notifications.mail.unavailable`
   by `cause` tells an outage (`transient`, `unconfirmed`) from somebody's
   decision (`tls`, `credential`, `rejected`), which backs off and waits for a
   fix rather than clearing on its own.
+- **`sms`** — an SMS notice waiting on the SMS provider, which is down or
+  refusing. `notifications.sms.unavailable` by `cause` reads as the relay's
+  counter does: `transient` is an outage, `credential` is `Sms__ApiKey` to fix
+  and `rejected` is an answer the protocol does not define, from a wrong
+  address or a connector that breaks it.
 - **`devices`** — a push notice past its order record that has not fanned
   out: its device rows or, for the language, the contact read. With Keycloak
   healthy this is the database, and the worker's "failed; the row backs off"
@@ -234,6 +241,8 @@ max by (step) (notifications_waiting)
 
 sum by (cause) (increase(notifications_mail_unavailable_total[30m]))
 
+sum by (cause) (increase(notifications_sms_unavailable_total[30m]))
+
 sum by (provider, cause) (increase(notifications_push_unavailable_total[30m]))
 
 sum by (provider, reason) (rate(notifications_push_refused_total[10m]))
@@ -242,7 +251,7 @@ sum(increase(notifications_contact_refused_total[30m]))
 ```
 
 `max` and not `sum`, because every replica reads the same table and reports
-the same rows. The three counters of a row that backs off take
+the same rows. The four counters of a row that backs off take
 [`contact-refused.md`](contact-refused.md)'s window, the alert's, which
 outlasts the backoff ladder's longest step; a shorter window reads zero
 between a capped row's retries. A push refusal ends its delivery, so its rate
@@ -260,17 +269,17 @@ past two ticks, in `shipping.shipments.overdue`'s form, and it sees the row no
 pass has reached yet, which the waiting gauge cannot: that one counts only
 rows a pass has already backed off. It reads the notices and the push
 deliveries at once, so it climbs for either worker. Healthy, it stays near
-zero. One that climbs while the relay, Keycloak and both push providers
-answer promptly is a send or push send worker that cannot keep up with its
-population, and the answer is `replicaCount`, as the paragraph on a worker's
-replica count above says. One that climbs with any of them slow is a
-dependency holding every pass to its budget, so read those first: for
-Keycloak and the push providers, the `contact`, `fcm` and `apns` steps above
-and the worker's outbound HTTP request duration by `server_address`.
-`notifications.contact.refused` and `notifications.push.unavailable` count a
-refusal or a fault and never a slow answer, so a flat one clears neither
-Keycloak nor a provider. The relay is
-not HTTP and no instrument times a submission: `notifications.mail.unavailable`
+zero. One that climbs while the relay, Keycloak, the SMS provider and both push
+providers answer promptly is a send or push send worker that cannot keep up with
+its population, and the answer is `replicaCount`, as the paragraph on a worker's
+replica count above says. One that climbs with any of them slow is a dependency
+holding every pass to its budget, so read those first: for Keycloak, the SMS
+provider and the push providers, the `contact`, `sms`, `fcm` and `apns` steps
+above and the worker's outbound HTTP request duration by `server_address`.
+`notifications.contact.refused`, `notifications.sms.unavailable` and
+`notifications.push.unavailable` count a refusal or a fault and never a slow
+answer, so a flat one clears neither Keycloak nor a provider. The relay is not
+HTTP and no instrument times a submission: `notifications.mail.unavailable`
 counts a fault and never a slow answer either, so a relay that answers slowly
 inside `MailHop`'s budget shows in none of these, and is ruled out at the relay
 before `replicaCount` is raised.

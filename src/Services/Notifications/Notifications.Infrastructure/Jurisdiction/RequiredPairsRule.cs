@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Notifications.Application.Delivery;
 using Notifications.Application.Preferences;
 
 namespace Notifications.Infrastructure.Jurisdiction;
@@ -35,6 +36,14 @@ internal static class RequiredPairsRule
             }
         }
     }
+
+    /// <summary>The worker's refusal of a duty to text customers in a deployment that names no provider.</summary>
+    public static IEnumerable<string> UnsentSms(IReadOnlyList<string>? required, DeliveryChannels channels) =>
+        (required ?? [])
+            .Where(value => !channels.Sms &&
+                ConsentPair.TryParse(value, out ConsentPair? pair) &&
+                pair.Value.Channel == ConsentVocabulary.Sms)
+            .Select(value => $"{Key} names '{value}', and no SMS provider is configured (ADR-269).");
 
     /// <summary>The set the validators passed at start; a pair that fails to parse here is a defect.</summary>
     public static RequiredPairs From(IOptions<NotificationsJurisdictionOptions> options) =>

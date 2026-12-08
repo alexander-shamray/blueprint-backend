@@ -9,13 +9,16 @@ and bodies.
 | Protocol | Document | Spoken by | Simulator |
 |---|---|---|---|
 | Payment provider, version 2 | [`payment-provider-v2.yaml`](payment-provider-v2.yaml) | `HttpPaymentProvider` | [`deploy/compose/psp-simulator/`](../../deploy/compose/psp-simulator/README.md) |
+| SMS provider, version 1 | [`sms-provider-v1.yaml`](sms-provider-v1.yaml) | `HttpSmsChannel` | [`deploy/compose/sms-simulator/`](../../deploy/compose/sms-simulator/README.md) |
 
 Whatever serves the payment protocol is held to it by the conformance
 suite, [`tests/Payments.Conformance.Tests/`](../../tests/Payments.Conformance.Tests/README.md):
 the simulator in CI, and a connector from its own repository by the image
 built from that project
 ([ADR-259](../backend-architecture/adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)).
-A rule added to a document here is a check added there.
+A rule added to the payment document is a check added there. The SMS protocol's
+suite is owed before a chart can name a provider
+([ADR-269](../backend-architecture/adr/ADR-269-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
 
 ## Signing a notification
 

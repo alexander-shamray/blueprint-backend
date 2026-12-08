@@ -10,7 +10,7 @@ public sealed class SetPreferenceValidator : AbstractValidator<SetPreferenceComm
     {
         RuleFor(c => c.SubjectId).NotEmpty();
         RuleFor(c => c.Topic).Must(ConsentVocabulary.IsTopic).WithMessage("is not a topic of this service.");
-        RuleFor(c => c.Channel).Must(ConsentVocabulary.IsChannel).WithMessage("must be email or push.");
+        RuleFor(c => c.Channel).Must(ConsentVocabulary.IsChannel).WithMessage("must be email, push or sms.");
 
         // Guid.Empty is no entry's id, so a version naming it is malformed rather than merely stale.
         RuleFor(c => c.ReadVersion).NotEqual(Guid.Empty);

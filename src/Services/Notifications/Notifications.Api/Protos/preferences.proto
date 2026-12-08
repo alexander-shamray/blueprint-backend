@@ -40,7 +40,7 @@ message Preference {
   // One of the seven order events, by template key: order-placed, order-confirmed, order-cancelled,
   // payment-declined, payment-refunded, shipment-dispatched or shipment-delivered.
   string topic = 1;
-  // email or push.
+  // email, push or sms.
   string channel = 2;
   bool opted_in = 3;
   Source source = 4;

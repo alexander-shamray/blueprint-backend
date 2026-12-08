@@ -6,13 +6,13 @@ using Xunit;
 namespace Notifications.Worker.Tests;
 
 /// <summary>
-/// The simulator Compose runs and the server the adapters' tests load are one engine at one version (§14.1), so a
+/// The simulators Compose runs and the servers the adapters' tests load are one engine at one version (§14.1), so a
 /// mapping that passes here loads there.
 /// </summary>
-public sealed partial class PushSimulatorImageTests
+public sealed partial class SimulatorImageTests
 {
     [Fact]
-    public void The_simulator_image_tag_is_the_WireMock_Net_pin()
+    public void Each_simulator_s_image_tag_is_the_WireMock_Net_pin()
     {
         string root = RepositoryRoot.Locate();
 
@@ -25,16 +25,19 @@ public sealed partial class PushSimulatorImageTests
         MatchCollection images = SimulatorImage().Matches(Unit(root));
 
         pin.ShouldNotBeNullOrWhiteSpace();
-        images.Count.ShouldBe(1);
-        images[0].Groups["tag"].Value.ShouldBe(pin);
+        images.Count.ShouldBe(2, "the push simulator and the SMS one");
+        images.ShouldAllBe(image => image.Groups["tag"].Value == pin);
     }
 
-    [Fact]
-    public void The_simulator_publishes_to_loopback_alone()
+    [Theory]
+    [InlineData("push-simulator")]
+    [InlineData("sms-simulator")]
+    public void A_simulator_publishes_to_loopback_alone(string simulator)
     {
-        Match block = SimulatorBlock().Match(Unit(RepositoryRoot.Locate()));
+        Match block = SimulatorBlock()
+            .Matches(Unit(RepositoryRoot.Locate()))
+            .Single(m => m.Groups["name"].Value == simulator);
 
-        block.Success.ShouldBeTrue();
         block.Groups["ports"].Value.Split(',').ShouldAllBe(p => p.Trim().StartsWith("\"127.0.0.1:"));
     }
 
@@ -44,6 +47,8 @@ public sealed partial class PushSimulatorImageTests
     [GeneratedRegex(@"^\s*image:\s*sheyenrath/wiremock\.net:(?<tag>\S+)\s*$", RegexOptions.Multiline)]
     private static partial Regex SimulatorImage();
 
-    [GeneratedRegex(@"^  push-simulator:\r?\n(?:    .*\r?\n)*?    ports: \[(?<ports>[^\]]*)\]", RegexOptions.Multiline)]
+    [GeneratedRegex(
+        @"^  (?<name>\w+-simulator):\r?\n(?:    .*\r?\n)*?    ports: \[(?<ports>[^\]]*)\]",
+        RegexOptions.Multiline)]
     private static partial Regex SimulatorBlock();
 }

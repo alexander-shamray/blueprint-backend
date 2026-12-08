@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Notifications.Infrastructure.Contacts;
 using Notifications.Infrastructure.Mail;
 using Notifications.Infrastructure.Observability;
+using Notifications.Infrastructure.Sms;
 using Shouldly;
 
 namespace Notifications.Worker.Tests;
@@ -15,6 +16,12 @@ internal static class OutboundCounter
     {
         services.GetRequiredService<MailMetrics>();
         return Of(services, "notifications.mail.unavailable");
+    }
+
+    public static OutboundCount SmsUnavailable(IServiceProvider services)
+    {
+        services.GetRequiredService<SmsMetrics>();
+        return Of(services, "notifications.sms.unavailable");
     }
 
     public static OutboundCount ContactRefused(IServiceProvider services)

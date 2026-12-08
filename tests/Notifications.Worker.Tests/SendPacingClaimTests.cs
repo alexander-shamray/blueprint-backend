@@ -30,7 +30,7 @@ public sealed class SendPacingClaimTests(ServiceFixture fixture) : IAsyncLifetim
             Options.Create(pace));
 
         DateTimeOffset before = await fixture.DatabaseNowAsync();
-        IReadOnlyList<SendWork> claimed = await claims.ClaimAsync(false, TestContext.Current.CancellationToken);
+        IReadOnlyList<SendWork> claimed = await claims.ClaimAsync([], TestContext.Current.CancellationToken);
 
         claimed.Count.ShouldBe(2);
         claimed.ShouldAllBe(work => work.LockedUntil >= before.AddSeconds(pace.SendLeaseSeconds));
@@ -59,7 +59,7 @@ public sealed class SendPacingClaimTests(ServiceFixture fixture) : IAsyncLifetim
         SendClaims claims = new(
             fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>(),
             Options.Create(new SendPacingOptions { SendClaimBatchSize = 1 }));
-        IReadOnlyList<SendWork> claimed = await claims.ClaimAsync(false, TestContext.Current.CancellationToken);
+        IReadOnlyList<SendWork> claimed = await claims.ClaimAsync([], TestContext.Current.CancellationToken);
 
         claimed.ShouldHaveSingleItem().NotificationId.ShouldBe(longestDue);
     }

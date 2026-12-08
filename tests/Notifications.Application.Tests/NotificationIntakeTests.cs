@@ -23,8 +23,8 @@ public class NotificationIntakeTests
     private readonly FakeOrderRecords _orders = new();
     private readonly CapturingLogger<RecordNotificationHandler> _log = new();
 
-    private RecordNotificationHandler Handler(bool push = false) =>
-        new(_notifications, _orders, new DeliveryChannels(push), new FixedClock(Now), _log);
+    private RecordNotificationHandler Handler(bool push = false, bool sms = false) =>
+        new(_notifications, _orders, new DeliveryChannels(push, sms), new FixedClock(Now), _log);
 
     private static NotificationParameters For(Guid order) => new() { OrderId = order, OccurredAt = Now };
 
@@ -330,6 +330,17 @@ public class NotificationIntakeTests
         await Handler(push: true).HandleAsync(placed, Ct);
 
         _notifications.Added.Select(n => n.Channel).ShouldBe([ConsentVocabulary.Email, ConsentVocabulary.Push]);
+    }
+
+    [Fact]
+    public async Task With_an_sms_provider_named_an_event_owes_an_sms_notice_with_or_without_a_push_app()
+    {
+        await Handler(sms: true).HandleAsync(Placed(Guid.CreateVersion7(), Guid.CreateVersion7()), Ct);
+        _notifications.Added.Select(n => n.Channel).ShouldBe([ConsentVocabulary.Email, ConsentVocabulary.Sms]);
+
+        _notifications.Added.Clear();
+        await Handler(push: true, sms: true).HandleAsync(Placed(Guid.CreateVersion7(), Guid.CreateVersion7()), Ct);
+        _notifications.Added.Select(n => n.Channel).ShouldBe(ConsentVocabulary.Channels);
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
