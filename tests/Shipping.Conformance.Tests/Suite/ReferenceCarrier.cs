@@ -19,7 +19,8 @@ public enum Flaw
     OneReferenceForAll,
     RefusesAnUnnamedMember,
     RefusalHasNoCode,
-    UnreadMemberIsNoText,
+    BookingMemberIsNoText,
+    CancellationCodeIsNoText,
     TakesAnyKey,
     RemembersARefusedKey,
     AnswersAReplayToAnyKey,
@@ -124,8 +125,14 @@ public sealed class ReferenceCarrier : IAsyncDisposable
                 return Results.Redirect($"{request.Path}?again", preserveMethod: true);
 
             (int status, JsonObject answer) = run(sent.Length == 0 ? [] : JsonNode.Parse(sent)!.AsObject());
-            if (_flaw == Flaw.UnreadMemberIsNoText)
-                answer[status == StatusCodes.Status422UnprocessableEntity ? "reference" : "code"] = 0;
+            (Flaw flaw, string unread) = status switch
+            {
+                StatusCodes.Status201Created => (Flaw.BookingMemberIsNoText, "code"),
+                StatusCodes.Status422UnprocessableEntity => (Flaw.BookingMemberIsNoText, "reference"),
+                _ => (Flaw.CancellationCodeIsNoText, "code")
+            };
+            if (_flaw == flaw)
+                answer[unread] = 0;
 
             if (_flaw is not (Flaw.ReplayBooksAnother or Flaw.CancelsOnce))
                 _answers[key] = (status, answer);
