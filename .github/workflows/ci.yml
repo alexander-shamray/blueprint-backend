@@ -1454,7 +1454,7 @@ jobs:
         if: ${{ steps.sbom.outcome == 'failure' }}
         run: bash .github/pipeline-gate/image_retry.sh note "SBOM"
 
-      # Its own artifact name: an upload refuses one the run holds.
+      # Its own artefact name: an upload refuses one the run holds.
       - name: SBOM for ${{ matrix.image }}, second attempt
         if: ${{ steps.sbom.outcome == 'failure' }}
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
@@ -1540,7 +1540,7 @@ jobs:
         if: ${{ steps.sbom.outcome == 'failure' }}
         run: bash .github/pipeline-gate/image_retry.sh note "SBOM"
 
-      # Its own artifact name: an upload refuses one the run holds.
+      # Its own artefact name: an upload refuses one the run holds.
       - name: SBOM for ${{ matrix.image }}, second attempt
         if: ${{ steps.sbom.outcome == 'failure' }}
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4

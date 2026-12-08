@@ -569,9 +569,9 @@ def _what_it_does(step: dict[str, str]) -> dict[str, str]:
 
 
 def _repeats(first: dict[str, str], second: dict[str, str]) -> bool:
-    """Whether the second attempt does what the first does, an SBOM's artifact name aside.
+    """Whether the second attempt does what the first does, an SBOM's artefact name aside.
 
-    An upload refuses a name the run holds, and a failed first attempt may have landed its artifact.
+    An upload refuses a name the run holds, and a failed first attempt may have landed its artefact.
     """
     done, again = _what_it_does(first), _what_it_does(second)
     if done.get("uses", "").startswith(SBOM_ACTION) and done.get("artifact-name") and again.get("artifact-name"):
