@@ -20,6 +20,10 @@ public static class CaptureErrors
         "payment.capture.currency_mismatch",
         "A capture is in the currency the payment was authorised in.");
 
+    public static readonly Error CollectedOnDelivery = Error.Rule(
+        "payment.capture.collected_on_delivery",
+        "The payment is collected on delivery, and its channel's report alone records what was taken.");
+
     public static readonly Error PartialUnsupported = Error.Rule(
         "payment.capture.partial_unsupported",
         "The payment's channel captures only the whole amount it holds.");

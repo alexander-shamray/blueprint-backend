@@ -2,7 +2,7 @@ using Payments.Application.Provider;
 
 namespace Payments.Infrastructure.Provider;
 
-/// <summary>Resolves a channel's adapter over its own named client, and so its own pipeline (ADR-234).</summary>
+/// <summary>Resolves a channel's adapter over its own named client, if it dials anyone (ADR-234).</summary>
 internal sealed class PaymentChannels(
     IHttpClientFactory clients,
     ProviderMetrics metrics,
@@ -14,9 +14,13 @@ internal sealed class PaymentChannels(
     public bool Holds(string channel) => settings.Channels.ContainsKey(channel);
 
     public IPaymentProvider For(string channel) =>
-        settings.Channels.TryGetValue(channel, out PaymentChannelSettings? found)
-            ? new HttpPaymentProvider(clients.CreateClient(DependencyInjection.ClientName(channel)), metrics, found)
-            : throw new UnknownPaymentChannelException(channel);
+        settings.Channels.GetValueOrDefault(channel) switch
+        {
+            null => throw new UnknownPaymentChannelException(channel),
+            { BaseAddress: null } found => new OnDeliveryProvider(found),
+            { } found =>
+                new HttpPaymentProvider(clients.CreateClient(DependencyInjection.ClientName(channel)), metrics, found)
+        };
 
     public ProviderNotification ReadNotification(
         string channel,

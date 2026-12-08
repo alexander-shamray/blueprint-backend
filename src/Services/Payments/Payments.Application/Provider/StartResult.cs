@@ -12,6 +12,9 @@ public abstract record StartResult
 
     public sealed record Declined(string Reason) : StartResult;
 
+    /// <summary>Nothing is held: the order goes ahead and its money is collected on delivery (ADR-270).</summary>
+    public sealed record OnDelivery(string Reference) : StartResult;
+
     /// <summary>No verdict until the customer acts, and none after <paramref name="ExpiresAt"/>.</summary>
     public sealed record ActionRequired(string Reference, ProviderAction Action, DateTimeOffset ExpiresAt)
         : StartResult;

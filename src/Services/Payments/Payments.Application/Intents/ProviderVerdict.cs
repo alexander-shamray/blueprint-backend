@@ -49,6 +49,22 @@ public static class ProviderVerdict
                     ? NotificationOutcomes.Applied
                     : NotificationOutcomes.Conflict,
 
+            // ADR-270: the report is the only word on money collected on delivery, for no more than was due.
+            (PaymentIntentStatus.OnDelivery, ProviderNotification.Captured) when !Collectable(intent, reported) =>
+                NotificationOutcomes.Mismatch,
+
+            (PaymentIntentStatus.OnDelivery, ProviderNotification.Captured) =>
+                intent.Collect(PaymentAmounts.AtExponent(reported.Amount, intent.Currency), orderCancelled, now)
+                    ? orderCancelled ? NotificationOutcomes.Late : NotificationOutcomes.Applied
+                    : NotificationOutcomes.Conflict,
+
+            // Nothing was owed for a cancelled order, and a second refusal is the first one told again.
+            (PaymentIntentStatus.OnDelivery, ProviderNotification.Declined) =>
+                !orderCancelled &&
+                intent.RecordCaptureFailure(reported.Reason ?? DeclineReasons.RefusedOnDelivery, now)
+                    ? NotificationOutcomes.Applied
+                    : NotificationOutcomes.Repeat,
+
             // The capture already recorded, or the authorisation it took, told again.
             (PaymentIntentStatus.Captured, ProviderNotification.Captured or ProviderNotification.Authorised) =>
                 NotificationOutcomes.Repeat,
@@ -81,6 +97,10 @@ public static class ProviderVerdict
         PaymentAmounts.AtExponent(reported.Amount, intent.Currency) is var taken &&
         taken >= 0m &&
         taken <= PaymentAmounts.AtExponent(intent.Amount, intent.Currency);
+
+    // A collection of nothing is a refusal, which is reported as a decline and leaves the payment collectable.
+    private static bool Collectable(PaymentIntent intent, ReportedPayment reported) =>
+        WithinHeld(intent, reported) && (reported.Amount > 0m || intent.Amount == 0m);
 
     // The currency first: an amount is rounded at its own currency's exponent, and the reported one may be unknown.
     private static bool SameMoney(PaymentIntent intent, ReportedPayment reported) =>

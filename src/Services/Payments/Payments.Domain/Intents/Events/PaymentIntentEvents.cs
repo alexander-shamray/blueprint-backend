@@ -3,13 +3,15 @@ using Payments.Domain.Orders;
 
 namespace Payments.Domain.Intents.Events;
 
-/// <summary>Raised when a <see cref="PaymentIntent"/> is created authorised.</summary>
+/// <summary>Raised when a <see cref="PaymentIntent"/>'s order may go ahead.</summary>
+/// <param name="OnDelivery">Nothing is held, and the money is collected on delivery (ADR-270).</param>
 public sealed record PaymentAuthorisedDomainEvent(
     OrderId OrderId,
     string Reference,
     decimal Amount,
     string Currency,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    bool OnDelivery = false) : IDomainEvent;
 
 /// <summary>Raised when a provider reports a payment its order's cancellation had already ended (ADR-241).</summary>
 public sealed record PaymentReportedAfterCancellationDomainEvent(

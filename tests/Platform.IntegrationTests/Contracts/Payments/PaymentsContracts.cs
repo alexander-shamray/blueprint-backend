@@ -18,7 +18,8 @@ internal sealed class PaymentsContracts : ContractContext
             OrderId = Order,
             Reference = "psp_ref_9f21",
             Amount = 999.98m,
-            Currency = "EUR"
+            Currency = "EUR",
+            OnDelivery = true
         },
         [typeof(PaymentDeclined)] = () => new PaymentDeclined
         {
@@ -90,6 +91,9 @@ internal sealed class PaymentsContracts : ContractContext
 
     public override string[] AdditiveMembers =>
     [
+        // Absent means published before a channel could be collected on delivery, when every one was a hold.
+        "Common.Contracts.Payments.V1.PaymentAuthorised.OnDelivery",
+
         // Absent means published before a refund had an id, when an order had one: a consumer keys it by the order.
         "Common.Contracts.Payments.V1.PaymentRefunded.RefundId"
     ];
