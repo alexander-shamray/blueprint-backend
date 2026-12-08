@@ -8,7 +8,7 @@ for are stated there: **what a booking carries**, which is two ids and a postal
 address, with no name, no telephone number, no coordinates and nothing of the
 parcel; **that Shipping polls**, since it has no route a carrier could call;
 and, in the README beside it, **what a carrier needs outside development**: an
-`https` address, a key, and address ranges the chart's network policy can name.
+`https` address, a key, and a peer the chart's network policy can name.
 **The document holds its caller's figures**, under `x-caller` and in its
 schemas: the interval between two reads of a booking, the timeouts, the widths
 and the page's bound. `CarrierProtocolDocumentTests` compares each with the
