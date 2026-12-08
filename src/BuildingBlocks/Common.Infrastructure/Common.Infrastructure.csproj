@@ -10,6 +10,8 @@
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
+    <!-- OutboxStats' MemoryCache (§13.6), named directly though the hybrid cache carries it. -->
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
@@ -23,8 +25,9 @@
          (ADR-191). -->
     <PackageReference Include="MassTransit" />
     <PackageReference Include="MassTransit.RabbitMQ" />
-    <!-- The outbox claim (§9.4), the retention purge (§9.5) and the migrators' isolation read (§7.4), outside
-         any command's transaction; the unit of work's raw write (§6.3), inside it. -->
+    <!-- The outbox claim (§9.4) and its gauges' reads (§13.6), the retention purge (§9.5) and the migrators'
+         isolation read (§7.4), outside any command's transaction; the unit of work's raw write (§6.3), inside
+         it. -->
     <PackageReference Include="Dapper" />
     <!-- The unit of work (§6.3) and the inbox (§9.5) share the service's DbContext; no provider here. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore" />

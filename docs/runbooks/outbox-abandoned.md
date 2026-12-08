@@ -4,7 +4,7 @@
 |---|---|
 | Alert | `OutboxAbandonedRows`, in `deploy/observability/alerts/platform-alerts.yaml` |
 | Condition | `max(outbox.abandoned.count)` > 0, per lane |
-| Signal | `OutboxMetrics`, the service's `Infrastructure/Observability` ([§13.6](../backend-architecture/13-observability.md)) |
+| Signal | `OutboxMetrics`, in `src/BuildingBlocks/Common.Infrastructure/Outbox` ([§13.6](../backend-architecture/13-observability.md)) |
 | Owner | The service team ([§13.8](../backend-architecture/13-observability.md)) |
 
 ## Whose service

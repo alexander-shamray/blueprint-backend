@@ -1,6 +1,5 @@
 using Payments.Application;
 using Payments.Infrastructure;
-using Payments.Infrastructure.Observability;
 using Payments.TestSupport;
 using Payments.TestSupport.Outbox;
 using Common.Application;

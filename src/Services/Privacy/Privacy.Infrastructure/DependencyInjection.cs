@@ -103,6 +103,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IOutboxStats>(sp =>
             new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
+        services.AddSingleton(new OutboxMeter("Privacy.Outbox"));
         services.AddSingleton<OutboxMetrics>();
 
         // ADR-092's silence made visible: who has not answered an overdue request, on the same bounded connection.

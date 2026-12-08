@@ -92,6 +92,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IOutboxStats>(sp =>
             new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
+        services.AddSingleton(new OutboxMeter("Inventory.Outbox"));
         services.AddSingleton<OutboxMetrics>();
 
         // Constructs the metrics singletons at start, before the bus, so they exist for the first message (§13.6).

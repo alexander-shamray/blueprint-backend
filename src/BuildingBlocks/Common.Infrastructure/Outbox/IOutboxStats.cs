@@ -1,6 +1,6 @@
 using Common.Application;
 
-namespace Privacy.Infrastructure.Observability;
+namespace Common.Infrastructure.Outbox;
 
 /// <summary>The three questions §13.6's gauges ask of the outbox table, each per lane.</summary>
 /// <remarks>The lane is never optional: the two lanes fail differently and need different people (§13.6).</remarks>

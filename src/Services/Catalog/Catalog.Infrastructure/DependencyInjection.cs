@@ -95,6 +95,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IOutboxStats>(sp =>
             new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
+        services.AddSingleton(new OutboxMeter("Catalog.Outbox"));
         services.AddSingleton<OutboxMetrics>();
 
         // Resolves the metrics classes at start, before the bus and the dispatcher, so every instrument

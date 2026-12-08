@@ -268,7 +268,7 @@ public sealed class ErasureSweepAndReissueTests(ServiceFixture fixture) : IAsync
         metrics.ShouldNotBeNull();
 
         // Filtered on the meter instance, never its name: a MeterListener is process-wide.
-        Meter mine = factory.Create(OutboxMetrics.MeterName);
+        Meter mine = factory.Create(ErasureMetrics.MeterName);
         List<(string Name, int Value, string? Responder)> seen = [];
 
         using MeterListener listener = new();

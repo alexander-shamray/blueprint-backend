@@ -1,5 +1,6 @@
 using System.Data;
 using Common.Application;
+using Common.Infrastructure.Outbox;
 using Dapper;
 using Microsoft.Extensions.Caching.Memory;
 using Shipping.Infrastructure.Fulfilment;

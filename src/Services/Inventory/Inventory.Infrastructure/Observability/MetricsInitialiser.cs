@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Infrastructure.Messaging;
+using Common.Infrastructure.Outbox;
 using Inventory.Application.Reservations;
 using Microsoft.Extensions.Hosting;
 

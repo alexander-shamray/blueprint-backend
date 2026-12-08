@@ -2,16 +2,17 @@ using System.Diagnostics.Metrics;
 using Common.Application;
 using Microsoft.Extensions.Logging;
 
-namespace Payments.Infrastructure.Observability;
+namespace Common.Infrastructure.Outbox;
 
-/// <summary>§13.6's per-lane outbox gauges, observable because they read the database (§13.3).</summary>
-/// <remarks>Built by <see cref="MetricsInitialiser"/>, since an instance never built has no instruments.</remarks>
+/// <summary>§13.6's three per-lane outbox gauges, observable because they read the database (§13.3).</summary>
+/// <remarks>
+/// Built eagerly by each publishing service's <c>MetricsInitialiser</c>. Age catches a stopped lane and count a
+/// slow one (§13.6).
+/// </remarks>
 public sealed class OutboxMetrics
 {
-    /// <summary>Must sit under the service prefix §13.2 registers, or nothing collects these instruments.</summary>
-    public const string MeterName = "Payments.Outbox";
-
-    /// <summary>What tells a contained failure from a quiet lane, both an absent series; CA1848 (ADR-019).</summary>
+    /// <summary>What tells a contained failure from a healthy quiet lane, since both are an absent series.</summary>
+    /// <remarks><c>LoggerMessage.Define</c>, because ADR-019 makes CA1848 an error.</remarks>
     private static readonly Action<ILogger, Exception?> GaugeReadFailed =
         LoggerMessage.Define(
             LogLevel.Error,
@@ -20,9 +21,13 @@ public sealed class OutboxMetrics
             "collection omits only that gauge's lane measurements, absent " +
             "rather than wrong — see OutboxMetrics.");
 
-    public OutboxMetrics(IMeterFactory factory, IOutboxStats stats, ILogger<OutboxMetrics> logger)
+    public OutboxMetrics(
+        IMeterFactory factory,
+        OutboxMeter outboxMeter,
+        IOutboxStats stats,
+        ILogger<OutboxMetrics> logger)
     {
-        Meter meter = factory.Create(MeterName);
+        Meter meter = factory.Create(outboxMeter.Name);
 
         meter.CreateObservableGauge(
             "outbox.oldest.age",
@@ -30,14 +35,15 @@ public sealed class OutboxMetrics
             unit: "s",
             description: "Age of the oldest unprocessed row, per lane.");
 
-        // The growth alert needs a count, which the age gauge cannot supply (§13.6).
+        // Depth, per lane: the growth alert needs a count, which the age gauge cannot supply.
         meter.CreateObservableGauge(
             "outbox.pending.count",
             () => PerLane(lane => stats.PendingCount(lane), logger),
             unit: "{message}",
             description: "Unprocessed rows, per lane.");
 
-        // Per lane matters most here: a Broker abandonment and a Local one differ in blast radius and recovery.
+        // Per lane most of all: a Broker abandonment leaves other services uninformed, a Local one leaves
+        // this service's own read model wrong.
         meter.CreateObservableGauge(
             "outbox.abandoned.count",
             () => PerLane(lane => stats.AbandonedCount(lane), logger),
@@ -45,8 +51,10 @@ public sealed class OutboxMetrics
             description: "Rows past the attempt cap, per lane.");
     }
 
-    /// <summary>Lanes from the enum, so a new lane cannot be left without a gauge.</summary>
-    /// <remarks>Contained, since the collector abandons its pass on an exception (§13.6).</remarks>
+    /// <summary>One measurement per lane, read from the enum so that no lane can lack a gauge.</summary>
+    /// <remarks>
+    /// Contained, because the collector abandons its pass on an exception; <see cref="GaugeReadFailed"/> reports it.
+    /// </remarks>
     private static List<Measurement<double>> PerLane(Func<OutboxLane, double> read, ILogger logger)
     {
         List<Measurement<double>> measurements = [];
@@ -61,7 +69,7 @@ public sealed class OutboxMetrics
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // Every lane is dropped: one missing from a `max by (lane)` reads as a healthy zero, not as no data.
+                // Every lane dropped, not just this one: a lane missing from `max by (lane)` reads as a healthy zero.
                 GaugeReadFailed(logger, exception);
                 return [];
             }
@@ -72,7 +80,7 @@ public sealed class OutboxMetrics
         return measurements;
     }
 
-    /// <summary>The enum's name, as the <c>Lane</c> column stores it, so SQL, C# and PromQL agree.</summary>
+    /// <summary>The enum's own name, the spelling the <c>Lane</c> column and §9.4's dispatcher use too.</summary>
     private static KeyValuePair<string, object?> Tag(OutboxLane lane) =>
         new("lane", lane.ToString());
 }

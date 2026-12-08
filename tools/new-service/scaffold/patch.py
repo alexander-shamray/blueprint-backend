@@ -167,6 +167,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         ),
     ),
     "src/Services/Catalog/Catalog.Infrastructure/Catalog.Infrastructure.csproj": (
+        # The stock projection, omitted with the slice, is this project's one user of it.
+        ("    <PackageReference Include=\"Dapper\" />\n", ""),
         # The S3 client is the product images' (ADR-106), and its adapter is omitted with them.
         (
             "    <!-- The product image store's S3 client (ADR-106). -->\n"
@@ -968,13 +970,6 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "  <!-- Domain and Application, and any package besides, per §4.2's third row. -->\n",
             "  <!-- Application, and any package besides, per §4.2's third row; §4.1 gives this service no Domain. -->\n",
         ),
-        # OutboxStats, omitted here, is the template's last user of it.
-        ("    <PackageReference Include=\"Dapper\" />\n", ""),
-        (
-            "    <!-- OutboxStats' MemoryCache (§13.6), named directly though Common.Infrastructure carries it. -->\n"
-            "    <PackageReference Include=\"Microsoft.Extensions.Caching.Memory\" />\n",
-            "",
-        ),
         ("    <ProjectReference Include=\"..\\Catalog.Domain\\Catalog.Domain.csproj\" />\n", ""),
         (
             "    <!-- §9.4's outbox, and §8's Redis helpers beside it. -->\n",
@@ -1026,6 +1021,7 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         ),
     ),
     "src/Services/Catalog/Catalog.Infrastructure/Observability/MetricsInitialiser.cs": (
+        ("using Common.Infrastructure.Outbox;\n", ""),
         (
             "    public MetricsInitialiser(OutboxMetrics outbox, MessagingMetrics messaging, RequestMetrics requests)\n"
             "    {\n"
@@ -1150,10 +1146,9 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         ),
     ),
     "tests/Catalog.Api.Tests/MetricsRegistrationTests.cs": (
-        ("using System.Diagnostics.Metrics;\n", ""),
-        ("using Microsoft.Extensions.Logging;\nusing Microsoft.Extensions.Logging.Abstractions;\n", ""),
+        ("using Common.Infrastructure.Outbox;\n", ""),
         (
-            "/// <summary>§13.6's registration rules, over a <c>ServiceCollection</c> and a <see cref=\"Meter\"/>.</summary>\n",
+            "/// <summary>§13.6's registration rules, over a <c>ServiceCollection</c>.</summary>\n",
             "/// <summary>§13.6's registration rules, over a <c>ServiceCollection</c>; there are no outbox gauges (§3.2).</summary>\n",
         ),
         ("        registered.ShouldContain(typeof(OutboxMetrics));\n", ""),
@@ -1265,18 +1260,6 @@ PURE_CONSUMER_SPANS: dict[str, tuple[tuple[str, str, str], ...]] = {
             "        services.ShouldNotContain(d => d.ServiceType == typeof(IIntegrationEventMapper));\n"
             "        services.ShouldNotContain(d => d.ServiceType == typeof(IProjectionRegistry));\n"
             "    }\n",
-        ),
-    ),
-    "tests/Catalog.Api.Tests/MetricsRegistrationTests.cs": (
-        (
-            "    [Fact]\n    public void The_outbox_gauges_report_one_measurement_per_lane_on_the_registered_meter()\n",
-            "        return \"\";\n    }\n\n",
-            "",
-        ),
-        (
-            "\n    /// <summary>Stands in for an unreachable database.</summary>\n",
-            "        public int AbandonedCount(OutboxLane lane) => lane == OutboxLane.Broker ? 61 : 62;\n    }\n",
-            "",
         ),
     ),
     "tests/Catalog.Api.Tests/RetentionPurgeTests.cs": (
