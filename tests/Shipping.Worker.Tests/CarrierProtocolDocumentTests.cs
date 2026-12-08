@@ -57,7 +57,7 @@ public sealed partial class CarrierProtocolDocumentTests
         foreach (string[] answer in answers.Split(' ').Select(a => a.Split(':')))
         {
             IOpenApiSchema schema = Body(operation.Responses[answer[0]].Content);
-            schema.Properties!.Keys.ShouldBeSubsetOf(Wire(answer[1]), $"{call} {answer[0]} is read whole");
+            schema.Properties!.Keys.ShouldBe(Wire(answer[1]), ignoreOrder: true, $"{call} {answer[0]} is read whole");
             schema.Required!.ShouldBe(answer[2].Split(','), ignoreOrder: true, $"{call} {answer[0]} needs these");
         }
     }
