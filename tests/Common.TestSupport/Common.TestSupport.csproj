@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Not a test project (§4.1): the body every service's ServiceFixture derives from (ADR-056), and the
-       suites every service runs alike, as abstract classes (ADR-265). -->
+       suites services share, as abstract classes (ADR-265). -->
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>

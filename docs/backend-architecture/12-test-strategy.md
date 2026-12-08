@@ -105,6 +105,8 @@ about the pyramid. Where they disagree, this chapter wins.
 > no `[Fact]`. `Common.TestSupport` holds some, in abstract classes alone, and
 > each runs in the test projects that derive from it
 > ([ADR-265](adr/ADR-265-a-suite-every-service-runs-alike-is-an-abstract-class-in-commontestsupport-2465-adding-to-adr-056.md)).
+> Facts about a part some services lack, such as an outbox or Redis, are a
+> class of their own, which only the services with that part derive.
 
 ## 12.2 The TDD cycle applied
 

@@ -1148,65 +1148,6 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         ),
         ("        registered.ShouldContain(typeof(OutboxMetrics));\n", ""),
     ),
-    "tests/Catalog.Api.Tests/RetentionPurgeTests.cs": (
-        ("using Catalog.TestSupport.Outbox;\n", ""),
-        (
-            "/// <summary>§9.4's, §9.5's and §8.5's retention purges,",
-            "/// <summary>§9.5's and §8.5's retention purges,",
-        ),
-        ("using Common.Infrastructure.Outbox;\n", ""),
-        (
-            "    public async Task A_skewed_clock_purges_the_outbox_and_the_inbox_and_leaves_the_marker()\n"
-            "    {\n"
-            "        // Two clocks, one age, opposite outcomes: the outbox's and inbox's cutoffs read the skewed clock, the\n",
-            "    public async Task A_skewed_clock_purges_the_inbox_and_leaves_the_marker()\n"
-            "    {\n"
-            "        // Two clocks, one age, opposite outcomes: the inbox's cutoff reads the skewed clock, the\n",
-        ),
-        ("            OutboxWindow = window,\n", ""),
-        (
-            "        // One instant for all three rows, so only the clock a statement read varies.\n",
-            "        // One instant for both rows, so only the clock a statement read varies.\n",
-        ),
-        (
-            "        OutboxMessage row = OutboxRows.Healthy(fixture);\n"
-            "        await fixture.StageOutboxAsync(row);\n"
-            "        await fixture.SetOutboxProcessedAtAsync(row.MessageId, justNow);\n"
-            "\n",
-            "",
-        ),
-        (
-            "        (int _, int _, int idempotency) =\n"
-            "            await fixture.PurgeWithSkewedClockAsync(oneDay, window * 2);\n"
-            "\n"
-            "        // By id, not the pass's counts: the skewed cutoffs also take any row written since the reset.\n"
-            "        (await fixture.OutboxAsync()).ShouldNotContain(\n"
-            "            staged => staged.MessageId == row.MessageId,\n"
-            "            \"the outbox cutoff is subtracted from the registered clock, which is two days ahead\");\n"
-            "        (await fixture.InboxAsync(inboxId)).ShouldBeEmpty(\n"
-            "            \"§9.5 keeps the inbox on that same application-computed cutoff, deliberately\");\n",
-            "        (int outbox, int _, int idempotency) =\n"
-            "            await fixture.PurgeWithSkewedClockAsync(oneDay, window * 2);\n"
-            "\n"
-            "        outbox.ShouldBe(0, \"this service registers no outbox table, so the pass has none to purge (§9.5)\");\n"
-            "\n"
-            "        // By id, not the pass's count: the skewed cutoff also takes any row written since the reset.\n"
-            "        (await fixture.InboxAsync(inboxId)).ShouldBeEmpty(\n"
-            "            \"the inbox cutoff is subtracted from the registered clock, which is two days ahead\");\n",
-        ),
-        (
-            "        // §9.5 asks for one hosted service covering every table.\n"
-            "        OutboxMessage row = OutboxRows.Healthy(fixture);\n"
-            "        await fixture.StageOutboxAsync(row);\n"
-            "        await fixture.SetOutboxProcessedAtAsync(row.MessageId, LongAgo);\n"
-            "\n",
-            "        // §9.5 asks for one hosted service covering every table this service registers, which has no outbox.\n",
-        ),
-        (
-            "        (await fixture.PurgeRetentionAsync()).ShouldBe((Outbox: 1, Inbox: 1, Idempotency: 1));\n",
-            "        (await fixture.PurgeRetentionAsync()).ShouldBe((Outbox: 0, Inbox: 1, Idempotency: 1));\n",
-        ),
-    ),
     "tests/Catalog.TestSupport/CatalogApiFactory.cs": (
         ("using Catalog.TestSupport.Outbox;\nusing Common.Application;\n", ""),
         ("using Common.Infrastructure.Outbox;\n", ""),
@@ -1254,34 +1195,6 @@ PURE_CONSUMER_SPANS: dict[str, tuple[tuple[str, str, str], ...]] = {
             "        // Nothing is published, so §9.3's mapper and §7.5's registry have nothing to serve.\n"
             "        services.ShouldNotContain(d => d.ServiceType == typeof(IIntegrationEventMapper));\n"
             "        services.ShouldNotContain(d => d.ServiceType == typeof(IProjectionRegistry));\n"
-            "    }\n",
-        ),
-    ),
-    "tests/Catalog.Api.Tests/RetentionPurgeTests.cs": (
-        (
-            "    [Fact]\n    public async Task A_processed_outbox_row_past_the_window_is_deleted()\n",
-            "        (await fixture.OutboxAsync()).ShouldHaveSingleItem();\n    }\n\n",
-            "",
-        ),
-        (
-            "    [Fact]\n    public async Task A_backlog_larger_than_one_batch_drains_over_batches_and_stops_at_the_ceiling()\n",
-            "        (await fixture.OutboxAsync()).ShouldBeEmpty();\n    }\n",
-            "    [Fact]\n"
-            "    public async Task A_backlog_larger_than_one_batch_drains_over_batches_and_stops_at_the_ceiling()\n"
-            "    {\n"
-            "        // A policy of its own: five inbox rows in batches of two show both edges.\n"
-            "        for (int row = 0; row < 5; row++)\n"
-            "            await fixture.StageInboxAsync(new InboxMessage(Guid.CreateVersion7(), \"catalog-events\", LongAgo));\n"
-            "\n"
-            "        RetentionPolicy twoAtATime = new() { BatchSize = 2, MaxBatchesPerPass = 2 };\n"
-            "\n"
-            "        // Four of five: two batches of two, then the ceiling.\n"
-            "        (await fixture.PurgeWithAsync(twoAtATime)).Inbox.ShouldBe(4);\n"
-            "        (await fixture.InboxAsync()).Count.ShouldBe(1);\n"
-            "\n"
-            "        // The next pass takes the remainder and stops short of its ceiling, on the partial batch.\n"
-            "        (await fixture.PurgeWithAsync(twoAtATime)).Inbox.ShouldBe(1);\n"
-            "        (await fixture.InboxAsync()).ShouldBeEmpty();\n"
             "    }\n",
         ),
     ),
