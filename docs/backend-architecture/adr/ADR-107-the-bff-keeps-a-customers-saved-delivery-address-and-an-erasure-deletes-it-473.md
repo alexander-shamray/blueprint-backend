@@ -54,6 +54,11 @@ being handled, so "a later erasure request" holds for a reissue and a late
 copy of the same request as well, which the delete by the customer's id
 alone did not keep.
 
+**Amended by [ADR-272](ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md).**
+A customer keeps several addresses, keyed by their id and an address id, each
+with optional delivery details beside the five fields, and the one row of
+this record is the book's entry under the empty id.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

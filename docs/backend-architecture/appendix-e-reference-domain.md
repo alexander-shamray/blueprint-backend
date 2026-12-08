@@ -216,7 +216,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
-| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved address, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
+| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
 ## E.2 §4: the solution tree and the scaffold
 
@@ -1342,7 +1342,7 @@ this case, and this table is the owner of what each edge of it erases:
 | Notifications | ended `NotificationLog` and `PushDeliveries` rows anonymised, contacts, waiting notices, pending deliveries and `OrderRecords` deleted, device rows cleared to their installation id and sequence ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md)) and their key's hash ([ADR-225](adr/ADR-225-a-device-registration-moves-its-row-only-under-the-installations-key-2166-item-6.md)), keeping the last-seen time the retention pass deletes them by ([ADR-118](adr/ADR-118-notifications-gains-an-api-host-for-device-registration-and-preferences-and-the-push-adapters-stay-in-the-worker-474.md)), consent journal entries anonymised, keeping their topic, channel, opt-in, times, client and chain as the evidence that the sends before the erasure were lawful ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)), bar an order placed under the request with its notices and deliveries, and a device row or entry written under it (ADR-099, ADR-138) | `notifications` |
 | Shipping | `DeliveryAddresses` rows deleted (ADR-052), `Shipments.ErasedUnder` emptied (ADR-103), bar an order placed under the request ([ADR-140](adr/ADR-140-shippings-erasure-keeps-an-order-placed-under-its-request-1275-amending-adr-052.md)) | `shipping` |
 | Payments | `PaymentOrders.CustomerId` anonymised and `PaymentOrders.ErasedUnder` emptied, bar an order placed under the request ([ADR-141](adr/ADR-141-payments-keeps-the-erasure-requests-an-order-was-placed-under-and-its-erasure-spares-that-order-1322-amending-adr-092.md)) | `payments` |
-| The BFF | order ids recorded, the subject's `bff.Orders` rows and saved address deleted, bar one placed or saved under the request (ADR-098, ADR-099, ADR-107, ADR-135) | `bff` |
+| The BFF | order ids recorded, the subject's `bff.Orders` rows and saved addresses deleted, bar one placed or saved under the request (ADR-098, ADR-099, ADR-107, ADR-135) | `bff` |
 
 `PersonalDataDeleteRequested`, `PersonalDataDeleteCompleted` and
 `PersonalDataDeleteClosed` are all in `Common.Contracts.Privacy.V1`. Privacy
@@ -1671,24 +1671,43 @@ edge, the one Compose puts in front of the store.
 ### E.6.12 The saved delivery address
 
 [ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)
-decides that `Web.Bff` keeps one delivery address per customer, as a prefill
-for the checkout. What follows is the wire contract, which the one consumer
-builds against.
+decides that `Web.Bff` keeps a customer's delivery address as a prefill for
+the checkout, and
+[ADR-272](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md)
+that a customer keeps several. What follows is the wire contract, which the one
+consumer builds against.
 
 | | Path |
 |---|---|
-| Client calls | `GET`, `PUT` and `DELETE /bff/v1/saved-address` |
-| Gateway matches | `/bff/v1/{**catch-all}` |
+| Client calls | `GET /bff/v1/saved-addresses`; `PUT` and `DELETE /bff/v1/saved-addresses/{id}` |
+| Service receives | `/v1/saved-addresses` and `/v1/saved-addresses/{id}` |
+| Client calls, for one address | `GET`, `PUT` and `DELETE /bff/v1/saved-address` |
 | Service receives | `/v1/saved-address` |
+| Gateway matches, for both | `/bff/v1/{**catch-all}` |
 
-It needs no gateway change, and the path is singular, the subject is the
-principal's and a repeated `PUT` or `DELETE` leaves the state the first left,
-all by [§10.9](10-api-gateway.md#109-a-per-subject-resource).
+It needs no gateway change, and the subject is the principal's, the client
+mints `id`, a GUID, and a repeated `PUT` or `DELETE` leaves the state the first
+left, all by [§10.9](10-api-gateway.md#109-a-per-subject-resource).
 
-**The body is the order request's own address**, so a client prefills the
-checkout by copying it across: `line1`, `line2`, `city`, `postalCode` and
-`country`. `PUT` answers 200 with the address as stored; `GET` answers 200 with
-it, or 404 with the code `address.not_found`; `DELETE` answers 204.
+**The book.** `GET` answers 200 with `addresses`, the latest saved first and
+empty where there are none, each an `id` and an `address`. `PUT` answers 200
+with that pair as stored, or 422 with the code `address.book_full` when `id` is
+new and the customer already keeps `AddressLimits.MaxPerCustomer`; `DELETE`
+answers 204.
+
+**The single address** is the book's entry under the empty GUID, for a client
+that keeps one. `PUT` answers 200 with the address as stored, or the book's 422;
+`GET` answers 200 with it, or 404 with the code `address.not_found`, whatever
+else the book holds; `DELETE` answers 204.
+
+**The address opens with the order request's own fields**, so a client
+prefills the checkout by copying them across: `line1`, `line2`, `city`,
+`postalCode` and `country`. The delivery details follow, all optional:
+`apartment`, `entrance`, `floor`, `entryCode`, `courierComment`, `leaveAtDoor`,
+false where it is not sent, and `latitude` and `longitude` in degrees. A `PUT`
+replaces the whole address, so a detail it leaves out is cleared. An order
+does not carry the details: a request that includes them is accepted, and they
+are dropped.
 
 **The address is validated by the rule an order applies and by no more.** A
 `line1`, a `city` and a `postalCode` are present, a `country` is two ASCII
@@ -1700,12 +1719,17 @@ so an address that saves is one an order accepts. A postcode's format is
 never checked, because no format is every country's. A `line2` that is blank
 is stored as none, and every part is trimmed, as an order stores an address.
 
+**A detail is held to the same text rule and to `AddressLimits`' widths**, so a
+`courierComment` is one line. A latitude and a longitude are sent together or
+not at all, each inside its range, and are rounded to
+`AddressLimits.CoordinateScale` decimal places.
+
 **It is a prefill and an input to nothing**: placing an order still carries the
 address in the order request, and no service reads the saved one.
 
 **Erasure is the BFF's handler for `PersonalDataDeleteRequested`**, which
-deletes the subject's row in the transaction that deletes their orders and
-counts it in the request's audit row, unless the row was saved under that
+deletes each of the subject's rows in the transaction that deletes their orders
+and counts it in the request's audit row, unless the row was saved under that
 request
 ([ADR-135](adr/ADR-135-a-saved-address-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-saved-1172-amending-adr-107.md)),
 and does nothing for a copy of a request whose audit row it already holds
