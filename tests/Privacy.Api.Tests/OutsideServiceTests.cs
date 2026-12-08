@@ -14,7 +14,6 @@ using Xunit;
 namespace Privacy.Api.Tests;
 
 /// <summary>A service outside the platform, on the broker account the shipped example declares (ADR-278).</summary>
-/// <remarks>Here for the fixture's import; Ordering's host is absent, so its own account publishes its event.</remarks>
 [Collection(nameof(IntegrationCollection))]
 public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
 {
