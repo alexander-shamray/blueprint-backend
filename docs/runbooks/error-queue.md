@@ -135,7 +135,7 @@ What you want off the result:
 - **`CorrelationId`** — on an integration event, the business id its publisher
   chose, an order's for one, and not the request's
   ([§9.1](../backend-architecture/09-messaging.md)). For a command, read the
-  order's id from the body.
+  business id from the body.
 - **`MT-Fault-Message` / `MT-Fault-StackTrace`** — MassTransit's own headers,
   carrying why the final attempt failed. This is the field that decides
   everything below.
