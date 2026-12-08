@@ -1971,7 +1971,7 @@ class RendersAPureConsumer(unittest.TestCase):
                 self.assertNotIn(name, text, f"{path} names {name}")
 
     def test_the_infrastructure_references_dapper_only_if_it_uses_it(self):
-        # Both sides, so a file that comes back using it fails here rather than in the rendered build.
+        # Both sides: Common.Infrastructure carries Dapper transitively, so a rendered build would miss a user.
         prefix = f"src/Services/{PROBE}/{PROBE}.Infrastructure/"
         self.assertNotIn(
             'PackageReference Include="Dapper"', self.created(f"{prefix}{PROBE}.Infrastructure.csproj"))
