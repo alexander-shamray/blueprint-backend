@@ -9,13 +9,18 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- §6.5's read side: GetDeliveryAddressHandler uses Dapper directly. -->
+    <!-- §6.5's read side: its query handlers use Dapper directly. -->
     <PackageReference Include="Dapper" />
     <!-- Used directly, so referenced directly: E.2.6's assembly-scan registration. -->
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
     <!-- FlagOrderForReviewHandler's LoggerMessage.Define, which CA1848 requires under ADR-019. -->
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- GetOrdersHandler's statements, compiled by the plan test against the real schema (ADR-273). -->
+    <InternalsVisibleTo Include="Ordering.Api.Tests" />
   </ItemGroup>
 
 </Project>

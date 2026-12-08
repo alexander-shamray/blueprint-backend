@@ -33,6 +33,7 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
         named.ShouldContain(OrderingPermissions.Write);
         named.ShouldContain(OrderingPermissions.Cancel);
         named.ShouldContain(OrderingPermissions.SagaRead);
+        named.ShouldContain(OrderingPermissions.List);
         named.ShouldContain(
             OrderingPermissions.DeliveryAddress,
             "ADR-052's method is the first in this service behind a policy no endpoint route names");

@@ -249,7 +249,8 @@ public class RealmImportTests
                 .OfType<string>()
         ];
 
-        // Not orders:admin, so the ownership 404 stays demonstrable with the logins shipped.
+        // Not orders:admin nor orders:personal-data, so the ownership 404 and the list without its buyers stay
+        // demonstrable with the logins shipped.
         Permissions("demo").ShouldBe(
             [
                 "catalog:write",
@@ -257,7 +258,8 @@ public class RealmImportTests
                 "orders:cancel",
                 "inventory:admin",
                 "payments:admin",
-                "orders:saga-read"
+                "orders:saga-read",
+                "orders:list"
             ],
             ignoreOrder: true);
 
@@ -345,8 +347,8 @@ public class RealmImportTests
                 .OfType<string>()
         ];
 
-        // The whole set: orders:admin is read by CancelOrderHandler, and no endpoint names it. privacy:erase is
-        // held by the privacy login alone (ADR-092).
+        // The whole set: a handler reads orders:admin and orders:personal-data, and no endpoint names either.
+        // privacy:erase is held by the privacy login alone (ADR-092).
         roles.ShouldBe(
             [
                 "catalog:write",
@@ -357,6 +359,8 @@ public class RealmImportTests
                 "orders:admin",
                 "orders:delivery-address",
                 "orders:saga-read",
+                "orders:list",
+                "orders:personal-data",
                 "privacy:erase"
             ],
             ignoreOrder: true);
