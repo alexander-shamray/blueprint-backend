@@ -398,7 +398,9 @@ because that permission destroys a customer's records, and `browser/browser`,
 which holds nothing and is the account a refusal is proved against.
 `orders:admin` is grantable and held by none of them, deliberately: it
 overrides §11.4's ownership check, which stays demonstrable only while no
-shipped login can bypass it. All three are development defaults on the same
+shipped login can bypass it. `orders:personal-data` is held by none of them
+either, so the staff order list `demo` is shown names no buyer (ADR-273). All
+three logins are development defaults on the same
 terms as the credentials the callout above names — the deliberate
 local-development exception to §11.6, which every deployed environment replaces
 with real users out of a directory.

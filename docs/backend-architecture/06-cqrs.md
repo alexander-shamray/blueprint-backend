@@ -1121,9 +1121,8 @@ aggregate, enforcing its invariants, and mapping it to a DTO in order to display
 a list.
 
 Here, in the reference domain the query below is specified and not built, as
-§6.6's callout says of its escalation: Ordering's one query in `src/` is
-`GetDeliveryAddressQuery`
-([E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)).
+§6.6's callout says of its escalation; the queries Ordering does have are
+[E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)'s.
 
 ```csharp
 namespace Ordering.Application.Orders.GetOrderSummaries;
@@ -1380,7 +1379,9 @@ the network.
 > `ProductPublished` handler and the history query at either level, §6.5's
 > and the escalated one below, are not built:
 > the screen they serve is the BFF's. ADR-051 takes one screen, not the
-> progression this section exists to demonstrate.
+> progression this section exists to demonstrate. The summaries' reader in
+> `src/` is the staff order list
+> ([ADR-273](adr/ADR-273-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md)).
 
 Here, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)) the
@@ -1471,6 +1472,13 @@ CREATE TABLE ordering.OrderSummaries
 CREATE INDEX IX_OrderSummaries_Customer_PlacedAt
     ON ordering.OrderSummaries (CustomerId, PlacedAt DESC, OrderId DESC)
     INCLUDE (Status, TotalAmount, Currency, LineCount);
+
+-- The staff order list's one order, whole and by status (ADR-273).
+CREATE INDEX IX_OrderSummaries_PlacedAt
+    ON ordering.OrderSummaries (PlacedAt DESC, OrderId DESC);
+
+CREATE INDEX IX_OrderSummaries_Status_PlacedAt
+    ON ordering.OrderSummaries (Status, PlacedAt DESC, OrderId DESC);
 ```
 
 Here, in the reference domain
@@ -1762,9 +1770,8 @@ every lifecycle event, not just the first: a projection that handles only
 creation shows a status frozen at whatever the aggregate was when it was
 born — and the SQL still looks correct, because the `UPDATE` branch exists and
 simply never fires. `OrderStockConfirmed` is handled here but deliberately
-absent from §9.3's publish allow-list: `AwaitingPayment` is a state the
-customer sees on their own history screen and no other service has any
-business knowing.
+absent from §9.3's publish allow-list: `AwaitingPayment` is a state
+Ordering's own reads show and no other service has any business knowing.
 
 The placement is one `MERGE`. Its source reads the order, so an order already
 erased does not bring its buyer back, and holds that row until the insert
