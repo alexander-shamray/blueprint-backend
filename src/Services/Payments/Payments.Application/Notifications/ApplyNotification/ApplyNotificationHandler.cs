@@ -33,11 +33,11 @@ public sealed class ApplyNotificationHandler(
             "Payment for order {OrderId} reported {Kind} by event {EventId}.");
 
     // An error: money a provider holds and this service does not account for is for a person to see.
-    private static readonly Action<ILogger, Guid, string, string, string, Exception?> NotApplied =
+    private static readonly Action<ILogger, Guid, string, string, string, Exception?> ForAPerson =
         LoggerMessage.Define<Guid, string, string, string>(
             LogLevel.Error,
-            new EventId(2, nameof(NotApplied)),
-            "A report for order {OrderId}, event {EventId} of channel {Channel}, was not applied: {Outcome}.");
+            new EventId(2, nameof(ForAPerson)),
+            "A report for order {OrderId}, event {EventId} of channel {Channel}, needs a person: {Outcome}.");
 
     public async Task<Result<NotificationVerdict>> HandleAsync(ApplyNotificationCommand command, CancellationToken ct)
     {
@@ -76,7 +76,7 @@ public sealed class ApplyNotificationHandler(
         if (outcome == NotificationOutcomes.Applied)
             Applied(log, order.Value, reported.Kind, reported.EventId, null);
         else if (outcome is NotificationOutcomes.Mismatch or NotificationOutcomes.Conflict or NotificationOutcomes.Late)
-            NotApplied(log, order.Value, reported.EventId, command.Channel, outcome, null);
+            ForAPerson(log, order.Value, reported.EventId, command.Channel, outcome, null);
 
         notifications.Add(
             new PaymentNotification(
