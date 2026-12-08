@@ -580,6 +580,27 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
         read.ShouldHaveSingleItem().OccurredAt.Offset.ShouldBe(TimeSpan.FromHours(5));
     }
 
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    public async Task A_refused_key_is_unavailable_on_every_route_never_an_answer(int status)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        _server
+            .Given(Request.Create().WithPath("/v1/shipments*").UsingAnyMethod())
+            .AtPriority(0)
+            .RespondWith(Response.Create().WithStatusCode(status));
+
+        await Should.ThrowAsync<CarrierUnavailableException>(() => Carrier().BookAsync(Booking("050000"), ct));
+        await Should.ThrowAsync<CarrierUnavailableException>(() =>
+            Carrier().CancelAsync(new CancellationRequest(ShipmentId.New(), "crr_x"), ct));
+        await Should.ThrowAsync<CarrierUnavailableException>(() => Carrier().GetEventsAsync("crr_x", ct));
+
+        // The stub was asked once by each call, so no route's throw came from somewhere short of the carrier.
+        _server.LogEntries.Select(e => e.RequestMessage!.Path).ShouldBe(
+            ["/v1/shipments", "/v1/shipments/crr_x/cancel", "/v1/shipments/crr_x/events"]);
+    }
+
     [Fact]
     public async Task A_page_longer_than_the_bound_is_refused()
     {
