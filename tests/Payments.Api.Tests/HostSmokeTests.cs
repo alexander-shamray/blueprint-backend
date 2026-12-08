@@ -1,4 +1,8 @@
+using System.Diagnostics.Metrics;
 using System.Net;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Payments.Api.Endpoints;
 using Payments.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -44,6 +48,24 @@ public class HostSmokeTests(HostSmokeTests.UnreachableInfrastructureFactory fact
             await client.GetAsync("/health/live", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public void The_ingress_counter_is_built_before_the_first_request()
+    {
+        // Why MetricsRegistrationTests may leave NotificationMetrics out of the initialiser (§13.6).
+        bool built = false;
+        using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(b =>
+            b.ConfigureTestServices(services =>
+                services.AddSingleton(sp =>
+                {
+                    built = true;
+                    return new NotificationMetrics(sp.GetRequiredService<IMeterFactory>());
+                })));
+
+        host.StartServer();
+
+        built.ShouldBeTrue("nothing built it at start, so MetricsRegistrationTests.NotForced states a false reason");
     }
 
     [Fact]

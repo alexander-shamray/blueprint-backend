@@ -25,7 +25,7 @@ public partial class Program
 
         builder.AddCommonWebDefaults();                 // §13.2
 
-        // This host's half of each layer and nothing else of the worker's: no consumer, no loop, no meter (ADR-118).
+        // This host's half of each layer and nothing else of the worker's: no consumer and no loop (ADR-118).
         builder.Services.AddNotificationsApplication(NotificationsHost.Api);   // §6.2
         builder.Services.AddNotificationsInfrastructure(builder.Configuration, NotificationsHost.Api);   // §4.2
 

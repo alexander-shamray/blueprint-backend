@@ -15,6 +15,21 @@ public static class NotificationEndpoints
     /// <summary>The most a notification's body may be; the protocol's own is a few hundred bytes.</summary>
     public const int MaxBodyBytes = 64 * 1024;
 
+    /// <summary>What the ingress takes from the container, a helper so §13.6's suite sees its metrics type.</summary>
+    public static IServiceCollection AddNotificationIngress(this IServiceCollection services)
+    {
+        // ADR-245's two windows, validated at start as every host's options are (§15.4).
+        services
+            .AddOptions<NotificationIngressOptions>()
+            .BindConfiguration(NotificationIngressOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<NotificationMetrics>();
+        services.AddSingleton<NotificationBudget>();
+
+        return services;
+    }
+
     public static void MapNotificationEndpoints(this IEndpointRouteBuilder app)
     {
         app
