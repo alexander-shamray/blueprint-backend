@@ -13,8 +13,9 @@ and, in the README beside it, **what a carrier needs outside development**: an
 schemas: the interval between two reads of a booking, the timeouts, the widths
 and the page's bound. `CarrierProtocolDocumentTests` compares each with the
 constant Shipping runs on, and each route, method and member with the adapter's.
-Each answer it compares with a table of its own, and `HttpCarrierGatewayTests`
-is what holds the adapter to reading them.
+The statuses it compares with a table of its own, since the adapter names none
+in a form it can read: `HttpCarrierGatewayTests` asks the adapter those that
+have a body and the 404, and `CarrierFaultTests` the 429 and the 503.
 **A member the document does not name is ignored**, by both sides. This amends
 [ADR-129](ADR-129-a-carrier-booking-carries-its-orders-id-beside-the-shipments-1074.md),
 whose consequence had the adapter drop a field for a carrier that refuses one
