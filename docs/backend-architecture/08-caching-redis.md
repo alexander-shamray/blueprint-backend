@@ -1151,10 +1151,10 @@ it in the transaction rather than beside it.** §9.5's filter already requires
 each service to register
 `AddScoped<DbContext>(sp => sp.GetRequiredService<XDbContext>())`, and the
 alias is the whole mechanism: `AddScoped<DbContext, XDbContext>()` compiles,
-resolves, and builds a *second* context in the same scope. A marker committed
-in its own transaction is worse here than a stray inbox row is there — that
-suppresses one redelivery, this refuses every later attempt at a command that
-never committed.
+resolves, and builds a *second* context in the same scope. The marker would
+then commit without the aggregate, which the repository tracks on the first, and
+that is worse here than a stray inbox row is there — that suppresses one
+redelivery, this refuses every later attempt at a command that never committed.
 
 The store is `EfIdempotencyMarkerStore.cs`, beside `IdempotencyMarker.cs`:
 

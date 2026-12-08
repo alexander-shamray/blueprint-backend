@@ -1966,8 +1966,11 @@ services.AddScoped<DbContext>(sp => sp.GetRequiredService<OrderingDbContext>());
 > `AddScoped<DbContext, OrderingDbContext>()` compiles, resolves, and builds a
 > **second** context in the same scope — so the inbox row commits in its own
 > transaction and the "Yes" row of the table below quietly becomes the "No" row.
-> Nothing fails; the guarantee just stops holding, which is why a test asserts
-> that both resolutions return one instance rather than leaving it to review.
+> [§6.3](06-cqrs.md)'s unit of work takes the alias too, so a command would
+> save and commit the second context, leave what its repositories tracked
+> unsaved on the first, and still report success. Neither stops the host from
+> starting, which is why a test asserts that both resolutions return one
+> instance rather than leaving it to review.
 
 > **The inbox is duplicate *suppression*, and only sometimes an atomic
 > guarantee.** Whether the handler's work and the inbox record commit together

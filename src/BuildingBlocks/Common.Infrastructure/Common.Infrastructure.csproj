@@ -23,12 +23,13 @@
          (ADR-191). -->
     <PackageReference Include="MassTransit" />
     <PackageReference Include="MassTransit.RabbitMQ" />
-    <!-- The outbox claim (§9.4), the retention purge (§9.5) and the migrators' isolation read (§7.4): raw
-         SQL outside any command's transaction. -->
+    <!-- The outbox claim (§9.4), the retention purge (§9.5) and the migrators' isolation read (§7.4), outside
+         any command's transaction; the unit of work's raw write (§6.3), inside it. -->
     <PackageReference Include="Dapper" />
-    <!-- The inbox shares the handler's transaction through the service's DbContext; no provider here (§9.5). -->
+    <!-- The unit of work (§6.3) and the inbox (§9.5) share the service's DbContext; no provider here. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
-    <!-- The migrators' shared runner (§7.4): MigrateAsync, its pending list and the database creator. -->
+    <!-- The migrators' shared runner (§7.4): MigrateAsync, its pending list and the database creator; the unit
+         of work's transaction (§6.3). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>

@@ -50,7 +50,6 @@ COPIED = frozenset(
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/CatalogDbContext.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/EfDomainEventCollector.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/OutboxPublisher.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Persistence/EfUnitOfWork.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/OutboxMessageConfiguration.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/InboxMessageConfiguration.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/IdempotencyMarkerConfiguration.cs",

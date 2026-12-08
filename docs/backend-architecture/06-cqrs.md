@@ -758,9 +758,11 @@ Query handlers must never resolve `IUnitOfWork`. The behaviour is constrained to
 `ICommand<TResult>` precisely so the read path cannot open a write transaction
 or touch the outbox.
 
-The EF Core implementation lives in Infrastructure, one per service, as
-`<Service>.Infrastructure/Persistence/EfUnitOfWork.cs`. Its `ExecuteAsync`
-is where the retry, the reset and the commit decision meet:
+The EF Core implementation is one type for every service,
+`Common.Infrastructure/Persistence/EfUnitOfWork.cs`, over the `DbContext` alias
+[§9.5](09-messaging.md)'s inbox filter also takes, so the unit and the inbox
+row share one context. Its `ExecuteAsync` is where the retry, the reset and the
+commit decision meet:
 
 ```csharp
 public async Task<TResult> ExecuteAsync<TResult>(
