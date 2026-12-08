@@ -57,8 +57,8 @@ CHAPTER = ROOT / "docs" / "backend-architecture" / "13-observability.md"
 CORRELATION_MIDDLEWARE = ROOT / "src" / "BuildingBlocks" / "Common.Web" / "CorrelationIdExtensions.cs"
 SCOPE_KEY = re.compile(r"BeginScope\(new Dictionary<string, object> \{ \[\"(\w+)\"\]")
 
-# The names a LogQL expression compares with a dashboard's correlation_id variable.
-COMPARED_WITH_THE_ID = re.compile(r"(\w+)\s*(?:=~|!=|!~|=)\s*\"\$\{?correlation_id\}?\"")
+# The names a LogQL expression compares with a string that holds the correlation_id variable, in either quoting.
+COMPARED_WITH_THE_ID = re.compile(r"(\w+)\s*(?:=~|!=|!~|=)\s*[\"`][^\"`]*\$\{?correlation_id\b")
 
 # EVERY PATH OUTSIDE deploy/observability THAT THIS SCRIPT READS, declared once.
 #
@@ -641,7 +641,7 @@ def check_dashboards(instruments: set[str]) -> None:
             continue
 
         targets = [
-            ((target.get("datasource") or panel.get("datasource") or {}).get("type", "prometheus"), target)
+            (data_source_type(target.get("datasource") or panel.get("datasource")), target)
             for panel in panels_in(document.get("panels", []))
             for target in panel.get("targets", [])
         ]
@@ -670,6 +670,13 @@ def check_dashboards(instruments: set[str]) -> None:
         variables = {v.get("name") for v in document.get("templating", {}).get("list", [])}
         if "correlation_id" in variables:
             check_correlation_queries(path.name, compared)
+
+
+def data_source_type(source: object) -> str:
+    """A panel's data source type; Grafana's older form names a source as a bare string, which has none."""
+    if isinstance(source, str):
+        return source
+    return (source or {}).get("type", "prometheus")
 
 
 def correlation_scope_key() -> str | None:
