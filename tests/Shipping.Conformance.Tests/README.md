@@ -39,7 +39,7 @@ package's visibility, a registry setting no workflow sets.
 | `CONFORMANCE_BASE_ADDRESS` | The carrier's base address | None: the suite starts the simulator, inside this repository only |
 | `CONFORMANCE_API_KEY` | The bearer key the carrier expects | With no address, [§14.1](../../docs/backend-architecture/14-local-development.md)'s local default; otherwise required |
 | `CONFORMANCE_PROFILE` | Path of the profile | With no address, `simulator.profile.json` beside the binary; otherwise required |
-| `CONFORMANCE_WAIT_SECONDS` | How long a parcel's next event is waited for | `30` |
+| `CONFORMANCE_WAIT_SECONDS` | How many seconds after its booking a parcel may take to be collected, or delivered, where a check needs it | `30` |
 
 While it waits it reads the booking once a second, oftener than Shipping does.
 A setting the suite cannot run on fails the run with the reason; nothing is
