@@ -1,5 +1,5 @@
 # The loaded alert rules and the dashboards, for a stack with no checkout of
-# this repository (ADR-278). check.py holds the two COPY lines to what it judges.
+# this repository (ADR-279). check.py holds the two COPY lines to what it judges.
 FROM scratch
 
 # The version of the building blocks the rules were checked with, which CI

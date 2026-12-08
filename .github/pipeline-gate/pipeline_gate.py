@@ -178,7 +178,7 @@ def check_filters(root: Path = ROOT) -> list[str]:
 # --------------------------------------------------------------------------
 
 # Where an image this repository publishes has its Dockerfile: the deployables, the conformance suites a connector
-# elsewhere pulls (ADR-259, ADR-275) and the alert rules a stack elsewhere loads (ADR-278). deploy/compose/ holds
+# elsewhere pulls (ADR-259, ADR-275) and the alert rules a stack elsewhere loads (ADR-279). deploy/compose/ holds
 # Dockerfiles Compose builds and nothing publishes.
 IMAGE_TREES = ("src", "tests", "deploy/observability")
 
