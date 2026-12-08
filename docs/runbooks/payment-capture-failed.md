@@ -91,9 +91,9 @@ ORDER BY i.CaptureFailedAt;
 Run it against the `Payments` database. **A row that reads `OnDelivery`, or
 `Captured` with the reason `collected_short`, is a payment on delivery** and not
 this alert's: work it by *Paid on delivery* in
-[order-review.md](order-review.md#capture_failed). `Payments.Api` logs each of
-the others as an error, with the reason: *"The capture for order … of payment …
-failed"*. **Any other row that reads `Captured` has since been paid**: the
+[order-review.md](order-review.md#capture_failed). `Payments.Api` logs each
+capture a provider refused as an error, with the reason: *"The capture for order
+… of payment … failed"*. **Any other row that reads `Captured` has since been paid**: the
 provider reported a capture made at its own console, or the money was collected
 on a later visit, and nothing is owed.
 
