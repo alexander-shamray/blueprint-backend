@@ -17,7 +17,7 @@ public static class DependencyInjection
     public const string DefaultChannelKey = $"{Section}:DefaultChannel";
     public const string ChannelsKey = $"{Section}:Channels";
 
-    /// <summary>The kind of a channel that has no provider; every other channel states none (ADR-270).</summary>
+    /// <summary>The kind of a channel that has no provider; every other channel states none (ADR-271).</summary>
     public const string OnDeliveryKind = "on-delivery";
 
     public static string KindKey(string channel) => $"{ChannelsKey}:{channel}:Kind";
@@ -88,7 +88,7 @@ public static class DependencyInjection
         if (coverageCheck)
             services.AddHostedService<ChannelCoverageCheck>();
 
-        // The factory itself, which a host whose every channel is collected on delivery still resolves (ADR-270).
+        // The factory itself, which a host whose every channel is collected on delivery still resolves (ADR-271).
         services.AddHttpClient();
 
         foreach (PaymentChannelSettings channel in channels.Values.Where(c => c.BaseAddress is not null))
@@ -174,7 +174,7 @@ public static class DependencyInjection
         {
             throw new InvalidOperationException(
                 $"{KindKey(name)} is not '{OnDeliveryKind}', the one kind a channel states; " +
-                "a channel with a provider states none (ADR-270).");
+                "a channel with a provider states none (ADR-271).");
         }
 
         // A channel half one kind and half the other is a mistake in one of them, and which one is not a guess to make.
@@ -183,7 +183,7 @@ public static class DependencyInjection
         if (providers.FirstOrDefault(key => Optional(configuration[key]) is not null) is { } stated)
         {
             throw new InvalidOperationException(
-                $"{stated} is configured, and a channel whose kind is '{OnDeliveryKind}' has no provider (ADR-270).");
+                $"{stated} is configured, and a channel whose kind is '{OnDeliveryKind}' has no provider (ADR-271).");
         }
 
         // Required here alone: the report is the only way such a payment's money is ever recorded.

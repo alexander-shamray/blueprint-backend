@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Payments.Domain.Tests;
 
-/// <summary>ADR-270: an intent whose money is collected on delivery holds nothing and is collected once.</summary>
+/// <summary>ADR-271: an intent whose money is collected on delivery holds nothing and is collected once.</summary>
 public class PaymentIntentOnDeliveryTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);

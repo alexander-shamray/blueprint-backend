@@ -362,7 +362,7 @@ A channel collected on delivery is `kind: on-delivery` and its
 address, a key or a presentation setting beside it. It dials nobody, so it
 opens no port, and whatever reports its collections is admitted by
 `networkPolicy.ingressFrom` as above
-([ADR-270](../../docs/backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)):
+([ADR-271](../../docs/backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)):
 
 ```yaml
 payments:

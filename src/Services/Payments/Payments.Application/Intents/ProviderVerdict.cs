@@ -49,7 +49,7 @@ public static class ProviderVerdict
                     ? NotificationOutcomes.Applied
                     : NotificationOutcomes.Conflict,
 
-            // ADR-270: the report is the only word on money collected on delivery, for no more than was due.
+            // ADR-271: the report is the only word on money collected on delivery, for no more than was due.
             (PaymentIntentStatus.OnDelivery, ProviderNotification.Captured) when !Collectable(intent, reported) =>
                 NotificationOutcomes.Mismatch,
 

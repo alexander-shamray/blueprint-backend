@@ -21,7 +21,7 @@ public sealed partial class ChannelCoverageCheck(
 {
     /// <summary>The channels open intents name that no configured channel holds, in ordinal order.</summary>
     /// <remarks>
-    /// Open: pending, or due on delivery (ADR-270); held and not voided, which a cancellation calls; captured, which
+    /// Open: pending, or due on delivery (ADR-271); held and not voided, which a cancellation calls; captured, which
     /// a refund may call; or unreturned with a refund the loop still asks about (ADR-258).
     /// </remarks>
     public async Task<IReadOnlyList<string>> UnconfiguredAsync(CancellationToken ct)

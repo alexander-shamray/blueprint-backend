@@ -57,7 +57,7 @@ and what it answers is the whole of what a sender is told:
 | `429` | The address sending, or the channel once signed, has used its window | Send it again later |
 
 A channel collected on delivery has no provider and speaks this call alone
-([ADR-270](../backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
+([ADR-271](../backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 Its body is the protocol's `Notification`, with the order's id as `reference`,
 in lower case with its hyphens, and one of four kinds:
 

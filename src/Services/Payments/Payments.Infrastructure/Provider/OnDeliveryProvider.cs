@@ -3,9 +3,9 @@ using Payments.Application.Provider;
 
 namespace Payments.Infrastructure.Provider;
 
-/// <summary>A channel with no provider: its money is collected on delivery and reported (ADR-270).</summary>
+/// <summary>A channel with no provider: its money is collected on delivery and reported (ADR-271).</summary>
 /// <remarks>
-/// A capture, a void and a read by reference fault (ADR-270), since no payment of its own asks for one: a channel's
+/// A capture, a void and a read by reference fault (ADR-271), since no payment of its own asks for one: a channel's
 /// name that changed kind under its open payments would otherwise record a provider's hold as released.
 /// </remarks>
 internal sealed class OnDeliveryProvider(PaymentChannelSettings channel) : IPaymentProvider

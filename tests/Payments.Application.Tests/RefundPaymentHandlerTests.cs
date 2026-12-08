@@ -321,6 +321,6 @@ public class RefundPaymentHandlerTests
         (await RefundAsync(42.10m)).IsSuccess.ShouldBeTrue();
 
         _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Accepted);
-        intent.NextCheckAt.ShouldBeNull("ADR-270: the channel has nobody to ask");
+        intent.NextCheckAt.ShouldBeNull("ADR-271: the channel has nobody to ask");
     }
 }

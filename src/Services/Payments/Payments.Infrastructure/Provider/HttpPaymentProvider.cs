@@ -324,7 +324,7 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
     public ProviderNotification ReadNotification(ProviderNotificationRequest request, DateTimeOffset now) =>
         ReadSigned(request, channel, now);
 
-    /// <summary>The protocol's notification, which a channel with no provider speaks alone (ADR-270).</summary>
+    /// <summary>The protocol's notification, which a channel with no provider speaks alone (ADR-271).</summary>
     internal static ProviderNotification ReadSigned(
         ProviderNotificationRequest request,
         PaymentChannelSettings channel,

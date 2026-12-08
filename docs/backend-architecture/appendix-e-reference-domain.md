@@ -1006,7 +1006,7 @@ notification, with the order's id as its reference. Less than was due publishes
 `PaymentCaptureFailed` alone. A cancellation ends and voids nothing there: money
 collected after it publishes `PaymentReportedAfterCancellation` beside
 `PaymentCaptured`, and no worker returns it
-([ADR-270](adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
+([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 
 A refund has an id of its own, and an order may have several. Payments accepts
 `RefundPayment` on `payments-commands`, and an operator's `POST
@@ -1032,7 +1032,7 @@ one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 | Stock availability, for the assistant's `get_stock`, off every request path | `Web.Bff` | Inventory.Api, `stock.proto` | `src/BFF/Web.Bff/StockHop.cs` ([ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md)) |
 | Delivery address | Shipping's worker | Ordering | `Shipping.Infrastructure/Addresses/AddressHop.cs` |
 | Contact | Notifications' worker | Keycloak's admin API | `Notifications.Infrastructure/Contacts/ContactHop.cs` |
-| Payment provider, one hop per channel ([ADR-234](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)) | Payments' consumers | the channel's provider, over [the neutral protocol](../protocols/README.md) | `Payments.Infrastructure/Provider/ProviderHop.cs`; a channel collected on delivery has no hop (ADR-270) |
+| Payment provider, one hop per channel ([ADR-234](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)) | Payments' consumers | the channel's provider, over [the neutral protocol](../protocols/README.md) | `Payments.Infrastructure/Provider/ProviderHop.cs`; a channel collected on delivery has no hop (ADR-271) |
 | Carrier | Shipping's worker | the carrier | `Shipping.Infrastructure/Carrier/CarrierHop.cs` |
 | Mail relay | Notifications' worker | the relay | `Notifications.Infrastructure/Mail/MailHop.cs` |
 | SMS provider ([ADR-270](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)) | Notifications' worker | the provider, over [the neutral protocol](../protocols/README.md) | `Notifications.Infrastructure/Sms/SmsHop.cs` |
@@ -1508,7 +1508,7 @@ that may not travel, so the order's own status is what says so. An order paid on
 delivery has no authorisation: its `payment` is null until the money is
 collected, and from then on is there with every member null until a refund,
 since what a capture took is not returned
-([ADR-270](adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
+([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 
 **A payment that waits on its customer is on the detail too**, as
 `paymentAction`, its `kind` and `expiresAt`, while the order is `placed` and
@@ -2477,7 +2477,7 @@ written, and the host refuses to start without a required one.
 | `Payments__Channels__default__NotificationSecret` | Secret | External Secrets | **Payments only**; what a channel signs its notifications with, and unset the host refuses every one (ADR-241), or refuses to start where the channel states a `Kind` |
 | `Payments__Channels__default__NotificationSecretPrevious` | Secret | External Secrets | **Payments only**; stated only while the secret above is rotated (`docs/secrets.md`) |
 | `Payments__Channels__default__ReturnUrl`, `Payments__Channels__default__Description`, `Payments__Channels__default__Locale` | Config | ConfigMap | **Payments only**; optional, told to the provider at a start (ADR-234) |
-| `Payments__Channels__<name>__Kind` | Config | ConfigMap | **Payments only**; `on-delivery` for a channel with no provider, which then requires `NotificationSecret` and refuses `BaseUrl`, `ApiKey` and the three optional keys above; unset for every other channel, and the host refuses to start on any other value ([ADR-270](adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)) |
+| `Payments__Channels__<name>__Kind` | Config | ConfigMap | **Payments only**; `on-delivery` for a channel with no provider, which then requires `NotificationSecret` and refuses `BaseUrl`, `ApiKey` and the three optional keys above; unset for every other channel, and the host refuses to start on any other value ([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)) |
 | `Payments__Channels__<name>__*` | as the `default` rows above | as the `default` rows above | **Payments only**; every other channel carries the same keys under its own name, `BaseUrl` and `ApiKey` required for each that states no `Kind`, which the chart renders from `paymentProvider.channels` and the host reads as `Payments:Channels:<name>` ([ADR-251](adr/ADR-251-the-payments-chart-renders-every-configured-channel-from-paymentproviderchannels-amending-adr-234.md)) |
 | `Payments__Notifications__PermitLimit`, `Payments__Notifications__AddressPermitLimit`, `Payments__Notifications__WindowSeconds` | Config | ConfigMap | **Payments only**; the ingress's windows for one sending address and for one channel's signed requests, defaulting in `NotificationIngressOptions` ([ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)) |
 | `Payments__Reconciliation__PendingAge`, `Payments__Reconciliation__Tick`, `Payments__Reconciliation__ClaimBatchSize`, `Payments__Reconciliation__LeaseSeconds`, `Payments__Reconciliation__Interval`, `Payments__Reconciliation__MaxInterval`, `Payments__Reconciliation__CancelledGrace` | Config | ConfigMap | **Payments' worker only**; the pace a provider is asked at about payments it has not reported on, defaulting in `ReconciliationOptions`, and the host refuses to start on a pace it cannot run at (ADR-252) |

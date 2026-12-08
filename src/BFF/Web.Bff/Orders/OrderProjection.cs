@@ -379,7 +379,7 @@ public sealed class OrderProjection(
             ct);
 
     public Task HandleAsync(PaymentAuthorised integrationEvent, CancellationToken ct) =>
-        // ADR-270: nothing is held for a payment due on delivery, so the buyer is shown no authorised amount.
+        // ADR-271: nothing is held for a payment due on delivery, so the buyer is shown no authorised amount.
         integrationEvent.OnDelivery
             ? Task.CompletedTask
             : PaymentAsync(

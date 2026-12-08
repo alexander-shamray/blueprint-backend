@@ -47,7 +47,7 @@ public sealed class TakeCaptureHandler(
         if (intent is { Status: PaymentIntentStatus.Captured })
             return Ended(intent, CaptureOutcome.Unchanged);
 
-        // ADR-270: a dispatch takes nothing that is due on delivery, and an amount asked for is not one collected.
+        // ADR-271: a dispatch takes nothing that is due on delivery, and an amount asked for is not one collected.
         if (intent is { Status: PaymentIntentStatus.OnDelivery })
         {
             return command.Amount is null

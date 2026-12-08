@@ -158,7 +158,7 @@ the capture's alert is done, and so is its metric. A late payment whose refund
 has failed is asked about until its money is back.
 
 **Amended by
-[ADR-270](ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)**:
+[ADR-271](ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)**:
 a provider's answer to a refund has a fourth case, a refund a person makes. It
 is recorded as `Accepted` and its payment owes no check, so its notification
 alone settles it.

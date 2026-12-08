@@ -24,7 +24,7 @@ the worker is asking
 ([ADR-260](../backend-architecture/adr/ADR-260-a-refund-accepted-and-not-settled-within-an-age-is-counted-and-alerted-on-2424-amending-adr-256-and-adr-258.md)).
 
 **A refund of money collected on delivery is asked of no provider**
-([ADR-270](../backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
+([ADR-271](../backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 A person hands it back and the channel reports that they did, so an overdue one
 is money not handed back, or a report not sent. Its `NextCheckAt` is null from
 the start. Where this page says the provider, read whoever runs that channel.

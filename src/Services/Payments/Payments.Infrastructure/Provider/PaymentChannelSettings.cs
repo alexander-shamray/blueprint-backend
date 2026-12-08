@@ -3,7 +3,7 @@ namespace Payments.Infrastructure.Provider;
 /// <summary>One channel as configuration gave it, already validated by <c>AddPaymentChannels</c>.</summary>
 /// <remarks>
 /// ADR-234: the secret authenticates what is sent back, and the three after it are told to the provider at a start.
-/// ADR-270: a channel with no address is collected on delivery, and has no credential either.
+/// ADR-271: a channel with no address is collected on delivery, and has no credential either.
 /// </remarks>
 internal sealed record PaymentChannelSettings(
     string Name,

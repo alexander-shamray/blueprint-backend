@@ -2,7 +2,7 @@
 `default` is the channel a new intent takes and `channels` maps each name to its
 settings. The map, the flat keys that render `default` beside it, and the
 narrowing of a name past the host's are ADR-251's, and the kind with no
-address or key ADR-270's. Called only when `paymentProvider.enabled`. */}}
+address or key ADR-271's. Called only when `paymentProvider.enabled`. */}}
 {{- define "commerce.paymentChannels" -}}
 {{- $pp := .Values.paymentProvider -}}
 {{- $channels := dict -}}
@@ -25,15 +25,15 @@ address or key ADR-270's. Called only when `paymentProvider.enabled`. */}}
 {{- $entry := dict }}
 {{- if $c.kind }}
 {{- if ne (toString $c.kind) "on-delivery" }}
-{{- fail (printf "%s.kind is not \"on-delivery\", the one kind a channel states: the host refuses to start on any other, and a channel with a provider states none (ADR-270)." $at) }}
+{{- fail (printf "%s.kind is not \"on-delivery\", the one kind a channel states: the host refuses to start on any other, and a channel with a provider states none (ADR-271)." $at) }}
 {{- end }}
 {{- range $stated := list "baseUrl" "apiKeySecretRef" "returnUrl" "description" "locale" }}
 {{- if index $c $stated }}
-{{- fail (printf "%s.%s is stated, and a channel whose kind is on-delivery has no provider: the host refuses to start with it (ADR-270)." $at $stated) }}
+{{- fail (printf "%s.%s is stated, and a channel whose kind is on-delivery has no provider: the host refuses to start with it (ADR-271)." $at $stated) }}
 {{- end }}
 {{- end }}
 {{- if not $c.notificationSecretRef }}
-{{- fail (printf "%s.notificationSecretRef is required: a channel whose kind is on-delivery learns what was collected from its signed reports alone, and the host refuses to start without the secret (ADR-270)." $at) }}
+{{- fail (printf "%s.notificationSecretRef is required: a channel whose kind is on-delivery learns what was collected from its signed reports alone, and the host refuses to start without the secret (ADR-271)." $at) }}
 {{- end }}
 {{- $_ := set $entry "kind" "on-delivery" }}
 {{- else }}
@@ -723,7 +723,7 @@ the guard above refuses one key for both. */}}
 {{- if (.Values.paymentProvider).enabled }}
 {{- /* ADR-241's notification secrets are optional, unlike the key: a channel that
 sends no notification states none, and the host then refuses every delivery.
-The previous one is stated only while a rotation is under way. ADR-270's
+The previous one is stated only while a rotation is under way. ADR-271's
 kind is the other way about: a notification secret, and no key. */}}
 {{- $pc := include "commerce.paymentChannels" . | fromJson }}
 {{- range $name, $c := $pc.channels }}
