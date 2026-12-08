@@ -26,8 +26,14 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
 
     private Uri _broker = null!;
 
-    public async ValueTask InitializeAsync() =>
+    // OutsideResponderTests gives the same account a narrower grant, which the fixture's wait takes for this one.
+    public async ValueTask InitializeAsync()
+    {
         _broker = await fixture.ImportBrokerAccountAsync("outside-service.json");
+        await EventuallyAsync(
+            async () => await PublishRefusedAsync(OwnExchange) is null,
+            "the account's own grant is applied");
+    }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
@@ -211,10 +217,13 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
         }
     }
 
-    private static async Task EventuallyAsync(Func<bool> holds, string because)
+    private static Task EventuallyAsync(Func<bool> holds, string because) =>
+        EventuallyAsync(() => Task.FromResult(holds()), because);
+
+    private static async Task EventuallyAsync(Func<Task<bool>> holds, string because)
     {
         DateTimeOffset deadline = DateTimeOffset.UtcNow + DeliveryBudget;
-        while (!holds())
+        while (!await holds())
         {
             if (DateTimeOffset.UtcNow > deadline)
                 throw new TimeoutException($"Not within {DeliveryBudget}: {because}.");
