@@ -1,5 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
@@ -8,7 +10,7 @@ namespace Gateway.Api.Tests;
 /// <summary>
 /// Every permission the gateway requires is a role the shipped realm file can grant (§11.4).
 /// </summary>
-public sealed class GrantablePermissionTests
+public sealed class GrantablePermissionTests(GatewayFactory factory) : IClassFixture<GatewayFactory>
 {
     /// <summary>The client that owns the permission roles (§11.5).</summary>
     private const string ResourceClient = "commerce-api";
@@ -30,13 +32,17 @@ public sealed class GrantablePermissionTests
                 .OfType<string>()
         ];
 
-        // Read off the type, so a permission added to GatewayPermissions arrives here unasked.
+        // Read off the type and the shipped file, so a permission added to either arrives here unasked.
         string[] required =
         [
             .. typeof(GatewayPermissions)
                 .GetFields(BindingFlags.Public | BindingFlags.Static)
                 .Where(f => f is { IsLiteral: true, IsInitOnly: false } && f.FieldType == typeof(string))
-                .Select(f => (string)f.GetRawConstantValue()!)
+                .Select(f => (string)f.GetRawConstantValue()!),
+            .. factory.Services
+                .GetRequiredService<IConfiguration>()
+                .GetSection(RoutePermissions.SectionName)
+                .Get<string[]>() ?? []
         ];
 
         // A vocabulary that emptied would satisfy every assertion below.

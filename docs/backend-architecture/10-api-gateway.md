@@ -187,10 +187,20 @@ options. `authenticated` comes from `AddCommonWebDefaults`
 `inventory:admin`, `payments:admin` and `privacy:erase`, from the gateway's own
 `Program.cs` (§4.2).
 
+**A route a deployment adds names a permission the deployment adds.** Routes
+and clusters are configuration, and so is the policy that guards one: the
+`RoutePermissions` section is a list, and `AddRoutePermissions` registers one
+policy for each entry, under the permission's own name. A route to a service
+outside the platform is guarded without a new image
+([ADR-269](adr/ADR-269-a-deployments-own-route-permissions-are-configuration-2515.md)).
+The section declares a policy and a route only names one, so a misspelt route
+is still refused as the callout below says. An entry that is blank, that YARP
+reserves, or that another policy already holds stops the gateway too.
+
 **`anonymous` is the exception, because YARP reserves it.** It is the proxy's
-own spelling of `AllowAnonymous`, intercepted before the provider is ever
-consulted, so it is registered nowhere — and registering a policy under that
-name would register one that never runs. `default` is the other reserved value,
+own spelling of `AllowAnonymous`, applied without a policy, so it is registered
+nowhere — and once a policy has that name, YARP refuses to load a route that
+names it. `default` is the other reserved value,
 meaning the framework's default policy, and the same is true of it. A test
 asserting that every named policy resolves has to subtract both, or it fails on
 a route file that is correct.
