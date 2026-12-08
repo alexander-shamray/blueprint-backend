@@ -554,7 +554,7 @@ source rather than the restore inputs: it is a build input under ADR-019
 (`EnforceCodeStyleInBuild` reads it), and without it the publish would enforce
 a weaker style policy than every other build.
 
-**One image is no deployable's.** A protocol's conformance suite is a test
+**A conformance image is no deployable's.** A protocol's suite is a test
 project with a Dockerfile beside it, under `tests/`, and a leg of the same
 matrix, so it is built, pushed, signed and attested as every image is and
 `pipeline-gate images` holds its Dockerfile to the same rules. No chart
@@ -562,7 +562,7 @@ rolls it and the rollout never verifies it: whoever pulls it into another
 repository verifies it there
 ([ADR-259](adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md);
 [Appendix E.9](appendix-e-reference-domain.md#e9-15-cicd-and-deployment)
-names it).
+names each).
 
 **Every image's restore takes turns at one NuGet HTTP cache.** The restore
 runs under a BuildKit cache mount, `id=nuget-http-cache` with
