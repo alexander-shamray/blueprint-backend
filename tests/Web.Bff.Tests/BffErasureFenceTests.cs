@@ -85,7 +85,11 @@ public sealed class BffErasureFenceTests(BffServiceFixture fixture) : IAsyncLife
             .ShouldBeTrue("the erasure has run its delete and not yet written its audit row");
 
         Task saved = fixture.Factory.Services.GetRequiredService<SavedAddressStore>()
-            .SaveAsync(Subject, new SavedAddress("1 Test Street", null, "Testville", "T1", "KZ"), ct);
+            .SaveAsync(
+                Subject,
+                Guid.CreateVersion7(),
+                new SavedAddress("1 Test Street", null, "Testville", "T1", "KZ"),
+                ct);
 
         await Should.ThrowAsync<TimeoutException>(() => saved.WaitAsync(Wait, ct));
 
@@ -173,11 +177,12 @@ public sealed class BffErasureFenceTests(BffServiceFixture fixture) : IAsyncLife
         return request;
     }
 
-    private Task SaveAsync() =>
-        fixture.Factory.Services.GetRequiredService<SavedAddressStore>().SaveAsync(
+    private async Task SaveAsync() =>
+        (await fixture.Factory.Services.GetRequiredService<SavedAddressStore>().SaveAsync(
             Subject,
+            Guid.CreateVersion7(),
             new SavedAddress("1 Test Street", null, "Testville", "T1", "KZ"),
-            TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
 
     private Task<string> StampAsync() =>
         fixture.ScalarAsync<string>(

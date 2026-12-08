@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Web.Bff.Tests;
 
-/// <summary>E.6.12's three routes through the real host: the subject from the principal, the 404, the rules.</summary>
+/// <summary>E.6.12's single address through the real host: the principal's subject, the 404, the rules.</summary>
 [Collection(nameof(BffIntegrationCollection))]
 public sealed class SavedAddressEndpointTests(BffServiceFixture fixture) : IAsyncLifetime
 {
@@ -209,7 +209,7 @@ public sealed class SavedAddressEndpointTests(BffServiceFixture fixture) : IAsyn
     }
 
     [Fact]
-    public async Task The_wire_carries_the_order_request_s_own_member_names()
+    public async Task The_wire_carries_the_order_request_s_member_names_and_the_delivery_details()
     {
         using HttpClient client = As(_buyer);
         await client.PutAsJsonAsync(Route, Home, Ct);
@@ -217,6 +217,21 @@ public sealed class SavedAddressEndpointTests(BffServiceFixture fixture) : IAsyn
         using JsonDocument body = JsonDocument.Parse(await client.GetStringAsync(Route, Ct));
 
         body.RootElement.EnumerateObject().Select(p => p.Name).Order().ToArray()
-            .ShouldBe(["city", "country", "line1", "line2", "postalCode"]);
+            .ShouldBe(
+            [
+                "apartment",
+                "city",
+                "country",
+                "courierComment",
+                "entrance",
+                "entryCode",
+                "floor",
+                "latitude",
+                "leaveAtDoor",
+                "line1",
+                "line2",
+                "longitude",
+                "postalCode"
+            ]);
     }
 }
