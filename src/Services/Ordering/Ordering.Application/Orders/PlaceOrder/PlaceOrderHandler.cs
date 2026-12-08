@@ -27,7 +27,7 @@ public sealed class PlaceOrderHandler(
             return Result.Failure<Guid>(OrderErrors.ProductsUnavailable(missing));
 
         // The last point before the order exists: past the ceiling, consumers recording the total would fail later.
-        decimal total = command.Items.Sum(i => priceList[new ProductId(i.ProductId)].Amount * i.Quantity);
+        decimal total = command.Items.Sum(i => (priceList[new ProductId(i.ProductId)] * i.Quantity).Amount);
         if (total >= OrderAmounts.Ceiling)
             return Result.Failure<Guid>(OrderErrors.TotalBeyondCeiling);
 

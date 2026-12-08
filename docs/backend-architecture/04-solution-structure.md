@@ -11,7 +11,7 @@ reviewable.
 /
 ├── src/
 │   ├── BuildingBlocks/
-│   │   ├── Common.Domain/              the base types of §5.5, and §4.3's one table
+│   │   ├── Common.Domain/              the base types of §5.5, and §4.3's reference tables
 │   │   ├── Common.Application/         Dispatcher, pipeline behaviours, Result<T>
 │   │   ├── Common.Infrastructure/      Outbox, inbox, idempotency markers,
 │   │   │                               the EF unit of work, §6.5's connection
@@ -951,11 +951,16 @@ version
 says how it is versioned, what it promises and how a consumer restores it).
 Every project here keeps its `ProjectReference`.
 
-`CurrencyMinorUnits` in `Common.Domain` is the one reference table among them
-([ADR-067](adr/ADR-067-a-currencys-minor-unit-is-iso-4217s-held-once.md)):
-ISO 4217's minor units, which every context that counts money must read alike
-and no domain project can reach in `Common.Contracts`. It passes the bound's
-test above and is admitted on it; no other model data is.
+`CurrencyMinorUnits` and `UnitsOfMeasure` in `Common.Domain` are the two
+reference tables among them: ISO 4217's minor units
+([ADR-067](adr/ADR-067-a-currencys-minor-unit-is-iso-4217s-held-once.md)) and
+the precision of each unit a product is sold in
+([ADR-268](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md)).
+Every context that counts money or goods must read them alike, and no domain
+project can reach them in `Common.Contracts`. The first passes the bound's test
+above; the second is admitted ahead of its second reader, the context that takes
+an order and must judge a quantity by the table the product's own context judges
+a step by. No other model data is.
 
 ## 4.4 Pinning the toolchain and packages
 
