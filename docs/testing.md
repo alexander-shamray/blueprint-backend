@@ -382,6 +382,16 @@ py -3.12 .github/adr-index-gate/adr_index_gate.py --write
 
 What it reads and claims is [its README](../.github/adr-index-gate/README.md)'s.
 
+**The duplication gate needs Node and the jscpd it pins**, installed outside
+the checkout before it measures. Its suite needs neither:
+
+```bash
+py -3.12 -m unittest discover -s .github/duplication-gate
+```
+
+The lines that install, measure, check and record, and what the gate claims,
+are [its README](../.github/duplication-gate/README.md)'s.
+
 **The issue-form gate needs the repository's labels**, which a `gh` session
 reads and pipes in:
 

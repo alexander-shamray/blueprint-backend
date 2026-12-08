@@ -203,7 +203,9 @@ Platform.slnx                the solution, and the only list of its projects
 .github/workflows/gates.yml  the closure, commit, harness-drift, comment and
                              locality gates as steps of one job, with a
                              check per gate concluded by a job that checks
-                             nothing out. It has no path filter, since what
+                             nothing out, and the duplication gate as a job
+                             of its own, whose name is its check. It has no
+                             path filter, since what
                              each judges is a property of every pull request
                              and a filter could only make it skippable. The
                              closure and locality gates run on `edited`,
@@ -302,7 +304,7 @@ Platform.slnx                the solution, and the only list of its projects
                              messaging-gate, plan-size-gate,
                              domain-name-gate, sql-style-gate,
                              issue-form-gate, path-length-gate,
-                             adr-index-gate —
+                             adr-index-gate, duplication-gate —
                              holding the gate,
                              its suite and a README. The README is the ONE
                              owner of what the gate reads and what it claims,
