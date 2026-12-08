@@ -18,13 +18,25 @@ public sealed class SavedAddressStore(IDbConnectionFactory connections, TimeProv
     // In the record's own order, which Dapper matches its constructor by.
     private const string Columns =
         """
-        Line1, Line2, City, PostalCode, Country, Apartment, Entrance, Floor, EntryCode, CourierComment,
-        LeaveAtDoor, Latitude, Longitude
+        Line1,
+        Line2,
+        City,
+        PostalCode,
+        Country,
+        Apartment,
+        Entrance,
+        Floor,
+        EntryCode,
+        CourierComment,
+        LeaveAtDoor,
+        Latitude,
+        Longitude
         """;
 
     private const string ReadSql =
         $"""
-        SELECT {Columns}
+        SELECT
+            {Columns}
         FROM bff.SavedAddresses
         WHERE CustomerId = @CustomerId
             AND AddressId = @AddressId;
@@ -32,7 +44,9 @@ public sealed class SavedAddressStore(IDbConnectionFactory connections, TimeProv
 
     private const string ListSql =
         $"""
-        SELECT AddressId, {Columns}
+        SELECT
+            AddressId,
+            {Columns}
         FROM bff.SavedAddresses
         WHERE CustomerId = @CustomerId
         ORDER BY SavedAt DESC, AddressId;
@@ -54,21 +68,70 @@ public sealed class SavedAddressStore(IDbConnectionFactory connections, TimeProv
         """
         MERGE bff.SavedAddresses WITH (HOLDLOCK) AS target
         USING (SELECT CustomerId = @CustomerId, AddressId = @AddressId) AS source
-            ON target.CustomerId = source.CustomerId AND target.AddressId = source.AddressId
+            ON target.CustomerId = source.CustomerId
+            AND target.AddressId = source.AddressId
         WHEN MATCHED THEN
-            UPDATE SET Line1 = @Line1, Line2 = @Line2, City = @City, PostalCode = @PostalCode,
-                Country = @Country, Apartment = @Apartment, Entrance = @Entrance, Floor = @Floor,
-                EntryCode = @EntryCode, CourierComment = @CourierComment, LeaveAtDoor = @LeaveAtDoor,
-                Latitude = @Latitude, Longitude = @Longitude, SavedAt = @SavedAt, ErasedUnder = @ErasedUnder
+            UPDATE SET
+                Line1          = @Line1,
+                Line2          = @Line2,
+                City           = @City,
+                PostalCode     = @PostalCode,
+                Country        = @Country,
+                Apartment      = @Apartment,
+                Entrance       = @Entrance,
+                Floor          = @Floor,
+                EntryCode      = @EntryCode,
+                CourierComment = @CourierComment,
+                LeaveAtDoor    = @LeaveAtDoor,
+                Latitude       = @Latitude,
+                Longitude      = @Longitude,
+                SavedAt        = @SavedAt,
+                ErasedUnder    = @ErasedUnder
         WHEN NOT MATCHED THEN
-            INSERT (CustomerId, AddressId, Line1, Line2, City, PostalCode, Country, Apartment, Entrance, Floor,
-                EntryCode, CourierComment, LeaveAtDoor, Latitude, Longitude, SavedAt, ErasedUnder)
-            VALUES (@CustomerId, @AddressId, @Line1, @Line2, @City, @PostalCode, @Country, @Apartment, @Entrance,
-                @Floor, @EntryCode, @CourierComment, @LeaveAtDoor, @Latitude, @Longitude, @SavedAt, @ErasedUnder);
+            INSERT (
+                CustomerId,
+                AddressId,
+                Line1,
+                Line2,
+                City,
+                PostalCode,
+                Country,
+                Apartment,
+                Entrance,
+                Floor,
+                EntryCode,
+                CourierComment,
+                LeaveAtDoor,
+                Latitude,
+                Longitude,
+                SavedAt,
+                ErasedUnder)
+            VALUES (
+                @CustomerId,
+                @AddressId,
+                @Line1,
+                @Line2,
+                @City,
+                @PostalCode,
+                @Country,
+                @Apartment,
+                @Entrance,
+                @Floor,
+                @EntryCode,
+                @CourierComment,
+                @LeaveAtDoor,
+                @Latitude,
+                @Longitude,
+                @SavedAt,
+                @ErasedUnder);
         """;
 
     private const string DeleteSql =
-        "DELETE FROM bff.SavedAddresses WHERE CustomerId = @CustomerId AND AddressId = @AddressId;";
+        """
+        DELETE FROM bff.SavedAddresses
+        WHERE CustomerId = @CustomerId
+            AND AddressId = @AddressId;
+        """;
 
     public async Task<AddressBook> ListAsync(Guid customerId, CancellationToken ct)
     {
