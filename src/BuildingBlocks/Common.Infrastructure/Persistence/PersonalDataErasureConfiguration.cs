@@ -2,15 +2,15 @@ using Common.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace Web.Bff.Persistence.Configurations;
+namespace Common.Infrastructure.Persistence;
 
-/// <summary>Holds a request id, a hash, a count and two times: no personal data, so no retention window
-/// (§11.7).</summary>
-internal sealed class PersonalDataErasureConfiguration : IEntityTypeConfiguration<PersonalDataErasure>
+/// <summary>§11.7's audit table, mapped once for every holder; only the schema is its own (ADR-267).</summary>
+/// <remarks>A request id, a hash, a count and two times: no personal data, so no retention window (§11.7).</remarks>
+public sealed class PersonalDataErasureConfiguration(string schema) : IEntityTypeConfiguration<PersonalDataErasure>
 {
     public void Configure(EntityTypeBuilder<PersonalDataErasure> builder)
     {
-        builder.ToTable("PersonalDataErasures", BffSchema.Name);
+        builder.ToTable("PersonalDataErasures", schema);
 
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Id).HasColumnName("RequestId").ValueGeneratedNever();

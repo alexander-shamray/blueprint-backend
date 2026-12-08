@@ -19,7 +19,7 @@ public sealed partial class ResponderCoverageTests
     [Fact]
     public void Every_service_that_erases_has_a_table_and_a_reporter()
     {
-        string[] tables = Services("PersonalDataErasureConfiguration.cs");
+        string[] tables = Services("*DbContext.cs", "new PersonalDataErasureConfiguration(");
         string[] reporters = Services("ErasureReporter.cs");
 
         // A service read as absent would leave every set below equal to nothing.
@@ -87,9 +87,10 @@ public sealed partial class ResponderCoverageTests
 
     /// <summary>The directory each file sits under, i.e. the service, which names a holder whatever its
     /// layout.</summary>
-    private static string[] Services(string fileName) =>
+    private static string[] Services(string fileName, string text = "") =>
         [.. Directory.EnumerateFiles(Source(), fileName, SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+            .Where(f => File.ReadAllText(f).Contains(text, StringComparison.Ordinal))
             .Select(f => Path.GetRelativePath(Source(), f).Split(Path.DirectorySeparatorChar))
             .Select(parts => parts[0] == "BFF" ? "BFF" : $"{parts[0]}/{parts[1]}")];
 
