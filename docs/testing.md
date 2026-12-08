@@ -177,13 +177,15 @@ does not.** Selecting a test *out* by category runs a smaller suite and says
 so; skipping it runs the suite and reports a pass. The next section is about
 the first.
 
-**The conformance suite needs no daemon and reads its target from the
-environment.** `tests/Payments.Conformance.Tests` starts the payment
-simulator in process when it is given no address, so `dotnet test` runs it
-in the stage with no daemon; a `CONFORMANCE_*` variable left set in a shell
-points it at whatever that names instead. Its
-[README](../tests/Payments.Conformance.Tests/README.md) owns the variables,
-and the image built from it is run by hand there, not by a test.
+**A conformance suite needs no daemon and reads its target from the
+environment.** `tests/Payments.Conformance.Tests` and
+`tests/Shipping.Conformance.Tests` each start their simulator in process when
+given no address, so `dotnet test` runs them in the stage with no daemon; a
+`CONFORMANCE_BASE_ADDRESS` left set in a shell points both at whatever that
+names instead. Their READMEs
+([payment](../tests/Payments.Conformance.Tests/README.md),
+[carrier](../tests/Shipping.Conformance.Tests/README.md)) own the variables,
+and the image built from each is run by hand there, not by a test.
 
 ## Categories
 

@@ -2164,7 +2164,7 @@ its own, since a check the simulator cannot fail is otherwise never seen to
 fail
 ([ADR-259](adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)).
 [E.7.1](appendix-e-reference-domain.md#e71-the-journey-and-the-outbound-hops)
-names the one in the reference domain.
+names those in the reference domain.
 
 ## 12.8 Conventions
 
