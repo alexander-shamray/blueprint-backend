@@ -450,6 +450,9 @@ line fails `ValidateOnBuild` rather than failing silently.
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3
         services.AddScoped<IOrderRepository, OrderRepository>();             // §5.6
+        services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
+        services.AddScoped<IOrderPersonalDataStore, SqlOrderPersonalDataStore>();               // §11.7
+        services.AddScoped<IErasureReporter, ErasureReporter>();                                // ADR-094
 
         // §6.4's price port, over the local projection, so the write transaction never waits on Catalog.
         services.AddScoped<IProductPriceReader, ProjectedPriceReader>();
@@ -513,6 +516,9 @@ line fails `ValidateOnBuild` rather than failing silently.
 
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
+
+        // What wakes §9.4's loop at a commit, on the context and checked at start (ADR-228).
+        services.AddOutboxWake<OrderingDbContext>();
 
         // §9.4's poll loop. The generic overload records the ImplementationType §12.4's fixture removes it by.
         // After the bus, since hosted services stop in reverse and the dispatcher drains into a live transport.

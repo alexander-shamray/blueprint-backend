@@ -1944,7 +1944,7 @@ inbox breaks when a test moves it.
 > the consumer also uses, and a command reaches §6.3's `TransactionBehavior`,
 > whose `EfUnitOfWork.ExecuteAsync` opens every attempt with
 > `db.ChangeTracker.Clear()` — so that a transient-fault retry cannot re-commit
-> the previous attempt's mutations ([§7.5](07-persistence.md)). The clear takes
+> the previous attempt's mutations ([§6.3](06-cqrs.md)). The clear takes
 > the pending inbox row with it, `SaveChangesAsync` writes nothing, and no
 > command is ever recorded. Nothing throws and nothing logs; the table simply
 > stays empty and every redelivery is reprocessed.
