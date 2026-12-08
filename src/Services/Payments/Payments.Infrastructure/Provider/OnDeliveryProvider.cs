@@ -5,8 +5,8 @@ namespace Payments.Infrastructure.Provider;
 
 /// <summary>A channel with no provider: its money is collected on delivery and reported (ADR-270).</summary>
 /// <remarks>
-/// It dials nobody and holds nothing. Asked to act on a payment it never opened, it faults: a channel's name that
-/// changed kind under its open payments would otherwise record a hold as released that its provider still has.
+/// Asked to act on a payment it never opened, it faults (ADR-270): a channel's name that changed kind under its
+/// open payments would otherwise record a hold as released that its provider still has.
 /// </remarks>
 internal sealed class OnDeliveryProvider(PaymentChannelSettings channel) : IPaymentProvider
 {
