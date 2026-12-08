@@ -1,6 +1,6 @@
 namespace Web.Bff.Persistence;
 
-/// <summary>The saved address's column widths, read by the configuration and by the request's validator.</summary>
+/// <summary>The bounds of a saved address and of how many a customer keeps.</summary>
 /// <remarks>
 /// The address's own widths equal what the order's validator admits, copied because §4.2 lets the BFF reach no
 /// service type, so an address that saves is one an order accepts (ADR-107); the delivery details' are ADR-272's.
