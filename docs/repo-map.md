@@ -557,7 +557,9 @@ tests/                       per service: .Domain.Tests, .Application.Tests,
                              the neutral payment protocol: it references
                              nothing of Payments, carries the one Dockerfile
                              under tests/, and its README owns what it is
-                             given and how a connector is held to it
+                             given and how a connector is held to it.
+                             ExporterTimeout.cs is no project's: it is linked
+                             into every one by Directory.Build.props
 ```
 
 **A `.TestSupport` project is not a test project (§4.1), and it exists for a
