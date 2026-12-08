@@ -95,6 +95,8 @@ subject's id, until the responder answers or an operator removes its name. A
 reissue only asks again and restarts the clock.
 
 To retire a responder, take its name out of `privacy.responders` first, so no
-new request waits for it. Let it answer the unclosed requests, or amend them.
+new request waits for it. Keep it running until it has answered the unclosed
+requests that name it. Amend one instead only when it holds nothing for that
+subject, as [the runbook](../../../docs/runbooks/erasure-overdue.md) requires.
 Then delete its queue, which otherwise goes on collecting subjects' ids, and its
 account.
