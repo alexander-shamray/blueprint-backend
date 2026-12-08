@@ -277,6 +277,7 @@ decision looks wrong.
 | **ADR-268** | [A product is sold in a unit held once, and one function computes a line's amount (#2484), adding to ADR-067](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md) |
 | **ADR-269** | [A deployment's own route permissions are configuration (#2515)](adr/ADR-269-a-deployments-own-route-permissions-are-configuration-2515.md) |
 | **ADR-270** | [SMS is a third channel, sent over a neutral protocol to a number the customer cannot edit (#2505), amending ADR-052 and ADR-120](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md) |
+| **ADR-270** | [A payment on delivery is a channel that holds nothing, and is captured when its collection is reported (#2517), amending ADR-234, ADR-241, ADR-251, ADR-257 and ADR-258](adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md) |
 
 ---
 

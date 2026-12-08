@@ -32,6 +32,13 @@ egress rule for each distinct port the  channels dial, to the one peer list
 `networkPolicy.paymentProvider` states, so  two providers on one port share a
 rule.
 
+**Amended by
+[ADR-270](ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)**:
+an entry of the map may state `kind: on-delivery`, and then takes
+`notificationSecretRef`, which is required, `notificationSecretPreviousRef`, and
+none of the other keys above. The network policy opens no port for it, and no
+provider rule at all where every channel is of that kind.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
