@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TABLE_FILE = Path("docs/backend-architecture/appendix-e-reference-domain.md")
 OWED = Path(__file__).resolve().parent / "owed.txt"
+OUTSIDE = Path(__file__).resolve().parent / "outside.txt"
 
 COLUMNS = ("publishes", "consumes", "accepts")
 HEADER = "| Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |"
@@ -30,6 +31,7 @@ BOUND_COMMAND = re.compile(r"ConfigureConsumer<\s*CommandConsumer<\s*(\w+)\s*,")
 NAMED = re.compile(r"`(\w+)`")
 ROW_NAME = re.compile(r"^\*\*([\w.]+)\*\*")
 OWED_LINE = re.compile(r"^([\w.]+) (publishes|consumes|accepts) (\w+) (#\d+)$")
+OUTSIDE_LINE = re.compile(r"^([\w.]+) (\w+) (ADR-\d{3})$")
 
 
 @dataclass
@@ -118,20 +120,29 @@ def read_table(text: str) -> dict[str, Host]:
     return table
 
 
-def read_owed(text: str) -> tuple[set[tuple[str, str, str]], list[str]]:
-    owed, problems = set(), []
+def read_lines(text: str, file: str, pattern: re.Pattern[str], shape: str) -> tuple[set[tuple[str, ...]], list[str]]:
+    """Each line's names without the issue or the record that closes it, and the lines in no such shape."""
+    stated, problems = set(), []
     for number, line in enumerate(text.splitlines(), start=1):
         if not line.strip() or line.startswith("#"):
             continue
-        found = OWED_LINE.match(line)
+        found = pattern.match(line)
         if found is None:
-            problems.append(f"owed.txt:{number} is not `<host> <column> <name> #<issue>`: {line!r}")
+            problems.append(f"{file}:{number} is not `{shape}`: {line!r}")
             continue
-        owed.add(found.groups()[:3])
-    return owed, problems
+        stated.add(found.groups()[:-1])
+    return stated, problems
 
 
-def check(root: Path = ROOT, owed_path: Path = OWED) -> list[str]:
+def read_owed(text: str) -> tuple[set[tuple[str, ...]], list[str]]:
+    return read_lines(text, "owed.txt", OWED_LINE, "<host> <column> <name> #<issue>")
+
+
+def read_outside(text: str) -> tuple[set[tuple[str, ...]], list[str]]:
+    return read_lines(text, "outside.txt", OUTSIDE_LINE, "<host> <event> ADR-<nnn>")
+
+
+def check(root: Path = ROOT, owed_path: Path = OWED, outside_path: Path = OUTSIDE) -> list[str]:
     try:
         table = read_table((root / TABLE_FILE).read_text(encoding="utf-8"))
     except OSError as error:
@@ -178,8 +189,15 @@ def check(root: Path = ROOT, owed_path: Path = OWED) -> list[str]:
         if len(publishers.get(event, [])) != 1:
             problems.append(f"§3.2 has {event} consumed and published by {sorted(publishers.get(event, []))}, "
                             "not exactly one row")
-    for event in sorted(set(publishers) - consumed):
+    outside, malformed = read_outside(outside_path.read_text(encoding="utf-8") if outside_path.exists() else "")
+    problems += malformed
+    unread = {(name, event) for event in set(publishers) - consumed for name in publishers[event]}
+    for event in sorted({event for _, event in unread - outside}):
         problems.append(f"§3.2 has {event} published by {publishers[event]} and consumed by no row")
+    for name, event in sorted(outside - unread):
+        problems.append(
+            f"outside.txt says {name} publishes {event} for a consumer outside this repository, and §3.2 has {name} "
+            "publish no such event, or a row consume it: delete the line")
     return problems
 
 
