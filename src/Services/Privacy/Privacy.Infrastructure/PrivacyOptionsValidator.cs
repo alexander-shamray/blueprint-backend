@@ -19,6 +19,23 @@ internal sealed class PrivacyOptionsValidator : IValidateOptions<PrivacyOptions>
         if (options.CompletionSlo <= TimeSpan.Zero)
             failures.Add("Privacy:CompletionSlo is missing or not positive; it is the adopter's reading of the law.");
 
+        // Empty is a deployment with no worker's data, which raises no request about one (ADR-276).
+        string? unfitForWorkers = options.WorkerResponders.Count == 0
+            ? null
+            : ErasureRequest.WhyNotAResponderSet(options.WorkerResponders);
+        if (unfitForWorkers is not null)
+            failures.Add($"Privacy:WorkerResponders: {unfitForWorkers} (ADR-276)");
+
+        if (!ErasureRequest.IsRetentionLimit(options.WorkerRetentionLimit))
+        {
+            failures.Add(
+                "Privacy:WorkerRetentionLimit is negative or over " +
+                $"{ErasureRequest.MaxRetentionLimit.Days} days (ADR-276).");
+        }
+
+        if (options.WorkerRetentionLimit > TimeSpan.Zero && options.WorkerResponders.Count == 0)
+            failures.Add("Privacy:WorkerRetentionLimit is set and Privacy:WorkerResponders names nobody it is for.");
+
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 }

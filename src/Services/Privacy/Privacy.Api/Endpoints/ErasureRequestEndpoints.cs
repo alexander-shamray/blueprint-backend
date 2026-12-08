@@ -4,6 +4,7 @@ using Privacy.Application.ErasureRequests.AmendResponders;
 using Privacy.Application.ErasureRequests.GetErasureRequest;
 using Privacy.Application.ErasureRequests.RaiseErasureRequest;
 using Privacy.Application.ErasureRequests.ReissueErasureRequest;
+using Privacy.Domain.ErasureRequests;
 
 namespace Privacy.Api.Endpoints;
 
@@ -32,9 +33,13 @@ public static class ErasureRequestEndpoints
                     return result.ToHttpResult();
                 })
             .RequireAuthorization(PrivacyPermissions.Erase)
-            // A subject with a request open gets that request back, so a repeat leaves what the first left.
+            // A subject with a request of that kind open gets it back, so a repeat leaves what the first left.
             .RetrySafe(RetrySafety.Convergent)
-            .WithRequestExample(new RaiseErasureRequestCommand(Guid.Parse("0199b0c4-6f2e-7a31-8c5d-2e4f6a7b8c9d")))
+            .WithRequestExample(
+                new RaiseErasureRequestCommand(
+                    Guid.Parse("0199b0c4-6f2e-7a31-8c5d-2e4f6a7b8c9d"),
+                    nameof(SubjectKind.Customer)))
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("RaiseErasureRequest");
 
         // Asks the holders again under the same request (ADR-092). Keyed, since a repeat would broadcast again.

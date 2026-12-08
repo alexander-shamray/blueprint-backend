@@ -16,6 +16,7 @@ public class ReissueErasureRequestHandlerTests
     private static readonly Guid Subject = new("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
     private static readonly TimeSpan Slo = TimeSpan.FromDays(30);
     private static readonly TimeSpan ConfiguredSlo = TimeSpan.FromDays(10);
+    private static readonly TimeSpan ConfiguredLimit = TimeSpan.FromDays(3_000);
 
     private readonly FakeRequests _requests = new();
 
@@ -23,7 +24,14 @@ public class ReissueErasureRequestHandlerTests
     private ReissueErasureRequestHandler Handler(DateTimeOffset now) =>
         new(
             _requests,
-            Options.Create(new PrivacyOptions { Responders = ["ordering"], CompletionSlo = ConfiguredSlo }),
+            Options.Create(
+                new PrivacyOptions
+                {
+                    Responders = ["ordering"],
+                    CompletionSlo = ConfiguredSlo,
+                    WorkerResponders = ["payroll"],
+                    WorkerRetentionLimit = ConfiguredLimit
+                }),
             new FixedClock(now));
 
     private static ReissueErasureRequestCommand Command(Guid request) => new(Guid.CreateVersion7(), request);
@@ -45,6 +53,27 @@ public class ReissueErasureRequestHandlerTests
             now + ConfiguredSlo,
             "the configured service level, read now and not when it was raised");
         request.DomainEvents.ShouldHaveSingleItem().ShouldBe(new ErasureRequestedDomainEvent(Request, Subject, now));
+    }
+
+    [Fact]
+    public async Task A_reissue_takes_the_configured_limit_to_a_request_about_a_worker()
+    {
+        ErasureRequest request = ErasureRequest.Raise(
+            Request,
+            Subject,
+            ["payroll"],
+            Slo,
+            Raised,
+            SubjectKind.Worker,
+            TimeSpan.FromDays(1));
+        _requests.Hold(request);
+
+        Result result = await Handler(Raised.AddDays(2)).HandleAsync(
+            Command(Request),
+            TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue();
+        request.MayRetainUntil.ShouldBe(Raised + ConfiguredLimit);
     }
 
     [Fact]

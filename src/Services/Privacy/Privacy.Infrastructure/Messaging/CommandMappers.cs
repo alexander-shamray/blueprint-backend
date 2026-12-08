@@ -21,6 +21,10 @@ public sealed class PersonalDataDeleteCompletedMapper
                 $"Unusable responder on {nameof(PersonalDataDeleteCompleted)}.");
         }
 
-        return new RecordErasureCompletionCommand(message.RequestId, message.Responder, message.Count);
+        return new RecordErasureCompletionCommand(
+            message.RequestId,
+            message.Responder,
+            message.Count,
+            message.RetainedUntil);
     }
 }

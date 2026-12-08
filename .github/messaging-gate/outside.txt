@@ -3,3 +3,4 @@
 # `<host> <event> ADR-<nnn>`, the ADR being the one that says so. A line whose
 # event a row here consumes, or that its host no longer publishes, fails the
 # gate until it is deleted.
+Privacy WorkerPersonalDataDeleteRequested ADR-276

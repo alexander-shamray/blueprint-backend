@@ -4,8 +4,8 @@ using Privacy.Domain.ErasureRequests;
 
 namespace Privacy.Application.ErasureRequests.RaiseErasureRequest;
 
-/// <summary>Opens a request for a subject, or answers with the one already open and publishes nothing
-/// (ADR-092).</summary>
+/// <summary>Opens a request for a subject, or answers with the one of its kind already open and publishes nothing
+/// (ADR-092, ADR-276).</summary>
 public sealed class RaiseErasureRequestHandler(
     IErasureRequestRepository requests,
     IOptions<PrivacyOptions> options,
@@ -14,17 +14,29 @@ public sealed class RaiseErasureRequestHandler(
 {
     public async Task<Result<Guid>> HandleAsync(RaiseErasureRequestCommand command, CancellationToken ct)
     {
-        ErasureRequest? open = await requests.GetUnclosedForSubjectAsync(command.SubjectId, ct);
+        SubjectKind kind = command.SubjectKind is null
+            ? SubjectKind.Customer
+            : Enum.Parse<SubjectKind>(command.SubjectKind);
+
+        ErasureRequest? open = await requests.GetUnclosedForSubjectAsync(command.SubjectId, kind, ct);
         if (open is not null)
             return Result.Success(open.Id);
 
         PrivacyOptions settings = options.Value;
+        (IReadOnlyList<string> responders, TimeSpan retentionLimit) = settings.For(kind);
+
+        // A request with nobody to answer it would close on no answer at all, so it is refused (ADR-276).
+        if (responders.Count == 0)
+            return Result.Failure<Guid>(ErasureRequestErrors.NoHolderForKind);
+
         ErasureRequest request = ErasureRequest.Raise(
             Guid.CreateVersion7(),
             command.SubjectId,
-            settings.Responders,
+            responders,
             settings.CompletionSlo,
-            clock.GetUtcNow());
+            clock.GetUtcNow(),
+            kind,
+            retentionLimit);
 
         requests.Add(request);
 
