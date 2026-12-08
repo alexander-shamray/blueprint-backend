@@ -14,7 +14,8 @@ reviewable.
 │   │   ├── Common.Domain/              the base types of §5.5, and §4.3's one table
 │   │   ├── Common.Application/         Dispatcher, pipeline behaviours, Result<T>
 │   │   ├── Common.Infrastructure/      Outbox, inbox, idempotency markers,
-│   │   │                               the EF unit of work, Redis, and §11.5's
+│   │   │                               the EF unit of work, §6.5's connection
+│   │   │                               factory, Redis, and §11.5's
 │   │   │                               client-credentials grant (ADR-052)
 │   │   ├── Common.Web/                 Host defaults: OTel, health, auth, ProblemDetails.
 │   │   │                               Referenced by every host. NOT resilience —

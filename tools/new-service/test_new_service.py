@@ -2352,7 +2352,7 @@ class RefusesToRun(unittest.TestCase):
         self.assertIn("PURE_CONSUMER_OMITTED names files COPIED does not", str(raised.exception))
 
     def test_a_pure_consumer_table_naming_an_omitted_file_refuses_the_run(self):
-        omitted = "src/Services/Catalog/Catalog.Infrastructure/Persistence/OutboxPublisher.cs"
+        omitted = "src/Services/Catalog/Catalog.Application/Integration/CatalogIntegrationEventMapper.cs"
         with mock.patch.dict(scaffold.patch.PURE_CONSUMER_PATCHES, {omitted: (("x", "y"),)}):
             with self.assertRaises(ScaffoldError) as raised:
                 pure_consumer()
@@ -2609,13 +2609,13 @@ class RefusesToRun(unittest.TestCase):
         # succeeded with a service missing a piece.
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
-            dispatcher = "src/Services/Catalog/Catalog.Infrastructure/Persistence/EfDomainEventCollector.cs"
-            (root / dispatcher).unlink()
+            policy = "src/Services/Catalog/Catalog.Infrastructure/Messaging/RetryPolicy.cs"
+            (root / policy).unlink()
 
             with self.assertRaises(ScaffoldError) as raised:
                 render(repo_root=root)
             self.assertIn("no longer has", str(raised.exception))
-            self.assertIn("EfDomainEventCollector.cs", str(raised.exception))
+            self.assertIn("RetryPolicy.cs", str(raised.exception))
 
     def test_a_template_file_nobody_classified(self):
         # The hole the straggler check cannot see: a new Catalog folder carries
@@ -2936,7 +2936,7 @@ class TheCommandLine(unittest.TestCase):
             # A count and not a list: a number a test pins fails when it is
             # wrong. Six and not seven, because this root has no `.github/` and
             # §15.1's allow-list step degrades without it.
-            self.assertIn("89 files created, 6 updated", out)
+            self.assertIn("86 files created, 6 updated", out)
             self.assertIn(f"port {PORT}", out)
             self.assertTrue((root / "src/Services/Zulu/Zulu.Api/Program.cs").exists())
 
@@ -2984,7 +2984,7 @@ class TheCommandLine(unittest.TestCase):
             self.assertEqual(0, code)
             self.assertEqual("", err)
             # Six shared files and not seven, because this root has no `.github/` either.
-            self.assertIn("65 files created, 6 updated, publishing no port.", out)
+            self.assertIn("64 files created, 6 updated, publishing no port.", out)
             self.assertFalse((root / "src/Services/Zulu/Zulu.Domain").exists())
 
     def test_fourteen_digits_that_are_not_a_date_refuse_in_one_line(self):

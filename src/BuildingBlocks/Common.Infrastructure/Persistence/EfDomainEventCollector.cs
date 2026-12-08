@@ -2,10 +2,10 @@ using Common.Application;
 using Common.Domain;
 using Microsoft.EntityFrameworkCore;
 
-namespace Ordering.Infrastructure.Persistence;
+namespace Common.Infrastructure.Persistence;
 
 /// <summary>§7.5's collector: only the tracker knows which aggregates changed, and Application cannot ask.</summary>
-internal sealed class EfDomainEventCollector(OrderingDbContext db) : IDomainEventCollector
+public sealed class EfDomainEventCollector(DbContext db) : IDomainEventCollector
 {
     public IReadOnlyList<IDomainEvent> CollectAndClear()
     {
