@@ -540,7 +540,7 @@ builder.Services
     .AddPolicy(ServicePermissions.Write, p => p.RequirePermission(ServicePermissions.Write));
 ```
 
-The reference domain's registration, with the policy it deliberately lacks, is
+The reference domain's registration, with the policies it deliberately lacks, is
 in [Appendix E.6.5](appendix-e-reference-domain.md#e65-permissions-and-policies).
 
 One policy per constant and no more: a policy registered before an endpoint
@@ -580,8 +580,11 @@ that names it. A permission printed here ahead of the endpoint that names it
 would be the first half of the rule below. A service whose listing is
 anonymous ([§10.2](10-api-gateway.md)) has no read permission at all, because
 a permission nothing requires is a name in the realm nobody can act on. A
-permission can also be not a policy but a **claim** a handler checks against a
-loaded aggregate, as given below. The reference domain's vocabularies are in
+permission can also be not a policy but a **claim** a handler reads: against a
+loaded aggregate, as given below, or to decide what an answer its endpoint's
+policy already admitted the caller to may show
+([ADR-273](adr/ADR-273-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md)).
+The reference domain's vocabularies are in
 [Appendix E.6.5](appendix-e-reference-domain.md#e65-permissions-and-policies).
 
 **The rule runs both ways, and the second direction is the one that gets

@@ -280,6 +280,7 @@ decision looks wrong.
 | **ADR-271** | [A payment on delivery is a channel that holds nothing, and is captured when its collection is reported (#2517), amending ADR-234, ADR-241, ADR-251, ADR-257 and ADR-258](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md) |
 | **ADR-272** | [A customer keeps several saved addresses, each with its delivery details (#2504), amending ADR-107](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md) |
 | **ADR-273** | [A responder outside the platform is an account of its own, on the grant one answer takes (#2518), amending ADR-036](adr/ADR-273-a-responder-outside-the-platform-is-an-account-of-its-own-on-the-grant-one-answer-takes-2518-amending-adr-036.md) |
+| **ADR-273** | [Staff list orders behind a permission of their own, and a buyer shows only under a second (#2507)](adr/ADR-273-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md) |
 
 ---
 

@@ -2964,7 +2964,9 @@ redelivery, which the insert cannot report, and it ages out with the log.
 > case §6.3's boundary was drawn to prevent.
 
 This table is alerted on in §13.6 — an outstanding review is a stalled order
-the saga has already given up on, so nothing else will surface it.
+the saga has already given up on, so nothing else will page for it. The staff
+order list shows it to whoever asks
+([E.6.15](appendix-e-reference-domain.md#e615-the-staff-order-list)).
 
 Saga design rules:
 

@@ -594,8 +594,8 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
         // ADR-052's server half; no interceptor, as the only caller-supplied value is parsed before the dispatcher.
         builder.Services.AddGrpc();
 
-        // RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4). No orders:admin policy: that
-        // string is a claim CancelOrderHandler checks against a loaded aggregate.
+        // RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4). No orders:admin policy and
+        // no orders:personal-data one: each is a claim its handler reads.
         builder.Services
             .AddAuthorizationBuilder()
             .AddPolicy(OrderingPermissions.Write, p => p.RequirePermission(OrderingPermissions.Write))
@@ -603,7 +603,8 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
             .AddPolicy(
                 OrderingPermissions.DeliveryAddress,
                 p => p.RequirePermission(OrderingPermissions.DeliveryAddress))
-            .AddPolicy(OrderingPermissions.SagaRead, p => p.RequirePermission(OrderingPermissions.SagaRead));
+            .AddPolicy(OrderingPermissions.SagaRead, p => p.RequirePermission(OrderingPermissions.SagaRead))
+            .AddPolicy(OrderingPermissions.List, p => p.RequirePermission(OrderingPermissions.List));
 
         WebApplication app = HostPlacement.Build(builder, placement);
 
@@ -808,7 +809,9 @@ own.
 
 ### E.4.4 The queries of Ordering and Catalog
 
-Ordering's one query in `src/` is `GetDeliveryAddressQuery`. The order-history
+Ordering's queries in `src/` are `GetDeliveryAddressQuery`, `GetSagaStateQuery`
+and `GetOrdersQuery`, the staff order list
+([E.6.15](#e615-the-staff-order-list)). The order-history
 query of [§6.5](06-cqrs.md), `GetOrderSummariesQuery` with
 `Ordering.Application.Orders.GetOrderSummaries`, is specified and not built:
 the buyer's order history is the BFF's
@@ -839,7 +842,7 @@ history query at either level.
 
 | Table | Fed by | Read by |
 |---|---|---|
-| `ordering.OrderSummaries` | The five lifecycle events above, on the local lane | The escalated history query, which replaces the level 1 one |
+| `ordering.OrderSummaries` | The five lifecycle events above, on the local lane | `GetOrdersHandler`, the staff order list; and the escalated history query, which replaces the level 1 one |
 | `ordering.Products` | Catalog's `ProductPublished`, from the broker | The same query, to resolve the ids a summary stores |
 | `ordering.ProductPrices` | Catalog's `PriceChanged`, `ProductPublished` and `ProductDiscontinued` | `IProductPriceReader`, on the write path |
 | `ordering.ProductWithdrawals` | Catalog's `ProductDiscontinued` | The price upsert, which consults it and nothing else reads |
@@ -851,8 +854,9 @@ for Catalog's. They are
 `Ordering.Infrastructure/Projections/ProductPriceProjection.cs`.
 `OrderStockConfirmedDomainEvent` is absent from [§9.3](09-messaging.md)'s
 publish allow-list as internal bookkeeping no service subscribes to
-([§3.2](03-bounded-contexts.md)); `AwaitingPayment` is a state only the
-customer's own history shows.
+([§3.2](03-bounded-contexts.md)); `AwaitingPayment` is a state only
+Ordering's own reads show, and a buyer is shown it as `placed`
+([E.6.10](#e610-the-buyers-order-read)).
 
 ### E.4.6 The price projection's rebuild
 
@@ -1244,7 +1248,7 @@ code is the owner of the strings, and this section the owner of the reasons.
 
 | Service | Constants | Why this set |
 |---|---|---|
-| Ordering | `orders:write`, `orders:cancel`, `orders:delivery-address`, `orders:saga-read` | There is no `orders:read`, because nothing in Ordering requires one for an order's own data; `orders:saga-read` is staff's, since the saga instance holds no customer (ADR-028) to check a caller against |
+| Ordering | `orders:write`, `orders:cancel`, `orders:delivery-address`, `orders:saga-read`, `orders:list` | There is no `orders:read`, because a buyer's own order is the BFF's to show; `orders:saga-read` is staff's, since the saga instance holds no customer (ADR-028) to check a caller against, and so is `orders:list`, which opens every customer's orders ([E.6.15](#e615-the-staff-order-list)) |
 | Catalog | `catalog:write` | Its listing is anonymous (§10.2), so there is no `catalog:read` |
 | Inventory | `inventory:admin` | Registered at the gateway as well (§10.2) |
 | Payments | `payments:admin` | Registered at the gateway as well (§10.2) |
@@ -1256,14 +1260,15 @@ The gateway's own three are `GatewayPermissions` in `Gateway.Api`, and its
 Ordering's registration, in `src/Services/Ordering/Ordering.Api/Program.cs`:
 
 ```csharp
-// RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4). No orders:admin policy: that string
-// is a claim CancelOrderHandler checks against a loaded aggregate.
+// RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4). No orders:admin policy and no
+// orders:personal-data one: each is a claim its handler reads.
 builder.Services
     .AddAuthorizationBuilder()
     .AddPolicy(OrderingPermissions.Write, p => p.RequirePermission(OrderingPermissions.Write))
     .AddPolicy(OrderingPermissions.Cancel, p => p.RequirePermission(OrderingPermissions.Cancel))
     .AddPolicy(OrderingPermissions.DeliveryAddress, p => p.RequirePermission(OrderingPermissions.DeliveryAddress))
-    .AddPolicy(OrderingPermissions.SagaRead, p => p.RequirePermission(OrderingPermissions.SagaRead));
+    .AddPolicy(OrderingPermissions.SagaRead, p => p.RequirePermission(OrderingPermissions.SagaRead))
+    .AddPolicy(OrderingPermissions.List, p => p.RequirePermission(OrderingPermissions.List));
 ```
 
 Ordering's constants are
@@ -1276,11 +1281,14 @@ public static class OrderingPermissions
     public const string Cancel = "orders:cancel";
     public const string DeliveryAddress = "orders:delivery-address";
     public const string SagaRead = "orders:saga-read";
+    public const string List = "orders:list";
 }
 ```
 
-`orders:admin` is in neither: it is a claim `CancelOrderHandler` checks against
-a loaded aggregate. `GrantablePermissionTests` sits in `Gateway.Api.Tests`,
+Two claims are in neither. `orders:admin` is checked by `CancelOrderHandler`
+against a loaded aggregate, and `orders:personal-data` by `GetOrdersHandler`,
+where it decides whether an order on the list shows its buyer.
+`GrantablePermissionTests` sits in `Gateway.Api.Tests`,
 `Catalog.Api.Tests`, `Ordering.Api.Tests`, `Inventory.Api.Tests`,
 `Payments.Api.Tests` and `Privacy.Api.Tests`.
 
@@ -1876,6 +1884,50 @@ a 500.
 `NotificationsJurisdictionOptions.ConsentRetention` and for as long as a kept
 send names it or the entry it ended, and an erasure anonymises the subject's
 entries and keeps them, bar one written under the request (ADR-138).
+
+### E.6.15 The staff order list
+
+[ADR-273](adr/ADR-273-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md)
+decides that staff list orders, and when an order on the list shows its buyer.
+What follows is the wire contract.
+
+| | Path |
+|---|---|
+| Client calls | `GET /api/v1/orders` |
+| Gateway matches | `/api/v1/orders/{**catch-all}` |
+| Service receives | `/v1/orders` |
+
+It needs no gateway change: the route asks for a signed-in caller, and the
+endpoint for `orders:list`. The buyer's own list is another route on another
+host ([E.6.10](#e610-the-buyers-order-read)), and the two can differ as any two
+projections can.
+
+| Parameter | Keeps |
+|---|---|
+| `status` | Orders in that status, one of `OrderStatus`' names as spelt there |
+| `placedFrom` | Orders placed at that instant or later |
+| `placedBefore` | Orders placed before that instant, so an age is the caller's subtraction |
+| `review` | `true` for orders with a review outstanding, `false` for those with none |
+| `orderId` | The one order, its id whole |
+| `cursor`, `limit` | [§6.5](06-cqrs.md)'s page, `limit` clamped to `GetOrdersHandler.MaxLimit` |
+
+Filters combine, and one left out keeps everything. An unknown status is
+[§10.5](10-api-gateway.md)'s validation 400, and a value that does not bind is
+its unreadable-request 400. A search that finds nothing is 200 with an empty
+page.
+
+**Each item carries** `orderId`, `status`, `total`, `currency`, `lineCount`,
+`placedAt`, `updatedAt`, `cancelReason`, which is `null` unless the order was
+cancelled, `reviewReasons` and `buyer`. `updatedAt` is when the newest event
+the summary has applied happened, which says how far the row has got
+([§6.6](06-cqrs.md)). The reasons are the codes outstanding in
+`ordering.OrderReviews`, the earliest raised first, and empty for an order
+nobody has to look at ([§9.6](09-messaging.md)).
+
+**`buyer` is `customerId` and `shippingAddress`, and is `null` without
+`orders:personal-data`.** It is `null` with it as well for an order an erasure
+has anonymised ([E.6.9](#e69-personal-data-erasure)), and a client tells the two
+apart by the permission it holds.
 
 ## E.7 §12: the test strategy
 
