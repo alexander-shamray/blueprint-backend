@@ -1546,6 +1546,20 @@ class AResponderOutsideThePlatform(unittest.TestCase):
         failures = self.judge(definitions)
         self.assertTrue(any(f.startswith("responder-0.json: `bindings` is not empty") for f in failures), failures)
 
+    def test_the_example_goes_with_privacy_and_not_before(self):
+        absent = mock.patch.object(gate, "RESPONDER_EXAMPLE", gate.HERE / "no-such-responder.json")
+        removed = mock.patch.object(gate, "COMPLETIONS", "no-such-completions")
+        with absent:
+            failures = self.judge()
+        self.assertEqual(1, len(failures), failures)
+        self.assertIn("no-such-responder.json: cannot be read as a definitions file", failures[0])
+        with removed:
+            failures = self.judge()
+        self.assertEqual(1, len(failures), failures)
+        self.assertIn("delete outside-responder.json with Privacy", failures[0])
+        with absent, removed:
+            self.assertEqual([], self.judge())
+
     def test_a_renamed_contract_is_refused_rather_than_unread(self):
         with mock.patch.object(gate, "ERASURE_EVENTS", ("PersonalDataEraseRequested",)):
             failures = self.judge()

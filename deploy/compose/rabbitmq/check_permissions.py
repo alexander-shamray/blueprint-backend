@@ -399,7 +399,7 @@ def check_definitions_shape(definitions: dict, label: str = "definitions.json") 
 
 def main(responders: Sequence[Path] = ()) -> int:
     """The gate, and the definitions files named on its command line, each an outside responder's (ADR-273)."""
-    for path in (DEFINITIONS, RESPONDER_EXAMPLE, WORKFLOW, SERVICES, HOSTS, CONTRACTS, DOCKERFILE, TESTS):
+    for path in (DEFINITIONS, WORKFLOW, SERVICES, HOSTS, CONTRACTS, DOCKERFILE, TESTS):
         if not path.exists():
             fail(f"missing: {path.relative_to(ROOT).as_posix()}")
     if failures:
@@ -714,8 +714,10 @@ def main(responders: Sequence[Path] = ()) -> int:
 
     check_operator(definitions, permissions, code, prefixes, private, names)
 
-    # The example apart from the files given, which may be copies of it under the same name.
-    for paths in filter(None, ([RESPONDER_EXAMPLE], responders)):
+    # The example apart from the files given, which may be copies of it under the same name. It goes with Privacy.
+    privacy = any(COMPLETIONS in sends | consumes for sends, consumes in code.values())
+    example = [RESPONDER_EXAMPLE] if privacy or RESPONDER_EXAMPLE.exists() else []
+    for paths in filter(None, (example, responders)):
         check_responders(paths, users, code, prefixes, private, names)
 
     # 6. The two ways the broker's configuration reaches a container agree.
