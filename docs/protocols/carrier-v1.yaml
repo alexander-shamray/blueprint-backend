@@ -99,6 +99,7 @@ paths:
                 required: [status]
                 properties:
                   status: { const: cancelled }
+                  code: { $ref: "#/components/schemas/Unread" }
         "401": { $ref: "#/components/responses/KeyUnknown" }
         "403": { $ref: "#/components/responses/KeyForbidden" }
         "409":
@@ -112,9 +113,7 @@ paths:
                 required: [status]
                 properties:
                   status: { const: too_late }
-                  code:
-                    type: string
-                    description: Why, for the carrier's own log. Shipping does not record it.
+                  code: { $ref: "#/components/schemas/Unread" }
         "429": { $ref: "#/components/responses/TooMany" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /v1/shipments/{reference}/events:
@@ -230,6 +229,7 @@ components:
             What the customer is sent to follow the parcel by. Letters and
             digits of any script, with hyphens, underscores and single spaces
             between them, so that it links nowhere (ADR-084).
+        code: { $ref: "#/components/schemas/Unread" }
     Refusal:
       type: object
       required: [status, code]
@@ -240,6 +240,13 @@ components:
           minLength: 1
           maxLength: 100
           description: A stable code of visible characters, recorded as the reason.
+        reference: { $ref: "#/components/schemas/Unread" }
+        trackingNumber: { $ref: "#/components/schemas/Unread" }
+    Unread:
+      type: [string, "null"]
+      description: >
+        A member a write's other answer carries. Nothing is done with it here,
+        but a value of another type is a fault, and the answer is not read.
     Events:
       type: object
       required: [events]

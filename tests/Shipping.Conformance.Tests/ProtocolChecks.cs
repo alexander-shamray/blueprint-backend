@@ -109,7 +109,10 @@ public static class ProtocolChecks
         (string reference, _) = Booked(await target.Carrier.BookAsync(offer, ct), "A booking");
 
         foreach (string act in (string[])["A cancellation", "A cancellation replayed"])
-            Answered(await target.Carrier.CancelAsync(offer, reference, ct), HttpStatusCode.OK, "cancelled", act);
+        {
+            Answered(
+                await target.Carrier.CancelAsync(offer, reference, ct), HttpStatusCode.OK, "cancelled", act, "code");
+        }
     }
 
     private static async Task TooLateAsync(Target target, CancellationToken ct)
@@ -122,7 +125,14 @@ public static class ProtocolChecks
         await UntilAsync(target, reference, "collected", ct);
 
         foreach (string act in (string[])["A cancellation of a collected parcel", "That cancellation replayed"])
-            Answered(await target.Carrier.CancelAsync(offer, reference, ct), HttpStatusCode.Conflict, "too_late", act);
+        {
+            Answered(
+                await target.Carrier.CancelAsync(offer, reference, ct),
+                HttpStatusCode.Conflict,
+                "too_late",
+                act,
+                "code");
+        }
     }
 
     private static async Task DeliveredAsync(Target target, CancellationToken ct)
