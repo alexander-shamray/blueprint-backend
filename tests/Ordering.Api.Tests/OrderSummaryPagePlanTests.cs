@@ -184,6 +184,7 @@ public sealed class OrderSummaryPagePlanTests(ServiceFixture fixture)
             INSERT INTO ordering.OrderReviews (OrderId, Reason, RaisedAt)
             SELECT TOP (5) OrderId, 'not_despatched', SYSDATETIMEOFFSET()
             FROM ordering.OrderSummaries
+            WHERE CustomerId = @Customer
             ORDER BY PlacedAt;
             """,
             connection,
