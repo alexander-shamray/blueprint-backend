@@ -375,6 +375,7 @@ that waits on a peer with `service_healthy` waits on that same answer.
 | Mail sink (Mailpit) | http://localhost:8025 — every message the stack sends; no login |
 | Mail relay (SMTP) | `localhost:1025` — plain and unauthenticated, Development's alone |
 | Push simulator | http://localhost:5192/__admin — FCM, Google's token endpoint and APNs, scripted by the device token |
+| SMS simulator | http://localhost:5193/__admin — the neutral SMS protocol, scripted by the number |
 
 > **Every published port binds `127.0.0.1`, not `0.0.0.0`.** The credentials
 > in the table above are development defaults on purpose, which makes the
@@ -454,6 +455,13 @@ generates each signing key itself, since the simulator checks no signature,
 and anywhere else the host refuses plain HTTP and a missing key
 ([§15.4](15-cicd-deployment.md)). The image's tag is the WireMock.Net pin, and
 a test holds the two equal.
+
+**The SMS provider is a simulator of the same kind.** It is in the same unit at
+`sms-simulator:80`, serves `docs/protocols/sms-provider-v1.yaml`, answers by the
+number's prefix (`deploy/compose/sms-simulator/README.md`), and publishes
+`127.0.0.1:5193` for its request log. Its local defaults are `Sms__BaseUrl`
+on that address and `Sms__ApiKey` `local-dev-sms`, which the simulator ignores
+([ADR-269](adr/ADR-269-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
 
 The collector's mounted configuration, `deploy/compose/otel/config.yaml`, is
 OTLP in on both protocols, a scrape of the broker's exporter on metrics, a
