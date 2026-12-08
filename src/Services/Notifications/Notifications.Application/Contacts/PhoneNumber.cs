@@ -1,6 +1,6 @@
 namespace Notifications.Application.Contacts;
 
-/// <summary>The E.164 shape a telephone number is held to before it is stored (ADR-269).</summary>
+/// <summary>The E.164 shape a telephone number is held to before it is stored (ADR-270).</summary>
 public static class PhoneNumber
 {
     /// <summary>A plus sign and E.164's fifteen digits.</summary>

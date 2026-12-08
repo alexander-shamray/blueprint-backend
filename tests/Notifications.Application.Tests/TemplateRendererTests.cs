@@ -344,7 +344,7 @@ public class TemplateRendererTests
 
         text.Subject.ShouldBeEmpty();
         text.Body.ShouldContain(Everything.OrderId.ToString("D"));
-        text.Body.ShouldNotContain("KZT", Case.Sensitive, "ADR-269: no amount on a lock screen");
+        text.Body.ShouldNotContain("KZT", Case.Sensitive, "ADR-270: no amount on a lock screen");
         text.Body.ShouldNotContain("KZ-0042", Case.Sensitive, "nor a tracking number");
         text.Body.ShouldNotContain("app", Case.Insensitive, "a customer who is texted may have no app");
         text.Body.ShouldNotContain("қосымша", Case.Insensitive);

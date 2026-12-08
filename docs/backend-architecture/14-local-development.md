@@ -461,7 +461,7 @@ a test holds the two equal.
 number's prefix (`deploy/compose/sms-simulator/README.md`), and publishes
 `127.0.0.1:5193` for its request log. Its local defaults are `Sms__BaseUrl`
 on that address and `Sms__ApiKey` `local-dev-sms`, which the simulator ignores
-([ADR-269](adr/ADR-269-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
+([ADR-270](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
 
 The collector's mounted configuration, `deploy/compose/otel/config.yaml`, is
 OTLP in on both protocols, a scrape of the broker's exporter on metrics, a

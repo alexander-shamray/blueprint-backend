@@ -190,7 +190,7 @@ stays the subject's own act through a reissue of that request. A write that
 raced the request's first pass lists nothing and is still anonymised by a
 reissue.
 
-**Amended by [ADR-269](ADR-269-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)**,
+**Amended by [ADR-270](ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)**,
 which adds `sms` to the closed set of channels. The rest of this record holds
 for it unchanged.
 

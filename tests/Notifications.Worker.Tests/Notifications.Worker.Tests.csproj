@@ -26,7 +26,7 @@
     <PackageReference Include="Testcontainers.Keycloak" />
     <!-- A stub Keycloak on loopback, where a fault has to be staged (§12.7). -->
     <PackageReference Include="WireMock.Net" />
-    <!-- Reads the SMS provider protocol's document, which is YAML (ADR-269). -->
+    <!-- Reads the SMS provider protocol's document, which is YAML (ADR-270). -->
     <PackageReference Include="Microsoft.OpenApi.YamlReader" />
     <!-- FakeTimeProvider, which holds the relay breaker's break still (§9.7). -->
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />

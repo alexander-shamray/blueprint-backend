@@ -32,7 +32,7 @@ public sealed class ContactSourceTests : IClassFixture<ContactSourceTests.Keyclo
 
         public PatientFactory Factory { get; private set; } = null!;
 
-        /// <summary>The same host naming an SMS provider, which is what makes it read a number (ADR-269).</summary>
+        /// <summary>The same host naming an SMS provider, which is what makes it read a number (ADR-270).</summary>
         public PatientFactory Texting { get; private set; } = null!;
 
         public async ValueTask InitializeAsync()

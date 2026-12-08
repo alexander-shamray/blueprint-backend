@@ -1,7 +1,7 @@
 namespace Notifications.Application.Sms;
 
 /// <summary>Why a text message met a fault rather than an answer, which decides its log line and its count.</summary>
-/// <remarks>None is unconfirmed, as a mail's can be: a repeat under one id sends nothing twice (ADR-269).</remarks>
+/// <remarks>None is unconfirmed, as a mail's can be: a repeat under one id sends nothing twice (ADR-270).</remarks>
 public enum SmsFault
 {
     /// <summary>No answer, or one that says to ask again: a 408, a 429 or a 5xx.</summary>

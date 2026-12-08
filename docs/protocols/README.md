@@ -18,7 +18,7 @@ built from that project
 ([ADR-259](../backend-architecture/adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)).
 A rule added to the payment document is a check added there. The SMS protocol's
 suite is owed before a chart can name a provider
-([ADR-269](../backend-architecture/adr/ADR-269-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
+([ADR-270](../backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
 
 ## Signing a notification
 
