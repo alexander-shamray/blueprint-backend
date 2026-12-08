@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Common.Application;
 using Polly;
 using Shipping.Application.Carrier;
@@ -22,9 +23,27 @@ internal sealed class HttpCarrierGateway(HttpClient http, CarrierMetrics metrics
     private sealed record CancelAnswer(string Status, string? Code);
 
     // No link is declared, so "stores no URL" is the type's property: System.Text.Json drops what no member names.
-    private sealed record EventAnswer(string? Id, string? Status, DateTimeOffset? OccurredAt);
+    private sealed record EventAnswer(
+        string? Id,
+        string? Status,
+        [property: JsonConverter(typeof(ZonedInstant))] DateTimeOffset? OccurredAt);
 
     private sealed record EventsAnswer(IReadOnlyList<EventAnswer>? Events);
+
+    // System.Text.Json reads a time with no offset as this host's local one, so such a time is read as none.
+    private sealed class ZonedInstant : JsonConverter<DateTimeOffset?>
+    {
+        public override DateTimeOffset? Read(
+            ref Utf8JsonReader reader,
+            Type typeToConvert,
+            JsonSerializerOptions options) =>
+            reader.TryGetDateTime(out DateTime read) && read.Kind != DateTimeKind.Unspecified
+                ? reader.GetDateTimeOffset()
+                : null;
+
+        public override void Write(Utf8JsonWriter writer, DateTimeOffset? value, JsonSerializerOptions options) =>
+            throw new NotSupportedException();
+    }
 
     public async Task<BookingResult> BookAsync(BookingRequest request, CancellationToken ct)
     {
