@@ -2440,9 +2440,11 @@ as `filter: ordering` with the images `ordering-api` and `ordering-migrator`;
 every other service has its own pair there, and Notifications, with two
 hosts, its three (§15.2).
 
-§15.2's image that no chart rolls is `payments-conformance`, built from
-`tests/Payments.Conformance.Tests/Dockerfile` under `filter: conformance`,
-whose paths are that Dockerfile's inputs and no service's tree.
+§15.2's conformance images are `payments-conformance`, built from
+`tests/Payments.Conformance.Tests/Dockerfile` under `filter: conformance`, and
+`shipping-conformance`, built from `tests/Shipping.Conformance.Tests/Dockerfile`
+under `filter: carrier-conformance`. Each filter's paths are its Dockerfile's
+inputs and no service's tree.
 
 ### E.9.3 The charts
 
