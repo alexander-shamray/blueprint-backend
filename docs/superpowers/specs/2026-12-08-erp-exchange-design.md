@@ -101,11 +101,11 @@ Nothing here names it or its ERP.
 - ADR-026: what a consumer must recognise is deployed before the release
   that emits it. §9's contract rules: a new optional member is additive,
   a changed type is a new version.
-- ADR-024: a stock level on the bus is a level, never a delta.
+- §6.6: a stock level on the bus is a level, never a delta.
 - ADR-074: a product has a seller, and a change is checked against the
   seller who owns it.
 - ADR-053 and ADR-055: an outside party that receives data is named in
-  the chart, and every hop is registered and budgeted.
+  the chart, and every outbound hop is registered. §9 budgets it.
 - ADR-234 and `docs/protocols/README.md`: how a neutral protocol is
   written down, versioned and keyed.
 - Inventory subscribes to nothing of Catalog's and gains no subscription.
@@ -126,14 +126,15 @@ The owner chose in each of 4.1 to 4.6. Section 4.7 is the author's call.
    and stocktaking, none of which it has.
 3. **Both, by movements.** The ERP sends receipts and write-offs as
    deltas. Nothing lags, but one lost movement is an error that never
-   corrects itself, against ADR-024's reasoning.
+   corrects itself, which is §6.6's reason for a level.
 
 ### 4.2 Who calls whom
 
 1. **The platform calls the connector (chosen).** A worker pulls changes
-   since a cursor and pushes documents. It is how Payments, Shipping and
-   the pricing step already reach outside: an outbound adapter, a
-   protocol document, a simulator. An outage is a failed call, so
+   since a cursor and pushes documents. Payments already reaches its
+   provider this way, by an outbound adapter, a protocol document and a
+   simulator, and Shipping its carrier by an adapter and a simulator. An
+   outage is a failed call, so
    staleness is known at once, and a full exchange is the same request
    without a cursor. Costs freshness: stock is as old as the polling
    interval.
@@ -269,8 +270,11 @@ A product's status becomes:
   other's. A product is purchasable when it is published and neither is
   set. The change raises `ProductSuspended` or `ProductResumed`, each
   once per change of the combined answer. Ordering's price projection
-  treats a suspended product as it treats a discontinued one for a new
-  order, and restores it on resumption; an order already placed is
+  gains a suspended mark of its own, set and lifted by those two events
+  and by nothing else: a price that arrives for a suspended product is
+  stored and does not make it orderable, unlike the projection's
+  discontinued mark, which a later price overrides today. A suspended
+  product is refused for a new order; an order already placed is
   untouched.
 - **Withdrawal** stays final and is a person's act. No import withdraws:
   a product the ERP reports deleted is suspended by source.
@@ -280,7 +284,9 @@ currency of its price, is refused and journalled: the amendment design
 and today's rule both fix them at publication.
 
 Imported products belong to the seller Exchange is configured with,
-`Exchange:Seller`; absent, they have none, as a product may today.
+`Exchange:Seller`, which is required whenever `Exchange:Mode` is `Http`:
+no caller may act on a product that has no seller, so a draft without one
+could never be published.
 
 ### 5.2 Locations
 
@@ -305,8 +311,12 @@ Imported products belong to the seller Exchange is configured with,
 - `PUT /v1/inventory/stock/{productId}` stays and gains an optional
   location, required once there is more than one. It is refused for an
   `External` location: its figure has another owner.
-- Changing a location from `Local` to `External` takes effect with the
-  first snapshot (section 5.5): until then its figures stand.
+- The stock source changes only on a location that is disabled and has
+  no reservation line that is neither released nor settled (section
+  5.4). So no commitment ever crosses from one rule to the other. A
+  location made `External` is enabled after its first snapshot.
+- Enabling or disabling a location recomputes the availability of every
+  product it holds and raises `StockLevelChanged` for each.
 
 ### 5.3 Stock, batches and availability
 
@@ -320,8 +330,9 @@ For a product at a location:
 - **Sellable on hand** is the sum of `OnHand` over rows whose
   `SellableUntil` is absent or later than now.
 - **Committed** is the sum of the quantities of reservation lines at the
-  location that are reserved, or fulfilled and not yet settled
-  (section 5.4).
+  location that are neither released nor settled. At a `Local` location
+  a line settles when it is fulfilled; at an `External` one, by section
+  5.4.
 - **Available** is sellable on hand less committed, and never below zero.
 
 The product's availability, the figure `StockLevelChanged` and Catalog's
@@ -342,8 +353,8 @@ copy carry today, is the sum of available over enabled locations.
   republishes the level of every product a batch of which has passed
   since the last sweep. Reads compute against now and need no sweep.
 - At a `Local` location fulfilment lowers `OnHand` as today, from the
-  earliest-expiring row first. Inventory does not learn which batch was
-  packed.
+  earliest-expiring row that is still sellable first. Inventory does not
+  learn which batch was packed.
 - At an `External` location nothing in the platform changes `OnHand` but
   an import.
 
@@ -364,8 +375,9 @@ at all:
   number; a connector that cannot state it does not offer the stock flow.
 - A document is **settled** when the connector accepted it and its number
   is at or below `documentsThrough`, or when a person has closed it
-  (section 5.8). A refused document, and one Exchange never sent, is
-  settled by neither a later figure nor a later number.
+  (section 5.8) and a figure has arrived since. A refused document that
+  is still open, and one Exchange never sent, is settled by neither a
+  later figure nor a later number.
 - All of this concerns `External` locations only. At a `Local` location
   fulfilment lowers `OnHand` and ends the commitment in one step, as
   today, and no document is written.
@@ -374,14 +386,13 @@ at all:
   order and location is settled. Fulfilment does not end it.
 - Exchange hands Inventory the newly settled orders in the same call as
   the stock figures that settle them, and Inventory applies both in one
-  transaction (section 5.5). A document a person closed is settled by a
-  call of its own, `POST /v1/inventory/imports/settlements`, on the same
-  permission and convergent, since no figure accompanies it.
-- A location is made `External` only where Exchange runs. Changing it
-  back to `Local` ends every fulfilled commitment there and leaves its
-  figures as they stand. A disabled location is not polled, so its
-  documents wait unsettled, which costs nothing while it counts towards
-  no availability; the snapshot taken when it is enabled settles them.
+  transaction (section 5.5). A document a person closed settles the
+  same way, with the next figure for its location and not before: the
+  figure in hand may predate what the person posted at the source.
+- A location is made `External` only where Exchange runs. A disabled
+  `External` location is still polled while it has an unsettled
+  document, so that its commitments end; its figures count towards no
+  availability meanwhile.
 
 So the platform subtracts exactly the sales the figure does not yet
 include: before the ERP posts a document its goods are committed; after,
@@ -400,22 +411,25 @@ one transaction:
 
 | Member | Meaning |
 |---|---|
-| `LocationId` | Refused whole if unknown, disabled or `Local` |
+| `LocationId` | Refused whole if unknown or `Local`; a disabled location is accepted |
 | `Kind` | `Changes` or `Snapshot` |
-| `SnapshotId`, `Last` | For a snapshot: which one this page belongs to, and whether it is the final page |
+| `ReadId`, `Last` | Which read of the connector this page belongs to, and whether it is the final page |
 | `Records` | Up to 1 000 of: product id, batch code, quantity on hand, expiry, sellable-until |
-| `SettledOrderIds` | Orders whose document for this location is now settled; for a snapshot, on the final page only |
-| `AsOf` | The moment the connector read the figures; for a snapshot, on the final page only |
+| `SettledOrderIds` | Orders whose document for this location is now settled; on the final page only |
+| `AsOf` | The moment the connector read the figures; on the final page only |
 
 - A record is absolute: it sets the row. A repeat changes nothing.
-- **Snapshot.** Each row a snapshot writes is stamped with its id. The
+- A read of either kind may span pages, and settles and moves
+  `StockAsOf` only with its final page. A row lowered on an earlier page
+  while its sale is still committed under-reports, which is safe; the
+  other order would show a sold unit as available.
+- **Snapshot.** Each row a snapshot writes is stamped with its read id.
+  The
   final page sets `OnHand` to zero on every row of the location that does
-  not carry the id, settles and moves `StockAsOf`, in the same
-  transaction. An unfinished snapshot zeroes and settles nothing. Between
-  its first page and its last, figures are already lowered for sales
-  still committed, which under-reports and is safe. Exchange pulls no
-  changes for a location while its snapshot runs, and resumes from the
-  cursor the snapshot's final page returns.
+  not carry the id, in the transaction that settles. An unfinished
+  snapshot zeroes and settles nothing. Exchange pulls no changes for a
+  location while its snapshot runs, and resumes from the cursor the
+  snapshot's final page returns.
 - A record is refused, alone, with a reason code, for a negative
   quantity, a quantity finer than three places, or a batch code over 64
   characters. The answer lists every refused record; the rest apply.
@@ -486,7 +500,7 @@ that a new product exists before its price and its stock arrive:
 |---|---|---|---|
 | Products | Changed since the cursor | `POST /v1/catalog/imports/products` | 5 minutes |
 | Prices | Changed since the cursor | `POST /v1/catalog/imports/prices` | 5 minutes |
-| Stock | Changed since the cursor, per enabled `External` location | Section 5.5's import | 1 minute |
+| Stock | Changed since the cursor, per `External` location that is enabled or has an unsettled document | Section 5.5's import | 1 minute |
 
 - A cursor is the connector's opaque token, kept per flow and, for stock,
   per location. It advances when the page has been handed over and
@@ -496,7 +510,7 @@ that a new product exists before its price and its stock arrive:
   snapshot. It runs on `Exchange:Full:Schedule` (default nightly), on a
   person's request, after an outage longer than
   `Exchange:Full:AfterOutage` (default fifteen minutes), and for a
-  location when it is enabled or becomes `External`. It re-presents every
+  location before it is enabled. It re-presents every
   record, which is how a refusal whose cause was fixed heals and how a
   changed shelf-life margin reaches every batch.
 - Catalog's two imports are behind a new permission `catalog:import`,
@@ -532,6 +546,10 @@ read at `GET /v1/exchange/refusals`.
   document of the order, sent after the document and in the order they
   happened. An order with no document — cancelled before it was packed —
   sends nothing.
+- Nothing orders two deliveries, so a cancellation can reach Exchange
+  before the order's `OrderPacked`. Exchange records every cancellation
+  by order, and an `OrderPacked` for an order it has recorded as
+  cancelled writes no document.
 - With the amendment design's packing step off, `OrderPacked` is raised
   at confirmation, so the document goes then.
 
@@ -543,8 +561,8 @@ gateway:
 | `GET /v1/exchange/status` | Per flow and location: last success, cursor age, circuit state; per location: oldest unsent document, the last number sent and `documentsThrough` |
 | `GET /v1/exchange/refusals` | The open journal, by flow |
 | `POST /v1/exchange/full` | Ask for a full exchange, of everything or one flow |
-| `POST /v1/exchange/documents/{id}/resend` | Send a refused or unsent document again, as a new document with the next number |
-| `POST /v1/exchange/documents/{id}/close` | Declare a refused document dealt with at the source by hand; it settles at once |
+| `POST /v1/exchange/documents/{id}/resend` | Send a refused document again, as a new document with the next number. One still being retried is not refused and cannot be resent: the connector may have posted it |
+| `POST /v1/exchange/documents/{id}/close` | Declare a refused document dealt with at the source by hand; it settles with the location's next stock figure |
 
 ### 5.8 When the ERP is down or refuses
 
@@ -578,8 +596,8 @@ answers items, the next cursor and whether more remain.
 | `GET /v1/capabilities` | Which flows the connector offers (products, prices, stock, documents), its page limit, and the currencies of its prices |
 | `GET /v1/products` | Product records |
 | `GET /v1/prices` | Price records |
-| `GET /v1/locations/{code}/stock` | Stock records changed since the cursor, `documentsThrough`, `asOf` |
-| `GET /v1/locations/{code}/stock/snapshot` | Every stock record of the location as one consistent read, in pages of one snapshot id that all state the same `documentsThrough` and `asOf`; the final page gives the cursor from which changes continue |
+| `GET /v1/locations/{code}/stock` | Stock records changed since the cursor as one consistent read, in pages that all state the same read id, `documentsThrough` and `asOf` |
+| `GET /v1/locations/{code}/stock/snapshot` | Every stock record of the location as one consistent read, in pages of one read id that all state the same `documentsThrough` and `asOf`; the final page gives the cursor from which changes continue |
 | `PUT /v1/locations/{code}/documents/{number}` | A sale document |
 | `PUT /v1/locations/{code}/documents/{number}/status` | The document's latest status |
 
@@ -641,9 +659,9 @@ One `StockLevelChanged` is raised per location whose figure moved.
 Catalog's copy keeps the newest level by the event's time, which today is
 one row's stamp. So Inventory keeps one row per product holding the sum
 over enabled locations, updated in the transaction that moves any
-location's figure; its lock orders the changes to a product and its stamp
-is the event's time. A consumer that reads only `QuantityAvailable` is
-then correct unchanged.
+location's figure or enables or disables a location; its lock orders the
+changes to a product and its stamp is the event's time. A consumer that
+reads only `QuantityAvailable` is then correct unchanged.
 
 Exchange publishes nothing and sends no command: it calls its neighbours
 and consumes three events.
@@ -683,8 +701,14 @@ and consumes three events.
   page handed over twice is harmless.
 - **A snapshot interrupted.** Nothing is zeroed until its final page; the
   next snapshot has a new id and starts over.
-- **A location disabled mid-exchange.** The import call is refused whole
-  and the flow stops for that location. Its documents still go.
+- **A location disabled mid-exchange.** Its documents still go, and its
+  stock is pulled until the last of them is settled; then the flow
+  stops.
+- **A cancellation delivered before the packing it follows.** Section
+  5.7: the recorded cancellation stops the document.
+- **A document retried after the connector posted it.** The repeat has
+  the same number and body, so the connector answers as it first did. A
+  person cannot resend it under a new number.
 - **A product suspended between checkout and packing.** The order stands,
   as a discontinued product's does today.
 - **A document for a product whose binding was added later.** The
@@ -715,7 +739,7 @@ and consumes three events.
   §11's table, and neither is routed through the gateway. `exchange:admin`
   is routed. The connector is named in the chart as a party that receives
   order lines and no personal data (ADR-053), and both hops are registered
-  and budgeted (ADR-055). An architecture or contract test holds the
+  (ADR-055) and budgeted under §9. An architecture or contract test holds the
   document and status bodies free of customer identity and address
   members.
 - **The simulator** is `deploy/compose/erp-simulator`, on the pattern of
@@ -736,7 +760,12 @@ and consumes three events.
   location matching today's journey unchanged; a reservation that names
   two locations; a batch crossing its `SellableUntil` between two reads;
   an outage, then the queue draining in order, then a full exchange; a
-  refused document closed by a person settling its goods; the recorded
+  refused document closed by a person settling its goods with the next
+  figure and not before; a changes read of two pages settling only on
+  the second; a cancellation delivered before `OrderPacked`; a price
+  imported for a suspended product leaving it unorderable; a location
+  disabled with a document unsettled; a stock source change refused
+  while a line is committed; the recorded
   shapes of every changed contract; the journey with `Exchange:Mode` off
   passing unchanged.
 
@@ -814,7 +843,7 @@ simulator and Compose), Appendix E, and `docs/protocols/README.md`.
 - Whether committed is stored or derived (section 8).
 - How the simulator advances `documentsThrough`.
 - The lease that keeps one worker on a flow, and the backoff schedule,
-  within ADR-055's budget for the hop.
+  within §9's budget for the hop.
 - The reason-code lists of the two Catalog imports and the stock import,
   provided every refusal this document names has a code of its own.
 - Page sizes other than the two stated maxima.
