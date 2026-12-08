@@ -1,5 +1,8 @@
 using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Common.Application;
 using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
@@ -716,6 +719,49 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
             DaemonRetry.Backoff,
             TestContext.Current.CancellationToken);
     }
+
+    /// <summary>Imports a definitions file of §14.1's broker directory beside the platform's, as ADR-273 has an
+    /// adopter do, and returns its one account's address.</summary>
+    public async Task<Uri> ImportBrokerAccountAsync(string file)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        JsonNode definitions = JsonNode.Parse(
+            await File.ReadAllTextAsync(Path.Combine(BrokerContextPath(), file), ct))!;
+        JsonNode user = definitions["users"]!.AsArray().Single()!;
+        string account = user["name"]!.GetValue<string>();
+
+        // The shipped file logs nobody in, so the hash goes in as an adopter's does: RabbitMQ's salt, then its digest.
+        byte[] salt = [1, 2, 3, 4];
+        user["password_hash"] = Convert.ToBase64String(
+            [.. salt, .. SHA256.HashData([.. salt, .. Encoding.UTF8.GetBytes($"local-dev-{account}")])]);
+
+        string target = $"/tmp/{file}";
+        await _rabbit!.CopyAsync(Encoding.UTF8.GetBytes(definitions.ToJsonString()), target, ct: ct);
+        ExecResult import = await ControlBrokerAsync("import_definitions", target);
+        if (import.ExitCode != 0)
+            throw new InvalidOperationException($"The broker refused {file}: {import.Stdout} {import.Stderr}");
+
+        // The import returns before it is applied, and it applies a user before the user's grant.
+        DateTimeOffset deadline = DateTimeOffset.UtcNow + BrokerCallBudget;
+        while (!(await ControlBrokerAsync("list_user_permissions", account, "--quiet")).Stdout.Contains(
+            $"{account[..account.LastIndexOf('-')]}-",
+            StringComparison.Ordinal))
+        {
+            if (DateTimeOffset.UtcNow > deadline)
+                throw new TimeoutException($"{file} was not applied within {BrokerCallBudget}.");
+
+            await Task.Delay(TimeSpan.FromMilliseconds(200), ct);
+        }
+
+        return new UriBuilder(BrokerConnectionString) { UserName = account, Password = $"local-dev-{account}" }.Uri;
+    }
+
+    private Task<ExecResult> ControlBrokerAsync(params string[] command) =>
+        DaemonRetry.RetryBoundedAsync(
+            ct => _rabbit!.ExecAsync(["rabbitmqctl", .. command], ct),
+            BrokerCallBudget,
+            DaemonRetry.Backoff,
+            TestContext.Current.CancellationToken);
 
     public async ValueTask DisposeAsync()
     {
