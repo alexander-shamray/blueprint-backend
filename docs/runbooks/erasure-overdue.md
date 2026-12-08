@@ -76,6 +76,13 @@ Then ask why the holder did not answer, in this order:
 3. **Privacy cannot read it.** A completion the broker refuses to deliver, or
    one that fails mapping, is in `privacy-completions_error`.
 
+**A holder that is not one of the platform's services** is an adopter's own
+([ADR-273](../backend-architecture/adr/ADR-273-a-responder-outside-the-platform-is-an-account-of-its-own-on-the-grant-one-answer-takes-2518-amending-adr-036.md)),
+and its audit record is wherever its team keeps it. If `<holder>-privacy` does
+not exist, the holder was never deployed or its queue was deleted, and the
+broker holds no copy for it: have it deployed, then reissue. If the holder has
+been retired, the set is wrong, as below.
+
 ## Fix it
 
 Reissue the request, which asks the holders again under the same request id
@@ -138,7 +145,7 @@ malformed name or a missing reason is a 400.
 
 **Removing a holder asserts that it holds nothing for this subject**, and the
 request can close on that assertion alone. Check the holder's own
-`PersonalDataErasures` first, as in *Find the cause*, and remove a name only
+audit record first, as in *Find the cause*, and remove a name only
 when no holder answers under it or the holder never held this subject.
 
 Then fix `privacy.responders` in the deployment's values, so the next request
