@@ -227,6 +227,39 @@ class DashboardTests(unittest.TestCase):
         self.assertTrue(any("`unpublished_total`" in f for f in failures), failures)
 
 
+class PublishedImageTests(unittest.TestCase):
+    """ADR-278's image carries what the gate judged: the loaded rules, the dashboards, and nothing else."""
+
+    RULES = "COPY deploy/observability/alerts/platform-alerts.yaml /alerts/\n"
+    DASHBOARDS = "COPY deploy/observability/dashboards/ /dashboards/\n"
+
+    def failures_for(self, copies: str) -> list[str]:
+        with tempfile.TemporaryDirectory() as folder:
+            dockerfile = pathlib.Path(folder) / "Dockerfile"
+            dockerfile.write_text(f"FROM scratch\n{copies}", encoding="utf-8")
+            with (
+                mock.patch.object(check, "DOCKERFILE", dockerfile),
+                mock.patch.object(check, "failures", []) as failures,
+            ):
+                check.check_published_image()
+                return list(failures)
+
+    def test_the_loaded_rules_and_the_dashboards_pass(self) -> None:
+        self.assertEqual(self.failures_for(self.RULES + self.DASHBOARDS), [])
+
+    def test_the_whole_alerts_directory_is_refused(self) -> None:
+        """It holds awaiting-signal.yaml, whose rules cannot fire."""
+        found = self.failures_for(self.RULES.replace("platform-alerts.yaml", "") + self.DASHBOARDS)
+
+        self.assertEqual(len(found), 1, found)
+
+    def test_a_missing_or_unreadable_copy_is_refused(self) -> None:
+        for copies in (self.RULES, "", self.RULES + self.DASHBOARDS + "COPY --chown=1 a b /c/\n",
+                       self.RULES + self.DASHBOARDS + "ADD docs/ /docs/\n"):
+            with self.subTest(copies=copies):
+                self.assertEqual(len(self.failures_for(copies)), 1)
+
+
 class CorrelationDashboardTests(unittest.TestCase):
     def failures(self, *targets: tuple[str, dict[str, str]]) -> list[str]:
         """What check_dashboards says of one dashboard with a panel per (datasource type, target)."""

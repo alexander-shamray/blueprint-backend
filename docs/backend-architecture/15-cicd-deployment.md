@@ -67,13 +67,15 @@ every job that needs it
 > grant while its branch's code runs
 > ([ADR-197](adr/ADR-197-write-grants-leave-the-jobs-that-run-a-pull-requests-code-1789-amending-adr-109-and-adr-149.md)),
 > and the rollout verifies the signature before Helm runs. The only other thing
-> `main` publishes is a node the diagram does not draw: the `publish-packages`
-> job, after the test stages and the `packages` job's pack, pushes to GitHub
-> Packages each of the AI assistant's two NuGet packages whose project changed
+> `main` publishes is packages, a node the diagram does not draw: the
+> `publish-packages` job, after the test stages and the `packages` job's pack,
+> pushes to GitHub Packages each of the AI assistant's two NuGet packages whose
+> project changed
 > ([ADR-149](adr/ADR-149-the-ai-assistants-core-and-its-adapter-are-two-building-blocks-this-repository-publishes-as-nuget-packages-1346.md))
 > and, as one set, the building blocks a service is built from, when one of
-> those blocks or a root file they are packed from changed
-> ([ADR-263](adr/ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md)).
+> those blocks, a root file they are packed from or the alert rules changed
+> ([ADR-263](adr/ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md),
+> [ADR-278](adr/ADR-278-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)).
 > No `Deploy:` node is live: there is no dev, staging or production environment,
 > which is why §15.5's canary is `workflow_dispatch` only and why the k6 SLO
 > run, the node after staging, waits on an environment this repository does
@@ -193,9 +195,12 @@ do.** Every path under `src/` must be matched by **some** filter — the
 deployables (`Gateway`, `BFF`, and each directory under `Services/`) by their
 own, and `BuildingBlocks` by `inputs`, which `shared`, the anchor every
 service inherits, takes whole but for two blocks. Three filters are not
-deployables and serve the `packages` and `publish-packages` jobs alone:
+deployables and serve the `packages` and `publish-packages` jobs:
 `building-blocks` matches what the published set is packed from
-([ADR-263](adr/ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md)),
+([ADR-263](adr/ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md))
+and what the alert rules' image copies, whose matrix leg reads it too, since
+the two share a version
+([ADR-278](adr/ADR-278-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)),
 and `assistant` and `anthropic` match the AI assistant's two building blocks,
 whose NuGet packages those jobs check and push
 ([ADR-149](adr/ADR-149-the-ai-assistants-core-and-its-adapter-are-two-building-blocks-this-repository-publishes-as-nuget-packages-1346.md)),
@@ -564,6 +569,15 @@ repository verifies it there
 [Appendix E.9](appendix-e-reference-domain.md#e9-15-cicd-and-deployment)
 names each).
 
+**The alert rules' image is no deployable's either.** `observability-rules`
+holds files and runs nothing, a leg of the same matrix built from
+`deploy/observability/Dockerfile`. It starts from `scratch`, so it has no base
+to pin and nothing this section says of a base or a restore applies to it. It
+alone reads the build's `SET_VERSION`, and it alone is tagged with a version
+beside its commit and `main`: the building blocks', because a rule is silent
+without the instrument it reads
+([ADR-278](adr/ADR-278-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)).
+
 **Every image's restore takes turns at one NuGet HTTP cache.** The restore
 runs under a BuildKit cache mount, `id=nuget-http-cache` with
 `sharing=locked`, that every image built on one builder shares, and
@@ -688,6 +702,7 @@ steps:
       --tag "$REGISTRY/${{ matrix.image }}:${{ github.sha }}"
       --label org.opencontainers.image.source=https://github.com/${{ github.repository }}
       --label org.opencontainers.image.revision=${{ github.sha }}
+      --build-arg SET_VERSION=${{ needs.changes.outputs.set-version }}
       .
 ```
 
@@ -707,7 +722,8 @@ Helm command
 ([ADR-109](adr/ADR-109-images-are-pushed-to-ghcr-signed-and-attested-by-digest-on-main-and-the-rollout-verifies-them-before-helm-438.md),
 [ADR-071](adr/ADR-071-every-image-carries-an-sbom-and-signing-waits-on-a-registry.md)).
 The job is path-filtered, so a dispatch of `ci.yml` builds and signs every image
-once.
+once, but for the alert rules', whose version only a push gives
+([ADR-278](adr/ADR-278-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)).
 **Each image has a moving `main` tag.** A leg that signs an image also moves
 `$REGISTRY/<image>:main` to that digest, after the attestations and only
 forward, and a leg that built nothing leaves it alone, so the tag names the
