@@ -30,7 +30,7 @@ RUN dotnet publish tests/Shipping.Conformance.Tests/Shipping.Conformance.Tests.c
 
 # Runtime, not aspnet: a carrier calls nothing back, so the suite has no
 # listener. No shell, no root.
-FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled-extra@sha256:0e1af2ea6f4cbf944d533e6bb6bb2dba1be932464d743b1abe7d450ac35749bb AS final
+FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled-extra@sha256:baffb3b4670aceff8e9b80cca10cf6881e91ac3459a77eadc391fef3c258037f AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 
