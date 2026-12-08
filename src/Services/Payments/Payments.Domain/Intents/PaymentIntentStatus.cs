@@ -14,7 +14,7 @@ public enum PaymentIntentStatus
     /// <summary>Taken in one step and not returned, so no verdict is raised: a person settles it (ADR-246).</summary>
     Unreturned,
 
-    /// <summary>The authorised money was taken, in whole or in part; only a refund follows (ADR-257).</summary>
+    /// <summary>Money was taken, from a hold (ADR-257) or on delivery (ADR-270); only a refund follows.</summary>
     Captured,
 
     /// <summary>The order goes ahead with nothing held; its money is collected on delivery (ADR-270).</summary>
