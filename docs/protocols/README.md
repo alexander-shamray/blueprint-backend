@@ -40,8 +40,9 @@ A deployment names its carrier by an address and a key, `Carrier__BaseUrl` and
 - **The address may hold a path, which is kept**, and no user name, query or
   fragment. A redirect is not followed: it is a fault, as any answer the
   document does not give is.
-- **Its address ranges are known and do not move.** The chart takes them as
-  `networkPolicy.carrier.to` and does not render without them
+- **It is a peer the chart's network policy can name**: by address ranges that
+  do not move, or by its pods' labels for a connector in the cluster. The chart
+  takes the peers as `networkPolicy.carrier.to` and does not render without one
   ([ADR-065](../backend-architecture/adr/ADR-065-every-workload-is-fenced-by-a-default-deny-networkpolicy.md)).
 
 A carrier that accepts two keys at once has its key rotated with no request
