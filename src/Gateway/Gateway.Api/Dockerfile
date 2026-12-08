@@ -62,7 +62,7 @@ RUN dotnet publish src/Gateway/Gateway.Api/Gateway.Api.csproj \
 # reason: one base image across the platform, so what a host does with a
 # culture-sensitive comparison never depends on which suffix somebody picked
 # for its image. ICU and tzdata are the whole difference; no shell, no root.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:34effe1dcde0312696c4d45bcb8782f8b3f8dbc7b05510e4c80b3d7ba23252b6 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 
