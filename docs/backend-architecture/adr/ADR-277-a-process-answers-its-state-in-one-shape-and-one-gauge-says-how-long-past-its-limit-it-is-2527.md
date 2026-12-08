@@ -24,21 +24,20 @@ answers who has not replied beside what each holder said.
 
 **Why.** Each process so far had a read and an alert of its own, and the next
 service would have invented its own names for the same four facts, so an
-operator's tool would learn each. The alert was worse off: written for this one
-saga, with its states and thresholds in the rule, and not loaded, because the
-gauge it read did not exist. `StuckProcess` replaces that saga-age condition,
-which ADR-256 cites, and the gauge is the signal ADR-064 records as owed. **The
-gauge is the time past a limit and not an age**, since an age needs its
-threshold in the rule, and the saga's waits run from minutes to days: the rule
-would name every state of every process and be wrong the day one moved.
-Publishing the limit as a second gauge for the rule to subtract was rejected,
-because a rule over two series is silent when either is missing. **It counts
-from the state and not from the start**, so a wait is judged against its own
-timer whatever came before it, and an hour past that timer is the same margin
-for each, where the old rule gave the despatch wait a day. Renaming the read's
-fields was rejected, because a client in another repository reads them.
-`process.` was not taken as the instrument's prefix: it is OpenTelemetry's for
-the operating system's.
+operator's tool would learn each. The saga's alert was worse off: its states and
+thresholds were in the rule, and it was not loaded, because the gauge it read
+did not exist. `StuckProcess` replaces that saga-age condition, which ADR-256
+cites, and the gauge is the signal ADR-064 records as owed. **The gauge is the
+time past a limit and not an age**, since an age needs its threshold in the
+rule, and the saga's waits run from minutes to days: the rule would name every
+state of every process and be wrong the day one moved. Publishing the limit as a
+second gauge for the rule to subtract was rejected, because a rule over two
+series is silent when either is missing. **It counts from the state and not from
+the start**, so a wait is judged against its own timer whatever came before it,
+and an hour past that timer is the same margin for each, where the old rule gave
+the despatch wait a day. Renaming the read's fields was rejected, because a
+client in another repository reads them. `process.` was not taken as the
+instrument's prefix: it is OpenTelemetry's for the operating system's.
 **Consequences.** Three values appear twice in the saga's read for as long as a
 client reads the older names. The saga table's one index is keyed by state and
 entry in place of start, so every transition now moves an index row where it
