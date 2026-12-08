@@ -5,122 +5,10 @@
 groups:
   - name: awaiting-signal
     rules:
-      # Owed: ordering.saga.oldest_unfinalised.age, an observable gauge over
-      # OrderFulfilmentState. §9.6's state machine persists every saga, so the
-      # reading is a query away — there is simply no instrument over it.
-      #
-      # The state exclusion is not a refinement, it is the alert: every wait in
-      # §9.6 other than the despatch one is bounded well inside an hour — five
-      # minutes for the reservation, ten for a confirmation and ten for a stock
-      # release, fifteen for a payment verdict, and thirty where Compensating
-      # inherits an unanswered verdict and re-arms the wait once (#124) —
-      # but the despatch wait is THREE DAYS by design. An unqualified hour would
-      # page on the healthy path for most of a saga's real lifetime, and a
-      # despatch that genuinely expires escalates to OrdersAwaitingReview below
-      # rather than to this rule.
-      #
-      # The excluded state is `Confirmed`, and §13.6's prose — "excluding one
-      # awaiting despatch" — describes it rather than naming it. There is no
-      # `AwaitingDespatch` state: OrderFulfilmentSaga arms DespatchTimeout on
-      # the transition INTO Confirmed, because the order is confirmed and now
-      # waiting on Shipping. A selector spelled `AwaitingDespatch` would match
-      # no series, exclude nothing, and page on every confirmed order an hour
-      # after payment — a filter that reads as a safeguard and behaves as a
-      # pager.
-      # TWO BRANCHES, because excluding `Confirmed` outright leaves a permanent
-      # blind spot — and it is the blind spot this runbook's own worst case
-      # falls into. If the three-day DespatchTimeout is never delivered (the
-      # scheduler failures stuck-saga.md spends half its length on), the saga
-      # sits in `Confirmed` for ever: the first branch excludes it, and
-      # OrdersAwaitingReview below cannot fire either, because the review row is
-      # created BY that timeout. Nothing pages, and the order is stuck.
-      #
-      # So the second branch watches `Confirmed` against a threshold past the
-      # deadline itself — four days against a three-day wait. It is not a
-      # duplicate of the first: one asks "is a short wait taking an hour", the
-      # other "did the long wait's own timeout arrive at all".
-      - alert: StuckSaga
-        expr: |
-          max by (service_name) (
-            ordering_saga_oldest_unfinalised_age_seconds{state!="Confirmed"}
-          ) > 3600
-          or
-          max by (service_name) (
-            ordering_saga_oldest_unfinalised_age_seconds{state="Confirmed"}
-          ) > 345600
-        for: 5m
-        labels:
-          severity: page
-          owner: service
-        annotations:
-          summary: "A saga has been unfinalised past its wait"
-          description: >-
-            Orders are stuck. An hour for the short waits; four days for
-            `Confirmed`, which is past the three-day despatch deadline — a
-            saga still there has lost its own timeout, and no review row
-            exists because that timeout is what creates one.
-          runbook_url: docs/runbooks/stuck-saga.md
-
       # Owed: ordering.order_reviews.oldest.age, over ordering.OrderReviews.
-      # StuckSaga above usually will not catch this, and §13.6 gives it a row
-      # of its own for that reason. NOT because it never could: a
-      # Compensating instance that survived an hour is exactly what StuckSaga
-      # measures, and this comment said "will not" flatly while the lines
-      # below described the case where it does. What makes the separate row
-      # necessary is that the saga is normally FINALISED before its review
-      # row ages to an hour, so there is no instance left to be stuck — but
-      # "the saga has already finalised" is a property of the REASON, not
-      # of the row, and this comment used to state it as though it were
-      # universal. Reasons raised mid-wait from Compensating can sit beside
-      # a live instance: payment_authorised_during_compensation, and — since
-      # #126 — cancelled_after_confirmation, whose Compensating branch
-      # escalates an OrderConfirmed arriving after the state was entered and
-      # deliberately does not finalise. The rest are raised on the way out.
-      # #143 adds TWO more, and the second breaks the timing argument that
-      # used to close this comment. payment_authorised_during_compensation
-      # is now also raised from AwaitingPayment, where no compensation has
-      # started at all — the instance observed an early StockReleased,
-      # withheld its ConfirmOrder and is waiting for its own OrderCancelled.
-      # And cancelled_after_confirmation is now raised from
-      # AwaitingConfirmation, by an OrderConfirmed arriving after a
-      # cancellation was observed; that branch escalates and then
-      # TRANSITIONS TO Confirmed, where the instance can sit out the
-      # three-day despatch wait.
-      #
-      # So "every newly live row is bounded well inside the hour" is FALSE,
-      # and stating it would have been the third universal this comment got
-      # wrong. The bound is per WAIT rather than per state, and the waits
-      # differ by three orders of magnitude: the ten-minute release wait, a
-      # payment verdict bounded at thirty minutes from AuthorisePayment
-      # (#124) and the fifteen-minute PaymentTimeout behind the
-      # AwaitingPayment raising all end well inside the hour — the
-      # AwaitingConfirmation raising does not, and an operator meeting that
-      # row should expect a live instance in Confirmed rather than a
-      # finalised one.
-      #
-      # That is a reason to read CurrentState rather than to infer it, which
-      # is what order-review.md's step 2 now says. StuckSaga's own four-day
-      # branch is what bounds this case, and the two alerts coinciding on
-      # one order is the ordinary shape of it rather than a double fault.
-      #
-      # "Every other reason is raised on the way out" was the shape this
-      # comment had after its first correction, and #126 falsified it the
-      # same way the sentence before it had been falsified — a universal
-      # asserted over a vocabulary that grows. What holds is the predicate:
-      # a reason raised by a branch with no Finalize can outlive its row's
-      # first hour, and only the branch knows.
-      #
-      # #124 narrowed that predicate without breaking it, and the narrowing
-      # is worth stating because it runs in the direction nobody checks.
-      # Compensating now finalises on a JOIN — the stock half settled and no
-      # payment verdict outstanding — so the branch raising
-      # payment_authorised_during_compensation carries a CONDITIONAL Finalize:
-      # it ends the instance in the same transition that raises the row when
-      # the stock half has already settled, and leaves it standing when it
-      # has not. So "raised mid-wait" no longer implies a live instance
-      # either. The predicate holds with "no Finalize" read as "no
-      # UNCONDITIONAL Finalize", and the branch alone stopped being able to
-      # answer — the instance is what says which.
+      # Apart from StuckProcess, because the saga has usually finalised before
+      # its review row ages to an hour, so no instance is left to be stuck;
+      # order-review.md says which reasons can sit beside a live one.
       - alert: OrdersAwaitingReview
         expr: max by (service_name) (ordering_order_reviews_oldest_age_seconds) > 3600
         for: 5m
@@ -138,7 +26,7 @@ groups:
             Payments voids off OrderCancelled on its own and nothing here
             knows whether it has, so a manual refund may be the second one.
             The saga has
-            usually finalised by now, so the saga-age alert will not catch it
+            usually finalised by now, so StuckProcess will not catch it
             — but check the instance before assuming rather than reading the
             reason: some are raised mid-wait, and since #124 one of them
             finalises or not depending on what else the saga was still owed.

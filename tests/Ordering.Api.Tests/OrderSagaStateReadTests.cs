@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Common.Application;
 using Ordering.Application.Orders.GetSagaState;
 using Ordering.TestSupport;
 using Shouldly;
@@ -38,6 +39,28 @@ public sealed class OrderSagaStateReadTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task The_answer_is_the_shape_every_process_read_shares()
+    {
+        Guid order = await SeedSagaAsync(
+            "Compensating",
+            cancelReason: "payment_timeout",
+            stateEnteredAt: "2026-10-16T08:20:00+00:00",
+            paymentVerdictOutstanding: true);
+
+        HttpResponseMessage response = await GetAsync(order, OrderingPermissions.SagaRead);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        // As the shared type alone, which is what a client that knows no order reads (ADR-277).
+        ProcessState state = (await response.Content.ReadFromJsonAsync<ProcessState>(
+            TestContext.Current.CancellationToken))!;
+        state.Process.ShouldBe("order-fulfilment");
+        state.Id.ShouldBe(order);
+        state.State.ShouldBe("Compensating");
+        state.Since.ShouldBe(new DateTimeOffset(2026, 10, 16, 8, 20, 0, TimeSpan.Zero));
+        state.WaitsFor.ShouldBe(["stock_release", "payment_verdict"]);
+    }
+
+    [Fact]
     public async Task An_instance_an_older_release_wrote_has_no_time_of_entering_its_state()
     {
         // NULL is the column's one honest value for a row written before it existed (§9.6).
@@ -49,6 +72,7 @@ public sealed class OrderSagaStateReadTests(ServiceFixture fixture) : IAsyncLife
         SagaStateView view = (await response.Content.ReadFromJsonAsync<SagaStateView>(
             TestContext.Current.CancellationToken))!;
         view.StateEnteredAt.ShouldBeNull();
+        view.Since.ShouldBeNull();
         view.StartedAt.ShouldBe(new DateTimeOffset(2026, 10, 16, 8, 0, 0, TimeSpan.Zero));
     }
 
@@ -98,20 +122,26 @@ public sealed class OrderSagaStateReadTests(ServiceFixture fixture) : IAsyncLife
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
-    private async Task<Guid> SeedSagaAsync(string state, string? cancelReason, string? stateEnteredAt = null)
+    private async Task<Guid> SeedSagaAsync(
+        string state,
+        string? cancelReason,
+        string? stateEnteredAt = null,
+        bool paymentVerdictOutstanding = false)
     {
         Guid order = Guid.CreateVersion7();
 
         await fixture.ExecuteAsync(
             """
             INSERT INTO ordering.OrderFulfilmentStates
-                (CorrelationId, CurrentState, OrderId, Total, Currency, StartedAt, CancelReason, StateEnteredAt)
-            VALUES ({0}, {1}, {0}, 10.0000, 'EUR', '2026-10-16T08:00:00+00:00', NULLIF({2}, ''), NULLIF({3}, ''))
+                (CorrelationId, CurrentState, OrderId, Total, Currency, StartedAt, CancelReason, StateEnteredAt,
+                 PaymentVerdictOutstanding)
+            VALUES ({0}, {1}, {0}, 10.0000, 'EUR', '2026-10-16T08:00:00+00:00', NULLIF({2}, ''), NULLIF({3}, ''), {4})
             """,
             order,
             state,
             cancelReason ?? string.Empty,
-            stateEnteredAt ?? string.Empty);
+            stateEnteredAt ?? string.Empty,
+            paymentVerdictOutstanding);
 
         return order;
     }

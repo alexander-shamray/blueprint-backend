@@ -254,6 +254,25 @@ groups:
             looks the same here, and the runbook tells the two apart.
           runbook_url: docs/runbooks/unscanned-shipment.md
 
+      # One rule for every process of every service: each declares how long a
+      # state may last, and the gauge is the time past that (ADR-277). So no
+      # `for` and no state named here, and `max`, as every replica reads the one
+      # table.
+      - alert: StuckProcess
+        expr: max by (service_name, process, state) (business_process_overdue_seconds) > 0
+        labels:
+          severity: page
+          owner: service
+        annotations:
+          summary: "{{ $labels.process }} is stuck in {{ $labels.state }} on {{ $labels.service_name }}"
+          description: >-
+            An instance of the process has been in this state for longer than
+            its service says one may be. Each state's own timer should have
+            moved it on before this, so a timer was lost or the message that
+            answers it was. For order-fulfilment, an order is stuck with stock
+            reserved or money taken.
+          runbook_url: docs/runbooks/stuck-saga.md
+
       # AddressReadRefused's form for Notifications' owner read: SendClaims backs
       # a row off on the same OutboxDispatcher ladder, so the same window
       # outlasts its longest backoff and a send tick. A page, because a refused

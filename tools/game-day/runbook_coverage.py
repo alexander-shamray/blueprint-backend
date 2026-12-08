@@ -17,7 +17,6 @@ SCENARIOS = Path(__file__).resolve().parent / "scenarios"
 # Runbooks that cannot be run on Compose, permanently, each with the reason. A script that can still run a half
 # of such a runbook (a first step that is SQL) is not excluded by an entry here; it is simply not required.
 NOT_ON_COMPOSE: dict[str, str] = {
-    "stuck-saga.md": "its rule is in awaiting-signal.yaml, which the Compose Prometheus does not load (§13.6)",
     "order-review.md": "its rule is in awaiting-signal.yaml, which the Compose Prometheus does not load (§13.6)",
     "redis-cold.md": "its rule is in awaiting-signal.yaml, which the Compose Prometheus does not load (§13.6)",
     "migration-failure.md": "its rule reads kube_job_*, and Compose has no kube-state-metrics",

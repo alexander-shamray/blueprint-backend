@@ -37,7 +37,7 @@ not a failure.
 | `game_day.py` | The runner: quiet start, cause, wait, first step, restore, in that order, then the scenario's `NEXT` if it has one; `--cause` and `--restore`, the two halves apart; `--list --json`, the console's catalogue; and `--matrix`, the CI dispatch's plan |
 | `scenarios/<runbook>.py` | One runbook, named for it with `-` as `_` |
 | `runbook_coverage.py` | `NOT_ON_COMPOSE`, and the rules that hold every runbook to a script or a reason and every loaded rule to a script that causes it |
-| `test_harness.py`, `test_refused_reads.py`, `test_sustained_traffic.py`, `test_broker_queues.py`, `test_payments.py`, `test_standalone.py`, `test_coverage.py` | The suite, run in CI by `.github/workflows/game-day.yml` |
+| `test_harness.py`, `test_refused_reads.py`, `test_sustained_traffic.py`, `test_broker_queues.py`, `test_payments.py`, `test_stuck_saga.py`, `test_standalone.py`, `test_coverage.py` | The suite, run in CI by `.github/workflows/game-day.yml` |
 
 ## The shape of a script
 
@@ -181,7 +181,7 @@ sets, and leave the queue's others.
 
 | `impact` | `confirmation` | Meaning | Phases |
 |---|---|---|---|
-| `none` | none | Plants or sends synthetic rows and messages, removes them by id or by source | `error-queue`, `skipped-queue`, `outbox-abandoned`, `unscanned-shipment`, `unattributed-order`, `erasure-overdue`, `payment-pending`, `payment-review`, `payment-reconciliation-faults`, `payment-notifications-refused`, `payment-refund-overdue`, `payment-capture-failed` |
+| `none` | none | Plants or sends synthetic rows and messages, removes them by id or by source | `error-queue`, `skipped-queue`, `outbox-abandoned`, `unscanned-shipment`, `unattributed-order`, `erasure-overdue`, `payment-pending`, `payment-review`, `payment-reconciliation-faults`, `payment-notifications-refused`, `payment-refund-overdue`, `payment-capture-failed`, `stuck-saga` |
 | `outage` | confirm | Stops, pauses or cuts a grant from something the rest of the stack uses | `outbox-broker`, `outbox-growth` (the broker); `projection-lag` (a table renamed); `address-refused` (a worker and a grant); `error-rate`, `latency` (`ordering-api`, `sql`); `queue-backlog`'s lag half (`web-bff`) |
 | `data` | typed | Deletes or purges what the game day did not put there | `contact-refused` (every stored contact); `queue-backlog`'s backlog half (restore purges `bff-order-events`) |
 
@@ -301,6 +301,7 @@ three, and the erasure-overdue run, fired.
 | `payment-notifications-refused` | `PaymentNotificationsRefused` | eleven unsigned deliveries to the `default` channel's ingress | 32m21s |
 | `payment-refund-overdue` | `PaymentRefundOverdue` | a refund accepted six days ago planted through SQL with its captured payment, under a reference the simulator reads with no refund | 5m17s |
 | `payment-capture-failed` | `PaymentNotCaptured` | an Authorised intent planted through SQL, under a reference whose capture the simulator declines, and a `CapturePayment` for it sent to `payments-commands` | 32m20s |
+| `stuck-saga` | `StuckProcess` | a saga instance two hours in `AwaitingStock` planted through SQL, with no timer behind it | not run yet |
 | `error-rate` | `ErrorRateGateway`, then `ErrorRateService` | `stop ordering-api` behind the gateway; then `stop sql` under the services | 27m36s |
 | `latency` | `Latency` | `pause sql` under the loop, held past the 10-minute `for:` | 24m18s |
 | `outbox-growth` | `OutboxGrowth` | `stop rabbitmq`, 1100 Broker rows planted through SQL and 20 more every 30 seconds | 14m34s |

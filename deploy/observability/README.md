@@ -116,7 +116,7 @@ not covered rather than implied, on `deploy/helm/smoke.sh`'s terms.
 
 ## Why there are two rule files
 
-Three of §13.6's alerts read an instrument this platform does not publish
+Some of §13.6's alerts read an instrument this platform does not publish
 yet. Loading them would be the exact defect that chapter spends a callout on:
 
 > Two of the alerts in this document were written against signals that did not
@@ -129,7 +129,6 @@ and each names the instrument it is waiting for:
 
 | Alert | Owed |
 |---|---|
-| `StuckSaga` | a gauge over `ordering.OrderFulfilmentStates` |
 | `OrdersAwaitingReview` | a gauge over `ordering.OrderReviews` |
 | `CacheHitRatioCollapse` | an instrument — see below |
 
@@ -158,7 +157,7 @@ repository can observe**. The metric names in the rule are what such a bridge
 would plausibly export, not names read off a running system.
 
 **Neither file's rule count is written down here on purpose.** The table above
-names all three by alert, so it evidences itself and cannot drift silently; a
+names each by alert, so it evidences itself and cannot drift silently; a
 bare "eight loaded" would be a number nothing recomputes, and the first rule
 that moves between the files would make it wrong. `CLAUDE.md` makes the same
 argument about its own line count.

@@ -509,6 +509,12 @@ line fails `ValidateOnBuild` rather than failing silently.
         services.AddSingleton(new OutboxMeter("Ordering.Outbox"));
         services.AddSingleton<OutboxMetrics>();
 
+        // §13.6's stuck-process gauge over §9.6's saga, on the same bounded connection.
+        services.AddProcessStats(sp =>
+            new FulfilmentProcessStats(
+                new SqlConnectionFactory(metricsConnectionString),
+                sp.GetRequiredService<IOptions<OrderFulfilmentTimeouts>>()));
+
         // Constructs the metrics singletons at start, before the bus, so they exist for the first message (§13.6).
         services.AddHostedService<MetricsInitialiser>();
 
@@ -2195,7 +2201,7 @@ this table says whose signal each reads.
 | Payment reconciliation faulting | Payments' worker | `payments.reconciliation`, by outcome |
 | Payment refund overdue | Payments' worker | `payments.refunds.overdue`, with `ReconciliationOptions.RefundOverdueAge` |
 | Payment capture failed | Payments' API | `payments.captures`, by outcome |
-| Saga age | Ordering | the saga instances in `ordering.OrderFulfilmentStates` |
+| Stuck process | Ordering | `business.process.overdue` for `order-fulfilment`, with `FulfilmentProcessStats.Margin` |
 | Orders awaiting review | Ordering | the rows in `ordering.OrderReviews` |
 
 The Payments rows are

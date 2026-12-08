@@ -343,7 +343,8 @@ curl http://localhost:5000/api/v1/orders/$ORDER/saga \
     -H "Authorization: Bearer $TOKEN"
 ```
 
-It answers `currentState`, `startedAt`, `stateEnteredAt` and `cancelReason`.
+It answers the order's `state`, `since` when, and what it `waitsFor`, beside
+the saga's own `startedAt` and `cancelReason`.
 A 404 is a finalised saga or an order it never saw, since MassTransit deletes
 the instance on
 finalising. [§9.6](../../docs/backend-architecture/09-messaging.md)'s *Reading

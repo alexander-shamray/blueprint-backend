@@ -45,11 +45,11 @@ clock.
 | [`payment-capture-failed.md`](payment-capture-failed.md) | `PaymentNotCaptured` | yes |
 | [`migration-failure.md`](migration-failure.md) | `MigrationJobFailed` | yes |
 | [`business-volume.md`](business-volume.md) | `BusinessVolumeDrop` | yes |
-| [`stuck-saga.md`](stuck-saga.md) | `StuckSaga` | **no — signal owed** |
+| [`stuck-saga.md`](stuck-saga.md) | `StuckProcess` | yes |
 | [`order-review.md`](order-review.md) | `OrdersAwaitingReview` | **no — signal owed** |
 | [`redis-cold.md`](redis-cold.md) | `CacheHitRatioCollapse` | **no — signal owed** |
 
-**Three alerts cannot fire yet**, because nothing publishes the instrument they
+**Some alerts cannot fire yet**, because nothing publishes the instrument they
 read. Their rules sit in `deploy/observability/alerts/awaiting-signal.yaml`,
 unloaded, and each runbook opens by saying so. The procedures still work —
 every query in them reads a table or a log that exists today — which is what

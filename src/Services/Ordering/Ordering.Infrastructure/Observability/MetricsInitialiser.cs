@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
+using Common.Infrastructure.Processes;
 using Ordering.Application.Orders;
 using Microsoft.Extensions.Hosting;
 
@@ -18,12 +19,14 @@ public sealed class MetricsInitialiser : IHostedService
         OutboxMetrics outbox,
         MessagingMetrics messaging,
         RequestMetrics requests,
-        OrderMetrics orders)
+        OrderMetrics orders,
+        ProcessMetrics processes)
     {
         ArgumentNullException.ThrowIfNull(outbox);
         ArgumentNullException.ThrowIfNull(messaging);
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(orders);
+        ArgumentNullException.ThrowIfNull(processes);
     }
 
     // `cancellationToken`, not `ct`: CA1725 keeps the interface's name, an error under ADR-019.

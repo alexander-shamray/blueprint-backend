@@ -1,4 +1,5 @@
 using Common.Infrastructure.Outbox;
+using Common.Infrastructure.Processes;
 using Common.TestSupport;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +14,7 @@ namespace Ordering.Api.Tests;
 public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsInitialiser>
 {
     protected override IReadOnlyCollection<Type> OwnMetrics =>
-        [typeof(OutboxMetrics), typeof(OrderMetrics)];
+        [typeof(OutboxMetrics), typeof(OrderMetrics), typeof(ProcessMetrics)];
 
     /// <summary>Both halves of the service's registration, over configuration that reaches nothing (§12.4).</summary>
     protected override ServiceCollection BuildServices()
