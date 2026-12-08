@@ -1556,6 +1556,15 @@ Rules for each service's consumer:
 - **Report completion.** The privacy service tracks which services have
   responded and escalates on timeout. Silence is not success.
 
+A service outside this repository follows the same rules, and keeps its audit
+record in a form of its own. It is named in the responder set like any other
+holder and answers on a broker account of its own, whose grant is stated and
+checked; a request that names one which is absent goes overdue and never closes
+without it, unless an operator removes it
+([ADR-273](adr/ADR-273-a-responder-outside-the-platform-is-an-account-of-its-own-on-the-grant-one-answer-takes-2518-amending-adr-036.md);
+the steps are in
+[`deploy/compose/rabbitmq/README.md`](../../deploy/compose/rabbitmq/README.md)).
+
 Where each holding is — its owner, its window, and which of these paths
 erasure takes there — is [`docs/personal-data.md`](../personal-data.md), this
 section's operational half, as `docs/secrets.md` is §15.4's.

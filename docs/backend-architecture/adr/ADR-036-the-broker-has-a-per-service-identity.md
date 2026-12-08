@@ -130,6 +130,12 @@ endpoint's own, so the `write` on a service's own exchanges no longer reaches
 a peer's consumer on a queue that binds both. This record is otherwise
 unchanged.
 
+**Amended by
+[ADR-273](ADR-273-a-responder-outside-the-platform-is-an-account-of-its-own-on-the-grant-one-answer-takes-2518-amending-adr-036.md)**:
+a responder outside the platform has an account of its own, declared in a file
+its adopter keeps and not in `definitions.json`. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
