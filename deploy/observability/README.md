@@ -254,7 +254,7 @@ content is reviewed, versioned and internally consistent.
 
 CI publishes `platform-alerts.yaml` and the dashboards as an image that holds
 files and runs nothing, `ghcr.io/<owner>/<repository>/observability-rules`
-([ADR-278](../../docs/backend-architecture/adr/ADR-278-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)).
+([ADR-279](../../docs/backend-architecture/adr/ADR-279-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)).
 
 **Which building blocks a version expects is the version itself.** The image's
 tag is the version of the `Blueprint.Common.*` packages its rules were checked

@@ -12,7 +12,7 @@ on:
   # The backfill of ADR-109: `publish-images` is path-filtered, so a service no
   # push has touched since signing began has no signed image for deploy.yml to
   # verify. A dispatch from main builds, pushes and signs every image once, but
-  # for ADR-278's, whose version only a push gives.
+  # for ADR-279's, whose version only a push gives.
   workflow_dispatch:
 
 # Read-only by default. A job needing more says so, and none holds a write grant
@@ -30,7 +30,7 @@ env:
   # looking at a recent one (ADR-199), and an SBOM a signed image needs is in
   # its attestation (ADR-109).
   ARTIFACT_RETENTION_DAYS: 14
-  # The suffix of the one version ADR-263's packages and ADR-278's rules share.
+  # The suffix of the one version ADR-263's packages and ADR-279's rules share.
   SET_SUFFIX: ${{ github.event_name == 'push' && format('main.{0}', github.run_number) || 'local' }}
 
 concurrency:
@@ -566,7 +566,7 @@ jobs:
     runs-on: ubuntu-latest
     # A dispatch has no change to read, so every output but the package,
     # guard and restore-audit ones is true: the run exists to build and sign
-    # every image but ADR-278's once (ADR-109).
+    # every image but ADR-279's once (ADR-109).
     outputs:
       catalog: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.catalog }}
       ordering: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.ordering }}
@@ -586,7 +586,7 @@ jobs:
       assistant: ${{ steps.changes.outputs.assistant }}
       anthropic: ${{ steps.changes.outputs.anthropic }}
       # False on a dispatch, which publishes no set (ADR-263), so no rules under
-      # its version either; spelled out because an image leg reads it (ADR-278).
+      # its version either; spelled out because an image leg reads it (ADR-279).
       building-blocks: ${{ github.event_name == 'workflow_dispatch' && 'false' || steps.changes.outputs.building-blocks }}
       set-version: ${{ steps.set.outputs.version }}
       # Empty on a dispatch, which builds images and has no guard to test.
@@ -756,7 +756,7 @@ jobs:
               - 'src/BuildingBlocks/Common.Assistant.Anthropic/**'
             # The set ADR-263 publishes, and the root files it is packed from: its
             # version is the run's, so a pin that moves ships without one raised.
-            # ADR-278's rules ship with it under that version, so what their
+            # ADR-279's rules ship with it under that version, so what their
             # Dockerfile copies publishes the set too.
             building-blocks:
               - 'src/BuildingBlocks/**'
@@ -1439,7 +1439,7 @@ jobs:
           - filter: composite
             image: composite
             dockerfile: src/Composite/Platform.Composite/Dockerfile
-          # ADR-278's alert rules and dashboards, loaded by a stack elsewhere and rolled nowhere.
+          # ADR-279's alert rules and dashboards, loaded by a stack elsewhere and rolled nowhere.
           - filter: building-blocks
             image: observability-rules
             dockerfile: deploy/observability/Dockerfile
@@ -1711,7 +1711,7 @@ jobs:
       # moved only after the attestations, and only forward: runs finish out of
       # order (ADR-109), so the commit the tag names now must be an ancestor of
       # this one. A leg that built nothing leaves the tag where it was, and a
-      # dispatch gives an image no push has touched its first, ADR-278's aside.
+      # dispatch gives an image no push has touched its first, ADR-279's aside.
       - name: Move the main tag of ${{ matrix.image }}
         if: ${{ needs.changes.outputs[matrix.filter] == 'true' && contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' }}
         run: |
@@ -1760,7 +1760,7 @@ jobs:
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
 
-      # The tag a stack pins beside the packages (ADR-278). Given once, after the
+      # The tag a stack pins beside the packages (ADR-279). Given once, after the
       # attestations: a rerun's build has other bytes, so a tag that is there
       # stays, as the feed's own version does.
       - name: Tag ${{ matrix.image }} with the building blocks' version
@@ -1903,7 +1903,7 @@ jobs:
       # Every block but the assistant's, by directory and not by name, as
       # Directory.Build.props names the set (ADR-263). The symbols are embedded
       # because the feed serves no symbol package. Each is looked for under the
-      # version the rules' image carries, so the two cannot differ (ADR-278).
+      # version the rules' image carries, so the two cannot differ (ADR-279).
       - name: Pack the building blocks
         run: |
           set -euo pipefail
