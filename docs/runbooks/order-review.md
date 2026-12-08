@@ -66,17 +66,17 @@ page assumed it was:
 | `refund_failed` | **None raised it.** Payments reported the refund that failed and Ordering wrote the row off that event; the order may be delivered, cancelled or neither, and no instance need exist (ADR-258) |
 
 For the finalised cases [`stuck-saga.md`](stuck-saga.md) will not catch this,
-which is why §13.6 gives it a row of its own rather than folding it into the
-saga-age alert. **For a row raised mid-wait the saga-age alert usually will not
-fire either, and an earlier version of this page said it would.** Both
-thresholds are an hour, and every wait `Compensating` can be holding for is far
-shorter — ten minutes on the stock half, fifteen on a payment verdict it is
-still owed — so by the time such a row alerts the instance is normally long
-gone. **The same arithmetic covers the `AwaitingPayment` raising #143 added**,
-which holds an instance outside `Compensating` altogether: its backstop is the
-fifteen-minute `PaymentTimeout`, so it too is minutes against this alert's
-hour. The two alerts coincide only when the wait that is holding the instance
-outlived its own timeout, and then they are the same incident.
+which is why §13.6 gives it a row of its own rather than folding it into
+`StuckProcess`. **For a row raised mid-wait `StuckProcess` usually will not fire
+either.** It waits an hour past the state's own timer, and every wait
+`Compensating` can be holding for is far shorter than this alert's hour — ten
+minutes on the stock half, fifteen on a payment verdict it is still owed — so by
+the time such a row alerts the instance is normally long gone. **The same
+arithmetic covers the `AwaitingPayment` raising #143 added**, which holds an
+instance outside `Compensating` altogether: its backstop is the fifteen-minute
+`PaymentTimeout`, so it too is minutes against this alert's hour. The two alerts
+coincide only when the wait that is holding the instance outlived its own
+timeout, and then they are the same incident.
 
 **"The only one that can still be running" is what this table said of
 `payment_authorised_during_compensation`, and no count belongs in that sentence
@@ -811,9 +811,9 @@ instruction, and `CurrentState` is half of it**:
    `PaymentTimeout` still armed behind the `AwaitingPayment` raising. So an
    instance still here means a timeout never arrived, which is a scheduler
    incident rather than a slow peer: [`stuck-saga.md`](stuck-saga.md) is the
-   procedure, and **the saga-age alert will have fired too** — the saga
-   predates this row, so at one hour it is over that alert's threshold as
-   well.
+   procedure, and **`StuckProcess` fires too, or is minutes from it** — its
+   limit is an hour past the timer that was lost, and that timer was armed
+   before or with this row.
 
    **This step used to reason from `ReleaseTimeout` alone, and that is no
    longer sufficient anywhere but here.** Since #124 `Compensating` also
@@ -827,10 +827,8 @@ instruction, and `CurrentState` is half of it**:
    Read `StockReleaseSettled` and `PaymentVerdictOutstanding` on the state
    row if you want the answer rather than the argument.
 
-   Two earlier versions of this step were wrong in opposite directions: the
-   first said the saga-age alert would fire in the ordinary case, and the
-   correction said it would not fire at all. It does not fire for a finalised
-   saga and it does for a live one, which is the only case this step is about.
+   `StuckProcess` does not fire for a finalised saga and it does for a live
+   one, which is the only case this step is about.
 
 ### `payment_after_cancellation`
 

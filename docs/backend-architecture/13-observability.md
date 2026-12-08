@@ -149,6 +149,7 @@ names hosts in the reference domain ([E.8](appendix-e-reference-domain.md#e8-13-
             // Shared names, not service-prefixed: the service.name resource attribute separates them.
             .AddMeter("Commerce.Requests")                     // §13.3, §13.7
             .AddMeter("Commerce.Messaging")                    // §13.3, §13.7
+            .AddMeter("Commerce.Processes")                    // §13.6
             .AddMeter("MassTransit")
             // Publishes no meter at the pinned version; §13.6 records what the alert is owed.
             .AddMeter("Microsoft.Extensions.Caching.Hybrid")
@@ -196,7 +197,8 @@ is named for the service that creates it, and a test reads every service's
 source for the names it creates and asks its host to export each.
 
 The shared meters are not service-prefixed. Every service emits the same
-`Commerce.Requests` and `Commerce.Messaging` instruments and the
+`Commerce.Requests` and `Commerce.Messaging` instruments, one that keeps a
+long-running process emits `Commerce.Processes`', and the
 `service.name` resource attribute separates them, so one dashboard query works
 for all of them, and a new service appears on it without anyone editing a
 panel.
@@ -673,7 +675,7 @@ machine doing the work.
 > dispatcher does build the class at start, since the dispatcher injects it,
 > but not every host runs one. §13.6 states the test that
 > actually decides membership — can this service run for an hour without
-> constructing it — and all four types fail it.
+> constructing it — and every type in its sample fails it.
 
 The behaviour that records the first of these, from
 `src/BuildingBlocks/Common.Application/LoggingBehavior.cs`:
@@ -1425,15 +1427,15 @@ actionable — if the response is "acknowledge and ignore", delete it.
 | Contact read refused | any `notifications.contact.refused` in the last 30 min, longer than a row's longest backoff | The address row's form for Notifications' own owner read: the send worker's read of a customer's contact was refused by the identity provider, by the worker's own grant check, or by Keycloak's admin API ([ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)), so every notification whose customer has no fresh stored contact backs off and none is sent. The window is argued against `SendClaims`' backoff, which climbs the same `OutboxDispatcher` ladder as Shipping's; a page, because a refused read is never answered from a stored contact (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `contact-refused.md` |
 | Erasure requests overdue | any `privacy.erasure.overdue` above zero | An open erasure request past `Privacy:CompletionSlo` with a holder not yet counted ([ADR-092](adr/ADR-092-privacy-is-a-seventh-service-and-its-responder-set-is-fixed-when-a-request-is-raised.md)). Silence is the one outcome the choreography cannot tell from success, so a holder that never answers reads as one that was never asked; `privacy.erasure.overdue.missing` names the holders. No `for`, as the predicate is already an age; a ticket, since the request keeps the subject's id, a late answer still counts and waiting loses nothing (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `erasure-overdue.md` |
 | Unscanned shipments | any `shipping.shipments.unscanned` above zero | A shipment still `Booked`, never scanned by the carrier and with no cancellation awaiting its answer, `ShipmentStats.FirstScanAge` after its order's confirmation. The carrier answers an events read for a booking it has not scanned with 404, which Shipping reads as nothing yet, so an events route that has gone polls as healthy until `TrackingWorker.GiveUpAge` abandons the shipments: `shipping.carrier.not_yet_known` counts the 404s, but a backlog awaiting collection raises it too, so it takes no threshold alone. The age is [§9.6](09-messaging.md)'s despatch wait, the one collection bound the platform has decided; no `for`, as the predicate is already an age; a ticket, as the saga has raised, or is about to raise, each order for review and the row is still polled (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `unscanned-shipment.md` |
-| Payment pending overdue | any check of a payment that found it pending for longer than `ReconciliationMetrics.Overdue` | A payment Payments' worker asked its provider about ([ADR-252](adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)) has been pending longer than any wait an order has for one, so its order has given up on it or never learned to: a cancellation that did not reach the payment, or checks that find something they cannot apply. The age is the saga-age row's and argued as that row argues it, against the longest wait: it clears [§9.6](09-messaging.md)'s payment verdict re-armed once. The rule reads `payments.reconciliation.pending.age` at a bound the histogram exports, as *Delivery lag* reads its own; no `for`, as the predicate is already an age; a ticket, as the alerts below are, since the loop is what recovers and none of them stops an order by itself ([ADR-256](adr/ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)) (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `payment-pending.md` |
+| Payment pending overdue | any check of a payment that found it pending for longer than `ReconciliationMetrics.Overdue` | A payment Payments' worker asked its provider about ([ADR-252](adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)) has been pending longer than any wait an order has for one, so its order has given up on it or never learned to: a cancellation that did not reach the payment, or checks that find something they cannot apply. The age is argued against the longest wait an order has for its payment: it clears [§9.6](09-messaging.md)'s verdict re-armed once. The rule reads `payments.reconciliation.pending.age` at a bound the histogram exports, as *Delivery lag* reads its own; no `for`, as the predicate is already an age; a ticket, as the alerts below are, since the loop is what recovers and none of them stops an order by itself ([ADR-256](adr/ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)) (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `payment-pending.md` |
 | Payment needing a person | any `payments.reconciliation` check that came to an outcome `ReconciliationOutcomes.IsForAPerson` names | The provider holds money the payment's own record does not account for: another amount, a status that contradicts the verdict recorded, a report nothing applies ([ADR-246](adr/ADR-246-money-taken-in-one-step-and-not-returned-is-kept-unreturned-and-the-cancellation-that-follows-declines-nothing.md)), or money paid after a cancellation that did not all go back ([ADR-255](adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)). No retry changes what a provider says, so one is enough and the rule takes no threshold. **`increase` reads a series' first sample as nothing**, and the first such outcome after a restart is exactly a first sample, so the rule has a second branch for a series born inside its window. The window is twice `ReconciliationOptions.MaxInterval`, the wait such a payment is asked about again at, so the alert holds while the disagreement does, and money not returned is asked about until the provider shows it back or, past its grace, shows none ([ADR-261](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)) (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `payment-review.md` |
 | Payment notifications refused | more `refused` requests on a configured channel's `payments.notifications` than the rule's floor, and more than its `taken` | The notification ingress ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)) is turning a channel's deliveries away, so every verdict on it waits for the loop to ask; a channel collected on delivery has no loop, and a report refused there is recorded only if it is sent again ([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)). **Against `taken`, not against a rate**, because a refusal of somebody else's request is the ingress working: what marks the provider's own being refused is that nothing is taken beside them. The channel `unknown` is left out, as a path that names no channel is nobody's delivery, and `limited` and `unknown_reference` count on neither side, as the provider sends both again and a channel they hold back shows in the row below. The floor is a starting value with no baseline behind it, as §13.7's targets are (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `payment-notifications-refused.md` |
 | Payment notifications missing | more `payments.reconciliation` checks on a channel that came to `ReconciliationOutcomes.Settled` than the rule's floor, and more than its notifications `taken` | The same condition read from the loop's end, as *Delivery lag* is *Queue backlog*'s: a settled check is a verdict no notification delivered, so a channel settling more by being asked than by being told has notifications that are not arriving, whatever stopped them. It is the only row that sees a provider that has stopped calling, since an ingress nothing reaches counts nothing; a channel collected on delivery is never asked, so no row sees one that has stopped ([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)). The two counters are two hosts', so the rule groups by channel alone (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `payment-notifications-missing.md` |
 | Payment reconciliation faulting | a channel's `payments.reconciliation` checks coming to `ReconciliationWorker.Fault` more often than to every other outcome, for 25 min | The loop cannot get an answer on a channel: the provider is unreachable from the worker, its key is refused, or a payment names a channel the host dropped. **Nothing else says so**: the worker has no bus, so a fault there reaches no error queue, and `payments.provider.unavailable` counts a provider's outage but not a check refused before any call. The window outlasts `ReconciliationOptions.MaxInterval`, so one row faulting at the ceiling keeps the rule true, and the `for` outlasts the window by five minutes, so a fault shorter than that has left it before the rule fires (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `payment-reconciliation-faults.md` |
 | Payment refund overdue | any `payments.refunds.overdue` above zero | A refund the provider accepted and has not settled within `ReconciliationOptions.RefundOverdueAge`: a customer is owed the money, and nothing says it went back. A check that finds it unsettled comes to an outcome no row above reads, and the loop asks again until the payment's checks end, if they do. A refund of money collected on delivery is counted too, and is never asked about: only its channel's report settles it ([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)). **A gauge over the refunds and not a check's own reading**, so it still counts while the loop is switched off and once a refund's checks have ended. The age is configured, as it is the provider's and its banks' rather than the platform's; no `for`, as the predicate is already an age; a ticket, as no first hour returns the money sooner ([ADR-260](adr/ADR-260-a-refund-accepted-and-not-settled-within-an-age-is-counted-and-alerted-on-2424-amending-adr-256-and-adr-258.md)) (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `payment-refund-overdue.md` |
 | Payment capture failed | any `payments.captures` count whose outcome is `CaptureOutcome.Declined` or `CaptureOutcome.Voided` | An authorised payment's money was asked for and will not come: the provider refused for good, or the order's cancellation had released the hold. Where a despatch asked, the goods have left unpaid, and no retry follows, as the provider would replay its answer. **One is the whole condition**, so the rule takes no threshold and carries the second branch *Payment needing a person* has. It clears a window later with the order still unpaid, because the refusal is counted once and the review it raised is what stays ([ADR-261](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)). A capture that faults is not here: past its redeliveries it is *Error queue depth*'s. A ticket, as no first hour brings the money back (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `payment-capture-failed.md` |
-| Saga age | any saga unfinalised > 1 h **outside `Confirmed`**, or > 4 days **in** it | Orders are stuck. **The margin is argued against the longest wait rather than the set of them**, because a list of thresholds is the half that rots: the shortest in §9.6 is the five-minute reservation wait and the longest is a payment verdict at **thirty minutes** — armed at fifteen when `AuthorisePayment` is sent, and re-armed once when `Compensating` inherits it unanswered ([ADR-025](adr/ADR-025-a-saga-state-that-waits-on-two-services-finalises-on-neither-alone.md)) — so an hour still clears every one of them. The waits also compose along a path, and the margin survives that too. But the despatch wait is **three days** by design, three orders of magnitude further out, and an unqualified hour would page on the healthy path for most of a saga's real lifetime. A despatch that genuinely expires escalates to the row below, not to this one. **The state is named rather than described**: §9.6 has no `AwaitingDespatch`, because the saga arms `DespatchTimeout` on the transition *into* `Confirmed` — the order is confirmed and now waiting on Shipping. A selector spelled the way the description reads would match no series, exclude nothing, and page on every healthy confirmed order. **The four-day branch is not a refinement but the other half of the alert**: excluded outright, a `Confirmed` saga whose three-day timeout was never delivered is invisible here *and* to the row below, because that timeout is what creates the review row. Nothing would page at all (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `stuck-saga.md` |
-| Orders awaiting review | any row in `ordering.OrderReviews` older than 1 h | A saga escalated work the Ordering workflow cannot finish itself (§9.6) — a wait it could not compensate, an authorisation that landed while compensation was already under way, or a **confirmation** that did. **"Cannot finish itself" is not "has no contract to do"**: §3.2 gives Payments both its refunds and `OrderCancelled` to act on — what Ordering lacks is a way to *ask*. **Nor does every door follow a cancellation**: on two of the three none has happened yet, and **the second is not necessarily a customer cancelling**: compensation begins on a cancellation, a decline or the fifteen-minute payment timeout alike, so a slow PSP raises that row with nobody having cancelled anything. **Whether the saga has finalised is a property of the BRANCH that raised the row, not of the row and not reliably of the reason**: most are raised on the way out, while `payment_authorised_during_compensation` and `cancelled_after_confirmation` are raised mid-wait from `Compensating` and can sit beside a live instance. The reason alone is not enough because `cancelled_after_confirmation` is raised from `Confirmed` too, where it finalises, so one code spans both answers. **The branch is not quite enough either, and the narrowing runs in both directions** ([ADR-025](adr/ADR-025-a-saga-state-that-waits-on-two-services-finalises-on-neither-alone.md)): `Compensating` finalises on a join — the stock half settled *and* no payment verdict outstanding — so the branch raising `payment_authorised_during_compensation` finalises in the same transition when the stock half has already settled, and leaves the instance standing when it has not. "Raised mid-wait" does not imply a live instance, and a raised row does not imply a wait. What holds is the predicate: a branch whose `Finalize` is absent or conditional can outlive its row's first hour, and the instance is what says which. **Those are the cases the saga-age alert can reach, and it will not usually reach them either**: both thresholds are an hour, and every wait that can hold `Compensating` open ends well inside one — the release wait at ten minutes, and the payment verdict at thirty from `AuthorisePayment` — so the instance is normally gone before this row is old enough to page. The two coincide when a wait failed to arrive at all, which is why this row exists rather than being folded into the one above (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `order-review.md` |
+| Stuck process | any `business.process.overdue` above zero | An instance of a long-running process has been in one state for longer than its service says one may be ([ADR-277](adr/ADR-277-a-process-answers-its-state-in-one-shape-and-one-gauge-says-how-long-past-its-limit-it-is-2527.md)). **The limit is the process's own, one for each state**, so the rule names no state and no service: a wait of minutes and a wait of days are late by different amounts and stuck by the same one, zero. A state's limit is set past the timer that should have ended it, so this never pages for a slow peer the process already handles; it pages when the timer itself was lost, which nothing else sees (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) | `stuck-saga.md` |
+| Orders awaiting review | any row in `ordering.OrderReviews` older than 1 h | A saga escalated work the Ordering workflow cannot finish itself (§9.6) — a wait it could not compensate, an authorisation that landed while compensation was already under way, or a **confirmation** that did. **"Cannot finish itself" is not "has no contract to do"**: §3.2 gives Payments both its refunds and `OrderCancelled` to act on — what Ordering lacks is a way to *ask*. **Nor does every door follow a cancellation**: on two of the three none has happened yet, and **the second is not necessarily a customer cancelling**: compensation begins on a cancellation, a decline or the fifteen-minute payment timeout alike, so a slow PSP raises that row with nobody having cancelled anything. **Whether the saga has finalised is a property of the BRANCH that raised the row, not of the row and not reliably of the reason**: most are raised on the way out, while `payment_authorised_during_compensation` and `cancelled_after_confirmation` are raised mid-wait from `Compensating` and can sit beside a live instance. The reason alone is not enough because `cancelled_after_confirmation` is raised from `Confirmed` too, where it finalises, so one code spans both answers. **The branch is not quite enough either, and the narrowing runs in both directions** ([ADR-025](adr/ADR-025-a-saga-state-that-waits-on-two-services-finalises-on-neither-alone.md)): `Compensating` finalises on a join — the stock half settled *and* no payment verdict outstanding — so the branch raising `payment_authorised_during_compensation` finalises in the same transition when the stock half has already settled, and leaves the instance standing when it has not. "Raised mid-wait" does not imply a live instance, and a raised row does not imply a wait. What holds is the predicate: a branch whose `Finalize` is absent or conditional can outlive its row's first hour, and the instance is what says which. **Those are the cases the stuck-process alert can reach, and it will not usually reach them either**: every wait that can hold `Compensating` open ends well inside this row's hour — the release wait at ten minutes, and the payment verdict at thirty from `AuthorisePayment` — so the instance is normally gone before this row is old enough to page, and that alert waits an hour past the timer besides. The two coincide when a wait failed to arrive at all, which is why this row exists rather than being folded into the one above (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `order-review.md` |
 | Migration job failed | Helm `pre-install,pre-upgrade` hook non-zero, or a release stuck pending | The deploy stopped before any pod rolled ([§7.4](07-persistence.md)). On an **upgrade** the previous version is still serving, which is why nothing else fires — so this alert is the only signal. On a first **install** there is no previous version and no pod at all, so nothing else fires for the opposite reason: check which before promising availability | `migration-failure.md` |
 | Cache hit ratio collapse | hits ÷ (hits + misses) < 50% over 10 min. **The expression lives in the rule file, not here** — see below | Redis lost its working set; every miss becomes a database read, and the databases are sized for a warm cache (ADR-006) | `redis-cold.md` |
 | Business volume | `orders.placed` per hour drops > 50% vs the same hour last week | The most valuable alert here — it catches failures no technical metric detects. §6.6's worked case: `ordering.ProductPrices` has no row for a product, every order containing it is **refused by the domain**, and the result is a 422 `order.products_unavailable` the customer sees, no exception, no 5xx and no lag. **Not a 400, and the difference is where the on-call looks**: the request is well-formed and the validator passed it (§10.5 maps `Error.Rule` to 422, `ValidationException` to 400), so a 400 dashboard shows a path this request never took. Week-over-week rather than a fixed floor, because a volume alert without a seasonality model is the first pager people mute | `business-volume.md` |
@@ -1708,9 +1710,11 @@ Registration is the step that makes any of this exist, and `ValidateOnBuild`
 checks it only for a class something injects (§6.2). `MessagingMetrics` is
 injected by its consumers and the outbox dispatcher; `OutboxMetrics` by
 nothing but the initialiser below, which is what makes a container without
-it refuse to start. Both of Infrastructure's metrics types are registered in
-`Add<Service>Infrastructure`, from
-`src/Services/<Service>/<Service>.Infrastructure/DependencyInjection.cs`:
+it refuse to start. Both are registered in `Add<Service>Infrastructure`, from
+`src/Services/<Service>/<Service>.Infrastructure/DependencyInjection.cs`, and a
+service that keeps a process calls `AddProcessStats` beside them, which
+registers `ProcessMetrics` (*A process is watched from where it is registered*,
+below):
 
 ```csharp
         // §13.3's messaging instruments.
@@ -1760,12 +1764,14 @@ public sealed class MetricsInitialiser : IHostedService
         OutboxMetrics outbox,
         MessagingMetrics messaging,
         RequestMetrics requests,
-        OrderMetrics orders)
+        OrderMetrics orders,
+        ProcessMetrics processes)
     {
         ArgumentNullException.ThrowIfNull(outbox);
         ArgumentNullException.ThrowIfNull(messaging);
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(orders);
+        ArgumentNullException.ThrowIfNull(processes);
     }
 
     // `cancellationToken`, not `ct`: CA1725 keeps the interface's name, an error under ADR-019.
@@ -1807,8 +1813,8 @@ beside `MetricsInitialiser`, named for its host
 ([E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)).
 
 **The test for membership is not "is it a gauge".** It is *"can this service run
-for an hour without constructing it"* — and for each of the four types in the
-sample above the answer is yes, which is why **all four are there.** For
+for an hour without constructing it"* — and for each type in the sample above
+the answer is yes, which is why **every one of them is there.** For
 `MessagingMetrics` the yes is a host's that runs no outbox dispatcher: a
 dispatcher injects it, so a host that runs one builds it at start (§13.3). A
 type its host always builds at start may go in `NotForced` below instead, with
@@ -1917,19 +1923,18 @@ respects the cardinality rule in §13.3; `outbox.delivery.duration`'s adds
 > ratio — write the expression, not an invented metric name. A name that looks
 > like an instrument and is not is the hardest version of this to spot.
 
-### Three of them have no signal yet
+### Some of them have no signal yet
 
-Three of the conditions above read an instrument nothing publishes. That is
+Some of the conditions above read an instrument nothing publishes. That is
 this section's own callout coming true, and it is recorded here rather than
 resolved by quietly shipping rules that cannot fire:
 
 | Alert | What is owed |
 |---|---|
-| Saga age | A gauge over `ordering.OrderFulfilmentStates`. §9.6 persists every saga, so the reading is a query away — there is simply no instrument over it |
 | Orders awaiting review | A gauge over `ordering.OrderReviews`, which the `IX_OrderReviews_RaisedAt` index already exists for |
 | Cache hit ratio collapse | **An instrument, and only an instrument — see the callout below.** §13.2 registers the `Microsoft.Extensions.Caching.Hybrid` meter and the package publishes no meter at all |
 
-**The third row is the one worth pausing on**, because it is the failure mode
+**The cache row is the one worth pausing on**, because it is the failure mode
 this section warns about wearing its best disguise: the `AddMeter` line makes
 the signal look wired, and a reviewer checking "is the meter registered" gets a
 yes. A registered meter with no publisher is as silent as an unregistered one.
@@ -1942,7 +1947,7 @@ day one of these instruments lands, the gate goes red and names the rule to
 move. Every runbook exists regardless, per §13.9.
 
 > **The cache row is the one the self-clearing claim does not cover.** The
-> other two are owed a `Create*` call the gate can see in `src/`. This one is
+> other is owed a `Create*` call the gate can see in `src/`. This one is
 > owed an instrument, and a consumer is necessary and not sufficient: services
 > call `AddRedisConnections`, and the row is still unpublished.
 >
@@ -1963,9 +1968,23 @@ move. Every runbook exists regardless, per §13.9.
 > see, or a package that publishes a meter, **which no gate in this repository
 > can observe.** That second half is a residual, named rather than implied.
 
+### A process is watched from where it is registered
+
+`ProcessMetrics` in `Common.Infrastructure` is one gauge over every
+`IProcessStats` a host registers, each saying its process's name, the limit of
+each state and the age of the oldest instance in one. `AddProcessStats`
+registers the two together, so the stats are never there without their gauge,
+and the service's `MetricsInitialiser` takes `ProcessMetrics`, without which
+nothing builds it; the registration test above fails where it does not. The
+gauge is on a shared meter, so a service names none. **The limits
+decide what is watched**: a state left out of them is stuck in silence, and the
+service that owns the states holds the two lists equal with a test. A failed
+read drops every state of its process and logs which, since one state missing
+beside its neighbours' zeros reads as healthy.
+
 ### The gap is per service as well as per metric
 
-A fourth absence sits underneath all of this and is invisible to the checks
+A further absence sits underneath all of this and is invisible to the checks
 above, because they are about metric *names*. **The four loaded outbox alerts
 group `by (service_name)`, and a service that hosts §9.4's dispatcher and
 registers no `OutboxMetrics` is absent from every one of them.** Which

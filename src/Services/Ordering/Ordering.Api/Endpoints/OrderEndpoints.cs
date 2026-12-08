@@ -124,17 +124,8 @@ public static class OrderEndpoints
         // The saga's own word, not the buyer's: no customer is on the instance (ADR-028), so a staff permission
         // stands where an ownership check cannot, and no row is 404 for a finalised saga and an unknown order alike.
         group
-            .MapGet(
-                "/{id:guid}/saga",
-                async (Guid id, IDispatcher dispatcher, CancellationToken ct) =>
-                {
-                    SagaStateView? state = await dispatcher.QueryAsync(new GetSagaStateQuery(id), ct);
-
-                    return state is null ? Results.NotFound() : Results.Ok(state);
-                })
+            .MapProcessState("/{id:guid}/saga", id => new GetSagaStateQuery(id))
             .RequireAuthorization(OrderingPermissions.SagaRead)
-            .Produces<SagaStateView>()
-            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetOrderSagaState");
     }
 }

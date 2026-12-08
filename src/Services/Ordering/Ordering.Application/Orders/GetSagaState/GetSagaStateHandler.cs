@@ -18,7 +18,10 @@ public sealed class GetSagaStateHandler(IDbConnectionFactory connections)
                s.CurrentState,
                s.StartedAt,
                s.StateEnteredAt,
-               s.CancelReason
+               s.CancelReason,
+               s.PaymentVerdictOutstanding,
+               s.StockReleaseSettled,
+               s.CancellationObserved
         FROM ordering.OrderFulfilmentStates s
         WHERE s.CorrelationId = @OrderId;
         """;
@@ -27,7 +30,31 @@ public sealed class GetSagaStateHandler(IDbConnectionFactory connections)
     {
         using IDbConnection connection = connections.Create();
 
-        return await connection.QuerySingleOrDefaultAsync<SagaStateView>(
+        Row? row = await connection.QuerySingleOrDefaultAsync<Row>(
             new CommandDefinition(Sql, new { query.OrderId }, cancellationToken: ct));
+
+        return row is null
+            ? null
+            : new SagaStateView(
+                row.OrderId,
+                row.CurrentState,
+                row.StartedAt,
+                row.StateEnteredAt,
+                OrderFulfilmentProcess.WaitsFor(
+                    row.CurrentState,
+                    row.PaymentVerdictOutstanding,
+                    row.StockReleaseSettled,
+                    row.CancellationObserved),
+                row.CancelReason);
     }
+
+    private sealed record Row(
+        Guid OrderId,
+        string CurrentState,
+        DateTimeOffset StartedAt,
+        DateTimeOffset? StateEnteredAt,
+        string? CancelReason,
+        bool PaymentVerdictOutstanding,
+        bool StockReleaseSettled,
+        bool CancellationObserved);
 }

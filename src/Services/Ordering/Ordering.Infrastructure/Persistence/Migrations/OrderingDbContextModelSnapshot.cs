@@ -539,10 +539,10 @@ namespace Ordering.Infrastructure.Persistence.Migrations
 
                     b.HasKey("CorrelationId");
 
-                    b.HasIndex("StartedAt")
-                        .HasDatabaseName("IX_OrderFulfilmentStates_StartedAt");
+                    b.HasIndex("CurrentState", "StateEnteredAt")
+                        .HasDatabaseName("IX_OrderFulfilmentStates_CurrentState_StateEnteredAt");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("StartedAt"), new[] { "CurrentState" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CurrentState", "StateEnteredAt"), new[] { "StartedAt" });
 
                     b.ToTable("OrderFulfilmentStates", "ordering");
                 });

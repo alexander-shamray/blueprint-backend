@@ -2,97 +2,100 @@
 
 | | |
 |---|---|
-| Alert | `StuckSaga`, in `deploy/observability/alerts/awaiting-signal.yaml` — **not loaded yet** |
-| Condition | Unfinalised over an hour outside `Confirmed`, **or over four days in it** |
-| Signal | **Owed.** `ordering.saga.oldest_unfinalised.age` does not exist ([§13.6](../backend-architecture/13-observability.md)) |
+| Alert | `StuckProcess` |
+| Condition | An instance has been in one state for longer than its service's limit for it |
+| Signal | `business.process.overdue`, by `process` and `state` ([§13.6](../backend-architecture/13-observability.md)) |
 | Owner | The service team ([§13.8](../backend-architecture/13-observability.md)) |
 
-> **This alert cannot fire today, and that is recorded rather than hidden.**
-> Nothing publishes a saga-age instrument, so the rule lives in
-> `awaiting-signal.yaml` and is not loaded. The queries below work now — they
-> read the table directly — so this runbook is usable whether the alert exists
-> or not, which is the point of writing it before the signal lands.
+## Which process
+
+The rule is every service's
+([ADR-277](../backend-architecture/adr/ADR-277-a-process-answers-its-state-in-one-shape-and-one-gauge-says-how-long-past-its-limit-it-is-2527.md)),
+so read its `process` label first. `order-fulfilment` is Ordering's saga, and
+the rest of this page is its procedure. Another name is a process of the
+service the `service_name` label gives: that service's own `ProcessState` read
+says what one instance waits for, and its team keeps the procedure.
+
+**A series that is absent is a read that failed, not a healthy process.** The
+service logs `Overdue gauge read failed for process` at each collection it
+omits, and the queries below read the table directly either way.
 
 ## What it means
 
 An order has entered §9.6's fulfilment saga and stopped advancing. Payment may
 be taken, stock may be reserved, and nothing is moving it forward.
 
-**Why `Confirmed` has its own threshold rather than the hour.** Every other
-state is short: `AwaitingStock` times out in 5 minutes, `AwaitingConfirmation`
-in 10, `AwaitingPayment` in 15, and `Compensating` holds for at most 15 past
-the moment it is entered — its release wait is 10 minutes, and a payment
-verdict it is still owed is bounded by a 15-minute wait of its own. `Confirmed`
-is the wait on Shipping, and its timeout is **three days** by design — so an
-hour-old saga there is the healthy path, and the alert excludes it from the
-hourly branch. A despatch that genuinely expires escalates to
+**The limit is an hour past the timer that should have ended the state**, so
+each state has its own. `AwaitingStock` times out in 5 minutes,
+`AwaitingConfirmation` in 10, `AwaitingPayment` in 15, and `Compensating` holds
+for at most 15 past the moment it is entered — its release wait is 10 minutes,
+and a payment verdict it is still owed is bounded by a 15-minute wait of its
+own. `Confirmed` is the wait on Shipping, and its timeout is **three days** by
+design, so an hour there is the healthy path and the alert says nothing for
+three days and an hour. A despatch that genuinely expires escalates to
 [`order-review.md`](order-review.md), never here.
 
-**The four-day branch is what catches a lost timeout**, and it exists because
-excluding `Confirmed` outright left a hole with nothing on the other side of
-it. If the `DespatchTimeout` is never delivered — the scheduler failures below —
-the saga sits in `Confirmed` for ever, and `OrdersAwaitingReview` cannot fire
-either, because that timeout is what creates the review row. So:
+So the alert always says the same thing, **a timer fired late, was lost, or
+moved nothing**, and the `state` label says which:
 
-- **Fired on the hourly branch** → a short wait is overdue. Read the table
-  below for which peer owes an answer.
-- **Fired on the four-day branch** → the despatch deadline itself passed
-  without escalating. Go straight to the scheduler section; this is a lost
+- **A short state** → read the table below for which peer owes the answer, and
+  why the timer behind it did not act.
+- **`Confirmed`** → the despatch deadline itself passed without escalating, and
+  `OrdersAwaitingReview` cannot fire for it, because that timeout is what
+  creates the review row. Go straight to the scheduler section; this is a lost
   timeout, not a slow shipper.
 
 ## Find them
 
 **For one order, ask the service first**: `GET /api/v1/orders/{id}/saga` with
-an `orders:saga-read` token answers the row's `currentState`, `startedAt`,
-`stateEnteredAt` and `cancelReason` without database access, and
+an `orders:saga-read` token answers the instance's `state`, `since` when, what
+it `waitsFor`, `startedAt` and `cancelReason` without database access, and
 [§9.6](../backend-architecture/09-messaging.md)'s *Reading the saga's state*
-says which buyer status agrees with each state. The query below is for the
-many, and for the flags that read does not carry.
+says what each code in `waitsFor` is and which buyer status agrees with each
+state. The query below is for the many, and for the flags that read does not
+carry.
 
 The state machine persists to `ordering.OrderFulfilmentStates` through
 MassTransit's EF repository (§9.6).
 
 ```sql
 SELECT
-    OrderId      = CorrelationId,
-    CurrentState,
-    StartedAt,
-    AgeMinutes   = DATEDIFF(minute, StartedAt, SYSDATETIMEOFFSET()),
-    StateEnteredAt,
-    InStateMinutes = DATEDIFF(minute, StateEnteredAt, SYSDATETIMEOFFSET()),
-    CancelReason,
-    PaymentVerdictOutstanding,
-    StockReleaseSettled,
-    CancellationObserved
-FROM ordering.OrderFulfilmentStates
-WHERE (CurrentState <> 'Confirmed'
-        AND DATEDIFF(minute, StartedAt, SYSDATETIMEOFFSET()) > 60)
-    OR (CurrentState = 'Confirmed'
-        AND DATEDIFF(minute, StartedAt, SYSDATETIMEOFFSET()) > 5760)
-ORDER BY StartedAt;
+    OrderId        = s.CorrelationId,
+    s.CurrentState,
+    s.StartedAt,
+    s.StateEnteredAt,
+    OverdueMinutes = DATEDIFF(minute, COALESCE(s.StateEnteredAt, s.StartedAt), SYSDATETIMEOFFSET()) - l.Minutes,
+    s.CancelReason,
+    s.PaymentVerdictOutstanding,
+    s.StockReleaseSettled,
+    s.CancellationObserved
+FROM ordering.OrderFulfilmentStates s
+INNER JOIN (
+    VALUES
+        ('AwaitingStock', 65),
+        ('AwaitingPayment', 75),
+        ('AwaitingConfirmation', 70),
+        ('Confirmed', 4380),
+        ('Compensating', 75)
+) l (State, Minutes)
+    ON l.State = s.CurrentState
+WHERE DATEDIFF(minute, COALESCE(s.StateEnteredAt, s.StartedAt), SYSDATETIMEOFFSET()) >= l.Minutes
+ORDER BY OverdueMinutes DESC;
 ```
 
-**Read `AgeMinutes` as the order's age and `InStateMinutes` as how long it
-has sat in `CurrentState`.** The rows are selected, and the alert is defined, on
-the first; the second is the one to compare with the timeouts in the table
-below. `StateEnteredAt` is `NULL` for an instance an older release wrote, so
-`InStateMinutes` is `NULL` there too and means unknown, never `AgeMinutes`: the
-instance may have sat in its state for most of its life. Through a rolling
-deploy a non-null value can also be older than the last transition, until that
-instance's next transition under the new release ([§9.6](../backend-architecture/09-messaging.md), *Reading the saga's
-state*). The alert stays on `StartedAt`: keying it on `StateEnteredAt` needs a
-rule for `NULL` rows and a new index, because the current one is on `StartedAt`,
-and that is a change to [§13.6](../backend-architecture/13-observability.md)'s row, not to this runbook.
-
-**Both branches, because the alert has both.** An earlier version of this query
-excluded `Confirmed` outright — so when the four-day branch paged, the first
-diagnostic a responder ran returned no rows at all and the saga that caused the
-page was the one row it could not show. 5760 minutes is the four days.
+**The minutes are the limits the gauge uses**, each the state's longest timer
+and `FulfilmentProcessStats.Margin`; a host that sets a delay under `Saga` has
+moved its own limit with it, and the list here has not moved. `StateEnteredAt`
+is `NULL` for an instance an older release wrote. The gauge and this query then
+count from `StartedAt`, which is early by at most the waits before the state
+and never late; read that row's `OverdueMinutes` as an upper bound. Through a
+rolling deploy a non-null value can also be older than the last transition,
+until that instance's next transition under the new release
+([§9.6](../backend-architecture/09-messaging.md), *Reading the saga's state*).
 
 **A finalised saga has no row.** MassTransit deletes the instance on
 `Finalize`, so anything this returns is by definition unfinalised and the query
-needs no completion predicate — which is also why the alert's condition is
-phrased as an age rather than as a state count.
+needs no completion predicate.
 
 **`PaymentVerdictOutstanding` and `StockReleaseSettled` are the diagnosis for
 a `Compensating` row and say nothing anywhere else.** That state finalises only
@@ -180,30 +183,27 @@ forward transition in those states asks before acting (#143):
   gone. An `OrderConfirmed` in `AwaitingConfirmation` raises the same row and
   then **transitions to `Confirmed`**, so the instance is **alive** and can
   sit out the three-day despatch wait — which is the one path where this flag
-  and a long-lived row go together, and the reason `Confirmed` has its own
-  four-day branch in this alert rather than the hour.
+  and a long-lived row go together.
 
   So a row in `Confirmed` with `CancellationObserved = 1` is **not** an
   instance sitting still because of the flag: it is waiting on Shipping, as
   any confirmed order does, with a cancellation already escalated. Read the
   `OrderReviews` row before treating it as a stall.
 
-**Past the hour this alert measures, an instance withholding a forward step is
+**Past the limit this alert measures, an instance withholding a forward step is
 a missing timeout rather than a missing cancellation.** Both backstops are
-minutes long, so an hour-old instance in `AwaitingStock` or `AwaitingPayment`
-has outlived the wait that was supposed to end it whatever the flag says — the
-scheduler section below is the procedure, and the cancellation is the second
-thing to chase rather than the first.
+minutes long, so an instance an hour past one in `AwaitingStock` or
+`AwaitingPayment` has outlived the wait that was supposed to end it whatever
+the flag says — the scheduler section below is the procedure, and the
+cancellation is the second thing to chase rather than the first.
 
 **A saga older than every timeout its state is waiting on is a timeout that
 did not arrive**, and that is a different fault from the peer being slow. It
 is still the first thing to check, because it has one cause far more often
-than not. For `Compensating` "every timeout" means both of them, and neither
-is measured from the `StartedAt` the query reports — that column is when the
-order was placed. Read `StockReleaseSettled` and `PaymentVerdictOutstanding`
-instead: they answer the same question without the arithmetic. Past the hour
-this alert measures, both waits have long expired either way, so a live
-`Compensating` instance there is a missing timeout whichever half is open.
+than not. For `Compensating` "every timeout" means both of them, so read
+`StockReleaseSettled` and `PaymentVerdictOutstanding` for which half is open.
+Past the limit this alert measures, both waits have long expired either way, so
+a live `Compensating` instance there is a missing timeout whichever it is.
 
 **`AwaitingConfirmation` is the exception to everything below, because there is
 no peer.** The saga sent `ConfirmOrder` to Ordering's own `ordering-commands`

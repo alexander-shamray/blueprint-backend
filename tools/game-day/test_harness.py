@@ -401,7 +401,7 @@ class SinceCause(unittest.TestCase):
 class Cli(unittest.TestCase):
     def test_an_unknown_runbook_is_an_error(self):
         with self.assertRaises(harness.GameDayError):
-            game_day.load("stuck-saga")
+            game_day.load("order-review")
 
     def test_a_known_runbook_loads_with_or_without_its_suffix(self):
         self.assertEqual("outbox-broker.md", game_day.load("outbox-broker").RUNBOOK)
@@ -427,7 +427,7 @@ class Cli(unittest.TestCase):
     def test_the_matrix_keeps_named_runbooks_and_refuses_one_without_a_script(self):
         self.assertEqual(["error-queue", "latency"], game_day.matrix("error-queue  latency.md"))
         self.assertEqual(["error-queue", "latency"], game_day.matrix("error-queue latency error-queue.md"))
-        for names in ("error-queue stuck-saga", "  "):
+        for names in ("error-queue order-review", "  "):
             with self.subTest(names):
                 with self.assertRaises(harness.GameDayError):
                     game_day.matrix(names)
@@ -441,7 +441,7 @@ class Cli(unittest.TestCase):
             self.assertEqual(0, game_day.main(["--matrix", "error-queue"]))
         self.assertEqual('runbooks=["error-queue"]\n', out.getvalue())
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(2, game_day.main(["--matrix", "stuck-saga"]))
+            self.assertEqual(2, game_day.main(["--matrix", "order-review"]))
 
     def test_the_workflow_plans_its_matrix_with_this_and_runs_one_runbook_a_job(self):
         workflow = (harness.ROOT / ".github" / "workflows" / "game-day.yml").read_text(encoding="utf-8")

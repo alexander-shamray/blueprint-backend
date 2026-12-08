@@ -67,7 +67,8 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
             "_BucketInboxStateCleanupIndex",
             "_DropInboxHandledAtIndex",
             "_IncludeProcessedAtInClaimIndex",
-            "_AddOrderListIndexes"
+            "_AddOrderListIndexes",
+            "_IndexSagaStateAge"
         ];
 
         string[] applied = await fixture.AppliedMigrationsAsync();

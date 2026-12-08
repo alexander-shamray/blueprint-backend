@@ -781,7 +781,7 @@ class Console(unittest.TestCase):
 
     def test_the_text_list_still_says_why_a_runbook_has_no_script(self):
         _, out, _ = self.run_main("--list")
-        self.assertIn("stuck-saga.md", out)
+        self.assertIn("order-review.md", out)
         self.assertIn("NOT_ON_COMPOSE", out)
 
     def test_cause_and_restore_end_on_a_line_of_their_own_and_exit_by_their_findings(self):
@@ -798,7 +798,7 @@ class Console(unittest.TestCase):
     def test_a_runbook_without_a_script_is_exit_2_for_both_and_no_stack_is_touched(self):
         for flag in ("--cause", "--restore"):
             with self.subTest(flag):
-                code, _, err = self.run_main("stuck-saga", flag)
+                code, _, err = self.run_main("order-review", flag)
                 self.assertEqual(2, code)
                 self.assertIn("no script", err)
 
