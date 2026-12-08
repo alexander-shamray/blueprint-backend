@@ -1286,7 +1286,11 @@ Rules for the read side:
   does not bound**, and cursor-based by
   default. There is no such thing as a small table in production.
 
-  The exception is narrow and has exactly one instance: a query the caller
+  There are two exceptions, both narrow. One is a collection its own write
+  bounds: the save that would pass the bound is refused, so the read is never
+  larger than a page
+  ([ADR-272](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md)).
+  The other has exactly one instance: a query the caller
   bounds by *enumerating* what it wants — in the reference domain, Catalog's
   `GetPrices`
   ([E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)),

@@ -1685,9 +1685,11 @@ consumer builds against.
 | Service receives | `/v1/saved-address` |
 | Gateway matches, for both | `/bff/v1/{**catch-all}` |
 
-It needs no gateway change, and the subject is the principal's, the client
-mints `id`, a GUID, and a repeated `PUT` or `DELETE` leaves the state the first
-left, all by [§10.9](10-api-gateway.md#109-a-per-subject-resource).
+It needs no gateway change
+([§10.7](10-api-gateway.md#107-a-projection-read-and-its-event-stream)). The
+subject is the principal's, the client mints `id`, a GUID, and a repeated `PUT`
+or `DELETE` leaves the state the first left, all by
+[§10.9](10-api-gateway.md#109-a-per-subject-resource).
 
 **The book.** `GET` answers 200 with `addresses`, the latest saved first and
 empty where there are none, each an `id` and an `address`. `PUT` answers 200
@@ -1709,15 +1711,15 @@ replaces the whole address, so a detail it leaves out is cleared. An order
 does not carry the details: a request that includes them is accepted, and they
 are dropped.
 
-**The address is validated by the rule an order applies and by no more.** A
-`line1`, a `city` and a `postalCode` are present, a `country` is two ASCII
-letters (ISO 3166-1 alpha-2, in either case, stored in upper case), each
+**The order's own fields are validated by the rule an order applies and by no
+more.** A `line1`, a `city` and a `postalCode` are present, a `country` is two
+ASCII letters (ISO 3166-1 alpha-2, in either case, stored in upper case), each
 part fits the width the order's own validator admits and holds no control,
 format, line or paragraph separator character
 ([ADR-213](adr/ADR-213-an-address-part-holds-no-control-format-or-separator-character-2166-amending-adr-107.md)),
-so an address that saves is one an order accepts. A postcode's format is
-never checked, because no format is every country's. A `line2` that is blank
-is stored as none, and every part is trimmed, as an order stores an address.
+so an address that saves is one an order accepts. A postcode's format is never
+checked, because no format is every country's. A `line2` that is blank is stored
+as none, and every part is trimmed, as an order stores an address.
 
 **A detail is held to the same text rule and to `AddressLimits`' widths**, so a
 `courierComment` is one line. A latitude and a longitude are sent together or

@@ -8,7 +8,9 @@ delete one ([E.6.12](../appendix-e-reference-domain.md#e612-the-saved-delivery-a
 **The client mints the address id**, so a save is a `PUT` that a repeat
 leaves as it was, and the key begins with the customer, so an id names a row
 in its own customer's book and nothing in another's. A save under a new id in
-a full book is refused, and one under an id already there replaces it.
+a full book is refused, and one under an id already there replaces it. The
+read is not paged: [§6.5](../06-cqrs.md) excepts a collection its own write
+bounds, because a cursor over fewer rows than a page has nothing to turn to.
 
 **An address carries optional delivery details**: an apartment, an entrance,
 a floor, an entry code, a comment for the courier, whether to leave the
@@ -48,14 +50,15 @@ never in a refusal's text, as ADR-107 has every part, and nothing encrypts it
 beyond what encrypts the database. **The version before this one matches a
 customer's rows by customer alone**, so against a book of several its
 `GET /v1/saved-address` fails and its `PUT` writes the one address over them
-all. A client therefore calls `/v1/saved-addresses` only once every replica
-serves it, which it has to wait for anyway since the earlier version answers
-404 there, and a rollback past this record after that risks those customers'
-saved addresses. A client that knows the single route alone sees none of the
-others. **The order's address does not carry the details**: an order request
-that includes them is accepted and they are dropped, so until the order
-stores them they reach no courier. The saved address is still a prefill and
-an input to nothing.
+all. It does not know the details either, so its `PUT` over an address that has
+them leaves the old door's code and coordinates beside the new street. A client
+therefore calls `/v1/saved-addresses`, or sends a detail on either route, only
+once every replica runs this version, and a rollback past this record after
+that risks those customers' saved addresses. A client that knows the single
+route alone sees none of the others. **The order's address does not carry the
+details**: an order request that includes them is accepted and they are dropped,
+so until the order stores them they reach no courier. The saved address is still
+a prefill and an input to nothing.
 
 ---
 

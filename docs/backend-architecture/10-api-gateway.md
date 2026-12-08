@@ -1359,14 +1359,16 @@ it, or was erased — three states a client cannot and need not tell apart; a
 id.** `PUT` and `DELETE` name one item, with the semantics above, so a save
 whose reply was lost is repeated without an idempotency key. The row's key
 begins with the subject, so an id is unique within one subject's items and
-another's names nothing in them. The number a subject keeps is bounded, so the
-`GET` answers them all, unpaged and empty where there are none, and a `PUT`
-under a new id past the bound is §10.5's 422 with a code.
+another's names nothing in them. The number a subject keeps is bounded by the
+save, so the `GET` answers them all, unpaged by
+[§6.5](06-cqrs.md)'s exception and empty where there are none, and a `PUT` under
+a new id past the bound is §10.5's 422 with a code.
 
-**The body is validated by the rule the dependent write applies and by no
-more**, so a value that saves is one that write accepts. A format no value
-set shares is never checked, and a value outside the rule answers 400 in §10.5's
-`Error` vocabulary, naming the field and never repeating the value.
+**A field the dependent write takes is validated by the rule that write applies
+and by no more**, so a value that saves is one that write accepts. A field it
+does not take is held to bounds of the resource's own. A format no value set
+shares is never checked, and a value outside the rule answers §10.5's
+validation 400, which names the field and never repeats the value.
 
 **A prefill is an input to nothing.** The dependent write still carries the
 value in its own request and its contract does not change, so a saved value that
