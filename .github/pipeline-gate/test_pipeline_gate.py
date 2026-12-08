@@ -783,7 +783,7 @@ RETRIED_SBOM = retried(SBOM_STEP, "sbom", "SBOM")
 
 
 def renamed(second_name: str) -> str:
-    """The retried SBOM step, each attempt naming its artifact."""
+    """The retried SBOM step, each attempt naming its artefact."""
     named = retried(SBOM_STEP + "          artifact-name: sbom-first\n", "sbom", "SBOM")
     head, tail = named.rsplit("artifact-name: sbom-first", 1)
     return head + f"artifact-name: {second_name}" + tail
@@ -896,7 +896,7 @@ class RetryTests(Fixture):
         self.assertIn("not what the first attempt does", problems[0])
 
     def test_a_second_sbom_attempt_may_upload_under_its_own_name(self) -> None:
-        """An upload refuses a name the run holds, and the first attempt may have landed its artifact."""
+        """An upload refuses a name the run holds, and the first attempt may have landed its artefact."""
         self.assertEqual(pipeline_gate.check_retries(WORKFLOW.replace(SBOM_STEP, renamed("sbom-second"))), [])
 
     def test_a_second_sbom_attempt_may_not_drop_or_blank_the_name(self) -> None:
