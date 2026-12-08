@@ -18,16 +18,29 @@ internal static partial class Reading
             throw new ConformanceException(rule);
     }
 
-    /// <summary>An answer whose HTTP status and stated status are these two.</summary>
-    public static void Answered(Answer answer, HttpStatusCode status, string stated, string act) =>
+    /// <summary>An answer of these two statuses, whose <paramref name="unread"/> members are text where given.</summary>
+    public static void Answered(
+        Answer answer,
+        HttpStatusCode status,
+        string stated,
+        string act,
+        params string[] unread)
+    {
         Expect(
             answer.Status == status && answer.Text("status") == stated,
             $"{act} answered {(int)answer.Status} with status '{answer.Text("status")}', not {(int)status} {stated}.");
 
+        foreach (string member in unread)
+            Expect(
+                !answer.Body!.Value.TryGetProperty(member, out JsonElement value) ||
+                value.ValueKind is JsonValueKind.String or JsonValueKind.Null,
+                $"{act} answered a {member} that is neither text nor null, and Shipping reads no such answer.");
+    }
+
     /// <summary>A 201 to a booking; answers its reference and its tracking number.</summary>
     public static (string Reference, string TrackingNumber) Booked(Answer answer, string act)
     {
-        Answered(answer, HttpStatusCode.Created, "booked", act);
+        Answered(answer, HttpStatusCode.Created, "booked", act, "code");
         string? reference = answer.Text("reference");
         Expect(
             Visible(reference, Figures.MaxReferenceLength) && reference is not ("." or ".."),
@@ -46,7 +59,7 @@ internal static partial class Reading
     /// <summary>A refusal of a booking: 422, <c>refused</c> and a code; answers the code.</summary>
     public static string Refused(Answer answer, string act)
     {
-        Answered(answer, HttpStatusCode.UnprocessableEntity, "refused", act);
+        Answered(answer, HttpStatusCode.UnprocessableEntity, "refused", act, "reference", "trackingNumber");
         string? code = answer.Text("code");
         Expect(
             Visible(code, Figures.MaxCodeLength),

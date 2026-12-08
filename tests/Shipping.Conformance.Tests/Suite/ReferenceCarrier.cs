@@ -19,6 +19,7 @@ public enum Flaw
     OneReferenceForAll,
     RefusesAnUnnamedMember,
     RefusalHasNoCode,
+    UnreadMemberIsNoText,
     TakesAnyKey,
     RemembersARefusedKey,
     CancelsOnce,
@@ -120,6 +121,9 @@ public sealed class ReferenceCarrier : IAsyncDisposable
                 return Results.Redirect($"{request.Path}?again", preserveMethod: true);
 
             (int status, JsonObject answer) = run(sent.Length == 0 ? [] : JsonNode.Parse(sent)!.AsObject());
+            if (_flaw == Flaw.UnreadMemberIsNoText)
+                answer[status == StatusCodes.Status422UnprocessableEntity ? "reference" : "code"] = 0;
+
             if (_flaw is not (Flaw.ReplayBooksAnother or Flaw.CancelsOnce))
                 _answers[key] = (status, answer);
 
