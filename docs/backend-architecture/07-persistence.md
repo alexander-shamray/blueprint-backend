@@ -495,18 +495,15 @@ public interface IDomainEventCollector
 }
 ```
 
-Each service that raises domain events implements it over its own context.
-The shape is an `EfDomainEventCollector` in the service's
-`Infrastructure/Persistence` folder, under the root namespace `Service` as in
-§5.2 (the reference domain's is in
-[E.3.2](appendix-e-reference-domain.md#e32-7-persistence)),
-and it clears as it collects, so a second call returns only the events raised
-since the first:
+The EF Core implementation is one type for every service that raises domain
+events, `Common.Infrastructure/Persistence/EfDomainEventCollector.cs`, over the
+`DbContext` alias [§6.3](06-cqrs.md)'s unit of work also takes. It clears as it
+collects, so a second call returns only the events raised since the first:
 
 ```csharp
-namespace Service.Infrastructure.Persistence;
+namespace Common.Infrastructure.Persistence;
 
-internal sealed class EfDomainEventCollector(ServiceDbContext db) : IDomainEventCollector
+public sealed class EfDomainEventCollector(DbContext db) : IDomainEventCollector
 {
     public IReadOnlyList<IDomainEvent> CollectAndClear()
     {

@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using Common.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Notifications.Application.Preferences;

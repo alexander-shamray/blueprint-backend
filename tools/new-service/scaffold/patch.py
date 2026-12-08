@@ -967,6 +967,11 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "src/Services/Catalog/Catalog.Infrastructure/Catalog.Infrastructure.csproj": (
         (
+            "    <!-- SqlConnectionStringBuilder, for the gauges' bounded connect (§13.6); the EF provider carries it too. -->\n"
+            "    <PackageReference Include=\"Microsoft.Data.SqlClient\" />\n",
+            "",
+        ),
+        (
             "  <!-- Domain and Application, and any package besides, per §4.2's third row. -->\n",
             "  <!-- Application, and any package besides, per §4.2's third row; §4.1 gives this service no Domain. -->\n",
         ),
