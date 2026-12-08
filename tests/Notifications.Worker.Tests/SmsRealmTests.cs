@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Notifications.Worker.Tests;
 
-/// <summary>The shipped realm's user profile keeps a customer from editing the number their messages go to.</summary>
+/// <summary>The shipped realm's user profile keeps a customer from editing their number or its flag.</summary>
 /// <remarks>ADR-270: Keycloak never clears the verified flag, so an edited number would keep its predecessor's.</remarks>
 public sealed class SmsRealmTests
 {
