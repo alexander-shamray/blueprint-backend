@@ -1024,6 +1024,7 @@ one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 | Payment provider, one hop per channel ([ADR-234](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)) | Payments' consumers | the channel's provider, over [the neutral protocol](../protocols/README.md) | `Payments.Infrastructure/Provider/ProviderHop.cs` |
 | Carrier | Shipping's worker | the carrier | `Shipping.Infrastructure/Carrier/CarrierHop.cs` |
 | Mail relay | Notifications' worker | the relay | `Notifications.Infrastructure/Mail/MailHop.cs` |
+| SMS provider ([ADR-269](adr/ADR-269-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)) | Notifications' worker | the provider, over [the neutral protocol](../protocols/README.md) | `Notifications.Infrastructure/Sms/SmsHop.cs` |
 | FCM | Notifications' worker | FCM, and Google's token endpoint | `Notifications.Infrastructure/Push/FcmHop.cs` |
 | APNs | Notifications' worker | APNs | `Notifications.Infrastructure/Push/ApnsHop.cs` |
 | Model provider | `Web.Bff`'s assistant turn, and its status route's cached probe; off by default | the AI assistant's provider | `src/BFF/Web.Bff/Assistant/AnthropicProviderFactory.cs`, the SDK's own client ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)) |
@@ -1071,7 +1072,9 @@ deletes the device row in the transaction that ends the delivery
 ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md),
 [ADR-121](adr/ADR-121-a-sign-out-above-a-cleared-device-row-moves-its-sequence-whoever-sends-it-and-an-invalid-token-answer-keeps-the-row-1034-474.md)).
 Each is a third party behind its own breaker, so one provider's
-outage parks its own platform and neither mail nor the other provider.
+outage parks its own platform and neither mail nor the other provider. The SMS
+hop is registered while a provider is named, and `SendWorker` calls it; its
+breaker parks SMS notices alone, as the relay's parks mail.
 
 ### E.5.5 The retry ladders
 
@@ -1788,13 +1791,14 @@ follows is the wire contract.
 It needs no gateway change. A topic is one of the seven order events, by its
 template key — `order-placed`, `order-confirmed`, `order-cancelled`,
 `payment-declined`, `payment-refunded`, `shipment-dispatched` and
-`shipment-delivered` — and a channel is `email` or `push`. The owning service's
-`ConsentVocabulary` holds the list, and `PreferenceRules` is the BFF's check
-against it. The subject is the caller's, as on
-[§10.10](10-api-gateway.md#1010-a-write-forwarded-to-the-owning-service)'s routes.
+`shipment-delivered` — and a channel is `email`, `push` or `sms`. The owning
+service's `ConsentVocabulary` holds the list, and `PreferenceRules` is the BFF's
+check against it. The subject is the caller's, as on
+[§10.10](10-api-gateway.md#1010-a-write-forwarded-to-the-owning-service)'s
+routes.
 
 **A `GET` reads every pair**, topic by topic in that order and each topic's
-two channels, as `{ "preferences": [ … ] }`. A pair carries `topic`,
+three channels, as `{ "preferences": [ … ] }`. A pair carries `topic`,
 `channel`, `optedIn` and `source`: `required` for a pair the deployment is
 obliged to send, `default` for one with no entry, and `set` for one the
 subject set. A set pair alone carries `setAt` and `version`, the id of its
@@ -1860,6 +1864,10 @@ neutral payment protocol `docs/protocols/` owns. It runs in the unit stage
 on the payment simulator it starts in process, and its README owns what it
 is given and how a connector is held to it
 ([ADR-259](adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)).
+The neutral SMS protocol has no such suite yet, because no chart can name a
+provider ([ADR-269](adr/ADR-269-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)):
+`Notifications.Worker.Tests` holds its document and its simulator to the
+adapter.
 
 ### E.7.2 The fixture and the suites it serves
 
@@ -2411,8 +2419,8 @@ wait beside it rather than the pass's. For Shipping and Notifications alike,
 the backlog procedure of [`queue-backlog.md`](../runbooks/queue-backlog.md) is
 the cue
 ([ADR-063](adr/ADR-063-a-worker-that-waits-on-a-third-party-is-scaled-by-hand.md)),
-and the ceiling is the carrier's, the relay's or a push provider's rate limit
-rather than the queue's depth.
+and the ceiling is the carrier's, the relay's, the SMS provider's or a push
+provider's rate limit rather than the queue's depth.
 
 ### E.9.4 The options a worker binds
 
@@ -2443,7 +2451,8 @@ section that no environment ever sets and nothing checks.
 §15.4's inventory holds the keys every host shares, the gateway's own and the
 identity grant of a host that calls out. These are the keys one service's code
 reads and §15.4 does not list, in the same columns. A key joins a chart when its
-host's code reads it, and the host refuses to start without a required one.
+host's code reads it, the two `Sms__` keys excepted until ADR-269's hold can be
+written, and the host refuses to start without a required one.
 
 | Key | Kind | Source | Required |
 |---|---|---|---|
@@ -2484,13 +2493,15 @@ host's code reads it, and the host refuses to start without a required one.
 | `Jurisdiction__ContactRetention` | Config | Helm `jurisdiction.contactRetention` → ConfigMap | ✓ — **Notifications only**; ADR-052's contact row's window, refused at start when shorter than `ContactOptions.StaleCeiling` |
 | `Jurisdiction__OrderRetention` | Config | Helm `jurisdiction.orderRetention` → ConfigMap | ✓ — **Notifications only**; the order record's window, and the host refuses to start without it |
 | `Jurisdiction__ConsentRetention` | Config | Helm `jurisdiction.consentRetention` → ConfigMap | ✓ — **Notifications' worker only**; [ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)'s statutory window for a consent entry once it stops being current, kept longer while a kept send names it or the entry it ended, and the host refuses to start without it |
-| `Jurisdiction__Required__0…n` | Config | Helm `jurisdiction.required` → ConfigMap, in both Notifications charts | ✓ **in the chart** — **Notifications only, both hosts**; ADR-120's topic/channel pairs the deployment is obliged to send, which take no preference. The charts refuse it unstated and take `[]` as none; a host reads it absent as none, since configuration binds no key for an empty list, and refuses a pair outside the vocabulary or the service class at start. The reference values require the email of all seven topics |
+| `Jurisdiction__Required__0…n` | Config | Helm `jurisdiction.required` → ConfigMap, in both Notifications charts | ✓ **in the chart** — **Notifications only, both hosts**; ADR-120's topic/channel pairs the deployment is obliged to send, which take no preference. The charts refuse it unstated and take `[]` as none; a host reads it absent as none, since configuration binds no key for an empty list, and refuses a pair outside the vocabulary or the service class at start, and the worker an SMS pair while no SMS provider is named. The reference values require the email of all seven topics |
 | `Fcm__BaseUrl`, `__TokenUri` | Config | Helm `fcm.baseUrl`, `fcm.tokenUri` → ConfigMap, defaulted in the chart to Google's | ✓ **while an `fcm` app is named** — **Notifications' worker only**; FCM's API and the token endpoint the signed assertion is exchanged at, HTTPS outside Development |
 | `Fcm__ProjectId`, `__ClientEmail` | Config | Helm `fcm.projectId`, `fcm.clientEmail` → ConfigMap | ✓ **while an `fcm` app is named** — **Notifications' worker only**; the Firebase project sent to and the service account the assertion is issued by |
 | `Fcm__PrivateKey` | Secret | Helm `fcm.privateKeySecretRef` → External Secrets | ✓ **outside Development, while an `fcm` app is named** — **Notifications' worker only**; the service account's RSA key, generated by the worker in Development and absent in Compose |
 | `Apns__BaseUrl` | Config | Helm `apns.baseUrl` → ConfigMap, defaulted in the chart to Apple's production host | ✓ **while an `apns` app is named** — **Notifications' worker only**; HTTPS and HTTP/2 outside Development |
 | `Apns__TeamId`, `__KeyId` | Config | Helm `apns.teamId`, `apns.keyId` → ConfigMap | ✓ **while an `apns` app is named** — **Notifications' worker only**; the provider token's issuer and its signing key's id |
 | `Apns__PrivateKey` | Secret | Helm `apns.privateKeySecretRef` → External Secrets | ✓ **outside Development, while an `apns` app is named** — **Notifications' worker only**; the team's P-256 signing key, generated by the worker in Development and absent in Compose |
+| `Sms__BaseUrl` | Config | Compose alone; no chart carries it yet ([ADR-269](adr/ADR-269-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)) | — **Notifications' worker only**; the SMS provider's address, HTTPS outside Development. Set with the key or not at all, and absent, the deployment sends no SMS |
+| `Sms__ApiKey` | Secret | Compose alone, as above | — **Notifications' worker only**; the key the provider knows this host by, set with the address or not at all |
 | `Delivery__GiveUpAge` | Config | Helm `delivery.giveUpAge` → ConfigMap, defaulted in the chart | ✓ — **Notifications only**; [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s give-up age for a notification still pending, past which it is undeliverable with the reason `NotificationReasons.GaveUp`; the host refuses to start without it, or with one longer than `RetentionPolicy.InboxWindow` |
 
 ---
