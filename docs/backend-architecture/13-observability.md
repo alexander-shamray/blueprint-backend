@@ -2159,6 +2159,7 @@ target that is not quiescent.
 |---|---|
 | Golden-signal dashboards (RED, saturation) | Platform |
 | Business metric dashboards | The service team |
+| The correlation-id dashboard (§13.10), which crosses every owner's hosts | Platform |
 | Gateway 5xx, infrastructure alerts, **broker-lane** outbox stalls (usually a shared-broker fault) | Platform |
 | *(the same 5xx condition on any other service)* | The service team — see below |
 | Own p95, **local-lane** outbox stalls and projection lag, abandoned rows, consumer failures | The service team |
@@ -2181,7 +2182,7 @@ stress run on the same argument, and a gate over the rules and the dashboards:
 ```
 deploy/observability/
   alerts/       platform-alerts.yaml (loaded) and awaiting-signal.yaml (not)
-  dashboards/   golden-signals.json, outbox.json
+  dashboards/   golden-signals.json, outbox.json, correlation.json
   slo/          slo.js — the k6 run of §13.7 and §15.1
   stress/       stress.js — the k6 run that finds the knee, local only (ADR-157)
   check.py      the gate; see deploy/observability/README.md
@@ -2193,13 +2194,13 @@ platform's own workloads, so how these files reach a running stack — a
 chapter has taken. What the directory guarantees is that the content is
 reviewed, versioned and internally consistent, which is the half a UI loses.
 The local stack is the one place they are loaded: §14.1's `grafana` service
-reads the loaded rule file and both dashboards at start, and
+reads the loaded rule file and the dashboards at start, and
 `deploy/observability/README.md` says how and what it leaves out.
 
-The two dashboards follow the ownership split in the table above rather than
-cutting across it: golden signals are Platform's, and the outbox dashboard
-keeps the two lanes apart because averaging them produces a panel nobody can
-act on.
+The dashboards follow the ownership split in the table above: golden signals
+are Platform's, the outbox dashboard keeps the two lanes apart because
+averaging them produces a panel nobody can act on, and the correlation-id
+dashboard is Platform's because one request crosses every owner's hosts.
 
 ## 13.9 Runbooks
 
@@ -2362,9 +2363,12 @@ instrument only the reference domain publishes, and covers nothing else.
   [The stuck process's](../runbooks/stuck-saga.md) is one saga's procedure past
   its first section, so a host that registers a process writes its own.
 
-The two [dashboards](../../deploy/observability/dashboards/) list a host the same
-way: the golden signals once it serves a request, and the outbox once it
-publishes a gauge or consumes an event.
+Two of the [dashboards](../../deploy/observability/dashboards/) list a host the
+same way: the golden signals once it serves a request, and the outbox once it
+publishes a gauge or consumes an event. The correlation-id dashboard has no host
+to choose: it takes one id, shows the log lines that carry it, by any host, and
+the traces those lines belong to, and reaches a consumer's lines by trace id
+alone, for the reason below.
 
 ### What it does not get
 
