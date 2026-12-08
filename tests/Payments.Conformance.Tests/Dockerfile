@@ -33,7 +33,7 @@ RUN dotnet publish tests/Payments.Conformance.Tests/Payments.Conformance.Tests.c
 
 # The services' base, for Kestrel: the listener a channel calls back. No
 # shell, no root.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:34effe1dcde0312696c4d45bcb8782f8b3f8dbc7b05510e4c80b3d7ba23252b6 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 
