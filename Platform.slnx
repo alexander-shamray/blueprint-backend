@@ -109,6 +109,7 @@
     <Project Path="tests/Privacy.Domain.Tests/Privacy.Domain.Tests.csproj" />
     <Project Path="tests/Privacy.TestSupport/Privacy.TestSupport.csproj" />
     <Project Path="tests/Shipping.Application.Tests/Shipping.Application.Tests.csproj" />
+    <Project Path="tests/Shipping.Conformance.Tests/Shipping.Conformance.Tests.csproj" />
     <Project Path="tests/Shipping.Domain.Tests/Shipping.Domain.Tests.csproj" />
     <Project Path="tests/Shipping.OrderingStub/Shipping.OrderingStub.csproj" />
     <Project Path="tests/Shipping.TestSupport/Shipping.TestSupport.csproj" />
