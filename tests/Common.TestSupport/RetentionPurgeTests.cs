@@ -246,7 +246,7 @@ public abstract class RetentionPurgeTests<TFactory, TEntryPoint, TDbContext>(
     [Fact]
     public async Task A_pass_purges_the_inbox_and_the_markers()
     {
-        // §9.5 runs the purges from one hosted service; OutboxPurgeTests adds the outbox's.
+        // §9.5 runs the purges from one hosted service.
         await fixture.StageInboxAsync(new InboxMessage(Guid.CreateVersion7(), Endpoint, LongAgo));
         await fixture.StageIdempotencyMarkersAsync(new IdempotencyMarker(Key(), LongAgo));
 
