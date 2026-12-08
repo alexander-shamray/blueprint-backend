@@ -655,7 +655,8 @@ conditional on the deployment shape:
             .AddAuthorizationBuilder()
             .AddPolicy(GatewayPermissions.InventoryAdmin, p => p.RequirePermission(GatewayPermissions.InventoryAdmin))
             .AddPolicy(GatewayPermissions.PaymentsAdmin, p => p.RequirePermission(GatewayPermissions.PaymentsAdmin))
-            .AddPolicy(GatewayPermissions.PrivacyErase, p => p.RequirePermission(GatewayPermissions.PrivacyErase));
+            .AddPolicy(GatewayPermissions.PrivacyErase, p => p.RequirePermission(GatewayPermissions.PrivacyErase))
+            .AddRoutePermissions(builder.Configuration);   // ADR-269: a deployment's own, and last
 
         // Each is optional, and required once switched on: "on but unconfigured" is a silent defect.
         bool behindProxy = builder.Configuration.GetValue<bool>("Ingress:Enabled");
