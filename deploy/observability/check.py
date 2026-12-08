@@ -691,6 +691,13 @@ def check_published_image() -> None:
         fail(f"{DOCKERFILE.name}: copies {copied}, not {expected}. It publishes what this gate "
              f"judged, and awaiting-signal.yaml's rules cannot fire")
 
+    # COPY takes the directory whole, and check 6 judges its own JSON files alone.
+    dashboards = OBSERVABILITY / "dashboards"
+    for path in sorted(set(dashboards.rglob("*")) - set(dashboards.glob("*.json"))):
+        if path.is_file():
+            fail(f"{path.relative_to(OBSERVABILITY).as_posix()}: published with the dashboards and judged by "
+                 f"no check here, which read the JSON files directly under dashboards/")
+
 
 def data_source_type(source: object) -> str:
     """A panel's data source type; Grafana's older form names a source as a bare string, which has none."""
