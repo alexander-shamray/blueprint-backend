@@ -101,6 +101,9 @@ public class OutboxSerialisationTests
                 "Walnut desk",
                 "https://cdn.example/desk.jpg",
                 Money.Of(19.99m, "EUR"),
+                "KGM",
+                0.25m,
+                0.1m,
                 Raised),
             [typeof(PriceChangedDomainEvent)] = new PriceChangedDomainEvent(
                 ProductId.New(),

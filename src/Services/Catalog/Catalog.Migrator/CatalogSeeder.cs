@@ -101,6 +101,7 @@ public sealed class CatalogSeeder(CatalogDbContext db, ILogger<CatalogSeeder> lo
             return 0;
 
         // The payload CatalogIntegrationEventMapper maps and OutboxJson writes, serialised here by FOR JSON instead.
+        // The unit, step and tolerance are read from the row, whose column defaults are a piece's (ADR-268).
         await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO catalog.OutboxMessages
@@ -111,19 +112,24 @@ public sealed class CatalogSeeder(CatalogDbContext db, ILogger<CatalogSeeder> lo
                 {ProductPublished},
                 (
                     SELECT
-                        MessageId     = {messageId},
-                        CorrelationId = {id},
-                        OccurredAt    = {publishedAt},
-                        ProductId     = {id},
-                        Name          = {product.Name},
-                        ThumbnailUrl  = NULL,
-                        Amount        = {product.Amount},
-                        Currency      = {Currency}
+                        MessageId         = {messageId},
+                        CorrelationId     = {id},
+                        OccurredAt        = {publishedAt},
+                        ProductId         = {id},
+                        Name              = {product.Name},
+                        ThumbnailUrl      = NULL,
+                        Amount            = {product.Amount},
+                        Currency          = {Currency},
+                        Unit              = p.Unit,
+                        QuantityStep      = p.QuantityStep,
+                        QuantityTolerance = p.QuantityTolerance
                     FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES
                 ),
                 'Broker',
                 {publishedAt},
-                0;
+                0
+            FROM catalog.Products p
+            WHERE p.Id = {id};
             """,
             ct);
 

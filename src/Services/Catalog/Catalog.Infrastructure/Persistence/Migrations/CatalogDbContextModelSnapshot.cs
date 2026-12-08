@@ -19,7 +19,7 @@ namespace Catalog.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("catalog")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -42,6 +42,18 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("PublishedAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<decimal>("QuantityStep")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(19, 3)
+                        .HasColumnType("decimal(19,3)")
+                        .HasDefaultValue(1m);
+
+                    b.Property<decimal>("QuantityTolerance")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 4)
+                        .HasColumnType("decimal(5,4)")
+                        .HasDefaultValue(0m);
+
                     b.Property<Guid?>("Seller")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("SellerId");
@@ -49,6 +61,13 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.Property<string>("ThumbnailUrl")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasDefaultValue("C62");
 
                     b.Property<byte[]>("Version")
                         .IsConcurrencyToken()

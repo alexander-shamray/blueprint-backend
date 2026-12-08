@@ -1,9 +1,13 @@
 using System.Net.Http.Json;
+using Catalog.Domain.Common;
+using Catalog.Domain.Products;
+using Catalog.Infrastructure.Persistence;
 using Catalog.Infrastructure.Persistence.Migrations;
 using Catalog.Pricing.V1;
 using Catalog.TestSupport;
 using Grpc.Core;
 using Grpc.Net.Client;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 using PricingGrpc = Catalog.Pricing.V1.Pricing;
@@ -91,6 +95,45 @@ public sealed class PricingServiceTests(ServiceFixture fixture) : IAsyncLifetime
             .Single(p => p.ProductId == chair.ToString())
             .Amount
             .ShouldBe("49.9900");
+    }
+
+    [Fact]
+    public async Task Each_price_says_what_it_is_the_price_of()
+    {
+        Guid chair = await PublishAsync("Chair", 49.99m, "GBP");
+        Product beans = Product.Publish(
+            "Arabica beans",
+            null,
+            Money.Of(18.00m, "GBP"),
+            DateTimeOffset.UtcNow,
+            null,
+            "KGM",
+            0.25m,
+            0.1m);
+
+        // Past the endpoint, which refuses a measured product for now (ADR-268).
+        await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            CatalogDbContext db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            db.Add(beans);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        GetPricesRequest request = new() { Currency = "GBP" };
+        request.ProductId.Add(chair.ToString());
+        request.ProductId.Add(beans.Id.Value.ToString());
+
+        GetPricesReply reply = await Pricing.GetPricesAsync(
+            request,
+            Authenticated(),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Invariant text at each column's scale, as the amount's is.
+        ProductPrice piece = reply.Price.Single(p => p.ProductId == chair.ToString());
+        (piece.Unit, piece.QuantityStep, piece.QuantityTolerance).ShouldBe(("C62", "1.000", "0.0000"));
+
+        ProductPrice measured = reply.Price.Single(p => p.ProductId == beans.Id.Value.ToString());
+        (measured.Unit, measured.QuantityStep, measured.QuantityTolerance).ShouldBe(("KGM", "0.250", "0.1000"));
     }
 
     [Fact]

@@ -19,7 +19,10 @@ internal sealed class CatalogContracts : ContractContext
             Name = "Espresso machine",
             ThumbnailUrl = "https://cdn.example.test/espresso.png",
             Amount = 499.99m,
-            Currency = "EUR"
+            Currency = "EUR",
+            Unit = "KGM",
+            QuantityStep = 0.25m,
+            QuantityTolerance = 0.1m
         },
         [typeof(PriceChanged)] = () => new PriceChanged
         {
@@ -38,4 +41,12 @@ internal sealed class CatalogContracts : ContractContext
             ProductId = Product
         }
     };
+
+    public override string[] AdditiveMembers =>
+    [
+        // Absent means published before the fields existed, when every product was a piece (ADR-268).
+        "Common.Contracts.Catalog.V1.ProductPublished.Unit",
+        "Common.Contracts.Catalog.V1.ProductPublished.QuantityStep",
+        "Common.Contracts.Catalog.V1.ProductPublished.QuantityTolerance"
+    ];
 }
