@@ -2,6 +2,7 @@ using Common.Application;
 using Common.Web;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.CancelOrder;
+using Ordering.Application.Orders.GetOrders;
 using Ordering.Application.Orders.GetSagaState;
 using Ordering.Application.Orders.PlaceOrder;
 using Ordering.Domain.Orders;
@@ -41,6 +42,39 @@ public static class OrderEndpoints
                     new AddressDto("1 Example Street", null, "Sampleton", "1234 AB", "NL"),
                     "EUR"))
             .WithName("PlaceOrder");
+
+        // Staff's list over every customer's orders, so a permission of its own stands where the buyer's list has an
+        // owner; what it shows of a buyer takes a second one, which the handler reads (ADR-273).
+        group
+            .MapGet(
+                "/",
+                async (
+                    string? cursor,
+                    int? limit,
+                    string? status,
+                    DateTimeOffset? placedFrom,
+                    DateTimeOffset? placedBefore,
+                    bool? review,
+                    Guid? orderId,
+                    IDispatcher dispatcher,
+                    CancellationToken ct) =>
+                {
+                    CursorPage<StaffOrderDto> page = await dispatcher.QueryAsync(
+                        new GetOrdersQuery(
+                            cursor,
+                            limit ?? GetOrdersHandler.DefaultLimit,
+                            status,
+                            placedFrom,
+                            placedBefore,
+                            review,
+                            orderId),
+                        ct);
+
+                    return Results.Ok(page);
+                })
+            .RequireAuthorization(OrderingPermissions.List)
+            .Produces<CursorPage<StaffOrderDto>>()
+            .WithName("GetOrders");
 
         // A request record, since the reason is parsed here and the origin is not the caller's to state (§11.4).
         group
