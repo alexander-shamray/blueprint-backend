@@ -1,4 +1,4 @@
-# ADR-273 — Staff list orders behind a permission of their own, and a buyer shows only under a second (#2507)
+# ADR-274 — Staff list orders behind a permission of their own, and a buyer shows only under a second (#2507)
 
 **Decision.** Ordering answers `GET /v1/orders`, a list of every customer's
 orders, to a caller holding `orders:list`. It is filtered by status, by when

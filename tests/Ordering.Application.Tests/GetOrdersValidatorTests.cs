@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Ordering.Application.Tests;
 
-/// <summary>ADR-273's closed set of statuses, refused on its field.</summary>
+/// <summary>ADR-274's closed set of statuses, refused on its field.</summary>
 public class GetOrdersValidatorTests
 {
     private static readonly GetOrdersValidator Validator = new();

@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- GetOrdersHandler's statements, compiled by the plan test against the real schema (ADR-273). -->
+    <!-- GetOrdersHandler's statements, compiled by the plan test against the real schema (ADR-274). -->
     <InternalsVisibleTo Include="Ordering.Api.Tests" />
   </ItemGroup>
 

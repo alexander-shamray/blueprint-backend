@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Ordering.Infrastructure.Persistence.Migrations;
 
-/// <summary>The two orders staff's list is read in, whole and by status (ADR-273); generated from its
+/// <summary>The two orders staff's list is read in, whole and by status (ADR-274); generated from its
 /// configuration.</summary>
 public partial class AddOrderListIndexes : Migration
 {

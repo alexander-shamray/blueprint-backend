@@ -6,7 +6,7 @@ using Ordering.Application.Orders.PlaceOrder;
 
 namespace Ordering.Application.Orders.GetOrders;
 
-/// <summary>Staff's order list, read from §6.6's summaries and §9.6's review queue (ADR-273).</summary>
+/// <summary>Staff's order list, read from §6.6's summaries and §9.6's review queue (ADR-274).</summary>
 /// <remarks>The endpoint's policy has admitted the caller, so no row is narrowed to one (§11.4).</remarks>
 public sealed class GetOrdersHandler(IDbConnectionFactory connections, ICurrentUser currentUser)
     : IQueryHandler<GetOrdersQuery, CursorPage<StaffOrderDto>>
@@ -84,7 +84,7 @@ public sealed class GetOrdersHandler(IDbConnectionFactory connections, ICurrentU
     {
         int limit = Math.Clamp(query.Limit, 1, MaxLimit);
 
-        // A position in the one order there is, so it holds whatever filters the next request sends (ADR-273).
+        // A position in the one order there is, so it holds whatever filters the next request sends (ADR-274).
         (DateTimeOffset PlacedAt, Guid Id)? after = Cursor.Decode(query.Cursor);
         bool showBuyer = currentUser.HasPermission(PersonalDataPermission);
         using IDbConnection connection = connections.Create();

@@ -10,7 +10,7 @@ namespace Ordering.Api.Tests;
 
 /// <summary>
 /// §6.6's claim for <c>IX_OrderSummaries_Customer_PlacedAt</c>: the history page seeks the customer's rows in the
-/// page's whole order, so neither page sorts, and a cursor's page seeks to the cursor; and ADR-273's for staff's list.
+/// page's whole order, so neither page sorts, and a cursor's page seeks to the cursor; and ADR-274's for staff's list.
 /// </summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class OrderSummaryPagePlanTests(ServiceFixture fixture)

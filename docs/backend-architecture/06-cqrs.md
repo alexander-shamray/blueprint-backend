@@ -1381,7 +1381,7 @@ the network.
 > the screen they serve is the BFF's. ADR-051 takes one screen, not the
 > progression this section exists to demonstrate. The summaries' reader in
 > `src/` is the staff order list
-> ([ADR-273](adr/ADR-273-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md)).
+> ([ADR-274](adr/ADR-274-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md)).
 
 Here, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)) the
@@ -1473,7 +1473,7 @@ CREATE INDEX IX_OrderSummaries_Customer_PlacedAt
     ON ordering.OrderSummaries (CustomerId, PlacedAt DESC, OrderId DESC)
     INCLUDE (Status, TotalAmount, Currency, LineCount);
 
--- The staff order list's one order, whole and by status (ADR-273).
+-- The staff order list's one order, whole and by status (ADR-274).
 CREATE INDEX IX_OrderSummaries_PlacedAt
     ON ordering.OrderSummaries (PlacedAt DESC, OrderId DESC);
 

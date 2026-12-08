@@ -444,7 +444,7 @@
         {
           "id": "d15c7a30-92be-4f68-8b41-3e60f7a9c2d5",
           "name": "orders:list",
-          "description": "List every customer's orders through GET /v1/orders (ADR-273). Staff's, and granted to demo locally, beside orders:saga-read: the list names no buyer without orders:personal-data (§14.1).",
+          "description": "List every customer's orders through GET /v1/orders (ADR-274). Staff's, and granted to demo locally, beside orders:saga-read: the list names no buyer without orders:personal-data (§14.1).",
           "composite": false,
           "clientRole": true,
           "containerId": "e55a8854-8088-495c-8db4-331d4b5eb68e",
@@ -453,7 +453,7 @@
         {
           "id": "a7e2946f-5d0b-4c83-96fa-18c3b5d07e4a",
           "name": "orders:personal-data",
-          "description": "See the buyer's id and delivery address on the list orders:list opens (ADR-273). A claim GetOrdersHandler reads, never an endpoint policy. Grantable and granted to nobody, so the list without them is what demo gets.",
+          "description": "See the buyer's id and delivery address on the list orders:list opens (ADR-274). A claim GetOrdersHandler reads, never an endpoint policy. Grantable and granted to nobody, so the list without them is what demo gets.",
           "composite": false,
           "clientRole": true,
           "containerId": "e55a8854-8088-495c-8db4-331d4b5eb68e",
