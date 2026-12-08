@@ -127,13 +127,18 @@ The responder's name is its service's, and is no longer than
    ([ADR-276](../../../docs/backend-architecture/adr/ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md)).
 
 2. **Deploy the service**, connected as `loyalty-svc`. On a durable queue named
-   `loyalty-privacy` it consumes two events:
+   `loyalty-privacy` it consumes the request for each kind of subject it holds,
+   and the close:
 
-   - `PersonalDataDeleteRequested`: it erases what it holds for `SubjectId` by
+   - `PersonalDataDeleteRequested` for a customer,
+     `WorkerPersonalDataDeleteRequested` for a worker: it erases what it holds
+     for `SubjectId` by
      [§11.7](../../../docs/backend-architecture/11-identity-authorization.md)'s
      rules, then sends `PersonalDataDeleteCompleted` with the `RequestId`, its
      own name and the number of records to `exchange:privacy-completions`. A
-     `queue:` address is refused, since it binds Privacy's queue.
+     `queue:` address is refused, since it binds Privacy's queue. A worker's
+     holder that the law has keep a record also gives `RetainedUntil`, by
+     ADR-276's rules.
    - `PersonalDataDeleteClosed`: it records the close, and from then on ignores
      a late copy of that request
      ([ADR-139](../../../docs/backend-architecture/adr/ADR-139-an-erasure-check-asks-no-request-that-closed-before-its-data-left-the-owner-882.md)).
@@ -141,10 +146,14 @@ The responder's name is its service's, and is no longer than
    The contracts are in the `Blueprint.Common.Contracts` package
    ([ADR-263](../../../docs/backend-architecture/adr/ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md)).
 
-3. **Then name it in the responder set**, once its queue exists. In a deployment
-   add it to `privacy.responders` in the Privacy chart's values, beside the
-   platform's holders. Locally, set the next free index in a Compose file of
-   your own, given after the platform's with a second `-f`:
+3. **Then name it in the responder set** of each kind it holds, once its queue
+   exists. A worker's holder goes in `Privacy:WorkerResponders`, which no chart
+   carries yet; while that set is empty, a request about a worker is refused
+   (ADR-276). A customer's goes in `Privacy:Responders`: in a deployment, add it
+   to `privacy.responders` in the Privacy chart's values, beside the platform's
+   holders. Locally, set the next free index in a Compose file of your own,
+   given after the platform's with a second `-f`. The index below is a
+   customer's holder; a worker's is `Privacy__WorkerResponders__0`:
 
    ```yaml
    services:
@@ -174,8 +183,8 @@ In each case the request goes overdue when `Privacy:CompletionSlo` runs out, and
 subject's id, until the responder answers or an operator removes its name. A
 reissue only asks again and restarts the clock.
 
-To retire a responder, take its name out of `privacy.responders` first, so no
-new request waits for it. Keep it running until it has answered the unclosed
+To retire a responder, take its name out of the responder sets first, so no new
+request waits for it. Keep it running until it has answered the unclosed
 requests that name it. Amend one instead only when it holds nothing for that
 subject, as [the runbook](../../../docs/runbooks/erasure-overdue.md) requires.
 Then delete its queue, which otherwise goes on collecting subjects' ids, and its
