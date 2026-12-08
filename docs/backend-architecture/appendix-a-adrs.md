@@ -281,6 +281,7 @@ decision looks wrong.
 | **ADR-272** | [A customer keeps several saved addresses, each with its delivery details (#2504), amending ADR-107](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md) |
 | **ADR-273** | [A responder outside the platform is an account of its own, on the grant one answer takes (#2518), amending ADR-036](adr/ADR-273-a-responder-outside-the-platform-is-an-account-of-its-own-on-the-grant-one-answer-takes-2518-amending-adr-036.md) |
 | **ADR-274** | [Staff list orders behind a permission of their own, and a buyer shows only under a second (#2507)](adr/ADR-274-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md) |
+| **ADR-275** | [The carrier's wire format is a neutral protocol, published with its caller's figures and a conformance image (#2516), amending ADR-129](adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md) |
 
 ---
 
