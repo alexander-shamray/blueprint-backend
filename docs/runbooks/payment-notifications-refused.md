@@ -28,7 +28,11 @@ the answer is `401`, or `413` for a body over
 - **Payments are still settled.** The loop finds each verdict by asking
   ([ADR-252](../backend-architecture/adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)),
   so orders complete, late. With `payments-reconciliation` switched off as
-  well, they do not: check that first.
+  well, they do not: check that first. **Nor are they on a channel collected
+  on delivery**, which the loop never asks
+  ([ADR-270](../backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)):
+  a collection refused here is recorded only when its sender sends it again, so
+  have them resend every one since the first refusal.
 - **Other channels.** Each has its own secret and its own count.
 - **A verdict Start answers at once.** It never comes by notification.
 - **`limited` and `unknown_reference`.** A request over a window is answered

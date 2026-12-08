@@ -36,6 +36,10 @@ The alert's `outcome` label says which it is:
   despatch it is the error line *"Order … was dispatched and its payment could
   not be captured"*, and nothing counts it.
 
+- **A payment refused or short on delivery.** No capture was asked for, so
+  nothing is counted here. Its `capture_failed` review is the signal
+  ([ADR-270](../backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
+
 ## Telling one order from a channel
 
 Compare what each channel captured with what it did not, against the `Payments`

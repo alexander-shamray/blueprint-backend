@@ -56,6 +56,18 @@ and what it answers is the whole of what a sender is told:
 | `413` | The body is over `NotificationEndpoints.MaxBodyBytes` | Nothing |
 | `429` | The address sending, or the channel once signed, has used its window | Send it again later |
 
+A channel collected on delivery has no provider and speaks this call alone
+([ADR-270](../backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
+Its body is the protocol's `Notification`, with the order's id as `reference`,
+in lower case with its hyphens, and one of four kinds:
+
+| `kind` | When | `amountMinor` |
+|---|---|---|
+| `captured` | Money was collected for the order, once, and not again for a balance | What was collected, up to what was due |
+| `declined` | The customer did not pay; `reason` may say why, and a later `captured` is still taken | `0` |
+| `refund_succeeded` | A person returned the refund `refundId` names | That refund's amount |
+| `refund_failed` | That refund will not be made | That refund's amount |
+
 One worked example, which `NeutralProtocolTests` asserts:
 
 | | |
