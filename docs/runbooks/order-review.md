@@ -1030,7 +1030,8 @@ while this row is open raises none, so read them all.
    `failureReason`: the provider's own code where it refused, `refund_failed`
    where it took the refund and failed it later. `intent.status` decides the
    next step. **A refund that reads `Accepted` is not this row's**: the
-   provider holds it, and Payments is asking about it.
+   provider holds it, and Payments is asking about it, or it is of money
+   collected on delivery and waits for a person, as step 2 says.
 2. **The intent reads `Captured`.** The money is refundable here again,
    since a failed refund no longer counts against what was taken. Ask again
    under a new id, for no more than is owed:
