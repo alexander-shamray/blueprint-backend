@@ -94,7 +94,8 @@ files, so a row added here is a row it has to learn.
 service projects, three test projects and the `TestSupport` library — nine in
 all, and §4.1 is explicit that the last is not a test project — with
 everything the delivery plan has built into the template so far:
-`DbContext` and conventions, `EfUnitOfWork`, the connection factory, the
+`DbContext` and conventions, the registrations of the building block's
+`EfUnitOfWork` and connection factory, the
 readiness checks, the §7.4 migrator host, the `InitialCreate` migration that
 creates the schema and the `AddOutbox`, `AddInbox`,
 `AddOutboxRetentionIndex`, `AddIdempotencyMarkers`,

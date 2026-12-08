@@ -1133,8 +1133,9 @@ It writes §4.1's five service projects, its three test projects and its
 explicit that the last is not a test project — with everything the service
 template has accumulated: the
 `DbContext` and its conventions
-([§7.2](07-persistence.md)), `EfUnitOfWork` ([§6.3](06-cqrs.md)), the
-connection factory ([§6.5](06-cqrs.md)), the readiness checks
+([§7.2](07-persistence.md)), the registrations of `Common.Infrastructure`'s
+`EfUnitOfWork` ([§6.3](06-cqrs.md)) and connection factory
+([§6.5](06-cqrs.md)), the readiness checks
 ([§13.5](13-observability.md)) — SQL registered by the service, the bus's
 `masstransit-bus` by MassTransit itself, and a rendered service that lost them
 would fail to start rather than report ready, because

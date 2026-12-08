@@ -74,9 +74,8 @@
     <PackageVersion Include="Dapper" Version="2.1.100" />
     <!-- SqlConnection itself, for §6.5's IDbConnectionFactory. EF's SqlServer
          provider already carries it transitively at exactly this version;
-         the explicit pin exists because *.Infrastructure constructs the type
-         by name, and referencing what is actually used keeps the register
-         honest. -->
+         the explicit pin exists because the projects that reference it name
+         its types, and Appendix B's row says which. -->
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8" />
     <!-- Notifications' SMTP client and the message it submits (Appendix B). MimeKit.Core is MailKit's own
          dependency at exactly this version, pinned because the adapter names its types; the two ship as one
