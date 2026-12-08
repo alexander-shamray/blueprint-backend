@@ -1030,12 +1030,6 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "    {\n",
         ),
     ),
-    "src/Services/Catalog/Catalog.Infrastructure/Persistence/InboxMessageConfiguration.cs": (
-        (
-            "/// <summary>§9.5's table, mapped here for the reason <see cref=\"OutboxMessageConfiguration\"/> gives.</summary>\n",
-            "/// <summary>§9.5's table, mapped here because the schema is this service's and the scan looks here.</summary>\n",
-        ),
-    ),
     "src/Services/Catalog/Catalog.Infrastructure/Persistence/CatalogDbContext.cs": (
         ("using Common.Infrastructure.Outbox;\n", ""),
         (
@@ -1044,6 +1038,7 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "\n",
             "",
         ),
+        ("        modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration(schema));\n", ""),
     ),
     "src/Services/Catalog/Catalog.Infrastructure/Persistence/Migrations/20260811125717_AddInbox.cs": (
         (

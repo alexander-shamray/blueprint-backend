@@ -35,10 +35,16 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDefaultSchema("payments");
+        const string schema = "payments";
+        modelBuilder.HasDefaultSchema(schema);
 
         // §7.2 maps in configuration classes, never attributes, which would put EF Core in Payments.Domain.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PaymentsDbContext).Assembly);
+
+        // The scan reads this assembly alone, so the building block's tables are applied by name (ADR-264).
+        modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new InboxMessageConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new IdempotencyMarkerConfiguration(schema));
     }
 
     /// <summary>§7.2's global conventions, for every row this context maps.</summary>

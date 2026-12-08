@@ -32,10 +32,15 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDefaultSchema("notifications");
+        const string schema = "notifications";
+        modelBuilder.HasDefaultSchema(schema);
 
         // §7.2 puts mapping in these classes, never in attributes on domain types.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(NotificationsDbContext).Assembly);
+
+        // The scan reads this assembly alone, so the building block's tables are applied by name (ADR-264).
+        modelBuilder.ApplyConfiguration(new InboxMessageConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new IdempotencyMarkerConfiguration(schema));
     }
 
     /// <summary>§7.2's global conventions, which govern every row this context maps.</summary>

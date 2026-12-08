@@ -26,10 +26,16 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDefaultSchema("inventory");
+        const string schema = "inventory";
+        modelBuilder.HasDefaultSchema(schema);
 
         // §7.2 maps in configuration classes, never attributes, which would put EF Core in Inventory.Domain.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(InventoryDbContext).Assembly);
+
+        // The scan reads this assembly alone, so the building block's tables are applied by name (ADR-264).
+        modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new InboxMessageConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new IdempotencyMarkerConfiguration(schema));
     }
 
     /// <summary>§7.2's global conventions, for every row this context maps.</summary>

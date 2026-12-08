@@ -985,7 +985,7 @@ delivering it
 
 The truncation and the column are one decision read twice: `LEFT` writes what
 `LastError` holds, so `OutboxMessage` states the width, the statement above
-interpolates it and each service's entity configuration passes it to
+interpolates it and `OutboxMessageConfiguration` passes it to
 `HasMaxLength`. A `LEFT` narrower than the column silently shortens the one
 diagnostic an abandoned row carries, and a wider one fails the very update that
 was recording why a delivery failed.
@@ -1625,8 +1625,8 @@ CREATE TABLE ordering.InboxMessages
     -- differing outside the code page both store as the same run of `?` and
     -- collide in the key below — the collation compares faithfully what the
     -- column already lost.
-    -- InboxMessage.EndpointMaxLength, which both services' configurations
-    -- read; the entity states the width and this shape cites it.
+    -- InboxMessage.EndpointMaxLength, which InboxMessageConfiguration
+    -- reads; the entity states the width and this shape cites it.
     Endpoint    NVARCHAR(300) COLLATE Latin1_General_BIN2 NOT NULL,
     HandledAt   DATETIMEOFFSET   NOT NULL,
     CONSTRAINT PK_InboxMessages PRIMARY KEY (MessageId, Endpoint)
@@ -1791,8 +1791,8 @@ counter is unique, monotonic per database, and carried unchanged for the life
 of a row nothing updates. `(Key, CommittedAt)` would hold only by
 construction, since nothing enforces uniqueness on a `datetimeoffset(7)`
 ([ADR-041](adr/ADR-041-the-markers-delete-identifies-a-row-by-a-rowversion-not-a-timestamp.md)).
-The column is an EF **shadow property**, declared by each service's own
-`IEntityTypeConfiguration` beside the schema and named from the entity, so the
+The column is an EF **shadow property**, declared by
+`IdempotencyMarkerConfiguration` and named from the entity, so the
 mapping and the two statements cannot drift apart. `CommittedAt` keeps its
 column default and its index and goes on ageing the candidate `SELECT`; what
 it does not do is say *which row is which*.
@@ -1871,8 +1871,8 @@ namespace Common.Infrastructure.Inbox;
 
 public sealed class InboxMessage(Guid messageId, string endpoint, DateTimeOffset handledAt)
 {
-    // The width both services' configurations map Endpoint to, stated here
-    // because the entity is the one thing they share.
+    // The widest endpoint address the column holds, which keeps the
+    // composite key under 900 bytes.
     public const int EndpointMaxLength = 300;
 
     public Guid MessageId { get; private set; } = messageId;

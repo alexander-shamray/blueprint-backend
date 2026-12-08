@@ -22,10 +22,16 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDefaultSchema("catalog");
+        const string schema = "catalog";
+        modelBuilder.HasDefaultSchema(schema);
 
         // §7.2 puts mapping in these classes, never in attributes on domain types.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CatalogDbContext).Assembly);
+
+        // The scan reads this assembly alone, so the building block's tables are applied by name (ADR-264).
+        modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new InboxMessageConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new IdempotencyMarkerConfiguration(schema));
     }
 
     /// <summary>§7.2's global conventions, which govern every row this context maps.</summary>

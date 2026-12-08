@@ -85,6 +85,12 @@ standing in for one.
   ([#127](https://github.com/alexander-shamray/blueprint-backend/issues/127))
   — and it is §8.5's, unchanged, and still the only one.
 
+**Amended by
+[ADR-264](ADR-264-the-outbox-inbox-and-marker-tables-are-mapped-once-in-the-building-block-2465-amending-adr-037-and-adr-041.md)**:
+the shadow property is declared once, by the building block's configuration,
+and not by each service's own. Its name still comes from
+`IdempotencyMarker.RowVersionColumn`, and the per-service test stands.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
