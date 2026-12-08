@@ -11,6 +11,7 @@ using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
+using Common.Infrastructure.Persistence;
 using Common.Infrastructure.Redis;
 using Common.Infrastructure.Transport;
 using Microsoft.Data.SqlClient;
