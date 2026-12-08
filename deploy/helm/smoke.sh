@@ -1045,6 +1045,43 @@ refuses_chart payments 'payments: a channel with no key reference is refused' \
     'paymentProvider.channels.card.apiKeySecretRef.name is required' \
     --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"card":{"baseUrl":"https://psp.example.invalid/"}}' \
     --set-string paymentProvider.defaultChannel=card
+# ADR-270: a channel collected on delivery is its kind and its notification
+# secret. It dials nobody, so beside the two above it opens no port, and alone
+# it leaves the fence with no provider rule at all.
+ON_DELIVERY='{"kind":"on-delivery","notificationSecretRef":{"name":"cash","key":"notification-secret"}}'
+"$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
+    --set-json "paymentProvider.channels=${CHANNELS%\}},\"cash\":$ON_DELIVERY}" --set-string paymentProvider.baseUrl= \
+    --set-string paymentProvider.defaultChannel=cash >"$OUT/payments-on-delivery.yaml"
+check 'payments: a channel collected on delivery has its kind in the ConfigMap' \
+    in_configmap "$OUT/payments-on-delivery.yaml" '^ *Payments__Channels__cash__Kind: "on-delivery"$'
+check 'payments: and its notification secret from a secretKeyRef' \
+    secret_ref "$OUT/payments-on-delivery.yaml" Payments__Channels__cash__NotificationSecret
+check 'payments: and neither an address nor a key' \
+    test "$(count 'Payments__Channels__cash__\(BaseUrl\|ApiKey\)' "$OUT/payments-on-delivery.yaml")" = 0
+check 'payments: a channel with a provider renders no kind' \
+    test "$(count 'Payments__Channels__\(card\|wallet\)__Kind' "$OUT/payments-on-delivery.yaml")" = 0
+render_policy payments "$OUT/payments-on-delivery-beside.yaml" \
+    --set-json "paymentProvider.channels=${CHANNELS%\}},\"cash\":$ON_DELIVERY}" --set-string paymentProvider.baseUrl= \
+    --set-string paymentProvider.defaultChannel=cash
+check 'payments: the fence opens the ports of the channels that dial and no other' \
+    test "$(egress_ports "$OUT/payments-on-delivery-beside.yaml" "$(peer_pattern paymentProvider)")" = '443 8443'
+render_policy payments "$OUT/payments-on-delivery-alone.yaml" \
+    --set-json "paymentProvider.channels={\"cash\":$ON_DELIVERY}" --set-string paymentProvider.baseUrl= \
+    --set-string paymentProvider.defaultChannel=cash
+check 'payments: a host whose one channel is collected on delivery opens no provider port' \
+    test -z "$(egress_ports "$OUT/payments-on-delivery-alone.yaml" "$(peer_pattern paymentProvider)")"
+refuses_chart payments 'payments: a kind that is not on-delivery is refused' \
+    'paymentProvider.channels.cash.kind is not' \
+    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"cash":{"kind":"courier","notificationSecretRef":{"name":"s","key":"k"}}}' \
+    --set-string paymentProvider.defaultChannel=cash
+refuses_chart payments 'payments: an address on a channel collected on delivery is refused' \
+    'paymentProvider.channels.cash.baseUrl is stated' \
+    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"cash":{"kind":"on-delivery","baseUrl":"https://psp.example.invalid/","notificationSecretRef":{"name":"s","key":"k"}}}' \
+    --set-string paymentProvider.defaultChannel=cash
+refuses_chart payments 'payments: a channel collected on delivery with no notification secret is refused' \
+    'paymentProvider.channels.cash.notificationSecretRef is required' \
+    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"cash":{"kind":"on-delivery"}}' \
+    --set-string paymentProvider.defaultChannel=cash
 refuses_chart catalog 'a channel map with the capability off is refused by the library' \
     'paymentProvider.enabled is false but a paymentProvider setting is set' \
     --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl=

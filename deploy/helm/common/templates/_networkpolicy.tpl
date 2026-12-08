@@ -124,13 +124,16 @@ spec:
     {{- end }}
     {{- if (.Values.paymentProvider).enabled }}
     {{- /* One rule per distinct port the channels dial, unless a port is stated: a
-    stated one wins, as for every other peer. */}}
+    stated one wins, as for every other peer. A channel collected on delivery
+    dials nobody, so a host with no other has no rule here (ADR-270). */}}
     {{- $ports := dict }}
     {{- range $c := (include "commerce.paymentChannels" . | fromJson).channels }}
-    {{- $_ := set $ports (include "commerce.urlPort" $c.baseUrl) true }}
+    {{- if $c.baseUrl }}{{- $_ := set $ports (include "commerce.urlPort" $c.baseUrl) true }}{{- end }}
     {{- end }}
+    {{- if $ports }}
     {{- range $port := (($np.paymentProvider).port | default (keys $ports | sortAlpha | join ",") | toString | splitList ",") }}
     {{- include "commerce.networkPolicyEgress" (list ($np.paymentProvider).to "paymentProvider.to" "paymentProvider.enabled says this host calls the provider (§3.2)." $port) | nindent 4 }}
+    {{- end }}
     {{- end }}
     {{- end }}
     {{- if (.Values.assistant).enabled }}
