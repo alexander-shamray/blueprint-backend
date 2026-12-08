@@ -71,10 +71,13 @@ public sealed partial class CarrierProtocolDocumentTests
                 Root, "src", "Services", "Shipping", "Shipping.Infrastructure", "Carrier", "HttpCarrierGateway.cs"));
         string[] called = [.. AdapterRoute()
             .Matches(adapter)
-            .Select(m => "/" + Placeholder().Replace(m.Groups["route"].Value, "{reference}"))];
+            .Select(m => m.Groups["method"].Value.ToUpperInvariant() + " /" +
+                Placeholder().Replace(m.Groups["route"].Value, "{reference}"))];
 
         called.Length.ShouldBe(RequestBuilt().Count(adapter), "a request is built in a way the pattern does not read");
-        (await DocumentAsync()).Paths.Keys.ShouldBe(called, ignoreOrder: true);
+        (await DocumentAsync()).Paths
+            .SelectMany(path => path.Value.Operations!.Keys.Select(method => $"{method.Method} {path.Key}"))
+            .ShouldBe(called, ignoreOrder: true);
     }
 
     [Fact]
@@ -202,7 +205,7 @@ public sealed partial class CarrierProtocolDocumentTests
             .Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name))
     ];
 
-    [GeneratedRegex("""HttpMethod\.(?:Get|Post),\s*\$?"(?<route>v1/[^"]*)"\)""")]
+    [GeneratedRegex("""HttpMethod\.(?<method>\w+),\s*\$?"(?<route>v1/[^"]*)"\)""")]
     private static partial Regex AdapterRoute();
 
     [GeneratedRegex(@"\bHttpRequestMessage\s+\w+\s*=\s*new\b")]
