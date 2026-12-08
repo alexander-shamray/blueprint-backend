@@ -46,10 +46,7 @@ COPIED = frozenset(
         # §9.8's ladder, declared once per service: a rendered service's first
         # endpoint wants it, and it names nothing of Catalog's.
         "src/Services/Catalog/Catalog.Infrastructure/Messaging/RetryPolicy.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/SqlConnectionFactory.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/CatalogDbContext.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Persistence/EfDomainEventCollector.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Persistence/OutboxPublisher.cs",
         # ADR-079's check as every migrator reaches it, through its own Infrastructure (§4.2).
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/MigratorTransport.cs",
         # §7.4's command timeout and the shared runner's registration, reaching
@@ -281,8 +278,6 @@ PURE_CONSUMER_OMITTED = frozenset(
     {
         "src/Services/Catalog/Catalog.Domain/Catalog.Domain.csproj",
         "src/Services/Catalog/Catalog.Application/Integration/CatalogIntegrationEventMapper.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Persistence/EfDomainEventCollector.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Persistence/OutboxPublisher.cs",
         "tests/Catalog.Domain.Tests/ArchitectureTests.cs",
         "tests/Catalog.Domain.Tests/Catalog.Domain.Tests.csproj",
         "tests/Catalog.Api.Tests/MessageTypeMapValidatorTests.cs",

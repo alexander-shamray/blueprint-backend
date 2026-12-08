@@ -17,7 +17,7 @@
     <PackageReference Include="FluentValidation" />
     <!-- UseSqlServer, for ADR-051's projection; Web.Bff.Persistence carries it, and this project names it. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
-    <!-- SqlConnectionFactory (§6.5). -->
+    <!-- SqlConnectionStringBuilder, for ProjectionStats' bounded connect (§13.6). -->
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <!-- The SQL readiness check (§13.5). -->
     <PackageReference Include="AspNetCore.HealthChecks.SqlServer" />
@@ -30,7 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- ProjectionStats and SqlConnectionFactory are internal; the gauge's suite builds both. -->
+    <!-- ProjectionStats is internal, and the gauge's suite builds it. -->
     <InternalsVisibleTo Include="Web.Bff.Tests" />
   </ItemGroup>
 

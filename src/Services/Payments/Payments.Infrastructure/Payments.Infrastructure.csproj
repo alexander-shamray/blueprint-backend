@@ -5,7 +5,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <PackageReference Include="Dapper" />
-    <!-- Carried by the EF provider too; referenced because SqlConnectionFactory names it (§6.5). -->
+    <!-- SqlConnectionStringBuilder, for the gauges' bounded connect (§13.6); the EF provider carries it too. -->
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="AspNetCore.HealthChecks.SqlServer" />
     <!-- The bus (§9); no RabbitMQ health-check package, as AddMassTransit registers the bus check itself. -->

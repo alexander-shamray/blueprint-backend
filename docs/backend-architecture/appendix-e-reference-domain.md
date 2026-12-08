@@ -707,7 +707,6 @@ The reference domain's names behind the samples and the cases of §7:
 | §7.2, the `AddTransactionalOutboxEntities` paragraph | "an `IEntityTypeConfiguration<InboxState>` written in the service's Infrastructure project" | "written in `Ordering.Infrastructure`" |
 | §7.2, the mapping excerpt | "`OrderConfiguration`, which holds the whole mapping" | `OrderConfiguration.cs` in `Ordering.Infrastructure/Persistence` holds the whole mapping |
 | §7.4, the library's technical tables row | "A service has any of them only if it holds a saga" | Ordering is the only service with any of them, because it holds the only saga ([§9.6](09-messaging.md)) |
-| §7.5, the collector port | "an `EfDomainEventCollector` in the service's `Infrastructure/Persistence` folder", in `namespace Service.Infrastructure.Persistence;` | Ordering's is `EfDomainEventCollector` in `Ordering.Infrastructure/Persistence`, in `namespace Ordering.Infrastructure.Persistence;`, over `OrderingDbContext` where the chapter writes `ServiceDbContext` |
 
 The case behind §7.3's pessimistic update stays in the chapter as evidence
 and cites this section for its facts. Inventory is the exception to

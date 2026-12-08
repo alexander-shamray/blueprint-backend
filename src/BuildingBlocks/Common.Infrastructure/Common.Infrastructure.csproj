@@ -36,6 +36,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <!-- IncludeProperties, for the outbox's claim index (ADR-264). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <!-- SqlConnectionFactory (§6.5), named directly though the EF provider carries it. -->
+    <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
