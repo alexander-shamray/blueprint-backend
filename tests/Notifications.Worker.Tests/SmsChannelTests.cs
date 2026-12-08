@@ -107,6 +107,17 @@ public sealed class SmsChannelTests : IClassFixture<SmsSimulator>, IDisposable
     }
 
     [Fact]
+    public async Task A_provider_slower_than_an_attempt_is_a_transient_fault_counted_for_each_attempt()
+    {
+        using OutboundCount unavailable = OutboundCounter.SmsUnavailable(_provider);
+
+        (await FaultAsync(SmsSettings.SlowNumber)).Cause.ShouldBe(SmsFault.Transient);
+
+        unavailable.Of("transient").ShouldBe(SmsHop.MaxRetryAttempts + 1, "each attempt timed out once");
+        unavailable.Value.ShouldBe(SmsHop.MaxRetryAttempts + 1);
+    }
+
+    [Fact]
     public async Task A_redirect_is_not_followed()
     {
         _simulator.Server
