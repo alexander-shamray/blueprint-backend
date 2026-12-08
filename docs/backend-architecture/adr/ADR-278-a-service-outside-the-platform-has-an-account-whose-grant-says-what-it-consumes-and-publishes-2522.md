@@ -1,4 +1,4 @@
-# ADR-278 — A service outside the platform has a broker account whose grant says what it consumes and publishes (#2522), amending ADR-036 and ADR-273
+# ADR-278 — A service outside the platform has a broker account whose grant says what it consumes and publishes (#2522), amending ADR-036, ADR-273 and ADR-276
 
 **Decision.** A service that is not in this repository and is built on the
 published blocks
@@ -12,9 +12,11 @@ under, the name in Pascal case, so their exchanges are its own. The grant has up
 to three parts beside its queues and MassTransit's own exchanges: each platform
 event it consumes, named one by one with the fault exchange of each; its own
 namespace, with `write` on the interface exchange a publish binds to; and
-ADR-273's answer to an erasure request. It writes no platform event and no
-command queue. `check_permissions.py` reads the parts off the grant itself and
-holds each to what it takes, in CI for
+ADR-273's answer to an erasure request, for a customer's holder, a worker's
+([ADR-276](ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md))
+or both, by the request it hears. It writes no platform event, and no command
+queue but `privacy-completions`, where that answer goes. `check_permissions.py`
+reads the parts off the grant itself and holds each to what it takes, in CI for
 `deploy/compose/rabbitmq/outside-service.json` and for an adopter's own file
 given on its command line. Its exchanges and bindings are declared by the
 service itself as it runs, as every platform service's are, so no chart and no
