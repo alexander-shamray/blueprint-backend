@@ -18,28 +18,26 @@ public static class RoutePermissions
         this AuthorizationBuilder builder,
         IConfiguration configuration)
     {
-        string?[] permissions = configuration.GetSection(SectionName).Get<string?[]>() ?? [];
-
         builder.Services.Configure<AuthorizationOptions>(options =>
         {
-            for (int i = 0; i < permissions.Length; i++)
-                Register(options, i, permissions[i]);
+            foreach (IConfigurationSection entry in configuration.GetSection(SectionName).GetChildren())
+                Register(options, entry.Path, entry.Value);
         });
 
         return builder;
     }
 
-    private static void Register(AuthorizationOptions options, int index, string? permission)
+    private static void Register(AuthorizationOptions options, string key, string? permission)
     {
         if (string.IsNullOrWhiteSpace(permission))
-            throw new InvalidOperationException($"'{SectionName}:{index}' is blank. Name a permission (ADR-269).");
+            throw new InvalidOperationException($"'{key}' is blank. Name a permission (ADR-269).");
 
         // GetPolicy compares without case, and AddPolicy would replace what it finds without a word.
         if (YarpReserved.Contains(permission, StringComparer.OrdinalIgnoreCase) ||
             options.GetPolicy(permission) is not null)
         {
             throw new InvalidOperationException(
-                $"'{SectionName}:{index}' names '{permission}', which YARP reserves or another policy already holds. " +
+                $"'{key}' names '{permission}', which YARP reserves or another policy already holds. " +
                 "An entry registers a policy of its own, so name a permission that has none (ADR-269).");
         }
 

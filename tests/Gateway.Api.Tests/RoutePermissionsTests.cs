@@ -80,6 +80,17 @@ public sealed class RoutePermissionsTests(StubDestination stub) : IClassFixture<
         thrown.ToString().ShouldContain("'RoutePermissions:1' is blank");
     }
 
+    /// <summary>The key as it was written, since binding the list to an array would close the gap.</summary>
+    [Fact]
+    public void A_refusal_names_the_entry_s_own_key()
+    {
+        using GappedFactory factory = new(stub.Address);
+
+        InvalidOperationException thrown = Should.Throw<InvalidOperationException>(() => _ = factory.Services);
+
+        thrown.ToString().ShouldContain("'RoutePermissions:7' is blank");
+    }
+
     private static HttpRequestMessage Request(string? user, string? permission)
     {
         HttpRequestMessage request = new(HttpMethod.Get, "/api/v1/partner/items");
@@ -109,6 +120,16 @@ public sealed class RoutePermissionsTests(StubDestination stub) : IClassFixture<
             new("ReverseProxy:Routes:partner:RateLimiterPolicy", GatewayRateLimiterPolicies.Authenticated),
             new("ReverseProxy:Routes:partner:Transforms:0:PathRemovePrefix", "/api"),
             .. permissions.Select((p, i) => new KeyValuePair<string, string>($"RoutePermissions:{i}", p))
+        ];
+    }
+
+    private sealed class GappedFactory(string destination) : StubbedGatewayFactory(destination)
+    {
+        protected override IEnumerable<KeyValuePair<string, string>> AdditionalSettings =>
+        [
+            .. base.AdditionalSettings,
+            new("RoutePermissions:0", Permission),
+            new("RoutePermissions:7", " ")
         ];
     }
 }
