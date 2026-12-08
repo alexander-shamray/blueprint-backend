@@ -7,7 +7,7 @@ namespace Common.Infrastructure.Idempotency;
 /// </remarks>
 public sealed class IdempotencyMarker(string key, DateTimeOffset committedAt = default)
 {
-    /// <summary>Named once, so each service's mapping and <c>RetentionPurgeService</c>'s SQL agree.</summary>
+    /// <summary>Named once, so the mapping and <c>RetentionPurgeService</c>'s SQL agree.</summary>
     public const string RowVersionColumn = "RowVersion";
 
     /// <summary>SQL Server's 900-byte clustered-key limit at two bytes a character.</summary>

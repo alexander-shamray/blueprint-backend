@@ -29,11 +29,13 @@
          isolation read (§7.4), outside any command's transaction; the unit of work's raw write (§6.3), inside
          it. -->
     <PackageReference Include="Dapper" />
-    <!-- The unit of work (§6.3) and the inbox (§9.5) share the service's DbContext; no provider here. -->
+    <!-- The unit of work (§6.3) and the inbox (§9.5) share the service's DbContext. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <!-- The migrators' shared runner (§7.4): MigrateAsync, its pending list and the database creator; the unit
          of work's transaction (§6.3). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <!-- IncludeProperties, for the outbox's claim index (ADR-264); every host here carries the provider. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 

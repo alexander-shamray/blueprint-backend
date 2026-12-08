@@ -1,3 +1,4 @@
+using Common.Infrastructure.Inbox;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Privacy.Infrastructure.Persistence.Migrations;

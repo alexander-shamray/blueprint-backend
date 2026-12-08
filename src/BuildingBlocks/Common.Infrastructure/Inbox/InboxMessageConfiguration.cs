@@ -1,15 +1,14 @@
-using Common.Infrastructure.Inbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace Web.Bff.Persistence.Configurations;
+namespace Common.Infrastructure.Inbox;
 
-/// <summary>§9.5's table, mapped here because the schema is the BFF's and the scan looks here.</summary>
-internal sealed class InboxMessageConfiguration : IEntityTypeConfiguration<InboxMessage>
+/// <summary>§9.5's table, mapped once for every consuming host; only the schema is its own (ADR-264).</summary>
+public sealed class InboxMessageConfiguration(string schema) : IEntityTypeConfiguration<InboxMessage>
 {
     public void Configure(EntityTypeBuilder<InboxMessage> builder)
     {
-        builder.ToTable("InboxMessages", BffSchema.Name);
+        builder.ToTable("InboxMessages", schema);
 
         // §9.5's composite key: one host may bind a type on two endpoints, and each must process it.
         builder.HasKey(m => new { m.MessageId, m.Endpoint });

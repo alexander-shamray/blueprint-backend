@@ -1,3 +1,4 @@
+using Common.Infrastructure.Idempotency;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Payments.Infrastructure.Persistence.Migrations;

@@ -155,6 +155,12 @@ it says the result is no longer available stands as written because it was
 true of both paths when it was written, and the record that moved it is
 ADR-060.
 
+**Amended by
+[ADR-264](ADR-264-the-outbox-inbox-and-marker-tables-are-mapped-once-in-the-building-block-2465-amending-adr-037-and-adr-041.md)**:
+the marker table's configuration is the building block's, one for every
+service. "Mapped by an `IEntityTypeConfiguration` per service" above no longer
+holds; the table and its migration are still each service's own.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

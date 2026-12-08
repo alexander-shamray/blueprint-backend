@@ -1,15 +1,14 @@
-using Common.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace Shipping.Infrastructure.Persistence;
+namespace Common.Infrastructure.Outbox;
 
-/// <summary>§9.4's table, mapped here because the schema is this service's.</summary>
-internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage>
+/// <summary>§9.4's table, mapped once for every publishing service; only the schema is its own (ADR-264).</summary>
+public sealed class OutboxMessageConfiguration(string schema) : IEntityTypeConfiguration<OutboxMessage>
 {
     public void Configure(EntityTypeBuilder<OutboxMessage> builder)
     {
-        builder.ToTable("OutboxMessages", "shipping");
+        builder.ToTable("OutboxMessages", schema);
         builder.HasKey(m => m.Id);
 
         // Drawn at random rather than an identity, so neither the key nor the claim index fills at one end, where
@@ -23,30 +22,30 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
             .Property<byte>(OutboxMessage.ClaimBucketColumn)
             .HasComputedColumnSql(OutboxMessage.ClaimBucketSql, stored: false);
 
-        // §9.1's single identity, made structural.
+        // §9.1's single-identity rule, made structural.
         builder.HasIndex(m => m.MessageId).IsUnique();
 
-        // The map's own bound, so the startup guard and the column agree; Unicode, as C# identifiers may be.
+        // The bound MessageTypeMap enforces at startup, and Unicode, because a C# identifier may be.
         builder
             .Property(m => m.MessageType)
             .HasMaxLength(MessageTypeMap.MaxNameLength);
 
-        // §7.2's one exception, since a truncated payload can be neither delivered nor read. The model's
-        // MaxLength is cleared too, or the migration would carry the convention's 400 beside nvarchar(max).
+        // The one exception to §7.2's max-length convention, since a truncated payload cannot be delivered.
+        // SetMaxLength(null) as well, or the model keeps the convention's 400 beside nvarchar(max).
         builder
             .Property(m => m.Payload)
             .HasColumnType("nvarchar(max)")
             .Metadata
             .SetMaxLength(null);
 
-        // As its name: the dispatcher branches on the string it reads back (§9.4), and reordering is no migration.
+        // By name: the dispatcher branches on the string it reads back (§9.4), and an enum reorder migrates nothing.
         builder
             .Property(m => m.Lane)
             .HasConversion<string>()
             .HasMaxLength(OutboxMessage.LaneMaxLength)
             .IsUnicode(false);
 
-        // The width the dispatcher's LEFT truncates to, or the update recording a failure would itself fail.
+        // The width the dispatcher's fail statement truncates to, so recording a failure cannot itself fail.
         builder
             .Property(m => m.LastError)
             .HasMaxLength(OutboxMessage.LastErrorMaxLength);
@@ -75,7 +74,8 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
                 nameof(OutboxMessage.ProcessedAt))
             .HasFilter("[ProcessedAt] IS NULL");
 
-        // The purge's index: the filter above excludes every row its DELETE targets.
+        // The purge's own index, since the one above excludes every row its DELETE targets; filtered the other
+        // way, so it stays the size of the undeleted backlog.
         builder
             .HasIndex(m => m.ProcessedAt)
             .HasDatabaseName("IX_Outbox_Processed")

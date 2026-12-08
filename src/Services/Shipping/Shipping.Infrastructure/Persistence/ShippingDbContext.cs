@@ -29,10 +29,16 @@ public sealed class ShippingDbContext(DbContextOptions<ShippingDbContext> option
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDefaultSchema("shipping");
+        const string schema = "shipping";
+        modelBuilder.HasDefaultSchema(schema);
 
         // §7.2 maps in configuration classes, never attributes, which would put EF Core in Shipping.Domain.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ShippingDbContext).Assembly);
+
+        // The scan reads this assembly alone, so the building block's tables are applied by name (ADR-264).
+        modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new InboxMessageConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new IdempotencyMarkerConfiguration(schema));
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

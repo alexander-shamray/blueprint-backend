@@ -50,9 +50,6 @@ COPIED = frozenset(
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/CatalogDbContext.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/EfDomainEventCollector.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/OutboxPublisher.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Persistence/OutboxMessageConfiguration.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Persistence/InboxMessageConfiguration.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Persistence/IdempotencyMarkerConfiguration.cs",
         # ADR-079's check as every migrator reaches it, through its own Infrastructure (§4.2).
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/MigratorTransport.cs",
         # §7.4's command timeout and the shared runner's registration, reaching
@@ -284,7 +281,6 @@ PURE_CONSUMER_OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Application/Integration/CatalogIntegrationEventMapper.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/EfDomainEventCollector.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/OutboxPublisher.cs",
-        "src/Services/Catalog/Catalog.Infrastructure/Persistence/OutboxMessageConfiguration.cs",
         "tests/Catalog.Domain.Tests/ArchitectureTests.cs",
         "tests/Catalog.Domain.Tests/Catalog.Domain.Tests.csproj",
         "tests/Catalog.Api.Tests/MessageTypeMapValidatorTests.cs",
@@ -417,9 +413,9 @@ COMMITTED_AT_DEFAULT_MIGRATION = re.compile(
 ROW_VERSION_MIGRATION = re.compile(
     r"^\d{14}_AddIdempotencyMarkerRowVersion(\.Designer)?\.cs$"
 )
-# The outbox's trace context. It travels because the outbox mapping does: the
-# copied configuration maps both columns and the dispatcher's claim reads them,
-# so a service without the migration fails its first claim on a missing column.
+# The outbox's trace context. It travels because `OutboxMessageConfiguration`
+# maps both columns and the dispatcher's claim reads them, so a service without
+# the migration fails its first claim on a missing column.
 TRACE_CONTEXT_MIGRATION = re.compile(r"^\d{14}_AddOutboxTraceContext(\.Designer)?\.cs$")
 # The outbox key's sequential-key option (ADR-161). It travels only as the
 # history the next migration undoes, whose Down sets the option again.
@@ -428,13 +424,13 @@ SEQUENTIAL_KEY_MIGRATION = re.compile(r"^\d{14}_OptimizeOutboxKeyForSequentialIn
 # (ADR-180). It travels because the dispatcher's claim names the bucket
 # column, so a service without it fails its first claim.
 RANDOM_KEY_MIGRATION = re.compile(r"^\d{14}_KeyOutboxOnRandomId(\.Designer)?\.cs$")
-# The inbox without its index on HandledAt (ADR-186). It travels because the
-# inbox does: the copied configuration maps no such index, so a service
-# without it starts with a model its migrations do not match.
+# The inbox without its index on HandledAt (ADR-186). It travels because
+# `InboxMessageConfiguration` maps no such index, so a service without it
+# starts with a model its migrations do not match.
 INBOX_INDEX_DROP_MIGRATION = re.compile(r"^\d{14}_DropInboxHandledAtIndex(\.Designer)?\.cs$")
-# The claim index with ProcessedAt included (ADR-195). It travels because the
-# copied configuration includes the column, so a service without it starts
-# with a model its migrations do not match.
+# The claim index with ProcessedAt included (ADR-195). It travels because
+# `OutboxMessageConfiguration` includes the column, so a service without it
+# starts with a model its migrations do not match.
 CLAIM_INDEX_INCLUDE_MIGRATION = re.compile(r"^\d{14}_IncludeProcessedAtInClaimIndex(\.Designer)?\.cs$")
 LATER_MIGRATION = re.compile(r"^\d{14}_\w+(\.Designer)?\.cs$")
 

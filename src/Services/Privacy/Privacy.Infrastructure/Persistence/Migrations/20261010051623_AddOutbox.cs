@@ -1,3 +1,4 @@
+using Common.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Privacy.Infrastructure.Persistence.Migrations;

@@ -9,8 +9,8 @@ namespace Web.Bff.Tests;
 
 /// <summary>Four publishers' outbox tables in one database of the fixture's server, staged as each writes.</summary>
 /// <remarks>
-/// The DDL is every service's <c>OutboxMessageConfiguration</c> in SQL (§9.4); the rows go through
-/// <see cref="OutboxMessage.Stage"/>, so their payloads are the publishers' own bytes.
+/// The DDL is the stored columns <see cref="OutboxMessageConfiguration"/> maps (§9.4), without its key default,
+/// claim bucket and indexes; the rows go through <see cref="OutboxMessage.Stage"/>, as the publishers' do.
 /// </remarks>
 internal sealed class PublisherOutboxes(string serverConnectionString)
 {
