@@ -259,6 +259,17 @@ class PublishedImageTests(unittest.TestCase):
             with self.subTest(copies=copies):
                 self.assertEqual(len(self.failures_for(copies)), 1)
 
+    def test_a_file_the_copy_takes_and_the_gate_does_not_judge_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            dashboards = pathlib.Path(folder) / "dashboards"
+            (dashboards / "team").mkdir(parents=True)
+            for name in ("judged.json", "notes.md", "team/nested.json"):
+                (dashboards / name).write_text("{}", encoding="utf-8")
+            with mock.patch.object(check, "OBSERVABILITY", pathlib.Path(folder)):
+                found = self.failures_for(self.RULES + self.DASHBOARDS)
+
+        self.assertEqual([f.split(":")[0] for f in found], ["dashboards/notes.md", "dashboards/team/nested.json"])
+
 
 class CorrelationDashboardTests(unittest.TestCase):
     def failures(self, *targets: tuple[str, dict[str, str]]) -> list[str]:
