@@ -320,7 +320,7 @@ command. Order matters — they nest outermost-first.
 
 ```
 Request
-  → Logging          (correlation id, timing, outcome)
+  → Logging          (request type, timing, outcome)
   → Validation       (FluentValidation; fails fast before any I/O)
   → Idempotency      (claim this command id, and hand the key down)
   → Transaction      (open, refuse a committed key, handle, dispatch, mark, commit)

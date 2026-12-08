@@ -26,7 +26,8 @@ VALUES
 
 # The runbook's query, verbatim apart from its layout.
 _STEP = """
-SELECT Id, MessageId, CorrelationId, MessageType, Lane, Attempts, OccurredAt, LastError = LEFT(LastError, 2000)
+SELECT Id, MessageId, CorrelationId, TraceParent, MessageType, Lane, Attempts, OccurredAt,
+    LastError = LEFT(LastError, 2000)
 FROM ordering.OutboxMessages
 WHERE ProcessedAt IS NULL AND Attempts >= 10
 ORDER BY OccurredAt;

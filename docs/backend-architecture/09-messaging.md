@@ -1143,8 +1143,8 @@ W3C `traceparent` and `tracestate`, in two nullable columns, and the
 dispatcher starts every row's delivery on `OutboxDispatcher.ActivitySourceName`
 with that context as its parent. MassTransit carries the context from the
 publish to the consumer by itself; the table was the hop that dropped it, so
-without the columns every trace ended at the outbox and what followed was
-reachable only by joining logs on the correlation id.
+without the columns every trace ended at the outbox and no id joined what
+followed to the request (§10.4).
 
 **A worker that claims its own rows in a later pass is the same hop, and
 takes the same columns.** `StagedTraceColumns` maps them as shadow properties

@@ -64,6 +64,7 @@ SELECT
     Id,
     MessageId,
     CorrelationId,
+    TraceParent,
     MessageType,
     Lane,
     Attempts,
@@ -82,9 +83,11 @@ each attempt before delivering it
 so a row whose attempts ended in a replica dying mid-delivery, or in a fail
 statement that itself failed, reaches the cap with that text older than its
 last attempt, or with none: the service's logs, its `BookkeepingFailed` lines
-and its restarts, then say what happened. `CorrelationId` ties the
-row back to the request that produced it, so the original trace and logs are
-reachable ([§10.4](../backend-architecture/10-api-gateway.md), §13.4).
+and its restarts, then say what happened. `TraceParent` ties the row back to
+the request that produced it, so the original trace and logs are reachable
+([§9.4](../backend-architecture/09-messaging.md)); its second field is the trace
+id. `CorrelationId` is never the request's: on a `Broker` row it is the event's
+own, and on a `Local` row a value the rows of one command share.
 
 **`LastError` survives a replay**, so reading it is not a race. The dispatcher's
 completion statement sets `ProcessedAt` and `LockedUntil` and touches nothing
