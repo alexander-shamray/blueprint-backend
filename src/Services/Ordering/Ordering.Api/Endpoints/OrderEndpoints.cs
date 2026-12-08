@@ -44,7 +44,7 @@ public static class OrderEndpoints
             .WithName("PlaceOrder");
 
         // Staff's list over every customer's orders, so a permission of its own stands where the buyer's list has an
-        // owner; what it shows of a buyer takes a second one, which the handler reads (ADR-273).
+        // owner; what it shows of a buyer takes a second one, which the handler reads (ADR-274).
         group
             .MapGet(
                 "/",

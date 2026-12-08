@@ -583,7 +583,7 @@ a permission nothing requires is a name in the realm nobody can act on. A
 permission can also be not a policy but a **claim** a handler reads: against a
 loaded aggregate, as given below, or to decide what an answer its endpoint's
 policy already admitted the caller to may show
-([ADR-273](adr/ADR-273-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md)).
+([ADR-274](adr/ADR-274-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md)).
 The reference domain's vocabularies are in
 [Appendix E.6.5](appendix-e-reference-domain.md#e65-permissions-and-policies).
 

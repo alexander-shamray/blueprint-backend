@@ -1887,7 +1887,7 @@ entries and keeps them, bar one written under the request (ADR-138).
 
 ### E.6.15 The staff order list
 
-[ADR-273](adr/ADR-273-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md)
+[ADR-274](adr/ADR-274-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md)
 decides that staff list orders, and when an order on the list shows its buyer.
 What follows is the wire contract.
 

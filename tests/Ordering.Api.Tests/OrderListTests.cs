@@ -9,7 +9,7 @@ using Xunit;
 namespace Ordering.Api.Tests;
 
 /// <summary>Staff's order list over HTTP: who may read it, what each filter keeps, and when a buyer shows
-/// (ADR-273).</summary>
+/// (ADR-274).</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class OrderListTests(ServiceFixture fixture) : IAsyncLifetime
 {
