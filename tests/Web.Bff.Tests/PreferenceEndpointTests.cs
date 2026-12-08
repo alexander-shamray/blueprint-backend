@@ -141,7 +141,7 @@ public sealed class PreferenceEndpointTests : IAsyncLifetime
 
     [Theory]
     [InlineData("/v1/notification-preferences/newsletter/push", "Topic")]
-    [InlineData("/v1/notification-preferences/shipment-dispatched/sms", "Channel")]
+    [InlineData("/v1/notification-preferences/shipment-dispatched/fax", "Channel")]
     public async Task A_pair_outside_the_vocabulary_is_a_400_and_no_hop(string path, string field)
     {
         using HttpResponseMessage response = await PutAsync(new { optedIn = true }, ifNoneMatch: "*", path: path);
@@ -149,6 +149,18 @@ public sealed class PreferenceEndpointTests : IAsyncLifetime
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await JsonAsync(response)).GetProperty("errors").TryGetProperty(field, out _).ShouldBeTrue();
         _notifications.PreferenceCalls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_sms_pair_is_one_of_the_vocabulary_and_reaches_the_hop()
+    {
+        using HttpResponseMessage response = await PutAsync(
+            new { optedIn = false },
+            ifNoneMatch: "*",
+            path: "/v1/notification-preferences/shipment-dispatched/sms");
+
+        response.StatusCode.ShouldNotBe(HttpStatusCode.BadRequest);
+        _notifications.PreferenceCalls.ShouldHaveSingleItem();
     }
 
     [Fact]
