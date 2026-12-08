@@ -28,7 +28,7 @@ public sealed class ProtocolChecksTests
           "scenarios": {
             "booked": { "address": { "line1": "1", "city": "A", "postalCode": "1", "country": "KZ" } },
             "refused": {
-              "address": { "line1": "1", "city": "A", "postalCode": "{{ReferenceCarrier.RefusedCode}}", "country": "KZ" }
+              "address": { "line1": "1", "city": "A", "country": "KZ", "postalCode": "{{ReferenceCarrier.RefusedCode}}"}
             },
             "delivered": {
               "address": { "line1": "1", "city": "A", "postalCode": "{{ReferenceCarrier.MovingCode}}", "country": "KZ" }

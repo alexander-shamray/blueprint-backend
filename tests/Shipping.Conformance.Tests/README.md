@@ -25,8 +25,8 @@ docker run --rm \
 It books and cancels shipments, so the address is a sandbox's and never a
 live carrier's. It exits 0 when every check held. Read the lines it prints that
 begin `conformance:` beside the result: each is a scenario or a rule the
-profile excused, and every check that needs it passes unasked. The image is signed and attested as every image
-here is
+profile excused, and every check that needs it passes unasked. The image is
+signed and attested as every image here is
 ([§15.2](../../docs/backend-architecture/15-cicd-deployment.md)); verify it
 before trusting its verdict, and pin `main` or a digest you keep, since the
 prune of ADR-199 removes old digests. Whether a pull needs a login is the

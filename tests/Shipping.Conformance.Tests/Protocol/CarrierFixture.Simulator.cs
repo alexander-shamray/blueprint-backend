@@ -20,7 +20,7 @@ public sealed partial class CarrierFixture
         }
 
         throw new ConformanceException(
-            $"{ConformanceSettings.BaseAddressKey} is not set, and no repository is above {AppContext.BaseDirectory}: " +
+            $"{ConformanceSettings.BaseAddressKey} is not set and no repository is above {AppContext.BaseDirectory}: " +
             "outside the repository the suite is given a carrier.");
     }
 

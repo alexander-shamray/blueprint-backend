@@ -1,6 +1,6 @@
 namespace Shipping.Conformance.Tests;
 
-/// <summary>The figures of <c>docs/protocols/carrier-v1.yaml</c>, which the image carries without the document.</summary>
+/// <summary>The figures of <c>docs/protocols/carrier-v1.yaml</c>, which the image does not carry.</summary>
 public static class Figures
 {
     public const int MaxReferenceLength = 64;
