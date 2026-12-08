@@ -13,11 +13,13 @@ using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Persistence;
+using Common.Infrastructure.Processes;
 using Common.Infrastructure.Redis;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Ordering.Infrastructure;
 
@@ -104,6 +106,12 @@ public static class DependencyInjection
             new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
         services.AddSingleton(new OutboxMeter("Ordering.Outbox"));
         services.AddSingleton<OutboxMetrics>();
+
+        // §13.6's stuck-process gauge over §9.6's saga, on the same bounded connection.
+        services.AddProcessStats(sp =>
+            new FulfilmentProcessStats(
+                new SqlConnectionFactory(metricsConnectionString),
+                sp.GetRequiredService<IOptions<OrderFulfilmentTimeouts>>()));
 
         // Constructs the metrics singletons at start, before the bus, so they exist for the first message (§13.6).
         services.AddHostedService<MetricsInitialiser>();

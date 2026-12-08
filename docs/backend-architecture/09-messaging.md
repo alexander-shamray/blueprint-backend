@@ -3125,12 +3125,13 @@ CREATE TABLE ordering.OrderFulfilmentStates
     ReleaseTimeoutTokenId      UNIQUEIDENTIFIER NULL
 );
 
--- Backs the "unfinalised saga" alert (§13.6) and the stuck-saga runbook.
--- Without it that alert is a query with no index — the whole table, scanned,
--- on the schedule an alert runs at. The table exists either way.
-CREATE INDEX IX_OrderFulfilmentStates_StartedAt
-    ON ordering.OrderFulfilmentStates (StartedAt)
-    INCLUDE (CurrentState);
+-- Backs the stuck-process alert (§13.6), whose gauge asks each state for its
+-- oldest entry on every collection. The query names the index (ADR-195), so
+-- without it the read fails and the series is absent. StartedAt stands in
+-- where StateEnteredAt is NULL.
+CREATE INDEX IX_OrderFulfilmentStates_CurrentState_StateEnteredAt
+    ON ordering.OrderFulfilmentStates (CurrentState, StateEnteredAt)
+    INCLUDE (StartedAt);
 ```
 
 ```csharp
@@ -3171,13 +3172,34 @@ dual write.
 
 ### Reading the saga's state
 
-`GET /v1/orders/{id}/saga` answers the instance's own word about one order:
-`orderId`, `currentState`, `startedAt`, `stateEnteredAt` and `cancelReason`,
-which is `null` until the saga compensates. It requires `orders:saga-read`
-(Appendix E.6.5) and nothing else, because the instance holds no customer
-(ADR-028) to check a caller against; the permission is staff's, not a buyer's.
+`GET /v1/orders/{id}/saga` answers the instance's own word about one order, in
+the shape every service's read of a long-running process has
+([ADR-277](adr/ADR-277-a-process-answers-its-state-in-one-shape-and-one-gauge-says-how-long-past-its-limit-it-is-2527.md)):
+`process`, which is `order-fulfilment` here, `id`, `state`, `since`, the time
+it entered that state, and `waitsFor`, every answer it is still owed. It adds
+`startedAt` and `cancelReason`, which is `null` until the saga compensates, and
+repeats three values under the names it had first, `orderId`, `currentState`
+and `stateEnteredAt`, for the clients that read them. It requires
+`orders:saga-read` (Appendix E.6.5) and nothing else, because the instance holds
+no customer (ADR-028) to check a caller against; the permission is staff's, not
+a buyer's.
 The BFF's `/bff/v1/orders/{id}` ([E.6.10](appendix-e-reference-domain.md#e610-the-buyers-order-read)) is the buyer's word and a
 projection of events, so the two are separate sources and can differ.
+
+| `waitsFor` | Answered by |
+|---|---|
+| `stock_reservation` | `StockReserved` or `StockReservationFailed` |
+| `payment_verdict` | `PaymentAuthorised` or `PaymentDeclined` |
+| `order_confirmation` | `OrderConfirmed`, this service's own |
+| `despatch` | `ShipmentDispatched` |
+| `stock_release` | `StockReleased` |
+| `order_cancellation` | the saga's own copy of an `OrderCancelled` it has seen the effect of, its next step withheld until then |
+
+`Compensating` lists whichever of its two halves has not settled, and a
+`state` beside an empty list is one the answering release does not know.
+`AwaitingStock` lists `order_cancellation` alone once a cancellation is
+observed: the row does not record whether the reservation was answered, and a
+late `StockReservationFailed` still ends the saga.
 
 **No row is a 404 for two facts at once.** A finalised saga deletes its
 instance (`SetCompletedWhenFinalized`), so a shipped, cancelled or escalated

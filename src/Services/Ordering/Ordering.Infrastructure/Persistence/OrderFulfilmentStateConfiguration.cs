@@ -9,6 +9,8 @@ namespace Ordering.Infrastructure.Persistence;
 /// <remarks>No <c>RowVersion</c>: the repository's pessimistic mode takes row locks instead (§9.6).</remarks>
 internal sealed class OrderFulfilmentStateConfiguration : IEntityTypeConfiguration<OrderFulfilmentState>
 {
+    public const string StateAgeIndex = "IX_OrderFulfilmentStates_CurrentState_StateEnteredAt";
+
     public void Configure(EntityTypeBuilder<OrderFulfilmentState> builder)
     {
         builder.ToTable("OrderFulfilmentStates", "ordering");
@@ -48,10 +50,10 @@ internal sealed class OrderFulfilmentStateConfiguration : IEntityTypeConfigurati
             .IsUnicode(false)
             .IsRequired(false);
 
-        // Backs the "unfinalised saga" alert (§13.6), which would otherwise scan the table.
+        // Backs the stuck-process gauge (§13.6), which asks each state for its oldest entry on every collection.
         builder
-            .HasIndex(s => s.StartedAt)
-            .IncludeProperties(s => s.CurrentState)
-            .HasDatabaseName("IX_OrderFulfilmentStates_StartedAt");
+            .HasIndex(s => new { s.CurrentState, s.StateEnteredAt })
+            .IncludeProperties(s => s.StartedAt)
+            .HasDatabaseName(StateAgeIndex);
     }
 }
