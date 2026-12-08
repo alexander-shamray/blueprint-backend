@@ -1,4 +1,5 @@
 using Notifications.Application.Mail;
+using Notifications.Infrastructure.Delivery;
 using Polly;
 using Polly.CircuitBreaker;
 using Polly.Retry;
@@ -13,15 +14,24 @@ namespace Notifications.Infrastructure.Mail;
 /// </remarks>
 internal sealed class MailPipeline
 {
-    private readonly TimeProvider _clock;
-    private readonly CircuitBreakerStateProvider _state = new();
-
-    // UTC ticks until which the breaker's break runs, or zero before a break is recorded.
-    private long _parkedUntil;
+    private readonly BreakerPark _park;
 
     public MailPipeline(MailMetrics metrics, TimeProvider clock)
     {
-        _clock = clock;
+        _park = new BreakerPark(clock);
+
+        CircuitBreakerStrategyOptions breaker = new()
+        {
+            // Every fault, the refusals that are decisions included: a relay refusing all is met once a window.
+            ShouldHandle = new PredicateBuilder()
+                .Handle<MailUnavailableException>()
+                .Handle<TimeoutRejectedException>(),
+            FailureRatio = MailHop.CircuitBreakerFailureRatio,
+            MinimumThroughput = MailHop.CircuitBreakerMinimumThroughput,
+            SamplingDuration = MailHop.CircuitBreakerSamplingDuration,
+            BreakDuration = MailHop.CircuitBreakerBreakDuration
+        };
+        _park.Follow(breaker);
 
         Pipeline = new ResiliencePipelineBuilder { TimeProvider = clock }
             .AddTimeout(MailHop.TotalTimeout)
@@ -37,27 +47,7 @@ internal sealed class MailPipeline
                 Delay = MailHop.RetryDelay,
                 MaxDelay = MailHop.MaxRetryDelay
             })
-            .AddCircuitBreaker(new CircuitBreakerStrategyOptions
-            {
-                // Every fault, the refusals that are decisions included: a relay refusing all is met once a window.
-                ShouldHandle = new PredicateBuilder()
-                    .Handle<MailUnavailableException>()
-                    .Handle<TimeoutRejectedException>(),
-                FailureRatio = MailHop.CircuitBreakerFailureRatio,
-                MinimumThroughput = MailHop.CircuitBreakerMinimumThroughput,
-                SamplingDuration = MailHop.CircuitBreakerSamplingDuration,
-                BreakDuration = MailHop.CircuitBreakerBreakDuration,
-                StateProvider = _state,
-
-                // The break's end, which the send worker parks its claim until; the state alone never lapses.
-                OnOpened = args =>
-                {
-                    Interlocked.Exchange(ref _parkedUntil, (clock.GetUtcNow() + args.BreakDuration).UtcTicks);
-                    return ValueTask.CompletedTask;
-                },
-                OnHalfOpened = _ => Unpark(),
-                OnClosed = _ => Unpark()
-            })
+            .AddCircuitBreaker(breaker)
             .AddTimeout(new TimeoutStrategyOptions
             {
                 Timeout = MailHop.AttemptTimeout,
@@ -74,25 +64,9 @@ internal sealed class MailPipeline
 
     public ResiliencePipeline Pipeline { get; }
 
-    /// <summary>When the open breaker's break ends, or null while none is recorded.</summary>
-    public DateTimeOffset? ParkedUntil
-    {
-        get
-        {
-            long ticks = Interlocked.Read(ref _parkedUntil);
+    /// <inheritdoc cref="BreakerPark.ParkedUntil"/>
+    public DateTimeOffset? ParkedUntil => _park.ParkedUntil;
 
-            return ticks == 0 ? null : new DateTimeOffset(ticks, TimeSpan.Zero);
-        }
-    }
-
-    /// <summary>Open until its break passes; then a pass claims, and its first send is the probe (§9.7).</summary>
-    public bool IsOpen =>
-        (_state.CircuitState is CircuitState.Open or CircuitState.Isolated) &&
-        (ParkedUntil is not { } until || _clock.GetUtcNow() < until);
-
-    private ValueTask Unpark()
-    {
-        Interlocked.Exchange(ref _parkedUntil, 0);
-        return ValueTask.CompletedTask;
-    }
+    /// <inheritdoc cref="BreakerPark.IsOpen"/>
+    public bool IsOpen => _park.IsOpen;
 }

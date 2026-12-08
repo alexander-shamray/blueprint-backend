@@ -1,4 +1,5 @@
 using Notifications.Application.Push;
+using Notifications.Infrastructure.Delivery;
 using Polly;
 using Polly.CircuitBreaker;
 using Polly.Retry;
@@ -25,15 +26,24 @@ internal sealed record PushHopBudget(
 /// </remarks>
 internal sealed class PushPipeline
 {
-    private readonly TimeProvider _clock;
-    private readonly CircuitBreakerStateProvider _state = new();
-
-    // UTC ticks until which the breaker's break runs, or zero before a break is recorded.
-    private long _parkedUntil;
+    private readonly BreakerPark _park;
 
     public PushPipeline(string provider, PushHopBudget hop, PushMetrics metrics, TimeProvider clock)
     {
-        _clock = clock;
+        _park = new BreakerPark(clock);
+
+        CircuitBreakerStrategyOptions breaker = new()
+        {
+            // Every fault, the credential's included: a provider refusing all is met once a window.
+            ShouldHandle = new PredicateBuilder()
+                .Handle<PushUnavailableException>()
+                .Handle<TimeoutRejectedException>(),
+            FailureRatio = hop.FailureRatio,
+            MinimumThroughput = hop.MinimumThroughput,
+            SamplingDuration = hop.SamplingDuration,
+            BreakDuration = hop.BreakDuration
+        };
+        _park.Follow(breaker);
 
         Pipeline = new ResiliencePipelineBuilder { TimeProvider = clock }
             .AddTimeout(hop.TotalTimeout)
@@ -50,27 +60,7 @@ internal sealed class PushPipeline
                 Delay = hop.RetryDelay,
                 MaxDelay = hop.MaxRetryDelay
             })
-            .AddCircuitBreaker(new CircuitBreakerStrategyOptions
-            {
-                // Every fault, the credential's included: a provider refusing all is met once a window.
-                ShouldHandle = new PredicateBuilder()
-                    .Handle<PushUnavailableException>()
-                    .Handle<TimeoutRejectedException>(),
-                FailureRatio = hop.FailureRatio,
-                MinimumThroughput = hop.MinimumThroughput,
-                SamplingDuration = hop.SamplingDuration,
-                BreakDuration = hop.BreakDuration,
-                StateProvider = _state,
-
-                // The break's end, which a send loop parks this platform's rows until; the state alone never lapses.
-                OnOpened = args =>
-                {
-                    Interlocked.Exchange(ref _parkedUntil, (clock.GetUtcNow() + args.BreakDuration).UtcTicks);
-                    return ValueTask.CompletedTask;
-                },
-                OnHalfOpened = _ => Unpark(),
-                OnClosed = _ => Unpark()
-            })
+            .AddCircuitBreaker(breaker)
             .AddTimeout(new TimeoutStrategyOptions
             {
                 Timeout = hop.AttemptTimeout,
@@ -87,25 +77,9 @@ internal sealed class PushPipeline
 
     public ResiliencePipeline Pipeline { get; }
 
-    /// <summary>When the open breaker's break ends, or null while none is recorded.</summary>
-    public DateTimeOffset? ParkedUntil
-    {
-        get
-        {
-            long ticks = Interlocked.Read(ref _parkedUntil);
+    /// <inheritdoc cref="BreakerPark.ParkedUntil"/>
+    public DateTimeOffset? ParkedUntil => _park.ParkedUntil;
 
-            return ticks == 0 ? null : new DateTimeOffset(ticks, TimeSpan.Zero);
-        }
-    }
-
-    /// <summary>Open until its break passes; then a pass claims, and its first send is the probe (§9.7).</summary>
-    public bool IsOpen =>
-        (_state.CircuitState is CircuitState.Open or CircuitState.Isolated) &&
-        (ParkedUntil is not { } until || _clock.GetUtcNow() < until);
-
-    private ValueTask Unpark()
-    {
-        Interlocked.Exchange(ref _parkedUntil, 0);
-        return ValueTask.CompletedTask;
-    }
+    /// <inheritdoc cref="BreakerPark.IsOpen"/>
+    public bool IsOpen => _park.IsOpen;
 }
