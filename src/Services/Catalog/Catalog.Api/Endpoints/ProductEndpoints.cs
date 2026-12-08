@@ -39,7 +39,10 @@ public static class ProductEndpoints
                     "Walnut desk lamp",
                     "uploads/0199b0c4-1a2b-7c3d-8e4f-5a6b7c8d9e0f/0199b0c4-2b3c-7d4e-9f50-6b7c8d9e0f1a.jpg",
                     49.90m,
-                    "EUR"))
+                    "EUR",
+                    "C62",
+                    1m,
+                    0m))
             .WithName("PublishProduct");
 
         // §8.4's route: a request record, since the product is the route's and the body carries the rest.

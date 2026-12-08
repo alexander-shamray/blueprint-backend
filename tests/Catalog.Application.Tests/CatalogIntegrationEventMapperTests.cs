@@ -38,6 +38,9 @@ public class CatalogIntegrationEventMapperTests
                     "Walnut desk",
                     "https://cdn.example/d.jpg",
                     Money.Of(19.99m, "eur"),
+                    "KGM",
+                    0.25m,
+                    0.1m,
                     Raised)
             ]);
 
@@ -51,6 +54,10 @@ public class CatalogIntegrationEventMapperTests
         // Money decomposed, since a contract may not carry a domain type (§9.1).
         contract.Amount.ShouldBe(19.99m);
         contract.Currency.ShouldBe("EUR");
+
+        contract.Unit.ShouldBe("KGM");
+        contract.QuantityStep.ShouldBe(0.25m);
+        contract.QuantityTolerance.ShouldBe(0.1m);
     }
 
     [Fact]
@@ -59,7 +66,7 @@ public class CatalogIntegrationEventMapperTests
         var productId = ProductId.New();
 
         ProductPublished contract = Mapper()
-            .Map([new ProductPublishedDomainEvent(productId, "Desk", null, Money.Of(1m, "EUR"), Raised)])
+            .Map([new ProductPublishedDomainEvent(productId, "Desk", null, Money.Of(1m, "EUR"), "C62", 1m, 0m, Raised)])
             .ShouldHaveSingleItem()
             .ShouldBeOfType<ProductPublished>();
 

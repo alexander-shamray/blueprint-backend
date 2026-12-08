@@ -1,6 +1,7 @@
 using Catalog.Domain.Common;
 using Catalog.Domain.Products;
 using Common.Application;
+using Common.Domain;
 
 namespace Catalog.Application.Products.PublishProduct;
 
@@ -51,7 +52,10 @@ public sealed class PublishProductHandler(
             thumbnailUrl,
             Money.Of(command.Amount!.Value, command.Currency),
             clock.GetUtcNow(),
-            currentUser.IsAuthenticated ? new SellerId(currentUser.Id) : null);
+            currentUser.IsAuthenticated ? new SellerId(currentUser.Id) : null,
+            command.Unit ?? UnitsOfMeasure.Piece,
+            command.QuantityStep ?? Product.DefaultQuantityStep,
+            command.QuantityTolerance ?? Product.DefaultQuantityTolerance);
 
         products.Add(product);
 

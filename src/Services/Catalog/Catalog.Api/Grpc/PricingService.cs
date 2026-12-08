@@ -46,7 +46,10 @@ internal sealed class PricingService(IDispatcher dispatcher) : PricingGrpc.Prici
                 Name = price.Name,
                 // InvariantCulture on both sides of the wire, or a German locale's "12,50" parses as 1250.
                 Amount = price.Amount.ToString(CultureInfo.InvariantCulture),
-                Currency = price.Currency
+                Currency = price.Currency,
+                Unit = price.Unit,
+                QuantityStep = price.QuantityStep.ToString(CultureInfo.InvariantCulture),
+                QuantityTolerance = price.QuantityTolerance.ToString(CultureInfo.InvariantCulture)
             });
         }
 

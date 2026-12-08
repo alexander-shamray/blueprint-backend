@@ -1,4 +1,6 @@
+using Catalog.Domain.Products;
 using Common.Application;
+using Common.Domain;
 using FluentValidation;
 
 namespace Catalog.Application.Products.PublishProduct;
@@ -8,6 +10,9 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
 {
     /// <summary>The <c>Name</c> column's width, which the listing's search shares (ADR-073).</summary>
     public const int MaxNameLength = 200;
+
+    private const string OnlyThePiece =
+        "'{PropertyName}' must be {ComparisonValue}: an order cannot carry a measured quantity yet.";
 
     public PublishProductValidator()
     {
@@ -28,6 +33,21 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
             .When(x => x.ImageKey is not null);
 
         PriceRules.Price(this, x => x.Amount, x => x.Currency);
+
+        // The defaults alone, while the order contracts carry a quantity as an integer. Once version 2 is published
+        // these give way to the rules Product.Publish guards (ADR-268).
+        RuleFor(x => x.Unit)
+            .Equal(UnitsOfMeasure.Piece)
+            .WithMessage(OnlyThePiece)
+            .When(x => x.Unit is not null);
+        RuleFor(x => x.QuantityStep)
+            .Equal(Product.DefaultQuantityStep)
+            .WithMessage(OnlyThePiece)
+            .When(x => x.QuantityStep is not null);
+        RuleFor(x => x.QuantityTolerance)
+            .Equal(Product.DefaultQuantityTolerance)
+            .WithMessage(OnlyThePiece)
+            .When(x => x.QuantityTolerance is not null);
     }
 
     // Every buyer reads the name, so one that reads differently from what it holds is a spoof (ADR-085): the

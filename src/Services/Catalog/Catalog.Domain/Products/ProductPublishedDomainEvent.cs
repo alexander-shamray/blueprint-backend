@@ -12,4 +12,7 @@ public sealed record ProductPublishedDomainEvent(
     string Name,
     string? ThumbnailUrl,
     Money Price,
+    string Unit,
+    decimal QuantityStep,
+    decimal QuantityTolerance,
     DateTimeOffset OccurredAt) : IDomainEvent;
