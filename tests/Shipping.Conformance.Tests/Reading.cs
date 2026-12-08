@@ -18,7 +18,7 @@ internal static partial class Reading
             throw new ConformanceException(rule);
     }
 
-    /// <summary>An answer of these two statuses, whose <paramref name="unread"/> members are text where given.</summary>
+    /// <summary>An answer of these two statuses, its <paramref name="unread"/> members text where given.</summary>
     public static void Answered(
         Answer answer,
         HttpStatusCode status,
