@@ -1,0 +1,27 @@
+{
+  "scenarios": {
+    "booked": {
+      "address": { "line1": "1 Conformance Street", "city": "Almaty", "postalCode": "050000", "country": "KZ" }
+    },
+    "refused": {
+      "address": { "line1": "1 Conformance Street", "city": "Almaty", "postalCode": "SIM-REFUSED", "country": "KZ" }
+    },
+    "delivered": {
+      "address": {
+        "line1": "1 Conformance Street",
+        "line2": "Flat 2",
+        "city": "Almaty",
+        "postalCode": "SIM-REVERSED",
+        "country": "KZ"
+      }
+    },
+    "tooLate": {
+      "address": { "line1": "1 Conformance Street", "city": "Almaty", "postalCode": "SIM-LATE", "country": "KZ" }
+    }
+  },
+  "excused": {
+    "ownReference": "The simulator's mappings keep nothing, so a script answers every booking with one reference.",
+    "unknownReference": "The simulator lists events for any reference, since it does not know which it gave.",
+    "refusesKey": "The simulator checks no key."
+  }
+}

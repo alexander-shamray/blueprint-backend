@@ -358,8 +358,9 @@ tools/psp-simulator/         ADR-249's provider side for the payment
                              ingress and pins the simulator's read of it.
                              NotificationSigner lives here, so the tests
                              sign with the same copy; its suite is
-                             Payments.Api.Tests, and the conformance suite
-                             drives the simulator through it (ADR-259)
+                             Payments.Api.Tests, and
+                             Payments.Conformance.Tests drives the simulator
+                             through it (ADR-259)
 tools/dead-letters/          the dead-letter queues' hands: list, inspect,
                              replay or discard over the Management API, a
                              dry run unless told otherwise, as the one broker
@@ -559,9 +560,11 @@ tests/                       per service: .Domain.Tests, .Application.Tests,
                              the wire's (ADR-227). And
                              Payments.Conformance.Tests, ADR-259's suite for
                              the neutral payment protocol: it references
-                             nothing of Payments, carries the one Dockerfile
-                             under tests/, and its README owns what it is
-                             given and how a connector is held to it.
+                             nothing of Payments, carries a Dockerfile, and
+                             its README owns what it is given and how a
+                             connector is held to it.
+                             Shipping.Conformance.Tests is the same for the
+                             neutral carrier protocol (ADR-275).
                              ExporterTimeout.cs is no project's:
                              Directory.Build.props links it into every test
                              project

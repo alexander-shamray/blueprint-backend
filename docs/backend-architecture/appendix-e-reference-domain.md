@@ -1952,11 +1952,14 @@ The outbound-hop row of §12.1 has three suites in the reference domain:
 | `Shipping.Worker.Tests` | The first two properties, for the address read of [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md), against a stub Ordering on loopback |
 | `Notifications.Worker.Tests` | All three, for the contact read the same record adds: the first two against a stub Keycloak on loopback, and the realm against a real one, which is also the owner the read asks |
 
-§12.7's conformance suite is `tests/Payments.Conformance.Tests`, for the
-neutral payment protocol `docs/protocols/` owns. It runs in the unit stage
+§12.7's conformance suites are two. `tests/Payments.Conformance.Tests` is for
+the neutral payment protocol `docs/protocols/` owns. It runs in the unit stage
 on the payment simulator it starts in process, and its README owns what it
 is given and how a connector is held to it
 ([ADR-259](adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md)).
+`tests/Shipping.Conformance.Tests` is for the neutral carrier protocol, on the
+carrier simulator and the same terms
+([ADR-275](adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)).
 The neutral SMS protocol has no such suite yet, because no chart can name a
 provider ([ADR-270](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)):
 `Notifications.Worker.Tests` holds its document and its simulator to the

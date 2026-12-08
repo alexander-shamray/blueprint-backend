@@ -2,10 +2,16 @@
 
 [§3.1](../../../docs/backend-architecture/03-bounded-contexts.md)'s carrier,
 simulated: a WireMock.Net server loaded with the mappings in `mappings/`,
-which the adapter's own tests and this Compose unit both read. Section 9 of
-[the service design
-spec](../../../docs/superpowers/specs/2026-09-22-shipping-service-design.md)
-is the specification; this file is what a person at the keyboard needs.
+which the adapter's own tests and this Compose unit both read. It serves the
+neutral carrier protocol, version 1, which
+[`docs/protocols/carrier-v1.yaml`](../../../docs/protocols/carrier-v1.yaml)
+owns; this file is what a person at the keyboard needs.
+
+It is held to the protocol by the conformance suite,
+[`tests/Shipping.Conformance.Tests/`](../../../tests/Shipping.Conformance.Tests/README.md),
+whose `simulator.profile.json` names the postal codes it asks with and the
+three rules these mappings cannot keep, each with its reason. A mapping that
+changes a course one of those codes selects is a change to that profile too.
 
 ## Scripted postal codes
 
