@@ -429,7 +429,7 @@ class ImageTests(Fixture):
         self.assertIn("tests/Suite.Tests/Dockerfile starts a stage FROM floating:latest", problems[1])
 
     def test_the_observability_trees_dockerfile_is_an_image_too(self) -> None:
-        """ADR-278's rules are published, so their Dockerfile is held where Compose's, in the same parent, is not."""
+        """ADR-279's rules are published, so their Dockerfile is held where Compose's, in the same parent, is not."""
         (self.root / "deploy/observability").mkdir(parents=True)
         (self.root / "deploy/observability/Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
 

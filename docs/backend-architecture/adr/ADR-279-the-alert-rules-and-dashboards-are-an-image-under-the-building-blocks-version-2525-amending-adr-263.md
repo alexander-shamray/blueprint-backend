@@ -1,4 +1,4 @@
-# ADR-278 — The alert rules and dashboards are published as an image under the building blocks' version (#2525), amending ADR-263
+# ADR-279 — The alert rules and dashboards are published as an image under the building blocks' version (#2525), amending ADR-263
 
 **Decision.** `deploy/observability/Dockerfile` builds `observability-rules`:
 the loaded rule file under `/alerts` and every dashboard under `/dashboards`, on

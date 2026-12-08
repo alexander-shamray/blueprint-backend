@@ -228,7 +228,7 @@ class DashboardTests(unittest.TestCase):
 
 
 class PublishedImageTests(unittest.TestCase):
-    """ADR-278's image carries what the gate judged: the loaded rules, the dashboards, and nothing else."""
+    """ADR-279's image carries what the gate judged: the loaded rules, the dashboards, and nothing else."""
 
     RULES = "COPY deploy/observability/alerts/platform-alerts.yaml /alerts/\n"
     DASHBOARDS = "COPY deploy/observability/dashboards/ /dashboards/\n"

@@ -677,7 +677,7 @@ def check_dashboards(instruments: set[str]) -> None:
 
 
 def check_published_image() -> None:
-    """ADR-278's image: the loaded rules and the whole dashboards directory, so a new dashboard joins unasked."""
+    """ADR-279's image: the loaded rules and the whole dashboards directory, so a new dashboard joins unasked."""
     expected = [
         ("deploy/observability/alerts/platform-alerts.yaml", "/alerts/"),
         ("deploy/observability/dashboards/", "/dashboards/"),

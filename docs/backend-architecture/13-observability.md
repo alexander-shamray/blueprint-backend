@@ -2186,7 +2186,7 @@ deploy/observability/
   slo/          slo.js — the k6 run of §13.7 and §15.1
   stress/       stress.js — the k6 run that finds the knee, local only (ADR-157)
   check.py      the gate; see deploy/observability/README.md
-  Dockerfile    the image a stack elsewhere loads them from (ADR-278)
+  Dockerfile    the image a stack elsewhere loads them from (ADR-279)
 ```
 
 **Nothing here deploys Prometheus or Grafana.** §15.3's charts cover this
@@ -2197,7 +2197,7 @@ and internally consistent, which is the half a UI loses.
 **A stack elsewhere takes them without a checkout**: CI publishes the loaded
 rule file and the dashboards as the image `observability-rules`, under the
 building blocks' version, so rules at a version expect the blocks at that one
-([ADR-278](adr/ADR-278-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)).
+([ADR-279](adr/ADR-279-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)).
 The local stack is the one place this repository loads them: §14.1's `grafana`
 service reads the loaded rule file and the dashboards at start, and
 `deploy/observability/README.md` says how and what it leaves out.
