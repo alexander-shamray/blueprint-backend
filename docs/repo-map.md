@@ -538,7 +538,7 @@ tests/                       per service: .Domain.Tests, .Application.Tests,
                              beside Shipping's suites, and not a .TestSupport.
                              Common.TestSupport is the body every service's
                              fixture derives from (ADR-056), and the suites
-                             every service runs alike (ADR-265).
+                             services share (ADR-265).
                              Plus Platform.IntegrationTests, the only
                              suite that references every service (§4.1),
                              where §12.1 homes Common.Contracts' shape tests

@@ -84,6 +84,8 @@ COPIED = frozenset(
         "tests/Catalog.Api.Tests/OutboxDispatcherTests.cs",
         "tests/Catalog.Api.Tests/OutboxStatsTests.cs",
         "tests/Catalog.Api.Tests/RetentionPurgeTests.cs",
+        "tests/Catalog.Api.Tests/OutboxPurgeTests.cs",
+        "tests/Catalog.Api.Tests/ClaimedMarkerPurgeTests.cs",
         "tests/Catalog.Api.Tests/TransientFaultInjection.cs",
         # ADR-058's gate travels, so a rendered host is born under the rule;
         # PATCHES inverts the floor that names the template's own writes.
@@ -286,6 +288,7 @@ PURE_CONSUMER_OMITTED = frozenset(
         "tests/Catalog.Api.Tests/MessageTypeMapValidatorTests.cs",
         "tests/Catalog.Api.Tests/OutboxDispatcherTests.cs",
         "tests/Catalog.Api.Tests/OutboxStatsTests.cs",
+        "tests/Catalog.Api.Tests/OutboxPurgeTests.cs",
         "tests/Catalog.TestSupport/Outbox/OutboxRows.cs",
         "tests/Catalog.TestSupport/Outbox/OutboxTestEvents.cs",
     }
