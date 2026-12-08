@@ -1,82 +1,22 @@
-using Ordering.Application;
-using Ordering.Infrastructure;
-using Ordering.Infrastructure.Observability;
-using Common.Application;
-using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
+using Common.TestSupport;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Shouldly;
-using Xunit;
+using Ordering.Application;
+using Ordering.Application.Orders;
+using Ordering.Infrastructure;
+using Ordering.Infrastructure.Observability;
 
 namespace Ordering.Api.Tests;
 
 /// <summary>§13.6's registration rules, over a <c>ServiceCollection</c>.</summary>
-public class MetricsRegistrationTests
+public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsInitialiser>
 {
-    /// <summary>Types deliberately not forced, each with the reason its instrument can go unbuilt.</summary>
-    private static readonly Dictionary<Type, string> NotForced = [];
-
-    [Fact]
-    public void Every_metrics_type_is_forced_or_has_a_stated_reason_not_to_be()
-    {
-        // The collection, not a built provider, which cannot enumerate its registrations.
-        Type[] registered =
-        [
-            .. BuildServices()
-                .Select(d => d.ServiceType)
-                .Where(t => t.Name.EndsWith("Metrics", StringComparison.Ordinal))
-                .Distinct()
-        ];
-
-        HashSet<Type> forced =
-        [
-            .. typeof(MetricsInitialiser)
-                .GetConstructors()
-                .Single()
-                .GetParameters()
-                .Select(p => p.ParameterType)
-        ];
-
-        // Both directions. Unforced-and-unexplained is the drift this exists
-        // for; forced-but-unregistered is a host that will not start.
-        registered
-            .Where(t => !forced.Contains(t) && !NotForced.ContainsKey(t))
-            .ShouldBeEmpty("add it to MetricsInitialiser, or to NotForced with a reason");
-
-        forced.ShouldBeSubsetOf(registered);
-    }
-
-    /// <summary>The gate-coverage half: the selector finds each metrics type named here.</summary>
-    [Fact]
-    public void The_metrics_selector_actually_selects_something()
-    {
-        Type[] registered =
-        [
-            .. BuildServices()
-                .Select(d => d.ServiceType)
-                .Where(t => t.Name.EndsWith("Metrics", StringComparison.Ordinal))
-                .Distinct()
-        ];
-
-        registered.ShouldContain(typeof(OutboxMetrics));
-        registered.ShouldContain(typeof(MessagingMetrics));
-        registered.ShouldContain(typeof(RequestMetrics));
-    }
-
-    [Fact]
-    public void The_initialiser_is_registered_as_a_hosted_service()
-    {
-        // ImplementationType rather than a resolve, which would pass if another line had constructed the type.
-        BuildServices()
-            .Where(d => d.ServiceType == typeof(IHostedService))
-            .Select(d => d.ImplementationType)
-            .ShouldContain(typeof(MetricsInitialiser));
-    }
+    protected override IReadOnlyCollection<Type> OwnMetrics =>
+        [typeof(OutboxMetrics), typeof(OrderMetrics)];
 
     /// <summary>Both halves of the service's registration, over configuration that reaches nothing (§12.4).</summary>
-    private static ServiceCollection BuildServices()
+    protected override ServiceCollection BuildServices()
     {
         ServiceCollection services = new();
         services.AddOrderingApplication();

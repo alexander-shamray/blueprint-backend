@@ -1146,7 +1146,7 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "/// <summary>§13.6's registration rules, over a <c>ServiceCollection</c>.</summary>\n",
             "/// <summary>§13.6's registration rules, over a <c>ServiceCollection</c>; there are no outbox gauges (§3.2).</summary>\n",
         ),
-        ("        registered.ShouldContain(typeof(OutboxMetrics));\n", ""),
+        ("        [typeof(OutboxMetrics)];\n", "        [];\n"),
     ),
     "tests/Catalog.TestSupport/CatalogApiFactory.cs": (
         ("using Catalog.TestSupport.Outbox;\nusing Common.Application;\n", ""),
