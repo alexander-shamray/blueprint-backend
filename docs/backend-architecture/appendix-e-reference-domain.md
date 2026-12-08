@@ -772,9 +772,9 @@ The three guards' worked examples: `IProductPriceReader` unregistered fails
 ([§9.8](09-messaging.md)), so an unregistered `ProductPriceProjection` is also
 a message on the error queue.
 
-The EF implementation of `IUnitOfWork` is
-`<Service>.Infrastructure/Persistence/EfUnitOfWork.cs` in every service. The
-test that a handler which writes raw and then fails leaves no row,
+The EF implementation of `IUnitOfWork` is the shared `EfUnitOfWork`
+([§6.3](06-cqrs.md)), which every service registers. The test that a handler
+which writes raw and then fails leaves no row,
 `The_behaviour_leaves_no_row_when_a_handler_writes_raw_and_then_fails`, is in
 each service's `DatabaseSmokeTests.cs`, Ordering's in
 `tests/Ordering.Api.Tests/`. The transaction behaviour's reason for forbidding

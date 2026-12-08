@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Common.Application;
+using Common.Infrastructure.Persistence;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
