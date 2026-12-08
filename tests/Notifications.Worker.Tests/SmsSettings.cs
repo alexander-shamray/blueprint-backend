@@ -21,6 +21,9 @@ internal static class SmsSettings
 
     public const string SlowNumber = "+99980000001";
 
+    /// <summary>A number without its plus sign, which a serialised body escapes.</summary>
+    public static string Digits(string number) => number[1..];
+
     public static Dictionary<string, string?> At(string baseUrl) =>
         new()
         {
