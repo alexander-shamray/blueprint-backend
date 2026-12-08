@@ -314,7 +314,8 @@ could never be published.
   `External` location: its figure has another owner.
 - The stock source changes only on a location that is disabled and has
   no reservation line that is neither released nor settled (section
-  5.4). So no commitment ever crosses from one rule to the other.
+  5.4). So no commitment ever crosses from one rule to the other. The
+  change clears `StockAsOf`.
 - Inventory refuses to enable an `External` location whose `StockAsOf`
   is absent or older than `Inventory:Stock:EnableMaxAge` (default ten
   minutes), so a location never starts counting figures nobody has
@@ -516,8 +517,10 @@ that a new product exists before its price and its stock arrive:
   snapshot. It runs on `Exchange:Full:Schedule` (default nightly), on a
   person's request, after an outage longer than
   `Exchange:Full:AfterOutage` (default fifteen minutes), and for a
-  location the first time Exchange finds it `External` in Inventory's
-  location read, which it takes every cycle. It re-presents every
+  location whenever Inventory's location read, which Exchange takes
+  every cycle, shows it `External` with no `StockAsOf`; a change of
+  stock source clears `StockAsOf`, so each time a location becomes
+  `External` its first read is a snapshot. It re-presents every
   record, which is how a refusal whose cause was fixed heals and how a
   changed shelf-life margin reaches every batch.
 - Catalog's two imports are behind a new permission `catalog:import`,
@@ -768,8 +771,10 @@ and consumes three events.
   location matching today's journey unchanged; a reservation that names
   two locations; a batch crossing its `SellableUntil` between two reads;
   an outage, then the queue draining in order, then a full exchange; a
-  refused document closed by a person settling its goods with the next
-  figure and not before; a changes read of two pages settling only on
+  refused document closed by a person settling its goods with the first
+  figure read after the close and not with one read before it; a
+  location made `External` a second time starting from a snapshot; a
+  changes read of two pages settling only on
   the second; a cancellation delivered before `OrderPacked`; a price
   imported for a suspended product leaving it unorderable; a location
   disabled with a document unsettled; a stock source change refused
