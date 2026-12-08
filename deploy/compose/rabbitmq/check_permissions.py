@@ -142,7 +142,9 @@ OUTSIDE_EXAMPLES = [HERE / "outside-responder.json", HERE / "outside-service.jso
 OUTSIDE_ACCOUNT = re.compile(rf"[a-z][a-z0-9-]*{USER_SUFFIX}")
 COMPLETIONS = "privacy-completions"
 PRIVACY_CONTRACTS = "Common.Contracts.Privacy.V1:"
-ERASURE_EVENTS = ("PersonalDataDeleteRequested", "PersonalDataDeleteClosed")
+# The request about a customer and the one about a worker (ADR-276), and the close both end in.
+ERASURE_REQUESTS = ("PersonalDataDeleteRequested", "WorkerPersonalDataDeleteRequested")
+ERASURE_CLOSE = "PersonalDataDeleteClosed"
 VERBS = ("configure", "write", "read")
 
 # The keys this gate judges, and the ones that only describe the export. The
@@ -794,7 +796,7 @@ def own_namespace(name: str) -> str:
 
 def answers(entry: dict) -> bool:
     """Whether a grant is an erasure responder's: it reaches Privacy's exchange, or hears an erasure event."""
-    erasure = [COMPLETIONS, *(f"{PRIVACY_CONTRACTS}{event}" for event in ERASURE_EVENTS)]
+    erasure = [COMPLETIONS, *(f"{PRIVACY_CONTRACTS}{event}" for event in (*ERASURE_REQUESTS, ERASURE_CLOSE))]
     return any(first_covered(entry.get(verb) or "", erasure) for verb in VERBS)
 
 
@@ -810,6 +812,9 @@ def outside_grant(name: str, entry: dict, events: set[str]) -> dict[str, dict[st
         for verb in verbs:
             owed[verb].update(dict.fromkeys(resources, why))
 
+    def named(event: str) -> bool:
+        return any(matches(entry.get(verb) or "", event) for verb in ("configure", "read"))
+
     def hear(why: str, event: str) -> None:
         owe(why, ("configure", "read"), [event])
         owe(why, VERBS, [f"{FAULT_ROOT}--{event}--"])
@@ -817,15 +822,16 @@ def outside_grant(name: str, entry: dict, events: set[str]) -> dict[str, dict[st
     owe("running its own queues", VERBS, [*derived_names(f"{name}-anything"), f"{FRAMEWORK_PREFIX}ReceiveFault"])
     owe("running its own queues", ("configure", "write"), [FAULT_ROOT])
 
-    erasure = {f"{PRIVACY_CONTRACTS}{event}" for event in ERASURE_EVENTS}
+    requests = [f"{PRIVACY_CONTRACTS}{event}" for event in ERASURE_REQUESTS]
+    erasure = {*requests, f"{PRIVACY_CONTRACTS}{ERASURE_CLOSE}"}
     if answers(entry):
         owe("answering an erasure request", VERBS, derived_names(f"{name}-privacy"))
         owe("answering an erasure request", ("configure", "write"), [COMPLETIONS])
-        for event in erasure:
+        # A holder hears the request of each kind of subject it holds, and a grant naming neither owes the customer's.
+        for event in [*(filter(named, requests) if any(map(named, requests)) else requests[:1]), *erasure - {*requests}]:
             hear("answering an erasure request", event)
-    for event in events - erasure:
-        if any(matches(entry.get(verb) or "", event) for verb in ("configure", "read")):
-            hear(f"consuming `{event}`", event)
+    for event in filter(named, events - erasure):
+        hear(f"consuming `{event}`", event)
 
     # The interface exchange with it: the outbox stages an IIntegrationEvent alone, and its publish binds to that.
     own = f"{own_namespace(name)}Anything:Anything"
@@ -887,7 +893,8 @@ def check_outside(paths: Sequence[Path], platform: set[str], code: dict, prefixe
                     fail(f"{user}: its messages and `{other}{USER_SUFFIX}`'s are both under "
                          f"`{own_namespace(name)}`, so either account publishes the other's events")
             taken.add(name)
-            missing = {COMPLETIONS} - endpoints | set(ERASURE_EVENTS) - names.get(PRIVACY_CONTRACTS, set())
+            missing = {COMPLETIONS} - endpoints | {*ERASURE_REQUESTS, ERASURE_CLOSE} - names.get(
+                PRIVACY_CONTRACTS, set())
             if missing and answers(grants[user]):
                 fail(f"{path.name}: {user} answers erasure requests, and no source declares {sorted(missing)}. Move "
                      f"this gate's constants with the rename, or drop that part of the grant with Privacy")
