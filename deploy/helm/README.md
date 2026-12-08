@@ -357,6 +357,23 @@ payments:
         locale: en
 ```
 
+A channel collected on delivery is `kind: on-delivery` and its
+`notificationSecretRef`, which is required there, and the chart refuses an
+address, a key or a presentation setting beside it. It dials nobody, so it
+opens no port, and whatever reports its collections is admitted by
+`networkPolicy.ingressFrom` as above
+([ADR-270](../../docs/backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)):
+
+```yaml
+payments:
+  paymentProvider:
+    defaultChannel: cash
+    channels:
+      cash:
+        kind: on-delivery
+        notificationSecretRef: { name: cash-reports, key: notification-secret }
+```
+
 The secret is a reference, as the provider's key is, and
 [`docs/secrets.md`](../../docs/secrets.md) has its rotation, which is the
 one credential here a restart does not finish.

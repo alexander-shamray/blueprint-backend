@@ -1,8 +1,8 @@
 {{- /* §3.2's payment channels, read once, validated and returned as JSON:
 `default` is the channel a new intent takes and `channels` maps each name to its
 settings. The map, the flat keys that render `default` beside it, and the
-narrowing of a name past the host's are ADR-251's. Called only when
-`paymentProvider.enabled`. */}}
+narrowing of a name past the host's are ADR-251's, and the kind with no
+address or key ADR-270's. Called only when `paymentProvider.enabled`. */}}
 {{- define "commerce.paymentChannels" -}}
 {{- $pp := .Values.paymentProvider -}}
 {{- $channels := dict -}}
@@ -22,9 +22,25 @@ narrowing of a name past the host's are ADR-251's. Called only when
 {{- end }}
 {{- $at := printf "paymentProvider.channels.%s" $name }}
 {{- $key := $c.apiKeySecretRef | default dict }}
-{{- $entry := dict "baseUrl" (include "commerce.requireUrl" (list $c.baseUrl (printf "%s.baseUrl is required: AddPaymentChannels reads it eagerly and throws naming the key, so the host does not start (§15.4)." $at))) "apiKeyName" (include "commerce.require" (list $key.name (printf "%s.apiKeySecretRef.name is required. The key is a reference, never a value (§15.3)." $at))) "apiKeyKey" (include "commerce.require" (list $key.key (printf "%s.apiKeySecretRef.key is required." $at))) }}
+{{- $entry := dict }}
+{{- if $c.kind }}
+{{- if ne (toString $c.kind) "on-delivery" }}
+{{- fail (printf "%s.kind is not \"on-delivery\", the one kind a channel states: the host refuses to start on any other, and a channel with a provider states none (ADR-270)." $at) }}
+{{- end }}
+{{- range $stated := list "baseUrl" "apiKeySecretRef" "returnUrl" "description" "locale" }}
+{{- if index $c $stated }}
+{{- fail (printf "%s.%s is stated, and a channel whose kind is on-delivery has no provider: the host refuses to start with it (ADR-270)." $at $stated) }}
+{{- end }}
+{{- end }}
+{{- if not $c.notificationSecretRef }}
+{{- fail (printf "%s.notificationSecretRef is required: a channel whose kind is on-delivery learns what was collected from its signed reports alone, and the host refuses to start without the secret (ADR-270)." $at) }}
+{{- end }}
+{{- $_ := set $entry "kind" "on-delivery" }}
+{{- else }}
+{{- $entry = dict "baseUrl" (include "commerce.requireUrl" (list $c.baseUrl (printf "%s.baseUrl is required: AddPaymentChannels reads it eagerly and throws naming the key, so the host does not start (§15.4)." $at))) "apiKeyName" (include "commerce.require" (list $key.name (printf "%s.apiKeySecretRef.name is required. The key is a reference, never a value (§15.3)." $at))) "apiKeyKey" (include "commerce.require" (list $key.key (printf "%s.apiKeySecretRef.key is required." $at))) }}
 {{- range $opt := list "returnUrl" "description" "locale" }}
 {{- with (index $c $opt | default "" | toString | trim) }}{{- $_ := set $entry $opt . }}{{- end }}
+{{- end }}
 {{- end }}
 {{- range $ref := list "notificationSecretRef" "notificationSecretPreviousRef" }}
 {{- with (index $c $ref) }}
@@ -317,7 +333,11 @@ no such block, where the dotted form fails the render. */}}
 {{- $pc := include "commerce.paymentChannels" . | fromJson }}
 Payments__DefaultChannel: {{ $pc.default | quote }}
 {{- range $name, $c := $pc.channels }}
+{{- if $c.kind }}
+Payments__Channels__{{ $name }}__Kind: {{ $c.kind | quote }}
+{{- else }}
 Payments__Channels__{{ $name }}__BaseUrl: {{ $c.baseUrl | quote }}
+{{- end }}
 {{- if $c.returnUrl }}
 Payments__Channels__{{ $name }}__ReturnUrl: {{ $c.returnUrl | quote }}
 {{- end }}
@@ -703,14 +723,17 @@ the guard above refuses one key for both. */}}
 {{- if (.Values.paymentProvider).enabled }}
 {{- /* ADR-241's notification secrets are optional, unlike the key: a channel that
 sends no notification states none, and the host then refuses every delivery.
-The previous one is stated only while a rotation is under way. */}}
+The previous one is stated only while a rotation is under way. ADR-270's
+kind is the other way about: a notification secret, and no key. */}}
 {{- $pc := include "commerce.paymentChannels" . | fromJson }}
 {{- range $name, $c := $pc.channels }}
+{{- if not $c.kind }}
 - name: Payments__Channels__{{ $name }}__ApiKey
   valueFrom:
     secretKeyRef:
       name: {{ $c.apiKeyName | quote }}
       key: {{ $c.apiKeyKey | quote }}
+{{- end }}
 {{- with $c.notificationSecretRef }}
 - name: Payments__Channels__{{ $name }}__NotificationSecret
   valueFrom:
