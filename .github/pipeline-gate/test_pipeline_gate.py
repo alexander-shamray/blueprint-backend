@@ -910,6 +910,14 @@ class RetryTests(Fixture):
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn("not what the first attempt does", problems[0])
 
+    def test_a_second_sbom_attempt_may_not_add_a_name_the_first_lacks(self) -> None:
+        workflow = WORKFLOW.replace(SBOM_STEP, RETRIED_SBOM + "          artifact-name: sbom-second\n")
+
+        problems = pipeline_gate.check_retries(workflow)
+
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("not what the first attempt does", problems[0])
+
     def test_the_name_is_the_only_difference_an_sbom_attempt_may_have(self) -> None:
         head, tail = renamed("sbom-second").rsplit("          output-file: sbom-", 1)
 
