@@ -1793,9 +1793,10 @@ ever building it.** §13.3 puts it in `<Service>.Application` with
 nothing builds it until an order event reaches the replica — raised there,
 which makes the projection registry resolve the handler, or claimed from
 the outbox — and a replica can run for an hour with none. And
-nobody has to remember to add it: the test below reads the container's
-registrations rather than this list, so an unforced metrics type fails a
-build the day it is registered.
+nobody has to remember to add it: the test below reads what the service's
+registration helpers register rather than this list, so an unforced metrics
+type fails a build the day a helper registers it. A type that `Program.cs`
+registers by itself is outside that test.
 
 **The test for membership is not "is it a gauge".** It is *"can this service run
 for an hour without constructing it"* — and for every metrics type in this
@@ -1824,27 +1825,31 @@ reachability and not about instrument type.
 Reachability is not decidable from a type, so no test can assert the rule as
 stated. What a test *can* do is refuse to let a metrics type appear without
 somebody deciding, and make the decision the thing under review. From
-`tests/<Service>.Api.Tests/MetricsRegistrationTests.cs`:
+`tests/Common.TestSupport/MetricsRegistrationTests.cs`, the class each
+service's own derives from
+([ADR-266](adr/ADR-266-a-shared-suite-that-needs-no-host-takes-no-fixture-and-asks-the-service-by-abstract-members-2465-amending-adr-265.md)):
 
 ```csharp
     /// <summary>Types deliberately not forced, each with the reason its instrument can go unbuilt.</summary>
-    private static readonly Dictionary<Type, string> NotForced = [];
+    protected virtual IReadOnlyDictionary<Type, string> NotForced => ReadOnlyDictionary<Type, string>.Empty;
+
+    // The collection, not a built provider, which cannot enumerate its registrations.
+    private Type[] Registered() =>
+    [
+        .. BuildServices()
+            .Select(d => d.ServiceType)
+            .Where(t => t.Name.EndsWith("Metrics", StringComparison.Ordinal))
+            .Distinct()
+    ];
 
     [Fact]
     public void Every_metrics_type_is_forced_or_has_a_stated_reason_not_to_be()
     {
-        // The collection, not a built provider, which cannot enumerate its registrations.
-        Type[] registered =
-        [
-            .. BuildServices()
-                .Select(d => d.ServiceType)
-                .Where(t => t.Name.EndsWith("Metrics", StringComparison.Ordinal))
-                .Distinct()
-        ];
+        Type[] registered = Registered();
 
         HashSet<Type> forced =
         [
-            .. typeof(MetricsInitialiser)
+            .. typeof(TInitialiser)
                 .GetConstructors()
                 .Single()
                 .GetParameters()
@@ -1861,13 +1866,17 @@ somebody deciding, and make the decision the thing under review. From
     }
 ```
 
-`NotForced` is empty, and a name lands there only when someone argues it in a
-pull request. `BuildServices`, in the same file, runs both
+`NotForced` is empty, and a service overrides it only when someone argues a
+name in a pull request. `TInitialiser` is the service's `MetricsInitialiser`.
+`BuildServices` is the derived class's, in the host's own test project, and
+runs every helper of the host's that registers a metrics type. The one in
+`tests/<Service>.Api.Tests/MetricsRegistrationTests.cs` runs both
 `AddOrderingApplication` and `AddOrderingInfrastructure`, which matters here
 and nowhere else: the types are split across the two, and a helper that ran
 only one half would see a subset and fail against a correct
 `MetricsInitialiser` — the test reporting a defect in the thing it is
-guarding.
+guarding. An outbound hop with a metrics type of its own adds its helper
+(§4.2).
 
 > **The naming filter is a heuristic, and it is worth being honest about which
 > way it fails.** The `Metrics` suffix is how the test finds candidates, so a
