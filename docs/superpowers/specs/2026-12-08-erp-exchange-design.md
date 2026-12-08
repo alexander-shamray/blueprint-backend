@@ -101,7 +101,8 @@ Nothing here names it or its ERP.
 - ADR-026: what a consumer must recognise is deployed before the release
   that emits it. §9's contract rules: a new optional member is additive,
   a changed type is a new version.
-- §6.6: a stock level on the bus is a level, never a delta.
+- `StockLevelChanged` carries a level, never a delta, so that a
+  redelivery never double-counts. An external figure is held to the same.
 - ADR-074: a product has a seller, and a change is checked against the
   seller who owns it.
 - ADR-053 and ADR-055: an outside party that receives data is named in
@@ -126,7 +127,7 @@ The owner chose in each of 4.1 to 4.6. Section 4.7 is the author's call.
    and stocktaking, none of which it has.
 3. **Both, by movements.** The ERP sends receipts and write-offs as
    deltas. Nothing lags, but one lost movement is an error that never
-   corrects itself, which is §6.6's reason for a level.
+   corrects itself, where a whole figure corrects the one before it.
 
 ### 4.2 Who calls whom
 
@@ -313,8 +314,11 @@ could never be published.
   `External` location: its figure has another owner.
 - The stock source changes only on a location that is disabled and has
   no reservation line that is neither released nor settled (section
-  5.4). So no commitment ever crosses from one rule to the other. A
-  location made `External` is enabled after its first snapshot.
+  5.4). So no commitment ever crosses from one rule to the other.
+- Inventory refuses to enable an `External` location whose `StockAsOf`
+  is absent or older than `Inventory:Stock:EnableMaxAge` (default ten
+  minutes), so a location never starts counting figures nobody has
+  confirmed.
 - Enabling or disabling a location recomputes the availability of every
   product it holds and raises `StockLevelChanged` for each.
 
@@ -375,7 +379,8 @@ at all:
   number; a connector that cannot state it does not offer the stock flow.
 - A document is **settled** when the connector accepted it and its number
   is at or below `documentsThrough`, or when a person has closed it
-  (section 5.8) and a figure has arrived since. A refused document that
+  (section 5.8) and a figure read after the close has arrived. A refused
+  document that
   is still open, and one Exchange never sent, is settled by neither a
   later figure nor a later number.
 - All of this concerns `External` locations only. At a `Local` location
@@ -387,12 +392,13 @@ at all:
 - Exchange hands Inventory the newly settled orders in the same call as
   the stock figures that settle them, and Inventory applies both in one
   transaction (section 5.5). A document a person closed settles the
-  same way, with the next figure for its location and not before: the
-  figure in hand may predate what the person posted at the source.
-- A location is made `External` only where Exchange runs. A disabled
-  `External` location is still polled while it has an unsettled
-  document, so that its commitments end; its figures count towards no
-  availability meanwhile.
+  same way, with the first figure for its location whose `asOf` is later
+  than the close: an earlier one may predate what the person posted at
+  the source.
+- A location is made `External` only where Exchange runs. Exchange polls
+  every `External` location, enabled or not, so a disabled one's
+  commitments still end and its figures are current when it is enabled;
+  they count towards no availability meanwhile.
 
 So the platform subtracts exactly the sales the figure does not yet
 include: before the ERP posts a document its goods are committed; after,
@@ -500,7 +506,7 @@ that a new product exists before its price and its stock arrive:
 |---|---|---|---|
 | Products | Changed since the cursor | `POST /v1/catalog/imports/products` | 5 minutes |
 | Prices | Changed since the cursor | `POST /v1/catalog/imports/prices` | 5 minutes |
-| Stock | Changed since the cursor, per `External` location that is enabled or has an unsettled document | Section 5.5's import | 1 minute |
+| Stock | Changed since the cursor, per `External` location, enabled or not | Section 5.5's import | 1 minute |
 
 - A cursor is the connector's opaque token, kept per flow and, for stock,
   per location. It advances when the page has been handed over and
@@ -510,7 +516,8 @@ that a new product exists before its price and its stock arrive:
   snapshot. It runs on `Exchange:Full:Schedule` (default nightly), on a
   person's request, after an outage longer than
   `Exchange:Full:AfterOutage` (default fifteen minutes), and for a
-  location before it is enabled. It re-presents every
+  location the first time Exchange finds it `External` in Inventory's
+  location read, which it takes every cycle. It re-presents every
   record, which is how a refusal whose cause was fixed heals and how a
   changed shelf-life margin reaches every batch.
 - Catalog's two imports are behind a new permission `catalog:import`,
@@ -562,7 +569,7 @@ gateway:
 | `GET /v1/exchange/refusals` | The open journal, by flow |
 | `POST /v1/exchange/full` | Ask for a full exchange, of everything or one flow |
 | `POST /v1/exchange/documents/{id}/resend` | Send a refused document again, as a new document with the next number. One still being retried is not refused and cannot be resent: the connector may have posted it |
-| `POST /v1/exchange/documents/{id}/close` | Declare a refused document dealt with at the source by hand; it settles with the location's next stock figure |
+| `POST /v1/exchange/documents/{id}/close` | Declare a refused document dealt with at the source by hand; it settles with the location's first stock figure read after the close |
 
 ### 5.8 When the ERP is down or refuses
 
@@ -701,9 +708,10 @@ and consumes three events.
   page handed over twice is harmless.
 - **A snapshot interrupted.** Nothing is zeroed until its final page; the
   next snapshot has a new id and starts over.
-- **A location disabled mid-exchange.** Its documents still go, and its
-  stock is pulled until the last of them is settled; then the flow
-  stops.
+- **A location disabled mid-exchange.** Its documents still go and its
+  stock is still pulled; only its availability stops counting.
+- **A location enabled on old figures.** Inventory refuses the enable
+  (section 5.2).
 - **A cancellation delivered before the packing it follows.** Section
   5.7: the recorded cancellation stops the document.
 - **A document retried after the connector posted it.** The repeat has
