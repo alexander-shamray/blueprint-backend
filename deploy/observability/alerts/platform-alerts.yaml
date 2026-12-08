@@ -269,8 +269,8 @@ groups:
             An instance of the process has been in this state for longer than
             its service says one may be. Each state's own timer should have
             moved it on before this, so a timer was lost or the message that
-            answers it was. For order-fulfilment, an order is stuck with stock
-            reserved or money taken.
+            answers it was. For order-fulfilment, an order is stuck, and stock
+            may be reserved or a payment authorised for it.
           runbook_url: docs/runbooks/stuck-saga.md
 
       # AddressReadRefused's form for Notifications' owner read: SendClaims backs
