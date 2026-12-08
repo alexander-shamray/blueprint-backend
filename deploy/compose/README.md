@@ -138,11 +138,11 @@ curl http://localhost:5000/api/v1/catalog/products # through the gateway
 ```
 
 The edge adds `/api`, which the gateway strips before forwarding, and applies
-what the service does not: the rate limit, the CORS policy, and a correlation
-ID. A supplied `X-Correlation-Id` is kept when it is a plausible identifier —
-up to 128 characters of letters, digits, `-` and `_` — and any other value is
-replaced with a fresh one rather than echoed, exactly as a missing one is
-(§10.4).
+what the service does not: the rate limit and the CORS policy. A correlation ID
+is every host's: a supplied `X-Correlation-Id` is kept when it is a plausible
+identifier — up to 128 characters of letters, digits, `-` and `_` — and any
+other value is replaced with a fresh one rather than echoed, exactly as a
+missing one is (§10.4).
 
 A route in §10.2's file whose service is not running answers 502 on that
 path and costs nothing else; the two configuration tests over the file are
