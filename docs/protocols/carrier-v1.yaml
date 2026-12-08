@@ -284,5 +284,5 @@ components:
           format: date-time
           description: >
             At most x-caller clockSkew ahead of Shipping's clock. The offset is
-            required, and its absence is the one breach Shipping does not refuse:
-            it reads such a time as its own host's.
+            required: Shipping does not refuse a time without one, and reads it
+            as its own host's.
