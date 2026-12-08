@@ -19,7 +19,8 @@ public sealed class ReissueErasureRequestHandler(
         if (request is null)
             return Result.Failure(ErasureRequestErrors.NotFound);
 
-        return request.Reissue(options.Value.CompletionSlo, clock.GetUtcNow())
+        TimeSpan retentionLimit = options.Value.For(request.SubjectKind).RetentionLimit;
+        return request.Reissue(options.Value.CompletionSlo, clock.GetUtcNow(), retentionLimit)
             ? Result.Success()
             : Result.Failure(ErasureRequestErrors.Closed);
     }

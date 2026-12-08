@@ -41,6 +41,21 @@ public class PrivacyIntegrationEventMapperTests
     }
 
     [Fact]
+    public void A_request_about_a_worker_becomes_a_type_the_holders_of_customers_do_not_consume()
+    {
+        WorkerPersonalDataDeleteRequested contract = Mapper()
+            .Map([new WorkerErasureRequestedDomainEvent(Request, Subject, Raised)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<WorkerPersonalDataDeleteRequested>();
+
+        contract.RequestId.ShouldBe(Request);
+        contract.SubjectId.ShouldBe(Subject);
+        contract.CorrelationId.ShouldBe(Request);
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+    }
+
+    [Fact]
     public void A_close_becomes_PersonalDataDeleteClosed_at_the_close_correlated_on_the_request()
     {
         DateTimeOffset closed = Raised.AddDays(3);

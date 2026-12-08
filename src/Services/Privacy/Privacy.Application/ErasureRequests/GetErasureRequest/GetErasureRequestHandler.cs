@@ -10,11 +10,12 @@ public sealed class GetErasureRequestHandler(IDbConnectionFactory connections)
 {
     private const string Sql =
         """
-        SELECT RequestId, Status, RaisedAt, DueAt, ClosedAt, Reissues, Responders = RespondersCsv
+        SELECT RequestId, SubjectKind, Status, RaisedAt, DueAt, ClosedAt, MayRetainUntil, Reissues,
+            Responders = RespondersCsv
         FROM privacy.ErasureRequests
         WHERE RequestId = @RequestId;
 
-        SELECT Responder, Count, Counted, ReceivedAt
+        SELECT Responder, Count, Counted, ReceivedAt, RetainedUntil
         FROM privacy.ErasureCompletions
         WHERE RequestId = @RequestId
         ORDER BY ReceivedAt, Responder;
@@ -35,10 +36,12 @@ public sealed class GetErasureRequestHandler(IDbConnectionFactory connections)
 
     private sealed record Row(
         Guid RequestId,
+        string SubjectKind,
         string Status,
         DateTimeOffset RaisedAt,
         DateTimeOffset DueAt,
         DateTimeOffset? ClosedAt,
+        DateTimeOffset? MayRetainUntil,
         int Reissues,
         string Responders);
 
@@ -76,10 +79,12 @@ public sealed class GetErasureRequestHandler(IDbConnectionFactory connections)
         return Result.Success(
             new ErasureRequestView(
                 row.RequestId,
+                row.SubjectKind,
                 row.Status,
                 row.RaisedAt,
                 row.DueAt,
                 row.ClosedAt,
+                row.MayRetainUntil,
                 row.Reissues,
                 responders,
                 missing,

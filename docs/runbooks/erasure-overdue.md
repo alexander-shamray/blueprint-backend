@@ -25,8 +25,9 @@ service level is the statutory clock, and the adopter's reading of it is
 
 ## What is *not* affected
 
-- **Holders that have answered.** Their audit rows carry the hash of the
-  request and the subject, and their data is gone.
+- **Holders that are counted.** Their audit rows carry the hash of the
+  request and the subject, and their data is gone, but for what a worker's
+  holder said it keeps until its `retainedUntil`.
 - **Any other request.** Each request is its own row and its own count.
 - **Other alerts.** A request parked in a holder's error queue raises
   `error-queue.md`'s own alert as well as this one.
@@ -44,8 +45,9 @@ curl -H "Authorization: Bearer $STAFF_TOKEN" \
   "$GATEWAY/api/v1/privacy/erasure-requests/$REQUEST_ID"
 ```
 
-The view lists the status, `missing` (the holders still to answer), and each
-answer with its count; it never shows the subject. The same from the database:
+The view lists the status, the kind of subject, `missing` (the holders with no
+answer that counts), and each answer with its count; it never shows the subject.
+The same from the database:
 
 ```sql
 SELECT r.RequestId, r.Status, r.RaisedAt, r.DueAt, r.Reissues, r.RespondersCsv
@@ -53,15 +55,17 @@ FROM privacy.ErasureRequests r
 WHERE r.Status = 'Overdue'
 ORDER BY r.DueAt;
 
-SELECT RequestId, Responder, Counted, Count, ReceivedAt
+SELECT RequestId, Responder, Counted, Count, ReceivedAt, RetainedUntil
 FROM privacy.ErasureCompletions
 WHERE RequestId = @RequestId;
 ```
 
-A row with `Counted = 0` is a name outside the request's set, recorded and
-flagged and never standing in for a holder: a name in `Privacy:Responders`
-that the holder does not answer under fails as silence, and it is the same
-alert.
+A row with `Counted = 0` whose name is in the set is a holder that did answer,
+and keeps a record past what the request admits: see
+[*When a holder keeps a record too long*](#when-a-holder-keeps-a-record-too-long).
+Any other is a name outside the request's set, recorded and
+flagged and never standing in for a holder: a name in the set that the holder
+does not answer under fails as silence, and it is the same alert.
 
 Then ask why the holder did not answer, in this order:
 
@@ -106,7 +110,7 @@ request answers 422: it has let the subject go and cannot be asked again.
 
 A reissue does not change the set, which a configuration change never moves
 and only an amendment does (below), and a new request cannot replace an
-unclosed one: a raise for the same subject
+unclosed one: a raise for the same subject and kind
 returns the unclosed request unchanged and publishes nothing. A holder missing
 from the set is not waited for: its answer, if it sends one, is recorded with
 `Counted = 0` and never stands in for a holder, so the request can close
@@ -133,14 +137,14 @@ curl -X POST -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: applicati
 ```
 
 Answers already heard are counted again against the new set, so the
-`Counted = 0` row of a holder you add now counts. If nothing is left missing
-the request closes there and then, which the view's `status` shows; otherwise
-reissue it as above, so a holder you added is asked. That is a new reissue, so
-mint a new `COMMAND_ID` for it first: the earlier id replays the earlier
-reissue and asks nobody. A closed request answers
-422 with `erasure_request.closed`, as a reissue does; a change the set cannot
-take answers 422 with `erasure_request.amendment_refused` and says why: a name
-already in the set, one not in it, or a set that would be left empty. A
+`Counted = 0` row of a holder you add now counts, unless it keeps a record too
+long, as below. If nothing is left missing the request closes there and then,
+which the view's `status` shows; otherwise reissue it as above, so a holder you
+added is asked. That is a new reissue, so mint a new `COMMAND_ID` for it first:
+the earlier id replays the earlier reissue and asks nobody. A closed request
+answers 422 with `erasure_request.closed`, as a reissue does; a change the set
+cannot take answers 422 with `erasure_request.amendment_refused` and says why: a
+name already in the set, one not in it, or a set that would be left empty. A
 malformed name or a missing reason is a 400.
 
 **Removing a holder asserts that it holds nothing for this subject**, and the
@@ -148,7 +152,25 @@ request can close on that assertion alone. Check the holder's own
 audit record first, as in *Find the cause*, and remove a name only
 when no holder answers under it or the holder never held this subject.
 
-Then fix `privacy.responders` in the deployment's values, so the next request
-is raised under the right set.
+Then fix the configured set, so the next request is raised under the right one:
+`privacy.responders` in the deployment's values for a customer's holders, and
+`Privacy:WorkerResponders`, which no chart carries yet, for a worker's.
+
+### When a holder keeps a record too long
+
+A worker's holder may keep past the request what employment law has it keep, and
+says until when
+([ADR-276](../backend-architecture/adr/ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md)).
+Its answer is in the view with `counted: false` and a `retainedUntil` later than
+the request's `mayRetainUntil`, which is null where the request admits no record
+at all, as one about a customer never does. It has erased the rest.
+
+- **The date is wrong.** Have the holder corrected, then reissue. Its next
+  answer replaces this one.
+- **The date is right and the limit was too short.** Once whoever reads the law
+  for the deployment accepts the date, correct `Privacy:WorkerRetentionLimit`
+  and, when every replica runs with it, reissue. The reissue takes the longer
+  limit to this request, and the holder's next answer is counted. Do not remove
+  the holder: that asserts it holds nothing.
 
 The count falls as the requests close, and the alert resolves.

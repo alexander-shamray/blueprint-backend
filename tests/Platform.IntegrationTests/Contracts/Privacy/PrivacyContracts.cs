@@ -18,6 +18,14 @@ internal sealed class PrivacyContracts : ContractContext
             RequestId = Request,
             SubjectId = Customer
         },
+        [typeof(WorkerPersonalDataDeleteRequested)] = () => new WorkerPersonalDataDeleteRequested
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            RequestId = Request,
+            SubjectId = Customer
+        },
         [typeof(PersonalDataDeleteClosed)] = () => new PersonalDataDeleteClosed
         {
             MessageId = Message,
@@ -25,8 +33,17 @@ internal sealed class PrivacyContracts : ContractContext
             OccurredAt = Occurred,
             RequestId = Request
         },
-        [typeof(PersonalDataDeleteCompleted)] = () => new PersonalDataDeleteCompleted(Request, "shipping", 3)
+        [typeof(PersonalDataDeleteCompleted)] = () => new PersonalDataDeleteCompleted(Request, "payroll", 3)
+        {
+            RetainedUntil = Occurred.AddYears(5)
+        }
     };
+
+    public override string[] AdditiveMembers =>
+    [
+        // Absent means the holder keeps nothing, which is what every answer said before one could (ADR-276).
+        "Common.Contracts.Privacy.V1.PersonalDataDeleteCompleted.RetainedUntil"
+    ];
 
     public override Type[] CommandRoots => [typeof(PersonalDataDeleteCompleted)];
 
@@ -34,6 +51,7 @@ internal sealed class PrivacyContracts : ContractContext
     [
         (typeof(PersonalDataDeleteCompleted), "RequestId"),
         (typeof(PersonalDataDeleteCompleted), "Responder"),   // the holder's claim, checked by Privacy (ADR-094)
-        (typeof(PersonalDataDeleteCompleted), "Count")
+        (typeof(PersonalDataDeleteCompleted), "Count"),
+        (typeof(PersonalDataDeleteCompleted), "RetainedUntil")
     ];
 }

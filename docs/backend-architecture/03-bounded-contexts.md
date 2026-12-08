@@ -72,7 +72,9 @@ was that row until Notifications claimed it. Both directions are two set
 comparisons over that table, automated precisely because neither failure
 produces a symptom: the [messaging gate](../../.github/messaging-gate/README.md) makes them, and holds every row to
 what its host's code publishes, consumes and accepts, bar a name the gate's
-`owed.txt` lists as owed: stated in the table and not built yet.
+`owed.txt` lists as owed: stated in the table and not built yet, and an event
+its `outside.txt` lists as consumed by an adopter's service and no row
+([ADR-276](adr/ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md)).
 
 Concretely, in the reference domain ([E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)), the command column is entirely
 the saga's doing: Ordering's `OrderFulfilmentSaga` is the only thing that sends

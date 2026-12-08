@@ -4,7 +4,7 @@ using Privacy.Domain.ErasureRequests;
 
 namespace Privacy.Application.ErasureRequests.MarkOverdue;
 
-/// <summary>Marks a request overdue and says who has not answered; nothing closes it by itself (ADR-092).</summary>
+/// <summary>Marks a request overdue and says who is not counted; nothing closes it by itself (ADR-092).</summary>
 public sealed class MarkErasureRequestOverdueHandler(
     IErasureRequestRepository requests,
     TimeProvider clock,
@@ -16,7 +16,7 @@ public sealed class MarkErasureRequestOverdueHandler(
         LoggerMessage.Define<Guid, string>(
             LogLevel.Warning,
             new EventId(1, nameof(Overdue)),
-            "Request {RequestId} is overdue; no answer from {Missing}.");
+            "Request {RequestId} is overdue; no answer that counts from {Missing}.");
 
     public async Task<Result> HandleAsync(MarkErasureRequestOverdueCommand command, CancellationToken ct)
     {
