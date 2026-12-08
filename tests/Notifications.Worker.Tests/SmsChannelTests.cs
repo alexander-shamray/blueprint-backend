@@ -161,7 +161,10 @@ public sealed class SmsChannelTests : IClassFixture<SmsSimulator>, IDisposable
         string[] captured = [.. _logs.Everything];
 
         captured.ShouldNotBeEmpty("a capture that saw nothing would prove nothing");
-        captured.ShouldNotContain(line => line.Contains("+999", StringComparison.Ordinal));
+        captured.ShouldNotContain(
+            line => line.Contains(SmsSettings.Digits(SmsSettings.Number), StringComparison.Ordinal));
+        captured.ShouldNotContain(
+            line => line.Contains(SmsSettings.Digits(SmsSettings.UnavailableNumber), StringComparison.Ordinal));
         captured.ShouldNotContain(line => line.Contains("Order 42", StringComparison.Ordinal));
         captured.ShouldNotContain(line => line.Contains(SmsSettings.Key, StringComparison.Ordinal));
     }

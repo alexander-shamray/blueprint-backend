@@ -241,7 +241,9 @@ public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simula
         captured.ShouldContain(
             line => line.Contains(notice.NotificationId.ToString(), StringComparison.Ordinal),
             "a capture that missed the fault would prove nothing");
-        captured.ShouldNotContain(line => line.Contains("+999", StringComparison.Ordinal), "§13.4");
+        captured.ShouldNotContain(
+            line => line.Contains(SmsSettings.Digits(SmsSettings.UnavailableNumber), StringComparison.Ordinal),
+            "§13.4");
     }
 
     /// <summary>An SMS notice owed to a customer, with a fresh contact when a number is given.</summary>
