@@ -46,7 +46,8 @@ public readonly record struct Money
         if (quantity < 0)
             throw new DomainException("Money cannot be multiplied by a negative quantity.");
 
-        return new Money(money.Amount * quantity, money.Currency);
+        // The platform's one line amount, so a quote and an order agree (ADR-268).
+        return new Money(LineAmount.Of(money.Amount, quantity, money.Currency), money.Currency);
     }
 
     private static void EnsureSameCurrency(Money left, Money right)

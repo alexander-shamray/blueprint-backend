@@ -64,6 +64,12 @@ public class MoneyTests
     }
 
     [Fact]
+    public void Multiplication_is_the_platforms_line_amount()
+    {
+        (Money.Of(1.234m, "KWD") * 7).Amount.ShouldBe(LineAmount.Of(1.234m, 7, "KWD"));
+    }
+
+    [Fact]
     public void Multiplication_by_a_negative_quantity_is_the_back_door_Of_refuses()
     {
         // Without the operator's own guard this would construct the negative

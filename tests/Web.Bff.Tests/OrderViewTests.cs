@@ -46,6 +46,25 @@ public sealed class OrderViewTests
     }
 
     [Fact]
+    public void A_line_total_is_rounded_once_at_the_currencys_exponent()
+    {
+        OrderLineReadRow line = new()
+        {
+            OrderId = Order,
+            LineNumber = 0,
+            ProductId = Lamp,
+            Quantity = 3,
+            UnitPrice = 0.015m,
+            ProductName = "Walnut desk lamp"
+        };
+
+        // 0.045, which half to even takes down to the even hundredth (ADR-268).
+        OrderView.Summary(Placed(), [line]).Lines
+            .ShouldHaveSingleItem()
+            .LineTotal.ShouldBe(new Money(0.04m, "GBP"));
+    }
+
+    [Fact]
     public void An_owned_row_only_a_cancellation_reached_has_no_total_and_no_lines()
     {
         OrderReadRow row = new()
