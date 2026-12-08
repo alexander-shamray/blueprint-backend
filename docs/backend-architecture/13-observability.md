@@ -2356,10 +2356,11 @@ instrument only the reference domain publishes, and covers nothing else.
   teams apart, by `service_name` or `queue`.
 - **`runbook_url` is a path in this repository.** The outbox, queue and
   golden-signal procedures hold for any host, and their examples are one
-  service's. `outbox-broker.md` translates the names by this repository's
-  convention; elsewhere the schema is the one the host gave `OutboxTable`.
-  `stuck-saga.md` is one saga's procedure past its first section, so a host that
-  registers a process writes its own.
+  service's. [The broker lane's](../runbooks/outbox-broker.md) translates the
+  names by this repository's convention; elsewhere the schema is the one the
+  host gave `OutboxTable`. [The stuck process's](../runbooks/stuck-saga.md) is
+  one saga's procedure past its first section, so a host that registers a
+  process writes its own.
 
 The two [dashboards](../../deploy/observability/dashboards/) list a host the same
 way: the golden signals once it serves a request, and the outbox once it
