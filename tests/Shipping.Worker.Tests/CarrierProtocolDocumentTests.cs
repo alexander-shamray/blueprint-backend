@@ -16,7 +16,7 @@ using Xunit;
 
 namespace Shipping.Worker.Tests;
 
-/// <summary>The carrier protocol's document names what the adapter sends, reads and runs on, and nothing else.</summary>
+/// <summary>The carrier protocol's document names what the adapter sends, reads and runs on, and no more.</summary>
 /// <remarks>ADR-275: the document is read by someone without this source, so its figures are held here.</remarks>
 public sealed partial class CarrierProtocolDocumentTests
 {
