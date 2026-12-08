@@ -140,7 +140,7 @@ public partial class Program
         builder.Services.AddSingleton<OrderEventStream>();
         builder.Services.AddRateLimiter(o => o.AddPolicy(OrderStreamPolicy.Name, new OrderStreamPolicy()));   // ADR-222
 
-        // E.6.12's saved address, in this host's own schema (ADR-107); the validator is called by the endpoint (§6.4).
+        // E.6.12's saved addresses, in this host's own schema (ADR-107); the endpoint calls the validator (§6.4).
         builder.Services.AddSingleton<SavedAddressStore>();
         builder.Services.AddSingleton<IValidator<SavedAddress>, SavedAddressValidator>();
 
@@ -186,7 +186,7 @@ public partial class Program
         {
             app.MapCheckoutEndpoints();
             app.MapOrderEndpoints();          // E.6.10 — ADR-051's projection, no hop
-            app.MapSavedAddressEndpoints();   // E.6.12 — ADR-107's saved address, no hop
+            app.MapSavedAddressEndpoints();   // E.6.12 — ADR-272's address book, no hop
             app.MapProductImageEndpoints();   // E.6.11 — signs a URL locally, no hop
             app.MapDeviceEndpoints();         // E.6.13 — ADR-117's registration, one hop to Notifications
             app.MapPreferenceEndpoints();     // E.6.14 — ADR-120's journal, one hop to Notifications
