@@ -1613,8 +1613,8 @@ principal, and the request names none.
 **The request carries two values and the server chooses everything else.**
 `contentType` is one of `image/jpeg`, `image/png` and `image/webp`, a closed
 list in which SVG is deliberately absent: an SVG is a document that can carry
-script. `sizeBytes` is at most 5 MiB. A value outside either answers 400 in
-§10.5's `Error` vocabulary.
+script. `sizeBytes` is at most 5 MiB. A value outside either answers §10.5's
+validation 400.
 
 **The response is the URL and what the client must send with it:**
 

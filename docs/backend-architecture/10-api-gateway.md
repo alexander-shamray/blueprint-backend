@@ -1283,8 +1283,8 @@ chooses everything else.** A type that is a document able to carry script is
 deliberately absent, and nothing argues it back in. The key is minted by the
 BFF and the client never supplies a path segment. The signature covers the
 method, the key, the content type and the length, so the URL cannot be reused
-for a different object or a larger body, and a value outside either bound is a
-400 in §10.5's `Error` vocabulary. A pre-signed `PUT` cannot make the store
+for a different object or a larger body, and a value outside either bound is
+§10.5's validation 400. A pre-signed `PUT` cannot make the store
 inspect what arrives, which is why the next rule exists.
 
 **Attaching takes the key and never a URL.** The service that owns the
