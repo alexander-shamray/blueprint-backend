@@ -598,9 +598,11 @@ used.
 
 The gateway assigns a correlation ID to every request that lacks one — and to
 every request carrying one it will not adopt, which is the same act for a
-different reason — and it propagates through every service, log line and
-trace. A message carries a correlation of its own instead
-([§9.1](09-messaging.md), [§9.4](09-messaging.md)). This is what makes a production incident diagnosable.
+different reason — and it propagates through every service the request reaches
+and onto its log lines. A span does not carry it, and an event carries a
+correlation of its own instead
+([§9.1](09-messaging.md), [§9.4](09-messaging.md)). The ID and the trace
+together are what make a production incident diagnosable.
 
 It ships in `Common.Web` as one extension, `UseCorrelationId` in
 `src/BuildingBlocks/Common.Web/CorrelationIdExtensions.cs`, called by both the
@@ -681,8 +683,8 @@ private static bool IsAdoptable([NotNullWhen(true)] string? supplied)
 value it reads is unauthenticated on every request that reaches a host — and
 the value it *adopts* reaches four places: the response header, the forwarded
 request below, the log scope every record for that request inherits, and
-§10.5's problem body. [§13.1](13-observability.md) makes the correlation ID the
-field an incident is triaged by, which is what turns a free choice of that value
+§10.5's problem body. The correlation ID is what a caller quotes and an
+incident's logs are searched by, which is what turns a free choice of that value
 into an attack rather than an untidiness: a value built to match everything the
 on-call greps for poisons exactly the field this section exists to make
 trustworthy. The bound narrows what a caller can choose to an identifier's
@@ -754,18 +756,19 @@ promise this section opens with.** It reads or mints the ID and writes it onto
 the request and the response — everything a host needs to log consistently,
 and nothing that crosses a process boundary.
 
-Asynchronously that is enough: [§9.1](09-messaging.md)'s envelope carries
-`CorrelationId` as a member, so a message takes the ID with it by construction.
-Synchronously there is nothing to carry it, and the synchronous calls with an
-inbound request behind them are the BFF's hops, one per request, to the
-services it calls
+Asynchronously nothing more is owed, because a message does not carry this ID:
+an event's envelope ([§9.1](09-messaging.md)) has a `CorrelationId` of its own,
+which the mapper chose, and the trace is what joins a message to the request
+that staged it ([§9.4](09-messaging.md)).
+Synchronously there is nothing to carry it, and the calls from one service to
+another with an inbound request behind them are the BFF's hops, one per request
 ([§9.7](09-messaging.md), [ADR-017](adr/ADR-017-one-synchronous-hop.md),
-[Appendix E.6.1](appendix-e-reference-domain.md#e61-the-gateway-routes)), and
-the AI assistant's status probe to its model provider, which is cached and
-shared across requests and so carries no one request's ID
-([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)).
+[Appendix E.6.1](appendix-e-reference-domain.md#e61-the-gateway-routes)).
 Without a header on it the callee mints an ID from its own trace, and one
-incident has two of them.
+incident has two of them. A call to an outside system carries no ID of a
+request's, the AI assistant's status probe among them, which is cached and
+shared across requests
+([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)).
 
 `CorrelationIdHandler` is the outbound half — a `DelegatingHandler` on the
 outbound client, so no call site has to remember it. It is

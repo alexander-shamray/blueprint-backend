@@ -127,10 +127,15 @@ consumes the message and it is gone.** The Management UI's *Get messages* with
 
 What you want off the result:
 
-- **`MessageId`** — ties to the outbox row that published it, and to §9.5's
-  inbox.
-- **`CorrelationId`** — reaches the originating request's logs and trace
-  ([§10.4](../backend-architecture/10-api-gateway.md)).
+- **`MessageId`** — ties to §9.5's inbox, and for an integration event to the
+  row of the publisher's `OutboxMessages` that sent it. That row's `TraceParent`
+  finds the trace and logs of the request behind it
+  ([§9.4](../backend-architecture/09-messaging.md)). A command or timeout the
+  saga sent has no row there.
+- **`CorrelationId`** — on an integration event, the business id its publisher
+  chose, an order's for one, and not the request's
+  ([§9.1](../backend-architecture/09-messaging.md)). For a command, read the
+  order's id from the body.
 - **`MT-Fault-Message` / `MT-Fault-StackTrace`** — MassTransit's own headers,
   carrying why the final attempt failed. This is the field that decides
   everything below.

@@ -51,15 +51,15 @@ raise after the incident.
 
 ## Read one failing request end to end
 
-Correlation IDs are assigned at the edge and flow through every log and span
-([§10.4](../backend-architecture/10-api-gateway.md), §13.4), so one identifier
-is enough to reconstruct the path.
+A correlation ID is on the response and the request's log lines and on no span
+([§10.4](../backend-architecture/10-api-gateway.md)), so it finds the trace ID,
+and the trace ID reconstructs the path.
 
-1. Take an `X-Correlation-Id` from a failing response, or pick any from the
-   error logs.
+1. Take the trace ID from a failing response's `traceId`, where it is the second
+   field, or from any log line that carries its `X-Correlation-Id`.
 2. Query traces for it, and read the waterfall for the first span that faults.
-3. Query logs for the same value across **all** services, not just the one that
-   alerted — the exception is often thrown one hop in.
+3. Query logs for the same trace ID across **all** services, not just the one
+   that alerted — the exception is often thrown one hop in.
 
 **The exception message is in the log, never in the response.** §10.5's
 ProblemDetails deliberately carries no stack trace and no internal detail, so
