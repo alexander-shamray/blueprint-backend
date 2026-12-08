@@ -284,7 +284,7 @@ decision looks wrong.
 | **ADR-275** | [The carrier's wire format is a neutral protocol, published with its caller's figures and a conformance image (#2516), amending ADR-129](adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md) |
 | **ADR-276** | [An erasure request names a subject kind, each kind has its own holders, and a worker's may keep records past it (#2512), amending ADR-092](adr/ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md) |
 | **ADR-277** | [A long-running process answers its state in one shape, and one gauge says how long past its limit it is (#2527)](adr/ADR-277-a-process-answers-its-state-in-one-shape-and-one-gauge-says-how-long-past-its-limit-it-is-2527.md) |
-| **ADR-278** | [A service outside the platform has a broker account whose grant says what it consumes and publishes (#2522), amending ADR-036 and ADR-273](adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md) |
+| **ADR-278** | [A service outside the platform has a broker account whose grant says what it consumes and publishes (#2522), amending ADR-036, ADR-273 and ADR-276](adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md) |
 
 ---
 

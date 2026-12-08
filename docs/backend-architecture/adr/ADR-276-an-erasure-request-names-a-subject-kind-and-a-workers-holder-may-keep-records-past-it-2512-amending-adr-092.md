@@ -64,6 +64,12 @@ account by the customer's
 ([ADR-273](ADR-273-a-responder-outside-the-platform-is-an-account-of-its-own-on-the-grant-one-answer-takes-2518-amending-adr-036.md))
 and refuses one that reads the worker's.
 
+**Amended by
+[ADR-278](ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md)**:
+`check_permissions.py` knows the worker's request, and judges an outside holder
+by the kind of subject whose request its grant reads. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
