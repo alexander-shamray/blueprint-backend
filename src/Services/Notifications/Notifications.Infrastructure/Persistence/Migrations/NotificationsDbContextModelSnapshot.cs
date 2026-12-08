@@ -439,6 +439,11 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(35)");
 
+                    b.Property<string>("Number")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
                     b.HasKey("CustomerId");
 
                     b.HasIndex("FetchedAt");

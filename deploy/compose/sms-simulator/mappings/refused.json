@@ -1,0 +1,33 @@
+{
+  "Guid": "7c2f1d80-0001-4000-8000-000000000001",
+  "Title": "SMS: +9992 is refused",
+  "Priority": 2,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "RegexMatcher",
+          "Pattern": "^/v1/messages/[0-9a-fA-F-]{36}$"
+        }
+      ]
+    },
+    "Methods": [
+      "PUT"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"to\"\\s*:\\s*\"(?:.u002B|[+])9992"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 422,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "BodyAsJson": {
+      "status": "refused"
+    }
+  }
+}

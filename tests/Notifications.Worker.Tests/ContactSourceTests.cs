@@ -32,15 +32,20 @@ public sealed class ContactSourceTests : IClassFixture<ContactSourceTests.Keyclo
 
         public PatientFactory Factory { get; private set; } = null!;
 
+        /// <summary>The same host naming an SMS provider, which is what makes it read a number (ADR-269).</summary>
+        public PatientFactory Texting { get; private set; } = null!;
+
         public async ValueTask InitializeAsync()
         {
             Server = await StartStubAsync();
             Factory = new PatientFactory(Server.Urls[0] + "/");
+            Texting = new PatientFactory(Server.Urls[0] + "/", SmsSettings.At("https://sms.invalid/"));
         }
 
         public ValueTask DisposeAsync()
         {
             Factory.Dispose();
+            Texting.Dispose();
             Server.Stop();
             return ValueTask.CompletedTask;
         }
@@ -61,8 +66,12 @@ public sealed class ContactSourceTests : IClassFixture<ContactSourceTests.Keyclo
 
     /// <summary>A host whose contact hop times out no attempt, so a cold first read cannot fill the breaker.</summary>
     /// <remarks>The generator, as <c>Timeout</c> is range-checked; the total still bounds every read (§9.7).</remarks>
-    public class PatientFactory(string contactSourceBaseUrl)
-        : NotificationsWorkerFactory(Unreachable.Sql, Unreachable.Rabbit, contactSourceBaseUrl: contactSourceBaseUrl)
+    public class PatientFactory(string contactSourceBaseUrl, IReadOnlyDictionary<string, string?>? settings = null)
+        : NotificationsWorkerFactory(
+            Unreachable.Sql,
+            Unreachable.Rabbit,
+            contactSourceBaseUrl: contactSourceBaseUrl,
+            settings: settings)
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -82,11 +91,13 @@ public sealed class ContactSourceTests : IClassFixture<ContactSourceTests.Keyclo
 
     private readonly WireMockServer _keycloak;
     private readonly PatientFactory _factory;
+    private readonly PatientFactory _texting;
 
     public ContactSourceTests(KeycloakStub stub)
     {
         _keycloak = stub.Server;
         _factory = stub.Factory;
+        _texting = stub.Texting;
         _keycloak.ResetMappings();
         _keycloak.ResetLogEntries();
     }
@@ -197,6 +208,39 @@ public sealed class ContactSourceTests : IClassFixture<ContactSourceTests.Keyclo
         user.Remove("attributes");
 
         (await ReadAsync(Answer(user))).ShouldBe(new ContactLookup.Found(Mailbox, null));
+    }
+
+    [Theory]
+    [InlineData("+77010000000", "true", "+77010000000")]
+    [InlineData("+77010000000", "false", "")]
+    [InlineData("+77010000000", "TRUE", "")]
+    [InlineData("+77010000000", null, "")]
+    [InlineData("8 701 000 00 00", "true", "")]
+    [InlineData("+77010000000\n", "true", "")]
+    [InlineData(null, "true", "")]
+    public async Task A_number_is_kept_when_proved_and_e164_and_is_otherwise_the_answer_that_there_is_none(
+        string? stored,
+        string? verified,
+        string expected)
+    {
+        JsonObject user = User();
+        if (stored is not null)
+            user["attributes"]!["phoneNumber"] = new JsonArray(stored);
+
+        if (verified is not null)
+            user["attributes"]!["phoneNumberVerified"] = new JsonArray(verified);
+
+        (await ReadAsync(_texting, Answer(user))).ShouldBe(new ContactLookup.Found(Mailbox, null, expected));
+    }
+
+    [Fact]
+    public async Task A_host_that_names_no_sms_provider_reads_no_number()
+    {
+        JsonObject user = User();
+        user["attributes"]!["phoneNumber"] = new JsonArray("+77010000000");
+        user["attributes"]!["phoneNumberVerified"] = new JsonArray("true");
+
+        (await ReadAsync(Answer(user))).ShouldBe(new ContactLookup.Found(Mailbox, null, Number: null));
     }
 
     [Fact]

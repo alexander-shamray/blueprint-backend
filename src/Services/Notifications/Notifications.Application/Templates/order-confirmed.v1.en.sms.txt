@@ -1,0 +1,2 @@
+Your order is confirmed and is being prepared.
+Order: {OrderId}

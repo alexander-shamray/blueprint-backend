@@ -66,6 +66,9 @@ public sealed class KeycloakFixture : IAsyncLifetime
     /// <summary>The real host holding the contact reader's credential, through its own grant check.</summary>
     public ContactHost Granted { get; private set; } = null!;
 
+    /// <summary>The granted host naming an SMS provider, which is what makes it read a number (ADR-269).</summary>
+    public ContactHost Texting { get; private set; } = null!;
+
     /// <summary>The same host holding a credential with no grant, refused by its own check before any read.</summary>
     public ContactHost Ungranted { get; private set; } = null!;
 
@@ -88,6 +91,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
         await WarmAsync();
 
         Granted = Host(ContactClient, ContactSecret, grantChecked: true);
+        Texting = Host(ContactClient, ContactSecret, grantChecked: true, sms: SmsSettings.At("https://sms.invalid/"));
         Ungranted = Host(UngrantedClient, UngrantedSecret, grantChecked: true);
         UncheckedUngranted = Host(UngrantedClient, UngrantedSecret, grantChecked: false);
         WrongSecret = Host(ContactClient, "not-the-realms-secret", grantChecked: true);
@@ -119,7 +123,9 @@ public sealed class KeycloakFixture : IAsyncLifetime
         string? email,
         bool enabled = true,
         string? locale = null,
-        bool verified = true)
+        bool verified = true,
+        string? number = null,
+        bool numberVerified = true)
     {
         Dictionary<string, object?> user = new()
         {
@@ -133,8 +139,18 @@ public sealed class KeycloakFixture : IAsyncLifetime
         if (email is not null)
             user["email"] = email;
 
+        Dictionary<string, string[]> attributes = [];
         if (locale is not null)
-            user["attributes"] = new Dictionary<string, string[]> { ["locale"] = [locale] };
+            attributes["locale"] = [locale];
+
+        if (number is not null)
+        {
+            attributes["phoneNumber"] = [number];
+            attributes["phoneNumberVerified"] = [numberVerified ? "true" : "false"];
+        }
+
+        if (attributes.Count > 0)
+            user["attributes"] = attributes;
 
         using HttpRequestMessage request = new(HttpMethod.Post, $"{BaseAddress}admin/realms/{Realm}/users")
         {
@@ -157,9 +173,14 @@ public sealed class KeycloakFixture : IAsyncLifetime
         return await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
     }
 
-    private ContactHost Host(string clientId, string secret, bool grantChecked, string realm = Realm)
+    private ContactHost Host(
+        string clientId,
+        string secret,
+        bool grantChecked,
+        string realm = Realm,
+        IReadOnlyDictionary<string, string?>? sms = null)
     {
-        ContactHost host = new(BaseAddress, Authority, clientId, secret, grantChecked, realm);
+        ContactHost host = new(BaseAddress, Authority, clientId, secret, grantChecked, realm, sms);
         _hosts.Add(host);
 
         return host;
@@ -289,8 +310,9 @@ public sealed class KeycloakFixture : IAsyncLifetime
         string clientId,
         string secret,
         bool grantChecked,
-        string realm)
-        : ContactSourceTests.PatientFactory(baseAddress)
+        string realm,
+        IReadOnlyDictionary<string, string?>? sms)
+        : ContactSourceTests.PatientFactory(baseAddress, sms)
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {

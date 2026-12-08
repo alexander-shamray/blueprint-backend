@@ -6,8 +6,8 @@ using Notifications.Application.Records;
 
 namespace Notifications.Infrastructure.Delivery;
 
-/// <summary>The contact read a send pass makes for a customer, whether for mail or for a push fan-out
-/// (ADR-052).</summary>
+/// <summary>The contact read a send pass makes for a customer, whichever channel its notices
+/// are on (ADR-052).</summary>
 internal static class ContactReader
 {
     /// <summary>
@@ -23,10 +23,14 @@ internal static class ContactReader
         TimeProvider clock = sp.GetRequiredService<TimeProvider>();
 
         ContactRecord? stored = await store.GetAsync(customer, ct);
-        ContactAge age = SendRules.AgeOf(stored, clock.GetUtcNow(), sp.GetRequiredService<ContactOptions>());
+        ContactAge age = SendRules.AgeOf(
+            stored,
+            clock.GetUtcNow(),
+            sp.GetRequiredService<ContactOptions>(),
+            needsNumber: sp.GetRequiredService<DeliveryChannels>().Sms);
 
         if (age == ContactAge.Fresh)
-            return (new ContactLookup.Found(stored!.Email, stored.Locale), null);
+            return (stored!.ToContact(), null);
 
         ContactLookup answer;
 
@@ -38,7 +42,7 @@ internal static class ContactReader
         catch (Exception ex) when (
             ex is not ContactSourceRefusedException && age == ContactAge.Stale && !ct.IsCancellationRequested)
         {
-            return (new ContactLookup.Found(stored!.Email, stored.Locale), ex);
+            return (stored!.ToContact(), ex);
         }
 
         // Kept before the send, so a pass repeated after a crash reads it from the row and not the owner (ADR-052).

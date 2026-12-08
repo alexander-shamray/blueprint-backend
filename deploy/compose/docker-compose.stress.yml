@@ -71,7 +71,7 @@ services:
       CarrierPacing__TrackingTick: "00:00:01"
       CarrierPacing__TrackingPollInterval: "00:00:05"
 
-  # The relay is MailPit and the push providers are WireMock. Both loops send
+  # The relay is MailPit and the push and SMS providers WireMock. Both loops send
   # a pass's rows at once, so the default leases already cover any batch.
   notifications-worker:
     environment:

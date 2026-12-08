@@ -65,7 +65,14 @@ public static class SendRules
         string.Equals(device.Platform, platform, StringComparison.Ordinal);
 
     /// <summary>A stored contact against ADR-052's two numbers; the ceiling's instant is not served.</summary>
-    public static ContactAge AgeOf(ContactRecord? contact, DateTimeOffset now, ContactOptions options)
+    /// <remarks>
+    /// A row written before a number was read is never fresh where one is needed, so the owner is asked (ADR-269).
+    /// </remarks>
+    public static ContactAge AgeOf(
+        ContactRecord? contact,
+        DateTimeOffset now,
+        ContactOptions options,
+        bool needsNumber = false)
     {
         ArgumentNullException.ThrowIfNull(options);
 
@@ -74,7 +81,7 @@ public static class SendRules
 
         TimeSpan age = now - contact.FetchedAt;
 
-        if (age < options.Freshness)
+        if (age < options.Freshness && (contact.Number is not null || !needsNumber))
             return ContactAge.Fresh;
 
         return age < options.StaleCeiling ? ContactAge.Stale : ContactAge.Expired;

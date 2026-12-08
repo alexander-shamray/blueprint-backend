@@ -19,19 +19,19 @@ internal sealed class SqlContactStore(IDbConnectionFactory connections) : IConta
         BEGIN TRANSACTION;
 
         UPDATE notifications.ContactRecords WITH (UPDLOCK, HOLDLOCK)
-        SET Email = @Email, Locale = @Locale, FetchedAt = @FetchedAt
+        SET Email = @Email, Locale = @Locale, Number = @Number, FetchedAt = @FetchedAt
         WHERE CustomerId = @CustomerId;
 
         IF @@ROWCOUNT = 0
-            INSERT INTO notifications.ContactRecords (CustomerId, Email, Locale, FetchedAt)
-            VALUES (@CustomerId, @Email, @Locale, @FetchedAt);
+            INSERT INTO notifications.ContactRecords (CustomerId, Email, Locale, Number, FetchedAt)
+            VALUES (@CustomerId, @Email, @Locale, @Number, @FetchedAt);
 
         COMMIT TRANSACTION;
         """;
 
     private const string GetSql =
         """
-        SELECT Email, Locale, FetchedAt
+        SELECT Email, Locale, Number, FetchedAt
         FROM notifications.ContactRecords
         WHERE CustomerId = @CustomerId;
         """;
@@ -50,7 +50,14 @@ internal sealed class SqlContactStore(IDbConnectionFactory connections) : IConta
         await connection.ExecuteAsync(
             new CommandDefinition(
                 SaveSql,
-                new { CustomerId = customerId, contact.Email, contact.Locale, FetchedAt = fetchedAt },
+                new
+                {
+                    CustomerId = customerId,
+                    contact.Email,
+                    contact.Locale,
+                    contact.Number,
+                    FetchedAt = fetchedAt
+                },
                 cancellationToken: ct));
     }
 

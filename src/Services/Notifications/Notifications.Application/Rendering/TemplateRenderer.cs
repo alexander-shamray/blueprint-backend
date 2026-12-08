@@ -18,6 +18,9 @@ public sealed class TemplateRenderer
     /// <summary>The fixed rule between the bodies of a message rendered in more than one language.</summary>
     public const string LanguageRule = "\n\n----------------------------------------\n\n";
 
+    /// <summary>The blank line between an SMS's languages, as each character of it is billed.</summary>
+    public const string SmsLanguageRule = "\n\n";
+
     /// <summary>A dropped value's mark in every language; a dropped reason renders its map's generic phrase.</summary>
     public const string Absent = "—";
 
@@ -100,15 +103,19 @@ public sealed class TemplateRenderer
     }
 
     /// <summary>One row's notice, in the locale's language when the set holds it, else in all of them.</summary>
-    public RenderedMessage Render(string templateKey, NotificationParameters parameters, string? locale)
+    public RenderedMessage Render(
+        string templateKey,
+        NotificationParameters parameters,
+        string? locale,
+        string channel = ConsentVocabulary.Email)
     {
         ArgumentNullException.ThrowIfNull(parameters);
 
         return Compose(
             templateKey,
-            ConsentVocabulary.Email,
+            channel,
             parameters,
-            _templates.CurrentVersion(templateKey),
+            _templates.CurrentVersion(templateKey, channel),
             [.. LanguagesFor(locale)]);
     }
 
@@ -147,12 +154,13 @@ public sealed class TemplateRenderer
         string templateKey,
         NotificationParameters parameters,
         int version,
-        IReadOnlyList<string> languages)
+        IReadOnlyList<string> languages,
+        string channel = ConsentVocabulary.Email)
     {
         ArgumentNullException.ThrowIfNull(parameters);
         ArgumentNullException.ThrowIfNull(languages);
 
-        return Compose(templateKey, ConsentVocabulary.Email, parameters, version, [.. languages]);
+        return Compose(templateKey, channel, parameters, version, [.. languages]);
     }
 
     private RenderedMessage Compose(
@@ -180,8 +188,8 @@ public sealed class TemplateRenderer
         }
 
         return new RenderedMessage(
-            string.Join(SubjectSeparator, subjects),
-            string.Join(LanguageRule, bodies),
+            string.Join(SubjectSeparator, subjects.Where(s => s.Length > 0)),
+            string.Join(channel == ConsentVocabulary.Sms ? SmsLanguageRule : LanguageRule, bodies),
             version,
             languages);
     }

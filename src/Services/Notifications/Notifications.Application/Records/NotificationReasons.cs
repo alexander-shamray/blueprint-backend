@@ -9,6 +9,9 @@ public static class NotificationReasons
     /// <summary>The contact's mailbox does not parse or carries a line break, so nothing was sent.</summary>
     public const string NotAMailbox = "not_a_mailbox";
 
+    /// <summary>An SMS notice whose customer holds no number the owner has proved (ADR-269).</summary>
+    public const string NoNumber = "no_number";
+
     public const string GaveUp = "gave_up";
     public const string Erased = "erased";
 
@@ -28,7 +31,7 @@ public static class NotificationReasons
     public static IReadOnlySet<string> All { get; } =
         new HashSet<string>(StringComparer.Ordinal)
         {
-            NoSuchCustomer, RecipientRefused, NotAMailbox, GaveUp, Erased, NoDevice
+            NoSuchCustomer, RecipientRefused, NotAMailbox, NoNumber, GaveUp, Erased, NoDevice
         };
 
     /// <summary>Every reason an undeliverable push delivery may carry (the push design's section 3).</summary>

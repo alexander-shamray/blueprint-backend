@@ -31,7 +31,7 @@ public class NotificationTests
     [Fact]
     public void A_channel_outside_the_vocabulary_is_the_caller_s_defect()
     {
-        Should.Throw<ArgumentOutOfRangeException>(() => Pending(channel: "sms"));
+        Should.Throw<ArgumentOutOfRangeException>(() => Pending(channel: "fax"));
     }
 
     [Fact]
@@ -273,10 +273,10 @@ public class NotificationTests
     [Fact]
     public void The_closed_set_is_every_terminal_reason_the_record_names()
     {
-        // ADR-052's outcomes, the relay's two refusals, §11.7's erasure and a push notice with no device, and nothing a
-        // caller could misspell.
+        // ADR-052's outcomes, the relay's two refusals, §11.7's erasure, an SMS notice with no number, a push one with
+        // no device, and nothing a caller could misspell.
         NotificationReasons.All.ShouldBe(
-            ["no_such_customer", "recipient_refused", "not_a_mailbox", "gave_up", "erased", "no_device"],
+            ["no_such_customer", "recipient_refused", "not_a_mailbox", "no_number", "gave_up", "erased", "no_device"],
             ignoreOrder: true);
         NotificationReasons.Delivery.ShouldBe(
             ["unregistered", "invalid_token", "no_device", "gave_up"],

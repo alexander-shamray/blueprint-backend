@@ -1,0 +1,2 @@
+Your order has been dispatched.
+Order: {OrderId}

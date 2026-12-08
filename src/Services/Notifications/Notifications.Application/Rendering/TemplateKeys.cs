@@ -50,12 +50,12 @@ public static class TemplateKeys
                 PlaceholderNames.TrackingNumber),
         };
 
-    /// <summary>What each key's push template may name: the order's reference and nothing else personal.</summary>
+    /// <summary>What each key's push or SMS template may name: the order's reference, nothing else personal.</summary>
     /// <remarks>
-    /// A subset of <see cref="Placeholders"/>: a push is shown on a lock screen to whoever holds the device, and both
-    /// providers see its whole content, so it carries no amount and no tracking number.
+    /// A subset of <see cref="Placeholders"/>: both are shown on a lock screen to whoever holds the device, and every
+    /// carrier sees the whole content, so neither carries an amount or a tracking number (ADR-269).
     /// </remarks>
-    public static IReadOnlyDictionary<string, IReadOnlySet<string>> PushPlaceholders { get; } =
+    public static IReadOnlyDictionary<string, IReadOnlySet<string>> LockScreenPlaceholders { get; } =
         Placeholders.Keys.ToDictionary(
             key => key,
             IReadOnlySet<string> (_) => Set(PlaceholderNames.OrderId),

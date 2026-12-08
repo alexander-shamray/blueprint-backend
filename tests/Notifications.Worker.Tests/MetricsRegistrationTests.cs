@@ -7,6 +7,7 @@ using Notifications.Infrastructure.Contacts;
 using Notifications.Infrastructure.Mail;
 using Notifications.Infrastructure.Observability;
 using Notifications.Infrastructure.Push;
+using Notifications.Infrastructure.Sms;
 using Notifications.TestSupport;
 using ContactRegistration = Notifications.Infrastructure.Contacts.DependencyInjection;
 
@@ -16,7 +17,10 @@ namespace Notifications.Worker.Tests;
 public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsInitialiser>
 {
     protected override IReadOnlyCollection<Type> OwnMetrics =>
-        [typeof(MailMetrics), typeof(PushMetrics), typeof(ContactMetrics), typeof(NotificationMetrics)];
+        [
+            typeof(MailMetrics), typeof(PushMetrics), typeof(SmsMetrics), typeof(ContactMetrics),
+            typeof(NotificationMetrics)
+        ];
 
     /// <summary>The registration helpers the worker's <c>Program</c> calls, over unreachable configuration.</summary>
     protected override ServiceCollection BuildServices()
@@ -48,6 +52,7 @@ public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsI
         services.AddNotificationsInfrastructure(configuration, NotificationsHost.Worker);
         services.AddMailChannel(configuration, new TestEnvironment());
         services.AddPushChannel(configuration, new TestEnvironment());
+        services.AddSmsChannel(configuration, new TestEnvironment());
         services.AddContactSource(configuration, new TestEnvironment());
 
         return services;

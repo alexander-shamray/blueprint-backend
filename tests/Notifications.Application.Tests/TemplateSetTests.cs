@@ -18,6 +18,8 @@ public class TemplateSetTests
             new TemplateFile($"Templates/{key}.v1.{language}.txt", "Subject: A notice\n\nOrder {OrderId}.\n")),
         .. TemplateKeys.Placeholders.Keys.Select(key =>
             new TemplateFile($"Templates/{key}.v1.{language}.push.txt", "Title: A push\n\nOrder {OrderId}.\n")),
+        .. TemplateKeys.Placeholders.Keys.Select(key =>
+            new TemplateFile($"Templates/{key}.v1.{language}.sms.txt", "Order {OrderId}.\n")),
         new TemplateFile(
             $"Templates/order-cancelled.v1.{language}.reasons.txt",
             string.Concat(TemplateKeys.CancellationCodes.Append(TemplateSet.OtherReason).Select(c => $"{c}: Why.\n")))
@@ -40,10 +42,12 @@ public class TemplateSetTests
         {
             shipped.CurrentVersion(key).ShouldBe(1, key);
             shipped.CurrentVersion(key, ConsentVocabulary.Push).ShouldBe(1, key);
+            shipped.CurrentVersion(key, ConsentVocabulary.Sms).ShouldBe(1, key);
             foreach (string language in Shipped)
             {
                 shipped.Find(key, 1, language).ShouldNotBeNull($"{key} in {language}");
                 shipped.Find(key, 1, language, ConsentVocabulary.Push).ShouldNotBeNull($"{key}'s push in {language}");
+                shipped.Find(key, 1, language, ConsentVocabulary.Sms).ShouldNotBeNull($"{key}'s SMS in {language}");
             }
         }
 
@@ -51,29 +55,32 @@ public class TemplateSetTests
     }
 
     [Fact]
-    public void The_assembly_holds_forty_five_resources_under_the_folder_none_split_into_a_satellite()
+    public void The_assembly_holds_sixty_six_resources_under_the_folder_none_split_into_a_satellite()
     {
         int resources = typeof(TemplateSet).Assembly
             .GetManifestResourceNames()
             .Count(name => name.StartsWith(TemplateSet.Folder, StringComparison.Ordinal));
 
-        resources.ShouldBe(45, "twenty-one mail templates, twenty-one push and three maps, none in a satellite");
+        resources.ShouldBe(66, "twenty-one mail templates, as many push and SMS, and three maps, none in a satellite");
     }
 
     [Fact]
-    public void Every_shipped_push_names_the_order_s_reference_and_nothing_else()
+    public void Every_shipped_push_and_sms_names_the_order_s_reference_and_nothing_else()
     {
-        // The push design's section 5: a lock screen shows it to whoever holds the device, and both providers see it.
+        // The push design's section 5: a lock screen shows it to whoever holds the device, and the carriers see it.
         foreach (string key in TemplateKeys.Placeholders.Keys)
         {
-            TemplateKeys.PushPlaceholders[key].ShouldHaveSingleItem().ShouldBe(PlaceholderNames.OrderId, key);
-            TemplateKeys.PushPlaceholders[key].ShouldBeSubsetOf(TemplateKeys.Placeholders[key], key);
+            TemplateKeys.LockScreenPlaceholders[key].ShouldHaveSingleItem().ShouldBe(PlaceholderNames.OrderId, key);
+            TemplateKeys.LockScreenPlaceholders[key].ShouldBeSubsetOf(TemplateKeys.Placeholders[key], key);
 
-            foreach (string language in Shipped)
+            foreach (string channel in new[] { ConsentVocabulary.Push, ConsentVocabulary.Sms })
             {
-                Template push = TemplateSet.Embedded.Find(key, 1, language, ConsentVocabulary.Push)!;
-                push.Channel.ShouldBe(ConsentVocabulary.Push);
-                push.Body.Where(p => p.IsPlaceholder).Select(p => p.Text).ShouldBe([PlaceholderNames.OrderId]);
+                foreach (string language in Shipped)
+                {
+                    Template shown = TemplateSet.Embedded.Find(key, 1, language, channel)!;
+                    shown.Channel.ShouldBe(channel);
+                    shown.Body.Where(p => p.IsPlaceholder).Select(p => p.Text).ShouldBe([PlaceholderNames.OrderId]);
+                }
             }
         }
     }
@@ -123,6 +130,41 @@ public class TemplateSetTests
         two.RemoveAll(f => f.Name == "Templates/shipment-delivered.v1.kk.push.txt");
 
         TemplateSet.Parse(two).MissingFor(["en", "kk"]).ShouldBe(["Templates/shipment-delivered.v1.kk.push.txt"]);
+    }
+
+    [Fact]
+    public void An_sms_is_its_body_alone_and_names_nothing_beyond_the_order_s_reference()
+    {
+        TemplateSet.Parse(Minimal()).Find(TemplateKeys.OrderPlaced, 1, "en", ConsentVocabulary.Sms)!
+            .Subject.ShouldBeEmpty("an SMS has no heading line");
+
+        List<TemplateFile> named = With(
+            Minimal(),
+            new TemplateFile("Templates/order-placed.v1.en.sms.txt", "{Amount}\n"));
+        List<TemplateFile> empty = With(Minimal(), new TemplateFile("Templates/order-placed.v1.en.sms.txt", "\n"));
+
+        Should.Throw<TemplateSetException>(() => TemplateSet.Parse(named)).Refusals.ShouldBe(
+            [
+                "Templates/order-placed.v1.en.sms.txt: names {Amount}, which is not among order-placed's sms " +
+                "placeholders."
+            ]);
+        Should.Throw<TemplateSetException>(() => TemplateSet.Parse(empty)).Refusals.ShouldBe(
+            ["Templates/order-placed.v1.en.sms.txt: it has no body."]);
+    }
+
+    [Fact]
+    public void A_key_with_no_sms_at_any_version_is_refused_and_a_language_without_one_is_missing()
+    {
+        List<TemplateFile> none = Minimal();
+        none.RemoveAll(f => f.Name == "Templates/shipment-delivered.v1.en.sms.txt");
+
+        Should.Throw<TemplateSetException>(() => TemplateSet.Parse(none)).Refusals.ShouldBe(
+            ["Templates/shipment-delivered: no sms template is shipped for this key at any version."]);
+
+        List<TemplateFile> two = [.. Minimal("en"), .. Minimal("kk")];
+        two.RemoveAll(f => f.Name == "Templates/shipment-delivered.v1.kk.sms.txt");
+
+        TemplateSet.Parse(two).MissingFor(["en", "kk"]).ShouldBe(["Templates/shipment-delivered.v1.kk.sms.txt"]);
     }
 
     [Fact]

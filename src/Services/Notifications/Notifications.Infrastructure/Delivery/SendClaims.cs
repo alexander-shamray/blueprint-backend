@@ -3,7 +3,6 @@ using Common.Application;
 using Common.Infrastructure.Outbox;
 using Dapper;
 using Microsoft.Extensions.Options;
-using Notifications.Application.Preferences;
 
 namespace Notifications.Infrastructure.Delivery;
 
@@ -20,16 +19,16 @@ internal sealed class SendClaims(IDbConnectionFactory connections, IOptions<Send
 
     // One statement selects and leases, so two replicas cannot take one row; READPAST skips another's. An empty
     // CorrelationId is the column's default, left by a version that predates it while both run (§7.4), so the row's
-    // order stands in, as AddNotificationCorrelationId's backfill argues. An open relay leaves the mail notices out
-    // (the push design's section 1). The claim index is named: the pending-order index shares its filter, and reading
-    // that one locks every pending row it looks up (ADR-175). SendPacingOptions sets the batch and the lease.
+    // order stands in. A channel whose breaker is open is left out (the push design's section 1). The claim index is
+    // named, as reading the pending-order one locks every pending row it looks up (ADR-175).
+    // SendPacingOptions sets the batch and the lease.
     private static readonly string ClaimSql =
         $"""
         WITH claimable AS (
             SELECT TOP (@BatchSize) *
             FROM notifications.NotificationLog WITH (UPDLOCK, READPAST, ROWLOCK, INDEX(IX_NotificationLog_SendClaim))
             WHERE {Claimable}
-                AND (@MailParked = 0 OR Channel <> '{ConsentVocabulary.Email}')
+                AND Channel NOT IN @Parked
             ORDER BY NextAttemptAt
         )
         UPDATE claimable
@@ -61,24 +60,20 @@ internal sealed class SendClaims(IDbConnectionFactory connections, IOptions<Send
             AND LockedUntil = @Lease;
         """;
 
-    /// <summary>Leases due notices; with <paramref name="mailParked"/>, push notices alone.</summary>
-    public async Task<IReadOnlyList<SendWork>> ClaimAsync(bool mailParked, CancellationToken ct)
+    /// <summary>Leases due notices of every channel but <paramref name="parked"/>'s.</summary>
+    public async Task<IReadOnlyList<SendWork>> ClaimAsync(IReadOnlyList<string> parked, CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
         SendPacingOptions pace = pacing.Value;
 
-        // CommandDefinition, so a shutdown's token can interrupt a blocked claim.
+        // CommandDefinition, so a shutdown's token can interrupt a blocked claim. An empty list expands to a predicate
+        // matching nothing, so NOT IN leaves every channel in.
         return
         [
             .. await connection.QueryAsync<SendWork>(
                 new CommandDefinition(
                     ClaimSql,
-                    new
-                    {
-                        MailParked = mailParked,
-                        BatchSize = pace.SendClaimBatchSize,
-                        LeaseSeconds = pace.SendLeaseSeconds
-                    },
+                    new { Parked = parked, BatchSize = pace.SendClaimBatchSize, LeaseSeconds = pace.SendLeaseSeconds },
                     cancellationToken: ct))
         ];
     }

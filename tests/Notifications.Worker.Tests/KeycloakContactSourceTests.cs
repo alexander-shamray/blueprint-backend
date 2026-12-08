@@ -109,6 +109,21 @@ public sealed class KeycloakContactSourceTests(KeycloakFixture keycloak)
         (await ReadAsync(keycloak.Granted, customer)).ShouldBe(new ContactLookup.Found(mailbox, null));
     }
 
+    [Theory]
+    [InlineData(true, "+99900000001")]
+    [InlineData(false, "")]
+    public async Task The_realm_s_declared_number_reaches_a_host_that_texts_and_only_once_proved(
+        bool proved,
+        string expected)
+    {
+        // The realm export's user profile declares both attributes, or Keycloak would drop them (ADR-269).
+        string mailbox = Mailbox();
+        Guid customer = await keycloak.CreateUserAsync(mailbox, number: "+99900000001", numberVerified: proved);
+
+        (await ReadAsync(keycloak.Texting, customer)).ShouldBe(new ContactLookup.Found(mailbox, null, expected));
+        (await ReadAsync(keycloak.Granted, customer)).ShouldBe(new ContactLookup.Found(mailbox, null));
+    }
+
     [Fact]
     public async Task The_container_holds_the_values_the_adapter_is_asked_to_keep_or_drop()
     {

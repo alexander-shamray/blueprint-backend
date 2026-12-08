@@ -1,0 +1,2 @@
+The payment for your order was not accepted.
+Order: {OrderId}

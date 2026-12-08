@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Notifications.Infrastructure.Contacts;
 using Notifications.Infrastructure.Mail;
 using Notifications.Infrastructure.Push;
+using Notifications.Infrastructure.Sms;
 
 namespace Notifications.Infrastructure.Observability;
 
@@ -16,6 +17,7 @@ public sealed class MetricsInitialiser : IHostedService
         RequestMetrics requests,
         MailMetrics mail,
         PushMetrics push,
+        SmsMetrics sms,
         ContactMetrics contact,
         NotificationMetrics notifications)
     {
@@ -23,6 +25,7 @@ public sealed class MetricsInitialiser : IHostedService
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(mail);
         ArgumentNullException.ThrowIfNull(push);
+        ArgumentNullException.ThrowIfNull(sms);
         ArgumentNullException.ThrowIfNull(contact);
         ArgumentNullException.ThrowIfNull(notifications);
     }

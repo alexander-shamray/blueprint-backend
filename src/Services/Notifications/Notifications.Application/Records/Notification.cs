@@ -19,7 +19,7 @@ public sealed class Notification
 
     public string TemplateKey { get; private set; } = "";
 
-    /// <summary><c>email</c> or <c>push</c>: one notice per event, key and channel (the push design).</summary>
+    /// <summary>One of <c>ConsentVocabulary.Channels</c>, one notice for each (the push design).</summary>
     public string Channel { get; private set; } = "";
 
     public Guid OrderId { get; private set; }
@@ -186,7 +186,7 @@ public sealed class Notification
         return true;
     }
 
-    /// <summary>The relay accepted the message; only a row whose intent was committed first can be sent.</summary>
+    /// <summary>The relay or provider took the message; a row is sent only once its intent is committed.</summary>
     public bool MarkSent(DateTimeOffset now)
     {
         if (Status != NotificationStatus.Pending || SendStartedAt is null)

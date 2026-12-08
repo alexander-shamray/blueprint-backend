@@ -1,5 +1,6 @@
 using System.Globalization;
 using Common.Contracts.Ordering.V1;
+using Notifications.Application.Preferences;
 using Notifications.Application.Records;
 using Notifications.Application.Rendering;
 using Shouldly;
@@ -240,8 +241,8 @@ public class TemplateRendererTests
         IReadOnlyList<string> refusals = TemplateRenderer.Refusals(TemplateSet.Embedded, ["en", "de"], "UTC");
 
         refusals.Count.ShouldBe(
-            (TemplateKeys.Placeholders.Count * 2) + 1,
-            "seven mail templates, seven pushes and the cancellation's map");
+            (TemplateKeys.Placeholders.Count * 3) + 1,
+            "seven mail templates, seven pushes, seven SMS and the cancellation's map");
         refusals.ShouldContain("Templates/order-placed.v1.de.txt is missing, and the language set requires it.");
         refusals.ShouldContain("Templates/order-placed.v1.de.push.txt is missing, and the language set requires it.");
         refusals.ShouldContain(
@@ -277,6 +278,8 @@ public class TemplateRendererTests
                 new TemplateFile($"Templates/{key}.v1.en.txt", "Subject: One\n\nOrder {OrderId}.\n")),
             .. TemplateKeys.Placeholders.Keys.Select(key =>
                 new TemplateFile($"Templates/{key}.v1.en.push.txt", "Title: One\n\nOrder {OrderId}.\n")),
+            .. TemplateKeys.Placeholders.Keys.Select(key =>
+                new TemplateFile($"Templates/{key}.v1.en.sms.txt", "Order {OrderId}.\n")),
             new TemplateFile("Templates/order-placed.v2.en.txt", "Subject: Two\n\nOrder {OrderId}, again.\n"),
             new TemplateFile(
                 "Templates/order-cancelled.v1.en.reasons.txt",
@@ -331,6 +334,37 @@ public class TemplateRendererTests
             .Max(push => System.Text.Encoding.UTF8.GetByteCount(push.Subject + push.Body));
 
         longest.ShouldBeLessThan(PushTextBudgetBytes);
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryKeyInEveryLanguage))]
+    public void An_sms_names_its_order_has_no_subject_and_tells_the_reader_to_open_nothing(string key, string language)
+    {
+        RenderedMessage text = Renderer([language]).Render(key, Everything, language, ConsentVocabulary.Sms);
+
+        text.Subject.ShouldBeEmpty();
+        text.Body.ShouldContain(Everything.OrderId.ToString("D"));
+        text.Body.ShouldNotContain("KZT", Case.Sensitive, "ADR-269: no amount on a lock screen");
+        text.Body.ShouldNotContain("KZ-0042", Case.Sensitive, "nor a tracking number");
+        text.Body.ShouldNotContain("app", Case.Insensitive, "a customer who is texted may have no app");
+        text.Body.ShouldNotContain("қосымша", Case.Insensitive);
+        text.Body.ShouldNotContain("приложени", Case.Insensitive);
+    }
+
+    [Fact]
+    public void An_sms_in_every_language_is_parted_by_a_blank_line_and_resends_as_stamped()
+    {
+        TemplateRenderer renderer = Renderer(["kk", "ru", "en"]);
+
+        RenderedMessage all = renderer.Render(TemplateKeys.OrderPlaced, Everything, null, ConsentVocabulary.Sms);
+        RenderedMessage again =
+            renderer.Render(TemplateKeys.OrderPlaced, Everything, 1, ["kk", "ru", "en"], ConsentVocabulary.Sms);
+
+        all.Body.Split("\n\n").Length.ShouldBe(3);
+        all.Body.ShouldNotContain("---", Case.Sensitive, "a rule is characters a customer's operator bills");
+        all.Subject.ShouldBeEmpty();
+        all.Languages.ShouldBe(["kk", "ru", "en"]);
+        again.Body.ShouldBe(all.Body);
     }
 
     [Fact]

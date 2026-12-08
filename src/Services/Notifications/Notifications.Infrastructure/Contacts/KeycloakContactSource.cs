@@ -1,18 +1,25 @@
 using System.Net;
 using System.Text.Json;
 using Notifications.Application.Contacts;
+using Notifications.Application.Delivery;
 
 namespace Notifications.Infrastructure.Contacts;
 
 /// <summary>The client half of ADR-052's contact read, over Keycloak's admin API.</summary>
 /// <remarks>
-/// Binds <c>enabled</c>, <c>email</c>, <c>emailVerified</c> and <c>attributes.locale</c> and nothing else (ADR-052,
-/// ADR-086), so a name or another attribute never reaches a type. A transient outcome escapes to the caller.
+/// Binds <c>enabled</c>, the mailbox and its flag, the locale (ADR-052, ADR-086), and the number and its flag while an
+/// SMS provider is named (ADR-269); nothing else reaches a type. A transient outcome escapes to the caller.
 /// </remarks>
-internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metrics) : IContactSource
+internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metrics, DeliveryChannels channels)
+    : IContactSource
 {
     /// <summary>The pinned Keycloak's error for an id its realm holds no user under.</summary>
     private const string UserNotFound = "User not found";
+
+    /// <summary>The attributes Keycloak's own <c>phone</c> scope maps, so a realm with numbers has them.</summary>
+    private const string NumberAttribute = "phoneNumber";
+
+    private const string VerifiedAttribute = "phoneNumberVerified";
 
     public async Task<ContactLookup> GetAsync(Guid customerId, CancellationToken ct)
     {
@@ -56,7 +63,7 @@ internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metr
         return Contact(user.RootElement);
     }
 
-    private static ContactLookup Contact(JsonElement user)
+    private ContactLookup Contact(JsonElement user)
     {
         if (user.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException("Keycloak answered the contact read with no user.");
@@ -77,7 +84,9 @@ internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metr
             return new ContactLookup.NoSuchCustomer();
 
         // An address nobody proved is anyone's to set, a stolen session's included, so it is no contact (ADR-086).
-        return Verified(user) ? new ContactLookup.Found(email, Locale(user)) : new ContactLookup.NoSuchCustomer();
+        return Verified(user)
+            ? new ContactLookup.Found(email, Locale(user), channels.Sms ? Number(user) : null)
+            : new ContactLookup.NoSuchCustomer();
     }
 
     private static bool Verified(JsonElement user) =>
@@ -105,14 +114,25 @@ internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metr
 
     // Dropped, never refused, when it is not one tag of the shape: an absent locale is an answer (ADR-052).
     private static string? Locale(JsonElement user) =>
+        Attribute(user, "locale") is { } locale && LanguageTag.IsOne(locale) ? locale : null;
+
+    // One nobody proved, or not E.164, is no number and no fault: the mailbox beside it stands (ADR-269).
+    private static string Number(JsonElement user) =>
+        Attribute(user, VerifiedAttribute) == "true" &&
+        Attribute(user, NumberAttribute) is { } number &&
+        PhoneNumber.IsOne(number)
+            ? number
+            : ContactLimits.NoNumber;
+
+    // Keycloak holds every attribute as a list; only a single string is one.
+    private static string? Attribute(JsonElement user, string name) =>
         user.TryGetProperty("attributes", out JsonElement attributes) &&
         attributes.ValueKind == JsonValueKind.Object &&
-        attributes.TryGetProperty("locale", out JsonElement locale) &&
-        locale.ValueKind == JsonValueKind.Array &&
-        locale.GetArrayLength() == 1 &&
-        locale[0].ValueKind == JsonValueKind.String &&
-        LanguageTag.IsOne(locale[0].GetString())
-            ? locale[0].GetString()
+        attributes.TryGetProperty(name, out JsonElement value) &&
+        value.ValueKind == JsonValueKind.Array &&
+        value.GetArrayLength() == 1 &&
+        value[0].ValueKind == JsonValueKind.String
+            ? value[0].GetString()
             : null;
 
     // Matched whole and never quoted, so a body that is not Keycloak's error is no answer and leaves no trace (§13.4).

@@ -1,0 +1,34 @@
+# SMS simulator
+
+The SMS provider, simulated: a WireMock.Net server loaded with the mappings
+in `mappings/`, which the adapter's own tests and this Compose unit both
+read. It serves
+[the neutral SMS protocol](../../../docs/protocols/sms-provider-v1.yaml),
+which is the specification; this file is what a person at the keyboard needs.
+
+## Scripted numbers
+
+The answer is scripted by the number's prefix, because the number is the one
+field a test or a person editing a user controls. `+999` is a country code
+E.164 assigns to nobody, so no scripted number is anyone's:
+
+| Number | Answer |
+|---|---|
+| `+9992…` | `422`, refused |
+| `+9995…` | `503` |
+| `+9998…` | `202`, after `SmsHop`'s attempt timeout |
+| any other | `202`, accepted |
+
+The worker reads a number from the user's `phoneNumber` attribute in
+Keycloak, and only while `phoneNumberVerified` is `true`. The realm export
+gives its demo customer one.
+
+## What it does not check
+
+It keeps no state, so a repeated id is answered by its number again rather
+than as the first request was, and it takes any key. Nothing is sent to a
+handset.
+
+The server's own view is at `http://localhost:5193/__admin/mappings` and
+`/__admin/requests`. A request's body there holds the number and the text,
+which are a simulator's and never a customer's.

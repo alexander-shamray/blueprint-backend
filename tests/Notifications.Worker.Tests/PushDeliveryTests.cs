@@ -237,10 +237,10 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
         await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
         SendClaims claims = scope.ServiceProvider.GetRequiredService<SendClaims>();
 
-        SendWork claimed = (await claims.ClaimAsync(mailParked: true, Ct)).ShouldHaveSingleItem();
+        SendWork claimed = (await claims.ClaimAsync([ConsentVocabulary.Email], Ct)).ShouldHaveSingleItem();
         claimed.NotificationId.ShouldBe(push.NotificationId);
         claimed.Channel.ShouldBe(ConsentVocabulary.Push);
-        (await claims.ClaimAsync(mailParked: false, Ct)).ShouldHaveSingleItem().NotificationId
+        (await claims.ClaimAsync([], Ct)).ShouldHaveSingleItem().NotificationId
             .ShouldBe(mail.NotificationId, "the push notice is leased; the mail notice waits for the relay");
     }
 

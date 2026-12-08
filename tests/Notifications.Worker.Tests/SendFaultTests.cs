@@ -189,7 +189,7 @@ public sealed class SendFaultTests(ServiceFixture fixture) : IAsyncLifetime
             line => line.Contains("could not answer", StringComparison.Ordinal),
             "a capture that missed the stale contact's line would search none of the owner's exception");
         captured.ShouldContain(
-            line => line.Contains("sent again under the same Message-ID", StringComparison.Ordinal),
+            line => line.Contains("sent again under the same identifier", StringComparison.Ordinal),
             "a capture that missed the resend would search none of the second send");
 
         captured.ShouldNotContain(line => line.Contains("aigerim.private", StringComparison.OrdinalIgnoreCase));

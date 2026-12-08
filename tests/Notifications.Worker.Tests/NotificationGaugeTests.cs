@@ -34,9 +34,21 @@ public sealed class NotificationGaugeTests(ServiceFixture fixture) : IAsyncLifet
         await fixture.OrderAsync(placed, Guid.CreateVersion7());
         Notification noContact = await fixture.PendingAsync(TemplateKeys.OrderConfirmed, placed);
         Notification noRelay = await fixture.PendingAsync(TemplateKeys.OrderPlaced, placed);
-        await fixture.ExecuteAsync(
-            "UPDATE notifications.NotificationLog SET SendStartedAt = SYSDATETIMEOFFSET() WHERE NotificationId = {0};",
-            noRelay.NotificationId);
+        Notification noProvider =
+            await fixture.PendingAsync(TemplateKeys.OrderPlaced, placed, channel: ConsentVocabulary.Sms);
+        foreach (Notification started in new[] { noRelay, noProvider })
+        {
+            await fixture.ExecuteAsync(
+                """
+                UPDATE notifications.NotificationLog
+                SET SendStartedAt = SYSDATETIMEOFFSET()
+                WHERE NotificationId = {0};
+                """,
+                started.NotificationId);
+        }
+
+        Notification noNumber =
+            await fixture.PendingAsync(TemplateKeys.OrderConfirmed, placed, channel: ConsentVocabulary.Sms);
 
         // A push notice past its record waits on its devices, and each delivery on its platform's provider.
         Notification noDevices =
@@ -47,13 +59,15 @@ public sealed class NotificationGaugeTests(ServiceFixture fixture) : IAsyncLifet
         await DeliveryAsync(fannedOut, "apns", attempts: 2);
         await DeliveryAsync(fannedOut, "apns", attempts: 0);
 
-        foreach (Notification waiting in new[] { noRecord, noCancellation, noContact, noRelay, noDevices })
+        Notification[] attempted =
+            [noRecord, noCancellation, noContact, noRelay, noProvider, noNumber, noDevices];
+        foreach (Notification waiting in attempted)
             await fixture.SetAttemptsAsync(waiting.NotificationId, 1);
 
         ReadGauge("notifications.waiting").ShouldBe(
             [
-                ("step=order_record", 2), ("step=contact", 1), ("step=relay", 1), ("step=devices", 1),
-                ("step=fcm", 1), ("step=apns", 1)
+                ("step=order_record", 2), ("step=contact", 2), ("step=relay", 1), ("step=sms", 1),
+                ("step=devices", 1), ("step=fcm", 1), ("step=apns", 1)
             ],
             ignoreOrder: true);
     }
@@ -125,8 +139,8 @@ public sealed class NotificationGaugeTests(ServiceFixture fixture) : IAsyncLifet
 
         ReadGauge("notifications.waiting").ShouldBe(
             [
-                ("step=order_record", 0), ("step=contact", 0), ("step=relay", 0), ("step=devices", 0),
-                ("step=fcm", 0), ("step=apns", 0)
+                ("step=order_record", 0), ("step=contact", 0), ("step=relay", 0), ("step=sms", 0),
+                ("step=devices", 0), ("step=fcm", 0), ("step=apns", 0)
             ],
             ignoreOrder: true,
             "every step reports, as a step missing from a max reads as a healthy zero");

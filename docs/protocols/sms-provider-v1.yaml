@@ -1,0 +1,98 @@
+openapi: 3.1.0
+info:
+  title: Neutral SMS provider protocol
+  version: "1"
+  summary: What Notifications speaks to an SMS provider (ADR-269).
+  description: >
+    A provider is anything that serves this route: the simulator in this
+    repository, or an adopter's connector in front of a real aggregator. The
+    sender name, the splitting of a long text into parts and a country's
+    registration rules are the connector's, so none of them is on the wire.
+    README.md beside this file owns the rule for changing a version.
+servers:
+  - url: "{provider}"
+    description: The provider's configured base address.
+    variables:
+      provider:
+        default: http://sms-simulator
+security:
+  - providerKey: []
+paths:
+  /v1/messages/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: >
+          The caller's id for this message, and its idempotency key. The
+          provider sends at most one message under an id: a repeat is answered
+          as the first accepted or refused request was, whatever its body. An
+          id is remembered at least until the first request's expiresAt.
+        schema: { type: string, format: uuid }
+    put:
+      operationId: sendMessage
+      summary: Send one text message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Message" }
+      responses:
+        "202":
+          description: >
+            Accepted: the provider has recorded the message and will try to
+            deliver it. It says nothing about the handset.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: accepted }
+        "401":
+          description: The key is not one the provider knows. The caller keeps the message and its operator is told.
+        "403":
+          description: The key may not send. Treated as 401 is.
+        "422":
+          description: >
+            Refused: the provider will never send to this number, such as one
+            that is not in service or that has opted out. The caller does not
+            repeat it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: refused }
+        "429":
+          description: Too many messages at once. The caller repeats it later, under the same id.
+        "503":
+          description: >
+            The provider cannot take it now. The caller repeats it later,
+            under the same id, as it does after any 408, any 5xx or no answer.
+components:
+  securitySchemes:
+    providerKey:
+      type: http
+      scheme: bearer
+  schemas:
+    Message:
+      type: object
+      required: [to, text, expiresAt]
+      properties:
+        to:
+          type: string
+          pattern: "^\\+[1-9][0-9]{6,14}$"
+          description: The recipient, in E.164 with its plus sign.
+        text:
+          type: string
+          minLength: 1
+          description: >
+            The whole text, in any script, with line feeds between its lines.
+        expiresAt:
+          type: string
+          format: date-time
+          description: >
+            When the message stops being worth delivering. The provider
+            attempts no delivery after it.

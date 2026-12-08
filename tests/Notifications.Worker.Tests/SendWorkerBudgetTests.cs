@@ -3,6 +3,7 @@ using Notifications.Infrastructure.Contacts;
 using Notifications.Infrastructure.Delivery;
 using Notifications.Infrastructure.Mail;
 using Notifications.Infrastructure.Push;
+using Notifications.Infrastructure.Sms;
 using Shouldly;
 using Xunit;
 
@@ -12,7 +13,14 @@ namespace Notifications.Worker.Tests;
 public sealed class SendWorkerBudgetTests
 {
     /// <summary>A row's two calls, made in turn; a pass makes every row's at once, so this bounds a pass too.</summary>
-    private static readonly TimeSpan OneRow = MailHop.TotalTimeout + ContactHop.TotalRequestTimeout;
+    private static readonly TimeSpan OneRow = SendPacingOptions.SendRowBudget;
+
+    [Fact]
+    public void One_row_s_budget_covers_the_contact_read_and_either_channel()
+    {
+        OneRow.ShouldBeGreaterThanOrEqualTo(ContactHop.TotalRequestTimeout + MailHop.TotalTimeout);
+        OneRow.ShouldBeGreaterThanOrEqualTo(ContactHop.TotalRequestTimeout + SmsHop.TotalRequestTimeout);
+    }
 
     [Fact]
     public void The_lease_outlives_both_calls_a_row_makes()

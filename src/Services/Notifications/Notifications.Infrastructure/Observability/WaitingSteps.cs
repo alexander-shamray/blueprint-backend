@@ -9,8 +9,11 @@ public static class WaitingSteps
     /// <summary>The owner's answer about the customer, or anything else before the intent (ADR-052).</summary>
     public const string Contact = "contact";
 
-    /// <summary>The relay, once the intent is stamped.</summary>
+    /// <summary>The relay, once a mail notice's intent is stamped.</summary>
     public const string Relay = "relay";
+
+    /// <summary>The SMS provider, once an SMS notice's intent is stamped (ADR-269).</summary>
+    public const string Sms = "sms";
 
     /// <summary>A push notice's devices or language, before it fans out (the push design's section 4).</summary>
     public const string Devices = "devices";
@@ -21,5 +24,5 @@ public static class WaitingSteps
     /// <summary>A delivery to an APNs device, which waits on Apple's provider.</summary>
     public const string Apns = "apns";
 
-    public static IReadOnlyList<string> All { get; } = [OrderRecord, Contact, Relay, Devices, Fcm, Apns];
+    public static IReadOnlyList<string> All { get; } = [OrderRecord, Contact, Relay, Sms, Devices, Fcm, Apns];
 }

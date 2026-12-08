@@ -7,8 +7,12 @@ public abstract record ContactLookup
     {
     }
 
-    /// <summary>A mailbox, and a language tag where the realm holds one; its text names neither (§13.4).</summary>
-    public sealed record Found(string Email, string? Locale) : ContactLookup
+    /// <summary>A mailbox, and a language tag and number where held; its text names none (§13.4).</summary>
+    /// <remarks>
+    /// A null <c>Number</c> was not asked for, as a deployment with no SMS provider never reads one;
+    /// <see cref="ContactLimits.NoNumber"/> is the owner's answer that there is none (ADR-269).
+    /// </remarks>
+    public sealed record Found(string Email, string? Locale, string? Number = null) : ContactLookup
     {
         public override string ToString() => nameof(Found);
     }

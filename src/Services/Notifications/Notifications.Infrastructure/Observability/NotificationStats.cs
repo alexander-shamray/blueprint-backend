@@ -25,13 +25,14 @@ internal sealed class NotificationStats(IDbConnectionFactory connections) : INot
     /// <summary>Two ticks: a due row a healthy pass has not reached yet reads as no wait.</summary>
     internal static readonly TimeSpan OverdueGrace = MailHop.SendTick * 2;
 
-    // The intent first, then the record, then everything else before the intent: a push notice's devices, a mail
-    // notice's contact. A delivery waits on its platform's provider (the push design's section 4).
+    // The intent first, then the record, then everything else before the intent: a push notice's devices, any
+    // other's contact. A delivery waits on its platform's provider (the push design's section 4).
     private static readonly string WaitingSql =
         $"""
         SELECT Step, Waiting = COUNT(*)
         FROM (
             SELECT Step = CASE
+                WHEN n.SendStartedAt IS NOT NULL AND n.Channel = '{ConsentVocabulary.Sms}' THEN '{WaitingSteps.Sms}'
                 WHEN n.SendStartedAt IS NOT NULL THEN '{WaitingSteps.Relay}'
                 WHEN r.OrderId IS NULL
                     OR (n.TemplateKey = '{TemplateKeys.PaymentDeclined}' AND r.CancelledAt IS NULL)

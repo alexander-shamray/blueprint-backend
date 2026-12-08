@@ -30,7 +30,7 @@ public sealed class RequiredPairsTests
     }
 
     [Theory]
-    [InlineData("order-placed/sms")]
+    [InlineData("order-placed/fax")]
     [InlineData("newsletter/email")]
     public void The_host_refuses_to_start_on_a_pair_outside_the_vocabulary(string pair)
     {
