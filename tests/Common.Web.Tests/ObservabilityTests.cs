@@ -28,6 +28,7 @@ public class ObservabilityTests
     [
         "Commerce.Requests",
         "Commerce.Messaging",
+        "Commerce.Processes",
         "MassTransit",
         "Microsoft.Extensions.Caching.Hybrid",
         "StackExchange.Redis"

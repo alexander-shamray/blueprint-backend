@@ -117,6 +117,7 @@ public static class ObservabilityExtensions
             // Shared names, not service-prefixed: the service.name resource attribute separates them.
             .AddMeter("Commerce.Requests")                     // §13.3, §13.7
             .AddMeter("Commerce.Messaging")                    // §13.3, §13.7
+            .AddMeter("Commerce.Processes")                    // §13.6
             .AddMeter("MassTransit")
             // Publishes no meter at the pinned version; §13.6 records what the alert is owed.
             .AddMeter("Microsoft.Extensions.Caching.Hybrid")
