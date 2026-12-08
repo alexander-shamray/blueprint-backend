@@ -27,9 +27,11 @@ public class WriteEndpointRuleTests(BffFactory factory) : IClassFixture<BffFacto
         Names(WriteEndpointRule.Writes(Endpoints))
             .ShouldBe(
             [
+                "DeleteAddressBookEntry",
                 "DeleteDevice",
                 "DeleteSavedAddress",
                 "IssueProductImageUpload",
+                "PutAddressBookEntry",
                 "PutDevice",
                 "PutNotificationPreference",
                 "PutSavedAddress",
@@ -49,9 +51,11 @@ public class WriteEndpointRuleTests(BffFactory factory) : IClassFixture<BffFacto
         mapped.ShouldContain("ListOrders");
         mapped.ShouldContain("GetOrder");
         mapped.ShouldContain("GetSavedAddress");
+        mapped.ShouldContain("ListSavedAddresses");
         mapped.ShouldContain("GetNotificationPreferences");
         Names(WriteEndpointRule.Writes(Endpoints))
-            .Intersect(["ListOrders", "GetOrder", "GetSavedAddress", "GetNotificationPreferences"])
+            .Intersect(
+                ["ListOrders", "GetOrder", "GetSavedAddress", "ListSavedAddresses", "GetNotificationPreferences"])
             .ShouldBeEmpty();
     }
 

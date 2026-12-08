@@ -277,6 +277,14 @@ namespace Web.Bff.Persistence.Migrations
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("AddressId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValue(new Guid("00000000-0000-0000-0000-000000000000"));
+
+                    b.Property<string>("Apartment")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -288,12 +296,37 @@ namespace Web.Bff.Persistence.Migrations
                         .HasColumnType("nchar(2)")
                         .IsFixedLength();
 
+                    b.Property<string>("CourierComment")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Entrance")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("EntryCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<string>("ErasedUnder")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(max)")
                         .HasDefaultValueSql("N'[]'");
+
+                    b.Property<string>("Floor")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<bool>("LeaveAtDoor")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Line1")
                         .IsRequired()
@@ -304,6 +337,10 @@ namespace Web.Bff.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
                     b.Property<string>("PostalCode")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -312,9 +349,12 @@ namespace Web.Bff.Persistence.Migrations
                     b.Property<DateTimeOffset>("SavedAt")
                         .HasColumnType("datetimeoffset(7)");
 
-                    b.HasKey("CustomerId");
+                    b.HasKey("CustomerId", "AddressId");
 
-                    b.ToTable("SavedAddresses", "bff");
+                    b.ToTable("SavedAddresses", "bff", t =>
+                        {
+                            t.HasCheckConstraint("CK_SavedAddresses_Coordinates", "([Latitude] IS NULL AND [Longitude] IS NULL) OR ([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Web.Bff.Persistence.OrderLineRow", b =>

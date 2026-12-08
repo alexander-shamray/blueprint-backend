@@ -6,7 +6,7 @@ using Web.Bff.Persistence;
 
 namespace Web.Bff.Privacy;
 
-/// <summary>Deletes the subject's orders, lines and saved address, audits it, then tells Privacy (ADR-092).</summary>
+/// <summary>Deletes the subject's orders, lines and saved addresses, audits it, then tells Privacy (ADR-092).</summary>
 /// <remarks>
 /// Public, because §6.2's scan is public-only. The report follows the commit, since a send inside the
 /// execution strategy's retry would repeat (ADR-094); a request already seen repeats rather than fails (§11.7).
@@ -66,9 +66,9 @@ public sealed class PersonalDataDeleteRequestedHandler(
                     """,
                     ct);
 
-                // The saved address is counted with the orders (ADR-107), and one saved under this request stays.
-                // HOLDLOCK keeps the key to the commit where there is no row, so a save meanwhile reads the audit
-                // row and stamps it (ADR-135).
+                // Each saved address is counted with the orders (ADR-107), and one saved under this request stays.
+                // HOLDLOCK keeps the customer's range to the commit even where it is empty, so a save meanwhile
+                // reads the audit row and stamps it (ADR-135).
                 deleted += await db.Database.ExecuteSqlInterpolatedAsync(
                     $"""
                     DELETE a FROM bff.SavedAddresses AS a WITH (HOLDLOCK)

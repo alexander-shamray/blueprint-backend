@@ -112,10 +112,11 @@ public sealed class BffErasureEndpointTests(BffServiceFixture fixture) : IAsyncL
     }
 
     [Fact]
-    public async Task The_subjects_saved_address_goes_and_a_bystanders_stays()
+    public async Task The_subjects_saved_addresses_go_and_a_bystanders_stays()
     {
         Guid request = Guid.CreateVersion7();
         await SeedAddressAsync(Subject);
+        await SeedAddressAsync(Subject, Guid.CreateVersion7());
         await SeedAddressAsync(Bystander);
 
         await PublishRequestAsync(request);
@@ -124,7 +125,7 @@ public sealed class BffErasureEndpointTests(BffServiceFixture fixture) : IAsyncL
         (await CountAddressesAsync(Bystander)).ShouldBe(1);
         (await fixture.ScalarAsync<int>(
             "SELECT Value = Count FROM bff.PersonalDataErasures WHERE RequestId = {0}",
-            request)).ShouldBe(1, "the address is counted with what the request erased (ADR-107)");
+            request)).ShouldBe(2, "each address is counted with what the request erased (ADR-107)");
     }
 
     [Fact]
@@ -137,6 +138,23 @@ public sealed class BffErasureEndpointTests(BffServiceFixture fixture) : IAsyncL
         await PublishRequestAsync(request, Requested(request, Guid.CreateVersion7()));
 
         (await CountAddressesAsync(Subject)).ShouldBe(1, "the address was saved under the request, not before it");
+    }
+
+    [Fact]
+    public async Task A_reissue_deletes_no_address_saved_under_the_request_whichever_entry_it_is()
+    {
+        Guid request = Guid.CreateVersion7();
+        Guid before = Guid.CreateVersion7();
+        Guid after = Guid.CreateVersion7();
+        await PublishRequestAsync(request);
+        await SaveAddressAsync($"/v1/saved-addresses/{after}");
+        await SeedAddressAsync(Subject, before);
+
+        await PublishRequestAsync(request, Requested(request, Guid.CreateVersion7()));
+
+        (await fixture.ScalarAsync<Guid>(
+            "SELECT Value = AddressId FROM bff.SavedAddresses WHERE CustomerId = {0}",
+            Subject)).ShouldBe(after, "the stamp is each address's own, not its customer's");
     }
 
     [Fact]
@@ -329,22 +347,23 @@ public sealed class BffErasureEndpointTests(BffServiceFixture fixture) : IAsyncL
         await Eventually(CountCompletionsAsync, expected: 1, because: "the inbox dropped the second delivery");
     }
 
-    private Task SeedAddressAsync(Guid customer) =>
+    private Task SeedAddressAsync(Guid customer, Guid address = default) =>
         fixture.ExecuteAsync(
             """
-            INSERT INTO bff.SavedAddresses (CustomerId, Line1, City, PostalCode, Country, SavedAt)
-            VALUES ({0}, N'1 Test Street', N'Testville', N'T1', N'KZ', SYSDATETIMEOFFSET())
+            INSERT INTO bff.SavedAddresses (CustomerId, AddressId, Line1, City, PostalCode, Country, SavedAt)
+            VALUES ({0}, {1}, N'1 Test Street', N'Testville', N'T1', N'KZ', SYSDATETIMEOFFSET())
             """,
-            customer);
+            customer,
+            address);
 
     /// <summary>Through the route, so the save reads the audit rows as a customer's own save does.</summary>
-    private async Task SaveAddressAsync()
+    private async Task SaveAddressAsync(string route = "/v1/saved-address")
     {
         using HttpClient client = fixture.Factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, Subject.ToString());
 
         using HttpResponseMessage response = await client.PutAsJsonAsync(
-            "/v1/saved-address",
+            route,
             new SavedAddress("1 Test Street", null, "Testville", "T1", "KZ"),
             TestContext.Current.CancellationToken);
 

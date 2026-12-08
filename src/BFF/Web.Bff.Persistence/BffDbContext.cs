@@ -30,7 +30,7 @@ public sealed class BffDbContext(DbContextOptions<BffDbContext> options) : DbCon
     /// against.</summary>
     public DbSet<ErasedOrderRow> ErasedOrders => Set<ErasedOrderRow>();
 
-    /// <summary>The customer's own saved delivery address, which the checkout prefills from (ADR-107).</summary>
+    /// <summary>The customer's own saved delivery addresses, which the checkout prefills from (ADR-107).</summary>
     public DbSet<SavedAddressRow> SavedAddresses => Set<SavedAddressRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
