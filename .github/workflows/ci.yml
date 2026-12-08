@@ -570,6 +570,7 @@ jobs:
       inventory: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.inventory }}
       payments: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.payments }}
       conformance: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.conformance }}
+      carrier-conformance: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.carrier-conformance }}
       shipping: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.shipping }}
       notifications: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.notifications }}
       privacy: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.privacy }}
@@ -664,12 +665,22 @@ jobs:
               - '.editorconfig'
               - 'tests/Payments.Conformance.Tests/**'
               - 'tools/psp-simulator/**'
+            # ADR-275's, on the same terms.
+            carrier-conformance:
+              - 'Directory.Build.props'
+              - 'Directory.Packages.props'
+              - 'global.json'
+              - '.dockerignore'
+              - '.editorconfig'
+              - 'tests/Shipping.Conformance.Tests/**'
             # Shipping's filter reaches into Ordering's tree for the proto its
             # images copy, on the terms the BFF's entry below argues (§15.1).
             shipping:
               - *shared
               - 'src/Services/Shipping/**'
               - 'tests/Shipping.*/**'
+              - 'deploy/compose/carrier-simulator/**'
+              - 'docs/protocols/**'
               - 'src/Services/Ordering/Ordering.Api/Protos/**'
             notifications:
               - *shared
@@ -778,7 +789,8 @@ jobs:
               - '.github/workflows/ci.yml'
               - 'docs/backend-architecture/13-observability.md'
               - 'docs/personal-data.md'
-              # ProtocolDocumentTests and SmsProtocolDocumentTests read these (ADR-234, ADR-270).
+              # ProtocolDocumentTests, SmsProtocolDocumentTests, CarrierProtocolDocumentTests and the carrier's
+              # conformance suite read these (ADR-234, ADR-270, ADR-275).
               - 'docs/protocols/**'
 
   # What IDE0055 cannot read — the byte-order mark and the final newline —
@@ -1368,6 +1380,10 @@ jobs:
           - filter: conformance
             image: payments-conformance
             dockerfile: tests/Payments.Conformance.Tests/Dockerfile
+          # ADR-275's suite, published for a carrier elsewhere and rolled nowhere.
+          - filter: carrier-conformance
+            image: shipping-conformance
+            dockerfile: tests/Shipping.Conformance.Tests/Dockerfile
           - filter: shipping
             image: shipping-worker
             dockerfile: src/Services/Shipping/Shipping.Worker/Dockerfile
