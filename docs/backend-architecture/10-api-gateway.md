@@ -599,10 +599,10 @@ used.
 The gateway assigns a correlation ID to every request that lacks one — and to
 every request carrying one it will not adopt, which is the same act for a
 different reason — and it propagates through every service the request reaches
-and onto its log lines. A span does not carry it, and an event carries a
-correlation of its own instead
-([§9.1](09-messaging.md), [§9.4](09-messaging.md)). The ID and the trace
-together are what make a production incident diagnosable.
+and onto its log lines. An ID a host mints is the request's trace ID, where it
+has a trace; one a caller supplied is on no span. An event carries a correlation
+of its own instead ([§9.1](09-messaging.md), [§9.4](09-messaging.md)). The ID
+and the trace together are what make a production incident diagnosable.
 
 It ships in `Common.Web` as one extension, `UseCorrelationId` in
 `src/BuildingBlocks/Common.Web/CorrelationIdExtensions.cs`, called by both the
@@ -756,7 +756,7 @@ promise this section opens with.** It reads or mints the ID and writes it onto
 the request and the response — everything a host needs to log consistently,
 and nothing that crosses a process boundary.
 
-Asynchronously nothing more is owed, because a message does not carry this ID:
+Asynchronously nothing more is owed, because no message has a field for this ID:
 an event's envelope ([§9.1](09-messaging.md)) has a `CorrelationId` of its own,
 which the mapper chose, and the trace is what joins a message to the request
 that staged it ([§9.4](09-messaging.md)).
