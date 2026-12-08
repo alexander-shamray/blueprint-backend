@@ -275,6 +275,7 @@ decision looks wrong.
 | **ADR-266** | [A shared suite that needs no host takes no fixture and asks the service by abstract members (#2465), amending ADR-265](adr/ADR-266-a-shared-suite-that-needs-no-host-takes-no-fixture-and-asks-the-service-by-abstract-members-2465-amending-adr-265.md) |
 | **ADR-267** | [The erasure audit table is mapped once, in the building block (#2477), amending ADR-264](adr/ADR-267-the-erasure-audit-table-is-mapped-once-in-the-building-block-2477-amending-adr-264.md) |
 | **ADR-268** | [A product is sold in a unit held once, and one function computes a line's amount (#2484), adding to ADR-067](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md) |
+| **ADR-269** | [A deployment's own route permissions are configuration (#2515)](adr/ADR-269-a-deployments-own-route-permissions-are-configuration-2515.md) |
 
 ---
 
