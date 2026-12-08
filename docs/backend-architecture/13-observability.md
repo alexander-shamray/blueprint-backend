@@ -1793,10 +1793,11 @@ ever building it.** §13.3 puts it in `<Service>.Application` with
 nothing builds it until an order event reaches the replica — raised there,
 which makes the projection registry resolve the handler, or claimed from
 the outbox — and a replica can run for an hour with none. And
-nobody has to remember to add it: the test below reads what the service's
-registration helpers register rather than this list, so an unforced metrics
-type fails a build the day a helper registers it. A type that `Program.cs`
-registers by itself is outside that test.
+nobody has to remember to add it: the test below reads what its
+`BuildServices` registers rather than this list, so an unforced metrics type
+fails a build the day a helper run there registers it. A type that
+`Program.cs` registers by itself is outside that test, and so is a host with
+no derived class of its own, such as a service's second host.
 
 **The test for membership is not "is it a gauge".** It is *"can this service run
 for an hour without constructing it"* — and for every metrics type in this
