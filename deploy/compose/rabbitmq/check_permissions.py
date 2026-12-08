@@ -38,6 +38,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "workflow_paths"))
@@ -134,6 +135,14 @@ BUILT_IN_EXCHANGES = ["amq.default", "amq.direct", "amq.fanout", "amq.headers", 
 # hold: ADR-072 decides both, main holds the tag and check_operator the grant.
 OPERATOR = "dead-letter-operator"
 OPERATOR_TAGS = ["management"]
+
+# A responder outside the platform has no source here to derive a grant from, so what it is owed is stated:
+# Privacy's exchange to answer on, and the request and its close to consume (ADR-273).
+RESPONDER_EXAMPLE = HERE / "outside-responder.json"
+RESPONDER_ACCOUNT = re.compile(rf"[a-z][a-z0-9-]*{USER_SUFFIX}")
+COMPLETIONS = "privacy-completions"
+PRIVACY_CONTRACTS = "Common.Contracts.Privacy.V1:"
+ERASURE_EVENTS = ("PersonalDataDeleteRequested", "PersonalDataDeleteClosed")
 
 # The keys this gate judges, and the ones that only describe the export. The
 # broker imports every other key at boot, so each must stay empty or be judged.
@@ -359,7 +368,7 @@ def contract_prefixes() -> set[str]:
     return prefixes
 
 
-def check_definitions_shape(definitions: dict) -> None:
+def check_definitions_shape(definitions: dict, label: str = "definitions.json") -> None:
     """The file holds nothing the broker imports and this gate does not judge.
 
     RabbitMQ keeps one grant per user and vhost, and the checks below key a
@@ -367,12 +376,12 @@ def check_definitions_shape(definitions: dict) -> None:
     """
     for key, value in sorted(definitions.items()):
         if key not in JUDGED | METADATA and value:
-            fail(f"definitions.json: `{key}` is not empty, and this gate judges nothing in it. "
+            fail(f"{label}: `{key}` is not empty, and this gate judges nothing in it. "
                  f"A binding, policy or shovel imported at boot can route one service's "
                  f"writes into a peer's queue with every permission below unchanged")
     vhosts = [vhost.get("name") for vhost in definitions.get("vhosts") or []]
     if vhosts != [VHOST]:
-        fail(f"definitions.json: vhosts are {vhosts}, not exactly `{VHOST}`. The Dockerfile "
+        fail(f"{label}: vhosts are {vhosts}, not exactly `{VHOST}`. The Dockerfile "
              f"keeps one vhost deliberately, and a grant on another is one this gate keys wrongly")
     seen: set[str] = set()
     for entry in definitions.get("permissions") or []:
@@ -388,8 +397,9 @@ def check_definitions_shape(definitions: dict) -> None:
         named.add(user.get("name"))
 
 
-def main() -> int:
-    for path in (DEFINITIONS, WORKFLOW, SERVICES, HOSTS, CONTRACTS, DOCKERFILE, TESTS):
+def main(responders: Sequence[Path] = ()) -> int:
+    """The gate, and the definitions files named on its command line, each an outside responder's (ADR-273)."""
+    for path in (DEFINITIONS, RESPONDER_EXAMPLE, WORKFLOW, SERVICES, HOSTS, CONTRACTS, DOCKERFILE, TESTS):
         if not path.exists():
             fail(f"missing: {path.relative_to(ROOT).as_posix()}")
     if failures:
@@ -704,6 +714,10 @@ def main() -> int:
 
     check_operator(definitions, permissions, code, prefixes, private, names)
 
+    # The example apart from the files given, which may be copies of it under the same name.
+    for paths in filter(None, ([RESPONDER_EXAMPLE], responders)):
+        check_responders(paths, users, code, prefixes, private, names)
+
     # 6. The two ways the broker's configuration reaches a container agree.
     check_fixture_matches_dockerfile()
 
@@ -753,6 +767,85 @@ def check_operator(definitions: dict, permissions: dict, code: dict, prefixes: s
             resource = first_covered(entry[verb], group)
             if resource:
                 fail(f"{OPERATOR}: {verb} COVERS `{resource}`, which no dead-letter move needs")
+
+
+def responder_grant(name: str) -> dict[str, set[str]]:
+    """What each verb covers for a responder outside the platform."""
+    events = {f"{PRIVACY_CONTRACTS}{event}" for event in ERASURE_EVENTS}
+    sources = {f"{FRAMEWORK_PREFIX}ReceiveFault", *(fault_of(PRIVACY_CONTRACTS, event) for event in ERASURE_EVENTS)}
+    own = derived_names(f"{name}-privacy")
+    return {"configure": own | events | sources | {COMPLETIONS, FAULT_ROOT},
+            "write": own | sources | {COMPLETIONS, FAULT_ROOT},
+            "read": own | events | sources}
+
+
+def check_responders(paths: Sequence[Path], platform: set[str], code: dict, prefixes: set[str], private: dict,
+                     names: dict[str, set[str]]) -> None:
+    """Each file's accounts can answer an erasure request, and reach what that takes of the platform's (ADR-273)."""
+    endpoints = set().union(*(sends | consumes for sends, consumes in code.values()))
+    missing = set(ERASURE_EVENTS) - names.get(PRIVACY_CONTRACTS, set())
+    if COMPLETIONS not in endpoints or missing:
+        fail(f"no source declares `{COMPLETIONS}` or {sorted(missing)}, so what a responder is owed names "
+             f"nothing. Move the constants with the rename, or delete {RESPONDER_EXAMPLE.name} with Privacy")
+        return
+
+    # Every name of the platform's, and one of nobody's for each shape a pattern can be too wide in.
+    known = {f"{FRAMEWORK_PREFIX}Anything", f"{FRAMEWORK_PREFIX}ReceiveFault", FAULT_ROOT, fault_of("Elsewhere:"),
+             "Elsewhere:Anything", "elsewhere-privacy", *BUILT_IN_EXCHANGES}
+    for queue in endpoints:
+        known |= derived_names(queue)
+    for prefix in prefixes | {f"{INTERFACE_EXCHANGE.split(':')[0]}:"} | set().union(*private.values()):
+        known |= {*probes(prefix, names), *fault_probes(prefix, names)}
+
+    files = []
+    for path in paths:
+        try:
+            files.append((path, json.loads(read(path))))
+        except (OSError, ValueError) as error:
+            fail(f"{path.name}: cannot be read as a definitions file: {error}")
+
+    taken = {user[: -len(USER_SUFFIX)] for user in platform if user.endswith(USER_SUFFIX)}
+    # Every account's prefix before any grant is judged, or a file could name the queues of one given after it.
+    given = {user["name"][: -len(USER_SUFFIX)] for _, definitions in files for user in definitions.get("users") or []
+             if RESPONDER_ACCOUNT.fullmatch(user["name"])}
+    for path, definitions in files:
+        check_definitions_shape(definitions, path.name)
+        accounts = {user["name"]: user for user in definitions.get("users") or []}
+        grants = {entry["user"]: entry for entry in definitions.get("permissions") or []}
+        if not accounts:
+            fail(f"{path.name}: declares no account")
+        for user in sorted(accounts.keys() ^ grants.keys()):
+            fail(f"{path.name}: {user} has an account or a grant and not both")
+        for user in sorted(accounts.keys() & grants.keys()):
+            if not RESPONDER_ACCOUNT.fullmatch(user):
+                fail(f"{user}: is not `<responder>{USER_SUFFIX}`, the responder's name starting with a letter and "
+                     f"holding lower-case letters, digits and hyphens")
+                continue
+            if accounts[user].get("tags"):
+                fail(f"{user}: carries tags {accounts[user]['tags']}, and a responder needs none")
+            name = user[: -len(USER_SUFFIX)]
+            for other in sorted(taken):
+                if f"{name}-".startswith(f"{other}-") or f"{other}-".startswith(f"{name}-"):
+                    fail(f"{user}: its `{name}-` and `{other}{USER_SUFFIX}`'s `{other}-` are one prefix, so "
+                         f"one of the two accounts reaches the other's queues")
+            taken.add(name)
+            others = {f"{other}-{queue}" for other in (taken | given) - {name} for queue in ("anything", "privacy")}
+            check_responder_grant(user, name, grants[user], known | others)
+
+
+def check_responder_grant(user: str, name: str, entry: dict, known: set[str]) -> None:
+    owed = responder_grant(name)
+    framework = {resource for resource in known if resource.startswith(FRAMEWORK_PREFIX)}
+    for verb in ("configure", "write", "read"):
+        pattern = entry.get(verb) or ""
+        for resource in sorted(owed[verb]):
+            if not matches(pattern, resource):
+                fail(f"{user}: {verb} does not cover `{resource}`, which answering an erasure request takes")
+        # Every service declares and writes the framework's exchanges whole, and reads only its own faults.
+        foreign = known - owed[verb] - (set() if verb == "read" else framework)
+        resource = first_covered(pattern, sorted(foreign))
+        if resource:
+            fail(f"{user}: {verb} COVERS `{resource}`, which answering an erasure request does not take")
 
 
 # A builder alone is not the broker's: a fixture that builds a stub service's
@@ -1011,4 +1104,4 @@ def report() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main([Path(argument) for argument in sys.argv[1:]]))
