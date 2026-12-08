@@ -36,8 +36,8 @@ public partial class Program
         // ADR-052's server half; no interceptor, as the only caller-supplied value is parsed before the dispatcher.
         builder.Services.AddGrpc();
 
-        // RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4). No orders:admin policy: that
-        // string is a claim CancelOrderHandler checks against a loaded aggregate.
+        // RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4). No orders:admin policy and
+        // no orders:personal-data one: each is a claim its handler reads.
         builder.Services
             .AddAuthorizationBuilder()
             .AddPolicy(OrderingPermissions.Write, p => p.RequirePermission(OrderingPermissions.Write))
@@ -45,7 +45,8 @@ public partial class Program
             .AddPolicy(
                 OrderingPermissions.DeliveryAddress,
                 p => p.RequirePermission(OrderingPermissions.DeliveryAddress))
-            .AddPolicy(OrderingPermissions.SagaRead, p => p.RequirePermission(OrderingPermissions.SagaRead));
+            .AddPolicy(OrderingPermissions.SagaRead, p => p.RequirePermission(OrderingPermissions.SagaRead))
+            .AddPolicy(OrderingPermissions.List, p => p.RequirePermission(OrderingPermissions.List));
 
         WebApplication app = HostPlacement.Build(builder, placement);
 

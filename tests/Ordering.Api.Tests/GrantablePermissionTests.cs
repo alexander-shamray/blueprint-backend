@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using Ordering.Application.Orders.GetOrders;
 using Shouldly;
 using Xunit;
 
@@ -37,10 +38,11 @@ public sealed class GrantablePermissionTests
     }
 
     [Fact]
-    public void The_admin_claim_is_grantable_though_no_policy_names_it()
+    public void The_two_claims_are_grantable_though_no_policy_names_them()
     {
         // Spelt by hand: a claim, not a policy (§11.4), so OrderingPermissions has no constant to reflect on.
         Grantable().ShouldContain("orders:admin");
+        Grantable().ShouldContain(GetOrdersHandler.PersonalDataPermission);
     }
 
     private static string[] Grantable()

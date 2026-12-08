@@ -41,6 +41,15 @@ internal sealed class OrderSummaryConfiguration : IEntityTypeConfiguration<Order
             .HasIndex(s => new { s.CustomerId, s.PlacedAt, s.OrderId }, "IX_OrderSummaries_Customer_PlacedAt")
             .IsDescending(false, true, true)
             .IncludeProperties(s => new { s.Status, s.TotalAmount, s.Currency, s.LineCount });
+
+        // Staff's list in its one order, whole and by status (ADR-273). No included columns, since a page's
+        // lookups are bounded by its limit.
+        builder
+            .HasIndex(s => new { s.PlacedAt, s.OrderId }, "IX_OrderSummaries_PlacedAt")
+            .IsDescending(true, true);
+        builder
+            .HasIndex(s => new { s.Status, s.PlacedAt, s.OrderId }, "IX_OrderSummaries_Status_PlacedAt")
+            .IsDescending(false, true, true);
     }
 }
 

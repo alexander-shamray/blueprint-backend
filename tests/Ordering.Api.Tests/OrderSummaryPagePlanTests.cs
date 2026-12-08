@@ -1,6 +1,7 @@
 using System.Data;
 using System.Xml.Linq;
 using Microsoft.Data.SqlClient;
+using Ordering.Application.Orders.GetOrders;
 using Ordering.TestSupport;
 using Shouldly;
 using Xunit;
@@ -9,13 +10,15 @@ namespace Ordering.Api.Tests;
 
 /// <summary>
 /// §6.6's claim for <c>IX_OrderSummaries_Customer_PlacedAt</c>: the history page seeks the customer's rows in the
-/// page's whole order, so neither page sorts, and a cursor's page seeks to the cursor.
+/// page's whole order, so neither page sorts, and a cursor's page seeks to the cursor; and ADR-273's for staff's list.
 /// </summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class OrderSummaryPagePlanTests(ServiceFixture fixture)
 {
     // Enough rows that a customer's share is a range worth seeking into, and a scan dearer than a lookup a row.
     private const int Summaries = 20000;
+
+    private const string WaitingStatus = "AwaitingPayment";
 
     private static readonly XNamespace Showplan = "http://schemas.microsoft.com/sqlserver/2004/07/showplan";
 
@@ -80,12 +83,60 @@ public sealed class OrderSummaryPagePlanTests(ServiceFixture fixture)
         SeekColumns(plan).ShouldNotContain("PlacedAt");
     }
 
-    private static string[] SeekColumns(XElement[] plan)
+    [Theory]
+    [InlineData(null, "[IX_OrderSummaries_PlacedAt]")]
+    [InlineData(WaitingStatus, "[IX_OrderSummaries_Status_PlacedAt]")]
+    public async Task A_staff_page_after_a_cursor_seeks_it_on_the_filter_s_own_index_with_no_sort(
+        string? status,
+        string index)
     {
-        XElement seek = plan
-            .Where(op => op.Elements().Any(e => e.Name == Showplan + "IndexScan"))
-            .Where(op => (string?)op.Element(Showplan + "IndexScan")!.Element(Showplan + "Object")!.Attribute("Index")
-                == "[IX_OrderSummaries_Customer_PlacedAt]")
+        GetOrdersQuery query = new(Cursor: null, Limit: 20, status);
+
+        XElement[] plan = await PlanAsync(
+            GetOrdersHandler.Sql(query, DateTimeOffset.UtcNow, showBuyer: true),
+            afterCursor: true);
+
+        // The review reasons sort inside their own aggregate, so only a sort of the orders is a fault.
+        SortedColumns(plan).ShouldNotContain("PlacedAt");
+        SeekColumns(plan, index).ShouldContain("PlacedAt");
+        SeekColumns(plan, index).ShouldContain("@AfterPlacedAt");
+        SeekColumns(plan, index).Contains("Status").ShouldBe(status is not null);
+    }
+
+    // The queue holds a handful, so the page starts from it and never walks the orders looking for them.
+    [Fact]
+    public async Task A_staff_page_under_review_reads_its_orders_by_key_from_the_queue()
+    {
+        GetOrdersQuery query = new(Cursor: null, Limit: 20, Review: true);
+
+        XElement[] plan = await PlanAsync(
+            GetOrdersHandler.Sql(query, afterPlacedAt: null, showBuyer: false),
+            afterCursor: false);
+
+        XElement[] reads = [.. Reads(plan).Where(op => ObjectOf(op).Attribute("Table")!.Value == "[OrderSummaries]")];
+        reads.ShouldNotBeEmpty();
+        reads.ShouldAllBe(op => op.Attribute("PhysicalOp")!.Value == "Clustered Index Seek");
+    }
+
+    private static IEnumerable<XElement> Reads(XElement[] plan) =>
+        plan.Where(op => op.Elements().Any(e => e.Name == Showplan + "IndexScan"));
+
+    private static XElement ObjectOf(XElement read) =>
+        read.Element(Showplan + "IndexScan")!.Element(Showplan + "Object")!;
+
+    private static string[] SortedColumns(XElement[] plan) =>
+    [
+        .. plan
+            .SelectMany(op => op.Elements().Where(e => e.Name == Showplan + "Sort" || e.Name == Showplan + "TopSort"))
+            .Elements(Showplan + "OrderBy")
+            .Descendants(Showplan + "ColumnReference")
+            .Select(c => (string?)c.Attribute("Column") ?? "")
+    ];
+
+    private static string[] SeekColumns(XElement[] plan, string index = "[IX_OrderSummaries_Customer_PlacedAt]")
+    {
+        XElement seek = Reads(plan)
+            .Where(op => (string?)ObjectOf(op).Attribute("Index") == index)
             .ShouldHaveSingleItem();
         ((string)seek.Attribute("PhysicalOp")!).ShouldBe("Index Seek");
 
@@ -116,7 +167,7 @@ public sealed class OrderSummaryPagePlanTests(ServiceFixture fixture)
                 (OrderId, Status, UpdatedAt, CustomerId, TotalAmount, Currency, LineCount, Products, PlacedAt)
             SELECT
                 NEWID(),
-                'Placed',
+                CASE WHEN n % 20 = 0 THEN '{WaitingStatus}' ELSE 'Shipped' END,
                 SYSDATETIMEOFFSET(),
                 CASE WHEN n % 20 = 0 THEN @Customer ELSE NEWID() END,
                 10,
@@ -129,6 +180,11 @@ public sealed class OrderSummaryPagePlanTests(ServiceFixture fixture)
                 FROM sys.all_objects a
                 CROSS JOIN sys.all_objects b
             ) s;
+
+            INSERT INTO ordering.OrderReviews (OrderId, Reason, RaisedAt)
+            SELECT TOP (5) OrderId, 'not_despatched', SYSDATETIMEOFFSET()
+            FROM ordering.OrderSummaries
+            ORDER BY PlacedAt;
             """,
             connection,
             transaction))
@@ -169,6 +225,7 @@ public sealed class OrderSummaryPagePlanTests(ServiceFixture fixture)
         [
             new("@Take", SqlDbType.Int) { Value = 21 },
             new("@CustomerId", SqlDbType.UniqueIdentifier) { Value = customer },
+            new("@Status", SqlDbType.VarChar, 32) { Value = WaitingStatus },
             new("@AfterId", SqlDbType.UniqueIdentifier) { Value = (object?)after?.Id ?? DBNull.Value },
             new("@AfterPlacedAt", SqlDbType.DateTimeOffset) { Value = (object?)after?.PlacedAt ?? DBNull.Value }
         ];

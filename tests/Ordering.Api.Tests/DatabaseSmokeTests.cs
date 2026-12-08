@@ -66,7 +66,8 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
             "_KeyOrderSummariesByCursor",
             "_BucketInboxStateCleanupIndex",
             "_DropInboxHandledAtIndex",
-            "_IncludeProcessedAtInClaimIndex"
+            "_IncludeProcessedAtInClaimIndex",
+            "_AddOrderListIndexes"
         ];
 
         string[] applied = await fixture.AppliedMigrationsAsync();

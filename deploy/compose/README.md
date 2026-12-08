@@ -253,13 +253,15 @@ already uses for `admin/admin` and the broker's service accounts:
 
 | User | Password | Holds |
 |---|---|---|
-| `demo` | `demo` | `catalog:write`, `orders:write`, `orders:cancel`, `inventory:admin`, `payments:admin`, `orders:saga-read` |
+| `demo` | `demo` | `catalog:write`, `orders:write`, `orders:cancel`, `inventory:admin`, `payments:admin`, `orders:saga-read`, `orders:list` |
 | `privacy` | `privacy` | `privacy:erase` and nothing else |
 | `browser` | `browser` | nothing — the account that proves a refusal |
 
 `orders:admin` is grantable and held by **nobody**, deliberately: it overrides
 §11.4's ownership check, and the 404 that hides another customer's order stays
-demonstrable only while no shipped login can bypass it. `privacy:erase` is held
+demonstrable only while no shipped login can bypass it. `orders:personal-data`
+is grantable and held by nobody too, so the staff order list below names no
+buyer until somebody is granted it. `privacy:erase` is held
 by `privacy` alone and not by `demo`, because it destroys a customer's records
 and a login that can do it is a decision and not a default.
 
@@ -347,6 +349,15 @@ the instance on
 finalising. [§9.6](../../docs/backend-architecture/09-messaging.md)'s *Reading
 the saga's state* maps each state to the buyer status the BFF should be
 showing, so a difference of vocabulary is told from a difference of fact.
+
+**Staff's list of every customer's orders** takes `orders:list`, which `demo`
+holds. [E.6.15](../../docs/backend-architecture/appendix-e-reference-domain.md#e615-the-staff-order-list)
+has its filters:
+
+```bash
+curl "http://localhost:5000/api/v1/orders?status=AwaitingPayment&limit=5" \
+    -H "Authorization: Bearer $TOKEN"
+```
 
 ## Walking an order
 

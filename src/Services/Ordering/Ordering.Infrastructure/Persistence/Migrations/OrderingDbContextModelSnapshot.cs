@@ -19,7 +19,7 @@ namespace Ordering.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("ordering")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -634,6 +634,12 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .IsDescending(false, true, true);
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "CustomerId", "PlacedAt", "OrderId" }, "IX_OrderSummaries_Customer_PlacedAt"), new[] { "Status", "TotalAmount", "Currency", "LineCount" });
+
+                    b.HasIndex(new[] { "PlacedAt", "OrderId" }, "IX_OrderSummaries_PlacedAt")
+                        .IsDescending();
+
+                    b.HasIndex(new[] { "Status", "PlacedAt", "OrderId" }, "IX_OrderSummaries_Status_PlacedAt")
+                        .IsDescending(false, true, true);
 
                     b.ToTable("OrderSummaries", "ordering");
                 });
