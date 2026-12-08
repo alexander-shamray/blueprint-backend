@@ -175,7 +175,7 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
         }
     }
 
-    // A refused declare is retried for ever, and a cancelled start stops the bus with no limit of its own (#2555).
+    // A refused declare is retried for ever, and a cancelled start stops the bus with no limit of its own.
     private static async Task StartAsync(IBusControl bus)
     {
         using CancellationTokenSource bounded =
