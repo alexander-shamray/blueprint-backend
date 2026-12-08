@@ -1,5 +1,6 @@
 using Common.Domain;
 using Common.Infrastructure.Inbox;
+using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Web.Bff.Persistence;
@@ -39,8 +40,9 @@ public sealed class BffDbContext(DbContextOptions<BffDbContext> options) : DbCon
         // §7.2 puts mapping in these classes, never in attributes.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BffDbContext).Assembly);
 
-        // The scan reads this assembly alone, so the building block's table is applied by name (ADR-264).
+        // The scan reads this assembly alone, so the building block's tables are applied by name (ADR-264).
         modelBuilder.ApplyConfiguration(new InboxMessageConfiguration(BffSchema.Name));
+        modelBuilder.ApplyConfiguration(new PersonalDataErasureConfiguration(BffSchema.Name));
     }
 
     /// <summary>§7.2's global conventions, which govern every row this context maps.</summary>

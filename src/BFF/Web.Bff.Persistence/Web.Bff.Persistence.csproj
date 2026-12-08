@@ -7,7 +7,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- §9.5's InboxMessage, the one row here the BFF does not define. -->
+    <!-- §9.5's InboxMessage and the mapping of §11.7's audit row, neither of them the BFF's. -->
     <ProjectReference Include="..\..\BuildingBlocks\Common.Infrastructure\Common.Infrastructure.csproj" />
   </ItemGroup>
 
