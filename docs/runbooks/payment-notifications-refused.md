@@ -30,7 +30,7 @@ the answer is `401`, or `413` for a body over
   so orders complete, late. With `payments-reconciliation` switched off as
   well, they do not: check that first. **Nor are they on a channel collected
   on delivery**, which the loop never asks
-  ([ADR-270](../backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)):
+  ([ADR-271](../backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)):
   a collection refused here is recorded only when its sender sends it again, so
   have them resend every one since the first refusal.
 - **Other channels.** Each has its own secret and its own count.

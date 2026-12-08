@@ -4,7 +4,7 @@ Date: 2026-12-08. Status: decided by the owner on 2026-12-08 on issue #2517,
 which asks for this design and the code together, with no separate approval.
 Frozen at write time; where this document and the blueprint disagree, the
 blueprint wins. The decision is recorded as
-[ADR-270](../../backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md).
+[ADR-271](../../backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md).
 
 It reopens one recorded non-goal of
 [`2026-12-04-payments-acquiring-design.md`](2026-12-04-payments-acquiring-design.md),

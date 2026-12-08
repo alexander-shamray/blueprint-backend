@@ -444,7 +444,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_payment_due_on_delivery_shows_no_amount_held_until_it_is_collected()
     {
-        // ADR-270: the event says the order may go ahead, and nothing was held for it.
+        // ADR-271: the event says the order may go ahead, and nothing was held for it.
         Guid order = Guid.CreateVersion7();
         await ApplyAsync(OrderEvents.Placed(order, _customer, At));
 

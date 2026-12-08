@@ -206,7 +206,7 @@ refund events' meaning" is done.
 of the work this record lists as owed, the conformance image is done.
 
 **Amended by
-[ADR-270](ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)**:
+[ADR-271](ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)**:
 the table above has rows of its own for an intent that is `OnDelivery`, whose
 money this ingress is the only way to record. A `declined` report for one leaves
 the intent where it is, and a `captured` one for less than was due is applied.

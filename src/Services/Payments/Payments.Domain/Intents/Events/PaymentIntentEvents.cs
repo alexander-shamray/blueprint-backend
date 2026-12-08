@@ -4,7 +4,7 @@ using Payments.Domain.Orders;
 namespace Payments.Domain.Intents.Events;
 
 /// <summary>Raised when a <see cref="PaymentIntent"/>'s order may go ahead.</summary>
-/// <param name="OnDelivery">Nothing is held, and the money is collected on delivery (ADR-270).</param>
+/// <param name="OnDelivery">Nothing is held, and the money is collected on delivery (ADR-271).</param>
 public sealed record PaymentAuthorisedDomainEvent(
     OrderId OrderId,
     string Reference,
