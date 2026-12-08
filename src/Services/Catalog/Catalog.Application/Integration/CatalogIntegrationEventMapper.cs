@@ -58,7 +58,10 @@ internal sealed class CatalogIntegrationEventMapper : IIntegrationEventMapper
         Name = e.Name,
         ThumbnailUrl = e.ThumbnailUrl,
         Amount = e.Price.Amount,
-        Currency = e.Price.Currency
+        Currency = e.Price.Currency,
+        Unit = e.Unit,
+        QuantityStep = e.QuantityStep,
+        QuantityTolerance = e.QuantityTolerance
     };
 
     // The same envelope as ProductPublished's, for the same reasons.

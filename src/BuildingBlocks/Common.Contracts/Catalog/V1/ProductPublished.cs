@@ -18,4 +18,14 @@ public sealed record ProductPublished : IIntegrationEvent
     public required decimal Amount { get; init; }
 
     public required string Currency { get; init; }
+
+    /// <summary>The UN/CEFACT code of the unit <see cref="Amount"/> is the price of one of (ADR-268).</summary>
+    /// <remarks>Optional, as the two below are: absent means an older publisher and a piece (§9.2).</remarks>
+    public string? Unit { get; init; }
+
+    /// <summary>An ordered quantity is a multiple of it, in <see cref="Unit"/>; absent means one.</summary>
+    public decimal? QuantityStep { get; init; }
+
+    /// <summary>How far the packed quantity may pass the ordered one, from zero to one; absent means zero.</summary>
+    public decimal? QuantityTolerance { get; init; }
 }

@@ -21,6 +21,9 @@
     "Name": "required System.String",
     "OccurredAt": "required System.DateTimeOffset",
     "ProductId": "required System.Guid",
-    "ThumbnailUrl": "required System.String?"
+    "QuantityStep": "System.Decimal?",
+    "QuantityTolerance": "System.Decimal?",
+    "ThumbnailUrl": "required System.String?",
+    "Unit": "System.String?"
   }
 }

@@ -13,9 +13,9 @@ namespace Catalog.Api.Tests;
 public sealed class ProductsSchemaTests(ServiceFixture fixture)
 {
     [Fact]
-    public async Task A_row_the_previous_release_inserts_without_LastEventAt_still_commits()
+    public async Task A_row_a_previous_release_inserts_without_the_newer_columns_still_commits_as_a_piece()
     {
-        // The previous release's insert names no LastEventAt; without the column's default it fails NOT NULL.
+        // A previous release's insert names no newer column; without each one's default it fails NOT NULL.
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         CatalogDbContext db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
@@ -41,6 +41,9 @@ public sealed class ProductsSchemaTests(ServiceFixture fixture)
                         FROM catalog.Products
                         WHERE Id = {id}
                             AND LastEventAt IS NOT NULL
+                            AND Unit = 'C62'
+                            AND QuantityStep = 1
+                            AND QuantityTolerance = 0
                         """)
                     .SingleAsync(token);
 

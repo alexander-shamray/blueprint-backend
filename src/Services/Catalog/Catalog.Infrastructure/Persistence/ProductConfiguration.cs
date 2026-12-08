@@ -1,5 +1,6 @@
 using Catalog.Application.Products.PublishProduct;
 using Catalog.Domain.Products;
+using Common.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -44,6 +45,21 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder
             .Property(p => p.LastEventAt)
             .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+        // Defaults on LastEventAt's terms (§7.4), and the piece every row older than the columns is (ADR-268). Each
+        // precision is stated, because the decimal convention is money's.
+        builder
+            .Property(p => p.Unit)
+            .HasMaxLength(3)
+            .HasDefaultValue(UnitsOfMeasure.Piece);
+        builder
+            .Property(p => p.QuantityStep)
+            .HasPrecision(19, UnitsOfMeasure.MaxDecimalPlaces)
+            .HasDefaultValue(Product.DefaultQuantityStep);
+        builder
+            .Property(p => p.QuantityTolerance)
+            .HasPrecision(5, Product.ToleranceDecimalPlaces)
+            .HasDefaultValue(Product.DefaultQuantityTolerance);
 
         // Optimistic concurrency — SQL Server maintains this automatically.
         builder.Property(p => p.Version).IsRowVersion();

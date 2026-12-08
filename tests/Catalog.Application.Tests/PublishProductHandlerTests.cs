@@ -86,6 +86,11 @@ public sealed class PublishProductHandlerTests(ServiceFixture fixture) : IAsyncL
         published.MessageId.ShouldBe(row.MessageId, "one identity, not two (§9.1)");
         published.Amount.ShouldBe(19.99m);
         published.Currency.ShouldBe("EUR");
+
+        // A command that names no unit publishes a piece, and says so on the wire (ADR-268).
+        published.Unit.ShouldBe("C62");
+        published.QuantityStep.ShouldBe(1m);
+        published.QuantityTolerance.ShouldBe(0m);
     }
 
     [Fact]

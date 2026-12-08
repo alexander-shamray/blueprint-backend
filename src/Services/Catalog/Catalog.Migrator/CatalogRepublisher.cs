@@ -97,21 +97,34 @@ public sealed class CatalogRepublisher(
                 {ProductPublished},
                 (
                     SELECT
-                        MessageId     = p.MessageId,
-                        CorrelationId = p.Id,
-                        OccurredAt    = p.PublishedAt,
-                        ProductId     = p.Id,
-                        Name          = p.Name,
-                        ThumbnailUrl  = p.ThumbnailUrl,
-                        Amount        = p.PriceAmount,
-                        Currency      = p.PriceCurrency
+                        MessageId         = p.MessageId,
+                        CorrelationId     = p.Id,
+                        OccurredAt        = p.PublishedAt,
+                        ProductId         = p.Id,
+                        Name              = p.Name,
+                        ThumbnailUrl      = p.ThumbnailUrl,
+                        Amount            = p.PriceAmount,
+                        Currency          = p.PriceCurrency,
+                        Unit              = p.Unit,
+                        QuantityStep      = p.QuantityStep,
+                        QuantityTolerance = p.QuantityTolerance
                     FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES
                 ),
                 'Broker',
                 {now},
                 0
             FROM (
-                SELECT MessageId = NEWID(), Id, Name, ThumbnailUrl, PriceAmount, PriceCurrency, PublishedAt
+                SELECT
+                    MessageId = NEWID(),
+                    Id,
+                    Name,
+                    ThumbnailUrl,
+                    PriceAmount,
+                    PriceCurrency,
+                    PublishedAt,
+                    Unit,
+                    QuantityStep,
+                    QuantityTolerance
                 FROM catalog.Products
                 WHERE {all} = 1
                     OR Id = {id}

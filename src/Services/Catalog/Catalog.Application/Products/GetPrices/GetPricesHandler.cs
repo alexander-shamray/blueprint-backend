@@ -14,10 +14,13 @@ public sealed class GetPricesHandler(IDbConnectionFactory connections)
     private const string Sql =
         """
         SELECT
-            ProductId = p.Id,
-            Name      = p.Name,
-            Amount    = p.PriceAmount,
-            Currency  = p.PriceCurrency
+            ProductId         = p.Id,
+            Name              = p.Name,
+            Amount            = p.PriceAmount,
+            Currency          = p.PriceCurrency,
+            Unit              = p.Unit,
+            QuantityStep      = p.QuantityStep,
+            QuantityTolerance = p.QuantityTolerance
         FROM catalog.Products p
         WHERE p.Id IN @ProductIds
             AND p.PriceCurrency = @Currency

@@ -99,6 +99,14 @@ public class PublishProductValidatorTests
             .IsValid.ShouldBeTrue();
     }
 
+    [Fact]
+    public void The_defaults_written_out_are_valid()
+    {
+        Validator
+            .Validate(Valid() with { Unit = "C62", QuantityStep = 1.000m, QuantityTolerance = 0m })
+            .IsValid.ShouldBeTrue();
+    }
+
     public static TheoryData<string, PublishProductCommand> Invalid() => new()
     {
         // An omitted CommandId binds as Guid.Empty, one shared idempotency key rather than an absent one (§8.5).
@@ -132,7 +140,12 @@ public class PublishProductValidatorTests
         { nameof(PublishProductCommand.Currency), Valid() with { Currency = "EUR\n" } },
         // Matches alone skips null — the rule needs NotEmpty for a JSON
         // "currency": null to stay a 400 rather than a DomainException.
-        { nameof(PublishProductCommand.Currency), Valid() with { Currency = null! } }
+        { nameof(PublishProductCommand.Currency), Valid() with { Currency = null! } },
+        // Product.Publish admits each of these, and no order contract can carry what would be ordered (ADR-268).
+        { nameof(PublishProductCommand.Unit), Valid() with { Unit = "KGM" } },
+        { nameof(PublishProductCommand.QuantityStep), Valid() with { QuantityStep = 2m } },
+        { nameof(PublishProductCommand.QuantityTolerance), Valid() with { QuantityTolerance = 0.1m } },
+        { nameof(PublishProductCommand.Unit), Valid() with { Unit = "" } }
     };
 
     [Theory]

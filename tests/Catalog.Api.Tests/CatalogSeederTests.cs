@@ -72,6 +72,9 @@ public class CatalogSeederTests(ServiceFixture fixture)
             published.ThumbnailUrl.ShouldBeNull();
             published.Amount.ShouldBe(product.Price.Amount);
             published.Currency.ShouldBe(product.Price.Currency);
+            published.Unit.ShouldBe(product.Unit);
+            published.QuantityStep.ShouldBe(product.QuantityStep);
+            published.QuantityTolerance.ShouldBe(product.QuantityTolerance);
         }
     }
 

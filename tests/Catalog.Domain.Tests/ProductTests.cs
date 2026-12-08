@@ -47,6 +47,61 @@ public class ProductTests
     }
 
     [Fact]
+    public void Publish_defaults_to_a_piece()
+    {
+        var product = Product.Publish("Walnut desk", null, Money.Of(19.99m, "EUR"), Now);
+
+        product.Unit.ShouldBe("C62");
+        product.QuantityStep.ShouldBe(1m);
+        product.QuantityTolerance.ShouldBe(0m);
+    }
+
+    [Theory]
+    [InlineData("KGM", 0.001, 0)]
+    [InlineData("GRM", 50, 0.1)]
+    [InlineData("MTR", 2.5, 1)]
+    [InlineData("C62", 6, 0.1234)]
+    public void Publish_carries_a_measured_products_unit_step_and_tolerance_onto_the_event(
+        string unit,
+        decimal step,
+        decimal tolerance)
+    {
+        Product product = Measured(unit, step, tolerance);
+
+        product.Unit.ShouldBe(unit);
+        product.QuantityStep.ShouldBe(step);
+        product.QuantityTolerance.ShouldBe(tolerance);
+
+        ProductPublishedDomainEvent published = product.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<ProductPublishedDomainEvent>();
+        published.Unit.ShouldBe(unit);
+        published.QuantityStep.ShouldBe(step);
+        published.QuantityTolerance.ShouldBe(tolerance);
+    }
+
+    [Theory]
+    [InlineData("LBR", 1, 0)]
+    [InlineData("C62", 0, 0)]
+    [InlineData("C62", -1, 0)]
+    [InlineData("C62", 0.5, 0)]
+    [InlineData("GRM", 0.5, 0)]
+    [InlineData("KGM", 0.0005, 0)]
+    [InlineData("KGM", 0.25, -0.1)]
+    [InlineData("KGM", 0.25, 1.0001)]
+    [InlineData("KGM", 0.25, 0.00001)]
+    public void Publish_refuses_an_unlisted_unit_and_a_step_or_tolerance_out_of_bounds(
+        string unit,
+        decimal step,
+        decimal tolerance)
+    {
+        Should.Throw<DomainException>(() => Measured(unit, step, tolerance));
+    }
+
+    private static Product Measured(string unit, decimal step, decimal tolerance) =>
+        Product.Publish("Arabica beans", null, Money.Of(19.99m, "EUR"), Now, null, unit, step, tolerance);
+
+    [Fact]
     public void Publish_accepts_a_product_without_a_thumbnail()
     {
         var product = Product.Publish("Walnut desk", null, Money.Of(19.99m, "EUR"), Now);

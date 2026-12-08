@@ -50,6 +50,11 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
         published.Single(e => e.ProductId == PriceMoved).OccurredAt.ShouldBe(Published);
         published.Single(e => e.ProductId == Pulled).OccurredAt.ShouldBe(Published);
 
+        published
+            .OrderBy(e => e.ProductId)
+            .Select(e => (e.Unit, e.QuantityStep, e.QuantityTolerance))
+            .ShouldBe([("KGM", 0.25m, 0.1m), ("C62", 1m, 0m), ("C62", 1m, 0m)]);
+
         PriceChanged change = rows.Select(r => r.Event).OfType<PriceChanged>().Single();
         change.ProductId.ShouldBe(PriceMoved);
         change.OccurredAt.ShouldBe(Repriced);
@@ -167,6 +172,12 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
                     {Repriced},
                     NULL),
                 ({Pulled}, N'Pulled', NULL, 9.00, 'EUR', {Published}, {Withdrawn}, {Withdrawn});
+
+            UPDATE catalog.Products
+            SET Unit = 'KGM',
+                QuantityStep = 0.25,
+                QuantityTolerance = 0.1
+            WHERE Id = {Untouched};
             """,
             TestContext.Current.CancellationToken);
 

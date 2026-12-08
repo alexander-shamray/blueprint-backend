@@ -84,4 +84,17 @@ message ProductPrice {
   // currency. PR-26 found exactly that, in a stub rather than in production,
   // and this comment is where the ambiguity was.
   string currency = 4;
+
+  // The unit the amount is the price of one of, by its UN/CEFACT
+  // Recommendation 20 code (ADR-268). Optional, as the two below are: absent
+  // means a Catalog older than the field, whose every product is a piece.
+  optional string unit = 5;
+
+  // An ordered quantity is a multiple of this, in `unit`. A decimal in the
+  // form `amount` has, and always above zero; absent means one.
+  optional string quantity_step = 6;
+
+  // How far above the ordered quantity the packed one may be, as a fraction
+  // from zero to one. A decimal in the form `amount` has; absent means zero.
+  optional string quantity_tolerance = 7;
 }
