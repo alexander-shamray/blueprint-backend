@@ -276,6 +276,7 @@ decision looks wrong.
 | **ADR-267** | [The erasure audit table is mapped once, in the building block (#2477), amending ADR-264](adr/ADR-267-the-erasure-audit-table-is-mapped-once-in-the-building-block-2477-amending-adr-264.md) |
 | **ADR-268** | [A product is sold in a unit held once, and one function computes a line's amount (#2484), adding to ADR-067](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md) |
 | **ADR-269** | [A deployment's own route permissions are configuration (#2515)](adr/ADR-269-a-deployments-own-route-permissions-are-configuration-2515.md) |
+| **ADR-269** | [SMS is a third channel, sent over a neutral protocol to a number the customer cannot edit (#2505), amending ADR-052 and ADR-120](adr/ADR-269-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md) |
 
 ---
 

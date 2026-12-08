@@ -119,7 +119,8 @@ gives a read of its own
 ([§11.5](backend-architecture/11-identity-authorization.md)),
 `Payments__Channels__default__ApiKey`, for Payments' provider behind §3.2's
 anti-corruption layer, `Carrier__ApiKey`, for Shipping's carrier behind the
-same, `Mail__Password`, for Notifications' relay, `Fcm__PrivateKey` and
+same, `Mail__Password`, for Notifications' relay, `Sms__ApiKey`, for its SMS
+provider, which no chart carries yet (ADR-269), `Fcm__PrivateKey` and
 `Apns__PrivateKey`, for its push providers, and `ANTHROPIC_API_KEY`, for the
 BFF's assistant release's model provider (ADR-153)
 ([§15.4](backend-architecture/15-cicd-deployment.md)). The push keys are the
@@ -556,6 +557,7 @@ to be tidied away:
 | Payment provider key | `local-dev-psp` |
 | Payment notification secret | `local-dev-notification-secret` |
 | Carrier key | `local-dev-carrier` |
+| SMS provider key | `local-dev-sms` |
 | Shipping worker client secret | `${SHIPPING_CLIENT_SECRET:-local-dev-shipping-secret}` |
 | Notifications worker client secret | `${NOTIFICATIONS_CLIENT_SECRET:-local-dev-notifications-secret}` |
 
@@ -576,8 +578,8 @@ than through a running Keycloak. The two never meet, and a reader who has just
 met the realm-check service account should not have to infer that from a
 silence. The object store's pairs have no seam on the same argument: the store
 reads them from `deploy/compose/object-store/s3.json`, so a variable would
-front the unit's half while the store still expected the file's. The provider
-and carrier keys have no seam because nothing checks
+front the unit's half while the store still expected the file's. The payment
+provider, carrier and SMS provider keys have no seam because nothing checks
 them: each simulator ignores its key, so a variable would override a value no
 local party compares. Redis's per-service users have no seam on RabbitMQ's
 argument: both instances read them from `deploy/compose/redis/users.conf`, so
