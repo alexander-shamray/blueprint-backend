@@ -1382,13 +1382,14 @@ class TheDeadLetterOperator(unittest.TestCase):
         self.assertTrue(any("ops: is neither" in f for f in failures), failures)
 
 
-class AResponderOutsideThePlatform(unittest.TestCase):
-    """An adopter's holder of personal data: the grant to answer an erasure request, and nothing more (ADR-273)."""
+class OutsideThePlatform(unittest.TestCase):
+    """What the cases for a service outside the platform share: one shipped example, judged as an adopter's file."""
 
     USER = "loyalty-svc"
+    EXAMPLE = ""
 
     def example(self) -> dict:
-        return json.loads(gate.RESPONDER_EXAMPLE.read_text(encoding="utf-8"))
+        return json.loads((gate.HERE / self.EXAMPLE).read_text(encoding="utf-8"))
 
     def judge(self, *files: dict | str) -> list[str]:
         """The whole gate, given each file as an adopter gives it one."""
@@ -1397,7 +1398,7 @@ class AResponderOutsideThePlatform(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             paths = []
             for index, file in enumerate(files):
-                paths.append(Path(directory) / f"responder-{index}.json")
+                paths.append(Path(directory) / f"outside-{index}.json")
                 paths[-1].write_text(file if isinstance(file, str) else json.dumps(file), encoding="utf-8")
             try:
                 gate.main(paths)
@@ -1415,21 +1416,29 @@ class AResponderOutsideThePlatform(unittest.TestCase):
         entry[verb] = f"{entry[verb]}|{alternative}"
         return self.judge(definitions)
 
+    def judged_unasked(self) -> list[str]:
+        """The gate given no file, with this example granted too much."""
+        broken = self.example()
+        permission(broken, self.USER)["write"] = ".*"
+        with tempfile.TemporaryDirectory() as directory:
+            planted = Path(directory) / self.EXAMPLE
+            planted.write_text(json.dumps(broken), encoding="utf-8")
+            examples = [planted if path.name == self.EXAMPLE else path for path in gate.OUTSIDE_EXAMPLES]
+            with mock.patch.object(gate, "OUTSIDE_EXAMPLES", examples):
+                return run_against(real())
+
+
+class AResponderOutsideThePlatform(OutsideThePlatform):
+    """An adopter's holder of personal data: the grant to answer an erasure request, and nothing more (ADR-273)."""
+
+    EXAMPLE = "outside-responder.json"
+
     def test_the_example_renamed_passes(self):
         self.assertEqual([], self.judge(self.example()))
         self.assertEqual([], self.judge(self.named("rewards"), self.named("field-sales")))
 
     def test_the_example_is_judged_with_no_file_given(self):
-        broken = self.example()
-        permission(broken, self.USER)["write"] = ".*"
-        original = gate.RESPONDER_EXAMPLE
-        with tempfile.TemporaryDirectory() as directory:
-            gate.RESPONDER_EXAMPLE = Path(directory) / original.name
-            gate.RESPONDER_EXAMPLE.write_text(json.dumps(broken), encoding="utf-8")
-            try:
-                failures = run_against(real())
-            finally:
-                gate.RESPONDER_EXAMPLE = original
+        failures = self.judged_unasked()
         self.assertTrue(any(f.startswith(f"{self.USER}: write COVERS") for f in failures), failures)
 
     def test_the_example_logs_nobody_in(self):
@@ -1454,8 +1463,8 @@ class AResponderOutsideThePlatform(unittest.TestCase):
                 kept = ")" + cut.rpartition(")")[2] if ")" in cut else ""
                 entry[verb] = entry[verb].replace(cut, kept, 1)
                 failures = self.judge(definitions)
-                self.assertIn(f"{self.USER}: {verb} does not cover `{resource}`, which answering an erasure "
-                              "request takes", failures)
+                self.assertTrue(
+                    any(f.startswith(f"{self.USER}: {verb} does not cover `{resource}`, ") for f in failures), failures)
 
     def test_the_close_is_owed_as_the_request_is(self):
         definitions = json.loads(json.dumps(self.example()).replace("PersonalDataDeleteClosed|", ""))
@@ -1476,8 +1485,6 @@ class AResponderOutsideThePlatform(unittest.TestCase):
             ("write", r"^Common\.Contracts\.Privacy\.V1:PersonalDataDeleteRequested$",
              "Common.Contracts.Privacy.V1:PersonalDataDeleteRequested"),
             ("write", r"^Common\.Contracts\.Ordering\.V1:OrderPlaced$", "Common.Contracts.Ordering.V1:OrderPlaced"),
-            ("read", r"^Common\.Contracts\.Ordering\.V1:OrderPlaced$", "Common.Contracts.Ordering.V1:OrderPlaced"),
-            ("read", "^Common.Contracts:IIntegrationEvent$", "Common.Contracts:IIntegrationEvent"),
             ("read", r"V1:PersonalDataDeleteCompleted--$",
              "MassTransit:Fault--Common.Contracts.Privacy.V1:PersonalDataDeleteCompleted--"),
             ("read", "^MassTransit:Fault$", "MassTransit:Fault"),
@@ -1519,12 +1526,12 @@ class AResponderOutsideThePlatform(unittest.TestCase):
         for name in ("Loyalty", "1loyalty", "loyal_ty"):
             with self.subTest(name=name):
                 failures = self.judge(self.named(name))
-                self.assertTrue(any(f"{name}-svc: is not `<responder>-svc`" in f for f in failures), failures)
+                self.assertTrue(any(f"{name}-svc: is not `<service>-svc`" in f for f in failures), failures)
 
     def test_a_tag(self):
         definitions = self.example()
         definitions["users"][0]["tags"] = ["administrator"]
-        self.assertEqual([f"{self.USER}: carries tags ['administrator'], and a responder needs none"],
+        self.assertEqual([f"{self.USER}: carries tags ['administrator'], and a service needs none"],
                          self.judge(definitions))
 
     def test_an_account_and_its_grant_go_together(self):
@@ -1537,33 +1544,183 @@ class AResponderOutsideThePlatform(unittest.TestCase):
                                 failures)
 
     def test_a_file_that_declares_nobody_or_is_no_json(self):
-        self.assertIn("responder-0.json: declares no account", self.judge({"vhosts": [{"name": "/"}]}))
+        self.assertIn("outside-0.json: declares no account", self.judge({"vhosts": [{"name": "/"}]}))
         self.assertTrue(any("cannot be read as a definitions file" in f for f in self.judge("{")))
 
     def test_a_binding_beside_the_account(self):
         definitions = self.example()
         definitions["bindings"] = [{"source": "privacy-completions", "destination": "loyalty-privacy"}]
         failures = self.judge(definitions)
-        self.assertTrue(any(f.startswith("responder-0.json: `bindings` is not empty") for f in failures), failures)
+        self.assertTrue(any(f.startswith("outside-0.json: `bindings` is not empty") for f in failures), failures)
 
-    def test_the_example_goes_with_privacy_and_not_before(self):
-        absent = mock.patch.object(gate, "RESPONDER_EXAMPLE", gate.HERE / "no-such-responder.json")
+    def test_the_examples_go_with_privacy_and_not_before(self):
+        gone = [gate.HERE / "no-such-responder.json", gate.HERE / "no-such-service.json"]
+        absent = mock.patch.object(gate, "OUTSIDE_EXAMPLES", gone)
         removed = mock.patch.object(gate, "COMPLETIONS", "no-such-completions")
         with absent:
             failures = self.judge()
-        self.assertEqual(1, len(failures), failures)
-        self.assertIn("no-such-responder.json: cannot be read as a definitions file", failures[0])
+        self.assertEqual([f"{path.name}: cannot be read as a definitions file" for path in gone],
+                         [f[: f.index(" file") + len(" file")] for f in failures])
         with removed:
             failures = self.judge()
-        self.assertEqual(1, len(failures), failures)
-        self.assertIn("delete outside-responder.json with Privacy", failures[0])
+        self.assertEqual(2, len(failures), failures)
+        for example, failure in zip(gate.OUTSIDE_EXAMPLES, failures):
+            self.assertIn(f"{example.name}: {self.USER} answers erasure requests, and no source declares "
+                          "['no-such-completions']", failure)
         with absent, removed:
             self.assertEqual([], self.judge())
 
     def test_a_renamed_contract_is_refused_rather_than_unread(self):
         with mock.patch.object(gate, "ERASURE_EVENTS", ("PersonalDataEraseRequested",)):
             failures = self.judge()
-        self.assertTrue(any("so what a responder is owed names nothing" in f for f in failures), failures)
+        self.assertTrue(any("no source declares ['PersonalDataEraseRequested']" in f for f in failures), failures)
+
+
+class AServiceOutsideThePlatform(OutsideThePlatform):
+    """An adopter's service on the published blocks: its queues, its events, and the platform's it names (ADR-278)."""
+
+    EXAMPLE = "outside-service.json"
+    ORDERING = r"Common\.Contracts\.Ordering\.V1:"
+    CONFIRMED = "Common.Contracts.Ordering.V1:OrderConfirmed"
+
+    def grant(self, configure: str, write: str, read: str) -> dict:
+        """The example under a grant of its own, each verb the alternatives beside the queues and the faults."""
+        definitions = self.example()
+        permission(definitions, self.USER).update(
+            configure=f"^(loyalty-|MassTransit:{configure})",
+            write=f"^(loyalty-|MassTransit:{write})",
+            read=f"^(loyalty-|MassTransit:ReceiveFault${read})")
+        return definitions
+
+    def consumer(self, event: str) -> dict:
+        return self.grant(f"|{event}$", "", f"|{event}$|MassTransit:Fault--{event}--$")
+
+    def test_the_example_renamed_passes(self):
+        self.assertEqual([], self.judge(self.example()))
+        renamed = json.dumps(self.example()).replace("loyalty", "field-sales").replace("Loyalty", "FieldSales")
+        self.assertEqual([], self.judge(json.loads(renamed), self.example()))
+
+    def test_the_example_is_judged_with_no_file_given(self):
+        failures = self.judged_unasked()
+        self.assertTrue(any(f.startswith(f"{self.USER}: write COVERS") for f in failures), failures)
+
+    def test_the_example_logs_nobody_in(self):
+        self.assertEqual([""], [user["password_hash"] for user in self.example()["users"]])
+
+    def test_each_part_stands_alone(self):
+        own = r"|Loyalty\."
+        interface = "|Common\\.Contracts:IIntegrationEvent$"
+        cases = {
+            "consumes one event": self.consumer(f"{self.ORDERING}OrderPlaced"),
+            "publishes its own": self.grant(own + interface, own + interface, own + r"|MassTransit:Fault--Loyalty\."),
+            "only its queues": self.grant("", "", ""),
+        }
+        for part, definitions in cases.items():
+            with self.subTest(part):
+                self.assertEqual([], self.judge(definitions))
+
+    def test_a_part_granted_by_halves(self):
+        event, own = self.CONFIRMED, "Loyalty.Anything:Anything"
+        consuming, publishing = f"consuming `{event}`", "publishing events of its own"
+        cases = [
+            ("configure", rf"|{self.ORDERING}OrderConfirmed$", event, consuming),
+            ("read", rf"|{self.ORDERING}OrderConfirmed$", event, consuming),
+            ("read", rf"|{self.ORDERING}OrderConfirmed--$", f"MassTransit:Fault--{event}--", consuming),
+            ("configure", r"|Loyalty\.", own, publishing),
+            ("write", r"|Loyalty\.", own, publishing),
+            ("read", r"|Loyalty\.", own, publishing),
+            ("read", r"Loyalty\.|Common\.Contracts\.Ordering\.V1:OrderConfirmed--",
+             f"MassTransit:Fault--{own}--", publishing),
+            ("configure", r"|Common\.Contracts:IIntegrationEvent$", "Common.Contracts:IIntegrationEvent", publishing),
+            ("write", r"|Common\.Contracts:IIntegrationEvent$", "Common.Contracts:IIntegrationEvent", publishing),
+        ]
+        for verb, cut, resource, why in cases:
+            with self.subTest(verb=verb, resource=resource):
+                definitions = self.example()
+                entry = permission(definitions, self.USER)
+                self.assertIn(cut, entry[verb], "the case, not the gate")
+                kept = cut.partition("|")[2] if not cut.startswith("|") else ""
+                entry[verb] = entry[verb].replace(cut, kept, 1)
+                self.assertEqual([f"{self.USER}: {verb} does not cover `{resource}`, which {why} takes"],
+                                 self.judge(definitions))
+
+    def test_no_platform_event_is_its_to_publish(self):
+        for event in (self.CONFIRMED, "Common.Contracts.Ordering.V1:OrderPlaced"):
+            with self.subTest(event):
+                self.assertEqual([f"{self.USER}: write COVERS `{event}`, which nothing the grant is for takes"],
+                                 self.widened("write", f"^{re.escape(event)}$"))
+
+    def test_a_grant_past_its_parts(self):
+        cases = [
+            ("read", f"^{self.ORDERING}", "Common.Contracts.Ordering.V1:"),
+            ("read", f"^{self.ORDERING}OrderConfirmed", f"{self.CONFIRMED}Anything"),
+            ("read", f"^{self.ORDERING}CancelOrder$", "Common.Contracts.Ordering.V1:CancelOrder"),
+            ("configure", f"^{self.ORDERING}CancelOrder$", "Common.Contracts.Ordering.V1:CancelOrder"),
+            ("read", "^Common.Contracts:IIntegrationEvent$", "Common.Contracts:IIntegrationEvent"),
+            ("write", "^Common.Contracts:", "Common.Contracts:Anything"),
+            ("write", "^ordering-commands$", "ordering-commands"),
+            ("read", "^ordering-", "ordering-"),
+            ("read", "^MassTransit:", "MassTransit:"),
+            ("write", "^amq.default$", "amq.default"),
+            ("write", r"^Ordering\.Infrastructure\.Messaging:", "Ordering.Infrastructure.Messaging:"),
+        ]
+        for verb, alternative, resource in cases:
+            with self.subTest(verb=verb, alternative=alternative):
+                failures = self.widened(verb, alternative)
+                self.assertTrue(
+                    any(f.startswith(f"{self.USER}: {verb} COVERS `{resource}") for f in failures), failures)
+
+    def test_a_name_no_probe_reaches(self):
+        # A misspelt event, one the platform no longer declares, and another outside service's message named exactly.
+        cases = [
+            ("read", f"^{self.ORDERING}OrderConfirmd$", "OrderConfirmd"),
+            ("configure", r"^Common\.Contracts\.Ordering\.V2:OrderConfirmed$", "V2"),
+            ("write", r"^Rewards\.Contracts\.V1:PointsEarned$", "Rewards"),
+        ]
+        for verb, alternative, word in cases:
+            with self.subTest(verb=verb, alternative=alternative):
+                failures = self.widened(verb, alternative)
+                self.assertEqual(1, len(failures), failures)
+                self.assertTrue(failures[0].startswith(f"{self.USER}: {verb} names ["), failures)
+                self.assertIn(f"'{word}'", failures[0])
+
+    def test_another_outside_services_messages(self):
+        other = json.loads(json.dumps(self.example()).replace("loyalty", "rewards").replace("Loyalty", "Rewards"))
+        for verb in ("configure", "write", "read"):
+            wide = self.example()
+            entry = permission(wide, self.USER)
+            entry[verb] = rf"{entry[verb]}|^Rewards\."
+            for files in ((wide, other), (other, wide)):
+                with self.subTest(verb=verb, first=files[0]["users"][0]["name"]):
+                    self.assertEqual(
+                        [f"{self.USER}: {verb} COVERS `Rewards.Anything:Anything`, which nothing the grant is for "
+                         "takes"],
+                        self.judge(*files))
+
+    def test_two_names_on_one_namespace(self):
+        def named(name: str) -> dict:
+            return json.loads(json.dumps(self.example()).replace("loyalty", name).replace("Loyalty", "Field1"))
+
+        self.assertEqual([], self.judge(named("field-1")))
+        failures = self.judge(named("field-1"), named("field1"))
+        self.assertTrue(any("are both under `Field1.`" in f for f in failures), failures)
+
+    def test_a_name_whose_namespace_is_the_platforms(self):
+        for name, held in (("common", "Common.Contracts"), ("web", "Web.Bff.")):
+            with self.subTest(name):
+                text = json.dumps(self.example()).replace("loyalty", name).replace("Loyalty", name.capitalize())
+                failures = self.judge(json.loads(text))
+                self.assertTrue(any(f"{name}-svc: write COVERS `{held}" in f for f in failures), failures)
+
+    def test_a_consumer_is_judged_without_privacy(self):
+        with (mock.patch.object(gate, "COMPLETIONS", "no-such-completions"),
+              mock.patch.object(gate, "OUTSIDE_EXAMPLES", [])):
+            self.assertEqual([], self.judge(self.consumer(f"{self.ORDERING}OrderPlaced")))
+
+    def test_events_that_could_not_be_read_are_refused(self):
+        with mock.patch.object(gate, "INTERFACE_EXCHANGE", "Common.Contracts:INothingImplementsThis"):
+            failures = self.judge()
+        self.assertTrue(any("found no integration event" in f for f in failures), failures)
 
 
 if __name__ == "__main__":

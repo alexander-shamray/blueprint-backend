@@ -136,13 +136,14 @@ BUILT_IN_EXCHANGES = ["amq.default", "amq.direct", "amq.fanout", "amq.headers", 
 OPERATOR = "dead-letter-operator"
 OPERATOR_TAGS = ["management"]
 
-# A responder outside the platform has no source here to derive a grant from, so what it is owed is stated:
-# Privacy's exchange to answer on, and the request and its close to consume (ADR-273).
-RESPONDER_EXAMPLE = HERE / "outside-responder.json"
-RESPONDER_ACCOUNT = re.compile(rf"[a-z][a-z0-9-]*{USER_SUFFIX}")
+# A service outside the platform has no source here to derive a grant from, so its grant says what it does, and what
+# that takes is stated: an event consumed, a context of its own published, an erasure request answered (ADR-278).
+OUTSIDE_EXAMPLES = [HERE / "outside-responder.json", HERE / "outside-service.json"]
+OUTSIDE_ACCOUNT = re.compile(rf"[a-z][a-z0-9-]*{USER_SUFFIX}")
 COMPLETIONS = "privacy-completions"
 PRIVACY_CONTRACTS = "Common.Contracts.Privacy.V1:"
 ERASURE_EVENTS = ("PersonalDataDeleteRequested", "PersonalDataDeleteClosed")
+VERBS = ("configure", "write", "read")
 
 # The keys this gate judges, and the ones that only describe the export. The
 # broker imports every other key at boot, so each must stay empty or be judged.
@@ -358,6 +359,20 @@ def publishes(service: str) -> bool:
     return any((SERVICES / service).glob(f"{service}.Domain/*.csproj"))
 
 
+def integration_events() -> set[str]:
+    """The exchange of every event the platform publishes, which is what a service outside it may bind to.
+
+    A command reaches its queue by name and never through its type's exchange, so no binding names one.
+    """
+    declared = re.compile(rf"\brecord\s+([A-Za-z_]\w*)\s*:\s*{INTERFACE_EXCHANGE.split(':')[1]}\b")
+    found = set()
+    for path in CONTRACTS.rglob("*.cs"):
+        text = code_only(read(path), keep_strings=False)
+        for namespace in NAMESPACE.findall(text):
+            found |= {f"{namespace}:{event}" for event in declared.findall(text)}
+    return found
+
+
 def contract_prefixes() -> set[str]:
     """Every `Common.Contracts.<Context>.V1:` exchange prefix, from namespaces."""
     prefixes = set()
@@ -397,8 +412,8 @@ def check_definitions_shape(definitions: dict, label: str = "definitions.json") 
         named.add(user.get("name"))
 
 
-def main(responders: Sequence[Path] = ()) -> int:
-    """The gate, and the definitions files named on its command line, each an outside responder's (ADR-273)."""
+def main(given: Sequence[Path] = ()) -> int:
+    """The gate, and the definitions files named on its command line, each for services outside it (ADR-278)."""
     for path in (DEFINITIONS, WORKFLOW, SERVICES, HOSTS, CONTRACTS, DOCKERFILE, TESTS):
         if not path.exists():
             fail(f"missing: {path.relative_to(ROOT).as_posix()}")
@@ -714,11 +729,12 @@ def main(responders: Sequence[Path] = ()) -> int:
 
     check_operator(definitions, permissions, code, prefixes, private, names)
 
-    # The example apart from the files given, which may be copies of it under the same name. It goes with Privacy.
+    # Each example apart from the other and from the files given, which may be copies of it under the same name.
+    # Both answer an erasure request, so they go with Privacy.
     privacy = any(COMPLETIONS in sends | consumes for sends, consumes in code.values())
-    example = [RESPONDER_EXAMPLE] if privacy or RESPONDER_EXAMPLE.exists() else []
-    for paths in filter(None, (example, responders)):
-        check_responders(paths, users, code, prefixes, private, names)
+    examples = [[path] for path in OUTSIDE_EXAMPLES if privacy or path.exists()]
+    for paths in filter(None, (*examples, given)):
+        check_outside(paths, users, code, prefixes, private, names)
 
     # 6. The two ways the broker's configuration reaches a container agree.
     check_fixture_matches_dockerfile()
@@ -771,29 +787,66 @@ def check_operator(definitions: dict, permissions: dict, code: dict, prefixes: s
                 fail(f"{OPERATOR}: {verb} COVERS `{resource}`, which no dead-letter move needs")
 
 
-def responder_grant(name: str) -> dict[str, set[str]]:
-    """What each verb covers for a responder outside the platform."""
-    events = {f"{PRIVACY_CONTRACTS}{event}" for event in ERASURE_EVENTS}
-    sources = {f"{FRAMEWORK_PREFIX}ReceiveFault", *(fault_of(PRIVACY_CONTRACTS, event) for event in ERASURE_EVENTS)}
-    own = derived_names(f"{name}-privacy")
-    return {"configure": own | events | sources | {COMPLETIONS, FAULT_ROOT},
-            "write": own | sources | {COMPLETIONS, FAULT_ROOT},
-            "read": own | events | sources}
+def own_namespace(name: str) -> str:
+    """`field-sales` -> `FieldSales.`, the namespace an outside service declares its own messages under."""
+    return f"{''.join(part.capitalize() for part in name.split('-'))}."
 
 
-def check_responders(paths: Sequence[Path], platform: set[str], code: dict, prefixes: set[str], private: dict,
-                     names: dict[str, set[str]]) -> None:
-    """Each file's accounts can answer an erasure request, and reach what that takes of the platform's (ADR-273)."""
+def answers(entry: dict) -> bool:
+    """Whether a grant is an erasure responder's: it reaches Privacy's exchange, or hears an erasure event."""
+    erasure = [COMPLETIONS, *(f"{PRIVACY_CONTRACTS}{event}" for event in ERASURE_EVENTS)]
+    return any(first_covered(entry.get(verb) or "", erasure) for verb in VERBS)
+
+
+def outside_grant(name: str, entry: dict, events: set[str]) -> dict[str, dict[str, str]]:
+    """Every resource each verb is owed and what owes it, from what the grant itself says the service does.
+
+    Reaching one resource of a part declares the part, so a part granted by halves is reported rather than read
+    as a part the service does not have.
+    """
+    owed: dict[str, dict[str, str]] = {verb: {} for verb in VERBS}
+
+    def owe(why: str, verbs: Sequence[str], resources) -> None:
+        for verb in verbs:
+            owed[verb].update(dict.fromkeys(resources, why))
+
+    def hear(why: str, event: str) -> None:
+        owe(why, ("configure", "read"), [event])
+        owe(why, VERBS, [f"{FAULT_ROOT}--{event}--"])
+
+    owe("running its own queues", VERBS, [*derived_names(f"{name}-anything"), f"{FRAMEWORK_PREFIX}ReceiveFault"])
+    owe("running its own queues", ("configure", "write"), [FAULT_ROOT])
+
+    erasure = {f"{PRIVACY_CONTRACTS}{event}" for event in ERASURE_EVENTS}
+    if answers(entry):
+        owe("answering an erasure request", VERBS, derived_names(f"{name}-privacy"))
+        owe("answering an erasure request", ("configure", "write"), [COMPLETIONS])
+        for event in erasure:
+            hear("answering an erasure request", event)
+    for event in events - erasure:
+        if any(matches(entry.get(verb) or "", event) for verb in ("configure", "read")):
+            hear(f"consuming `{event}`", event)
+
+    # The interface exchange with it: the outbox stages an IIntegrationEvent alone, and its publish binds to that.
+    own = f"{own_namespace(name)}Anything:Anything"
+    if any(first_covered(entry.get(verb) or "", [own, INTERFACE_EXCHANGE]) for verb in VERBS):
+        owe("publishing events of its own", VERBS, [own, f"{FAULT_ROOT}--{own}--"])
+        owe("publishing events of its own", ("configure", "write"), [INTERFACE_EXCHANGE])
+    return owed
+
+
+def check_outside(paths: Sequence[Path], platform: set[str], code: dict, prefixes: set[str], private: dict,
+                  names: dict[str, set[str]]) -> None:
+    """Each file's accounts reach what their services take of the platform's, and nothing else of it (ADR-278)."""
     endpoints = set().union(*(sends | consumes for sends, consumes in code.values()))
-    missing = set(ERASURE_EVENTS) - names.get(PRIVACY_CONTRACTS, set())
-    if COMPLETIONS not in endpoints or missing:
-        fail(f"no source declares `{COMPLETIONS}` or {sorted(missing)}, so what a responder is owed names "
-             f"nothing. Move the constants with the rename, or delete {RESPONDER_EXAMPLE.name} with Privacy")
+    events = integration_events()
+    if not events:
+        fail("Common.Contracts: found no integration event — the pattern, not the source")
         return
 
     # Every name of the platform's, and one of nobody's for each shape a pattern can be too wide in.
     known = {f"{FRAMEWORK_PREFIX}Anything", f"{FRAMEWORK_PREFIX}ReceiveFault", FAULT_ROOT, fault_of("Elsewhere:"),
-             "Elsewhere:Anything", "elsewhere-privacy", *BUILT_IN_EXCHANGES}
+             "Elsewhere:Anything", "elsewhere-privacy", *BUILT_IN_EXCHANGES, *(f"{event}Anything" for event in events)}
     for queue in endpoints:
         known |= derived_names(queue)
     for prefix in prefixes | {f"{INTERFACE_EXCHANGE.split(':')[0]}:"} | set().union(*private.values()):
@@ -809,7 +862,7 @@ def check_responders(paths: Sequence[Path], platform: set[str], code: dict, pref
     taken = {user[: -len(USER_SUFFIX)] for user in platform if user.endswith(USER_SUFFIX)}
     # Every account's prefix before any grant is judged, or a file could name the queues of one given after it.
     given = {user["name"][: -len(USER_SUFFIX)] for _, definitions in files for user in definitions.get("users") or []
-             if RESPONDER_ACCOUNT.fullmatch(user["name"])}
+             if OUTSIDE_ACCOUNT.fullmatch(user["name"])}
     for path, definitions in files:
         check_definitions_shape(definitions, path.name)
         accounts = {user["name"]: user for user in definitions.get("users") or []}
@@ -819,35 +872,57 @@ def check_responders(paths: Sequence[Path], platform: set[str], code: dict, pref
         for user in sorted(accounts.keys() ^ grants.keys()):
             fail(f"{path.name}: {user} has an account or a grant and not both")
         for user in sorted(accounts.keys() & grants.keys()):
-            if not RESPONDER_ACCOUNT.fullmatch(user):
-                fail(f"{user}: is not `<responder>{USER_SUFFIX}`, the responder's name starting with a letter and "
+            if not OUTSIDE_ACCOUNT.fullmatch(user):
+                fail(f"{user}: is not `<service>{USER_SUFFIX}`, the service's name starting with a letter and "
                      f"holding lower-case letters, digits and hyphens")
                 continue
             if accounts[user].get("tags"):
-                fail(f"{user}: carries tags {accounts[user]['tags']}, and a responder needs none")
+                fail(f"{user}: carries tags {accounts[user]['tags']}, and a service needs none")
             name = user[: -len(USER_SUFFIX)]
             for other in sorted(taken):
                 if f"{name}-".startswith(f"{other}-") or f"{other}-".startswith(f"{name}-"):
                     fail(f"{user}: its `{name}-` and `{other}{USER_SUFFIX}`'s `{other}-` are one prefix, so "
                          f"one of the two accounts reaches the other's queues")
+                elif own_namespace(name) == own_namespace(other):
+                    fail(f"{user}: its messages and `{other}{USER_SUFFIX}`'s are both under "
+                         f"`{own_namespace(name)}`, so either account publishes the other's events")
             taken.add(name)
+            missing = {COMPLETIONS} - endpoints | set(ERASURE_EVENTS) - names.get(PRIVACY_CONTRACTS, set())
+            if missing and answers(grants[user]):
+                fail(f"{path.name}: {user} answers erasure requests, and no source declares {sorted(missing)}. Move "
+                     f"this gate's constants with the rename, or drop that part of the grant with Privacy")
+                continue
             others = {f"{other}-{queue}" for other in (taken | given) - {name} for queue in ("anything", "privacy")}
-            check_responder_grant(user, name, grants[user], known | others)
+            for other in given - {name}:
+                foreign = f"{own_namespace(other)}Anything:Anything"
+                others |= {foreign, f"{FAULT_ROOT}--{foreign}--"}
+            check_outside_grant(user, outside_grant(name, grants[user], events), grants[user], known | others)
 
 
-def check_responder_grant(user: str, name: str, entry: dict, known: set[str]) -> None:
-    owed = responder_grant(name)
+def check_outside_grant(user: str, owed: dict[str, dict[str, str]], entry: dict, known: set[str]) -> None:
     framework = {resource for resource in known if resource.startswith(FRAMEWORK_PREFIX)}
-    for verb in ("configure", "write", "read"):
+    for verb in VERBS:
         pattern = entry.get(verb) or ""
-        for resource in sorted(owed[verb]):
+        for resource, why in sorted(owed[verb].items()):
             if not matches(pattern, resource):
-                fail(f"{user}: {verb} does not cover `{resource}`, which answering an erasure request takes")
+                fail(f"{user}: {verb} does not cover `{resource}`, which {why} takes")
         # Every service declares and writes the framework's exchanges whole, and reads only its own faults.
-        foreign = known - owed[verb] - (set() if verb == "read" else framework)
+        foreign = known - owed[verb].keys() - (set() if verb == "read" else framework)
         resource = first_covered(pattern, sorted(foreign))
         if resource:
-            fail(f"{user}: {verb} COVERS `{resource}`, which answering an erasure request does not take")
+            fail(f"{user}: {verb} COVERS `{resource}`, which nothing the grant is for takes")
+            continue
+        # A probe finds a pattern that is too wide. This finds one that names a resource nobody probed: a misspelt
+        # or departed event, or a message of another outside service's.
+        strangers = words(pattern) - words(" ".join(owed[verb]))
+        if strangers:
+            fail(f"{user}: {verb} names {sorted(strangers)}, found in nothing the grant is for. A platform event is "
+                 f"named as `Common.Contracts` declares it, and the service's own queues and messages by prefix")
+
+
+def words(text: str) -> set[str]:
+    """The names a pattern or a resource is made of, an escaped character read as itself."""
+    return set(re.findall(r"\w+", re.sub(r"\\(.)", r"\1", text)))
 
 
 # A builder alone is not the broker's: a fixture that builds a stub service's
