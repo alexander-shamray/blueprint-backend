@@ -166,7 +166,7 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
                 });
         });
 
-        // A refused declare is retried for ever, and a cancelled start stops the bus with no limit of its own (#2555).
+        // A refused declare is retried for ever, and a cancelled start stops the bus with no limit of its own.
         using CancellationTokenSource bounded =
             CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         bounded.CancelAfter(DeliveryBudget);
