@@ -292,7 +292,11 @@ signs its notifications with
 in the Secret `paymentProvider.notificationSecretRef` names. It is the
 reverse of every credential above: the provider holds it to prove itself to
 this host, so a rotation is finished when the *provider* signs with the new
-value, which this repository cannot observe from a restart.
+value, which this repository cannot observe from a restart. On a channel
+collected on delivery
+([ADR-270](backend-architecture/adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md))
+it is the only credential, whoever reports the collections holds it, and a
+leaked one lets its holder record money as collected.
 
 That is why the host accepts two at once.
 `Payments__Channels__default__NotificationSecretPrevious`, named by

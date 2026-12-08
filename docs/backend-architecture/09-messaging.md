@@ -2808,14 +2808,18 @@ gives the saga's service no command to answer that with: it sends no refund,
 and the refund command an operator sends returns only money already taken
 ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
 A single "the process stalled" would describe the second pair backwards.
+The saga does not read how an order is paid, so for one paid on delivery either
+of the pair is raised with nothing held, and there is no money to return
+([ADR-270](adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 
 `payment_after_cancellation` belongs with the money codes and is one of
 the three reasons no saga raises. The payment service publishes
 `PaymentReportedAfterCancellation` when a provider reports a payment for an
-intent a cancellation already ended, or a capture of an authorisation it
-voided, and this service consumes it on its commands queue and writes the row
+intent a cancellation already ended, a capture of an authorisation it
+voided, or money collected on delivery for a cancelled order, and this service consumes it on its commands queue and writes the row
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md),
-[ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)),
+[ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md),
+[ADR-270](adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)),
 so it can arrive long after the instance is gone.
 
 `capture_failed` is the second reason no saga raises, and the money code
@@ -2825,6 +2829,9 @@ is the event the instance finalises on, so a capture the provider refuses
 for good has no instance to tell. It publishes `PaymentCaptureFailed`, and
 this service consumes it on its commands queue and writes the row
 ([ADR-257](adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
+An order paid on delivery raises it when the customer refused to pay or paid
+less, which is days after the despatch
+([ADR-270](adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 
 `refund_failed` is the third, and the one money code of an order that need never
 have been cancelled: money was to go back and has not. The payment service

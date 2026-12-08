@@ -187,6 +187,15 @@ is answered with the same decline —
 [ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md),
 [ADR-248](adr/ADR-248-a-payment-that-waits-on-its-customer-is-published-and-the-buyers-order-detail-carries-what-it-asks.md).
 
+**A payment collected on delivery is a verdict at once, and holds nothing.** In
+the reference domain
+([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)),
+Payments lets the order go ahead with the event an authorisation publishes,
+marked so that no reader shows an amount as held, and records the money when
+the channel reports it collected. A refusal or a shortfall at the door is a
+review for a person, and moves no order —
+[ADR-270](adr/ADR-270-a-payment-on-delivery-is-a-channel-that-holds-nothing.md).
+
 **A cell names a message; it does not say what the message means when there is
 nothing to do.** `ReleaseStock` is where that gap was load-bearing, and it is
 now closed here rather than assumed in the saga that sends it. Concretely, in
