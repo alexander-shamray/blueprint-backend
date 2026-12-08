@@ -22,6 +22,7 @@ public enum Flaw
     UnreadMemberIsNoText,
     TakesAnyKey,
     RemembersARefusedKey,
+    AnswersAReplayToAnyKey,
     CancelsOnce,
     CancelsACollectedParcel,
     NeverDelivers,
@@ -106,16 +107,18 @@ public sealed class ReferenceCarrier : IAsyncDisposable
 
         lock (_gate)
         {
-            if (_answers.TryGetValue(key, out (int Status, JsonObject Body) before))
-                return Results.Json(before.Body, statusCode: before.Status);
+            bool answered = _answers.TryGetValue(key, out (int Status, JsonObject Body) before);
 
-            if (!Knows(request))
+            if (!Knows(request) && !(answered && _flaw == Flaw.AnswersAReplayToAnyKey))
             {
                 if (_flaw == Flaw.RemembersARefusedKey)
                     _answers[key] = (StatusCodes.Status401Unauthorized, []);
 
                 return Results.Unauthorized();
             }
+
+            if (answered)
+                return Results.Json(before.Body, statusCode: before.Status);
 
             if (_flaw == Flaw.RedirectsTheBooking && !request.Query.ContainsKey("again"))
                 return Results.Redirect($"{request.Path}?again", preserveMethod: true);
