@@ -25,7 +25,7 @@ services:
 
   # Two Redis instances, because eviction policy cannot be shared — §8.1.
   redis-cache:
-    image: redis:8.12.0-alpine
+    image: redis:8.12.1-alpine
     # §8.1's per-service ACL users, as the configuration file both instances read.
     command: redis-server /usr/local/etc/redis/users.conf --maxmemory 256mb --maxmemory-policy allkeys-lru
     ports: [ "127.0.0.1:6379:6379" ]
@@ -34,7 +34,7 @@ services:
       test: ["CMD", "redis-cli", "ping"]
 
   redis-coordination:
-    image: redis:8.12.0-alpine
+    image: redis:8.12.1-alpine
     # noeviction: locks and idempotency keys must never be evicted. The
     # {service}:denylist: namespace §8.1 reserves beside them has no writer
     # (ADR-033). Appendonly so a restart does not silently release held locks.
@@ -72,7 +72,7 @@ services:
       retries: 3
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2-3
+    image: quay.io/keycloak/keycloak:26.8.2-4
     command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -157,7 +157,7 @@ services:
     ports: [ "127.0.0.1:4317:4317", "127.0.0.1:4318:4318" ]
 
   grafana:
-    image: grafana/otel-lgtm:0.41.2
+    image: grafana/otel-lgtm:0.42.0
     # The bundled Prometheus takes no rule-file flag or variable, so its own
     # config gains the rule_files key at start instead of being copied here;
     # the guard keeps a restart from appending it twice. Only the loaded file
