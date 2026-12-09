@@ -1315,7 +1315,7 @@ Rules for the read side:
 listing's row and the product's text**
 ([E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)).
 `GET /v1/catalog/products/{id}` is `GetProductQuery`, and it answers with
-`ProductDetailDto`: the listing's members, then the description and the name
+`ProductPageDto`: the listing's members, then the description and the name
 and description in every locale the product has one for, which a product's
 page shows and a list does not
 ([ADR-284](adr/ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md)).

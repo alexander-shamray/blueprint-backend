@@ -203,12 +203,12 @@ public static class ProductEndpoints
                 "/{id:guid}",
                 async (Guid id, IDispatcher dispatcher, CancellationToken ct) =>
                 {
-                    Result<ProductDetailDto> result = await dispatcher.QueryAsync(new GetProductQuery(id), ct);
+                    Result<ProductPageDto> result = await dispatcher.QueryAsync(new GetProductQuery(id), ct);
 
                     return result.ToHttpResult();
                 })
             .AllowAnonymous()
-            .Produces<ProductDetailDto>()
+            .Produces<ProductPageDto>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetProduct");
     }

@@ -4,7 +4,7 @@ namespace Catalog.Application.Products.GetProduct;
 /// The listing's row and the text a product's page shows besides (ADR-284), in the row's order, so Dapper's
 /// positional mapping holds.
 /// </summary>
-public sealed record ProductDetailDto(
+public sealed record ProductPageDto(
     Guid ProductId,
     string Name,
     string? ThumbnailUrl,
