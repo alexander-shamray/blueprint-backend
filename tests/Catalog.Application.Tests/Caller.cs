@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Common.Application;
+using Common.Web;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -12,23 +13,42 @@ namespace Catalog.Application.Tests;
 /// </summary>
 internal static class Caller
 {
-    public static Task<TResult> SendAsync<TResult>(IServiceProvider services, ICommand<TResult> command, Guid caller) =>
-        AsAsync(services, caller, dispatcher => dispatcher.SendAsync(command, TestContext.Current.CancellationToken));
+    public static Task<TResult> SendAsync<TResult>(
+        IServiceProvider services,
+        ICommand<TResult> command,
+        Guid caller,
+        string? permission = null) =>
+        AsAsync(
+            services,
+            caller,
+            permission,
+            dispatcher => dispatcher.SendAsync(command, TestContext.Current.CancellationToken));
 
     /// <summary>The same for a read narrowed to the caller's own rows.</summary>
     public static Task<TResult> QueryAsync<TResult>(IServiceProvider services, IQuery<TResult> query, Guid caller) =>
-        AsAsync(services, caller, dispatcher => dispatcher.QueryAsync(query, TestContext.Current.CancellationToken));
+        AsAsync(
+            services,
+            caller,
+            null,
+            dispatcher => dispatcher.QueryAsync(query, TestContext.Current.CancellationToken));
 
     private static async Task<TResult> AsAsync<TResult>(
         IServiceProvider services,
         Guid caller,
+        string? permission,
         Func<IDispatcher, Task<TResult>> dispatch)
     {
         IHttpContextAccessor accessor = services.GetRequiredService<IHttpContextAccessor>();
         accessor.HttpContext = new DefaultHttpContext
         {
+            // PermissionClaim.Type, so an override a handler asks of the claim (§11.4) reads what it reads in a host.
             User = new ClaimsPrincipal(
-                new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, caller.ToString())], "Test"))
+                new ClaimsIdentity(
+                    [
+                        new Claim(ClaimTypes.NameIdentifier, caller.ToString()),
+                        .. permission is null ? Array.Empty<Claim>() : [new Claim(PermissionClaim.Type, permission)]
+                    ],
+                    "Test"))
         };
 
         try

@@ -27,15 +27,21 @@ public sealed class DraftAndSuspensionHandlerTests(ServiceFixture fixture) : IAs
 {
     private static readonly Guid Seller = Guid.CreateVersion7();
 
+    /// <summary>A platform operator, who sells nothing, so no product here is theirs (ADR-301).</summary>
+    private static readonly Guid Operator = Guid.CreateVersion7();
+
     public async ValueTask InitializeAsync() => await fixture.ResetAsync();
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private async Task<TResult> SendAsync<TResult>(ICommand<TResult> command, Guid? caller = null)
+    private async Task<TResult> SendAsync<TResult>(
+        ICommand<TResult> command,
+        Guid? caller = null,
+        string? permission = null)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
 
-        return await Caller.SendAsync(scope.ServiceProvider, command, caller ?? Seller);
+        return await Caller.SendAsync(scope.ServiceProvider, command, caller ?? Seller, permission);
     }
 
     private async Task<Guid> DraftedAsync(decimal? amount = null, string? currency = null)
@@ -63,8 +69,14 @@ public sealed class DraftAndSuspensionHandlerTests(ServiceFixture fixture) : IAs
             .Select(r => r.MessageType)
     ];
 
+    /// <summary>The source's side as the seller, the operator's as the operator holding their claim.</summary>
     private Task<Result> SuspendAsync(Guid productId, SuspensionSide side, bool suspended) =>
-        SendAsync(new SetSuspensionCommand(Guid.CreateVersion7(), productId, side, suspended));
+        side == SuspensionSide.Operator
+            ? SendAsync(
+                new SetSuspensionCommand(Guid.CreateVersion7(), productId, side, suspended),
+                Operator,
+                SetSuspensionHandler.OperatorPermission)
+            : SendAsync(new SetSuspensionCommand(Guid.CreateVersion7(), productId, side, suspended));
 
     [Fact]
     public async Task A_draft_is_the_callers_with_no_price_and_its_writes_stage_nothing()
@@ -161,7 +173,7 @@ public sealed class DraftAndSuspensionHandlerTests(ServiceFixture fixture) : IAs
     }
 
     [Fact]
-    public async Task A_bound_products_source_flag_is_its_sources_and_its_operator_flag_the_callers()
+    public async Task A_bound_products_source_flag_is_its_sources_and_its_operator_flag_the_operators()
     {
         Guid productId = await PublishedAsync();
         (await SendAsync(new IdentifyProductCommand(Guid.CreateVersion7(), productId, "000-1742", null, [])))
@@ -184,16 +196,37 @@ public sealed class DraftAndSuspensionHandlerTests(ServiceFixture fixture) : IAs
     }
 
     [Fact]
-    public async Task A_draft_and_another_sellers_product_cannot_be_suspended()
+    public async Task A_draft_and_another_sellers_product_cannot_be_suspended_by_the_source()
     {
         Guid draft = await DraftedAsync();
         Guid published = await PublishedAsync();
 
         (await SuspendAsync(draft, SuspensionSide.Operator, true)).Error.ShouldBe(ProductErrors.Draft);
         (await SendAsync(
-                new SetSuspensionCommand(Guid.CreateVersion7(), published, SuspensionSide.Operator, true),
+                new SetSuspensionCommand(Guid.CreateVersion7(), published, SuspensionSide.Source, true),
                 caller: Guid.CreateVersion7()))
             .Error.ShouldBe(ProductErrors.NotFound);
         (await BrokerTypesAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_operators_flag_is_asked_of_the_claim_and_never_of_the_owner()
+    {
+        Guid published = await PublishedAsync();
+        Guid withdrawn = await PublishedAsync();
+        (await SendAsync(new WithdrawProductCommand(Guid.CreateVersion7(), withdrawn))).IsSuccess.ShouldBeTrue();
+        await fixture.ExecuteAsync("DELETE FROM catalog.OutboxMessages");
+
+        // The seller without the claim, as a caller past a route whose policy was dropped would be (§11.4).
+        (await SendAsync(new SetSuspensionCommand(Guid.CreateVersion7(), published, SuspensionSide.Operator, true)))
+            .Error.ShouldBe(ProductErrors.NotFound);
+        (await BrokerTypesAsync()).ShouldBeEmpty();
+
+        (await SuspendAsync(Guid.CreateVersion7(), SuspensionSide.Operator, true))
+            .Error.ShouldBe(ProductErrors.NotFound);
+        (await SuspendAsync(withdrawn, SuspensionSide.Operator, true)).Error.ShouldBe(ProductErrors.Withdrawn);
+        (await SuspendAsync(published, SuspensionSide.Operator, true)).IsSuccess.ShouldBeTrue();
+
+        (await BrokerTypesAsync()).ShouldBe([typeof(ProductSuspended).FullName!]);
     }
 }
