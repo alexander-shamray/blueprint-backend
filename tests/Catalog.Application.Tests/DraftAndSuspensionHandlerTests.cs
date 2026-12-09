@@ -133,7 +133,7 @@ public sealed class DraftAndSuspensionHandlerTests(ServiceFixture fixture) : IAs
     {
         Guid productId = await PublishedAsync();
 
-        // The check is the schema's half of ADR-292's rule, which the aggregate's guard is the other.
+        // The check is the schema's half of ADR-293's rule, which the aggregate's guard is the other.
         await Should.ThrowAsync<Exception>(
             () => fixture.ExecuteAsync(
                 "UPDATE catalog.Products SET PriceAmount = NULL, PriceCurrency = NULL WHERE Id = {0}",
@@ -169,6 +169,18 @@ public sealed class DraftAndSuspensionHandlerTests(ServiceFixture fixture) : IAs
 
         (await SuspendAsync(productId, SuspensionSide.Source, true)).Error.ShouldBe(ProductErrors.OwnedBySource);
         (await SuspendAsync(productId, SuspensionSide.Operator, true)).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_product_its_seller_suspended_on_the_source_side_is_not_bound_until_lifted()
+    {
+        Guid productId = await PublishedAsync();
+        (await SuspendAsync(productId, SuspensionSide.Source, true)).IsSuccess.ShouldBeTrue();
+
+        (await SendAsync(new IdentifyProductCommand(Guid.CreateVersion7(), productId, "000-1742", null, [])))
+            .Error.ShouldBe(ProductErrors.SourceSuspended, "once bound, no route of the seller's could lift it");
+        (await SendAsync(new IdentifyProductCommand(Guid.CreateVersion7(), productId, null, "LAMP", [])))
+            .IsSuccess.ShouldBeTrue("an unbound write keeps the flag the seller's");
     }
 
     [Fact]

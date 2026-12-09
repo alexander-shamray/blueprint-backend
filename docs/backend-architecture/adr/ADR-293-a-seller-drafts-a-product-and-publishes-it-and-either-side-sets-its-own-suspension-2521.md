@@ -16,7 +16,10 @@ flags, `SuspendedBySource` and `SuspendedByOperator`, on a published product
 that is not withdrawn: a draft is refused as `product.draft`, and the source's
 route on a bound product as
 [ADR-283](ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)'s
-`product.owned_by_source`, its source being the external system. Each change
+`product.owned_by_source`, its source being the external system; and a
+product its seller suspended on the source's side is refused a binding, as
+`product.source_suspended`, since no route of the seller's could lift the flag
+once it was bound. Each change
 of the combined answer raises `ProductSuspended` or `ProductResumed` and
 records its stamp in `SuspensionChangedAt`, from which
 [ADR-090](ADR-090-catalog-republishes-the-facts-it-still-holds-from-the-migrator-image-with-their-original-stamps.md)'s
