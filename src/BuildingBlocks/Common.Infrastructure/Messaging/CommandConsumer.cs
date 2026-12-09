@@ -20,7 +20,7 @@ public sealed class CommandConsumer<TMessage, TCommand>(
             LogLevel.Warning,
             new EventId(1, nameof(DomainRejected)),
             "{MessageType} rejected by the domain: {ErrorCode} {ErrorDescription}. " +
-            "CorrelationId {CorrelationId}.");
+            "MessageCorrelationId {MessageCorrelationId}.");
 
     public async Task Consume(ConsumeContext<TMessage> context)
     {

@@ -113,6 +113,21 @@ public class CommandConsumerTests
     }
 
     [Fact]
+    public async Task A_domain_rejection_logs_the_envelope_id_under_a_name_of_its_own()
+    {
+        RecordingLogger log = new();
+        CommandConsumer<ProbeMessage, ProbeCommand> consumer = Build(Result.Failure(Refused), Metrics(), log);
+        var orderId = Guid.CreateVersion7();
+
+        await consumer.Consume(Context(new ProbeMessage(orderId)));
+
+        // CorrelationId is the request's, as §10.4's log scope writes it.
+        IReadOnlyList<KeyValuePair<string, object?>> line = log.Lines.ShouldHaveSingleItem();
+        line.ShouldContain(new KeyValuePair<string, object?>("MessageCorrelationId", orderId));
+        line.Select(value => value.Key).ShouldNotContain("CorrelationId");
+    }
+
+    [Fact]
     public async Task A_successful_command_records_no_rejection()
     {
         using TestMeterFactory factory = new();
@@ -179,5 +194,24 @@ public class CommandConsumerTests
         await dispatcher.DidNotReceive().SendAsync(
             Arg.Any<ICommand<Result>>(),
             Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>Keeps each line's named values, which is what a log backend filters on.</summary>
+    private sealed class RecordingLogger : ILogger<CommandConsumer<ProbeMessage, ProbeCommand>>
+    {
+        public List<IReadOnlyList<KeyValuePair<string, object?>>> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Lines.Add((IReadOnlyList<KeyValuePair<string, object?>>)state!);
     }
 }
