@@ -415,6 +415,15 @@
           "attributes": {}
         },
         {
+          "id": "c93b0845-23a6-4602-aae2-171c41992e02",
+          "name": "catalog:admin",
+          "description": "Keep the catalogue's category tree, which every seller places products in (ADR-297). The operator's, and granted to demo locally, since the tree exists only through this API (§14.1).",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "e55a8854-8088-495c-8db4-331d4b5eb68e",
+          "attributes": {}
+        },
+        {
           "id": "5c1d6f0e-9a24-4b3f-8e77-2f0c6a4d1b93",
           "name": "inventory:admin",
           "description": "Administer inventory through the gateway's inventory-admin route (§10.2): set a product's on-hand stock and inspect, release or reinstate a reservation. Granted to demo locally because stock exists only through this API (§14.1).",
@@ -2890,6 +2899,7 @@
       "clientRoles": {
         "commerce-api": [
           "catalog:write",
+          "catalog:admin",
           "orders:write",
           "orders:cancel",
           "inventory:admin",

@@ -58,6 +58,10 @@ public static class ProductErrors
             "product.image_not_an_image",
             "The uploaded file could not be verified as the image its content type declares.");
 
+    /// <summary>A rule failure and not a 404: the route's product was found, and the body named the category.</summary>
+    public static readonly Error CategoryNotFound =
+        Error.Rule("product.category_not_found", "No category with that id.");
+
     /// <summary>One code whichever barcode it was, since the code is a metric's dimension (§10.5).</summary>
     public static Error BarcodeTaken(string barcode) =>
         Error.Rule("product.barcode_taken", $"Another of this seller's products has the barcode '{barcode}'.");

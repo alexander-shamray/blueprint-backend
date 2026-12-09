@@ -2623,9 +2623,9 @@ class RefusesToRun(unittest.TestCase):
         # forces the decision.
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
-            unclassified = root / "src/Services/Catalog/Catalog.Domain/Categories/Category.cs"
+            unclassified = root / "src/Services/Catalog/Catalog.Domain/Wishlists/Wishlist.cs"
             unclassified.parent.mkdir(parents=True)
-            unclassified.write_bytes(b"namespace Catalog.Domain.Categories;\r\n")
+            unclassified.write_bytes(b"namespace Catalog.Domain.Wishlists;\r\n")
 
             with self.assertRaises(ScaffoldError) as raised:
                 render(repo_root=root)

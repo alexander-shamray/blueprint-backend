@@ -1,16 +1,19 @@
+using Catalog.Application.Products.GetProduct;
 using Catalog.Application.Products.GetProducts;
+using Catalog.Domain.Categories;
 using Catalog.Domain.Common;
 using Catalog.Domain.Products;
 using Catalog.Infrastructure.Persistence;
 using Catalog.TestSupport;
 using Common.Application;
+using Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>§6.5's and ADR-016's pagination, and ADR-073's search and sort over it.</summary>
+/// <summary>§6.5's and ADR-016's pagination, ADR-073's search and sort over it, and ADR-297's category.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLifetime
 {
@@ -38,24 +41,29 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
         string? cursor,
         int limit,
         string? q = null,
-        string? sort = null)
+        string? sort = null,
+        Guid? category = null)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         IDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
 
         return await dispatcher.QueryAsync(
-            new GetProductsQuery(cursor, limit, q, sort),
+            new GetProductsQuery(cursor, limit, q, sort, category),
             TestContext.Current.CancellationToken);
     }
 
     /// <summary>Every page of one query, walked with the cursors it returns, so a skip or a repeat shows.</summary>
-    private async Task<List<ProductSummaryDto>> WalkAsync(int limit, string? q = null, string? sort = null)
+    private async Task<List<ProductSummaryDto>> WalkAsync(
+        int limit,
+        string? q = null,
+        string? sort = null,
+        Guid? category = null)
     {
         List<ProductSummaryDto> seen = [];
         string? cursor = null;
         do
         {
-            CursorPage<ProductSummaryDto> page = await QueryAsync(cursor, limit, q, sort);
+            CursorPage<ProductSummaryDto> page = await QueryAsync(cursor, limit, q, sort, category);
             seen.AddRange(page.Items);
             cursor = page.NextCursor;
         }
@@ -247,5 +255,106 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
             () => QueryAsync(first.NextCursor, 1, q: "lamp", sort: ProductSort.Newest));
         await Should.ThrowAsync<FluentValidation.ValidationException>(
             () => QueryAsync(first.NextCursor, 1, q: "lam", sort: ProductSort.Name));
+    }
+
+    /// <summary>A root, a child under it and a second root, saved through the aggregate (§12.4).</summary>
+    private async Task<(Category Root, Category Child, Category Other)> TreeAsync()
+    {
+        var root = Category.Create("Lighting", null);
+        var child = Category.Create("Desk lamps", root);
+        var other = Category.Create("Furniture", null);
+
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        CatalogDbContext db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        db.AddRange(root, child, other);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        return (root, child, other);
+    }
+
+    private async Task CategoriseAsync(Product product, Category category)
+    {
+        await fixture.ExecuteAsync(
+            "UPDATE catalog.Products SET CategoryId = {0} WHERE Id = {1}",
+            category.Id.Value,
+            product.Id.Value);
+    }
+
+    [Fact]
+    public async Task A_category_lists_its_own_products_and_its_descendants_and_no_others()
+    {
+        (Category root, Category child, Category other) = await TreeAsync();
+        List<Product> seeded = await SeedAsync(
+            ("In the root", Base),
+            ("In the child", Base.AddMinutes(1)),
+            ("Elsewhere", Base.AddMinutes(2)),
+            ("Uncategorised", Base.AddMinutes(3)));
+        await CategoriseAsync(seeded[0], root);
+        await CategoriseAsync(seeded[1], child);
+        await CategoriseAsync(seeded[2], other);
+
+        (await QueryAsync(null, 20, category: root.Id.Value)).Items.Select(i => i.Name)
+            .ShouldBe(["In the child", "In the root"]);
+        (await QueryAsync(null, 20, category: child.Id.Value)).Items.Select(i => i.Name).ShouldBe(["In the child"]);
+        (await QueryAsync(null, 20, category: Guid.CreateVersion7())).Items.ShouldBeEmpty(
+            "an unknown category lists nothing rather than everything");
+        (await QueryAsync(null, 20)).Items.Count.ShouldBe(4, "no category is the whole catalogue");
+    }
+
+    [Theory]
+    [InlineData(ProductSort.Newest)]
+    [InlineData(ProductSort.Name)]
+    public async Task A_category_s_pages_walk_its_subtree_with_a_search_and_nothing_skipped_or_repeated(string sort)
+    {
+        (Category root, Category child, Category _) = await TreeAsync();
+        List<Product> seeded = await SeedAsync(
+            ("Lamp A", Base),
+            ("Lamp A", Base.AddMinutes(1)),
+            ("Chair", Base.AddMinutes(2)),
+            ("Lamp B", Base.AddMinutes(3)),
+            ("Lamp C", Base.AddMinutes(4)),
+            ("Lamp D", Base.AddMinutes(5)));
+        foreach ((Product product, int index) in seeded.Select((p, i) => (p, i)).Take(5))
+            await CategoriseAsync(product, index % 2 == 0 ? root : child);
+
+        List<ProductSummaryDto> seen = await WalkAsync(2, q: "lamp", sort: sort, category: root.Id.Value);
+
+        seen.Select(i => i.ProductId).ShouldBeUnique();
+        seen.Select(i => i.ProductId).ShouldBe(
+            [.. seeded.Take(5).Where(p => p.Name != "Chair").Select(p => p.Id.Value)],
+            ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task A_cursor_reused_under_another_category_is_refused_rather_than_misread()
+    {
+        (Category root, Category child, Category _) = await TreeAsync();
+        List<Product> seeded = await SeedAsync(("Lamp A", Base), ("Lamp B", Base.AddMinutes(1)));
+        await CategoriseAsync(seeded[0], child);
+        await CategoriseAsync(seeded[1], child);
+        CursorPage<ProductSummaryDto> first = await QueryAsync(null, 1, category: root.Id.Value);
+
+        await Should.ThrowAsync<FluentValidation.ValidationException>(
+            () => QueryAsync(first.NextCursor, 1, category: child.Id.Value));
+        await Should.ThrowAsync<FluentValidation.ValidationException>(() => QueryAsync(first.NextCursor, 1));
+    }
+
+    [Fact]
+    public async Task A_row_carries_its_price_per_kilogram_or_litre_and_one_with_no_measure_none()
+    {
+        // Priced at 10 EUR each by SeedAsync: 250 g a piece is 40 EUR a kilogram (ADR-295).
+        List<Product> seeded = await SeedAsync(("Coffee", Base), ("Lamp", Base.AddMinutes(1)));
+        await fixture.ExecuteAsync(
+            "UPDATE catalog.Products SET NetContentAmount = 250, NetContentUnit = 'GRM' WHERE Id = {0}",
+            seeded[0].Id.Value);
+
+        CursorPage<ProductSummaryDto> page = await QueryAsync(null, 20);
+
+        ProductSummaryDto coffee = page.Items.Single(i => i.Name == "Coffee");
+        coffee.Unit.ShouldBe(UnitsOfMeasure.Piece);
+        coffee.NetContentAmount.ShouldBe(250m);
+        coffee.NetContentUnit.ShouldBe(NetContent.Gram);
+        coffee.PricePerKilogramOrLitre.ShouldBe(new PricePerMeasureDto(40m, "EUR", NetContent.Kilogram));
+        page.Items.Single(i => i.Name == "Lamp").PricePerKilogramOrLitre.ShouldBeNull();
     }
 }

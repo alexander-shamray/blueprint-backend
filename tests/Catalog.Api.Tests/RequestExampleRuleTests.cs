@@ -31,7 +31,9 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
         // The floor: an offender list is as green over an empty selection.
         Names(RequestExampleRule.Bodied(Endpoints)).ShouldBe(
             [
+                "CategoriseProduct",
                 "ChangePrice",
+                "CreateCategory",
                 "DraftProduct",
                 "IdentifyProduct",
                 "PublishDraft",
@@ -68,7 +70,9 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
             request =>
             {
                 request.Headers.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
-                request.Headers.Add(TestAuthHandler.PermissionsHeader, CatalogPermissions.Write);
+                request.Headers.Add(
+                    TestAuthHandler.PermissionsHeader,
+                    $"{CatalogPermissions.Write} {CatalogPermissions.Admin}");
             },
             TimeSpan.FromSeconds(5),
             TestContext.Current.CancellationToken);

@@ -1,4 +1,5 @@
 using Catalog.Application.Products.PublishProduct;
+using Catalog.Domain.Categories;
 using Catalog.Domain.Products;
 using Common.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -106,6 +107,18 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
                 content.Property(c => c.Unit).HasColumnName("NetContentUnit").HasMaxLength(3);
             });
 
+        // Nullable, as the attributes are, for the release beside this one (§7.4); no cascade, since a category is
+        // never removed (ADR-297).
+        builder
+            .Property(p => p.Category)
+            .HasColumnName("CategoryId")
+            .HasConversion(id => id!.Value.Value, value => new CategoryId(value));
+        builder
+            .HasOne<Category>()
+            .WithMany()
+            .HasForeignKey(p => p.Category)
+            .OnDelete(DeleteBehavior.NoAction);
+
         // By name, as every status column is, with a default on LastEventAt's terms (§7.4): every row older than
         // the column, and every insert of the release beside this one, is a published product (ADR-292). The
         // sentinel is the zero no member has, so the aggregate's status is always written.
@@ -127,12 +140,14 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         // Optimistic concurrency — SQL Server maintains this automatically.
         builder.Property(p => p.Version).IsRowVersion();
 
-        // The exact seek §6.5's keyset predicate performs, once per ordering ADR-073 admits, and once for a seller's
-        // own list (ADR-074). Each also includes every column here its read takes, which the newest writer of the
-        // three, AddProductDraftsAndSuspensions, writes by hand: IncludeProperties cannot name the price's columns
-        // (ADR-179).
+        // The exact seek §6.5's keyset predicate performs, once per ordering ADR-073 admits, in the catalogue and in
+        // a category (ADR-297), and once for a seller's own list (ADR-074). Each includes every column its read
+        // takes, written by hand, AddCategories' four and the seller's in AddProductDraftsAndSuspensions:
+        // IncludeProperties cannot name the price's columns (ADR-179).
         builder.HasIndex(p => new { p.PublishedAt, p.Id });
         builder.HasIndex(p => new { p.Name, p.Id });
+        builder.HasIndex(p => new { p.Category, p.PublishedAt, p.Id });
+        builder.HasIndex(p => new { p.Category, p.Name, p.Id });
         builder.HasIndex(p => new { p.Seller, p.PublishedAt, p.Id });
 
         // ADR-283's rule, and the seek that finds a product by its external identifier.

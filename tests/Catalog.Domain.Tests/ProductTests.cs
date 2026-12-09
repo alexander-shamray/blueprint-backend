@@ -1,3 +1,4 @@
+using Catalog.Domain.Categories;
 using Catalog.Domain.Common;
 using Catalog.Domain.Products;
 using Common.Domain;
@@ -671,5 +672,43 @@ public class ProductTests
         Should.Throw<DomainException>(() => Sold().SetAttributes(null, null, default(NetContent), null, Now));
         Should.Throw<DomainException>(
             () => Sold().SetAttributes(new string('b', Product.MaxBrandLength + 1), null, null, null, Now));
+    }
+
+    [Fact]
+    public void A_published_products_category_raises_the_caches_event_once_per_change()
+    {
+        Product product = Sold();
+        product.ClearDomainEvents();
+        CategoryId lamps = CategoryId.New();
+
+        product.Categorise(lamps, Now.AddMinutes(1));
+        product.Categorise(lamps, Now.AddMinutes(2));
+
+        product.Category.ShouldBe(lamps);
+        product.DomainEvents.ShouldHaveSingleItem().ShouldBe(
+            new ProductCategorisedDomainEvent(product.Id, Now.AddMinutes(1)),
+            "the same category again changes nothing a cache holds");
+
+        product.Categorise(null, Now.AddMinutes(3));
+
+        product.Category.ShouldBeNull();
+        product.DomainEvents.Count.ShouldBe(2);
+        product.LastEventAt.ShouldBe(Now, "a local event is not one ADR-075 orders");
+    }
+
+    [Fact]
+    public void A_drafts_category_raises_nothing_and_a_withdrawn_products_is_refused()
+    {
+        Product draft = Drafted();
+        CategoryId lamps = CategoryId.New();
+
+        draft.Categorise(lamps, Now);
+
+        draft.Category.ShouldBe(lamps);
+        draft.DomainEvents.ShouldBeEmpty();
+
+        Product withdrawn = Sold();
+        withdrawn.Withdraw(Now);
+        Should.Throw<DomainException>(() => withdrawn.Categorise(lamps, Now));
     }
 }

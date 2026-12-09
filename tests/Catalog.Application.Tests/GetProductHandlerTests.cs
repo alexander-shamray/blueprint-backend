@@ -1,5 +1,6 @@
 using Catalog.Application.Products;
 using Catalog.Application.Products.GetProduct;
+using Catalog.Domain.Categories;
 using Catalog.Domain.Common;
 using Catalog.Domain.Products;
 using Catalog.Infrastructure.Persistence;
@@ -119,6 +120,22 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task A_new_category_drops_the_cached_row()
+    {
+        Guid id = await SeedAsync("Placed");
+        (await QueryAsync(id)).Value.CategoryId.ShouldBeNull();
+        var lamps = Category.Create("Desk lamps", null);
+        await fixture.ExecuteAsync(
+            "INSERT INTO catalog.Categories (Id, Name, ParentId, Depth) VALUES ({0}, N'Desk lamps', NULL, 0)",
+            lamps.Id.Value);
+        await fixture.ExecuteAsync("UPDATE catalog.Products SET CategoryId = {0} WHERE Id = {1}", lamps.Id.Value, id);
+
+        await HandleAsync(new ProductCategorisedDomainEvent(new ProductId(id), DateTimeOffset.UtcNow));
+
+        (await QueryAsync(id)).Value.CategoryId.ShouldBe(lamps.Id.Value);
+    }
+
+    [Fact]
     public async Task The_row_carries_the_attributes_and_a_price_per_kilogram_its_cached_price_gives()
     {
         Guid id = await SeedAsync("Walnut oil", netContent: NetContent.Of(250m, NetContent.Gram));
@@ -205,6 +222,7 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
             .ShouldBeTrue();
         registry.HasHandler(new ProductDiscontinuedDomainEvent(product, DateTimeOffset.UtcNow)).ShouldBeTrue();
         registry.HasHandler(new ProductAttributesChangedDomainEvent(product, DateTimeOffset.UtcNow)).ShouldBeTrue();
+        registry.HasHandler(new ProductCategorisedDomainEvent(product, DateTimeOffset.UtcNow)).ShouldBeTrue();
     }
 
     [Fact]
