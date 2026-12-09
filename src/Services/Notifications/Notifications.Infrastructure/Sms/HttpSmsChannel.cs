@@ -8,7 +8,7 @@ namespace Notifications.Infrastructure.Sms;
 
 /// <summary>The client half of the SMS provider protocol: the one place that knows its wire format.</summary>
 /// <remarks>No fault quotes a body, as the request's holds the number and an answer's may repeat it (§13.4).</remarks>
-internal sealed class HttpSmsChannel(HttpClient http, SmsMetrics metrics) : ISmsChannel
+internal sealed class HttpSmsChannel(HttpClient http, SmsMetrics metrics, string provider) : ISmsChannel
 {
     private sealed record SendBody(string To, string Text, DateTimeOffset ExpiresAt);
 
@@ -109,7 +109,7 @@ internal sealed class HttpSmsChannel(HttpClient http, SmsMetrics metrics) : ISms
 
     private SmsUnavailableException Fault(string message, SmsFault cause)
     {
-        metrics.Unavailable(cause);
+        metrics.Unavailable(cause, provider);
         return new SmsUnavailableException(message, cause);
     }
 }

@@ -41,3 +41,6 @@ public sealed class PushSimulator() : ScriptedSimulator("push-simulator");
 
 /// <summary>The SMS provider's neutral protocol.</summary>
 public sealed class SmsSimulator() : ScriptedSimulator("sms-simulator");
+
+/// <summary>A second SMS provider on the same protocol and scripts, to fall back to (ADR-295).</summary>
+public sealed class SmsFallbackSimulator() : ScriptedSimulator("sms-simulator");

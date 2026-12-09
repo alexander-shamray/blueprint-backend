@@ -20,4 +20,5 @@ public sealed record SendWork(
     string? Languages,
     string? TraceParent,
     string? TraceState,
-    DateTimeOffset LockedUntil);
+    DateTimeOffset LockedUntil,
+    bool FellBack);

@@ -60,7 +60,7 @@ public sealed class SendWorker(
         LoggerMessage.Define<string, DateTimeOffset?>(
             LogLevel.Debug,
             new EventId(2, nameof(Parked)),
-            "The {Channel} channel's breaker is open until {ParkedUntil}; its notices are not claimed.");
+            "The {Lane} breaker is open until {ParkedUntil}; its notices are not claimed.");
 
     private static readonly Action<ILogger, Guid, Guid, Exception?> PassFailed =
         LoggerMessage.Define<Guid, Guid>(
@@ -408,7 +408,7 @@ public sealed class SendWorker(
         };
     }
 
-    /// <summary>Hands the text to the SMS provider; null when it took it, else why it never will (ADR-270).</summary>
+    /// <summary>Hands the text to its provider; null when it took it, else why it never will (ADR-270).</summary>
     private static async Task<string?> TextAsync(
         IServiceProvider sp,
         SendWork work,
@@ -417,7 +417,7 @@ public sealed class SendWorker(
         DateTimeOffset giveUpAt,
         CancellationToken ct)
     {
-        SmsResult result = await sp.GetRequiredService<ISmsChannel>().SendAsync(
+        SmsResult result = await SmsProviders.For(sp, work.FellBack).SendAsync(
             new OutboundSms(work.NotificationId, contact.Number!, message.Body, giveUpAt),
             ct);
 
@@ -614,7 +614,6 @@ public sealed class SendWorker(
         protected override NoticePass Begin(IServiceProvider claimScope)
         {
             MailPipeline relay = claimScope.GetRequiredService<MailPipeline>();
-            BreakerPark provider = claimScope.GetRequiredService<SmsBreaker>().Park;
             List<string> parked = [];
 
             if (relay.IsOpen)
@@ -623,11 +622,8 @@ public sealed class SendWorker(
                 Parked(log, ConsentVocabulary.Email, relay.ParkedUntil, null);
             }
 
-            if (provider.IsOpen)
-            {
-                parked.Add(ConsentVocabulary.Sms);
-                Parked(log, ConsentVocabulary.Sms, provider.ParkedUntil, null);
-            }
+            parked.AddRange(
+                claimScope.GetRequiredService<SmsBreaker>().Parked((lane, until) => Parked(log, lane, until, null)));
 
             return new NoticePass(parked, new ContactReads());
         }

@@ -139,6 +139,9 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EventId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("FellBack")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Languages")
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");

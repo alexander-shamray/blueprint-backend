@@ -56,6 +56,9 @@ public sealed class Notification
 
     public DateTimeOffset? LockedUntil { get; private set; }
 
+    /// <summary>A text handed to the second SMS provider, which every later send and read asks (ADR-295).</summary>
+    public bool FellBack { get; private set; }
+
     // EF Core materialisation only (§5.4).
     private Notification() { }
 
@@ -230,6 +233,23 @@ public sealed class Notification
     /// <summary>The provider reported that the text will never reach the handset.</summary>
     public bool MarkNotDelivered(DateTimeOffset now) =>
         EndAccepted(NotificationStatus.Undeliverable, NotificationReasons.NotDelivered, now);
+
+    /// <summary>
+    /// The first provider reported the accepted text failed: it is pending again, for the second, under the same id
+    /// and text. Once only, since the second's own answer ends it, and never for a row an erasure anonymised, which
+    /// no send pass could take again (ADR-295).
+    /// </summary>
+    public bool FallBack(DateTimeOffset now)
+    {
+        if (Status != NotificationStatus.Accepted || FellBack || CustomerId is null)
+            return false;
+
+        Status = NotificationStatus.Pending;
+        FellBack = true;
+        NextAttemptAt = now;
+        LockedUntil = null;
+        return true;
+    }
 
     /// <summary>The reads ended with no final status: sent, as mail is, and nothing known of the handset.</summary>
     public bool MarkUnconfirmed(DateTimeOffset now) => EndAccepted(NotificationStatus.Sent, null, now);
