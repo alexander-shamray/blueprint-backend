@@ -65,6 +65,12 @@ its seller's" no longer holds for it, and `ChangePriceHandler` refuses it as
 path with a catch-all of its own, and "a literal gateway route" above reads as
 a route of its own that routing ranks above the public catch-all.
 
+**Amended by
+[ADR-301](ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md)**:
+a product's writes are its seller's but for the operator's suspension,
+which a caller holding `catalog:admin` sets on any seller's product with no
+ownership check.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
