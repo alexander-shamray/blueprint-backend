@@ -137,6 +137,12 @@ a deployment may name a second provider, and a text the first reports
 failed is handed to it under the same id; a refusal ends it and a fault
 still waits.
 
+**Amended by
+[ADR-301](ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)**:
+a customer may sign in by telephone, and the platform's authenticator,
+having proved the number with a code, writes both attributes on an account
+it makes; the profile still lets the customer edit neither.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

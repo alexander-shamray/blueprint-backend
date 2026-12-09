@@ -35,10 +35,10 @@ the authenticator, both or neither**, as
 names Notifications' pair: with neither nobody can ask for the step, and
 with one of the two, or a plain HTTP address outside `start-dev`, Keycloak
 refuses to start. `country-codes` lists the calling codes the page accepts,
-empty accepting none, and every figure above is an option of the same form.
-The user profile no longer requires `email`. This amends ADR-270, whose
-profile let an administrator alone write the two attributes: the
-authenticator writes them on the account it makes, after the code has
+empty accepting none, and every figure above but the hour is an option of
+the same form. The user profile no longer requires `email`. This amends
+ADR-270, whose profile let an administrator alone write the two attributes:
+the authenticator writes them on the account it makes, after the code has
 proved the number, and the customer still edits neither. It amends
 [ADR-009](ADR-009-keycloak-not-a-hand-built-identity-service.md): the
 platform extends Keycloak in this one place.
@@ -48,7 +48,7 @@ other a second factor after a password. ADR-009's reason still holds, since
 the authenticator holds no password, issues no token and keeps no session:
 each of those stays Keycloak's. The request parameter keeps the password
 sign-in every test, the stress script and every adopter already drives,
-where a page of the extension's own offering both would move it, and
+where a page of the authenticator's own offering both would move it, and
 Keycloak's "Try another way" is documented for a step after the user is
 known, not for the first one. A limit per number alone lets a script spread
 its sends over numbers it chooses at the shop's expense, so the address and
@@ -69,9 +69,15 @@ trusts the proxy in front of it: behind one it does not trust, every customer
 shares the proxy's address and its twenty. A customer signed up by
 telephone has no mailbox, and ADR-270 sends an SMS notice only to a customer
 with a verified one, so they receive no notice until that contact rule
-changes. Compose builds Keycloak instead of pulling it; a suite that starts
-the stock image still imports the realm, and its browser flow fails on the
-missing step, which no such suite drives. No chart deploys Keycloak, so an
+changes. Compose builds Keycloak instead of pulling it, so
+[ADR-134](ADR-134-each-image-has-a-main-tag-that-names-its-newest-signed-build-and-compose-names-the-image-beside-its-build-1111-adding-to-adr-109.md)'s
+consumer builds it beside the broker, and its Dockerfile keeps Keycloak's
+tag, as
+[ADR-221](ADR-221-every-images-base-is-pinned-to-its-index-digest-beside-its-tag-2166-item-7.md)'s
+two outside `src/` do, since nothing it builds is published. A suite or
+§14.2's AppHost that starts the stock image still imports the realm, and
+its browser flow fails on the missing step, which no suite drives and the
+AppHost states as a gap. No chart deploys Keycloak, so an
 adopter adds the JAR to their own image, and the realm gate requires the
 step of the Compose realm alone.
 
