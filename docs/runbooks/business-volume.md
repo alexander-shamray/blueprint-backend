@@ -134,8 +134,9 @@ containers:
 ```
 
 The run logs how many products and rows it staged and exits 0. It exits 1,
-staging nothing, when `Republish__Id` names no product, and the host
-refuses a value that is not a GUID rather than republishing everything. Then:
+staging nothing, when `Republish__Id` names no published product, a draft
+included (ADR-292), and the host refuses a value that is not a GUID rather
+than republishing everything. Then:
 
 - **Wait for the lane to drain** before anything else: the rows the
   dispatcher can still claim fall to zero. Count only those below
@@ -152,8 +153,9 @@ refuses a value that is not a GUID rather than republishing everything. Then:
   from each event's own stamp, so a republished catalogue records lags as old
   as its products. That is the republish and not a fault.
 - **Check the repair:** `SELECT COUNT(*) FROM ordering.ProductPrices` equals
-  `SELECT COUNT(*) FROM catalog.Products`, one price row per product, since a
-  product's currency is fixed at publication (§6.6).
+  `SELECT COUNT(*) FROM catalog.Products WHERE Status = 'Published'`, one
+  price row per published product, since a product's currency is fixed at
+  publication (§6.6) and a draft was never announced (ADR-292).
 
 What it cannot do: it replays each product's current state, not the prices it
 held on the way, and it announces nothing for a product Catalog has lost.
