@@ -110,6 +110,10 @@ which narrows ADR-153's row: `web-bff-assistant`'s stores are its database
 alone, since it registers no bus and so has no egress to the broker. This
 record is otherwise unchanged.
 
+**Amended by [ADR-280](ADR-280-the-gateways-chart-renders-a-deployments-own-routes-clusters-and-route-permissions-2530-amending-adr-269-and-adr-065.md)**,
+which adds to the gateway's row: it also reaches the destination of each
+cluster a deployment adds, by the peers `networkPolicy.clusters` states for it.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

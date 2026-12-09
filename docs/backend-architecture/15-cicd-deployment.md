@@ -1244,10 +1244,10 @@ and its descriptor says `migrator: true` — the gateway is the chart below
 that has none of the three.
 
 The gateway's chart is not a service chart with the database parts deleted. It
-has no migrator, no client credentials, and two keys no service has — and every
-one of those differences is something it will not start without, or will start
-wrongly without. `deploy/helm/gateway/values.yaml`, where it differs from
-a service's:
+has no migrator, no client credentials, and the ingress and CORS keys no
+service has — and every one of those differences is something it will not start
+without, or will start wrongly without. `deploy/helm/gateway/values.yaml`,
+where it differs from a service's:
 
 ```yaml
 image:
@@ -1310,8 +1310,13 @@ cors:
   # rather than serving a policy that rejects every browser.
   origins: []
 
+routes: {}
+clusters: {}
+routePermissions: []
+
 extraConfigMaps:
   - edge
+  - own-routes
 ```
 
 **The migration hook belongs to each service chart rather than to the
@@ -1369,7 +1374,7 @@ logs. Neither shows up in a render or a rollout, but for the widest case:
 [ADR-214](adr/ADR-214-a-trusted-forwarding-network-is-refused-wider-than-a-8-2166-amending-adr-080.md)
 refuses an entry wider than a /8, in the chart and in the gateway.
 
-**The gateway's own ConfigMap is rendered by a template only this chart
+**The gateway's edge ConfigMap is rendered by a template only this chart
 has**, `templates/edge-config.yaml`. Its two keys are read by `Gateway.Api` and
 by nothing else in the platform, so a shared template carrying them would put
 a conditional in every chart to describe one — which is this section's
@@ -1390,6 +1395,36 @@ see: a list holding `" "` is truthy in a template, so it renders a blank value
 and the host throws at startup — after the rollout has begun, which is exactly
 what the render-time guard exists to prevent. Each entry is checked, not just
 the list.
+
+**A deployment's own routes are values of this chart**, rendered by
+`templates/own-routes.yaml` into a ConfigMap of their own: the routes, the
+clusters they forward to, and the permissions that guard them (§10.2).
+
+```yaml
+routes:
+  partner:
+    cluster: partner
+    path: /api/v1/partner/{**catch-all}
+    methods: [GET]                     # left out, every method matches
+    authorizationPolicy: partner:read
+    rateLimiterPolicy: authenticated
+    pathRemovePrefix: /api             # left out, nothing is stripped
+clusters:
+  partner:
+    address: http://partner-api.partner:8080/
+    healthPath: /health/ready
+routePermissions: [partner:read]
+networkPolicy:
+  clusters:
+    partner:
+      to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: partner } }
+```
+
+They add to the platform's routes and change none, so an id the platform uses
+is refused, and a cluster with no peer stated fails the render as any
+other destination does
+([ADR-280](adr/ADR-280-the-gateways-chart-renders-a-deployments-own-routes-clusters-and-route-permissions-2530-amending-adr-269-and-adr-065.md)).
 
 **Two more pairs cannot be set independently, and the chart says so.** An
 Ingress needs `service.enabled`, because its backend *is* this workload's
@@ -1538,6 +1573,9 @@ namespace read access.
 | `Cors__Origins__0…n` | Config | Helm `cors.origins` → ConfigMap — **gateway only** | ✓ **when `Cors__Enabled`** |
 | `Ingress__Enabled` | Config | Helm `ingress.enabled` → ConfigMap — **gateway only** | ✓ — true in Kubernetes, false only where the gateway is the edge (Compose) |
 | `Ingress__TrustedNetworks__0…n` | Config | Helm `ingress.trustedNetworks` → ConfigMap — **gateway only** | ✓ **when `Ingress__Enabled`**; CIDRs of the LB/Ingress, without which the rate limiter partitions everyone together |
+| `ReverseProxy__Routes__<id>__*` | Config | Helm `routes` → ConfigMap — **gateway only** | ✗ — a deployment's own routes, beside the ones the image ships ([ADR-280](adr/ADR-280-the-gateways-chart-renders-a-deployments-own-routes-clusters-and-route-permissions-2530-amending-adr-269-and-adr-065.md)) |
+| `ReverseProxy__Clusters__<id>__*` | Config | Helm `clusters` → ConfigMap — **gateway only** | ✓ **for each cluster a route above names** |
+| `RoutePermissions__0…n` | Config | Helm `routePermissions` → ConfigMap — **gateway only** | ✓ **for each permission a route above names that the gateway does not register itself** (§10.2) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Config | Helm `observability.otlpEndpoint` → ConfigMap | ✓ — **every host**. The SDK does default, which is the argument for requiring it rather than against — see above |
 | `OTEL_SERVICE_NAME` | Config | Helm `observability.telemetryName` → ConfigMap, absent on every chart but `web-bff-assistant` | ✗ — a host's release under a chart of its own reports a name of its own, which §15.5's canary tells it from the first by ([§13.2](13-observability.md), [ADR-153](adr/ADR-153-the-deployed-bff-runs-the-assistant-on-a-single-replica-release-behind-its-own-gateway-route-1451-amending-adr-151-and-adr-065.md)) |
 | `OTEL_RESOURCE_ATTRIBUTES` | Config | Helm — derived from `canary.enabled`, never set by hand | ✓ — **every host**, as `deployment.track=stable` or `=canary`. §15.5's rollout compares the two tracks and this is what tells them apart ([ADR-022](adr/ADR-022-the-canary-is-a-second-release-weighted-by-replicas.md)); in a cluster the deployed collector writes the pod's `resource.opentelemetry.io/deployment.track` annotation over it ([ADR-224](adr/ADR-224-the-deployed-collector-files-a-pods-telemetry-under-the-service-name-and-track-its-chart-states-2166-amending-adr-022.md)) |

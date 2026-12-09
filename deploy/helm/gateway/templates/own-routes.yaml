@@ -1,0 +1,155 @@
+{{/* What the image already holds, so that a deployment's own entry is refused
+where configuration would merge it into the platform's, or where the gateway
+reads an id as one ADR-104 names (ADR-280). Owned by the route file,
+SuspendedRoute, GatewayPermissions and GatewayRateLimiterPolicies. */}}
+{{- define "gateway.shipped" -}}
+{
+  "routes": ["catalog-own", "catalog-public", "catalog-write", "inventory-admin", "ordering", "payments-action", "payments-admin", "payments-refund", "privacy-erase", "web-bff", "web-bff-assistant"],
+  "clusters": ["catalog", "inventory", "ordering", "payments", "privacy", "web-bff", "web-bff-assistant"],
+  "suspendable": ["notifications", "privacy", "shipping"],
+  "permissions": ["inventory:admin", "payments:admin", "privacy:erase"],
+  "limiters": ["anonymous", "authenticated"]
+}
+{{- end -}}
+
+{{/* A map of entries by id, each id and each entry's keys checked. A key the
+chart does not know is refused rather than ignored, because `method` for
+`methods` would publish every method of a path (ADR-280). */}}
+{{- define "gateway.checkEntries" -}}
+{{- $entries := index . 0 }}
+{{- $at := index . 1 }}
+{{- $taken := index . 2 }}
+{{- $known := index . 3 }}
+{{- if not (kindIs "map" $entries) }}
+{{- fail (printf "%s is not a map of entries by id (ADR-280)." $at) }}
+{{- end }}
+{{- range $id, $entry := $entries }}
+{{- if not (regexMatch "^[a-z0-9]+(-[a-z0-9]+)*$" $id) }}
+{{- fail (printf "%s holds %q, which is not an id: lowercase words joined by hyphens, as the route file spells them (ADR-280)." $at $id) }}
+{{- end }}
+{{- if has $id $taken }}
+{{- fail (printf "%s.%s is an id the platform uses. Configuration merges by key, so the entry would rewrite the platform's, or be read as one of its services, rather than add one: choose another id (ADR-280)." $at $id) }}
+{{- end }}
+{{- if not (kindIs "map" $entry) }}
+{{- fail (printf "%s.%s is not a map of settings (ADR-280)." $at $id) }}
+{{- end }}
+{{- range $key := keys $entry | sortAlpha }}
+{{- if not (has $key $known) }}
+{{- fail (printf "%s.%s.%s is not a key this chart renders, which are %s (ADR-280)." $at $id $key (join ", " $known)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/* A deployment's own routes, clusters and route permissions, as the keys
+§15.4 lists (ADR-280). The data is a named template so the pod-template
+checksum can hash it; its name is the `extraConfigMaps` suffix. */}}
+{{- define "gateway.own-routes" -}}
+{{- $shipped := include "gateway.shipped" . | fromJson }}
+{{- $permissions := .Values.routePermissions | default list }}
+{{- if not (kindIs "slice" $permissions) }}
+{{- fail "routePermissions is not a list. The gateway binds one only from its children, so a bare name would register no policy (ADR-280)." }}
+{{- end }}
+{{- $registered := concat (list "anonymous" "authenticated" "default") $shipped.permissions }}
+{{- $named := concat (list "anonymous" "authenticated") $shipped.permissions }}
+{{- range $i, $permission := $permissions }}
+{{- $p := include "commerce.require" (list $permission (printf "routePermissions[%d] is blank, and the gateway refuses to start on a blank entry (ADR-269)." $i)) }}
+{{- if regexMatch "\\s" $p }}
+{{- fail (printf "routePermissions[%d] is %q, and a permission holds no whitespace (ADR-280)." $i $p) }}
+{{- end }}
+{{- /* Without case, as the gateway compares an entry with the policies it holds. */}}
+{{- if has (lower $p) $registered }}
+{{- fail (printf "routePermissions[%d] names %q, which YARP reserves or another policy already holds: the gateway refuses to start on it (ADR-269)." $i $p) }}
+{{- end }}
+{{- $registered = append $registered (lower $p) }}
+{{- $named = append $named $p }}
+RoutePermissions__{{ $i }}: {{ $p | quote }}
+{{- end }}
+{{- $clusters := .Values.clusters | default dict }}
+{{- include "gateway.checkEntries" (list $clusters "clusters" (concat $shipped.clusters $shipped.suspendable) (list "address" "healthPath")) }}
+{{- range $id, $cluster := $clusters }}
+{{- $at := printf "clusters.%s" $id }}
+{{- $address := include "commerce.require" (list $cluster.address (printf "%s.address is required: it is where the gateway forwards (ADR-280)." $at)) }}
+{{- /* Not commerce.requireUrl, which is HTTPS only: a destination in the cluster is plain HTTP, as the route
+file's are (§9.7). The address is not echoed, since what it refuses includes a credential (§13.4). */}}
+{{- if not (regexMatch "^https?://[\\p{L}\\p{N}\\p{M}._-]+(:[0-9]+)?(/[^?#\\s]*)?$" $address) }}
+{{- fail (printf "%s.address is not an address this chart will accept: http or https, a host, optionally a numeric port and optionally a path, with no user information, query or fragment (ADR-280)." $at) }}
+{{- end }}
+{{- $port := include "commerce.urlPort" $address | atoi }}
+{{- if or (lt $port 1) (gt $port 65535) }}
+{{- fail (printf "%s.address names a port outside 1-65535 (ADR-280)." $at) }}
+{{- end }}
+{{- $health := include "commerce.require" (list $cluster.healthPath (printf "%s.healthPath is required: every cluster is health checked (§10.2), and a path the service does not answer takes its routes out." $at)) }}
+{{- if not (regexMatch "^/[^?#\\s]*$" $health) }}
+{{- fail (printf "%s.healthPath is %q, which is not a path (ADR-280)." $at $health) }}
+{{- end }}
+ReverseProxy__Clusters__{{ $id }}__Destinations__d1__Address: {{ $address | quote }}
+ReverseProxy__Clusters__{{ $id }}__HealthCheck__Active__Enabled: "true"
+ReverseProxy__Clusters__{{ $id }}__HealthCheck__Active__Path: {{ $health | quote }}
+{{- end }}
+{{- $routes := .Values.routes | default dict }}
+{{- include "gateway.checkEntries" (list $routes "routes" $shipped.routes (list "authorizationPolicy" "cluster" "methods" "path" "pathRemovePrefix" "rateLimiterPolicy")) }}
+{{- range $id, $route := $routes }}
+{{- $at := printf "routes.%s" $id }}
+{{- $key := printf "ReverseProxy__Routes__%s" $id }}
+{{- $cluster := include "commerce.require" (list $route.cluster (printf "%s.cluster is required: it names an entry of clusters (ADR-280)." $at)) }}
+{{- /* YARP loads a route whose cluster does not exist and answers it 503. */}}
+{{- if not (hasKey $clusters $cluster) }}
+{{- fail (printf "%s.cluster names %q, which clusters does not hold. A route of the deployment's own forwards to a cluster of its own (ADR-280)." $at $cluster) }}
+{{- end }}
+{{- $path := include "commerce.require" (list $route.path (printf "%s.path is required: it is what the route matches (ADR-280)." $at)) }}
+{{- if not (regexMatch "^/\\S*$" $path) }}
+{{- fail (printf "%s.path is %q, which is not a path (ADR-280)." $at $path) }}
+{{- end }}
+{{- /* Both policies are required: an absent limiter is an unmetered route, and an absent authorization policy
+leaves the reader to know the fallback (§10.2). */}}
+{{- $policy := include "commerce.require" (list $route.authorizationPolicy (printf "%s.authorizationPolicy is required: every route names one, and `anonymous` is how a public one says so (§10.2)." $at)) }}
+{{- if not (has $policy $named) }}
+{{- fail (printf "%s.authorizationPolicy is %q, which no policy registers: name an entry of routePermissions, or one of the gateway's own (ADR-269)." $at $policy) }}
+{{- end }}
+{{- $limiter := include "commerce.require" (list $route.rateLimiterPolicy (printf "%s.rateLimiterPolicy is required: YARP applies no limit to a route without one (§10.2)." $at)) }}
+{{- if not (has $limiter $shipped.limiters) }}
+{{- fail (printf "%s.rateLimiterPolicy is %q, and the gateway registers %s (§10.3)." $at $limiter (join ", " $shipped.limiters)) }}
+{{- end }}
+{{ $key }}__ClusterId: {{ $cluster | quote }}
+{{ $key }}__Match__Path: {{ $path | quote }}
+{{- if hasKey $route "methods" }}
+{{- /* Absent matches every method, so an empty or scalar one is refused rather than read as absent. */}}
+{{- if or (not (kindIs "slice" $route.methods)) (not $route.methods) }}
+{{- fail (printf "%s.methods is not a list of at least one method. Leave the key out to match every method (ADR-280)." $at) }}
+{{- end }}
+{{- if ne (len $route.methods) (len (uniq $route.methods)) }}
+{{- fail (printf "%s.methods names a method twice, and the gateway refuses to start on it (ADR-280)." $at) }}
+{{- end }}
+{{- range $i, $method := $route.methods }}
+{{- if not (has $method (list "GET" "HEAD" "POST" "PUT" "PATCH" "DELETE" "OPTIONS")) }}
+{{- fail (printf "%s.methods[%d] is %v, which is not GET, HEAD, POST, PUT, PATCH, DELETE or OPTIONS (ADR-280)." $at $i $method) }}
+{{- end }}
+{{ $key }}__Match__Methods__{{ $i }}: {{ $method | quote }}
+{{- end }}
+{{- end }}
+{{ $key }}__AuthorizationPolicy: {{ $policy | quote }}
+{{ $key }}__RateLimiterPolicy: {{ $limiter | quote }}
+{{- if hasKey $route "pathRemovePrefix" }}
+{{- $prefix := include "commerce.require" (list $route.pathRemovePrefix (printf "%s.pathRemovePrefix is blank: leave the key out to strip nothing (ADR-280)." $at)) }}
+{{- /* A strip that is not whole leading segments of the path strips nothing, and the service answers 404. */}}
+{{- if or (not (regexMatch "^(/[A-Za-z0-9._~-]+)+$" $prefix)) (not (hasPrefix (printf "%s/" $prefix) (printf "%s/" $path))) }}
+{{- fail (printf "%s.pathRemovePrefix is %q, which is not the leading segments of its path (ADR-280)." $at $prefix) }}
+{{- end }}
+{{ $key }}__Transforms__0__PathRemovePrefix: {{ $prefix | quote }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "commerce.instanceName" . }}-own-routes
+  labels:
+    {{- include "commerce.labels" . | nindent 4 }}
+{{- with include "gateway.own-routes" . | trim }}
+data:
+  {{- . | nindent 2 }}
+{{- else }}
+data: {}
+{{- end }}

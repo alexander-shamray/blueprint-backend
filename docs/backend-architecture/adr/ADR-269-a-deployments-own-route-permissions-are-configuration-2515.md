@@ -39,6 +39,11 @@ them guards nothing. A deployment on that chart supplies all three to the
 container itself. The route's check does not replace the one the service behind
 it owes ([§11.2](../11-identity-authorization.md)).
 
+**Amended by
+[ADR-280](ADR-280-the-gateways-chart-renders-a-deployments-own-routes-clusters-and-route-permissions-2530-amending-adr-269-and-adr-065.md)**:
+the gateway's chart renders the section, with the routes and clusters it
+guards, so the exception to §15.3 above has ended.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
