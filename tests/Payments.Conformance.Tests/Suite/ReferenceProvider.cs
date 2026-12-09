@@ -59,7 +59,7 @@ public sealed class ReferenceProvider : IProviderDriver, IAsyncDisposable
     /// <summary>Where and how it calls back, set once the listener is up.</summary>
     public (HttpClient Listener, string Channel, string Secret)? CallsBack { get; set; }
 
-    /// <summary>With <paramref name="holds"/> false it charges in one step, as the document allows.</summary>
+    /// <summary>With <paramref name="holds"/> false it states no hold and words an approval captured.</summary>
     public static async Task<ReferenceProvider> StartAsync(Flaw flaw, bool holds = true)
     {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
