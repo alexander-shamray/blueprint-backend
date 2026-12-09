@@ -298,6 +298,7 @@ decision looks wrong.
 | **ADR-289** | [An unset worker's retention limit is refused at start once a worker's holder is named (#2584), amending ADR-287](adr/ADR-289-an-unset-workers-retention-limit-is-refused-at-start-once-a-workers-holder-is-named-2584-amending-adr-287.md) |
 | **ADR-290** | [Shipping reads an order's delivery details, keeps them with its address and hands them to the carrier (#2580), amending ADR-275 and ADR-286](adr/ADR-290-shipping-reads-an-orders-delivery-details-keeps-them-with-its-address-and-hands-them-to-the-carrier-2580.md) |
 | **ADR-291** | [A product may be suspended by its source or by an operator, and Ordering's price projection keeps a suspended mark that no price clears (#2521), amending ADR-075](adr/ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md) |
+| **ADR-292** | [A product has a status, and a draft is in no public read, no price quote and no republish (#2521), amending ADR-090](adr/ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090.md) |
 
 ---
 

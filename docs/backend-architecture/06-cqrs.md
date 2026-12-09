@@ -1303,8 +1303,9 @@ Rules for the read side:
   ([E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)),
   which takes a list of product ids and returns at most one row each — none
   for an unknown,
-  other-currency or withdrawn id
-  ([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md))
+  other-currency, withdrawn or draft id
+  ([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md),
+  [ADR-292](adr/ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090.md))
   — and is reached over the one
   synchronous hop [§9.7](09-messaging.md) permits. A cursor there would
   paginate a set the caller already holds. What such a query owes instead is
@@ -1333,9 +1334,10 @@ so the detail record is its own type rather than the row widened for every
 list. `QuantityAvailable` keeps the listing's meaning —
 `null` is a level Inventory has never reported, not zero. An unknown id is
 `ProductErrors.NotFound`, returned through `Result<T>` so the 404 carries its
-`code` ([§10.5](10-api-gateway.md)), and so is a withdrawn product: both
-reads hide one, and only its seller's own reads still show it
+`code` ([§10.5](10-api-gateway.md)), and so is a withdrawn product or a
+draft: both reads hide one, and only its seller's own reads still show it
 ([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md),
+[ADR-292](adr/ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090.md),
 [ADR-283](adr/ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)).
 It is cached, unlike the listing, because its row has invalidators for
 everything it carries that can change, its text being fixed at publication;
