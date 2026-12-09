@@ -1,3 +1,4 @@
+using Common.TestSupport;
 using MassTransit;
 using Payments.Application.Provider;
 using Payments.Infrastructure.Messaging;
@@ -88,7 +89,7 @@ public sealed class ProviderChannelRedeliveryBrokerTests(ServiceFixture fixture)
                 });
         });
 
-        await bus.StartAsync(TestContext.Current.CancellationToken);
+        await BoundedBus.StartAsync(bus);
         try
         {
             ISendEndpoint endpoint = await bus.GetSendEndpoint(new Uri($"queue:{Queue}"));
@@ -102,7 +103,7 @@ public sealed class ProviderChannelRedeliveryBrokerTests(ServiceFixture fixture)
         }
         finally
         {
-            await bus.StopAsync(CancellationToken.None);
+            await BoundedBus.StopAsync(bus);
         }
     }
 }
