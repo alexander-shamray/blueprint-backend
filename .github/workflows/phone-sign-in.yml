@@ -1,11 +1,10 @@
 name: Phone sign-in
 
-# ADR-301's Keycloak extension, built and unit-tested on every change to it.
-# Its own workflow, on broker-permissions.yml's reasoning: path filtering is
-# per-workflow, and the solution build never reads this Java tree. The image's
-# build stage runs the Maven suite, so building the Dockerfile is the test,
-# with no JDK or Maven on the runner and the pins the image itself uses. The
-# integration suite against Keycloak runs in ci.yml's integration stage.
+# ADR-301's Keycloak extension, built on every change to it, in a workflow of
+# its own on broker-permissions.yml's reasoning: the solution build never reads
+# this Java tree. The image's build stage runs the Maven suite, so building the
+# Dockerfile is the test, with no JDK on the runner; the suite against Keycloak
+# runs in ci.yml's integration stage.
 on:
   pull_request:
     paths:
