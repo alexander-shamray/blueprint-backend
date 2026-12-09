@@ -56,6 +56,11 @@ left it, until a change of its own moves it. The seeder's products are in no
 category, and an external system's sync cannot place one yet. The gallery and
 editing a product's text after publication are #2498's still.
 
+**Amended by
+[ADR-300](ADR-300-a-products-gallery-is-set-whole-and-in-order-each-upload-attached-as-the-thumbnail-is-2498.md)**:
+the gallery is built, so of the last consequence's two only editing a
+product's text after publication is #2498's still.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -47,6 +47,12 @@ correlation do not see image reads, and the `nosniff` header of
 [§10.6](../10-api-gateway.md) is the store's or the CDN's to set, which this
 repository can state and cannot enforce.
 
+**Amended by
+[ADR-300](ADR-300-a-products-gallery-is-set-whole-and-in-order-each-upload-attached-as-the-thumbnail-is-2498.md)**:
+the product service attaches an upload when a seller sets a product's gallery
+as well as when it publishes one, by the same copy and under the same
+refusals, so the attach is no longer publication's alone.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
