@@ -569,7 +569,9 @@ tests/                       per service: .Domain.Tests, .Application.Tests,
                              its README owns what it is given and how a
                              connector is held to it.
                              Shipping.Conformance.Tests is the same for the
-                             neutral carrier protocol (ADR-275).
+                             neutral carrier protocol (ADR-275), and
+                             Notifications.Conformance.Tests for the SMS
+                             provider protocol (ADR-285).
                              ExporterTimeout.cs is no project's:
                              Directory.Build.props links it into every test
                              project

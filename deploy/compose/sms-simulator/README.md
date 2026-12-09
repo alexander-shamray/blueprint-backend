@@ -23,6 +23,12 @@ The worker reads a number from the user's `phoneNumber` attribute in
 Keycloak, and only while `phoneNumberVerified` is `true`. The realm export
 gives its demo customer one.
 
+It is held to the protocol by the conformance suite,
+[`tests/Notifications.Conformance.Tests/`](../../../tests/Notifications.Conformance.Tests/README.md),
+whose `simulator.profile.json` names the numbers it asks with and the two
+rules these mappings cannot keep, each with its reason. A mapping that changes
+the answer to one of those numbers is a change to that profile too.
+
 ## What it does not check
 
 It keeps no state, so a repeated id is answered by its number again rather

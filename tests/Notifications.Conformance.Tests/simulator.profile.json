@@ -1,0 +1,10 @@
+{
+  "scenarios": {
+    "accepted": { "number": "+447700900123" },
+    "refused": { "number": "+99920000001" }
+  },
+  "excused": {
+    "refusesKey": "The simulator takes any key.",
+    "remembersId": "The simulator keeps no state, so a repeated id is answered by its number again."
+  }
+}

@@ -16,6 +16,9 @@
 # names a digest instead of a file.
 
 tests/Catalog.Api.Tests/HostSmokeTests.cs | connection-string-password | da3fd0c5abaa | A deliberately unusable value in a host that must not reach a database.
+tests/Notifications.Conformance.Tests/Target.cs | credential-assignment | 29cd36554641 | The name of the environment variable the conformance suite reads a provider's key from, not a key (ADR-270).
+tests/Notifications.Conformance.Tests/Target.cs | credential-assignment | f3fd862ab18e | The SMS key §14.1 allows as a local-development placeholder, the suite's default for the simulator it starts; the simulator ignores it.
+tests/Notifications.Conformance.Tests/Suite/ReferenceProvider.cs | credential-assignment | fa77d7bdb2ae | An invented key the suite's own provider checks and its own client sends, and no provider knows.
 tests/Payments.Api.Tests/HostCompositionTests.cs | connection-string-password | da3fd0c5abaa | The same unusable fixture, composing services that are never built.
 tests/Payments.Worker.Tests/HostSmokeTests.cs | connection-string-password | da3fd0c5abaa | The same unusable fixture in the worker host's smoke suite.
 tests/Catalog.Api.Tests/MessageTypeMapValidatorTests.cs | connection-string-password | da3fd0c5abaa | The same unusable fixture in the validator suite.

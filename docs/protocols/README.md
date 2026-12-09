@@ -20,9 +20,10 @@ built from that project
 The carrier's is held the same way by
 [`tests/Shipping.Conformance.Tests/`](../../tests/Shipping.Conformance.Tests/README.md)
 ([ADR-275](../backend-architecture/adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)).
-A rule added to either document is a check added to its suite. The SMS
-protocol's suite is owed before a chart can name a provider
-([ADR-270](../backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
+The SMS provider's is held the same way by
+[`tests/Notifications.Conformance.Tests/`](../../tests/Notifications.Conformance.Tests/README.md)
+([ADR-285](../backend-architecture/adr/ADR-285-an-sms-provider-is-a-chart-value-and-a-conformance-image-holds-the-connector-2505.md)).
+A rule added to any of the three documents is a check added to its suite.
 
 ## Being Shipping's carrier
 

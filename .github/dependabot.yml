@@ -70,6 +70,7 @@ updates:
     directories:
       - /src/**/*
       - /tests/Payments.Conformance.Tests
+      - /tests/Notifications.Conformance.Tests
       - /tests/Shipping.Conformance.Tests
       - /deploy/compose/rabbitmq
       - /deploy/compose/images
