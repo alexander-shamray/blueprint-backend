@@ -35,8 +35,14 @@ erasure's reach, as it already held the street;
 Shipping stored before this version has no details and is not read again, so a
 shipment booked from it carries none. The release order is free: a Shipping
 before this version ignores the reply's new fields, and one after it, reading an
-Ordering before it, stores none. The entry code is personal data in Shipping's
-row as in Ordering's: never logged, and never repeated in a refusal.
+Ordering before it, stores none. A booking first sent before this version and
+repeated after it goes under its first key with the added members, null where
+the row has none, and the reverse on a rollback: one key with two bodies, which
+a carrier answering a repeat as it answered the first reads the same, and the
+key itself does not change
+([`docs/protocols/README.md`](../../protocols/README.md), *Changing a key*).
+The entry code is personal data in Shipping's row as in Ordering's: never
+logged, and never repeated in a refusal.
 
 ---
 
