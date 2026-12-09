@@ -16,9 +16,9 @@
     {
       "user": "loyalty-svc",
       "vhost": "/",
-      "configure": "^(loyalty-|Loyalty\\.|Common\\.Contracts:IIntegrationEvent$|Common\\.Contracts\\.Ordering\\.V1:OrderConfirmed$|privacy-completions$|Common\\.Contracts\\.Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)$|MassTransit:)",
+      "configure": "^(loyalty-|Loyalty\\.|Common\\.Contracts:IIntegrationEvent$|Common\\.Contracts\\.Ordering\\.V1:OrderConfirmed$|Common\\.Contracts\\.Ordering\\.V2:OrderConfirmed$|privacy-completions$|Common\\.Contracts\\.Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)$|MassTransit:)",
       "write": "^(loyalty-|Loyalty\\.|Common\\.Contracts:IIntegrationEvent$|privacy-completions$|MassTransit:)",
-      "read": "^(loyalty-|Loyalty\\.|Common\\.Contracts\\.Ordering\\.V1:OrderConfirmed$|Common\\.Contracts\\.Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)$|MassTransit:(ReceiveFault$|Fault--(Loyalty\\.|Common\\.Contracts\\.Ordering\\.V1:OrderConfirmed--$|Common\\.Contracts\\.Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)--$)))"
+      "read": "^(loyalty-|Loyalty\\.|Common\\.Contracts\\.Ordering\\.V1:OrderConfirmed$|Common\\.Contracts\\.Ordering\\.V2:OrderConfirmed$|Common\\.Contracts\\.Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)$|MassTransit:(ReceiveFault$|Fault--(Loyalty\\.|Common\\.Contracts\\.Ordering\\.V1:OrderConfirmed--$|Common\\.Contracts\\.Ordering\\.V2:OrderConfirmed--$|Common\\.Contracts\\.Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)--$)))"
     }
   ]
 }
