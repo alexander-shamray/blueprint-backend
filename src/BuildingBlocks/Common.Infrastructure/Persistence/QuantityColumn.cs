@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Common.Infrastructure.Persistence;
 
-/// <summary>A quantity's column: its scale the finest unit's, never the money precision a context defaults to.</summary>
+/// <summary>A quantity's column, at the finest unit's scale rather than a context's money precision.</summary>
 public static class QuantityColumn
 {
     public const int Precision = 19;

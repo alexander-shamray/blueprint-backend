@@ -52,7 +52,8 @@ public sealed class FractionalStockLevelTests(ServiceFixture fixture) : IAsyncLi
                 ct);
 
         IDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
-        (await dispatcher.QueryAsync(new GetProductQuery(product.Id.Value), ct)).Value.QuantityAvailable.ShouldBe(4.25m);
+        (await dispatcher.QueryAsync(new GetProductQuery(product.Id.Value), ct))
+            .Value.QuantityAvailable.ShouldBe(4.25m);
         (await dispatcher.QueryAsync(new GetProductsQuery(null, 10), ct))
             .Items.ShouldHaveSingleItem().QuantityAvailable.ShouldBe(4.25m);
 
