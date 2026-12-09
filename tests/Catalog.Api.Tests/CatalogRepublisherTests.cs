@@ -146,6 +146,46 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
     }
 
     [Fact]
+    public async Task A_draft_raised_no_event_so_none_is_restaged_repriced_withdrawn_or_named()
+    {
+        string database = await CatalogueAsync();
+        Guid draft = Guid.Parse("a0000000-0000-0000-0000-000000000004");
+        Guid pulledDraft = Guid.Parse("a0000000-0000-0000-0000-000000000005");
+
+        // Stamped as a repriced and a withdrawn product are, so only the status keeps each out (ADR-292).
+        await using (CatalogDbContext db = Open(database))
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                INSERT INTO catalog.Products
+                    (Id, Name, ThumbnailUrl, PriceAmount, PriceCurrency, PublishedAt, LastEventAt, WithdrawnAt, Status)
+                VALUES
+                    ({draft}, N'Draft', NULL, 10.00, 'EUR', {Published}, {Repriced}, NULL, N'Draft'),
+                    (
+                        {pulledDraft},
+                        N'Pulled draft',
+                        NULL,
+                        10.00,
+                        'EUR',
+                        {Published},
+                        {Withdrawn},
+                        {Withdrawn},
+                        N'Draft');
+                """,
+                TestContext.Current.CancellationToken);
+        }
+
+        (await RunAsync(database)).ShouldBe(0);
+
+        IReadOnlyList<(OutboxMessage Row, object Event)> rows = await StagedAsync(database);
+        rows.Count.ShouldBe(6, "the catalogue's three published products' rows and no other");
+        rows.ShouldAllBe(r => r.Row.CorrelationId != draft && r.Row.CorrelationId != pulledDraft);
+
+        (await RunAsync(database, draft)).ShouldBe(1, "a draft named alone is no published product");
+        (await StagedAsync(database)).Count.ShouldBe(6);
+    }
+
+    [Fact]
     public async Task An_empty_catalogue_is_a_run_with_nothing_to_stage()
     {
         string database = await MigrateAsync();

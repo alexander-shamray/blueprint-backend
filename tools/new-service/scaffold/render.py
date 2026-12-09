@@ -190,6 +190,7 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Domain/Products/PriceChangedDomainEvent.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductBarcode.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductLocalisation.cs",
+        "src/Services/Catalog/Catalog.Domain/Products/ProductStatus.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductDiscontinuedDomainEvent.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductIdentifiersChangedDomainEvent.cs",
         "src/Services/Catalog/Catalog.Domain/Products/SellerId.cs",

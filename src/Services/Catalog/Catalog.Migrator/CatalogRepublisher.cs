@@ -24,6 +24,9 @@ public sealed class CatalogRepublisher(
 
     private const string ProductIdentifiersChanged = "Common.Contracts.Catalog.V1.ProductIdentifiersChanged";
 
+    // ProductStatus's persisted name, on the same terms: a draft raised no event, so none is restaged (ADR-292).
+    private const string Published = "Published";
+
     private static readonly Action<ILogger, int, int, Exception?> Staged =
         LoggerMessage.Define<int, int>(
             LogLevel.Information,
@@ -34,7 +37,7 @@ public sealed class CatalogRepublisher(
         LoggerMessage.Define<Guid>(
             LogLevel.Error,
             new EventId(2, nameof(NoSuchProduct)),
-            "No product {ProductId} to republish. The job exits non-zero.");
+            "No published product {ProductId} to republish. The job exits non-zero.");
 
     private static readonly Action<ILogger, Exception?> Failed =
         LoggerMessage.Define(
@@ -42,7 +45,7 @@ public sealed class CatalogRepublisher(
             new EventId(3, nameof(Failed)),
             "The republish failed and staged nothing. The job exits non-zero.");
 
-    /// <returns>0 once every matching product is staged; 1 if the id matched no product, or the run threw.</returns>
+    /// <returns>0 once every matching product is staged; 1 if the id named none published, or it threw.</returns>
     public async Task<int> RunAsync(CancellationToken ct)
     {
         // The run's own clock for the rows, so §13.7's age measures this backlog and not the products' ages.
@@ -87,8 +90,8 @@ public sealed class CatalogRepublisher(
         }
     }
 
-    // Every product was published, so every product gets this row; it carries the price, identifiers and names it has
-    // now, stamped as it was published, and a newer row in Ordering wins over it (§6.6's strict comparison).
+    // Every published product gets this row; it carries the price, identifiers and names it has now, stamped as it
+    // was published, and a newer row in Ordering wins over it (§6.6's strict comparison).
     private Task<int> StagePublishedAsync(bool all, Guid id, DateTimeOffset now, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(
             $"""
@@ -163,8 +166,8 @@ public sealed class CatalogRepublisher(
                     FROM catalog.ProductLocalisations l
                     WHERE l.ProductId = q.Id
                 ) AS n
-                WHERE {all} = 1
-                    OR q.Id = {id}
+                WHERE ({all} = 1 OR q.Id = {id})
+                    AND q.Status = {Published}
             ) AS p;
             """,
             ct);
@@ -197,6 +200,7 @@ public sealed class CatalogRepublisher(
                 SELECT MessageId = NEWID(), Id, PriceAmount, PriceCurrency, LastEventAt
                 FROM catalog.Products
                 WHERE ({all} = 1 OR Id = {id})
+                    AND Status = {Published}
                     AND WithdrawnAt IS NULL
                     AND LastEventAt > PublishedAt
             ) AS p;
@@ -239,6 +243,7 @@ public sealed class CatalogRepublisher(
                     WHERE c.ProductId = q.Id
                 ) AS b
                 WHERE ({all} = 1 OR q.Id = {id})
+                    AND q.Status = {Published}
                     AND q.WithdrawnAt IS NULL
                     AND q.LastEventAt > q.PublishedAt
             ) AS p;
@@ -269,6 +274,7 @@ public sealed class CatalogRepublisher(
                 SELECT MessageId = NEWID(), Id, WithdrawnAt
                 FROM catalog.Products
                 WHERE ({all} = 1 OR Id = {id})
+                    AND Status = {Published}
                     AND WithdrawnAt IS NOT NULL
             ) AS p;
             """,
