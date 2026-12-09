@@ -12,10 +12,17 @@ namespace Catalog.Application.Tests;
 /// </summary>
 internal static class Caller
 {
-    public static async Task<TResult> SendAsync<TResult>(
+    public static Task<TResult> SendAsync<TResult>(IServiceProvider services, ICommand<TResult> command, Guid caller) =>
+        AsAsync(services, caller, dispatcher => dispatcher.SendAsync(command, TestContext.Current.CancellationToken));
+
+    /// <summary>The same for a read narrowed to the caller's own rows.</summary>
+    public static Task<TResult> QueryAsync<TResult>(IServiceProvider services, IQuery<TResult> query, Guid caller) =>
+        AsAsync(services, caller, dispatcher => dispatcher.QueryAsync(query, TestContext.Current.CancellationToken));
+
+    private static async Task<TResult> AsAsync<TResult>(
         IServiceProvider services,
-        ICommand<TResult> command,
-        Guid caller)
+        Guid caller,
+        Func<IDispatcher, Task<TResult>> dispatch)
     {
         IHttpContextAccessor accessor = services.GetRequiredService<IHttpContextAccessor>();
         accessor.HttpContext = new DefaultHttpContext
@@ -26,9 +33,7 @@ internal static class Caller
 
         try
         {
-            return await services
-                .GetRequiredService<IDispatcher>()
-                .SendAsync(command, TestContext.Current.CancellationToken);
+            return await dispatch(services.GetRequiredService<IDispatcher>());
         }
         finally
         {

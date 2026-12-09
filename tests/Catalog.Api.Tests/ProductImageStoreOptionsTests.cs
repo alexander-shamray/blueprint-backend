@@ -62,7 +62,7 @@ public class ProductImageStoreOptionsTests
     public void A_base_that_exactly_fits_the_column_passes()
     {
         string baseUrl = "https://images.example.com/";
-        int room = ProductImageStoreOptions.MaxThumbnailUrlLength
+        int room = ProductImageStoreOptions.MaxImageUrlLength
             - ProductImageKeys.LongestDestinationKeyLength
             - 1
             - baseUrl.Length;
@@ -70,7 +70,7 @@ public class ProductImageStoreOptionsTests
         ProductImageStoreOptions options = Valid(baseUrl + new string('x', room));
 
         options.PublicUrlOf(new string('k', ProductImageKeys.LongestDestinationKeyLength)).Length
-            .ShouldBe(ProductImageStoreOptions.MaxThumbnailUrlLength);
+            .ShouldBe(ProductImageStoreOptions.MaxImageUrlLength);
         Validator.Validate(null, options).Succeeded.ShouldBeTrue();
     }
 

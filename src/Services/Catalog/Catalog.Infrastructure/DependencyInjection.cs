@@ -111,7 +111,8 @@ public static class DependencyInjection
         // The one-product read's cache (§8.2), over the HybridCache the call above registers.
         services.AddSingleton<IProductReadCache, HybridProductReadCache>();
 
-        // ADR-106's object store, left out of readiness: a store outage fails an image publish and nothing else.
+        // ADR-106's object store, left out of readiness: a store outage fails an image publish, or a gallery set
+        // naming an upload (ADR-300), and nothing else.
         services.AddProductImageStore();
 
         // The bus (§9). AddMassTransit registers its own readiness check.

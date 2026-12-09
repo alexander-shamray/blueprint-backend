@@ -725,4 +725,75 @@ public class ProductTests
         withdrawn.Withdraw(Now);
         Should.Throw<DomainException>(() => withdrawn.Categorise(lamps, Now));
     }
+
+    private static GalleryImage Image(string name) => new($"products/s/{name}.jpg", $"https://images.test/{name}.jpg");
+
+    private static string[] Keys(Product product) =>
+        [.. product.Gallery.OrderBy(i => i.Position).Select(i => i.Key)];
+
+    [Fact]
+    public void A_published_products_gallery_is_set_whole_in_order_and_raises_the_caches_event_once_per_change()
+    {
+        Product product = Sold();
+        product.ClearDomainEvents();
+
+        product.SetGallery([Image("a"), Image("b")], Now.AddMinutes(1));
+        product.SetGallery([Image("a"), Image("b")], Now.AddMinutes(2));
+
+        Keys(product).ShouldBe(["products/s/a.jpg", "products/s/b.jpg"]);
+        product.DomainEvents.ShouldHaveSingleItem().ShouldBe(
+            new ProductGalleryChangedDomainEvent(product.Id, Now.AddMinutes(1)),
+            "the same gallery again changes nothing a cache holds");
+
+        product.SetGallery([Image("b"), Image("a")], Now.AddMinutes(3));
+
+        Keys(product).ShouldBe(["products/s/b.jpg", "products/s/a.jpg"], "a reorder is a change");
+        product.DomainEvents.Count.ShouldBe(2);
+
+        product.SetGallery([], Now.AddMinutes(4));
+
+        product.Gallery.ShouldBeEmpty();
+        product.DomainEvents.Count.ShouldBe(3);
+        product.LastEventAt.ShouldBe(Now, "a local event is not one ADR-075 orders");
+    }
+
+    [Fact]
+    public void An_image_the_gallery_holds_keeps_its_row_and_a_new_one_is_added()
+    {
+        Product product = Sold();
+        product.SetGallery([Image("a")], Now);
+        GalleryImage held = product.Gallery.Single();
+
+        product.SetGallery([Image("c"), Image("a")], Now);
+
+        product.Gallery.ShouldContain(held, "a held key is kept, not replaced, so its row is updated in place");
+        held.Position.ShouldBe(1);
+        Keys(product).ShouldBe(["products/s/c.jpg", "products/s/a.jpg"]);
+    }
+
+    [Fact]
+    public void A_drafts_gallery_raises_nothing_and_a_withdrawn_products_is_refused()
+    {
+        Product draft = Drafted();
+
+        draft.SetGallery([Image("a")], Now);
+
+        draft.Gallery.ShouldHaveSingleItem();
+        draft.DomainEvents.ShouldBeEmpty();
+
+        Product withdrawn = Sold();
+        withdrawn.Withdraw(Now);
+        Should.Throw<DomainException>(() => withdrawn.SetGallery([Image("a")], Now));
+    }
+
+    [Fact]
+    public void A_gallery_too_long_or_naming_an_image_twice_is_a_bug_the_aggregate_refuses()
+    {
+        GalleryImage[] tooMany = [.. Enumerable.Range(0, Product.MaxGalleryImages + 1).Select(i => Image($"{i}"))];
+
+        Should.Throw<DomainException>(() => Sold().SetGallery(tooMany, Now));
+        Should.Throw<DomainException>(() => Sold().SetGallery([Image("a"), Image("a")], Now));
+        Should.Throw<DomainException>(() => new GalleryImage(" ", "https://images.test/a.jpg"));
+        Should.Throw<DomainException>(() => new GalleryImage("products/s/a.jpg", ""));
+    }
 }
