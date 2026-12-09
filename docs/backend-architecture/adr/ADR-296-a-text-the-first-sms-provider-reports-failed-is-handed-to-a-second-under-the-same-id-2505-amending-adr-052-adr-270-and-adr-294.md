@@ -1,4 +1,4 @@
-# ADR-296 — A text the first SMS provider reports failed is handed to a second under the same id (#2505), amending ADR-052, ADR-270 and ADR-294
+# ADR-296 — A text the first SMS provider reports failed is handed to a second under the same id (#2505), amending ADR-052, ADR-175, ADR-270 and ADR-294
 
 **Decision.** Notifications' worker may name a second SMS provider beside
 the first, `Sms__Fallback__BaseUrl` and `Sms__Fallback__ApiKey`, both or
