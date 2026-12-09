@@ -1,6 +1,6 @@
 namespace Catalog.Domain.Products;
 
-/// <summary>Whether a product is on sale yet; its withdrawal is a column of its own, which a draft may have.</summary>
+/// <summary>Whether a person has published the product; its withdrawal is a column of its own, as a draft's.</summary>
 /// <remarks>No member is zero, so EF Core never reads one as unset and leaves the column's default (ADR-292).</remarks>
 public enum ProductStatus
 {
