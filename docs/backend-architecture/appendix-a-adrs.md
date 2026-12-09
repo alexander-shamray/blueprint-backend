@@ -295,6 +295,7 @@ decision looks wrong.
 | **ADR-286** | [An order's address carries the delivery details and coordinates, and an erasure clears them with it (#2504), amending ADR-272](adr/ADR-286-an-orders-address-carries-the-delivery-details-and-an-erasure-clears-them-2504-amending-adr-272.md) |
 | **ADR-287** | [A worker's holders and retention limit are Privacy chart values, held empty by ADR-126 until the commit that reads them (#2512), amending ADR-126, ADR-127 and ADR-276](adr/ADR-287-a-workers-holders-and-retention-limit-are-privacy-chart-values-held-empty-by-adr-126-2512.md) |
 | **ADR-288** | [A service outside the platform has a Redis user of its own, limited to its key prefix, declared in a file its adopter keeps and that users.conf includes (#2571), amending ADR-278](adr/ADR-288-a-service-outside-the-platform-has-a-redis-user-of-its-own-limited-to-its-key-prefix-2571-amending-adr-278.md) |
+| **ADR-289** | [An unset worker's retention limit is refused at start once a worker's holder is named (#2584), amending ADR-287](adr/ADR-289-an-unset-workers-retention-limit-is-refused-at-start-once-a-workers-holder-is-named-2584-amending-adr-287.md) |
 
 ---
 
