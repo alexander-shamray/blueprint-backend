@@ -209,8 +209,8 @@ holds every row to what its host's code publishes, consumes and accepts.
 
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
-| **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
+| **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed` | `StockLevelChanged` | — |
+| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
 | **Inventory** | StockItem, Reservation | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -805,7 +805,10 @@ slow Catalog would make Ordering look down.
 Prices are Catalog's. `IProductPriceReader` is implemented by
 `ProjectedPriceReader`, in `Ordering.Infrastructure/Persistence/`, over
 `ordering.ProductPrices`, which Catalog's `ProductPublished`, `PriceChanged`
-and `ProductDiscontinued` keep current. The gRPC pricing client of
+and `ProductDiscontinued` keep current, less each product whose row in
+`ordering.ProductSuspensions` says suspended, a mark only `ProductSuspended`
+and `ProductResumed` move ([ADR-291](adr/ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md)).
+The gRPC pricing client of
 [§9.7](09-messaging.md) is a different caller, the BFF's.
 `PublishProductValidator` and its rule for a name are
 [ADR-085](adr/ADR-085-a-published-products-name-is-visible-text-and-its-thumbnail-is-https-from-a-host-the-seller-chooses.md)'s, and its rule for an image is
@@ -854,6 +857,7 @@ history query at either level.
 | `ordering.Products` | Catalog's `ProductPublished`, from the broker | The same query, to resolve the ids a summary stores |
 | `ordering.ProductPrices` | Catalog's `PriceChanged`, `ProductPublished` and `ProductDiscontinued` | `IProductPriceReader`, on the write path |
 | `ordering.ProductWithdrawals` | Catalog's `ProductDiscontinued` | The price upsert, which consults it and nothing else reads |
+| `ordering.ProductSuspensions` | Catalog's `ProductSuspended` and `ProductResumed` | `IProductPriceReader`, which leaves out a product it marks |
 
 `OrderSummaryProjection` implements `IProjectionHandler<T>`, for Ordering's own
 events, and `ProductPriceProjection` implements `IIntegrationEventHandler<T>`,
@@ -900,7 +904,7 @@ namespace per owning service and version, and every event is an
 | Inventory | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `ReserveStock`, `ReleaseStock` |
 | Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | Shipping | `ShipmentDispatched`, `ShipmentDelivered` | |
-| Catalog | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged` | |
+| Catalog | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed` | |
 | Privacy | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `PersonalDataDeleteCompleted` |
 
 [E.1.1](#e11-32-the-service-responsibilities-table)'s Accepts and Consumes columns are the owner of
@@ -950,8 +954,9 @@ The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
 go to the first, `AuthorisePayment` to the second, and the four Ordering
 commands, which the saga sends to its own service, to the third. The
-projection endpoint carries three of Catalog's events, `ProductPublished`,
-`PriceChanged` and `ProductDiscontinued`, into Ordering's price projection;
+projection endpoint carries five of Catalog's events, `ProductPublished`,
+`PriceChanged`, `ProductDiscontinued`, `ProductSuspended` and
+`ProductResumed`, into Ordering's price projection;
 the stock-events endpoint carries `StockReserved` to the consumer that records
 it on the aggregate, and the saga's queue carries it to the
 machine.
