@@ -80,7 +80,7 @@ public sealed class Order : AggregateRoot<OrderId>
     {
         if (quantity <= 0)
             throw new DomainException("Quantity must be positive.");
-        // The column holds this many places and would round a finer quantity without a word (ADR-282).
+        // The column holds this many places and would round a finer one without a word (ADR-268, ADR-282).
         if (decimal.Round(quantity, UnitsOfMeasure.MaxDecimalPlaces) != quantity)
             throw new DomainException("A quantity has no more decimal places than any unit allows.");
         if (unitPrice.Currency != _currency)
@@ -114,7 +114,7 @@ public sealed class Order : AggregateRoot<OrderId>
     {
         EnsureStatus(OrderStatus.AwaitingPayment);
         Status = OrderStatus.Confirmed;
-        // Total and Lines are required by the V2.OrderConfirmed contract (§9.1);
+        // Total and Lines are required by the V2.OrderConfirmed contract (§9.1, ADR-282);
         // the mapper has only the event to work from.
         Raise(
             new OrderConfirmedDomainEvent(

@@ -1358,8 +1358,9 @@ reference domain:
   services whose own source addresses it
   ([ADR-036](adr/ADR-036-the-broker-has-a-per-service-identity.md)).
 - **Forging the seeding `OrderPlaced`** needs `write` on
-  `Common.Contracts.Ordering.V1:OrderPlaced`, which only Ordering's account
-  holds. The event is one Ordering's own saga and Notifications both consume.
+  `Common.Contracts.Ordering.V2:OrderPlaced`, or on version 1's while the saga
+  still takes it, which only Ordering's account holds. The event is one
+  Ordering's own saga and Notifications both consume.
 
 ### E.6.8 The worker clients
 
