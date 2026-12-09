@@ -1295,8 +1295,10 @@ Rules for the read side:
 
   There are two exceptions, both narrow. One is a collection its own write
   bounds: the save that would pass the bound is refused, so the read is never
-  larger than a page
-  ([ADR-272](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md)).
+  larger than that bound, a page for a customer's addresses
+  ([ADR-272](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md))
+  and `Category.MaxCategories` for the catalogue's category tree
+  ([ADR-297](adr/ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
   The other has exactly one instance: a query the caller
   bounds by *enumerating* what it wants — in the reference domain, Catalog's
   `GetPrices`
@@ -1328,9 +1330,11 @@ listing's row and the product's text**
 and description in every locale the product has one for, which a product's
 page shows and a list does not
 ([ADR-284](adr/ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md)),
-then the unit it is sold in, its attributes, and the price per kilogram or
-litre the handler computes from them on every read
-([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)).
+then its attributes, and the price per kilogram or litre the handler
+computes on every read from the unit it is sold in and the net content
+([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)),
+which the listing's row carries too, and its category
+([ADR-297](adr/ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
 Its seller and its withdrawal are the seller's own reads'. The rule above
 asks for the shape the caller needs, and the page needs more than the row,
 so the detail record is its own type rather than the row widened for every
@@ -1364,6 +1368,11 @@ product keeps its own currency. A search that matches nothing reads every
 row, whatever its length, so `Q` has no minimum, and the gateway's anonymous
 budget is what bounds how often a caller asks
 ([ADR-220](adr/ADR-220-the-anonymous-product-searchs-whole-table-read-is-bounded-by-the-gateways-anonymous-rate-limit-2215-amending-adr-073.md)).
+`Category` narrows the list to a category and every one under it, and the
+cursor carries it too; a category's page seeks a `(CategoryId, …, Id)` index
+once per category under it and sorts what those seeks return, and each row
+carries the price per kilogram or litre the page computes
+([ADR-297](adr/ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
 
 ## 6.6 The progression — escalating to a physical split
 

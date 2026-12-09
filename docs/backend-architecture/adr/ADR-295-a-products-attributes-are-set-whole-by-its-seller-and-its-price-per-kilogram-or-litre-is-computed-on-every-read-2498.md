@@ -55,6 +55,13 @@ without a word. An external system's sync cannot set the attributes yet, and the
 seeder's products have none. The gallery, the category tree and listing by
 category are #2498's still, each its own change on ADR-284's rule.
 
+**Amended by
+[ADR-297](ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)**:
+the listing's row now carries `PricePerKilogramOrLitre`, computed as the
+page's is, so the first consequence above no longer holds; and the category
+tree and listing by category are built, so of the last consequence's three
+only the gallery is #2498's still.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
