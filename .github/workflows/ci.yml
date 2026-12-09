@@ -845,8 +845,8 @@ jobs:
     needs: changes
     runs-on: ubuntu-latest
     # Forty green runs before 2026-10-09 took at most 5.4 minutes here and 6.2
-    # in the slowest integration shard, so 30 fails a hanging test in half an
-    # hour rather than at GitHub's default of 360.
+    # in the slowest integration shard, so 30 leaves Directory.Build.props'
+    # TestHangLimit room to end a hung test, and ends any other hang itself.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1131,15 +1131,11 @@ jobs:
         # first attempt's results go, or the stage gate would count them twice.
         run: |
           set -o pipefail
-          # A silent test process would otherwise run to the job's timeout and
-          # name nothing. Ten minutes with no test ending, far above any passing
-          # test, has the hang-dump extension dump and kill it, naming the test.
-          # The dump is full: a mini one holds no managed heap, and an awaited
-          # hang, the usual one here, shows on no thread's stack.
+          # A hung test ends at Directory.Build.props' TestHangLimit, not the
+          # job's timeout, and its dump lands in the results directory.
           stage() {
             dotnet test Platform.slnx --no-build -c Release --filter "$FILTER" --ignore-exit-code 8 \
               --coverlet --coverlet-output-format cobertura \
-              --hangdump --hangdump-timeout 10m --hangdump-type Full \
               --report-trx --results-directory ./TestResults/integration
           }
           if stage 2>&1 | tee first-attempt.log; then exit 0; fi

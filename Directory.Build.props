@@ -102,6 +102,14 @@
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --coverlet-include [*.Domain]* --coverlet-file-prefix $(MSBuildProjectName)</TestingPlatformCommandLineArguments>
   </PropertyGroup>
 
+  <!-- Every run ends its own hang, far above any passing test, with a dump. It is full, as an awaited hang shows on
+       no thread's stack and a mini dump has no managed heap. The runner refuses a second timeout on the command line,
+       so a longer one, for a debugger, is this property. -->
+  <PropertyGroup Label="Test hang limit" Condition="$(MSBuildProjectName.EndsWith('Tests'))">
+    <TestHangLimit Condition="'$(TestHangLimit)' == ''">10m</TestHangLimit>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --hangdump --hangdump-timeout $(TestHangLimit) --hangdump-type Full</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+
   <!--
     ADR-263's published set: by directory, so a new block joins unasked, less
     the assistant's two, which carry a Version of their own (ADR-149). CI passes
