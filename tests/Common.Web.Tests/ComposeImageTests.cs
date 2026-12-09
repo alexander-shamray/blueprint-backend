@@ -46,7 +46,7 @@ public class ComposeImageTests
     [InlineData("sql")]
     [InlineData("redis-cache")]
     [InlineData("redis-coordination")]
-    [InlineData("keycloak")]
+    [InlineData("sms-simulator")]
     public void The_shipped_baseline_names_an_image_for_every_service_a_fixture_starts(string service) =>
         ComposeImage.Of(service).ShouldNotBeNullOrWhiteSpace();
 
@@ -63,6 +63,22 @@ public class ComposeImageTests
         Should
             .Throw<InvalidOperationException>(() => ComposeImage.BaseOf(dockerfile))
             .Message.ShouldContain("base images");
+
+    [Fact]
+    public void The_last_stage_is_the_image_a_multi_stage_dockerfile_runs() =>
+        ComposeImage
+            .LastBaseOf(["FROM builder:1@sha256:00 AS build", "RUN true", "FROM runtime:2", "COPY --from=build a b"])
+            .ShouldBe("runtime:2");
+
+    [Fact]
+    public void A_dockerfile_with_no_stage_has_no_last_one() =>
+        Should
+            .Throw<InvalidOperationException>(() => ComposeImage.LastBaseOf(["RUN true"]))
+            .Message.ShouldContain("no base image");
+
+    [Fact]
+    public void The_keycloak_fixtures_run_the_stock_image_the_phone_sign_in_image_is_built_on() =>
+        ComposeImage.Keycloak().ShouldStartWith("quay.io/keycloak/keycloak:");
 
     [Fact]
     public void The_shipped_broker_context_starts_from_a_stock_broker_image() =>

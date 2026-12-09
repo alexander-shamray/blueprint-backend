@@ -46,15 +46,6 @@ services:
       - ../push-simulator/mappings:/app/__admin/mappings:ro
     ports: [ "127.0.0.1:5192:80" ]
 
-  # The SMS provider's neutral protocol, scripted by the number's prefix (../sms-simulator/README.md), under the push
-  # simulator's rules for its mappings, its tag and its port.
-  sms-simulator:
-    image: sheyenrath/wiremock.net:2.31.0
-    command: [ "--ReadStaticMappings", "true" ]
-    volumes:
-      - ../sms-simulator/mappings:/app/__admin/mappings:ro
-    ports: [ "127.0.0.1:5193:80" ]
-
   notifications-worker:
     image: ${BLUEPRINT_REGISTRY:-blueprint.local}/notifications-worker:${BLUEPRINT_TAG:-local}
     build:

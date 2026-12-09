@@ -43,7 +43,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
     private static readonly string[] SupportedLocales = ["en"];
 
     private readonly KeycloakContainer _keycloak = TestcontainersWarmUp.Build(() =>
-        new KeycloakBuilder(ComposeImage.Of("keycloak"))
+        new KeycloakBuilder(ComposeImage.Keycloak())
             .WithUsername(AdminUser)
             .WithPassword(AdminPassword)
             .WithResourceMapping(

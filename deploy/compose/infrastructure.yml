@@ -46,8 +46,8 @@ services:
       interval: 10s
       retries: 5
 
-  # Built rather than pulled, and the only infrastructure service that is
-  # (§14.1). rabbitmq/Dockerfile adds the delayed message exchange plugin
+  # Built rather than pulled, as Keycloak below is and no other
+  # infrastructure service (§14.1). rabbitmq/Dockerfile adds the delayed message exchange plugin
   # §9.6's saga timeouts are scheduled through (ADR-021); the base image
   # is still an official tag, one line inside it.
   rabbitmq:
@@ -71,8 +71,11 @@ services:
       start_interval: 2s
       retries: 3
 
+  # Built rather than pulled: the image §14.1 pins, with ADR-301's phone
+  # sign-in authenticator in its providers, from the Dockerfile beside it.
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2-4
+    build:
+      context: ../keycloak/phone-sign-in
     command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -91,6 +94,12 @@ services:
       # Turns on /health/ready, on the management port, which is what the
       # healthcheck below reads. Off by default.
       KC_HEALTH_ENABLED: "true"
+      # ADR-301's provider options: the simulator below and its local key,
+      # and +999, the calling code its scripted numbers use and E.164 gives
+      # nobody. Plain HTTP is accepted only because this is start-dev.
+      KC_SPI_AUTHENTICATOR__PHONE_SIGN_IN__SMS_BASE_URL: "http://sms-simulator/"
+      KC_SPI_AUTHENTICATOR__PHONE_SIGN_IN__SMS_API_KEY: "local-dev-sms"
+      KC_SPI_AUTHENTICATOR__PHONE_SIGN_IN__COUNTRY_CODES: "999"
     ports: [ "127.0.0.1:8080:8080" ]
     volumes: [ ./keycloak/realm-export.json:/opt/keycloak/data/import/realm.json:ro ]
     # The image has a shell but no curl or wget, so the check is a bash TCP
@@ -106,6 +115,18 @@ services:
       timeout: 5s
       retries: 30
       start_period: 20s
+
+  # The SMS provider's neutral protocol, scripted by the number's prefix
+  # (sms-simulator/README.md). Here rather than in Notifications' unit since
+  # Keycloak sends sign-in codes through it too (ADR-301). The mappings are the
+  # ones the adapters' tests load, the tag is Directory.Packages.props'
+  # WireMock.Net pin, which a test holds, and it publishes on loopback alone.
+  sms-simulator:
+    image: sheyenrath/wiremock.net:2.31.0
+    command: [ "--ReadStaticMappings", "true" ]
+    volumes:
+      - ./sms-simulator/mappings:/app/__admin/mappings:ro
+    ports: [ "127.0.0.1:5193:80" ]
 
   # ADR-106's local object store: SeaweedFS, because its S3 API takes a pre-signed PUT, scopes a credential pair to
   # a bucket prefix and serves an anonymous read from one prefix alone, which is the §10.8 permission model. Two

@@ -881,6 +881,86 @@ class TheUserProfile(Fixture):
         self.assertEqual(kept["attributes"][0], {"name": "email", "permissions": {"edit": ["admin", "user"]}})
 
 
+class ThePhoneStep(Fixture):
+    """ADR-301's step is an alternative of the browser flow ahead of its forms, where a realm holds its flows."""
+
+    def shipped(self) -> dict:
+        return realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
+
+    @staticmethod
+    def browser_flow(document: dict) -> list[dict]:
+        alias = document.get(realm_check.BROWSER_FLOW_KEY, realm_check.DEFAULT_BROWSER_FLOW)
+        flow = next(f for f in document[realm_check.FLOWS_KEY] if f["alias"] == alias)
+        return flow["authenticationExecutions"]
+
+    def step(self, document: dict) -> dict:
+        return next(e for e in self.browser_flow(document) if e.get("authenticator") == realm_check.PHONE_STEP)
+
+    def test_the_shipped_export_holds_it_as_an_alternative_ahead_of_the_forms(self):
+        """The subject is the file Compose imports, so this is the control for the cases below."""
+        document = self.shipped()
+        forms = next(e for e in self.browser_flow(document) if e.get("flowAlias") == realm_check.FORMS_FLOW)
+        self.assertEqual(self.step(document)["requirement"], "ALTERNATIVE")
+        self.assertLess(self.step(document)["priority"], forms["priority"])
+        self.assertEqual(self.problems(document, realm_check.LOCAL), [])
+
+    def test_a_required_or_conditional_step_is_refused(self):
+        for requirement in ("REQUIRED", "CONDITIONAL", None):
+            with self.subTest(requirement=requirement):
+                document = self.shipped()
+                self.step(document)["requirement"] = requirement
+                found = self.one(document, realm_check.LOCAL)
+                self.assertIn("not ALTERNATIVE", found)
+                self.assertIn("ADR-301", found)
+
+    def test_a_step_after_the_forms_or_with_no_order_is_refused(self):
+        for priority in (30, 31, "28", None):
+            with self.subTest(priority=priority):
+                document = self.shipped()
+                self.step(document)["priority"] = priority
+                self.assertIn("ahead of", self.one(document, realm_check.LOCAL))
+
+    def test_a_step_in_another_flow_is_refused_and_leaves_the_browser_flow_without_it(self):
+        document = self.shipped()
+        step = self.step(document)
+        self.browser_flow(document).remove(step)
+        direct = next(f for f in document[realm_check.FLOWS_KEY] if f["alias"] == "direct grant")
+        direct["authenticationExecutions"].append(step)
+        found = self.problems(document, realm_check.LOCAL)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("'direct grant'", found[0])
+        self.assertIn("holds no", found[1])
+
+    def test_the_browser_flow_is_the_one_the_realm_names(self):
+        document = self.shipped()
+        document[realm_check.BROWSER_FLOW_KEY] = "copied browser"
+        found = self.problems(document, realm_check.LOCAL)
+        self.assertIn("'copied browser'", found[0])
+
+    def test_a_local_export_without_the_step_is_refused_and_a_deployed_one_is_not(self):
+        document = self.shipped()
+        self.browser_flow(document).remove(self.step(document))
+        self.assertIn("holds no", self.one(document, realm_check.LOCAL))
+        self.assertNotIn(realm_check.PHONE_STEP, " ".join(self.problems(document, realm_check.DEPLOYED)))
+
+    def test_a_document_without_flows_is_not_judged_on_them(self):
+        self.assertEqual(self.problems(realm(browser(directAccessGrantsEnabled=True)), realm_check.LOCAL), [])
+
+    def test_flows_that_are_not_a_list_of_flows_are_refused_rather_than_skipped(self):
+        for flows in ({}, "x", [None], [{"authenticationExecutions": {}}], [{"authenticationExecutions": [7]}]):
+            with self.subTest(flows=flows):
+                document = self.shipped()
+                document[realm_check.FLOWS_KEY] = flows
+                self.assertIn("go unjudged", self.one(document, realm_check.LOCAL))
+
+    def test_only_the_keys_the_check_reads_are_held(self):
+        document = json.loads((realm_check.ROOT / realm_check.COMPOSE_REALM).read_text(encoding="utf-8"))
+        kept = realm_check.judged(document)[realm_check.FLOWS_KEY]
+        self.assertTrue(all(set(flow) <= {"alias", "topLevel", "authenticationExecutions"} for flow in kept))
+        self.assertTrue(all(set(e) <= set(realm_check.EXECUTION_FIELDS)
+                            for flow in kept for e in flow["authenticationExecutions"]))
+
+
 class TheTokenWriters(Fixture):
     """Only the commerce-api scope names the audience or writes the permission claim (ADR-077)."""
 

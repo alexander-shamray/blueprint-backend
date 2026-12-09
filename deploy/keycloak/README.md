@@ -164,7 +164,19 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   on Keycloak's default profile, which declares neither and sets no policy, so
   it passes; a deployed realm with no `userProfile` is refused, since
   `read_admin.py` always writes one. The fetch needs `view-realm`, which the
-  account holds already.
+  account holds already. The telephone sign-in writes both on an account it
+  makes, as Keycloak itself and not as the user, so the profile's edit
+  permission does not reach it.
+- **The telephone sign-in is an alternative of the browser flow, ahead of
+  its forms**
+  ([ADR-301](../../docs/backend-architecture/adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)),
+  wherever a realm holds the step: in the flow `browserFlow` names, as
+  `ALTERNATIVE`, at a priority below its one `forms` subflow's
+  (`check_phone_step`). A required step would put every password customer
+  through the telephone, and one after the forms would never be asked for.
+  The local realm must hold it, since the stack ships the extension; a
+  deployed realm need not, and `read_admin.py` fetches no flows, so the check
+  judges an exported realm alone.
 
 ## What it does not check
 
@@ -186,11 +198,13 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   mapper's name, type, claim and the client it names (`MAPPER_FIELDS`,
   `MAPPER_CONFIG`), each scope's name, the scope mappings' subjects and role
   names, each role's name and the role names it composes, each worker's
-  effective scope, and the user profile's policy and each attribute's name and
-  `permissions.edit`. So the rest of a mapper's configuration, the users and
-  their role mappings, the development logins and every client secret
-  are not in the object at all. The profile is realm configuration and is
-  read; the users it describes are not. Those belong
+  effective scope, the user profile's policy and each attribute's name and
+  `permissions.edit`, and the browser flow's name with each flow's alias and
+  its executions' authenticator, subflow, requirement and priority. So the
+  rest of a mapper's configuration, the users and their role mappings, the
+  development logins and every client secret are not in the object at all.
+  The profile is realm configuration and is read; the users it describes are
+  not. Those belong
   to `tests/Common.Web.Tests/RealmImportTests.cs`, which is not superseded.
   The projection is also why no message here can leak a credential: there is
   none to leak.
