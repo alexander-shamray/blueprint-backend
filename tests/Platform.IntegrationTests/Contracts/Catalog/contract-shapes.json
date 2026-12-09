@@ -36,5 +36,17 @@
     "QuantityTolerance": "System.Decimal?",
     "ThumbnailUrl": "required System.String?",
     "Unit": "System.String?"
+  },
+  "Common.Contracts.Catalog.V1.ProductResumed": {
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "ProductId": "required System.Guid"
+  },
+  "Common.Contracts.Catalog.V1.ProductSuspended": {
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "ProductId": "required System.Guid"
   }
 }
