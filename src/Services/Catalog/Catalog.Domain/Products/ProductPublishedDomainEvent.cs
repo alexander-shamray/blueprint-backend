@@ -16,4 +16,5 @@ public sealed record ProductPublishedDomainEvent(
     decimal QuantityStep,
     decimal QuantityTolerance,
     IReadOnlyList<string> Barcodes,
+    IReadOnlyDictionary<string, string> Names,
     DateTimeOffset OccurredAt) : IDomainEvent;

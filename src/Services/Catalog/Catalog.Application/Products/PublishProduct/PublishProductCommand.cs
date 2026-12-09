@@ -20,8 +20,13 @@ public sealed record PublishProductCommand(
     // No external identifier: a product created in one step is not bound (ADR-283).
     IReadOnlyList<string>? Barcodes = null,
     string? AccountingName = null,
-    int? MinimumRemainingShelfLifeDays = null) : ICommand<Result<Guid>>, IIdempotentCommand
+    int? MinimumRemainingShelfLifeDays = null,
+    string? Description = null,
+    IReadOnlyList<LocalisationInput>? Localisations = null) : ICommand<Result<Guid>>, IIdempotentCommand
 {
     /// <summary>Declared, never derived from the type name, so a rename cannot change a live key (§8.5).</summary>
     public static string OperationName => "catalog.product.publish";
 }
+
+/// <summary>A product's name and description in one locale, a BCP 47 tag (ADR-284).</summary>
+public sealed record LocalisationInput(string Locale, string Name, string? Description = null);

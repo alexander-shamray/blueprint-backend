@@ -1,6 +1,5 @@
 using Catalog.Application.Products;
 using Catalog.Application.Products.GetProduct;
-using Catalog.Application.Products.GetProducts;
 using Catalog.Domain.Common;
 using Catalog.Domain.Products;
 using Catalog.Infrastructure.Persistence;
@@ -13,7 +12,7 @@ using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>§6.5's one-product read: the listing's row by id, else <see cref="ProductErrors.NotFound"/>.</summary>
+/// <summary>§6.5's one-product read: the row and its text by id, else <see cref="ProductErrors.NotFound"/>.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifetime
 {
@@ -21,9 +20,15 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private async Task<Guid> SeedAsync(string name)
+    private async Task<Guid> SeedAsync(string name, IReadOnlyCollection<ProductLocalisation>? localisations = null)
     {
-        Product product = Product.Publish(name, null, Money.Of(10m, "EUR"), DateTimeOffset.UtcNow);
+        Product product = Product.Publish(
+            name,
+            null,
+            Money.Of(10m, "EUR"),
+            DateTimeOffset.UtcNow,
+            description: localisations is null ? null : "Solid walnut.\nOiled.",
+            localisations: localisations);
 
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         CatalogDbContext db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
@@ -33,7 +38,7 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
         return product.Id.Value;
     }
 
-    private async Task<Result<ProductSummaryDto>> QueryAsync(Guid productId)
+    private async Task<Result<ProductDetailDto>> QueryAsync(Guid productId)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         IDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
@@ -50,8 +55,8 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
             "INSERT INTO catalog.StockLevels (ProductId, QuantityAvailable, AsOf) VALUES ({0}, 4, SYSDATETIMEOFFSET())",
             reported);
 
-        Result<ProductSummaryDto> withLevel = await QueryAsync(reported);
-        Result<ProductSummaryDto> withoutLevel = await QueryAsync(unreported);
+        Result<ProductDetailDto> withLevel = await QueryAsync(reported);
+        Result<ProductDetailDto> withoutLevel = await QueryAsync(unreported);
 
         withLevel.Value.Name.ShouldBe("Reported");
         withLevel.Value.QuantityAvailable.ShouldBe(4);
@@ -154,11 +159,33 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task The_row_carries_the_description_and_each_localisation_in_locale_order()
+    {
+        Guid id = await SeedAsync(
+            "Walnut desk",
+            [
+                new ProductLocalisation("fr-FR", "Bureau en noyer", null),
+                new ProductLocalisation("de-DE", "Schreibtisch aus Nussbaum", "Massiv.")
+            ]);
+        Guid plain = await SeedAsync("Plain");
+
+        ProductDetailDto product = (await QueryAsync(id)).Value;
+
+        product.Description.ShouldBe("Solid walnut.\nOiled.");
+        product.Localisations.ShouldBe(
+        [
+            new ProductLocalisationDto("de-DE", "Schreibtisch aus Nussbaum", "Massiv."),
+            new ProductLocalisationDto("fr-FR", "Bureau en noyer", null)
+        ]);
+        (await QueryAsync(plain)).Value.Localisations.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task An_unknown_id_is_the_not_found_error()
     {
         await SeedAsync("Present");
 
-        Result<ProductSummaryDto> result = await QueryAsync(Guid.CreateVersion7());
+        Result<ProductDetailDto> result = await QueryAsync(Guid.CreateVersion7());
 
         result.IsFailure.ShouldBeTrue();
         result.Error.ShouldBe(ProductErrors.NotFound);

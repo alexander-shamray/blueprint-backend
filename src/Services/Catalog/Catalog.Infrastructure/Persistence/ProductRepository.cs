@@ -6,10 +6,13 @@ namespace Catalog.Infrastructure.Persistence;
 /// <summary>§5.6's implementation half, matching the port.</summary>
 internal sealed class ProductRepository(CatalogDbContext db) : IProductRepository
 {
-    /// <summary>With its barcodes, since both replacing them and withdrawing act on the whole set (§5.6).</summary>
+    /// <summary>Whole, since replacing barcodes and withdrawing act on the whole set (§5.6).</summary>
+    /// <remarks>Split, so the two collections are read side by side rather than as their product (§7.2).</remarks>
     public Task<Product?> GetAsync(ProductId id, CancellationToken ct) =>
         db.Set<Product>()
             .Include(p => p.Barcodes)
+            .Include(p => p.Localisations)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(p => p.Id == id, ct);
 
     public void Add(Product product) => db.Add(product);

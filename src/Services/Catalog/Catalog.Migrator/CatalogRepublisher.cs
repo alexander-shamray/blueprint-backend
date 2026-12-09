@@ -87,8 +87,8 @@ public sealed class CatalogRepublisher(
         }
     }
 
-    // Every product was published, so every product gets this row; it carries the price and identifiers it has now,
-    // stamped as it was published, and a newer row in Ordering wins over it (§6.6's strict comparison).
+    // Every product was published, so every product gets this row; it carries the price, identifiers and names it has
+    // now, stamped as it was published, and a newer row in Ordering wins over it (§6.6's strict comparison).
     private Task<int> StagePublishedAsync(bool all, Guid id, DateTimeOffset now, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(
             $"""
@@ -112,7 +112,8 @@ public sealed class CatalogRepublisher(
                         QuantityStep      = p.QuantityStep,
                         QuantityTolerance = p.QuantityTolerance,
                         ExternalId        = p.ExternalId,
-                        Barcodes          = JSON_QUERY(p.Barcodes)
+                        Barcodes          = JSON_QUERY(p.Barcodes),
+                        Names             = JSON_QUERY(p.Names)
                     FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES
                 ),
                 'Broker',
@@ -131,7 +132,8 @@ public sealed class CatalogRepublisher(
                     q.QuantityStep,
                     q.QuantityTolerance,
                     q.ExternalId,
-                    b.Barcodes
+                    b.Barcodes,
+                    n.Names
                 FROM catalog.Products q
                 CROSS APPLY (
                     SELECT Barcodes = CONCAT(
@@ -142,6 +144,25 @@ public sealed class CatalogRepublisher(
                     FROM catalog.ProductBarcodes c
                     WHERE c.ProductId = q.Id
                 ) AS b
+                CROSS APPLY (
+                    -- NCHAR, since a brace in this string would be an interpolation.
+                    SELECT Names = CONCAT(
+                        NCHAR(123),
+                        STRING_AGG(
+                            CONVERT(
+                                nvarchar(max),
+                                CONCAT(
+                                    N'"',
+                                    STRING_ESCAPE(l.Locale, 'json'),
+                                    N'":"',
+                                    STRING_ESCAPE(l.Name, 'json'),
+                                    N'"')),
+                            N',')
+                            WITHIN GROUP (ORDER BY l.Locale),
+                        NCHAR(125))
+                    FROM catalog.ProductLocalisations l
+                    WHERE l.ProductId = q.Id
+                ) AS n
                 WHERE {all} = 1
                     OR q.Id = {id}
             ) AS p;
