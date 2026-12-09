@@ -211,10 +211,13 @@ before anything else:
   decision (`tls`, `credential`, `rejected`), which backs off and waits for a
   fix rather than clearing on its own.
 - **`sms`** — an SMS notice waiting on the SMS provider, which is down or
-  refusing. `notifications.sms.unavailable` by `cause` reads as the relay's
-  counter does: `transient` is an outage, `credential` is `Sms__ApiKey` to fix
-  and `rejected` is an answer the protocol does not define, from a wrong
-  address or a connector that breaks it.
+  refusing. `notifications.sms.unavailable` by `provider` and `cause` reads
+  as the relay's counter does: `transient` is an outage, `credential` is
+  `Sms__ApiKey` to fix, or `Sms__Fallback__ApiKey` where `provider` is
+  `fallback`, and `rejected` is an answer the protocol does not define, from
+  a wrong address or a connector that breaks it. A text waits on the provider
+  it is with: an outage of the first is never handed to the second
+  ([ADR-295](../backend-architecture/adr/ADR-295-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)).
 - **`devices`** — a push notice past its order record that has not fanned
   out: its device rows or, for the language, the contact read. With Keycloak
   healthy this is the database, and the worker's "failed; the row backs off"
@@ -241,7 +244,7 @@ max by (step) (notifications_waiting)
 
 sum by (cause) (increase(notifications_mail_unavailable_total[30m]))
 
-sum by (cause) (increase(notifications_sms_unavailable_total[30m]))
+sum by (provider, cause) (increase(notifications_sms_unavailable_total[30m]))
 
 sum by (provider, cause) (increase(notifications_push_unavailable_total[30m]))
 
