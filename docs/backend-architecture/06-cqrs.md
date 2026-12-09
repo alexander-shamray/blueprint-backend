@@ -1312,13 +1312,17 @@ Rules for the read side:
   behaviour.
 
 **Here, in the reference domain, Catalog's one-product read returns the
-listing's row** ([E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)).
+listing's row and the product's text**
+([E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)).
 `GET /v1/catalog/products/{id}` is `GetProductQuery`, and it answers with
-`ProductSummaryDto` because the aggregate holds nothing a buyer needs that row
-leaves out — its seller and its withdrawal are the seller's own reads':
-the rule above asks for the shape the caller needs, both callers need this
-one, and a second record with the same members would be two types to keep in
-step. `QuantityAvailable` keeps the listing's meaning —
+`ProductDetailDto`: the listing's members, then the description and the name
+and description in every locale the product has one for, which a product's
+page shows and a list does not
+([ADR-284](adr/ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md)).
+Its seller and its withdrawal are the seller's own reads'. The rule above
+asks for the shape the caller needs, and the page needs more than the row,
+so the detail record is its own type rather than the row widened for every
+list. `QuantityAvailable` keeps the listing's meaning —
 `null` is a level Inventory has never reported, not zero. An unknown id is
 `ProductErrors.NotFound`, returned through `Result<T>` so the 404 carries its
 `code` ([§10.5](10-api-gateway.md)), and so is a withdrawn product: both

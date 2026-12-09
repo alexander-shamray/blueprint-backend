@@ -290,6 +290,7 @@ decision looks wrong.
 | **ADR-281** | [A payment on delivery nobody reports on is counted from its opening and alerted on (#2533), amending ADR-256 and ADR-271](adr/ADR-281-a-payment-on-delivery-nobody-reports-on-is-counted-from-its-opening-and-alerted-on-2533-amending-adr-256-and-adr-271.md) |
 | **ADR-282** | [Version 2 of four contracts carries decimal quantities, and a message is published in one version (#2485), amending ADR-012](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md) |
 | **ADR-283** | [A product carries an external system's identifiers, and a bound one takes no hand edit (#2521), amending ADR-074, ADR-075 and ADR-090](adr/ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md) |
+| **ADR-284** | [ProductPublished carries only what its subscribers store, and a product has a name and a description per locale (#2498), amending ADR-090](adr/ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md) |
 
 ---
 
