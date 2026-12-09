@@ -19,7 +19,7 @@ localisation per locale. A description is visible text and line feeds, up to
 `Product.MaxDescriptionLength`. Both are set at publication and, like the name,
 changed by nothing yet. `ProductPublished` gains the optional `Names`, the name
 per locale keyed by tag. `GET /v1/catalog/products/{id}` answers with
-`ProductDetailDto`, the listing's row with the description and every
+`ProductPageDto`, the listing's row with the description and every
 localisation in locale order, and the seller's own read carries both too; the
 caller picks its locale from what it is sent. The cached row's key moves to its
 next version, since its shape changed.
