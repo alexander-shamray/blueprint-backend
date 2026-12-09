@@ -51,7 +51,7 @@ again
 ([ADR-283](ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)),
 so a bound product's text waits for that change. The listing still shows `Name`
 alone, so a buyer in another locale reads the product's own name in a list and
-the localised one on its page until the category listing takes a locale. The
+the localised one on its page until `GetProductsQuery` takes a locale. The
 detail read is wider than the listing's row, and the cache holds a product's
 text in every locale at once.
 
