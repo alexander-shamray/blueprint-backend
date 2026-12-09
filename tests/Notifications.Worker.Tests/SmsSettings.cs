@@ -31,6 +31,14 @@ internal static class SmsSettings
             [SmsRegistration.ApiKeyKey] = Key
         };
 
+    /// <summary>A first provider at <paramref name="baseUrl"/> and a second to fall back to (ADR-295).</summary>
+    public static Dictionary<string, string?> At(string baseUrl, string fallbackUrl) =>
+        new(At(baseUrl))
+        {
+            [SmsRegistration.FallbackBaseUrlKey] = fallbackUrl,
+            [SmsRegistration.FallbackApiKeyKey] = Key
+        };
+
     /// <summary>The production registration over an environment, logging to <paramref name="logs"/>.</summary>
     public static ServiceCollection Registered(
         string environment,

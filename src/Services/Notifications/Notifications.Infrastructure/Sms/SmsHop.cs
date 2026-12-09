@@ -15,6 +15,11 @@ public static class SmsHop
     /// <summary>The name the resilience options are filed under (§9.7).</summary>
     public const string ResilienceOptionsName = $"{ClientName}-standard";
 
+    /// <summary>The second provider's client, on these figures behind a breaker of its own (ADR-295).</summary>
+    public const string FallbackClientName = "sms-fallback";
+
+    public const string FallbackResilienceOptionsName = $"{FallbackClientName}-standard";
+
     /// <summary>Above §9.7's band, as a third party's is: nothing waits on this hop, and the row backs off.</summary>
     public static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(8);
 

@@ -350,9 +350,11 @@ public class NotificationTests
         return [suppressed, undeliverable, sent, optedOut, delivered, notDelivered, unconfirmed];
     }
 
-    private static Notification Accepted()
+    private static Notification Accepted(bool erased = false)
     {
         Notification text = Pending(channel: ConsentVocabulary.Sms);
+        if (!erased)
+            text.AssignCustomer(Guid.CreateVersion7()).ShouldBeTrue();
         text.StartSend(1, "en", null, Now).ShouldBeTrue();
         text.Accept(Later).ShouldBeTrue();
         return text;
@@ -418,5 +420,34 @@ public class NotificationTests
         text.Reason.ShouldBe(reason, because);
         text.CompletedAt.ShouldBe(Later, because);
         end(Pending(channel: ConsentVocabulary.Sms)).ShouldBeFalse("only an accepted text has a status to end it");
+    }
+
+    [Fact]
+    public void A_failed_text_falls_back_once_and_is_pending_again_under_its_intent()
+    {
+        Notification text = Accepted();
+
+        text.FallBack(Later).ShouldBeTrue();
+
+        text.Status.ShouldBe(NotificationStatus.Pending);
+        text.FellBack.ShouldBeTrue();
+        text.NextAttemptAt.ShouldBe(Later, "the second provider is asked at the next pass");
+        text.LockedUntil.ShouldBeNull();
+        text.SendStartedAt.ShouldBe(Now, "a resend under the stamped text, not a new intent");
+        text.CompletedAt.ShouldBeNull();
+        text.Accept(Later).ShouldBeTrue("the second's accept is read as the first's was");
+        text.FallBack(Later).ShouldBeFalse("the second provider's answer is the last");
+    }
+
+    [Fact]
+    public void Only_an_accepted_text_falls_back()
+    {
+        Notification started = Pending(channel: ConsentVocabulary.Sms);
+        started.StartSend(1, "en", null, Now).ShouldBeTrue();
+
+        started.FallBack(Later).ShouldBeFalse("a refusal is the recipient's word, never handed on");
+        Pending(channel: ConsentVocabulary.Sms).FallBack(Later).ShouldBeFalse("no provider was asked");
+        Accepted(erased: true).FallBack(Later).ShouldBeFalse("an anonymised row is evidence, not a send owed");
+        Terminals().ShouldAllBe(n => !n.FallBack(Later), "an ended row stays ended");
     }
 }
