@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Shipping.Application.Addresses;
 using Shipping.Application.Carrier;
@@ -16,6 +17,12 @@ public sealed class DeliveryAddressStoreTests(ServiceFixture fixture) : IAsyncLi
     private static readonly DeliveryAddress Kazakh =
         new("Абай даңғылы 1, ә ғ қ ң ө ұ ү һ і", "пәтер 12", "Алматы", "050000", "KZ");
 
+    /// <summary>The same address with every detail ADR-290 carries, the comment in the same script.</summary>
+    private static readonly DeliveryAddress Detailed = Kazakh with
+    {
+        Details = new DeliveryDetails("12", "3", "ground", "4521#", "Қоңырау шалыңыз", true, 43.238949m, -76.945465m)
+    };
+
     private static readonly DateTimeOffset Now = new(2026, 9, 22, 12, 0, 0, TimeSpan.Zero);
 
     public ValueTask InitializeAsync() => new(fixture.ResetAsync());
@@ -33,6 +40,40 @@ public sealed class DeliveryAddressStoreTests(ServiceFixture fixture) : IAsyncLi
         await SaveAsync(order, Guid.CreateVersion7(), Kazakh);
 
         (await ReadAsync(order)).ShouldBe(Kazakh);
+    }
+
+    [Fact]
+    public async Task An_address_with_its_delivery_details_round_trips_through_the_table()
+    {
+        OrderId order = new(Guid.CreateVersion7());
+
+        await SaveAsync(order, Guid.CreateVersion7(), Detailed);
+
+        (await ReadAsync(order)).ShouldBe(Detailed);
+    }
+
+    [Fact]
+    public async Task A_later_save_without_details_clears_the_ones_an_earlier_save_stored()
+    {
+        OrderId order = new(Guid.CreateVersion7());
+        await SaveAsync(order, Guid.CreateVersion7(), Detailed);
+
+        // The update names every column, so the copy is the latest answer whole and never a blend of two.
+        await SaveAsync(order, Guid.CreateVersion7(), Kazakh, Now.AddMinutes(1));
+
+        (await ReadAsync(order)).ShouldBe(Kazakh);
+    }
+
+    [Fact]
+    public async Task Half_a_pair_of_coordinates_is_refused_by_the_table()
+    {
+        OrderId order = new(Guid.CreateVersion7());
+        await SaveAsync(order, Guid.CreateVersion7(), Detailed);
+
+        // The check Ordering's order holds (ADR-286), held by the copy too (ADR-290).
+        await Should.ThrowAsync<SqlException>(() => fixture.ExecuteAsync(
+            "UPDATE shipping.DeliveryAddresses SET Longitude = NULL WHERE OrderId = {0};",
+            order.Value));
     }
 
     [Fact]
@@ -100,9 +141,9 @@ public sealed class DeliveryAddressStoreTests(ServiceFixture fixture) : IAsyncLi
     {
         OrderId order = new(Guid.CreateVersion7());
         Guid customer = Guid.CreateVersion7();
-        await SaveAsync(order, customer, Kazakh);
+        await SaveAsync(order, customer, Detailed);
 
-        // §11.7's erasure statement, named beside the table as ADR-052 asks.
+        // §11.7's erasure statement, named beside the table as ADR-052 asks; the details go with the row (ADR-290).
         await fixture.ExecuteAsync("DELETE FROM shipping.DeliveryAddresses WHERE CustomerId = {0};", customer);
 
         (await ReadAsync(order)).ShouldBeNull();
@@ -114,7 +155,10 @@ public sealed class DeliveryAddressStoreTests(ServiceFixture fixture) : IAsyncLi
         string[] columns = await fixture.ColumnsAsync("shipping", "DeliveryAddresses");
 
         columns.ShouldBe(
-            ["OrderId", "CustomerId", "Line1", "Line2", "City", "PostalCode", "Country", "FetchedAt"],
+            [
+                "OrderId", "CustomerId", "Line1", "Line2", "City", "PostalCode", "Country", "Apartment", "Entrance",
+                "Floor", "EntryCode", "CourierComment", "LeaveAtDoor", "Latitude", "Longitude", "FetchedAt"
+            ],
             ignoreOrder: true,
             "the shipment's own record holds no personal data, so a column added here is a decision");
 
@@ -124,6 +168,14 @@ public sealed class DeliveryAddressStoreTests(ServiceFixture fixture) : IAsyncLi
         (await ColumnShapeAsync("Line2")).ShouldBe("nvarchar(200) NULL");
         (await ColumnShapeAsync("City")).ShouldBe("nvarchar(100)");
         (await ColumnShapeAsync("PostalCode")).ShouldBe("nvarchar(32)");
+        (await ColumnShapeAsync("Apartment")).ShouldBe("nvarchar(20) NULL");
+        (await ColumnShapeAsync("Entrance")).ShouldBe("nvarchar(20) NULL");
+        (await ColumnShapeAsync("Floor")).ShouldBe("nvarchar(20) NULL");
+        (await ColumnShapeAsync("EntryCode")).ShouldBe("nvarchar(50) NULL");
+        (await ColumnShapeAsync("CourierComment")).ShouldBe("nvarchar(500) NULL");
+        (await ColumnShapeAsync("LeaveAtDoor")).ShouldBe("bit()");
+        (await DegreesShapeAsync("Latitude")).ShouldBe("decimal(9,6) NULL");
+        (await DegreesShapeAsync("Longitude")).ShouldBe("decimal(9,6) NULL");
     }
 
     private Task SaveAsync(OrderId order, Guid customer, DeliveryAddress address) =>
@@ -140,6 +192,18 @@ public sealed class DeliveryAddressStoreTests(ServiceFixture fixture) : IAsyncLi
         fixture.ScalarAsync<string>(
             """
             SELECT Value = CONCAT(DATA_TYPE, '(', CHARACTER_MAXIMUM_LENGTH, ')', IIF(IS_NULLABLE = 'YES', ' NULL', ''))
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = 'shipping'
+                AND TABLE_NAME = 'DeliveryAddresses'
+                AND COLUMN_NAME = {0}
+            """,
+            column);
+
+    private Task<string> DegreesShapeAsync(string column) =>
+        fixture.ScalarAsync<string>(
+            """
+            SELECT Value = CONCAT(
+                DATA_TYPE, '(', NUMERIC_PRECISION, ',', NUMERIC_SCALE, ')', IIF(IS_NULLABLE = 'YES', ' NULL', ''))
             FROM INFORMATION_SCHEMA.COLUMNS
             WHERE TABLE_SCHEMA = 'shipping'
                 AND TABLE_NAME = 'DeliveryAddresses'
