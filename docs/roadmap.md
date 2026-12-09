@@ -444,7 +444,7 @@ it with no caller anywhere in `src/`. **The seven days do not move, which is
 why the sentence is reworded rather than deleted.** What makes PR-12
 domain-proof is that its helpers name nothing a domain owns — the namespaces
 are parameterised by service and the TTL rule is arithmetic — not that nothing
-had called them. Being wired into two services it knows nothing about
+had called them. Being wired into services it knows nothing about
 demonstrates the property rather than costing it, and the state claim was
 never the argument.
 
