@@ -1109,7 +1109,10 @@ deletes the device row in the transaction that ends the delivery
 Each is a third party behind its own breaker, so one provider's
 outage parks its own platform and neither mail nor the other provider. The SMS
 hop is registered while a provider is named, and `SendWorker` calls it; its
-breaker parks SMS notices alone, as the relay's parks mail.
+breaker parks SMS notices alone, as the relay's parks mail. `SmsReceiptWorker`
+reads each accepted text's status over the same hop until the status or its
+horizon ends it, and the breaker parks those reads too
+([ADR-294](adr/ADR-294-an-sms-notice-waits-accepted-for-its-providers-delivery-status-2505-amending-adr-052-and-adr-270.md)).
 
 ### E.5.5 The retry ladders
 
@@ -2545,9 +2548,11 @@ Notifications. The queue-backlog rule of §13.6 watches each service's receive
 endpoint, and each one's consumers only write a row: a `Pending` shipment or a
 cancellation for Shipping, a `Pending` notification or an order record for
 Notifications. The replica-bound work is the workers': Shipping's fulfilment
-and tracking passes, and Notifications' send and push send workers. Shipping's
-gauge is the wait of the rows a pass is due to claim and has not, by pass;
-Notifications' is that wait over its notices and its push deliveries at once,
+and tracking passes, and Notifications' send, push send and SMS status read
+workers. Shipping's gauge is the wait of the rows a pass is due to claim and
+has not, by pass; Notifications' is that wait over its notices, its push
+deliveries and its accepted texts at once
+([ADR-294](adr/ADR-294-an-sms-notice-waits-accepted-for-its-providers-delivery-status-2505-amending-adr-052-and-adr-270.md)),
 and `notifications.waiting`, by the step a row waits on, is the dependency's
 wait beside it rather than the pass's. For Shipping and Notifications alike,
 the backlog procedure of [`queue-backlog.md`](../runbooks/queue-backlog.md) is
@@ -2571,7 +2576,8 @@ language set and the time zone, and `Fulfilment` (Shipping) and `Delivery`
 (Notifications) each hold the give-up age of
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md).
 `CarrierPacing` (Shipping) and `SendPacing` (Notifications) hold the pace of
-the four loops that wait on a third party, each default the constant it
+the loops that wait on a third party, the SMS status reads among them
+(ADR-294), each default the constant it
 replaces and set by the stress run's override alone
 ([ADR-157](adr/ADR-157-the-gateways-budgets-and-the-workers-third-party-pacing-are-options-only-a-stress-override-raises-1488.md)).
 They earn their binding because a run that measures the host must take the
