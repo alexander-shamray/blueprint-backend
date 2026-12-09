@@ -5,7 +5,7 @@ namespace Ordering.Domain.Common;
 /// <summary>What a courier needs beyond an <see cref="Address"/>'s street, each part optional (ADR-286).</summary>
 /// <remarks>
 /// The widths equal the BFF's <c>AddressLimits</c>, copied because §4.2 lets neither reach the other, so a saved
-/// address is one an order accepts (ADR-272). A floor is text, since it is "ground" as often as a number.
+/// address is one an order accepts (ADR-272, ADR-286). A floor is text, since it is "ground" as often as a number.
 /// </remarks>
 public sealed record DeliveryDetails
 {
