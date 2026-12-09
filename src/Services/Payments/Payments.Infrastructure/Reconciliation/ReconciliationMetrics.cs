@@ -4,7 +4,7 @@ using Payments.Infrastructure.Observability;
 
 namespace Payments.Infrastructure.Reconciliation;
 
-/// <summary>What the reconciliation loop asked and found (ADR-252), and the refunds left unsettled (ADR-260).</summary>
+/// <summary>What the reconciliation loop asked and found (ADR-252), and what was never reported on.</summary>
 /// <remarks>Tagged by channel and outcome, never by order, so §13.3's cardinality rule holds.</remarks>
 public sealed class ReconciliationMetrics
 {
@@ -20,17 +20,24 @@ public sealed class ReconciliationMetrics
     };
 
     // CA1848 (ADR-019), as OutboxMetrics does.
-    private static readonly Action<ILogger, Exception?> GaugeReadFailed =
+    private static readonly Action<ILogger, Exception?> RefundReadFailed =
         LoggerMessage.Define(
             LogLevel.Error,
-            new EventId(1, nameof(GaugeReadFailed)),
+            new EventId(1, nameof(RefundReadFailed)),
             "Overdue-refund gauge read failed. This collection omits it rather than reporting none, " +
+            "see ReconciliationMetrics.");
+
+    private static readonly Action<ILogger, Exception?> CollectionReadFailed =
+        LoggerMessage.Define(
+            LogLevel.Error,
+            new EventId(2, nameof(CollectionReadFailed)),
+            "Overdue-collection gauge read failed. This collection omits it rather than reporting none, " +
             "see ReconciliationMetrics.");
 
     private readonly Counter<long> _checks;
     private readonly Histogram<double> _pendingAge;
 
-    public ReconciliationMetrics(IMeterFactory factory, IRefundStats refunds, ILogger<ReconciliationMetrics> logger)
+    public ReconciliationMetrics(IMeterFactory factory, IOverdueStats overdue, ILogger<ReconciliationMetrics> logger)
     {
         Meter meter = factory.Create(MeterName);
         _checks = meter.CreateCounter<long>(
@@ -44,13 +51,20 @@ public sealed class ReconciliationMetrics
             tags: null,
             advice: AgeBuckets);
 
-        // Read from the table, so a loop switched off or faulting hides no refund. Always one measurement, zero
-        // included, and no channel on it: a channel with none overdue would read as a failed read does.
+        // Read from the tables, so a loop switched off or faulting hides none of either. Always one measurement,
+        // zero included, and no channel on it: a channel with none overdue would read as a failed read does.
         meter.CreateObservableGauge(
             "payments.refunds.overdue",
-            () => OverdueRefunds(refunds, logger),
+            () => Read(overdue.RefundCount, RefundReadFailed, logger),
             unit: "{refund}",
             description: "Refunds a provider accepted and has not settled within the configured age.");
+
+        // ADR-281.
+        meter.CreateObservableGauge(
+            "payments.collections.overdue",
+            () => Read(overdue.CollectionCount, CollectionReadFailed, logger),
+            unit: "{payment}",
+            description: "Payments due on delivery whose channel has reported nothing within the configured age.");
     }
 
     public void Checked(string channel, string outcome) =>
@@ -63,15 +77,18 @@ public sealed class ReconciliationMetrics
         _pendingAge.Record(age.TotalSeconds, new KeyValuePair<string, object?>("channel", channel));
 
     /// <summary>Contained, since the collector abandons its pass on an exception (§13.6).</summary>
-    private static List<Measurement<int>> OverdueRefunds(IRefundStats refunds, ILogger logger)
+    private static List<Measurement<int>> Read(
+        Func<int> count,
+        Action<ILogger, Exception?> failed,
+        ILogger logger)
     {
         try
         {
-            return [new(refunds.OverdueCount())];
+            return [new(count())];
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            GaugeReadFailed(logger, exception);
+            failed(logger, exception);
             return [];
         }
     }
