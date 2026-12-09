@@ -69,8 +69,24 @@ public sealed class ProtocolChecksTests
     [InlineData(
         Flaw.RefundNotifiedUnnamed,
         "an accepted refund that fails is notified with its id, and the read lists it")]
+    [InlineData(
+        Flaw.StatesNoHoldYetApprovesAHold,
+        "an approval is notified signed with the payment's money, and the read agrees")]
     public async Task A_provider_that_breaks_a_rule_fails_the_check_for_it(Flaw flaw, string check) =>
         await Should.ThrowAsync<ConformanceException>(() => RunAsync(flaw, check, []));
+
+    [Theory]
+    [InlineData("an approval is notified signed with the payment's money, and the read agrees")]
+    [InlineData("a notification refused with 409 is sent again as the same event")]
+    [InlineData("a notification left unanswered is sent again as the same event")]
+    public async Task A_one_step_channel_passes_with_its_approval_notified_captured(string check)
+    {
+        List<string> said = [];
+
+        await RunAsync(Flaw.None, check, said, holds: false);
+
+        said.ShouldBeEmpty("a strict profile excuses nothing, so a check that says so ran nothing");
+    }
 
     [Fact]
     public void Every_flaw_is_held_to_a_check()
@@ -123,9 +139,14 @@ public sealed class ProtocolChecksTests
         await Should.ThrowAsync<ConformanceException>(() => RunAsync(Flaw.NeverSendsAgain, held, [], excusing));
     }
 
-    private static async Task RunAsync(Flaw flaw, string check, List<string> said, string profile = Strict)
+    private static async Task RunAsync(
+        Flaw flaw,
+        string check,
+        List<string> said,
+        string profile = Strict,
+        bool holds = true)
     {
-        await using ReferenceProvider provider = await ReferenceProvider.StartAsync(flaw);
+        await using ReferenceProvider provider = await ReferenceProvider.StartAsync(flaw, holds);
         await using NotificationListener listener =
             await NotificationListener.StartAsync("http://127.0.0.1:0", Channel, Secret);
         using HttpClient toProvider = new() { BaseAddress = provider.Address };

@@ -69,7 +69,7 @@ the profile names the amount, in minor units, that selects each scenario:
 | `authorised` | A start answered `authorised` |
 | `declined` | A start answered `402` |
 | `captured` | A start answered `captured`, in one step |
-| `actionApproved` | A start answered `action_required`, then approved |
+| `actionApproved` | A start answered `action_required`, then approved: notified `authorised`, or `captured` where `holdBeforeCapture` is false |
 | `actionDeclined` | A start answered `action_required`, then declined |
 | `actionUnanswered` | A start answered `action_required` that gets no verdict |
 | `refundSucceeded` | A payment whose refund is `accepted`, then succeeds |

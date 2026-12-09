@@ -9,6 +9,7 @@ namespace Payments.Conformance.Tests;
 public static partial class ProtocolChecks
 {
     private const string Authorised = "authorised";
+    private const string Captured = "captured";
     private const string Declined = "declined";
     private const string RefundSucceeded = "refund_succeeded";
     private const string RefundFailed = "refund_failed";
@@ -18,20 +19,24 @@ public static partial class ProtocolChecks
     private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(25);
 
     private static Task ApprovalNotifiedAsync(Target target, CancellationToken ct) =>
-        VerdictAsync(target, Profile.ActionApproved, Authorised, Fault.None, ct);
+        ApprovedAsync(target, Fault.None, ct);
 
     private static Task DeclineNotifiedAsync(Target target, CancellationToken ct) =>
         VerdictAsync(target, Profile.ActionDeclined, Declined, Fault.None, ct);
 
     private static Task RefusedNotificationAsync(Target target, CancellationToken ct) =>
-        target.Excused(Profile.RefusedRedelivery)
-            ? Task.CompletedTask
-            : VerdictAsync(target, Profile.ActionApproved, Authorised, Fault.Refuse, ct);
+        target.Excused(Profile.RefusedRedelivery) ? Task.CompletedTask : ApprovedAsync(target, Fault.Refuse, ct);
 
     private static Task UnansweredNotificationAsync(Target target, CancellationToken ct) =>
-        target.Excused(Profile.UnansweredRedelivery)
-            ? Task.CompletedTask
-            : VerdictAsync(target, Profile.ActionApproved, Authorised, Fault.Drop, ct);
+        target.Excused(Profile.UnansweredRedelivery) ? Task.CompletedTask : ApprovedAsync(target, Fault.Drop, ct);
+
+    // The document's holdBeforeCapture is false for a channel that charges in one step: its approval takes the money.
+    private static async Task ApprovedAsync(Target target, Fault fault, CancellationToken ct)
+    {
+        bool holds = Stated(await target.Channel.CapabilitiesAsync(ct), "holdBeforeCapture") is not false;
+
+        await VerdictAsync(target, Profile.ActionApproved, holds ? Authorised : Captured, fault, ct);
+    }
 
     private static Task RefundSucceededAsync(Target target, CancellationToken ct) =>
         SettledAsync(target, Profile.RefundSucceeded, RefundSucceeded, "succeeded", ct);

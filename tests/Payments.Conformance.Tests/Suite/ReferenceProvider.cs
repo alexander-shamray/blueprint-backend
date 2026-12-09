@@ -24,7 +24,8 @@ public enum Flaw
     NotifiesAnotherAmount,
     NewEventOnRedelivery,
     NeverSendsAgain,
-    RefundNotifiedUnnamed
+    RefundNotifiedUnnamed,
+    StatesNoHoldYetApprovesAHold
 }
 
 /// <summary>
@@ -35,19 +36,22 @@ public enum Flaw
 public sealed class ReferenceProvider : IProviderDriver, IAsyncDisposable
 {
     private const int Attempts = 4;
+    private const string Captured = "captured";
 
     private readonly WebApplication _app;
     private readonly Flaw _flaw;
+    private readonly bool _holds;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, (string Figures, int Status, JsonObject Body)> _answers = [];
     private readonly Dictionary<string, JsonObject> _payments = [];
     private readonly Dictionary<string, string> _byKey = [];
     private int _opened;
 
-    private ReferenceProvider(WebApplication app, Flaw flaw)
+    private ReferenceProvider(WebApplication app, Flaw flaw, bool holds)
     {
         _app = app;
         _flaw = flaw;
+        _holds = holds;
     }
 
     public Uri Address { get; private set; } = new("http://127.0.0.1/");
@@ -55,17 +59,18 @@ public sealed class ReferenceProvider : IProviderDriver, IAsyncDisposable
     /// <summary>Where and how it calls back, set once the listener is up.</summary>
     public (HttpClient Listener, string Channel, string Secret)? CallsBack { get; set; }
 
-    public static async Task<ReferenceProvider> StartAsync(Flaw flaw)
+    /// <summary>With <paramref name="holds"/> false it charges in one step, as the document allows.</summary>
+    public static async Task<ReferenceProvider> StartAsync(Flaw flaw, bool holds = true)
     {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
         WebApplication app = builder.Build();
-        ReferenceProvider provider = new(app, flaw);
+        ReferenceProvider provider = new(app, flaw, holds);
 
         app.MapGet("/v2/capabilities", () => Results.Json(new
         {
-            holdBeforeCapture = true,
+            holdBeforeCapture = holds && flaw != Flaw.StatesNoHoldYetApprovesAHold,
             partialCapture = true,
             partialRefund = true,
             @void = true,
@@ -96,15 +101,20 @@ public sealed class ReferenceProvider : IProviderDriver, IAsyncDisposable
 
     public async Task ReportAsync(string reference, string kind, CancellationToken ct)
     {
+        // An approval is the provider's to word, whatever it is asked: one that charges in one step takes the money.
+        bool approved = kind is ProviderSide.Authorised or Captured;
+        string worded = approved ? _holds ? ProviderSide.Authorised : Captured : kind;
+
         JsonObject payment;
         lock (_gate)
         {
             payment = _payments[reference];
-            payment["status"] = kind;
-            payment["authorisedMinor"] = kind == ProviderSide.Authorised ? Amount(payment) : 0;
+            payment["status"] = worded;
+            payment["authorisedMinor"] = approved ? Amount(payment) : 0;
+            payment["capturedMinor"] = worded == Captured ? Amount(payment) : 0;
         }
 
-        await NotifyAsync(reference, kind, Amount(payment), null, ct);
+        await NotifyAsync(reference, worded, Amount(payment), null, ct);
     }
 
     public async Task SettleAsync(string reference, Guid refundId, string kind, CancellationToken ct)
