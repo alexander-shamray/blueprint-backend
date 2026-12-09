@@ -38,7 +38,7 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
         return product.Id.Value;
     }
 
-    private async Task<Result<ProductDetailDto>> QueryAsync(Guid productId)
+    private async Task<Result<ProductPageDto>> QueryAsync(Guid productId)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         IDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
@@ -55,8 +55,8 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
             "INSERT INTO catalog.StockLevels (ProductId, QuantityAvailable, AsOf) VALUES ({0}, 4, SYSDATETIMEOFFSET())",
             reported);
 
-        Result<ProductDetailDto> withLevel = await QueryAsync(reported);
-        Result<ProductDetailDto> withoutLevel = await QueryAsync(unreported);
+        Result<ProductPageDto> withLevel = await QueryAsync(reported);
+        Result<ProductPageDto> withoutLevel = await QueryAsync(unreported);
 
         withLevel.Value.Name.ShouldBe("Reported");
         withLevel.Value.QuantityAvailable.ShouldBe(4);
@@ -169,7 +169,7 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
             ]);
         Guid plain = await SeedAsync("Plain");
 
-        ProductDetailDto product = (await QueryAsync(id)).Value;
+        ProductPageDto product = (await QueryAsync(id)).Value;
 
         product.Description.ShouldBe("Solid walnut.\nOiled.");
         product.Localisations.ShouldBe(
@@ -185,7 +185,7 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
     {
         await SeedAsync("Present");
 
-        Result<ProductDetailDto> result = await QueryAsync(Guid.CreateVersion7());
+        Result<ProductPageDto> result = await QueryAsync(Guid.CreateVersion7());
 
         result.IsFailure.ShouldBeTrue();
         result.Error.ShouldBe(ProductErrors.NotFound);

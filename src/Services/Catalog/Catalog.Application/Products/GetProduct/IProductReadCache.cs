@@ -7,9 +7,9 @@ namespace Catalog.Application.Products.GetProduct;
 public interface IProductReadCache
 {
     /// <summary>The cached row, else <paramref name="load"/>'s; a miss (<c>null</c>) is never stored (§8.2).</summary>
-    ValueTask<ProductDetailDto?> GetOrLoadAsync(
+    ValueTask<ProductPageDto?> GetOrLoadAsync(
         Guid productId,
-        Func<CancellationToken, ValueTask<ProductDetailDto?>> load,
+        Func<CancellationToken, ValueTask<ProductPageDto?>> load,
         CancellationToken ct);
 
     /// <summary>Drops the product's row from both tiers on this instance (§8.4).</summary>

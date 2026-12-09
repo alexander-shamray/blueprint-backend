@@ -10,7 +10,7 @@ namespace Catalog.Application.Products.GetProduct;
 /// </summary>
 /// <remarks>Cached, unlike the listing: <see cref="IProductReadCache"/> names this row's invalidators.</remarks>
 public sealed class GetProductHandler(IDbConnectionFactory connections, IProductReadCache cache)
-    : IQueryHandler<GetProductQuery, Result<ProductDetailDto>>
+    : IQueryHandler<GetProductQuery, Result<ProductPageDto>>
 {
     // The level is cast, so the row's constructor still matches once its column is a decimal (ADR-282).
     private const string Sql =
@@ -36,9 +36,9 @@ public sealed class GetProductHandler(IDbConnectionFactory connections, IProduct
         ORDER BY l.Locale;
         """;
 
-    public async Task<Result<ProductDetailDto>> HandleAsync(GetProductQuery query, CancellationToken ct)
+    public async Task<Result<ProductPageDto>> HandleAsync(GetProductQuery query, CancellationToken ct)
     {
-        ProductDetailDto? product = await cache.GetOrLoadAsync(
+        ProductPageDto? product = await cache.GetOrLoadAsync(
             query.ProductId,
             async token =>
             {
@@ -46,7 +46,7 @@ public sealed class GetProductHandler(IDbConnectionFactory connections, IProduct
                 using SqlMapper.GridReader results = await connection.QueryMultipleAsync(
                     new CommandDefinition(Sql, new { query.ProductId }, cancellationToken: token));
 
-                ProductDetailDto? row = await results.ReadSingleOrDefaultAsync<ProductDetailDto>();
+                ProductPageDto? row = await results.ReadSingleOrDefaultAsync<ProductPageDto>();
                 return row is null
                     ? null
                     : row with { Localisations = (await results.ReadAsync<ProductLocalisationDto>()).AsList() };
@@ -54,7 +54,7 @@ public sealed class GetProductHandler(IDbConnectionFactory connections, IProduct
             ct);
 
         return product is null
-            ? Result.Failure<ProductDetailDto>(ProductErrors.NotFound)
+            ? Result.Failure<ProductPageDto>(ProductErrors.NotFound)
             : Result.Success(product);
     }
 }

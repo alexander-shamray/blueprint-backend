@@ -145,7 +145,7 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Application/Products/GetPrices/ProductPriceDto.cs",
         "src/Services/Catalog/Catalog.Application/Products/GetProduct/GetProductHandler.cs",
         "src/Services/Catalog/Catalog.Application/Products/GetProduct/GetProductQuery.cs",
-        "src/Services/Catalog/Catalog.Application/Products/GetProduct/ProductDetailDto.cs",
+        "src/Services/Catalog/Catalog.Application/Products/GetProduct/ProductPageDto.cs",
         "src/Services/Catalog/Catalog.Application/Products/GetProducts/GetProductsHandler.cs",
         "src/Services/Catalog/Catalog.Application/Products/GetProducts/GetProductsQuery.cs",
         "src/Services/Catalog/Catalog.Application/Products/GetProducts/GetProductsValidator.cs",

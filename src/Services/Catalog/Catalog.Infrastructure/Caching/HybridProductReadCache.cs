@@ -6,9 +6,9 @@ namespace Catalog.Infrastructure.Caching;
 /// <summary>§8.2's sample over <see cref="HybridCache"/>, tagged for §8.4's invalidators.</summary>
 internal sealed class HybridProductReadCache(HybridCache cache) : IProductReadCache
 {
-    public async ValueTask<ProductDetailDto?> GetOrLoadAsync(
+    public async ValueTask<ProductPageDto?> GetOrLoadAsync(
         Guid productId,
-        Func<CancellationToken, ValueTask<ProductDetailDto?>> load,
+        Func<CancellationToken, ValueTask<ProductPageDto?>> load,
         CancellationToken ct)
     {
         try
