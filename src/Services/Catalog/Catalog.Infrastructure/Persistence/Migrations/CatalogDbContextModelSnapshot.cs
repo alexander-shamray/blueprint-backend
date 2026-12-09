@@ -19,7 +19,7 @@ namespace Catalog.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("catalog")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -29,10 +29,24 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AccountingName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_BIN2");
+
                     b.Property<DateTimeOffset>("LastEventAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetimeoffset(7)")
                         .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+                    b.Property<int>("MinimumRemainingShelfLifeDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -100,9 +114,37 @@ namespace Catalog.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("PublishedAt", "Id");
 
+                    b.HasIndex("Seller", "ExternalId")
+                        .IsUnique()
+                        .HasFilter("[ExternalId] IS NOT NULL");
+
                     b.HasIndex("Seller", "PublishedAt", "Id");
 
                     b.ToTable("Products", "catalog");
+                });
+
+            modelBuilder.Entity("Catalog.Domain.Products.ProductBarcode", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Value")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("Barcode")
+                        .UseCollation("Latin1_General_BIN2");
+
+                    b.Property<Guid?>("TakenFor")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("SellerId");
+
+                    b.HasKey("ProductId", "Value");
+
+                    b.HasIndex("TakenFor", "Value")
+                        .IsUnique()
+                        .HasFilter("[SellerId] IS NOT NULL");
+
+                    b.ToTable("ProductBarcodes", "catalog");
                 });
 
             modelBuilder.Entity("Catalog.Infrastructure.Persistence.StockLevel", b =>
@@ -247,6 +289,20 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ClaimBucket", "OccurredAt"), new[] { "Lane", "Attempts", "LockedUntil", "ProcessedAt" });
 
                     b.ToTable("OutboxMessages", "catalog");
+                });
+
+            modelBuilder.Entity("Catalog.Domain.Products.ProductBarcode", b =>
+                {
+                    b.HasOne("Catalog.Domain.Products.Product", null)
+                        .WithMany("Barcodes")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Catalog.Domain.Products.Product", b =>
+                {
+                    b.Navigation("Barcodes");
                 });
 #pragma warning restore 612, 618
         }

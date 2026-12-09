@@ -1,8 +1,11 @@
 using Catalog.Application.Products.ChangePrice;
+using Catalog.Application.Products.GetOwnProduct;
 using Catalog.Application.Products.GetOwnProducts;
 using Catalog.Application.Products.GetProduct;
 using Catalog.Application.Products.GetProducts;
+using Catalog.Application.Products.IdentifyProduct;
 using Catalog.Application.Products.PublishProduct;
+using Catalog.Application.Products.SetShelfLifeMargin;
 using Catalog.Application.Products.WithdrawProduct;
 using Common.Application;
 using Common.Web;
@@ -14,6 +17,8 @@ namespace Catalog.Api.Endpoints;
 /// </summary>
 public static class ProductEndpoints
 {
+    private static readonly string[] SampleBarcodes = ["4006381333931"];
+
     public static void MapProductEndpoints(this IEndpointRouteBuilder app)
     {
         RouteGroupBuilder group = app
@@ -42,7 +47,10 @@ public static class ProductEndpoints
                     "EUR",
                     "C62",
                     1m,
-                    0m))
+                    0m,
+                    SampleBarcodes,
+                    "LAMP DESK WALNUT 40W",
+                    0))
             .WithName("PublishProduct");
 
         // §8.4's route: a request record, since the product is the route's and the body carries the rest.
@@ -65,6 +73,54 @@ public static class ProductEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("ChangePrice");
+
+        // ADR-283's identifiers, each member whole, so a caller starts from the own read below.
+        group
+            .MapPut(
+                "/{id:guid}/identifiers",
+                async (Guid id, IdentifyProductRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new IdentifyProductCommand(
+                            request.CommandId,
+                            id,
+                            request.ExternalId,
+                            request.AccountingName,
+                            request.Barcodes),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Write)
+            .Idempotent<IdentifyProductCommand>()
+            .WithRequestExample(
+                new IdentifyProductRequest(
+                    Guid.Parse("0199b0c4-b3e5-7f75-8a91-6c8d0e1f2a3b"),
+                    "000-1742",
+                    "LAMP DESK WALNUT 40W",
+                    SampleBarcodes))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("IdentifyProduct");
+
+        group
+            .MapPut(
+                "/{id:guid}/minimum-remaining-shelf-life",
+                async (Guid id, SetShelfLifeMarginRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new SetShelfLifeMarginCommand(request.CommandId, id, request.Days),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Write)
+            .Idempotent<SetShelfLifeMarginCommand>()
+            .WithRequestExample(
+                new SetShelfLifeMarginRequest(Guid.Parse("0199b0c4-c5f7-7086-9ba2-7d9e1f2a3b4c"), 5))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("SetShelfLifeMargin");
 
         // ADR-074's withdrawal: POST, which catalog-write already routes, and keyed as ChangePrice is.
         group
@@ -98,6 +154,21 @@ public static class ProductEndpoints
             .RequireAuthorization(CatalogPermissions.Write)
             .Produces<CursorPage<OwnProductDto>>()
             .WithName("GetOwnProducts");
+
+        // Under /mine and not /{id}: it names a caller, so the gateway holds it to catalog-own's policy (§10.2).
+        group
+            .MapGet(
+                "/mine/{id:guid}",
+                async (Guid id, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result<OwnProductDetailDto> result = await dispatcher.QueryAsync(new GetOwnProductQuery(id), ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Write)
+            .Produces<OwnProductDetailDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("GetOwnProduct");
 
         // CursorPage, not Result (§6.2), so ToHttpResult has no part here; GetProductsValidator's 400 is thrown.
         group
@@ -139,6 +210,16 @@ public static class ProductEndpoints
 
 // decimal? for the reason ChangePriceCommand gives: `{}` must be a 400, not a free product.
 public sealed record ChangePriceRequest(Guid CommandId, decimal? Amount, string Currency);
+
+// Nullable for the reason IdentifyProductCommand gives: an omitted set must be a 400, not an empty one.
+public sealed record IdentifyProductRequest(
+    Guid CommandId,
+    string? ExternalId,
+    string? AccountingName,
+    IReadOnlyList<string>? Barcodes);
+
+// int? for the same reason: `{}` must be a 400, not a margin of none.
+public sealed record SetShelfLifeMarginRequest(Guid CommandId, int? Days);
 
 // The product is the route's, so the body carries the key alone.
 public sealed record WithdrawProductRequest(Guid CommandId);

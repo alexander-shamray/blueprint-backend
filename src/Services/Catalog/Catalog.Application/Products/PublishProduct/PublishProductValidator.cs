@@ -48,6 +48,10 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
             .Equal(Product.DefaultQuantityTolerance)
             .WithMessage(OnlyThePiece)
             .When(x => x.QuantityTolerance is not null);
+
+        IdentifierRules.Barcodes(this, x => x.Barcodes);
+        IdentifierRules.AccountingName(this, x => x.AccountingName);
+        IdentifierRules.ShelfLife(this, x => x.MinimumRemainingShelfLifeDays);
     }
 
     // Every buyer reads the name, so one that reads differently from what it holds is a spoof (ADR-085): the

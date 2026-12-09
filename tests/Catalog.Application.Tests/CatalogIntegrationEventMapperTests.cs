@@ -41,6 +41,7 @@ public class CatalogIntegrationEventMapperTests
                     "KGM",
                     0.25m,
                     0.1m,
+                    ["4006381333931"],
                     Raised)
             ]);
 
@@ -58,6 +59,8 @@ public class CatalogIntegrationEventMapperTests
         contract.Unit.ShouldBe("KGM");
         contract.QuantityStep.ShouldBe(0.25m);
         contract.QuantityTolerance.ShouldBe(0.1m);
+        contract.Barcodes.ShouldBe(["4006381333931"]);
+        contract.ExternalId.ShouldBeNull("a product created in one step is not bound (ADR-283)");
     }
 
     [Fact]
@@ -66,7 +69,19 @@ public class CatalogIntegrationEventMapperTests
         var productId = ProductId.New();
 
         ProductPublished contract = Mapper()
-            .Map([new ProductPublishedDomainEvent(productId, "Desk", null, Money.Of(1m, "EUR"), "C62", 1m, 0m, Raised)])
+            .Map(
+                [
+                    new ProductPublishedDomainEvent(
+                        productId,
+                        "Desk",
+                        null,
+                        Money.Of(1m, "EUR"),
+                        "C62",
+                        1m,
+                        0m,
+                        [],
+                        Raised)
+                ])
             .ShouldHaveSingleItem()
             .ShouldBeOfType<ProductPublished>();
 
@@ -108,6 +123,24 @@ public class CatalogIntegrationEventMapperTests
         contract.CorrelationId.ShouldBe(productId.Value);
         contract.MessageId.ShouldNotBe(Guid.Empty);
         contract.OccurredAt.ShouldBe(Raised);
+    }
+
+    [Fact]
+    public void Changed_identifiers_become_their_contract_correlated_by_the_product()
+    {
+        var productId = ProductId.New();
+
+        ProductIdentifiersChanged contract = Mapper()
+            .Map([new ProductIdentifiersChangedDomainEvent(productId, "000-1742", ["1", "2"], Raised)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<ProductIdentifiersChanged>();
+
+        contract.ProductId.ShouldBe(productId.Value);
+        contract.CorrelationId.ShouldBe(productId.Value);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.ExternalId.ShouldBe("000-1742");
+        contract.Barcodes.ShouldBe(["1", "2"]);
     }
 
     [Fact]

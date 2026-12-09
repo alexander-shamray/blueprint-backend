@@ -75,6 +75,8 @@ public class CatalogSeederTests(ServiceFixture fixture)
             published.Unit.ShouldBe(product.Unit);
             published.QuantityStep.ShouldBe(product.QuantityStep);
             published.QuantityTolerance.ShouldBe(product.QuantityTolerance);
+            published.ExternalId.ShouldBeNull();
+            published.Barcodes.ShouldBe([]);
         }
     }
 

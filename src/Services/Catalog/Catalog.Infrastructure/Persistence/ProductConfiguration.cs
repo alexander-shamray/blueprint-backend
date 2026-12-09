@@ -61,6 +61,20 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasPrecision(5, Product.ToleranceDecimalPlaces)
             .HasDefaultValue(Product.DefaultQuantityTolerance);
 
+        // A binary collation, so the unique index and the aggregate's ordinal comparison agree on what is equal.
+        builder
+            .Property(p => p.ExternalId)
+            .HasMaxLength(Product.MaxExternalIdLength)
+            .UseCollation("Latin1_General_BIN2");
+        builder
+            .Property(p => p.AccountingName)
+            .HasMaxLength(PublishProductValidator.MaxNameLength);
+
+        // A default on LastEventAt's terms (§7.4).
+        builder
+            .Property(p => p.MinimumRemainingShelfLifeDays)
+            .HasDefaultValue(0);
+
         // Optimistic concurrency — SQL Server maintains this automatically.
         builder.Property(p => p.Version).IsRowVersion();
 
@@ -70,6 +84,24 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasIndex(p => new { p.PublishedAt, p.Id });
         builder.HasIndex(p => new { p.Name, p.Id });
         builder.HasIndex(p => new { p.Seller, p.PublishedAt, p.Id });
+
+        // ADR-283's rule, and the seek that finds a product by its external identifier.
+        builder
+            .HasIndex(p => new { p.Seller, p.ExternalId })
+            .IsUnique()
+            .HasFilter("[ExternalId] IS NOT NULL");
+
+        // A related entity, as §7.2 has an aggregate's children; the repository includes it.
+        builder
+            .HasMany(p => p.Barcodes)
+            .WithOne()
+            .HasForeignKey("ProductId")
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+        builder
+            .Navigation(p => p.Barcodes)
+            .HasField("_barcodes")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
 
         builder.Ignore(p => p.DomainEvents);
     }
