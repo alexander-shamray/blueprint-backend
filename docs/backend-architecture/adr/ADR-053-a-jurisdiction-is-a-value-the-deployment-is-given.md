@@ -192,6 +192,12 @@ record is otherwise unchanged.
 under which rule 3's chart value is owed for the SMS provider until a chart can
 name one, and no deployment a chart renders has one before.
 
+**Amended by
+[ADR-285](ADR-285-an-sms-provider-is-a-chart-value-and-a-conformance-image-holds-the-connector-2505.md)**,
+which ends ADR-270's exception: Notifications' chart names the SMS provider by
+the chart value `sms.baseUrl`, as rule 3 asks. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
