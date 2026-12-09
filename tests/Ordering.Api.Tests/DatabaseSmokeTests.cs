@@ -69,7 +69,8 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
             "_IncludeProcessedAtInClaimIndex",
             "_AddOrderListIndexes",
             "_IndexSagaStateAge",
-            "_AddDeliveryDetailsToShippingAddress"
+            "_AddDeliveryDetailsToShippingAddress",
+            "_AddProductSuspensions"
         ];
 
         string[] applied = await fixture.AppliedMigrationsAsync();

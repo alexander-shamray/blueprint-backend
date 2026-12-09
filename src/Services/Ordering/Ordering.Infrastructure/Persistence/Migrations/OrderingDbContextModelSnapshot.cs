@@ -721,6 +721,23 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("ProductPrices", "ordering");
                 });
 
+            modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductSuspension", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<bool>("IsSuspended")
+                        .HasColumnType("bit");
+
+                    b.HasKey("ProductId");
+
+                    b.ToTable("ProductSuspensions", "ordering");
+                });
+
             modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductWithdrawal", b =>
                 {
                     b.Property<Guid>("ProductId")

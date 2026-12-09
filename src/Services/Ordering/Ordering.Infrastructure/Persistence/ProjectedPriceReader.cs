@@ -8,16 +8,24 @@ using Ordering.Domain.Orders;
 namespace Ordering.Infrastructure.Persistence;
 
 /// <summary>§6.4's price reader, over a local projection, so Catalog being down stops no order (ADR-002).</summary>
-/// <remarks>A product with no row in the asked-for currency is refused as unavailable, which §6.6 names.</remarks>
+/// <remarks>
+/// A product with no row in the asked-for currency is refused as unavailable, which §6.6 names, and so is a
+/// suspended one (ADR-291).
+/// </remarks>
 internal sealed class ProjectedPriceReader(IDbConnectionFactory connections) : IProductPriceReader
 {
     private const string Sql =
         """
-        SELECT ProductId, Amount, Currency
-        FROM ordering.ProductPrices
-        WHERE ProductId IN @ProductIds
-            AND Currency = @Currency
-            AND IsAvailable = 1;
+        SELECT p.ProductId, p.Amount, p.Currency
+        FROM ordering.ProductPrices AS p
+        WHERE p.ProductId IN @ProductIds
+            AND p.Currency = @Currency
+            AND p.IsAvailable = 1
+            AND NOT EXISTS (
+                SELECT 1
+                FROM ordering.ProductSuspensions AS s
+                WHERE s.ProductId = p.ProductId
+                    AND s.IsSuspended = 1);
         """;
 
     public async Task<IReadOnlyDictionary<ProductId, Money>> GetAsync(
