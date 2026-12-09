@@ -302,7 +302,6 @@ decision looks wrong.
 | **ADR-293** | [A seller drafts a product and publishes it, either side sets its own suspension, and the republish restages each product's mark (#2521), amending ADR-090, ADR-179, ADR-291 and ADR-292](adr/ADR-293-a-seller-drafts-a-product-and-publishes-it-and-either-side-sets-its-own-suspension-2521.md) |
 | **ADR-294** | [An SMS notice waits Accepted for its provider's delivery status (#2505), amending ADR-052 and ADR-270](adr/ADR-294-an-sms-notice-waits-accepted-for-its-providers-delivery-status-2505-amending-adr-052-and-adr-270.md) |
 | **ADR-295** | [A product's attributes are set whole by its seller, and its price per kilogram or litre is computed on every read (#2498), amending ADR-075](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md) |
-| **ADR-295** | [A text the first SMS provider reports failed is handed to a second under the same id (#2505), amending ADR-052, ADR-270 and ADR-294](adr/ADR-295-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md) |
 | **ADR-296** | [A text the first SMS provider reports failed is handed to a second under the same id (#2505), amending ADR-052, ADR-270 and ADR-294](adr/ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md) |
 
 ---
