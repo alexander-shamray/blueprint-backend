@@ -28,7 +28,7 @@ to ask.
 - **Every payment on a channel with a provider.** None is ever `OnDelivery`.
 - **A refusal that was reported.** It is not counted here, and has raised a
   `capture_failed` review ([`order-review.md`](order-review.md)).
-- **A cancelled order.** Its payment stays `OnDelivery` and nothing is owed.
+- **A cancelled order.** Its payment stays `OnDelivery` and is not counted.
 
 ## Find the payments
 
@@ -133,7 +133,11 @@ happened.
 ## Closing it
 
 The alert clears when no payment is that old and unreported. Run the first query
-again and close when it returns no row. **Three things quiet it with the money
-still unaccounted for**: the worker being down, its read of the database
-failing, which logs *"Overdue-collection gauge read failed"*, and a longer
-`Payments:Reconciliation:CollectionOverdueAge`.
+again and close when it returns no row. **It can go quiet with the money still
+unaccounted for**:
+
+- The worker is down, or its read of the database fails, which logs
+  *"Overdue-collection gauge read failed"*.
+- `Payments:Reconciliation:CollectionOverdueAge` was made longer.
+- The order was cancelled after its money had been collected.
+- A refusal was reported, and a later visit collected the money unreported.
