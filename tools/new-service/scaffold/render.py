@@ -1235,8 +1235,13 @@ def update_env_example(repo_root: Path, names: Names) -> str:
 # refuses an account that may bind a context its Messaging code never names, or
 # read the fault exchange of a type it does not consume. Each cut is held once.
 TEMPLATE_SUBSCRIPTION = {
-    "configure": (r"\.Inventory\.V1:|",),
-    "read": (r"Common\.Contracts\.Inventory\.V1:|", r"Common\.Contracts\.Inventory\.V1:StockLevelChanged--$|"),
+    "configure": (r"\.Inventory\.V1:|", r"\.Inventory\.V2:|"),
+    "read": (
+        r"Common\.Contracts\.Inventory\.V1:|",
+        r"Common\.Contracts\.Inventory\.V2:|",
+        r"Common\.Contracts\.Inventory\.V1:StockLevelChanged--$|",
+        r"Common\.Contracts\.Inventory\.V2:StockLevelChanged--$|",
+    ),
 }
 
 

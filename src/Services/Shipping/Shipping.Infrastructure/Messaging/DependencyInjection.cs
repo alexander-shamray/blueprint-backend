@@ -8,6 +8,7 @@ using Common.Infrastructure.Transport;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Shipping.Infrastructure.Messaging;
 
@@ -43,6 +44,7 @@ public static class DependencyInjection
             // §3.2's Consumes column. Registering and binding are two statements and both
             // are needed; a consumer registered and never bound receives nothing.
             x.AddConsumer<IntegrationEventConsumer<OrderConfirmed>>();
+            x.AddConsumer<IntegrationEventConsumer<V2.OrderConfirmed>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
 
             // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
@@ -76,6 +78,7 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderConfirmed>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<V2.OrderConfirmed>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(context);
                     });
 

@@ -10,6 +10,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Shipping.Worker.Tests;
 
@@ -116,6 +117,7 @@ public class MessagingRegistrationTests
         Type[] consumers =
         [
             typeof(IntegrationEventConsumer<OrderConfirmed>),
+            typeof(IntegrationEventConsumer<V2.OrderConfirmed>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
 
             // §11.7's erasure request, which every holder of personal data consumes (ADR-092).

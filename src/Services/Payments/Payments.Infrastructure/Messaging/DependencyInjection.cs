@@ -16,6 +16,7 @@ using Payments.Application.Intents.AuthorisePayment;
 using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Provider;
 using Payments.Application.Refunds.RefundPayment;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Payments.Infrastructure.Messaging;
 
@@ -60,6 +61,7 @@ public static class DependencyInjection
             // §3.2's Consumes column. Registering and binding are two statements and both
             // are needed; a consumer registered and never bound receives nothing.
             x.AddConsumer<IntegrationEventConsumer<OrderPlaced>>();
+            x.AddConsumer<IntegrationEventConsumer<V2.OrderPlaced>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
 
             // ADR-257: a dispatched order's payment is captured, beside the saga that finalised on the same event.
@@ -119,6 +121,7 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderPlaced>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<V2.OrderPlaced>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<ShipmentDispatched>>(context);
                     });

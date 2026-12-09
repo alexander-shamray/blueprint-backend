@@ -7,6 +7,7 @@ using Inventory.Application.Reservations.ReserveStock;
 using Inventory.Infrastructure.Messaging;
 using Shouldly;
 using Xunit;
+using V2 = Common.Contracts.Inventory.V2;
 
 namespace Inventory.Api.Tests;
 
@@ -113,6 +114,38 @@ public sealed class CommandMappersTests
 
         Should.Throw<ContractMappingException>(() => mapper.Map(new ReserveStock(Order, wire)));
     }
+
+    [Fact]
+    public void A_whole_version_2_reserve_maps_to_the_command_version_1_maps_to()
+    {
+        ReserveStockCommand command =
+            new ReserveStockV2Mapper().Map(new V2.ReserveStock(Order, [new V2.StockLine(Product, 2.000m)]));
+
+        command.OrderId.ShouldBe(Order);
+        command.Lines.ShouldHaveSingleItem().ProductId.Value.ShouldBe(Product);
+        command.Lines[0].Quantity.ShouldBe(2);
+    }
+
+    /// <summary>Each version 2 reserve refused, by name; the last is refused for its fraction alone.</summary>
+    private static readonly Dictionary<string, V2.ReserveStock> Refused = new()
+    {
+        ["null lines"] = new(Order, null!),
+        ["no lines"] = new(Order, []),
+        ["a null line"] = new(Order, [null!]),
+        ["an empty order"] = new(Guid.Empty, [new V2.StockLine(Product, 1m)]),
+        ["an empty product"] = new(Order, [new V2.StockLine(Guid.Empty, 1m)]),
+        ["below the floor"] = new(Order, [new V2.StockLine(Product, OrderLimits.MinQuantity - 1)]),
+        ["above the ceiling"] = new(Order, [new V2.StockLine(Product, OrderLimits.MaxQuantity + 1)]),
+        ["a repeated product"] = new(Order, [new V2.StockLine(Product, 1m), new V2.StockLine(Product, 1m)]),
+        ["a fraction"] = new(Order, [new V2.StockLine(Product, 1.25m)])
+    };
+
+    public static TheoryData<string> RefusedNames => new(Refused.Keys);
+
+    [Theory]
+    [MemberData(nameof(RefusedNames))]
+    public void A_version_2_reserve_is_refused_where_version_1_is_and_for_a_fraction(string name) =>
+        Should.Throw<ContractMappingException>(() => new ReserveStockV2Mapper().Map(Refused[name]), name);
 
     [Fact]
     public void A_well_formed_release_maps_to_a_command_with_the_same_order_id()

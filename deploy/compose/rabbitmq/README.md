@@ -33,9 +33,13 @@ are.
 
    | Part | What it is in the file |
    |---|---|
-   | Consumes a platform event | The event's exchange in `configure` and `read`, and its `Fault--…--` in `read`. The example consumes `OrderConfirmed`. Name each event you consume in full, never a whole namespace |
+   | Consumes a platform event | The event's exchange in `configure` and `read`, and its `Fault--…--` in `read`. The example consumes `OrderConfirmed`. Name each event you consume in full, never a whole namespace, and in both versions while it has two |
    | Publishes events of its own | `Loyalty\\.` in all three, `Common\\.Contracts:IIntegrationEvent$` in `configure` and `write`, and `Fault--Loyalty\\.` in `read` |
    | Answers erasure requests | `privacy-completions$` and the two `PersonalDataDelete…` events, as in [`outside-responder.json`](outside-responder.json), which is this part alone |
+
+   An event with a second version is published in one or the other, so a
+   consumer takes both before the platform changes over
+   ([ADR-281](../../../docs/backend-architecture/adr/ADR-281-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
 
    `loyalty-` and the `MassTransit:` names stay whatever the service does. A
    service that keeps a customer's id, which `OrderConfirmed` carries, holds

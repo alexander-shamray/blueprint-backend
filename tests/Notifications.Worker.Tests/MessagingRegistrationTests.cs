@@ -12,6 +12,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Notifications.Worker.Tests;
 
@@ -119,6 +120,8 @@ public class MessagingRegistrationTests
         [
             typeof(IntegrationEventConsumer<OrderPlaced>),
             typeof(IntegrationEventConsumer<OrderConfirmed>),
+            typeof(IntegrationEventConsumer<V2.OrderPlaced>),
+            typeof(IntegrationEventConsumer<V2.OrderConfirmed>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
             typeof(IntegrationEventConsumer<PaymentDeclined>),
             typeof(IntegrationEventConsumer<PaymentRefunded>),

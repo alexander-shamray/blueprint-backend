@@ -5,6 +5,8 @@ using Common.Contracts.Shipping.V1;
 using MassTransit;
 using Microsoft.Extensions.Options;
 using static Ordering.Infrastructure.Messaging.Endpoints;
+using InventoryV2 = Common.Contracts.Inventory.V2;
+using OrderingV2 = Common.Contracts.Ordering.V2;
 
 namespace Ordering.Infrastructure.Messaging;
 
@@ -35,6 +37,10 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
     public State Compensating { get; private set; } = null!;
 
     public Event<OrderPlaced> OrderPlaced { get; private set; } = null!;
+
+    // Both versions, as one is published and then the other, and no order in both (ADR-281).
+    public Event<OrderingV2.OrderPlaced> OrderPlacedV2 { get; private set; } = null!;
+
     public Event<StockReserved> StockReserved { get; private set; } = null!;
     public Event<StockReservationFailed> StockReservationFailed { get; private set; } = null!;
     public Event<PaymentAuthorised> PaymentAuthorised { get; private set; } = null!;
@@ -48,6 +54,7 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
     // The acknowledgement AwaitingConfirmation waits for, at no contract cost (§9.6). An old replica handed an
     // instance in AwaitingConfirmation throws UnknownStateException, which draining or a clean cutover closes (§15.5).
     public Event<OrderConfirmed> OrderConfirmed { get; private set; } = null!;
+    public Event<OrderingV2.OrderConfirmed> OrderConfirmedV2 { get; private set; } = null!;
 
     // One schedule per wait (§9.6).
     public Schedule<OrderFulfilmentState, StockReservationExpired> StockTimeout { get; private set; } = null!;
@@ -77,6 +84,7 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
 
         // Correlated on the order, which is also what §9.3's mapper sets CorrelationId to.
         Event(() => OrderPlaced, x => x.CorrelateById(m => m.Message.OrderId));
+        Event(() => OrderPlacedV2, x => x.CorrelateById(m => m.Message.OrderId));
         Event(() => StockReserved, x => x.CorrelateById(m => m.Message.OrderId));
         Event(() => StockReservationFailed, x => x.CorrelateById(m => m.Message.OrderId));
 
@@ -93,6 +101,7 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
         Event(() => StockReleased, x => x.CorrelateById(m => m.Message.OrderId));
         Event(() => ShipmentDispatched, x => x.CorrelateById(m => m.Message.OrderId));
         Event(() => OrderConfirmed, x => x.CorrelateById(m => m.Message.OrderId));
+        Event(() => OrderConfirmedV2, x => x.CorrelateById(m => m.Message.OrderId));
 
         // Discarded with no instance only for the arrivals NoInstanceForCancellation allows, faulted otherwise (§9.6).
         Event(
@@ -171,6 +180,24 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                     ctx => new ReserveStock(
                         ctx.Saga.OrderId,
                         [.. ctx.Message.Lines.Select(l => new StockLine(l.ProductId, l.Quantity))]))
+                .TransitionTo(AwaitingStock),
+
+            // Version 2 in, version 2 out: Ordering publishes it only once Inventory takes it too (ADR-281), and an
+            // integer command could not carry the quantity.
+            When(OrderPlacedV2)
+                .Then(ctx =>
+                {
+                    ctx.Saga.OrderId = ctx.Message.OrderId;
+                    ctx.Saga.Total = ctx.Message.TotalAmount;
+                    ctx.Saga.Currency = ctx.Message.Currency;
+                    ctx.Saga.StartedAt = ctx.Message.OccurredAt;
+                })
+                .Schedule(StockTimeout, ctx => new StockReservationExpired(ctx.Saga.OrderId))
+                .Send(
+                    InventoryQueue,
+                    ctx => new InventoryV2.ReserveStock(
+                        ctx.Saga.OrderId,
+                        [.. ctx.Message.Lines.Select(l => new InventoryV2.StockLine(l.ProductId, l.Quantity))]))
                 .TransitionTo(AwaitingStock));
 
         During(
@@ -276,18 +303,8 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
             AwaitingConfirmation,
             // The first moment a despatch can be expected, so DespatchTimeout is armed here. An observed
             // cancellation still transitions, raising its row (§9.6).
-            When(OrderConfirmed)
-                .Unschedule(ConfirmationTimeout)
-                .If(
-                    ctx => ctx.Saga.CancellationObserved,
-                    cancelled => cancelled
-                        .Send(
-                            OrderingQueue,
-                            ctx => new FlagOrderForReview(
-                                ctx.Saga.OrderId,
-                                ReviewReasons.CancelledAfterConfirmation)))
-                .Schedule(DespatchTimeout, ctx => new DespatchExpired(ctx.Saga.OrderId))
-                .TransitionTo(Confirmed),
+            Acknowledged(When(OrderConfirmed)),
+            Acknowledged(When(OrderConfirmedV2)),
 
             // No escalation here: Payments voids off OrderCancelled itself (§9.6).
             When(OrderCancelled)
@@ -363,6 +380,7 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
 
             // A second OrderConfirmed is §9.5's unrecorded redelivery or a rollout's copy, absorbed here only (§9.6).
             Ignore(OrderConfirmed),
+            Ignore(OrderConfirmedV2),
 
             // The early release; this state sends no release, so nothing here rests on ADR-024 (§9.6). Recorded
             // because ShipmentDispatched finalises here and its row needs the flag.
@@ -414,12 +432,8 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                     settled => settled.Finalize()),
 
             // Proves AwaitingConfirmation cancelled on a false premise: Confirmed's code, the instance kept (§9.6).
-            When(OrderConfirmed)
-                .Send(
-                    OrderingQueue,
-                    ctx => new FlagOrderForReview(
-                        ctx.Saga.OrderId,
-                        ReviewReasons.CancelledAfterConfirmation)),
+            ConfirmedTooLate(When(OrderConfirmed)),
+            ConfirmedTooLate(When(OrderConfirmedV2)),
 
             // A cancellation is already the outcome, and Order.Cancel is idempotent.
             Ignore(OrderCancelled),
@@ -446,6 +460,34 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
 
         SetCompletedWhenFinalized();
     }
+
+    /// <summary>AwaitingConfirmation's answer to the acknowledgement, in either version of it.</summary>
+    private EventActivityBinder<OrderFulfilmentState, T> Acknowledged<T>(
+        EventActivityBinder<OrderFulfilmentState, T> confirmed)
+        where T : class =>
+        confirmed
+            .Unschedule(ConfirmationTimeout)
+            .If(
+                ctx => ctx.Saga.CancellationObserved,
+                cancelled => cancelled
+                    .Send(
+                        OrderingQueue,
+                        ctx => new FlagOrderForReview(
+                            ctx.Saga.OrderId,
+                            ReviewReasons.CancelledAfterConfirmation)))
+            .Schedule(DespatchTimeout, ctx => new DespatchExpired(ctx.Saga.OrderId))
+            .TransitionTo(Confirmed);
+
+    /// <summary>Compensating's answer to it, in either version.</summary>
+    private static EventActivityBinder<OrderFulfilmentState, T> ConfirmedTooLate<T>(
+        EventActivityBinder<OrderFulfilmentState, T> confirmed)
+        where T : class =>
+        confirmed
+            .Send(
+                OrderingQueue,
+                ctx => new FlagOrderForReview(
+                    ctx.Saga.OrderId,
+                    ReviewReasons.CancelledAfterConfirmation));
 
     /// <summary>Returns for the two arrivals this service can account for and throws for every other.</summary>
     /// <remarks>Throws what <c>Fault()</c> would, so the error queue reads as for PaymentAuthorised (§9.6).</remarks>

@@ -13,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
+using V2 = Common.Contracts.Inventory.V2;
 
 namespace Inventory.Api.Tests;
 
@@ -120,6 +121,7 @@ public class MessagingRegistrationTests
         Type[] consumers =
         [
             typeof(CommandConsumer<ReserveStock, ReserveStockCommand>),
+            typeof(CommandConsumer<V2.ReserveStock, ReserveStockCommand>),
             typeof(CommandConsumer<ReleaseStock, ReleaseStockCommand>)
         ];
         foreach (Type consumer in consumers)
