@@ -981,11 +981,11 @@ public sealed class PlaceOrderHandler(
         if (missing.Length > 0)
             return Result.Failure<Guid>(OrderErrors.ProductsUnavailable(missing));
 
-        IEnumerable<(ProductId Product, int Quantity, Money UnitPrice)> items =
+        IEnumerable<(ProductId Product, decimal Quantity, Money UnitPrice)> items =
             command.Items.Select(i =>
             {
                 var id = new ProductId(i.ProductId);
-                return (id, i.Quantity, priceList[id]);
+                return (id, (decimal)i.Quantity, priceList[id]);
             });
 
         // Read in the unit that inserts the order, so a holder can tell an order placed after an erasure from the

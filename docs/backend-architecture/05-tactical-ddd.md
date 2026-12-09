@@ -99,7 +99,7 @@ public readonly record struct Money
         return new Money(left.Amount + right.Amount, left.Currency);
     }
 
-    public static Money operator *(Money money, int quantity)
+    public static Money operator *(Money money, decimal quantity)
     {
         // Without this guard the operator is a back door past Of: a negative
         // quantity would construct the negative Money the factory refuses.
@@ -168,7 +168,7 @@ public sealed class Order : AggregateRoot<OrderId>
     /// next.
     /// </summary>
     private IReadOnlyList<OrderLineSnapshot> SnapshotLines() =>
-        [.. _lines.Select(l => new OrderLineSnapshot(l.ProductId, l.Quantity, l.UnitPrice))];
+        [.. _lines.Select(l => new OrderLineSnapshot(l.Id, l.ProductId, l.Quantity, l.UnitPrice))];
 
     private readonly string _currency;
 
@@ -188,7 +188,7 @@ public sealed class Order : AggregateRoot<OrderId>
     public static Order Place(
         CustomerId customerId,
         Address shippingAddress,
-        IEnumerable<(ProductId Product, int Quantity, Money UnitPrice)> items,
+        IEnumerable<(ProductId Product, decimal Quantity, Money UnitPrice)> items,
         string currency,
         IReadOnlyList<Guid> erasedUnder,
         DateTimeOffset now)
@@ -223,10 +223,13 @@ public sealed class Order : AggregateRoot<OrderId>
         return order;
     }
 
-    private void AddLine(ProductId product, int quantity, Money unitPrice)
+    private void AddLine(ProductId product, decimal quantity, Money unitPrice)
     {
         if (quantity <= 0)
             throw new DomainException("Quantity must be positive.");
+        // The column holds this many places and would round a finer quantity without a word (ADR-282).
+        if (decimal.Round(quantity, UnitsOfMeasure.MaxDecimalPlaces) != quantity)
+            throw new DomainException("A quantity has no more decimal places than any unit allows.");
         if (unitPrice.Currency != _currency)
             throw new DomainException("All lines must share the order currency.");
 
@@ -258,7 +261,7 @@ public sealed class Order : AggregateRoot<OrderId>
     {
         EnsureStatus(OrderStatus.AwaitingPayment);
         Status = OrderStatus.Confirmed;
-        // Total and Lines are required by the V1.OrderConfirmed contract (§9.1);
+        // Total and Lines are required by the V2.OrderConfirmed contract (§9.1);
         // the mapper has only the event to work from.
         Raise(
             new OrderConfirmedDomainEvent(
@@ -397,7 +400,7 @@ types — that freedom is the point of keeping them separate from contracts:
 namespace Service.Domain.Orders.Events;
 
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
-public sealed record OrderLineSnapshot(ProductId ProductId, int Quantity, Money UnitPrice);
+public sealed record OrderLineSnapshot(OrderLineId LineId, ProductId ProductId, decimal Quantity, Money UnitPrice);
 
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,
@@ -445,7 +448,7 @@ call site hides completely.
 Two rules these illustrate:
 
 **Carry everything the contract needs.** `OrderConfirmedDomainEvent` holds
-`Total` and `Lines` it makes no domain use of, because `V1.OrderConfirmed`
+`Total` and `Lines` it makes no domain use of, because `V2.OrderConfirmed`
 requires them and the mapper ([§9.3](09-messaging.md)) sees only the event. An event missing a
 field its contract declares is a mapper that cannot be written. **The rule
 reaches those two fields and stops there** — `ShippingAddress` on the same
@@ -461,7 +464,7 @@ when it was raised.
 event (§9.1) — the mapper is where they are flattened to primitives.
 
 > **`ShippingAddress` is on this record and on no contract, and the asymmetry
-> is the point rather than an omission.** `V1.OrderConfirmed` carries no
+> is the point rather than an omission.** `V2.OrderConfirmed` carries no
 > address at all
 > ([ADR-035](adr/ADR-035-an-integration-event-carries-identifiers-not-personal-data.md)),
 > so §9.3's mapper no longer reads this field — and the mapper was its only
