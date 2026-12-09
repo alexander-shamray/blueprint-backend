@@ -178,13 +178,14 @@ so; skipping it runs the suite and reports a pass. The next section is about
 the first.
 
 **A conformance suite needs no daemon and reads its target from the
-environment.** `tests/Payments.Conformance.Tests` and
-`tests/Shipping.Conformance.Tests` each start their simulator in process when
-given no address, so `dotnet test` runs them in the stage with no daemon; a
-`CONFORMANCE_BASE_ADDRESS` left set in a shell points both at whatever that
-names instead. Their READMEs
+environment.** `tests/Payments.Conformance.Tests`,
+`tests/Shipping.Conformance.Tests` and `tests/Notifications.Conformance.Tests`
+each start their simulator in process when given no address, so `dotnet test`
+runs them in the stage with no daemon; a `CONFORMANCE_BASE_ADDRESS` left set
+in a shell points all three at whatever that names instead. Their READMEs
 ([payment](../tests/Payments.Conformance.Tests/README.md),
-[carrier](../tests/Shipping.Conformance.Tests/README.md)) own the variables,
+[carrier](../tests/Shipping.Conformance.Tests/README.md),
+[SMS](../tests/Notifications.Conformance.Tests/README.md)) own the variables,
 and the image built from each is run by hand there, not by a test.
 
 ## A hung run ends by itself

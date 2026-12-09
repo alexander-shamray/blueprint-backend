@@ -574,6 +574,7 @@ jobs:
       payments: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.payments }}
       conformance: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.conformance }}
       carrier-conformance: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.carrier-conformance }}
+      sms-conformance: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.sms-conformance }}
       shipping: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.shipping }}
       notifications: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.notifications }}
       privacy: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.privacy }}
@@ -689,6 +690,14 @@ jobs:
               - '.dockerignore'
               - '.editorconfig'
               - 'tests/Shipping.Conformance.Tests/**'
+            # ADR-285's, on the same terms.
+            sms-conformance:
+              - 'Directory.Build.props'
+              - 'Directory.Packages.props'
+              - 'global.json'
+              - '.dockerignore'
+              - '.editorconfig'
+              - 'tests/Notifications.Conformance.Tests/**'
             # Shipping's filter reaches into Ordering's tree for the proto its
             # images copy, on the terms the BFF's entry below argues (§15.1).
             shipping:
@@ -812,7 +821,7 @@ jobs:
               - 'docs/backend-architecture/13-observability.md'
               - 'docs/personal-data.md'
               # ProtocolDocumentTests, SmsProtocolDocumentTests, CarrierProtocolDocumentTests and the carrier's
-              # conformance suite read these (ADR-234, ADR-270, ADR-275).
+              # and the SMS provider's conformance suites read these (ADR-234, ADR-270, ADR-275).
               - 'docs/protocols/**'
 
   # What IDE0055 cannot read — the byte-order mark and the final newline —
@@ -1402,6 +1411,10 @@ jobs:
           - filter: carrier-conformance
             image: shipping-conformance
             dockerfile: tests/Shipping.Conformance.Tests/Dockerfile
+          # ADR-285's suite, published for an SMS provider elsewhere and rolled nowhere.
+          - filter: sms-conformance
+            image: notifications-conformance
+            dockerfile: tests/Notifications.Conformance.Tests/Dockerfile
           - filter: shipping
             image: shipping-worker
             dockerfile: src/Services/Shipping/Shipping.Worker/Dockerfile

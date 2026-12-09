@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- ADR-285's conformance suite: the neutral SMS provider protocol asked of a provider from the outside. It
+       references nothing of Notifications, so what it asserts is the protocol's and never the adapter's. -->
+
+  <PropertyGroup>
+    <!-- xUnit v3 test projects are self-executing: the runner is compiled in
+         rather than loaded by a host, so the assembly has to be an Exe, and
+         that Exe is the entry point of the image built from the Dockerfile here. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <!-- The image's publish sets ConformanceImage and carries the checks alone (ADR-262). -->
+  <ItemGroup Condition="'$(ConformanceImage)' != 'true'">
+    <!-- Kestrel, for the suite's own reference provider. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Shouldly" />
+    <!-- The simulator, started in process over its own mappings when no address is given. -->
+    <PackageReference Include="WireMock.Net" />
+    <!-- Reads the protocol's document, to hold the suite's figures to it. -->
+    <PackageReference Include="Microsoft.OpenApi.YamlReader" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ConformanceImage)' == 'true'">
+    <Compile Remove="Suite\**\*.cs;Protocol\ProviderFixture.Simulator.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The simulator's profile beside the binary, where the image and a test run both read it. -->
+    <None Include="simulator.profile.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
