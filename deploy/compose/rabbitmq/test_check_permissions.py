@@ -482,7 +482,7 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
         self.assertTrue(any("catalog-svc: read does not cover its own contracts" in f for f in failures), failures)
 
     def test_a_later_version_of_its_own_contracts_left_out(self):
-        # ADR-281: the version is in the namespace, so each one is an exchange prefix of its own.
+        # ADR-282: the version is in the namespace, so each one is an exchange prefix of its own.
         for verb, cut in (("configure", r"\.(Inventory|Ordering)\.V2:|"), ("write", r"\.Ordering\.V2:|"),
                           ("read", r"Common\.Contracts\.(Inventory|Ordering)\.V2:|")):
             with self.subTest(verb=verb):
@@ -1670,7 +1670,7 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
 
     def test_a_part_granted_by_halves(self):
         own, publishing = "Loyalty.Anything:Anything", "publishing events of its own"
-        # Both versions, which the example names so that a copy of it outlives the change of version (ADR-281).
+        # Both versions, which the example names so that a copy of it outlives the change of version (ADR-282).
         consumed = [case for version in ("V1", "V2")
                     for event in [self.CONFIRMED.replace("V1", version)]
                     for name in [f"|{self.ORDERING.replace('V1', version)}OrderConfirmed"]

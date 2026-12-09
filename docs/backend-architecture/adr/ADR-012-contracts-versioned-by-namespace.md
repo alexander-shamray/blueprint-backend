@@ -9,7 +9,7 @@ independently, which is the entire point of the architecture.
 adoption must be tracked with telemetry before a version is retired.
 
 **Amended by
-[ADR-281](ADR-281-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)**:
+[ADR-282](ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)**:
 no message is published in both versions. Every consumer takes the new one
 first, and then the publisher changes over.
 

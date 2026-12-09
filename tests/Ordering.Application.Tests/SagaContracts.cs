@@ -33,7 +33,7 @@ internal static class SagaContracts
         Lines = [new PlacedLine(Product, 2, 64.99m)]
     };
 
-    /// <summary>Version 2 of the same placement, at a quantity no version 1 line could carry (ADR-281).</summary>
+    /// <summary>Version 2 of the same placement, at a quantity no version 1 line could carry (ADR-282).</summary>
     internal static V2.OrderPlaced OrderPlacedV2(Guid orderId, Guid customerId) => new()
     {
         MessageId = Guid.CreateVersion7(),

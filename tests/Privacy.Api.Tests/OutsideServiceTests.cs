@@ -73,7 +73,7 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
 
             await EventuallyAsync(
                 () => received.Confirmed.Contains(shape.OrderId),
-                "the example names both versions, so a copy of it outlives the change of version (ADR-281)");
+                "the example names both versions, so a copy of it outlives the change of version (ADR-282)");
         });
     }
 

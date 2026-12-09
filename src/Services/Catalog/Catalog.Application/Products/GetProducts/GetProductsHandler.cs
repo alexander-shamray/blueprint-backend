@@ -15,7 +15,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections)
     /// <summary>The list's ceiling (§6.5): a larger <c>limit</c> is clamped to it, never refused.</summary>
     public const int MaxLimit = 100;
 
-    // The level is cast, so the row's constructor still matches once its column is a decimal (ADR-281).
+    // The level is cast, so the row's constructor still matches once its column is a decimal (ADR-282).
     private const string Columns =
         """
         SELECT TOP (@Take)

@@ -99,7 +99,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
                 "SELECT Value = COUNT(*) FROM catalog.StockLevels WHERE ProductId = {0} AND QuantityAvailable = 7",
                 product),
             expected: 1,
-            because: "version 2 has an exchange of its own, which the endpoint binds beside version 1's (ADR-281)");
+            because: "version 2 has an exchange of its own, which the endpoint binds beside version 1's (ADR-282)");
     }
 
     [Fact]

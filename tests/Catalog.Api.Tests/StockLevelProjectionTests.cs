@@ -91,7 +91,7 @@ public sealed class StockLevelProjectionTests(ServiceFixture fixture) : IAsyncLi
         await ApplyV2(product, 3.000m, T0.AddSeconds(10));
         await Apply(product, 9, T0.AddSeconds(5));
 
-        (await Level(product)).ShouldBe(3, "a version 1 level still queued at the switch is the older one (ADR-281)");
+        (await Level(product)).ShouldBe(3, "a version 1 level still queued at the switch is the older one (ADR-282)");
         (await Rows(product)).ShouldBe(1);
     }
 
@@ -103,7 +103,7 @@ public sealed class StockLevelProjectionTests(ServiceFixture fixture) : IAsyncLi
 
         await Should.ThrowAsync<ContractMappingException>(() => ApplyV2(product, 3.5m, T0.AddSeconds(10)));
 
-        (await Level(product)).ShouldBe(5, "the integer column would have stored 3 (ADR-281)");
+        (await Level(product)).ShouldBe(5, "the integer column would have stored 3 (ADR-282)");
     }
 
     [Fact]

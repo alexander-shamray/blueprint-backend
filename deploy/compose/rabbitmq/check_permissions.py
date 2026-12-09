@@ -177,7 +177,7 @@ def matches(pattern: str, resource: str) -> bool:
 
 
 def owned_contracts(user: str, prefixes: set[str]) -> set[str]:
-    """`catalog-svc` -> `Common.Contracts.Catalog.V1:`, declared or not, and each later version that is (ADR-281)."""
+    """`catalog-svc` -> `Common.Contracts.Catalog.V1:`, declared or not, and each later version that is (ADR-282)."""
     context = f"Common.Contracts.{user[: -len(USER_SUFFIX)].capitalize()}.V"
     return {f"{context}1:"} | {p for p in prefixes if re.fullmatch(rf"{re.escape(context)}\d+:", p)}
 

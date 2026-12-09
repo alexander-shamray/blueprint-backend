@@ -13,7 +13,7 @@ namespace Catalog.Application.Products.GetProduct;
 public sealed class GetProductHandler(IDbConnectionFactory connections, IProductReadCache cache)
     : IQueryHandler<GetProductQuery, Result<ProductSummaryDto>>
 {
-    // The level is cast, so the row's constructor still matches once its column is a decimal (ADR-281).
+    // The level is cast, so the row's constructor still matches once its column is a decimal (ADR-282).
     private const string Sql =
         """
         SELECT

@@ -85,7 +85,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         await Should.ThrowAsync<ContractMappingException>(() =>
             ApplyAsync(OrderEvents.ConfirmedV2(order, _customer, At, quantity: 1.25m)));
 
-        (await fixture.OrderAsync(order)).ShouldBeNull("the integer column would have stored 1 (ADR-281)");
+        (await fixture.OrderAsync(order)).ShouldBeNull("the integer column would have stored 1 (ADR-282)");
     }
 
     [Fact]

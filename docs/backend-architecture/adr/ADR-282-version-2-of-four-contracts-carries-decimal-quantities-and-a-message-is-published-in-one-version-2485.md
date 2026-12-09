@@ -1,4 +1,4 @@
-# ADR-281 — Version 2 of four contracts carries decimal quantities, and a message is published in one version (#2485), amending ADR-012
+# ADR-282 — Version 2 of four contracts carries decimal quantities, and a message is published in one version (#2485), amending ADR-012
 
 **Decision.** `OrderPlaced` and `OrderConfirmed` in
 `Common.Contracts.Ordering.V2`, and `ReserveStock` and `StockLevelChanged` in

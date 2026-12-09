@@ -8,7 +8,7 @@ namespace Inventory.Application.Stock.GetStock;
 public sealed class GetStockHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetStockQuery, Result<StockDto>>
 {
-    // Cast, so StockDto's constructor still matches once the columns are decimals (ADR-281).
+    // Cast, so StockDto's constructor still matches once the columns are decimals (ADR-282).
     private const string Sql =
         """
         SELECT

@@ -39,7 +39,7 @@ are.
 
    An event with a second version is published in one or the other, so a
    consumer takes both before the platform changes over
-   ([ADR-281](../../../docs/backend-architecture/adr/ADR-281-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
+   ([ADR-282](../../../docs/backend-architecture/adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
 
    `loyalty-` and the `MassTransit:` names stay whatever the service does. A
    service that keeps a customer's id, which `OrderConfirmed` carries, holds

@@ -70,7 +70,7 @@ public class OrderEventHandlerTests
         RecordOrderPlacedCommand recorded = dispatcher.Sent[0].ShouldBeOfType<RecordOrderPlacedCommand>();
         recorded.OrderId.ShouldBe(order);
         recorded.CustomerId.ShouldBe(customer);
-        recorded.TotalAmount.ShouldBe(42.10m, "the saga asks for the total (ADR-281)");
+        recorded.TotalAmount.ShouldBe(42.10m, "the saga asks for the total (ADR-282)");
         recorded.Currency.ShouldBe("EUR");
         recorded.PlacedAt.ShouldBe(Occurred);
         recorded.ErasedUnder.ShouldBe([request]);

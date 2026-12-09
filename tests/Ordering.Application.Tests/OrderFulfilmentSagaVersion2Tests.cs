@@ -12,7 +12,7 @@ using OrderingV2 = Common.Contracts.Ordering.V2;
 
 namespace Ordering.Application.Tests;
 
-/// <summary>§9.6's saga on version 2 of the events it starts and confirms on (ADR-281).</summary>
+/// <summary>§9.6's saga on version 2 of the events it starts and confirms on (ADR-282).</summary>
 [Collection(nameof(OrderFulfilmentSagaCollection))]
 public class OrderFulfilmentSagaVersion2Tests
 {

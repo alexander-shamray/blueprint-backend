@@ -47,7 +47,7 @@ public sealed class SagaCoverageTests
         ("Confirmed", "OrderConfirmed"),
         ("Compensating", "OrderConfirmed"),
 
-        // Version 2, which no service publishes until every one of them consumes it (ADR-281).
+        // Version 2, which no service publishes until every one of them consumes it (ADR-282).
         ("Initial", "OrderPlacedV2"),
         ("AwaitingConfirmation", "OrderConfirmedV2"),
         ("Confirmed", "OrderConfirmedV2"),

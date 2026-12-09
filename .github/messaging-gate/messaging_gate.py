@@ -22,7 +22,7 @@ COLUMNS = ("publishes", "consumes", "accepts")
 HEADER = "| Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |"
 
 # What the code says, each read where the registration lives (§9.3, §9.4, §9.6).
-# The table names a message without its version, so `V2.OrderPlaced` is read as `OrderPlaced` (ADR-281).
+# The table names a message without its version, so `V2.OrderPlaced` is read as `OrderPlaced` (ADR-282).
 TO_CONTRACT = re.compile(r"private static (?:\w+\.)*(\w+) ToContract\(")
 BOUND_EVENT = re.compile(r"ConfigureConsumer<\s*IntegrationEventConsumer<\s*(?:\w+\.)*(\w+)\s*>\s*>")
 STATE_MACHINE = re.compile(r"MassTransitStateMachine<\s*(\w+)\s*>")

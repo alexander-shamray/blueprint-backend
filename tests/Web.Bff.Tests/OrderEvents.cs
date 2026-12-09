@@ -35,7 +35,7 @@ internal static class OrderEvents
             ErasedUnder = erasedUnder
         };
 
-    /// <summary>Version 2 of the same placement (ADR-281), its quantity the caller's.</summary>
+    /// <summary>Version 2 of the same placement (ADR-282), its quantity the caller's.</summary>
     public static V2.OrderPlaced PlacedV2(Guid order, Guid customer, DateTimeOffset at, decimal quantity = 3.000m) =>
         new()
         {
