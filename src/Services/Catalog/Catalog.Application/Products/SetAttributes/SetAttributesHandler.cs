@@ -13,6 +13,9 @@ public sealed class SetAttributesHandler(IProductRepository products, ICurrentUs
         if (loaded.IsFailure)
             return Result.Failure(loaded.Error);
 
+        if (command.ShelfLifeDays is { } days && loaded.Value.MinimumRemainingShelfLifeDays >= days)
+            return Result.Failure(ProductErrors.MarginNotShorterThanShelfLife);
+
         // The unit is non-null beside an amount by the validator, which runs before any handler (§6.3).
         NetContent? netContent = command.NetContentAmount is { } amount
             ? NetContent.Of(amount, command.NetContentUnit!)

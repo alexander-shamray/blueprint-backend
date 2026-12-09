@@ -424,6 +424,20 @@ public class ProductTests
     }
 
     [Fact]
+    public void A_margin_not_shorter_than_the_stated_shelf_life_is_a_bug_either_write_refuses()
+    {
+        Product marginFirst = Sold();
+        marginFirst.SetMinimumRemainingShelfLife(30);
+        Should.Throw<DomainException>(() => marginFirst.SetAttributes(null, null, null, 30, Now));
+        marginFirst.SetAttributes(null, null, null, 31, Now);
+
+        Product lifeFirst = Sold();
+        lifeFirst.SetAttributes(null, null, null, 30, Now);
+        Should.Throw<DomainException>(() => lifeFirst.SetMinimumRemainingShelfLife(30));
+        lifeFirst.SetMinimumRemainingShelfLife(29);
+    }
+
+    [Fact]
     public void Publish_keeps_the_text_per_locale_and_the_event_carries_the_names_alone()
     {
         var product = Product.Publish(
