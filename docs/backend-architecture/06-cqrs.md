@@ -1327,7 +1327,10 @@ listing's row and the product's text**
 `ProductPageDto`: the listing's members, then the description and the name
 and description in every locale the product has one for, which a product's
 page shows and a list does not
-([ADR-284](adr/ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md)).
+([ADR-284](adr/ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md)),
+then the unit it is sold in, its attributes, and the price per kilogram or
+litre the handler computes from them on every read
+([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)).
 Its seller and its withdrawal are the seller's own reads'. The rule above
 asks for the shape the caller needs, and the page needs more than the row,
 so the detail record is its own type rather than the row widened for every
@@ -1342,7 +1345,7 @@ draft: both reads hide one, and only its seller's own reads still show it
 It is cached, unlike the listing, because its row has invalidators for
 everything it carries that can change, its text being fixed at publication;
 [§8.2](08-caching-redis.md) gives the rule and
-[E.3.3](appendix-e-reference-domain.md#e33-8-caching) the three.
+[E.3.3](appendix-e-reference-domain.md#e33-8-caching) names them.
 
 **Here, in the reference domain, Catalog's listing takes a search and a
 closed sort, and its cursor carries both**
