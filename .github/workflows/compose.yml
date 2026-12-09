@@ -15,6 +15,7 @@ on:
   pull_request:
     paths:
       - 'deploy/compose/**'
+      - 'deploy/keycloak/phone-sign-in/**'
       - 'deploy/observability/alerts/platform-alerts.yaml'
       - 'deploy/observability/dashboards/**'
       - 'src/BuildingBlocks/Common.Web/HealthProbe.cs'
@@ -28,6 +29,7 @@ on:
     branches: [main]
     paths:
       - 'deploy/compose/**'
+      - 'deploy/keycloak/phone-sign-in/**'
       - 'deploy/observability/alerts/platform-alerts.yaml'
       - 'deploy/observability/dashboards/**'
       - 'src/BuildingBlocks/Common.Web/HealthProbe.cs'

@@ -26,7 +26,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
         ["basic", "profile", "email", "roles", "acr", "web-origins"];
 
     private readonly KeycloakContainer _keycloak = TestcontainersWarmUp.Build(() =>
-        new KeycloakBuilder(ComposeImage.Of("keycloak"))
+        new KeycloakBuilder(ComposeImage.Keycloak())
             .WithUsername(AdminUser)
             .WithPassword(AdminPassword)
             .WithResourceMapping(

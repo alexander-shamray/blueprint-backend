@@ -34,6 +34,21 @@ public static partial class ComposeImage
         throw new InvalidOperationException($"The Compose baseline names no image for '{service}' (§14.1).");
     }
 
+    /// <summary>The stock Keycloak §14.1 pins: the last stage of the phone sign-in image Compose builds (ADR-301).</summary>
+    /// <remarks>For a fixture that drives no browser flow, so needs no extension; the import is the same.</remarks>
+    public static string Keycloak() =>
+        LastBaseOf(File.ReadAllLines(Path.Combine(RepositoryRoot(), "deploy", "keycloak", "phone-sign-in", "Dockerfile")));
+
+    /// <summary>The image a Dockerfile's last stage starts <c>FROM</c>, the one its image runs.</summary>
+    public static string LastBaseOf(IReadOnlyList<string> dockerfile)
+    {
+        Match[] froms = [.. dockerfile.Select(line => From().Match(line)).Where(from => from.Success)];
+
+        return froms.Length > 0
+            ? froms[^1].Groups["image"].Value
+            : throw new InvalidOperationException("A Dockerfile names no base image (§14.1).");
+    }
+
     /// <summary>The stock image a baseline build context's Dockerfile starts <c>FROM</c> (§14.1).</summary>
     public static string BaseOf(string context) =>
         BaseOf(File.ReadAllLines(Path.Combine(RepositoryRoot(), "deploy", "compose", context, "Dockerfile")));

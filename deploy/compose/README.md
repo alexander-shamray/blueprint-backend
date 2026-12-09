@@ -680,5 +680,8 @@ pull request until every file that holds that image moves with it, the
 WireMock.Net pin's other homes included
 ([§14.1](../../docs/backend-architecture/14-local-development.md)), and an
 image added to a Compose file is a red one until it is mirrored. Every
-mirrored image names a release, the two Redis instances and Keycloak
-included, so each of them moves only through a reviewed bump.
+mirrored image names a release, the two Redis instances included, so each of
+them moves only through a reviewed bump. Keycloak is not mirrored: Compose
+builds it from `deploy/keycloak/phone-sign-in/Dockerfile`, which the docker
+ecosystem reads in its own directory, and a bump there moves the Maven
+project's `keycloak.version` with it or fails that build's pin test.
