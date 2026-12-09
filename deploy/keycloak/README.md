@@ -28,6 +28,12 @@ Each worker's effective scope, which is what its mapped roles compose as
 Keycloak answers it, goes under `effectiveScope`, a key no export carries;
 in the local realm the export's own role composites stand in for it
 ([ADR-088](../../docs/backend-architecture/adr/ADR-088-the-realm-gate-judges-a-workers-cap-expanded-and-the-audience-scopes-mappers-exactly.md)).
+The user profile is the one document the two subjects hold differently: an
+export carries it as a JSON string under the `UserProfileProvider` component,
+and `GET /admin/realms/{realm}/users/profile` answers it as an object. `judged`
+parses the first and takes the second as it is, and files both under
+`userProfile`, a key no export carries, so the predicate reads one shape. The
+component wins where both are present.
 `read_admin.py` never interprets: a missing key stays missing and an unknown
 client is written out unchanged, because only the file with a suite decides.
 **And one
@@ -146,6 +152,20 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   a default client scope and not an optional one — §11.5's row, and
   `check_bff_client` is the list.
 
+- **Only an administrator writes `phoneNumber` or `phoneNumberVerified`**
+  ([ADR-270](../../docs/backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)),
+  in both realm kinds, because Keycloak never clears the verified flag when the
+  number changes (`check_user_profile`). A declared attribute's
+  `permissions.edit` is exactly `["admin"]`: an empty list is safe but gives
+  the contact read no number, so it is refused too. An undeclared one is
+  written through `unmanagedAttributePolicy`, and only `ENABLED` reaches a
+  user; `DISABLED`, `ADMIN_VIEW`, `ADMIN_EDIT` and an absent policy pass, and
+  an unknown value is refused. The local export with no profile component runs
+  on Keycloak's default profile, which declares neither and sets no policy, so
+  it passes; a deployed realm with no `userProfile` is refused, since
+  `read_admin.py` always writes one. The fetch needs `view-realm`, which the
+  account holds already.
+
 ## What it does not check
 
 - **Whether a declared browser origin is the right one.** The shape is checkable
@@ -165,10 +185,12 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   `REALM_FIELDS`, `CLIENT_FIELDS` and `CLIENT_ATTRIBUTES` name, plus each
   mapper's name, type, claim and the client it names (`MAPPER_FIELDS`,
   `MAPPER_CONFIG`), each scope's name, the scope mappings' subjects and role
-  names, each role's name and the role names it composes, and each worker's
-  effective scope. So the rest of a mapper's configuration, the users and
+  names, each role's name and the role names it composes, each worker's
+  effective scope, and the user profile's policy and each attribute's name and
+  `permissions.edit`. So the rest of a mapper's configuration, the users and
   their role mappings, the development logins and every client secret
-  are not in the object at all. Those belong
+  are not in the object at all. The profile is realm configuration and is
+  read; the users it describes are not. Those belong
   to `tests/Common.Web.Tests/RealmImportTests.cs`, which is not superseded.
   The projection is also why no message here can leak a credential: there is
   none to leak.

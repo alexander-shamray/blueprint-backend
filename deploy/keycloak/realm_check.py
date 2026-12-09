@@ -227,6 +227,23 @@ MAPPER_CONFIG = ("claim.name", AUDIENCE_KEY, ROLE_CLIENT_KEY)
 MAPPING_FIELDS = ("client", "clientScope", "roles")
 COMPOSITE_SIDES = ("realm", "client")
 
+# The user profile (ADR-270). An export holds it as a JSON string under the
+# component below and the admin API answers it as an object, so `judged` files
+# both under PROFILE_KEY, a key no export carries. The two attributes are the
+# ones the contact read takes, which only an administrator may write.
+PROFILE_COMPONENT = "org.keycloak.userprofile.UserProfileProvider"
+PROFILE_CONFIG = "kc.user.profile.config"
+PROFILE_KEY = "userProfile"
+SMS_ATTRIBUTES = ("phoneNumber", "phoneNumberVerified")
+ADMIN_ROLE = "admin"
+
+# What `unmanagedAttributePolicy` may be so that no user writes an undeclared
+# attribute. Keycloak's `ENABLED` is the one policy that reaches user contexts;
+# the two `ADMIN_*` policies are admin-context only and an absent one is
+# `DISABLED`. Anything else is refused, because an unknown value is unjudged.
+UNMANAGED_SAFE = ("DISABLED", "ADMIN_VIEW", "ADMIN_EDIT")
+NOT_A_STRING = "<not a string>"
+
 LOCAL = "local"
 DEPLOYED = "deployed"
 KINDS = (LOCAL, DEPLOYED)
@@ -444,7 +461,54 @@ def judged(document: dict) -> dict:
 
     if "effectiveScope" in document:
         realm["effectiveScope"] = narrowed_effective(document["effectiveScope"])
+
+    present, profile = narrowed_profile(document)
+    if present:
+        realm[PROFILE_KEY] = profile
     return realm
+
+
+def narrowed_profile(document: dict) -> tuple[bool, object]:
+    """The user profile as (present, projection); None is one that is present and unreadable.
+
+    The export's component wins over a `userProfile` key, which an export never
+    carries, so the latter cannot stand in for the profile Keycloak applies."""
+    components = document.get("components")
+    listed = components.get(PROFILE_COMPONENT) if isinstance(components, dict) else None
+    if listed is None:
+        return (True, narrowed_upconfig(document[PROFILE_KEY])) if PROFILE_KEY in document else (False, None)
+    try:
+        if len(listed) != 1:
+            return True, None
+        return True, narrowed_upconfig(json.loads(listed[0]["config"][PROFILE_CONFIG][0]))
+    except (LookupError, TypeError, ValueError):
+        return True, None
+
+
+def narrowed_upconfig(config: object) -> object:
+    """A profile cut to its policy, and each attribute's name and who may edit it; a malformed one becomes None."""
+    if not isinstance(config, dict):
+        return None
+    kept: dict = {}
+    if config.get("unmanagedAttributePolicy") is not None:
+        policy = config["unmanagedAttributePolicy"]
+        kept["unmanagedAttributePolicy"] = policy if isinstance(policy, str) else NOT_A_STRING
+    declared = config.get("attributes")
+    if declared is not None:
+        kept["attributes"] = None if not isinstance(declared, list) else [narrowed_attribute(a) for a in declared]
+    return kept
+
+
+def narrowed_attribute(attribute: object) -> object:
+    if not isinstance(attribute, dict):
+        return None
+    one = {"name": attribute["name"] if isinstance(attribute.get("name"), str) else None}
+    permissions = attribute.get("permissions")
+    if isinstance(permissions, dict) and "edit" in permissions:
+        edit = permissions["edit"]
+        one["permissions"] = {"edit": [role if isinstance(role, str) else None for role in edit]
+                              if isinstance(edit, list) else None}
+    return one
 
 
 def narrowed_roles(roles: object) -> object:
@@ -664,6 +728,7 @@ def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_gr
         problems += check_bff_client(bff[0])
 
     problems += check_scope_documents(realm)
+    problems += check_user_profile(realm, kind)
     problems += check_audience_scope(realm, audience)
     for found, name in ((named, BROWSER_CLIENT), (mobile, MOBILE_CLIENT), (worker, WORKER_CLIENT),
                         (contact, CONTACT_CLIENT), (bff, BFF_CLIENT)):
@@ -1224,6 +1289,56 @@ def check_scope_documents(realm: dict) -> list[str]:
             "a scope-mapping entry is not an object naming a client or a client "
             "scope with a list of role names, which Keycloak never serialises, so "
             "the roles it maps would go unjudged")
+    return problems
+
+
+def check_user_profile(realm: dict, kind: str) -> list[str]:
+    """Only an administrator writes `phoneNumber` or `phoneNumberVerified` (ADR-270).
+
+    Keycloak never clears the flag when the number changes, so a user who may
+    write either could keep a verified flag on a number nobody verified. A
+    declared attribute must have `permissions.edit` exactly `["admin"]`: an
+    empty list is safe but leaves the contact read no number. An undeclared one
+    is written through `unmanagedAttributePolicy`, which may not be `ENABLED`.
+    Absent in the local export is Keycloak's default profile, which declares
+    neither and sets no policy; a deployed realm always carries it, as
+    `read_admin.py` writes it, so absence there is refused."""
+    if PROFILE_KEY not in realm:
+        if kind == LOCAL:
+            return []
+        return [f"the realm document carries no {PROFILE_KEY}, so whether anyone but an administrator may write "
+                f"{' or '.join(SMS_ATTRIBUTES)} would go unjudged (ADR-270)"]
+    profile = realm[PROFILE_KEY]
+    if not isinstance(profile, dict):
+        return ["the realm's user profile is unreadable or not an object, so who may write "
+                f"{' or '.join(SMS_ATTRIBUTES)} would go unjudged (ADR-270)"]
+
+    problems: list[str] = []
+    declared = profile.get("attributes", [])
+    if not isinstance(declared, list) or any(not isinstance(a, dict) for a in declared):
+        problems.append("the user profile's attributes are not a list of objects, which Keycloak never "
+                        "serialises, so who may write them would go unjudged (ADR-270)")
+        declared = []
+
+    policy = profile.get("unmanagedAttributePolicy")
+    for name in SMS_ATTRIBUTES:
+        found = [a for a in declared if a.get("name") == name]
+        if len(found) > 1:
+            problems.append(f"the user profile declares {name} {len(found)} times, expected at most one (ADR-270)")
+        elif found:
+            permissions = found[0].get("permissions")
+            edit = permissions.get("edit") if isinstance(permissions, dict) else None
+            if edit != [ADMIN_ROLE]:
+                problems.append(
+                    f"the user profile's {name} does not have permissions.edit of exactly "
+                    f"[{ADMIN_ROLE!r}]. Keycloak never clears phoneNumberVerified when the number changes, "
+                    "so anyone else who may write either keeps a verified flag on a number nobody verified "
+                    "(ADR-270)")
+        elif policy is not None and policy not in UNMANAGED_SAFE:
+            problems.append(
+                f"the user profile does not declare {name} and its unmanagedAttributePolicy is not one of "
+                f"{', '.join(UNMANAGED_SAFE)}, so a user may write {name} as an unmanaged attribute and "
+                "keep a verified flag on a number nobody verified (ADR-270)")
     return problems
 
 

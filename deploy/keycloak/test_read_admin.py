@@ -33,6 +33,18 @@ from pathlib import Path
 import read_admin
 
 
+# What the admin API answers for a profile where only an administrator edits the two SMS attributes (ADR-270),
+# with an attribute a customer edits beside them and a field the gate never reads.
+PROFILE = {
+    "attributes": [
+        {"name": "email", "permissions": {"view": ["admin", "user"], "edit": ["admin", "user"]}},
+        {"name": "phoneNumber", "validations": {"length": {"max": 20}}, "permissions": {"edit": ["admin"]}},
+        {"name": "phoneNumberVerified", "permissions": {"edit": ["admin"]}},
+    ],
+    "unmanagedAttributePolicy": "ADMIN_EDIT",
+}
+
+
 class TheEnvironment(unittest.TestCase):
     """Four required variables, and an absent one stops the run rather than degrading."""
 
@@ -127,18 +139,22 @@ class Stubbed(unittest.TestCase):
             json.dumps(claims).encode("utf-8")).decode("ascii").rstrip("=")
         return f"header.{payload}.signature"
 
-    def answers(self, representation, clients, scopes=(), mappings=None, own_roles=None, effective=None):
+    def answers(self, representation, clients, scopes=(), mappings=None, own_roles=None, effective=None,
+                profile=None):
         """One realm, its clients and their scopes, served the way Keycloak does.
 
         The `max` ceiling is honoured, or it would be untested while looking
         covered; a client given no `id` gets one, as Keycloak always answers it.
-        `mappings` and `own_roles` are keyed by subject id, `effective` by that and the target's id or `realm`."""
+        `mappings` and `own_roles` are keyed by subject id, `effective` by that and the target's id or `realm`;
+        `profile` is the user-profile answer, a compliant one when not given."""
         listed = [dict(client, id=client.get("id", f"client-id-{n}")) if isinstance(client, dict)
                   else client for n, client in enumerate(clients)]
 
         def get(url: str, _access: str):
             path = urllib.parse.urlsplit(url).path
             subject = urllib.parse.unquote(path.split("/")[-2])
+            if path.endswith("/users/profile"):
+                return PROFILE if profile is None else profile
             if path.endswith("/composite"):
                 parts = [urllib.parse.unquote(part) for part in path.split("/")]
                 at = parts.index("scope-mappings")
@@ -645,7 +661,8 @@ class WhatItWrites(Stubbed):
     EXPANDED = {("worker-id", "api-id"): ["orders:delivery-address"],
                 ("contact-id", "rm-id"): ["view-users", "query-users", "query-groups"]}
 
-    def serve(self, representation: dict, mappings: dict | None = None, effective: dict | None = None) -> None:
+    def serve(self, representation: dict, mappings: dict | None = None, effective: dict | None = None,
+              profile: object = None) -> None:
         """The compliant clients, their scopes, and each worker's grant as its only scope mapping."""
         scopes = [{"id": f"{name}-id", "name": name, "protocolMappers": []}
                   for name in ("web-origins", "acr", "profile", "basic", "roles", "email", "address")]
@@ -662,7 +679,61 @@ class WhatItWrites(Stubbed):
                        "client": "realm-management", "mappings": [{"name": "view-users"}]}}}}
         expanded = {key: [{"name": name} for name in names] for key, names in self.EXPANDED.items()}
         self.answers(representation, self.clients(), scopes, {**granted, **(mappings or {})},
-                     effective={**expanded, **(effective or {})})
+                     effective={**expanded, **(effective or {})}, profile=profile)
+
+    def judged_after(self, profile: object) -> list[str]:
+        """What the deploy path finds in a realm served with this profile, read back through `--out`."""
+        import realm_check
+
+        self.serve({"realm": "commerce", "accessTokenLifespan": 300,
+                    "revokeRefreshToken": True, "refreshTokenMaxReuse": 0}, profile=profile)
+        self.run_main()
+        return realm_check.check_realm(
+            realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
+            realm_check.read_contact_grant())
+
+    def test_the_profile_is_asked_for_and_written_as_the_projection_the_gate_reads(self):
+        self.serve({"realm": "commerce", "accessTokenLifespan": 300})
+        asked = self.recording()
+        self.run_main()
+        self.assertIn("https://id.example.com/admin/realms/commerce/users/profile", asked)
+        written = json.loads(self.out.read_text(encoding="utf-8"))["userProfile"]
+        self.assertEqual(written["unmanagedAttributePolicy"], "ADMIN_EDIT")
+        self.assertEqual(written["attributes"][1], {"name": "phoneNumber", "permissions": {"edit": ["admin"]}})
+
+    def test_a_profile_a_customer_may_edit_a_number_through_reaches_the_judgement(self):
+        """The profile is the only thing that differs from the compliant seam above."""
+        found = self.judged_after({"attributes": [
+            {"name": "phoneNumber", "permissions": {"edit": ["admin", "user"]}},
+            {"name": "phoneNumberVerified", "permissions": {"edit": ["admin"]}}]})
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("phoneNumber", found[0])
+
+    def test_an_unmanaged_policy_a_customer_writes_through_reaches_the_judgement(self):
+        found = self.judged_after({"unmanagedAttributePolicy": "ENABLED"})
+        self.assertEqual(len(found), 2, found)
+
+    def test_a_profile_answer_that_is_not_an_object_stops(self):
+        self.serve({"realm": "commerce"}, profile=[])
+        with self.assertRaises(SystemExit) as stop:
+            read_admin.fetch(self.values)
+        self.assertIn("user-profile", str(stop.exception))
+
+    def test_a_profile_answered_as_html_or_refused_is_a_realm_nobody_read(self):
+        """A proxy's 200 page and a 403 both stop the run, as every other fetch's do."""
+        self.serve({"realm": "commerce"})
+        served = read_admin.get
+        for failure in (json.JSONDecodeError("Expecting value", "<html>", 0),
+                        urllib.error.HTTPError("https://id.example.com", 403, "Forbidden", {}, None)):
+            def refusing(url, access, failure=failure):
+                if url.endswith("/users/profile"):
+                    raise failure
+                return served(url, access)
+
+            read_admin.get = refusing
+            with self.assertRaises(SystemExit) as stop:
+                self.run_main()
+            self.assertIn("could not be read", str(stop.exception))
 
     def test_what_read_admin_writes_is_what_realm_check_accepts(self):
         import realm_check

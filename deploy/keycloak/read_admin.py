@@ -326,6 +326,17 @@ def effective_scopes(admin: str, access_token: str, every_client: list) -> dict:
     return effective
 
 
+def user_profile(base: str, realm: str, access_token: str) -> dict:
+    """The realm's effective user profile (ADR-270), which an export holds as a string under a component.
+
+    Keycloak answers it to a caller with view-realm, which the grant check above
+    already requires, so no wider role is asked for."""
+    answer = get(f"{base}/admin/realms/{realm}/users/profile", access_token)
+    if not isinstance(answer, dict):
+        raise SystemExit("read_admin: the admin API did not answer a user-profile configuration.")
+    return answer
+
+
 def fetch(values: dict[str, str]) -> dict:
     """The realm representation with its clients and their scopes joined in, exactly as an export holds them."""
     base = values[BASE_URL]
@@ -337,7 +348,8 @@ def fetch(values: dict[str, str]) -> dict:
         raise SystemExit("read_admin: the admin API did not answer a realm representation.")
 
     every_client = clients(base, realm, access)
-    joined = {"clients": every_client, **scope_documents(base, realm, access, every_client)}
+    joined = {"clients": every_client, **scope_documents(base, realm, access, every_client),
+              realm_check.PROFILE_KEY: user_profile(base, realm, access)}
 
     # The realm representation carries none of these keys of its own, so this
     # adds rather than overwrites; which of two lists is judged is not this file's call.
