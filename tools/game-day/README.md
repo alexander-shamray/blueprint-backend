@@ -327,8 +327,8 @@ fetched until that expires. Their restore gives the grant back, reads the
 account back, restarts the worker, and then waits out the rule's 30-minute
 window, which is why they take over half an hour.
 
-**The Payments rows were measured on 2026-12-07**, on one stack and not each
-alone: their rows and alerts do not meet, so five started together and
+**The Payments rows, but for `payment-collection-overdue`, were measured on
+2026-12-07**, on one stack and not each alone: their rows and alerts do not meet, so five started together and
 `payment-review` followed once `PaymentPendingOverdue` had fired, because both
 record the age histogram. Every alert fired inside its deadline, and none was
 moved:
