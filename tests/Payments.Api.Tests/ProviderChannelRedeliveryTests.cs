@@ -1,3 +1,4 @@
+using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Payments.Application.Provider;
@@ -141,7 +142,7 @@ public sealed class ProviderChannelRedeliveryTests : IDisposable
         Attempts attempts = new();
         StopObserver stops = new();
         IBusControl bus = Bus(channels, attempts, stops);
-        await bus.StartAsync(ct);
+        await BoundedBus.StartAsync(bus);
         try
         {
             ISendEndpoint endpoint = await bus.GetSendEndpoint(new Uri($"queue:{Queue}"));
@@ -161,7 +162,7 @@ public sealed class ProviderChannelRedeliveryTests : IDisposable
         }
         finally
         {
-            await bus.StopAsync(CancellationToken.None);
+            await BoundedBus.StopAsync(bus);
         }
     }
 
@@ -177,7 +178,7 @@ public sealed class ProviderChannelRedeliveryTests : IDisposable
         Attempts attempts = new();
         StopObserver stops = new();
         IBusControl bus = Bus(channels, attempts, stops);
-        await bus.StartAsync(ct);
+        await BoundedBus.StartAsync(bus);
         try
         {
             ISendEndpoint endpoint = await bus.GetSendEndpoint(new Uri($"queue:{Queue}"));
@@ -193,7 +194,7 @@ public sealed class ProviderChannelRedeliveryTests : IDisposable
         }
         finally
         {
-            await bus.StopAsync(CancellationToken.None);
+            await BoundedBus.StopAsync(bus);
         }
     }
 }
