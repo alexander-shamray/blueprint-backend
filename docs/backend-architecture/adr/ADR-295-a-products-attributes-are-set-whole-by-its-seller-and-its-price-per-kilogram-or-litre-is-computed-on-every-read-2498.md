@@ -1,4 +1,4 @@
-# ADR-295 — A product's attributes are set whole by its seller, and its price per kilogram or litre is computed on every read (#2498)
+# ADR-295 — A product's attributes are set whole by its seller, and its price per kilogram or litre is computed on every read (#2498), amending ADR-075
 
 **Decision.** `Product` gains four of the card's members
 [ADR-284](ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md)
