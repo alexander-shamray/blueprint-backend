@@ -51,6 +51,20 @@ internal sealed class CatalogContracts : ContractContext
             ProductId = Product,
             ExternalId = "000-1742",
             Barcodes = ["4006381333931"]
+        },
+        [typeof(ProductSuspended)] = () => new ProductSuspended
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            ProductId = Product
+        },
+        [typeof(ProductResumed)] = () => new ProductResumed
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            ProductId = Product
         }
     };
 
