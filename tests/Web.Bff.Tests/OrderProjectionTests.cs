@@ -50,6 +50,44 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Version_2_of_either_lined_event_writes_the_row_version_1_writes(bool placed)
+    {
+        Guid first = Guid.CreateVersion7();
+        Guid second = Guid.CreateVersion7();
+
+        if (placed)
+        {
+            await ApplyAsync(OrderEvents.Placed(first, _customer, At));
+            await ApplyAsync(OrderEvents.PlacedV2(second, _customer, At));
+        }
+        else
+        {
+            await ApplyAsync(OrderEvents.Confirmed(first, _customer, At));
+            await ApplyAsync(OrderEvents.ConfirmedV2(second, _customer, At));
+        }
+
+        ProjectedOrder one = (await fixture.OrderAsync(first)).ShouldNotBeNull();
+        ProjectedOrder two = (await fixture.OrderAsync(second)).ShouldNotBeNull();
+        two.Facts().ShouldBe(one.Facts());
+        (await fixture.LinesAsync(second)).ShouldBe(await fixture.LinesAsync(first));
+    }
+
+    [Fact]
+    public async Task A_fractional_version_2_line_is_refused_and_writes_nothing()
+    {
+        Guid order = Guid.CreateVersion7();
+
+        await Should.ThrowAsync<ContractMappingException>(() =>
+            ApplyAsync(OrderEvents.PlacedV2(order, _customer, At, quantity: 1.25m)));
+        await Should.ThrowAsync<ContractMappingException>(() =>
+            ApplyAsync(OrderEvents.ConfirmedV2(order, _customer, At, quantity: 1.25m)));
+
+        (await fixture.OrderAsync(order)).ShouldBeNull("the integer column would have stored 1 (ADR-281)");
+    }
+
     [Fact]
     public async Task Each_refund_of_an_order_is_counted_once_and_the_order_reads_their_sum()
     {

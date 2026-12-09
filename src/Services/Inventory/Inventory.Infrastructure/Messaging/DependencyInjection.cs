@@ -11,6 +11,7 @@ using Inventory.Application.Reservations.ReserveStock;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using V2 = Common.Contracts.Inventory.V2;
 
 namespace Inventory.Infrastructure.Messaging;
 
@@ -42,6 +43,7 @@ public static class DependencyInjection
 
             // §3.2's Accepts column, one closed CommandConsumer<,> per command (§9.4).
             x.AddConsumer<CommandConsumer<ReserveStock, ReserveStockCommand>>();
+            x.AddConsumer<CommandConsumer<V2.ReserveStock, ReserveStockCommand>>();
             x.AddConsumer<CommandConsumer<ReleaseStock, ReleaseStockCommand>>();
 
             // §3.2's Consumes column.
@@ -87,6 +89,7 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<CommandConsumer<ReserveStock, ReserveStockCommand>>(context);
+                        e.ConfigureConsumer<CommandConsumer<V2.ReserveStock, ReserveStockCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<ReleaseStock, ReleaseStockCommand>>(context);
                     });
 

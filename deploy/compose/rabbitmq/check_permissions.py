@@ -176,9 +176,10 @@ def matches(pattern: str, resource: str) -> bool:
     return pattern != "" and re.search(pattern, resource) is not None
 
 
-def owned_contract(user: str) -> str:
-    """`catalog-svc` -> `Common.Contracts.Catalog.V1:`."""
-    return f"Common.Contracts.{user[: -len(USER_SUFFIX)].capitalize()}.V1:"
+def owned_contracts(user: str, prefixes: set[str]) -> set[str]:
+    """`catalog-svc` -> `Common.Contracts.Catalog.V1:`, declared or not, and each later version that is (ADR-281)."""
+    context = f"Common.Contracts.{user[: -len(USER_SUFFIX)].capitalize()}.V"
+    return {f"{context}1:"} | {p for p in prefixes if re.fullmatch(rf"{re.escape(context)}\d+:", p)}
 
 
 def derived_names(queue: str) -> set[str]:
@@ -250,12 +251,15 @@ def private_namespaces(directory: Path) -> set[str]:
 
 
 def type_arguments(code: str) -> set[str]:
-    """Every bare identifier in a `<...>` list, read innermost first so a nested list leaves its neighbours whole."""
+    """Every type named in a `<...>` list, innermost first so a nested list leaves its neighbours whole.
+
+    Less its qualifier, so `V2.OrderPlaced` is the `OrderPlaced` the context it aliases declares.
+    """
     found: set[str] = set()
     innermost = re.compile(r"<([^<>(){};=]*)>")
     while listed := innermost.findall(code):
-        found |= {part.strip() for group in listed for part in group.split(",")
-                  if re.fullmatch(r"\s*[A-Za-z_]\w*\s*", part)}
+        found |= {part.strip().rpartition(".")[2] for group in listed for part in group.split(",")
+                  if re.fullmatch(r"\s*[A-Za-z_][\w.]*\s*", part)}
         code = innermost.sub("", code)
     return found
 
@@ -376,7 +380,7 @@ def integration_events() -> set[str]:
 
 
 def contract_prefixes() -> set[str]:
-    """Every `Common.Contracts.<Context>.V1:` exchange prefix, from namespaces."""
+    """Every `Common.Contracts.<Context>.V<n>:` exchange prefix, from namespaces."""
     prefixes = set()
     for path in CONTRACTS.rglob("*.cs"):
         for namespace in NAMESPACE.findall(read(path)):
@@ -578,7 +582,8 @@ def main(given: Sequence[Path] = ()) -> int:
         #     all, the interface one and its own context's included (ADR-036).
         if not publishes(service):
             covered = (first_covered(entry["write"], [INTERFACE_EXCHANGE]),
-                       first_covered(entry["write"], probes(owned_contract(user), names)))
+                       *(first_covered(entry["write"], probes(owned, names))
+                         for owned in sorted(owned_contracts(user, prefixes))))
             for resource in filter(None, covered):
                 fail(f"{user}: write COVERS `{resource}`, and the service has no Domain "
                      f"project to publish from (§4.1, §3.2)")
@@ -631,8 +636,7 @@ def main(given: Sequence[Path] = ()) -> int:
         # nothing declares.
         #
         # The vacuity this skip could hide is caught once, globally, below.
-        owned = owned_contract(user)
-        if owned in prefixes:
+        for owned in sorted(owned_contracts(user, prefixes) & prefixes):
             # Read too: the publisher binds each contract to the interface exchange, which takes read on the source.
             for verb in ("configure", "write", "read"):
                 if not matches(entry[verb], f"{owned}Anything"):
@@ -648,10 +652,10 @@ def main(given: Sequence[Path] = ()) -> int:
                          f"and MassTransit retries the topology for ever, service healthy and silent")
 
     # The derivation's own subject, asserted once rather than per service. If
-    # check 4 skipped EVERY service the `*-svc` -> `Common.Contracts.<Name>.V1:`
+    # check 4 skipped EVERY service the `*-svc` -> `Common.Contracts.<Name>.V<n>:`
     # rule would be broken and nobody would hear about it; a single service
     # legitimately skipping it cannot hide that.
-    if not any(owned_contract(user) in prefixes for user in services):
+    if not any(owned_contracts(user, prefixes) & prefixes for user in services):
         fail(f"no service's account resolves to a namespace under Common.Contracts. "
              f"The `*{USER_SUFFIX}` naming convention this gate derives ownership "
              f"from is broken, and check 4 has been passing vacuously for all of "
@@ -695,7 +699,7 @@ def main(given: Sequence[Path] = ()) -> int:
                 fail(f"{user}: {verb} COVERS `{resource}`, a built-in exchange. No MassTransit topology uses one, "
                      f"and a write on the default exchange delivers to any queue by name (#44)")
 
-        for prefix in sorted(prefixes - {owned_contract(user)}):
+        for prefix in sorted(prefixes - owned_contracts(user, prefixes)):
             if prefix == f"{INTERFACE_EXCHANGE.split(':')[0]}:":
                 continue
             resource = first_covered(entry["write"], probes(prefix, names))

@@ -15,6 +15,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Payments.Api.Tests;
 
@@ -121,6 +122,7 @@ public class MessagingRegistrationTests
         Type[] consumers =
         [
             typeof(IntegrationEventConsumer<OrderPlaced>),
+            typeof(IntegrationEventConsumer<V2.OrderPlaced>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
             typeof(IntegrationEventConsumer<ShipmentDispatched>),
             typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),

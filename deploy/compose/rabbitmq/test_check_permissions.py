@@ -481,6 +481,27 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
             "catalog-svc", "read", lambda grant: grant.replace(r"Common\.Contracts\.Catalog\.V1:|", ""))
         self.assertTrue(any("catalog-svc: read does not cover its own contracts" in f for f in failures), failures)
 
+    def test_a_later_version_of_its_own_contracts_left_out(self):
+        # ADR-281: the version is in the namespace, so each one is an exchange prefix of its own.
+        for verb, cut in (("configure", r"\.(Inventory|Ordering)\.V2:|"), ("write", r"\.Ordering\.V2:|"),
+                          ("read", r"Common\.Contracts\.(Inventory|Ordering)\.V2:|")):
+            with self.subTest(verb=verb):
+                failures = self.failures_with("ordering-svc", verb, lambda grant: grant.replace(cut, ""))
+                self.assertIn(f"ordering-svc: {verb} does not cover its own contracts `Common.Contracts.Ordering.V2:`",
+                              failures)
+
+    def test_a_later_version_of_a_peer_s_contracts_written(self):
+        failures = self.failures_with("payments-svc", "write", lambda grant: grant.replace(
+            "|MassTransit:", r"|Common\.Contracts\.Ordering\.V2:|MassTransit:"))
+        self.assertTrue(
+            any("payments-svc: write COVERS `Common.Contracts.Ordering.V2:" in f for f in failures), failures)
+
+    def test_a_service_with_no_contracts_still_owns_its_first_version(self):
+        self.assertEqual({"Common.Contracts.Notifications.V1:"}, gate.owned_contracts("notifications-svc", set()))
+        self.assertEqual(
+            {"Common.Contracts.Catalog.V1:", "Common.Contracts.Catalog.V12:"},
+            gate.owned_contracts("catalog-svc", {"Common.Contracts.Catalog.V12:", "Common.Contracts.Ordering.V1:"}))
+
     def test_the_interface_exchange_read(self):
         failures = self.failures_with(
             "catalog-svc", "read", lambda grant: grant.replace("|MassTransit:", r"|Common\.Contracts:|MassTransit:"))
@@ -503,7 +524,8 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
                                "const string S = \"Common.Contracts.Shipping.V1\";\n", encoding="utf-8")
             self.assertEqual({"Common.Contracts.Ordering.V1:"}, gate.referenced_contexts(Path(directory), self.names()))
         found = gate.referenced_contexts(gate.messaging_dirs()["Shipping"], self.names())
-        self.assertEqual({"Common.Contracts.Ordering.V1:", "Common.Contracts.Privacy.V1:"}, found)
+        self.assertEqual({"Common.Contracts.Ordering.V1:", "Common.Contracts.Ordering.V2:",
+                          "Common.Contracts.Privacy.V1:"}, found)
 
     @staticmethod
     def names() -> dict[str, set[str]]:
@@ -548,6 +570,14 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
                 "// IntegrationEventConsumer<PaymentRefunded> is not consumed here.\n", encoding="utf-8")
             self.assertEqual({("Common.Contracts.Payments.V1:", "PaymentDeclined")},
                              gate.consumed_types(Path(directory), self.names(), set()))
+
+    def test_a_type_named_through_an_alias_is_consumed(self):
+        names = {"Common.Contracts.Ordering.V2:": {"OrderPlaced"}}
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "Consumers.cs").write_text(
+                "x.AddConsumer<IntegrationEventConsumer<V2.OrderPlaced>>();\n", encoding="utf-8")
+            self.assertEqual({("Common.Contracts.Ordering.V2:", "OrderPlaced")},
+                             gate.consumed_types(Path(directory), names, set()))
 
     def test_a_type_two_contexts_declare_is_consumed_in_each_the_service_names(self):
         # Owed rather than dropped: a fault exchange missing from the grant is a fault the broker refuses.
@@ -949,7 +979,7 @@ class CheckThreeFollowsTheSelector(unittest.TestCase):
 
     INTERFACE = "Common.Contracts:IIntegrationEvent"
     UNPUBLISHED_WRITE = "^(catalog-|MassTransit:)"
-    UNPUBLISHED_CONFIGURE = r"^(catalog-|Common\.Contracts\.Inventory\.V1:|MassTransit:)"
+    UNPUBLISHED_CONFIGURE = r"^(catalog-|Common\.Contracts\.Inventory\.(V1|V2):|MassTransit:)"
 
     def run_with_catalog(self, publishes: bool, write: str | None = None, configure: str | None = None) -> list[str]:
         definitions = real()
@@ -1693,7 +1723,7 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
         # A misspelt event, one the platform no longer declares, and another outside service's message named exactly.
         cases = [
             ("read", f"^{self.ORDERING}OrderConfirmd$", "OrderConfirmd"),
-            ("configure", r"^Common\.Contracts\.Ordering\.V2:OrderConfirmed$", "V2"),
+            ("configure", r"^Common\.Contracts\.Ordering\.V9:OrderConfirmed$", "V9"),
             ("write", r"^Rewards\.Contracts\.V1:PointsEarned$", "Rewards"),
         ]
         for verb, alternative, word in cases:

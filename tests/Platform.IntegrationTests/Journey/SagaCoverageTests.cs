@@ -47,6 +47,12 @@ public sealed class SagaCoverageTests
         ("Confirmed", "OrderConfirmed"),
         ("Compensating", "OrderConfirmed"),
 
+        // Version 2, which no service publishes until every one of them consumes it (ADR-281).
+        ("Initial", "OrderPlacedV2"),
+        ("AwaitingConfirmation", "OrderConfirmedV2"),
+        ("Confirmed", "OrderConfirmedV2"),
+        ("Compensating", "OrderConfirmedV2"),
+
         // The second expiry of a wait that was armed twice: the first lapsing is driven, a second would be a clock.
         ("Compensating", "PaymentTimeout.Received")
     ];

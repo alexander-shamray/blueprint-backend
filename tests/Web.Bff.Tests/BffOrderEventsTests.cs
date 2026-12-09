@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Common.Contracts.Ordering.V1;
+using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
+using Web.Bff.Messaging;
 using Web.Bff.Orders;
 using Xunit;
 using MessagingRegistration = Web.Bff.Messaging.DependencyInjection;
@@ -111,6 +113,29 @@ public sealed class BffOrderEventsTests(BffServiceFixture fixture) : IAsyncLifet
         (await fixture.ScalarAsync<string>(
             "SELECT Value = Name FROM bff.Products WHERE ProductId = {0}",
             OrderEvents.Lamp)).ShouldBe("Walnut desk lamp");
+    }
+
+    [Fact]
+    public async Task A_fractional_version_2_line_faults_once_without_climbing_the_retry_ladder()
+    {
+        FaultCountingObserver observer = new();
+        using ConnectHandle handle = fixture.Factory.Services
+            .GetRequiredService<IBus>()
+            .ConnectConsumeObserver(observer);
+
+        Common.Contracts.Ordering.V2.OrderPlaced placed =
+            OrderEvents.PlacedV2(Guid.CreateVersion7(), Guid.CreateVersion7(), At, quantity: 1.25m);
+        await fixture.SendAsync(placed);
+
+        await observer
+            .Entered(placed.MessageId)
+            .WaitAsync(BffServiceFixture.StepDeadline, TestContext.Current.CancellationToken);
+
+        // Past the ladder's first wait; a message still on the ladder has not faulted by then.
+        await Task.Delay(RetryPolicy.MinInterval + TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        observer.FaultsFor(placed.MessageId)
+            .ShouldBe(1, "§9.8 sends what no attempt can read to the error queue at once");
     }
 
     [Fact]
