@@ -293,6 +293,7 @@ decision looks wrong.
 | **ADR-284** | [ProductPublished carries only what its subscribers store, and a product has a name and a description per locale (#2498), amending ADR-090](adr/ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md) |
 | **ADR-285** | [An SMS provider is a chart value under ADR-126's hold, the realm gate reads who may edit the number, and a conformance image holds the connector (#2505), amending ADR-053, ADR-065, ADR-126 and ADR-270](adr/ADR-285-an-sms-provider-is-a-chart-value-and-a-conformance-image-holds-the-connector-2505.md) |
 | **ADR-286** | [An order's address carries the delivery details and coordinates, and an erasure clears them with it (#2504), amending ADR-272](adr/ADR-286-an-orders-address-carries-the-delivery-details-and-an-erasure-clears-them-2504-amending-adr-272.md) |
+| **ADR-287** | [A worker's holders and retention limit are Privacy chart values, held empty by ADR-126 until the commit that reads them (#2512), amending ADR-126, ADR-127 and ADR-276](adr/ADR-287-a-workers-holders-and-retention-limit-are-privacy-chart-values-held-empty-by-adr-126-2512.md) |
 
 ---
 

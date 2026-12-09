@@ -70,6 +70,11 @@ and refuses one that reads the worker's.
 by the kind of subject whose request its grant reads. This record is otherwise
 unchanged.
 
+**Amended by
+[ADR-287](ADR-287-a-workers-holders-and-retention-limit-are-privacy-chart-values-held-empty-by-adr-126-2512.md)**:
+Privacy's chart carries both settings, the holders held empty by ADR-126's
+hold until the commit that reads them.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
