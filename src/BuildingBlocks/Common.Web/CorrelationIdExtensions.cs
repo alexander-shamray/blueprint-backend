@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Common.Web;
 
-/// <summary>The correlation ID every log line, message and trace is filtered by during an incident (§10.4).</summary>
+/// <summary>§10.4's correlation ID, on a request's log lines, its response and its problem body.</summary>
 public static class CorrelationIdExtensions
 {
     public const string Header = "X-Correlation-Id";
