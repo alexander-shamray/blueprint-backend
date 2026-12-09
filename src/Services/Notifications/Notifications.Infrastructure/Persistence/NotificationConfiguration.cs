@@ -19,7 +19,7 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         builder.HasIndex(n => new { n.EventId, n.TemplateKey, n.Channel }).IsUnique();
 
         // The send claim's population, its filter repeated by SendClaims.Claimable so the optimiser matches it; the
-        // lane's columns included, as an open relay or breaker narrows the claim (ADR-295). Keyed on the row's id,
+        // lane's columns included, as an open relay or breaker narrows the claim (ADR-296). Keyed on the row's id,
         // whose order SQL Server reads as random, so the insert, the lease and the outcome do not all latch the
         // newest page; the claim sorts the few pending rows instead (ADR-175).
         builder

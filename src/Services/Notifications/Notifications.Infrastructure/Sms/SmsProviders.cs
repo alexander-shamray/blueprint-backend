@@ -3,7 +3,7 @@ using Notifications.Application.Sms;
 
 namespace Notifications.Infrastructure.Sms;
 
-/// <summary>Which provider a text is with: the first, or the second once it fell back (ADR-295).</summary>
+/// <summary>Which provider a text is with: the first, or the second once it fell back (ADR-296).</summary>
 internal static class SmsProviders
 {
     /// <summary>The provider a send or read of the text goes to; a fault once the second is not named.</summary>

@@ -56,7 +56,7 @@ public sealed class Notification
 
     public DateTimeOffset? LockedUntil { get; private set; }
 
-    /// <summary>A text handed to the second SMS provider, which every later send and read asks (ADR-295).</summary>
+    /// <summary>A text handed to the second SMS provider, which every later send and read asks (ADR-296).</summary>
     public bool FellBack { get; private set; }
 
     // EF Core materialisation only (§5.4).
@@ -237,7 +237,7 @@ public sealed class Notification
     /// <summary>
     /// The first provider reported the accepted text failed: it is pending again, for the second, under the same id
     /// and text, and under its intent's consent entry, which the caller has found still the pair's newest. Once
-    /// only, since the second's own answer ends it, and never for a row an erasure anonymised (ADR-295).
+    /// only, since the second's own answer ends it, and never for a row an erasure anonymised (ADR-296).
     /// </summary>
     public bool FallBack(DateTimeOffset now)
     {

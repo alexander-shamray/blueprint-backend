@@ -18,7 +18,7 @@ internal sealed class ReceiptClaims(IDbConnectionFactory connections, IOptions<S
         """;
 
     // One statement selects and leases, so two replicas cannot read one text at once; the index is named for
-    // SendClaims' reason (ADR-175), and a text whose provider's breaker is open is left out by its lane (ADR-295).
+    // SendClaims' reason (ADR-175), and a text whose provider's breaker is open is left out by its lane (ADR-296).
     private static readonly string ClaimSql =
         $"""
         WITH claimable AS (

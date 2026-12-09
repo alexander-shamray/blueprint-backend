@@ -161,7 +161,7 @@ public sealed class SmsReceiptWorker(
 
         // A failure is the first provider's last word, so the second may send it without a duplicate; a new processor
         // is a new send, so the pair is asked again, and one changed since the intent ends the text here, so that
-        // both sends name the one entry they were decided under (ADR-120, ADR-295).
+        // both sends name the one entry they were decided under (ADR-120, ADR-296).
         if (status == SmsStatus.Failed && SmsProviders.FallsBack(sp, work.FellBack) &&
             work.CustomerId is { } customer &&
             await ConsentChecks.StateAsync(sp, customer, work.TemplateKey, ConsentVocabulary.Sms, ct) is

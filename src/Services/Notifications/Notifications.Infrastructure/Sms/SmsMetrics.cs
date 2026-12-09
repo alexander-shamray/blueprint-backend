@@ -8,7 +8,7 @@ namespace Notifications.Infrastructure.Sms;
 /// <remarks>A fact about the provider, not a notification, so §13.3's claim rule does not reach it.</remarks>
 public sealed class SmsMetrics
 {
-    /// <summary>The <c>provider</c> attribute's two values: the first provider, and the second (ADR-295).</summary>
+    /// <summary>The <c>provider</c> attribute's two values: the first provider, and the second (ADR-296).</summary>
     public const string Primary = "primary";
 
     public const string Fallback = "fallback";
