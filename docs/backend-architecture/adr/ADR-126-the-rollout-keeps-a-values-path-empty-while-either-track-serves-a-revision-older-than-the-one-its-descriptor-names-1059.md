@@ -54,6 +54,11 @@ are never left for an older worker.
 which adds `sms.baseUrl` on `notifications` as a second path, for the reason
 `push.apps` is the first: an earlier worker claims an SMS notice as mail.
 
+**Amended by
+[ADR-287](ADR-287-a-workers-holders-and-retention-limit-are-privacy-chart-values-held-empty-by-adr-126-2512.md)**,
+which adds `privacy.workerResponders` on `privacy-api`: an earlier replica takes
+a worker's erasure request for a customer's.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

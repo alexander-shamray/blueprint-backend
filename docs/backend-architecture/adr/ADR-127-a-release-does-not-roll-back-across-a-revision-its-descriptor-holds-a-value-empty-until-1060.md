@@ -28,6 +28,11 @@ worker starts. This record refuses nothing while the stable track is older
 than the revision too, since neither track's workers write the rows in
 question; ADR-126 still holds the value empty there.
 
+**Amended by
+[ADR-287](ADR-287-a-workers-holders-and-retention-limit-are-privacy-chart-values-held-empty-by-adr-126-2512.md)**:
+`privacy-api` does not roll back across the commit that added an erasure
+request's subject kind either.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
