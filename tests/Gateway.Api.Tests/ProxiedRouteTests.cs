@@ -88,36 +88,39 @@ public sealed class ProxiedRouteTests(StubDestination stub) : IClassFixture<Stub
         stub.ReceivedPaths.Last().ShouldBe($"/v1/catalog/products/{productId}/withdrawal");
     }
 
-    /// <summary>A seller's own list reaches Catalog through <c>catalog-own</c> (ADR-074).</summary>
-    [Fact]
-    public async Task An_authenticated_get_of_the_own_list_reaches_catalog_own()
+    /// <summary>A seller's own products reach Catalog through <c>catalog-own</c> (ADR-074, ADR-283).</summary>
+    [Theory]
+    [InlineData("/v1/catalog/products/mine")]
+    [InlineData("/v1/catalog/products/mine/0199b0c4-6f2e-7a31-8c5d-2e4f6a7b8c9d")]
+    public async Task An_authenticated_get_of_an_own_read_reaches_catalog_own(string path)
     {
         using StubbedGatewayFactory factory = new(stub.Address);
         using HttpClient client = factory.CreateClient();
 
-        using HttpRequestMessage request = new(HttpMethod.Get, "/api/v1/catalog/products/mine");
+        using HttpRequestMessage request = new(HttpMethod.Get, $"/api{path}");
         request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
 
         HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        stub.ReceivedPaths.Last().ShouldBe("/v1/catalog/products/mine");
+        stub.ReceivedPaths.Last().ShouldBe(path);
     }
 
     /// <summary>
-    /// The own list names a caller, so it is <c>catalog-own</c>'s <c>authenticated</c> and not the public
+    /// An own read names a caller, so it is <c>catalog-own</c>'s <c>authenticated</c> and not the public
     /// route's catch-all that answers an anonymous GET of it (ADR-074, §11.4).
     /// </summary>
-    [Fact]
-    public async Task An_anonymous_get_of_the_own_list_is_refused_at_the_edge()
+    [Theory]
+    [InlineData("/api/v1/catalog/products/mine")]
+    [InlineData("/api/v1/catalog/products/mine/0199b0c4-6f2e-7a31-8c5d-2e4f6a7b8c9d")]
+    public async Task An_anonymous_get_of_an_own_read_is_refused_at_the_edge(string path)
     {
         using StubbedGatewayFactory factory = new(stub.Address);
         using HttpClient client = factory.CreateClient();
 
         int before = stub.ReceivedPaths.Count;
 
-        HttpResponseMessage response =
-            await client.GetAsync("/api/v1/catalog/products/mine", TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await client.GetAsync(path, TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         stub.ReceivedPaths.Count.ShouldBe(before);
