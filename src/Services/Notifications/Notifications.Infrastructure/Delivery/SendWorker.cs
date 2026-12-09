@@ -543,11 +543,15 @@ public sealed class SendWorker(
         try
         {
             // Never cancelled: the message was accepted, and an abandoned commit would send it twice. A row already
-            // Sent is a retry after a lost acknowledgement (§6.3): the first attempt committed, so it is done.
+            // moved is a retry after a lost acknowledgement (§6.3): the first attempt committed, so it is done. A text
+            // waits for its status, first read a poll interval on (ADR-294).
             return await CommitAsync(
                 sp,
                 work,
-                (n, now) => n.MarkSent(now) || n.Status == NotificationStatus.Sent,
+                work.Channel == ConsentVocabulary.Sms
+                    ? (n, now) => n.Accept(now + SmsReceiptWorker.PollInterval) ||
+                        n.Status == NotificationStatus.Accepted
+                    : (n, now) => n.MarkSent(now) || n.Status == NotificationStatus.Sent,
                 CancellationToken.None);
         }
         catch (Exception ex)

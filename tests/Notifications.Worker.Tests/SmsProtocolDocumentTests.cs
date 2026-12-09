@@ -1,8 +1,12 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Xml;
 using Microsoft.OpenApi;
 using Microsoft.OpenApi.Reader;
 using Notifications.Application.Contacts;
+using Notifications.Infrastructure.Delivery;
 using Notifications.Infrastructure.Sms;
 using Shouldly;
 using Xunit;
@@ -14,14 +18,14 @@ namespace Notifications.Worker.Tests;
 public sealed class SmsProtocolDocumentTests
 {
     [Fact]
-    public async Task The_document_is_one_put_with_the_adapter_s_answers_and_its_body()
+    public async Task The_document_is_one_put_and_one_get_with_the_adapter_s_answers_and_its_body()
     {
         OpenApiDocument document = await DocumentAsync();
 
         (string path, IOpenApiPathItem item) = document.Paths.ShouldHaveSingleItem();
         path.ShouldBe("/v1/messages/{id}");
-        (HttpMethod method, OpenApiOperation put) = item.Operations!.ShouldHaveSingleItem();
-        method.ShouldBe(HttpMethod.Put);
+        item.Operations!.Keys.ShouldBe([HttpMethod.Put, HttpMethod.Get], ignoreOrder: true);
+        OpenApiOperation put = item.Operations[HttpMethod.Put];
         put.Responses!.Keys.ShouldBe(["202", "401", "403", "422", "429", "503"], ignoreOrder: true);
 
         IOpenApiSchema body = put.RequestBody!.Content!["application/json"].Schema!;
@@ -31,6 +35,29 @@ public sealed class SmsProtocolDocumentTests
 
         Status(put, "202").ShouldBe("accepted");
         Status(put, "422").ShouldBe("refused");
+
+        OpenApiOperation get = item.Operations[HttpMethod.Get];
+        get.RequestBody.ShouldBeNull();
+        get.Responses!.Keys.ShouldBe(["200", "401", "403", "404", "405", "429", "503"], ignoreOrder: true);
+        IOpenApiSchema status = get.Responses["200"].Content!["application/json"].Schema!;
+        status.Properties!.Keys.ShouldBe(Members("SendAnswer"), ignoreOrder: true);
+        status.Properties["status"].AnyOf![0].Enum!.Select(word => word!.GetValue<string>())
+            .ShouldBe(["accepted", "delivered", "failed"], ignoreOrder: true, "the words ReadAsync names (ADR-294)");
+    }
+
+    [Fact]
+    public async Task The_caller_s_figures_are_the_ones_the_reads_run_on()
+    {
+        Dictionary<string, string> held = new()
+        {
+            ["pollInterval"] = XmlConvert.ToString(SmsReceiptWorker.PollInterval),
+            ["readsAtOnce"] = new SendPacingOptions().ReceiptClaimBatchSize.ToString(CultureInfo.InvariantCulture),
+            ["readAfterExpiry"] = XmlConvert.ToString(SmsReceiptWorker.ReadAfterExpiry)
+        };
+
+        JsonObject caller = ((await DocumentAsync()).Extensions!["x-caller"] as JsonNodeExtension)!.Node.AsObject();
+
+        caller.ToDictionary(member => member.Key, member => member.Value!.ToString()).ShouldBe(held, ignoreOrder: true);
     }
 
     [Theory]

@@ -120,7 +120,11 @@ for one release after its last caller in this repository is gone, unless
 nothing outside the repository ever spoke it, in which case it goes with
 that caller. Version 1 of the payment protocol went that way. An added
 optional member, or a new value a reader is already required to refuse, is
-not a new version. Nor is a figure moved in a document's `x-caller` that only
+not a new version. Nor is an added operation whose absence a deployed peer
+already answers in a way the caller reads as nothing yet, as the SMS
+provider's status read takes a `404` or a `405`
+([ADR-294](../backend-architecture/adr/ADR-294-an-sms-notice-waits-accepted-for-its-providers-delivery-status-2505-amending-adr-052-and-adr-270.md)).
+Nor is a figure moved in a document's `x-caller` that only
 paces the caller. One that bounds an answer, as the carrier's `maxAnswerBytes`
 and `clockSkew` do, is a new version when it is lowered: a deployed peer may
 already send what the new figure refuses.

@@ -6,7 +6,7 @@ using Notifications.Infrastructure.Sms;
 
 namespace Notifications.Infrastructure.Delivery;
 
-/// <summary>How hard the send and push loops press the relay and the push providers, which models their rate.</summary>
+/// <summary>How hard the send, push and SMS status loops press their third parties, which models their rate.</summary>
 /// <remarks>
 /// The defaults are the constants they replace, and every deployment runs on them; only ADR-157's stress override
 /// sets the section, so that a stress run measures this host rather than the providers it paces itself to.
@@ -41,6 +41,13 @@ public sealed class SendPacingOptions : IValidatableObject
 
     public TimeSpan PushTick { get; init; } = PushSendWorker.Tick;
 
+    [Range(1, MaximumClaimBatchSize)]
+    public int ReceiptClaimBatchSize { get; init; } = SmsReceiptWorker.ClaimBatchSize;
+
+    public int ReceiptLeaseSeconds { get; init; } = SmsReceiptWorker.LeaseSeconds;
+
+    public TimeSpan ReceiptTick { get; init; } = SmsReceiptWorker.Tick;
+
     /// <summary>Refuses a lease a row can outlive, and a pace the relay's breaker could not see.</summary>
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -60,6 +67,17 @@ public sealed class SendPacingOptions : IValidatableObject
                 "replica pushes a delivery still being sent.",
                 [nameof(PushLeaseSeconds)]);
         }
+
+        if (TimeSpan.FromSeconds(ReceiptLeaseSeconds) <= SmsHop.TotalRequestTimeout)
+        {
+            yield return new ValidationResult(
+                $"{nameof(ReceiptLeaseSeconds)} must outlive one status read of {SmsHop.TotalRequestTimeout}, or a " +
+                "second replica reads a text still being read.",
+                [nameof(ReceiptLeaseSeconds)]);
+        }
+
+        if (ReceiptTick <= TimeSpan.Zero)
+            yield return new ValidationResult("A tick must be positive.", [nameof(ReceiptTick)]);
 
         if (SendTick <= TimeSpan.Zero || PushTick <= TimeSpan.Zero)
             yield return new ValidationResult("A tick must be positive.", [nameof(SendTick), nameof(PushTick)]);

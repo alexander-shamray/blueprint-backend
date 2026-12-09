@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -78,12 +77,11 @@ public static class DependencyInjection
             options.CircuitBreaker.SamplingDuration = SmsHop.CircuitBreakerSamplingDuration;
             options.CircuitBreaker.BreakDuration = SmsHop.CircuitBreakerBreakDuration;
 
-            // Every status but the protocol's two answers, a refused key included: a provider refusing all is met
-            // once a window, as the relay's breaker has it.
+            // Every status but the protocol's answers, a refused key included: a provider refusing all is met once a
+            // window, as the relay's breaker has it.
             options.CircuitBreaker.ShouldHandle = args => ValueTask.FromResult(
                 HttpClientResiliencePredicates.IsTransient(args.Outcome) ||
-                args.Outcome.Result?.StatusCode is
-                    not (null or HttpStatusCode.Accepted or HttpStatusCode.UnprocessableEntity));
+                (args.Outcome.Result is { } answer && !SmsHop.IsAnswer(answer)));
             sp.GetRequiredService<SmsBreaker>().Park.Follow(options.CircuitBreaker);
 
             // The one place an attempt timeout is distinguishable from the caller cancelling.

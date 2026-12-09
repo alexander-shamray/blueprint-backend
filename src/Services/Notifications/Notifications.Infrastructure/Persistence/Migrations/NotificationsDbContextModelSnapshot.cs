@@ -18,7 +18,7 @@ namespace Notifications.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("notifications")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -216,6 +216,11 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                         .HasFilter("[CompletedAt] IS NOT NULL");
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "NotificationId" }, "IX_NotificationLog_CompletedAt"), new[] { "CompletedAt", "Status" });
+
+                    b.HasIndex(new[] { "NotificationId" }, "IX_NotificationLog_ReceiptClaim")
+                        .HasFilter("[Status] = 'Accepted'");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "NotificationId" }, "IX_NotificationLog_ReceiptClaim"), new[] { "NextAttemptAt", "LockedUntil" });
 
                     b.ToTable("NotificationLog", "notifications");
                 });

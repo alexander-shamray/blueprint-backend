@@ -9,6 +9,7 @@ info:
     sender name, the splitting of a long text into parts and a country's
     registration rules are the connector's, so none of them is on the wire.
     README.md beside this file owns the rule for changing a version.
+    x-caller holds the figures Notifications reads a status with.
 servers:
   - url: "{provider}"
     description: The provider's configured base address.
@@ -17,6 +18,15 @@ servers:
         default: http://sms-simulator
 security:
   - providerKey: []
+# Durations are ISO 8601, and each figure is held to the constant Notifications runs on (ADR-294).
+x-caller:
+  # The least time between two reads of one message, the first counted from its acceptance,
+  # and after a read that met a fault as well.
+  pollInterval: PT1M
+  # Reads one worker replica has in flight, each of another message.
+  readsAtOnce: 10
+  # How long after a message's expiresAt it is still read; past it, no status is asked for again.
+  readAfterExpiry: PT1H
 paths:
   /v1/messages/{id}:
     parameters:
@@ -71,6 +81,41 @@ paths:
           description: >
             The provider cannot take it now. The caller repeats it later,
             under the same id, as it does after any 408, any 5xx or no answer.
+    get:
+      operationId: readMessage
+      summary: What became of a message the provider accepted.
+      description: >
+        Notifications learns whether a handset has a message from this read
+        and from nothing else. An accepted message is due a read an x-caller
+        pollInterval after its acceptance, and again an x-caller pollInterval
+        after each read, until its status is delivered or failed, or until
+        x-caller readAfterExpiry past its expiresAt. A message whose reads end
+        with neither is recorded as sent, with nothing known of the handset.
+      responses:
+        "200":
+          description: The message's status now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+        "401":
+          description: The key is not one the provider knows. The caller reads it again later and its operator is told.
+        "403":
+          description: The key may not read. Treated as 401 is.
+        "404":
+          description: >
+            The provider holds no status under the id, or holds none yet.
+            Read as no final word, so a provider that serves no read leaves
+            every message it accepted to end as sent.
+        "405":
+          description: >
+            The provider serves no read on this route. Read as 404 is, and
+            counted as no fault.
+        "429":
+          description: Too many reads at once. The caller reads it again later.
+        "503":
+          description: >
+            The provider cannot answer now. The caller reads it again later,
+            as it does after any 408, any 5xx or no answer.
 components:
   securitySchemes:
     providerKey:
@@ -96,3 +141,17 @@ components:
           description: >
             When the message stops being worth delivering. The provider
             attempts no delivery after it.
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status:
+          anyOf:
+            - enum: [accepted, delivered, failed]
+            - type: string
+              minLength: 1
+          description: >
+            accepted - still on its way; delivered - the handset has it;
+            failed - it will never reach the handset, an expiry among the
+            reasons. Another word is kept and changes nothing, and the message
+            is read again.

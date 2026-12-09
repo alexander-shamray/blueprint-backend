@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace Notifications.Infrastructure.Sms;
 
 /// <summary>The SMS provider call's budget, sized to a worker's leased row (§9.7).</summary>
@@ -38,4 +40,10 @@ public static class SmsHop
 
     /// <summary>An answer is one short field, so a larger one is refused unread.</summary>
     public const int MaxAnswerBytes = 16 * 1024;
+
+    /// <summary>A status the protocol gives the request's operation, which the breaker does not count.</summary>
+    internal static bool IsAnswer(HttpResponseMessage response) =>
+        response.RequestMessage?.Method == HttpMethod.Get
+            ? response.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed
+            : response.StatusCode is HttpStatusCode.Accepted or HttpStatusCode.UnprocessableEntity;
 }

@@ -8,4 +8,7 @@ namespace Notifications.Application.Sms;
 public interface ISmsChannel
 {
     Task<SmsResult> SendAsync(OutboundSms message, CancellationToken ct);
+
+    /// <summary>The status of the text sent under <paramref name="notificationId"/>, which a fault never is.</summary>
+    Task<SmsStatus> ReadAsync(Guid notificationId, CancellationToken ct);
 }

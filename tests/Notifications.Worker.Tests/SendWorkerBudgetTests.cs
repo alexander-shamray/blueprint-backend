@@ -73,4 +73,14 @@ public sealed class SendWorkerBudgetTests
         (PushSendWorker.DrainBudget + PushSendWorker.CommitRoom).ShouldBeLessThanOrEqualTo(
             new HostOptions().ShutdownTimeout);
     }
+
+    [Fact]
+    public void The_status_read_s_lease_outlives_its_one_call_and_its_pass_fits_the_drain_beside_the_others()
+    {
+        // ADR-294's reads, a third loop the worker host stops beside the two senders.
+        TimeSpan.FromSeconds(SmsReceiptWorker.LeaseSeconds).ShouldBeGreaterThan(SmsHop.TotalRequestTimeout);
+        SmsHop.TotalRequestTimeout.ShouldBeLessThanOrEqualTo(SmsReceiptWorker.DrainBudget);
+        (SmsReceiptWorker.DrainBudget + SmsReceiptWorker.CommitRoom).ShouldBeLessThanOrEqualTo(
+            new HostOptions().ShutdownTimeout);
+    }
 }

@@ -13,6 +13,8 @@ using Notifications.Infrastructure.Sms;
 using Notifications.TestSupport;
 using Shouldly;
 using WireMock.Logging;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
 using Xunit;
 
 namespace Notifications.Worker.Tests;
@@ -46,7 +48,9 @@ public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simula
         (await PassAsync()).ShouldBe(new SendPass(1, 1));
 
         Notification sent = await fixture.NotificationAsync(notice.NotificationId);
-        sent.Status.ShouldBe(NotificationStatus.Sent);
+        sent.Status.ShouldBe(NotificationStatus.Accepted, "its status is read before it ends (ADR-294)");
+        sent.CompletedAt.ShouldBeNull();
+        sent.NextAttemptAt.ShouldBeGreaterThan(DateTimeOffset.UtcNow, "the first read waits a poll interval");
         sent.SendStartedAt.ShouldNotBeNull("the intent precedes the call");
         sent.TemplateVersion.ShouldBe(1);
         sent.Languages.ShouldBe("kk");
@@ -141,7 +145,7 @@ public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simula
 
         await PassAsync();
 
-        (await fixture.NotificationAsync(notice.NotificationId)).Status.ShouldBe(NotificationStatus.Sent);
+        (await fixture.NotificationAsync(notice.NotificationId)).Status.ShouldBe(NotificationStatus.Accepted);
     }
 
     [Fact]
@@ -153,7 +157,7 @@ public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simula
 
         await PassAsync();
 
-        (await fixture.NotificationAsync(notice.NotificationId)).Status.ShouldBe(NotificationStatus.Sent);
+        (await fixture.NotificationAsync(notice.NotificationId)).Status.ShouldBe(NotificationStatus.Accepted);
         fixture.ContactCalls(customer).ShouldBe(1);
     }
 
@@ -245,6 +249,133 @@ public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simula
             line => line.Contains(SmsSettings.Digits(SmsSettings.UnavailableNumber), StringComparison.Ordinal),
             "§13.4");
     }
+
+    [Fact]
+    public async Task An_accepted_text_is_read_once_due_and_ends_delivered_on_the_simulator_s_status()
+    {
+        (_, Notification notice) = await OwedAsync(SmsSettings.Number);
+        await PassAsync();
+
+        (await ReadPassAsync()).ShouldBe(new SendPass(0, 0), "the first read waits a poll interval");
+
+        await fixture.ClearBackoffAsync(notice.NotificationId);
+        (await ReadPassAsync()).ShouldBe(new SendPass(1, 1));
+
+        Notification delivered = await fixture.NotificationAsync(notice.NotificationId);
+        delivered.Status.ShouldBe(NotificationStatus.Delivered);
+        delivered.Reason.ShouldBeNull();
+        delivered.CompletedAt.ShouldNotBeNull();
+        ILogEntry read =
+            simulator.Server.LogEntries.Where(e => e.RequestMessage!.Method == "GET").ShouldHaveSingleItem();
+        read.RequestMessage!.Path.ShouldBe($"/v1/messages/{notice.NotificationId:D}");
+    }
+
+    [Fact]
+    public async Task A_failed_status_ends_the_text_undeliverable()
+    {
+        (_, Notification notice) = await AcceptedAsync();
+        AnswerRead(notice.NotificationId, 200, """{"status":"failed"}""");
+
+        (await ReadPassAsync()).ShouldBe(new SendPass(1, 1));
+
+        Notification ended = await fixture.NotificationAsync(notice.NotificationId);
+        ended.Status.ShouldBe(NotificationStatus.Undeliverable);
+        ended.Reason.ShouldBe(NotificationReasons.NotDelivered);
+    }
+
+    [Theory]
+    [InlineData(200, """{"status":"accepted"}""")]
+    [InlineData(404, "{}")]
+    public async Task A_status_with_no_final_word_reads_the_text_again_a_poll_interval_on(int status, string body)
+    {
+        (_, Notification notice) = await AcceptedAsync();
+        AnswerRead(notice.NotificationId, status, body);
+        DateTimeOffset before = DateTimeOffset.UtcNow;
+
+        (await ReadPassAsync()).ShouldBe(new SendPass(1, 0));
+
+        Notification waiting = await fixture.NotificationAsync(notice.NotificationId);
+        waiting.Status.ShouldBe(NotificationStatus.Accepted);
+        waiting.Attempts.ShouldBe(0, "an answer is no fault, so nothing backs off");
+        waiting.NextAttemptAt.ShouldBeGreaterThanOrEqualTo(before + SmsReceiptWorker.PollInterval);
+        (await ReadPassAsync()).ShouldBe(new SendPass(0, 0));
+    }
+
+    [Fact]
+    public async Task A_provider_that_cannot_answer_backs_the_read_off()
+    {
+        (_, Notification notice) = await AcceptedAsync();
+        AnswerRead(notice.NotificationId, 503, "{}");
+
+        (await ReadPassAsync()).ShouldBe(new SendPass(1, 0));
+
+        Notification waiting = await fixture.NotificationAsync(notice.NotificationId);
+        waiting.Status.ShouldBe(NotificationStatus.Accepted);
+        waiting.Attempts.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_text_read_past_its_horizon_ends_sent_and_the_provider_is_not_asked()
+    {
+        (_, Notification notice) = await AcceptedAsync();
+        await fixture.AgeAsync(notice.NotificationId, TimeSpan.FromDays(30));
+
+        (await ReadPassAsync()).ShouldBe(new SendPass(1, 1));
+
+        Notification unconfirmed = await fixture.NotificationAsync(notice.NotificationId);
+        unconfirmed.Status.ShouldBe(NotificationStatus.Sent, "sent, and nothing known of the handset");
+        unconfirmed.Reason.ShouldBeNull();
+        simulator.Server.LogEntries.ShouldNotContain(e => e.RequestMessage!.Method == "GET");
+    }
+
+    [Fact]
+    public async Task An_open_breaker_reads_nothing()
+    {
+        (_, Notification notice) = await AcceptedAsync();
+        await OpenBreakerAsync();
+
+        (await ReadPassAsync()).ShouldBe(new SendPass(0, 0));
+
+        (await fixture.NotificationAsync(notice.NotificationId)).Status.ShouldBe(NotificationStatus.Accepted);
+    }
+
+    [Fact]
+    public async Task An_accepted_text_claimed_by_a_host_with_no_provider_waits_and_still_ends_at_its_horizon()
+    {
+        (_, Notification notice) = await AcceptedAsync();
+        await using NotificationsWorkerFactory bare = fixture.NewWorkerHost();
+        SmsReceiptWorker reads = bare.Services.GetRequiredService<SmsReceiptWorker>();
+
+        (await reads.RunOnceAsync(Ct)).ShouldBe(new SendPass(1, 0));
+        (await fixture.NotificationAsync(notice.NotificationId)).Status.ShouldBe(NotificationStatus.Accepted);
+
+        await fixture.AgeAsync(notice.NotificationId, TimeSpan.FromDays(30));
+        await fixture.ClearBackoffAsync(notice.NotificationId);
+        (await reads.RunOnceAsync(Ct)).ShouldBe(new SendPass(1, 1));
+        (await fixture.NotificationAsync(notice.NotificationId)).Status.ShouldBe(NotificationStatus.Sent);
+    }
+
+    /// <summary>A text the provider took, its first read made due.</summary>
+    private async Task<(Guid Customer, Notification Notice)> AcceptedAsync()
+    {
+        (Guid customer, Notification notice) = await OwedAsync(SmsSettings.Number);
+        (await PassAsync()).ShouldBe(new SendPass(1, 1));
+        await fixture.ClearBackoffAsync(notice.NotificationId);
+
+        return (customer, notice);
+    }
+
+    private Task<SendPass> ReadPassAsync() => _host.Services.GetRequiredService<SmsReceiptWorker>().RunOnceAsync(Ct);
+
+    private void AnswerRead(Guid notice, int status, string body) =>
+        simulator.Server
+            .Given(Request.Create().WithPath($"/v1/messages/{notice:D}").UsingGet())
+            .AtPriority(0)
+            .RespondWith(Response
+                .Create()
+                .WithStatusCode(status)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(body));
 
     /// <summary>An SMS notice owed to a customer, with a fresh contact when a number is given.</summary>
     private async Task<(Guid Customer, Notification Notice)> OwedAsync(string? number = null)

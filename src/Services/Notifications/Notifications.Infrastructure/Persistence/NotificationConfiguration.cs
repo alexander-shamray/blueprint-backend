@@ -28,6 +28,13 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
             .HasFilter("[Status] = 'Pending'")
             .IncludeProperties(n => new { n.NextAttemptAt, n.LockedUntil, n.Channel });
 
+        // The status reads' population, its filter repeated by ReceiptClaims.Claimable, on the send claim's key for
+        // the same reason (ADR-175, ADR-294).
+        builder
+            .HasIndex(n => n.NotificationId, "IX_NotificationLog_ReceiptClaim")
+            .HasFilter("[Status] = 'Accepted'")
+            .IncludeProperties(n => new { n.NextAttemptAt, n.LockedUntil });
+
         // OrderRetention's floor: an order record goes only once no pending notice names its order.
         builder
             .HasIndex(n => n.OrderId)

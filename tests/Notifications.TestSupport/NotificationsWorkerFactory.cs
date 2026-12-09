@@ -167,6 +167,14 @@ public class NotificationsWorkerFactory(
 
                 services.AddSingleton<PushSendWorker>();
 
+                // The SMS status reads, by the same match and for the same reason.
+                ServiceDescriptor receipts = services.Single(d =>
+                    d.ServiceType == typeof(IHostedService) &&
+                    d.ImplementationType == typeof(SmsReceiptWorker));
+                services.Remove(receipts);
+
+                services.AddSingleton<SmsReceiptWorker>();
+
                 // The statutory windows' pass, by the same match and for the same reason.
                 ServiceDescriptor retention = services.Single(d =>
                     d.ServiceType == typeof(IHostedService) &&

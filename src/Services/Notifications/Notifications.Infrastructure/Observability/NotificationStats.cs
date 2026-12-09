@@ -57,7 +57,8 @@ internal sealed class NotificationStats(IDbConnectionFactory connections) : INot
         GROUP BY Step;
         """;
 
-    // Both claims' own populations, aged from when each row became due; NULL is no wait.
+    // Every claim's own population, the status reads' included (ADR-294), aged from when each row became due; NULL is
+    // no wait.
     private static readonly string OverdueSql =
         $"""
         SELECT DATEDIFF_BIG(millisecond, MIN(Due), SYSDATETIMEOFFSET()) / 1000.0
@@ -69,6 +70,10 @@ internal sealed class NotificationStats(IDbConnectionFactory connections) : INot
             SELECT NextAttemptAt
             FROM notifications.PushDeliveries
             WHERE {PushClaims.Claimable}
+            UNION ALL
+            SELECT NextAttemptAt
+            FROM notifications.NotificationLog
+            WHERE {ReceiptClaims.Claimable}
         ) due;
         """;
 
