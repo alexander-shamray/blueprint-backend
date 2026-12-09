@@ -267,9 +267,9 @@ itself when upstream does.
 `notifications.overdue` is how long rows due for a pass have gone unclaimed
 past two send ticks, in `shipping.shipments.overdue`'s form, and it sees the
 row no pass has reached yet, which the waiting gauge cannot: that one counts
-only rows a pass has already backed off. It reads the notices, the push deliveries
-and the due `Accepted` texts, the SMS status reads' population, at once, so it
-climbs for any of the three workers
+only rows a pass has already backed off. It reads the notices, the push
+deliveries and the due `Accepted` texts, the SMS status reads' population, at
+once, so it climbs for any of the three workers
 ([ADR-294](../backend-architecture/adr/ADR-294-an-sms-notice-waits-accepted-for-its-providers-delivery-status-2505-amending-adr-052-and-adr-270.md)).
 Healthy, it stays near zero, a due text reading up to a receipt tick less than
 the grace. One that climbs while the relay, Keycloak, the SMS provider and both
