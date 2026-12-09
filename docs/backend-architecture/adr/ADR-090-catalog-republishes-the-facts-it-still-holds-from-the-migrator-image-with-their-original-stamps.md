@@ -75,6 +75,11 @@ raised a later event since it was published".
 `ProductPublished` carries the product's names per locale too, as the
 product has them now.
 
+**Amended by
+[ADR-292](ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090.md)**:
+a draft is never announced, so "for every product" above reads as "for every
+published product", and a named draft is a run that exits non-zero.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
