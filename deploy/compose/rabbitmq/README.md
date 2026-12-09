@@ -159,8 +159,9 @@ The responder's name is its service's, and is no longer than
    `privacy.workerResponders`, with `privacy.workerRetentionLimit` beside it;
    while that set is empty, a request about a worker is refused (ADR-276), and
    the rollout keeps it empty until no track predates the subject kind
-   ([ADR-287](../../../docs/backend-architecture/adr/ADR-287-a-workers-holders-and-retention-limit-are-privacy-chart-values-held-empty-by-adr-126-2512.md)). Locally, set the next free index in a Compose file of your own,
-   given after the platform's with a second `-f`. The index below is a
+   ([ADR-287](../../../docs/backend-architecture/adr/ADR-287-a-workers-holders-and-retention-limit-are-privacy-chart-values-held-empty-by-adr-126-2512.md)).
+   Locally, set the next free index in a Compose file of your own, given after
+   the platform's with a second `-f`. The index below is a
    customer's holder; a worker's is `Privacy__WorkerResponders__0`:
 
    ```yaml
