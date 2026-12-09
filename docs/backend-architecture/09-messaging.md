@@ -3793,8 +3793,6 @@ cfg.ReceiveEndpoint(
         e.ConfigureConsumer<IntegrationEventConsumer<ProductPublished>>(context);
         e.ConfigureConsumer<IntegrationEventConsumer<PriceChanged>>(context);
         e.ConfigureConsumer<IntegrationEventConsumer<ProductDiscontinued>>(context);
-        e.ConfigureConsumer<IntegrationEventConsumer<ProductSuspended>>(context);
-        e.ConfigureConsumer<IntegrationEventConsumer<ProductResumed>>(context);
     });
 ```
 

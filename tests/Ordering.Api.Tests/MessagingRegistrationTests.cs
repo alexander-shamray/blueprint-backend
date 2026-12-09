@@ -135,8 +135,6 @@ public class MessagingRegistrationTests
                 typeof(IntegrationEventConsumer<ProductPublished>),
                 typeof(IntegrationEventConsumer<PriceChanged>),
                 typeof(IntegrationEventConsumer<ProductDiscontinued>),
-                typeof(IntegrationEventConsumer<ProductSuspended>),
-                typeof(IntegrationEventConsumer<ProductResumed>),
 
                 // Recorded on the aggregate as well as read by the saga through its own correlation.
                 typeof(IntegrationEventConsumer<StockReserved>),

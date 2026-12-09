@@ -1714,7 +1714,7 @@ wins whichever arrives first. Neither statement touches `ProductPrices`, and
 no price touches the mark: a price for a suspended product is stored and
 does not make it orderable, where a later price does re-list a withdrawn
 one. The record says why the source's prices must not lift a person's
-suspension.
+suspension, and in which release the endpoint binds the two events.
 
 The currency is upper-cased in the projection, and in the reader (§6.4) as
 well. Nothing between the publisher's `Money` and this statement normalises

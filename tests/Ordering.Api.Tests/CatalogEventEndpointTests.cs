@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using Common.Contracts;
 using Common.Contracts.Catalog.V1;
 using Common.Infrastructure.Inbox;
 using Ordering.Application.Orders.PlaceOrder;
@@ -178,24 +177,6 @@ public sealed class CatalogEventEndpointTests(ServiceFixture fixture) : IAsyncLi
                 "binding no other test reaches");
     }
 
-    [Fact]
-    public async Task A_suspension_and_a_resumption_reach_the_projection_over_the_broker()
-    {
-        Guid product = Guid.CreateVersion7();
-
-        await PublishMarkAsync(product, suspended: true, DateTimeOffset.UtcNow.AddMinutes(1));
-        await Eventually(
-            () => SuspendedAsync(product),
-            expected: 1,
-            because: "ProductSuspended has its own ConfigureConsumer line, which no other test reaches");
-
-        await PublishMarkAsync(product, suspended: false, DateTimeOffset.UtcNow.AddMinutes(2));
-        await Eventually(
-            () => SuspendedAsync(product),
-            expected: 0,
-            because: "and so has ProductResumed");
-    }
-
     /// <summary>Publishes with the envelope's id as the transport id, one GUID (§9.1).</summary>
     private async Task PublishAsync(Guid product, decimal amount, string currency, Guid messageId)
     {
@@ -279,57 +260,6 @@ public sealed class CatalogEventEndpointTests(ServiceFixture fixture) : IAsyncLi
                 },
                 TestContext.Current.CancellationToken);
     }
-
-    private Task PublishMarkAsync(Guid product, bool suspended, DateTimeOffset at)
-    {
-        var messageId = Guid.CreateVersion7();
-        var correlationId = Guid.CreateVersion7();
-
-        return suspended
-            ? PublishWithIdsAsync(
-                new ProductSuspended
-                {
-                    MessageId = messageId,
-                    CorrelationId = correlationId,
-                    OccurredAt = at,
-                    ProductId = product
-                })
-            : PublishWithIdsAsync(
-                new ProductResumed
-                {
-                    MessageId = messageId,
-                    CorrelationId = correlationId,
-                    OccurredAt = at,
-                    ProductId = product
-                });
-    }
-
-    private async Task PublishWithIdsAsync<TEvent>(TEvent integrationEvent)
-        where TEvent : class, IIntegrationEvent
-    {
-        _published.Add(integrationEvent.MessageId);
-
-        await fixture.Factory.Services
-            .GetRequiredService<IBus>()
-            .Publish(
-                integrationEvent,
-                c =>
-                {
-                    c.MessageId = integrationEvent.MessageId;
-                    c.CorrelationId = integrationEvent.CorrelationId;
-                },
-                TestContext.Current.CancellationToken);
-    }
-
-    /// <summary>The mark as an <c>int</c>, -1 for no row, because <see cref="Eventually"/> polls one.</summary>
-    private Task<int> SuspendedAsync(Guid product) =>
-        fixture.ScalarAsync<int>(
-            """
-            SELECT Value = COALESCE(MAX(CAST(IsSuspended AS int)), -1)
-            FROM ordering.ProductSuspensions
-            WHERE ProductId = {0}
-            """,
-            product);
 
     /// <summary>The amount in minor units, because <see cref="Eventually"/> polls an <c>int</c>.</summary>
     private Task<int> AmountPenceAsync(Guid product) =>

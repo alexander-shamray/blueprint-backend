@@ -8,11 +8,13 @@ Catalog announces the combined answer with two events in
 carrying the product's id alone, raised once per change of that answer and
 stamped as
 [ADR-075](ADR-075-a-products-events-are-stamped-in-the-order-its-writes-committed.md)
-stamps a product's events, which this record amends to name both. Ordering
-binds both on its projection endpoint,
-`ordering-catalog-events` ([§9.8](../09-messaging.md)), and
+stamps a product's events, which this record amends to name both.
 `ProductPriceProjection` writes them to `ordering.ProductSuspensions`, one
-row per product holding the newest event's verdict and its stamp. A `MERGE`
+row per product holding the newest event's verdict and its stamp, and
+Ordering binds both on its projection endpoint, `ordering-catalog-events`
+([§9.8](../09-messaging.md)), with `ordering-svc` granted the read of their
+faults that [ADR-192](ADR-192-fault-reads-stop-at-consumed-types-1702-amending-adr-190.md) asks for every type a
+service consumes. A `MERGE`
 under `HOLDLOCK` writes the row, and an event no later than the row's stamp
 changes nothing. `ProjectedPriceReader` leaves out a product whose row says
 suspended, so `PlaceOrder` refuses it as it refuses a product with no price
@@ -29,16 +31,18 @@ table of its own for the reason the withdrawal watermark is: neither event
 carries a currency, and a suspension must hold for a price row that does not
 exist yet. A consumer needs only whether the product is for sale, so one pair
 of events carries the combined answer rather than a pair per side.
-**Consequences.** This release consumes ahead of its producer, as
+**Consequences.** The record lands in three releases, the consumer first, as
 [ADR-026](ADR-026-consumer-capability-is-a-release-ahead-of-the-producer-that-uses-it.md)
-orders: Catalog's two flags, the endpoints that set them, the events and
+orders. The first builds the contracts, Ordering's table, its statement and
+the reader, and binds nothing. The binding and its broker grant follow in a
+later part of #2521, a release ahead of the last, which brings Catalog's two
+flags, the endpoints that set them, the events and
 [ADR-090](ADR-090-catalog-republishes-the-facts-it-still-holds-from-the-migrator-image-with-their-original-stamps.md)'s
-republish of each product's current mark land in a later part of #2521:
-`ProductSuspended` for a product suspended now, and `ProductResumed` for one
-suspended once and for sale now, at its resumption's stamp. Until then
-nothing publishes either event, the table stays empty, and §3.2's table names
-Catalog's two events while the messaging gate's `owed.txt` lists them as owed
-to that issue. Every order reads the table
+republish of each product's current mark: `ProductSuspended` for a product
+suspended now, and `ProductResumed` for one suspended once and for sale now,
+at its resumption's stamp. Until the binding lands §3.2's table names neither
+event, and until Catalog raises them the table stays empty. Every order reads
+the table
 once per product, a seek on its primary key. An event that exhausts §9.8's
 retries leaves the mark as it was, a product on sale or off it, until
 Catalog's republish restores it, as for every event this projection takes.
