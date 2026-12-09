@@ -1,4 +1,4 @@
-# ADR-283 — A product carries an external system's identifiers, and a bound one takes no hand edit (#2521), amending ADR-074 and ADR-090
+# ADR-283 — A product carries an external system's identifiers, and a bound one takes no hand edit (#2521), amending ADR-074, ADR-075 and ADR-090
 
 **Decision.** `Product` gains four members. `ExternalId` is what an external
 system calls the product: up to 64 characters, unique among a seller's
