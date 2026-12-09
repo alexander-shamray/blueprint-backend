@@ -198,6 +198,12 @@ which ends ADR-270's exception: Notifications' chart names the SMS provider by
 the chart value `sms.baseUrl`, as rule 3 asks. This record is otherwise
 unchanged.
 
+**Amended by
+[ADR-297](ADR-297-the-second-sms-provider-is-a-chart-value-under-adr-126s-hold-2505-amending-adr-053-adr-065-adr-126-and-adr-296.md)**,
+which ends ADR-296's exception: Notifications' chart names the second SMS
+provider by the chart value `sms.fallback.baseUrl`, as rule 3 asks. This record
+is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

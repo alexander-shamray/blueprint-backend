@@ -99,16 +99,15 @@ records, and a request about a worker does not reach it.
 ## Third parties shown personal data
 
 Each is a processor with a country, named by a chart value and never a
-constant (ADR-053 rule 3), but for the one whose row says its chart value is
-still owed and names its environment key; what it keeps and for how long is
-its agreement with the adopter, not this platform's.
+constant (ADR-053 rule 3); what it keeps and for how long is its agreement
+with the adopter, not this platform's.
 
 | Processor | Shown | Named by |
 |---|---|---|
 | The carrier | A shipment's id, its order's id and its postal address, with no name — `BookingRequest` ([ADR-129](backend-architecture/adr/ADR-129-a-carrier-booking-carries-its-orders-id-beside-the-shipments-1074.md)) — and the address's delivery details, the door's entry code and a comment for the courier among them ([ADR-290](backend-architecture/adr/ADR-290-shipping-reads-an-orders-delivery-details-keeps-them-with-its-address-and-hands-them-to-the-carrier-2580.md)) | `carrier.baseUrl`, `deploy/helm/shipping/values.yaml` |
 | The mail relay | The mailbox and the rendered message | `mail.host`, `deploy/helm/notifications/values.yaml` |
 | The SMS provider | The phone number and the rendered text — `OutboundSms` | `sms.baseUrl`, `deploy/helm/notifications/values.yaml`, empty as shipped (ADR-285) |
-| The second SMS provider | The same, for each text the first reported failed ([ADR-296](backend-architecture/adr/ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)) | `Sms__Fallback__BaseUrl`, owed as a chart value before a deployment names it (ADR-296) |
+| The second SMS provider | The same, for each text the first reported failed ([ADR-296](backend-architecture/adr/ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)) | `sms.fallback.baseUrl`, `deploy/helm/notifications/values.yaml`, empty as shipped (ADR-297) |
 | FCM | A device's token, a push's title and body, the order's id and the template key — `OutboundPush` | `fcm.baseUrl`, `deploy/helm/notifications/values.yaml` |
 | APNs | The same, for an iOS device | `apns.baseUrl`, `deploy/helm/notifications/values.yaml` |
 | The payment provider | The order's id, the payer's id — the customer's — an amount and a currency, and never card data (ADR-053) — `StartRequest`; a return address and a description the channel configures may carry the order's id and nothing of the customer's (ADR-234) | `paymentProvider.baseUrl`, `deploy/helm/payments/values.yaml` |
