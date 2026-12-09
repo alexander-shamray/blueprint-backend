@@ -211,6 +211,7 @@ OMITTED = frozenset(
         "tests/Catalog.Application.Tests/GetPricesValidatorTests.cs",
         "tests/Catalog.Application.Tests/GetProductHandlerTests.cs",
         "tests/Catalog.Application.Tests/GetProductsHandlerTests.cs",
+        "tests/Catalog.Application.Tests/WidenedStockLevelTests.cs",
         "tests/Catalog.Application.Tests/GetProductsValidatorTests.cs",
         "tests/Catalog.Application.Tests/ProductCursorTests.cs",
         "tests/Catalog.Application.Tests/OutboxSerialisationTests.cs",

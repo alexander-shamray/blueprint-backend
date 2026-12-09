@@ -161,5 +161,25 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         detail.AsOf.ShouldBe((await fixture.OrderAsync(order))!.AsOf);
     }
 
+    [Fact]
+    public async Task Both_reads_and_the_write_hold_once_the_next_release_has_widened_the_quantity()
+    {
+        // §7.4: the next release's migration runs under this one, so this one meets a decimal column (ADR-281).
+        Guid order = Guid.CreateVersion7();
+        await fixture.ExecuteAsync("ALTER TABLE bff.OrderLines ALTER COLUMN Quantity decimal(19,3) NOT NULL;");
+        try
+        {
+            await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+
+            (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, Ct))
+                .Items.ShouldHaveSingleItem().Lines.ShouldHaveSingleItem();
+            (await Reader.FindAsync(_buyer, order, Ct)).Value.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(3);
+        }
+        finally
+        {
+            await fixture.ExecuteAsync("ALTER TABLE bff.OrderLines ALTER COLUMN Quantity int NOT NULL;");
+        }
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 }
