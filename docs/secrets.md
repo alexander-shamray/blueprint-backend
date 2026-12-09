@@ -120,7 +120,7 @@ gives a read of its own
 `Payments__Channels__default__ApiKey`, for Payments' provider behind §3.2's
 anti-corruption layer, `Carrier__ApiKey`, for Shipping's carrier behind the
 same, `Mail__Password`, for Notifications' relay, `Sms__ApiKey`, for its SMS
-provider, which no chart carries yet (ADR-270), `Fcm__PrivateKey` and
+provider (ADR-270), `Fcm__PrivateKey` and
 `Apns__PrivateKey`, for its push providers, and `ANTHROPIC_API_KEY`, for the
 BFF's assistant release's model provider (ADR-153)
 ([§15.4](backend-architecture/15-cicd-deployment.md)). The push keys are the
@@ -229,11 +229,12 @@ that claims an idempotency key (§8.5).
 ### A provider, carrier or relay credential
 
 `Payments__Channels__default__ApiKey`, `Carrier__ApiKey`, `Mail__Password`,
-`Fcm__PrivateKey`, `Apns__PrivateKey` and `ANTHROPIC_API_KEY`, each in a
-Secret its own chart names: `paymentProvider.apiKeySecretRef` in Payments'
-(`payments-provider` by default), `carrier.apiKeySecretRef` in Shipping's
-(`shipping-carrier`), `mail.passwordSecretRef`, `fcm.privateKeySecretRef` and
-`apns.privateKeySecretRef` in Notifications' (`notifications-mail`,
+`Sms__ApiKey`, `Fcm__PrivateKey`, `Apns__PrivateKey` and `ANTHROPIC_API_KEY`,
+each in a Secret its own chart names: `paymentProvider.apiKeySecretRef` in
+Payments' (`payments-provider` by default), `carrier.apiKeySecretRef` in
+Shipping's (`shipping-carrier`), `mail.passwordSecretRef`,
+`sms.apiKeySecretRef`, `fcm.privateKeySecretRef` and `apns.privateKeySecretRef`
+in Notifications' (`notifications-mail`, `notifications-sms`,
 `notifications-fcm` and `notifications-apns`), and `assistant.apiKeySecretRef`
 in the BFF's assistant release (`web-bff-assistant-provider`), the one release
 that reads it (ADR-153). A third party issues each, so
