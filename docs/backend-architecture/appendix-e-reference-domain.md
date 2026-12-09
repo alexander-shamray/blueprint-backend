@@ -889,7 +889,8 @@ them.
 ### E.5.1 The contracts
 
 Contracts live under `src/BuildingBlocks/Common.Contracts/<Service>/V<n>`, one
-namespace per owning service and version, and every event is an `IIntegrationEvent`.
+namespace per owning service and version, and every event is an
+`IIntegrationEvent`.
 
 | Owner | Events it publishes | Commands it accepts |
 |---|---|---|
