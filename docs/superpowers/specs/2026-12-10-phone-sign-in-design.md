@@ -271,9 +271,10 @@ and Dependabot gains the Maven ecosystem for the directory.
 No JDK or Maven is needed on a developer's machine. A two-stage Dockerfile
 builds the JAR in a Maven image pinned by digest and copies it into
 `/opt/keycloak/providers/` of the pinned Keycloak image; Compose builds
-that image in place of pulling Keycloak's. The licence gate, which reads
-NuGet and npm today, is taught Maven's resolved list, or the PR says why a
-`provided`-only tree needs no row in Appendix B.
+that image in place of pulling Keycloak's. The licence gate reads only the
+NuGet pins of `Directory.Packages.props` against Appendix B today; it is
+taught Maven's resolved list as its first other reader, or the PR says why
+a `provided`-only tree needs no row in Appendix B.
 
 ## 8. Personal data
 
