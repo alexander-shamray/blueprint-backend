@@ -119,6 +119,12 @@ which adds the SMS provider to the worker's row: `notifications` reaches it by
 `networkPolicy.sms` while `sms.baseUrl` names one, on the port its address
 dials unless one is stated.
 
+**Amended by
+[ADR-297](ADR-297-the-second-sms-provider-is-a-chart-value-under-adr-126s-hold-2505-amending-adr-053-adr-065-adr-126-and-adr-296.md)**,
+which adds the second SMS provider to the worker's row: `notifications` reaches
+it by `networkPolicy.smsFallback` while `sms.fallback.baseUrl` names one, on
+the port its address dials unless one is stated.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
