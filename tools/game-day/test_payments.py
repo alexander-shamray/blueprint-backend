@@ -10,6 +10,7 @@ from unittest import mock
 import harness
 import runbook_coverage as coverage
 from scenarios import payment_capture_failed as capture
+from scenarios import payment_collection_overdue as collection
 from scenarios import payment_notifications_refused as refused
 from scenarios import payment_pending as pending
 from scenarios import payment_reconciliation_faults as faults
@@ -195,6 +196,49 @@ class RefundOverdue(unittest.TestCase):
         self.assertTrue(refund.first_step(World(sql=row).world)[0])
         self.assertFalse(refund.first_step(World(sql=row.replace("Captured", "NULL")).world)[0])
         self.assertFalse(refund.first_step(World(sql="").world)[0])
+
+
+class CollectionOverdue(unittest.TestCase):
+    def test_it_plants_one_payment_and_removes_only_it(self):
+        stack = World()
+        collection.cause(stack.world)
+        collection.restore(stack.world)
+        (database, plant), (_, remove) = stack.sent
+        self.assertEqual("Payments", database)
+        self.assertIn(f"('{collection.ORDER_ID}', N'OnDelivery',", plant)
+        self.assertEqual(f"DELETE FROM payments.PaymentIntents WHERE OrderId = '{collection.ORDER_ID}';", remove)
+        self.assertNotIn(collection.ORDER_ID,
+                         {module.ORDER_ID for module in (pending, review, faults, refund, capture)})
+
+    def test_every_planted_column_is_one_the_table_has_and_no_check_is_owed(self):
+        model = source("Payments.Infrastructure", "Persistence", "Migrations", "PaymentsDbContextModelSnapshot.cs")
+        entity = model.split('Entity("Payments.Domain.Intents.PaymentIntent"', 1)[1].split("b.HasKey", 1)[0]
+        mapped = set(re.findall(r'b\.Property<[^>]+>\("(\w+)"\)', entity)) | set(
+            re.findall(r'\.HasColumnName\("(\w+)"\)', entity))
+        columns = {column.strip() for column in
+                   re.search(r"\(([\w, \n]+)\)\s+VALUES", collection._PLANT).group(1).split(",")}
+        self.assertLessEqual(columns, mapped)
+        self.assertNotIn("NextCheckAt", columns)
+
+    def test_the_plant_is_past_the_options_age_and_the_query_names_it(self):
+        options = source("Payments.Infrastructure", "Reconciliation", "ReconciliationOptions.cs")
+        days = int(re.search(r"CollectionOverdueAge \{ get; set; \} = TimeSpan\.FromDays\((\d+)\);", options).group(1))
+        self.assertGreater(collection.AGE_DAYS, days)
+        self.assertIn(f"DATEADD(day, -{days}, SYSDATETIMEOFFSET())", collection._OVERDUE)
+
+    def test_the_query_is_the_runbooks_and_the_gauge_the_rules(self):
+        self.assertIn(squash(collection._OVERDUE), squash(runbook(collection.RUNBOOK)))
+        metrics = source("Payments.Infrastructure", "Reconciliation", "ReconciliationMetrics.cs")
+        self.assertIn('"payments.collections.overdue"', metrics)
+        self.assertIn("(payments_collections_overdue) > 0", rule(collection.ALERT))
+        self.assertIn("Overdue-collection gauge read failed", metrics)
+        self.assertIn("Overdue-collection gauge read failed", runbook(collection.RUNBOOK))
+
+    def test_the_first_step_needs_the_planted_payment(self):
+        row = f"{collection.ORDER_ID.upper()}|default|42.1000|EUR|2026-11-24"
+        self.assertTrue(collection.first_step(World(sql=row).world)[0])
+        self.assertFalse(collection.first_step(World(sql=row.replace("A6|", "A7|")).world)[0])
+        self.assertFalse(collection.first_step(World(sql="").world)[0])
 
 
 class CaptureFailed(unittest.TestCase):

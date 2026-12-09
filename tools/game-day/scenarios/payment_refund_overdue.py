@@ -12,7 +12,7 @@ RUNBOOK = "payment-refund-overdue.md"
 IMPACT = "none"
 ALERT = "PaymentRefundOverdue"
 FORCED_THROUGH_SQL = True
-# A count of rows already past their age, which RefundStats reads afresh at each export.
+# A count of rows already past their age, which OverdueStats reads afresh at each export.
 DEADLINE = harness.Deadline(signal_seconds=0)
 ORDER_ID = "6a3e0000-0000-4000-8000-0000000000a4"
 REFUND_ID = "6a3e0000-0000-4000-8000-0000000000b4"

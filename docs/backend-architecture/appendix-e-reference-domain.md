@@ -2200,6 +2200,7 @@ this table says whose signal each reads.
 | Payment notifications missing | Payments' worker and API | `payments.reconciliation` against `payments.notifications` |
 | Payment reconciliation faulting | Payments' worker | `payments.reconciliation`, by outcome |
 | Payment refund overdue | Payments' worker | `payments.refunds.overdue`, with `ReconciliationOptions.RefundOverdueAge` |
+| Payment collection overdue | Payments' worker | `payments.collections.overdue`, with `ReconciliationOptions.CollectionOverdueAge` |
 | Payment capture failed | Payments' API | `payments.captures`, by outcome |
 | Stuck process | Ordering | `business.process.overdue` for `order-fulfilment`, with `FulfilmentProcessStats.Margin` |
 | Orders awaiting review | Ordering | the rows in `ordering.OrderReviews` |
@@ -2208,6 +2209,8 @@ The Payments rows are
 [ADR-256](adr/ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)'s,
 but for the refund's, which is
 [ADR-260](adr/ADR-260-a-refund-accepted-and-not-settled-within-an-age-is-counted-and-alerted-on-2424-amending-adr-256-and-adr-258.md)'s,
+the collection's, which is
+[ADR-281](adr/ADR-281-a-payment-on-delivery-nobody-reports-on-is-counted-from-its-opening-and-alerted-on-2533-amending-adr-256-and-adr-271.md)'s,
 and the capture's, which is
 [ADR-261](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)'s.
 `payments.provider.unavailable` carries no rule of its own: an outage the
@@ -2578,6 +2581,7 @@ to start without a required one.
 | `Payments__Notifications__PermitLimit`, `Payments__Notifications__AddressPermitLimit`, `Payments__Notifications__WindowSeconds` | Config | ConfigMap | **Payments only**; the ingress's windows for one sending address and for one channel's signed requests, defaulting in `NotificationIngressOptions` ([ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)) |
 | `Payments__Reconciliation__PendingAge`, `Payments__Reconciliation__Tick`, `Payments__Reconciliation__ClaimBatchSize`, `Payments__Reconciliation__LeaseSeconds`, `Payments__Reconciliation__Interval`, `Payments__Reconciliation__MaxInterval`, `Payments__Reconciliation__CancelledGrace` | Config | ConfigMap | **Payments' worker only**; the pace a provider is asked at about payments it has not reported on, defaulting in `ReconciliationOptions`, and the host refuses to start on a pace it cannot run at (ADR-252) |
 | `Payments__Reconciliation__RefundOverdueAge` | Config | ConfigMap | **Payments' worker only**; how long a refund may stay accepted before it is counted as overdue, defaulting in `ReconciliationOptions`, and the host refuses to start on one outside its bounds (ADR-260) |
+| `Payments__Reconciliation__CollectionOverdueAge` | Config | ConfigMap | **Payments' worker only**; how long after its opening a payment due on delivery may go unreported before it is counted as overdue, defaulting in `ReconciliationOptions`, and the host refuses to start on one outside its bounds (ADR-281) |
 | `Payments__NotificationLog__Retention` | Config | ConfigMap | **Payments' worker only**; how long the notification log keeps a row, defaulting in `NotificationLogOptions`, and the host refuses to start on one under its minimum (ADR-250) |
 | `Carrier__BaseUrl` | Config | Helm `carrier.baseUrl` → ConfigMap | ✓ — **Shipping only**; the carrier's address, and the host refuses to start without it |
 | `Carrier__ApiKey` | Secret | Helm `carrier.apiKeySecretRef` → External Secrets | ✓ — **Shipping only**; the carrier's credential, and the host refuses to start without it |
