@@ -289,6 +289,7 @@ decision looks wrong.
 | **ADR-280** | [The gateway's chart renders a deployment's own routes, clusters and route permissions (#2530), amending ADR-269 and ADR-065](adr/ADR-280-the-gateways-chart-renders-a-deployments-own-routes-clusters-and-route-permissions-2530-amending-adr-269-and-adr-065.md) |
 | **ADR-281** | [A payment on delivery nobody reports on is counted from its opening and alerted on (#2533), amending ADR-256 and ADR-271](adr/ADR-281-a-payment-on-delivery-nobody-reports-on-is-counted-from-its-opening-and-alerted-on-2533-amending-adr-256-and-adr-271.md) |
 | **ADR-282** | [Version 2 of four contracts carries decimal quantities, and a message is published in one version (#2485), amending ADR-012](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md) |
+| **ADR-283** | [A product carries an external system's identifiers, and a bound one takes no hand edit (#2521), amending ADR-074 and ADR-090](adr/ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md) |
 
 ---
 

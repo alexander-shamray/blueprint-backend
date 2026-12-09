@@ -209,8 +209,8 @@ holds every row to what its host's code publishes, consumes and accepts.
 
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
-| **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
+| **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged` | `StockLevelChanged` | — |
+| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
 | **Inventory** | StockItem, Reservation | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -898,7 +898,7 @@ namespace per owning service and version, and every event is an
 | Inventory | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `ReserveStock`, `ReleaseStock` |
 | Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | Shipping | `ShipmentDispatched`, `ShipmentDelivered` | |
-| Catalog | `ProductPublished`, `PriceChanged`, `ProductDiscontinued` | |
+| Catalog | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged` | |
 | Privacy | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `PersonalDataDeleteCompleted` |
 
 [E.1.1](#e11-32-the-service-responsibilities-table)'s Accepts and Consumes columns are the owner of
@@ -948,9 +948,10 @@ The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
 go to the first, `AuthorisePayment` to the second, and the four Ordering
 commands, which the saga sends to its own service, to the third. The
-projection endpoint carries Catalog's three events into Ordering's price
-projection; the stock-events endpoint carries `StockReserved` to the consumer
-that records it on the aggregate, and the saga's queue carries it to the
+projection endpoint carries three of Catalog's events, `ProductPublished`,
+`PriceChanged` and `ProductDiscontinued`, into Ordering's price projection;
+the stock-events endpoint carries `StockReserved` to the consumer that records
+it on the aggregate, and the saga's queue carries it to the
 machine.
 
 Each service authenticates to the broker as `<service>-svc`, with `bff-svc`
@@ -1145,7 +1146,7 @@ routes, by cluster and policy:
 |---|---|---|---|
 | `catalog-public` | `catalog` | `anonymous` | `GET /api/v1/catalog/{**catch-all}` |
 | `catalog-write` | `catalog` | `authenticated` | `POST` and `PUT` on the same path |
-| `catalog-own` | `catalog` | `authenticated` | `GET /api/v1/catalog/products/mine` |
+| `catalog-own` | `catalog` | `authenticated` | `GET /api/v1/catalog/products/mine/{**catch-all}` |
 | `ordering` | `ordering` | `authenticated` | `/api/v1/orders/{**catch-all}` |
 | `inventory-admin` | `inventory` | `inventory:admin` | `/api/v1/inventory/{**catch-all}` |
 | `payments-admin` | `payments` | `payments:admin` | `GET /api/v1/payments/{**catch-all}` |
@@ -1156,10 +1157,12 @@ routes, by cluster and policy:
 | `web-bff-assistant` | `web-bff-assistant` | `authenticated` | `/bff/v1/assistant/{**catch-all}` |
 
 **Catalog's one-product read is served by the public catch-all**, under
-`anonymous`, so a product's deep link needs no route of its own. The one Catalog
-`GET` it must not serve is a seller's own list, which names a caller:
-`catalog-own` matches that literal path and holds it to `authenticated`
-([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)).
+`anonymous`, so a product's deep link needs no route of its own. The Catalog
+`GET`s it must not serve are a seller's own list and own product, which name a
+caller: `catalog-own` matches their path, the bare `mine` included, and holds
+them to `authenticated`
+([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md),
+[ADR-283](adr/ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)).
 **Catalog's write side is `catalog-write`**: the endpoint still requires
 `catalog:write`, and the route's `authenticated` is the edge's coarser check.
 **One write under Payments is the gateway's**, an operator's refund:

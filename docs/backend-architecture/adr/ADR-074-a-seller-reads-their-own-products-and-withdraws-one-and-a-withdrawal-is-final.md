@@ -56,6 +56,15 @@ which stamps a product's events in the order its writes committed. The
 withdrawal later than it, stands as written because it was true when it was
 written, and the record that closed it is ADR-075.
 
+**Amended by
+[ADR-283](ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)**:
+a bound product's price is its source's, so "a product's writes are
+its seller's" no longer holds for it, and `ChangePriceHandler` refuses it as
+`ProductErrors.OwnedBySource`. The own reads gain one product's,
+`GET /v1/catalog/products/mine/{id}`, so `catalog-own` matches the `mine`
+path with a catch-all of its own, and "a literal gateway route" above reads as
+a route of its own that routing ranks above the public catch-all.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
