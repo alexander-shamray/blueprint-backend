@@ -41,7 +41,7 @@ public sealed partial class SimulatorImageTests
         block.Groups["ports"].Value.Split(',').ShouldAllBe(p => p.Trim().StartsWith("\"127.0.0.1:"));
     }
 
-    /// <summary>Notifications' unit and the baseline, which holds the SMS simulator Keycloak sends through too.</summary>
+    /// <summary>Notifications' unit and the baseline, which holds the simulator Keycloak sends through too.</summary>
     private static string Units(string root) =>
         File.ReadAllText(Path.Combine(root, "deploy", "compose", "services", "notifications.yml"))
         + File.ReadAllText(Path.Combine(root, "deploy", "compose", "infrastructure.yml"));

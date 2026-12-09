@@ -6,8 +6,8 @@ namespace Keycloak.PhoneSignIn.Tests;
 
 /// <summary>One browser's session against Keycloak's pages: its own cookies, and no redirect followed.</summary>
 /// <remarks>
-/// Cookies are carried by hand because Keycloak marks its session cookies Secure, which an HTTP client sends to
-/// no plain-HTTP address, where a browser treats localhost as secure.
+/// Cookies are carried by hand because Keycloak marks its session cookies Secure even on §14.1's plain-HTTP
+/// stack, and an HTTP client sends those to no plain-HTTP address, where a browser treats localhost as secure.
 /// </remarks>
 public sealed partial class Browser(HttpClient http) : IDisposable
 {
