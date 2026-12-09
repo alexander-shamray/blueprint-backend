@@ -49,6 +49,11 @@ which refuses a tag older than the revision while the stable track serves it
 or later, so the rows already written that this record's refusal does not see
 are never left for an older worker.
 
+**Amended by
+[ADR-285](ADR-285-an-sms-provider-is-a-chart-value-and-a-conformance-image-holds-the-connector-2505.md)**,
+which adds `sms.baseUrl` on `notifications` as a second path, for the reason
+`push.apps` is the first: an earlier worker claims an SMS notice as mail.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
