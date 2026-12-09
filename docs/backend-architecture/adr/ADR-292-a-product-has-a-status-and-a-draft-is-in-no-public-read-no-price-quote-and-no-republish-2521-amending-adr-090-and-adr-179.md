@@ -37,6 +37,12 @@ A draft written by hand is hidden from the public reads, but the seller's
 writes still act on it as on a published product, and a price change would
 announce it: the writers bring the checks that refuse that.
 
+**Amended by
+[ADR-293](ADR-293-a-seller-drafts-a-product-and-publishes-it-and-either-side-sets-its-own-suspension-2521.md)**:
+the writers have landed, and a draft's writes raise nothing. The seller's
+index now includes the status too, since the seller's read returns it, so
+"the seller's index does not" above no longer holds.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
