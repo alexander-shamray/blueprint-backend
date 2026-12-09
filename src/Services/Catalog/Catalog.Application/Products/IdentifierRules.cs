@@ -14,7 +14,7 @@ internal static class IdentifierRules
     public static void ExternalId<T>(AbstractValidator<T> validator, Expression<Func<T, string?>> externalId) =>
         Text(validator, externalId, Product.MaxExternalIdLength);
 
-    /// <summary>The name column's width, since an accounting name becomes a product's name (ADR-283).</summary>
+    /// <summary>The name column's width, so an accounting name fits where a product's name does (ADR-283).</summary>
     public static void AccountingName<T>(AbstractValidator<T> validator, Expression<Func<T, string?>> name) =>
         Text(validator, name, PublishProductValidator.MaxNameLength);
 
