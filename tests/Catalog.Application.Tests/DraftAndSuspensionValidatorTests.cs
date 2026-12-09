@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>The three writes ADR-291 and ADR-292 add, each refused on its field before any handler runs.</summary>
+/// <summary>ADR-293's three writes, each refused on its field before any handler runs.</summary>
 public class DraftAndSuspensionValidatorTests
 {
     private static readonly DraftProductValidator Drafts = new();

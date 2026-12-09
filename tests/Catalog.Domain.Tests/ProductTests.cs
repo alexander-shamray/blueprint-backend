@@ -509,7 +509,7 @@ public class ProductTests
         draft.Price.ShouldBeNull();
         draft.Seller.ShouldBe(Seller);
 
-        // A draft's currency is not fixed yet, and none of its writes is announced (ADR-292).
+        // A draft's currency is not fixed yet, and none of its writes is announced (ADR-293).
         draft.ChangePrice(Money.Of(19.99m, "EUR"), Now.AddMinutes(1));
         draft.ChangePrice(Money.Of(21m, "USD"), Now.AddMinutes(2));
         draft.Identify("000-1742", "LAMP", ["4006381333931"], Now.AddMinutes(3));

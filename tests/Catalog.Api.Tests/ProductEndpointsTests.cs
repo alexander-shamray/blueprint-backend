@@ -773,7 +773,7 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         page.ShouldNotBeNull();
         page.Items.Select(i => i.Name).ShouldBe(["Oak shelf"]);
 
-        // The seller's own read keeps it, with no price yet (ADR-292).
+        // The seller's own read keeps it, with no price yet (ADR-293).
         OwnDraftDto draft = (await (await GetOwnAsync(_seller, $"/{id}")).Content
             .ReadFromJsonAsync<OwnDraftDto>(TestContext.Current.CancellationToken)).ShouldNotBeNull();
         draft.Status.ShouldBe("Draft");
