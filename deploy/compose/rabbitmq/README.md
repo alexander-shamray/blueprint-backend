@@ -33,7 +33,7 @@ are.
 
    | Part | What it is in the file |
    |---|---|
-   | Consumes a platform event | The event's exchange in `configure` and `read`, and its `Fault--…--` in `read`. The example consumes `OrderConfirmed`. Name each event you consume in full, never a whole namespace, and in both versions while it has two |
+   | Consumes a platform event | The event's exchange in `configure` and `read`, and its `Fault--…--` in `read`. The example consumes `OrderConfirmed`, in both its versions. Name each event you consume in full, never a whole namespace, and in both versions while it has two |
    | Publishes events of its own | `Loyalty\\.` in all three, `Common\\.Contracts:IIntegrationEvent$` in `configure` and `write`, and `Fault--Loyalty\\.` in `read` |
    | Answers erasure requests | `privacy-completions$` and the two `PersonalDataDelete…` events, as in [`outside-responder.json`](outside-responder.json), which is this part alone |
 
