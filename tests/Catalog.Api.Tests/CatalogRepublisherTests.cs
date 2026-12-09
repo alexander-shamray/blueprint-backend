@@ -186,6 +186,47 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
     }
 
     [Fact]
+    public async Task Each_products_current_mark_is_restaged_at_its_newest_change_and_a_draft_has_none()
+    {
+        string database = await CatalogueAsync();
+        Guid suspendedDraft = Guid.Parse("a0000000-0000-0000-0000-000000000006");
+
+        // Untouched is off sale by its operator, Price moved was suspended and is on sale again, Pulled never was
+        // suspended; a draft's flags were never announced, so they are not restaged either (ADR-291, ADR-292).
+        await using (CatalogDbContext db = Open(database))
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                UPDATE catalog.Products
+                SET SuspendedByOperator = 1,
+                    SuspensionChangedAt = {Repriced}
+                WHERE Id = {Untouched};
+
+                UPDATE catalog.Products
+                SET SuspensionChangedAt = {Withdrawn}
+                WHERE Id = {PriceMoved};
+
+                INSERT INTO catalog.Products
+                    (Id, Name, PublishedAt, LastEventAt, Status, SuspendedBySource, SuspensionChangedAt)
+                VALUES
+                    ({suspendedDraft}, N'Draft', {Published}, {Repriced}, N'Draft', 1, {Repriced});
+                """,
+                TestContext.Current.CancellationToken);
+        }
+
+        (await RunAsync(database)).ShouldBe(0);
+
+        object[] events = [.. (await StagedAsync(database)).Select(r => r.Event)];
+        ProductSuspended suspended = events.OfType<ProductSuspended>().ShouldHaveSingleItem();
+        suspended.ProductId.ShouldBe(Untouched);
+        suspended.OccurredAt.ShouldBe(Repriced);
+        ProductResumed resumed = events.OfType<ProductResumed>().ShouldHaveSingleItem();
+        resumed.ProductId.ShouldBe(PriceMoved);
+        resumed.OccurredAt.ShouldBe(Withdrawn);
+        events.Length.ShouldBe(8, "the catalogue's six rows and the two marks");
+    }
+
+    [Fact]
     public async Task An_empty_catalogue_is_a_run_with_nothing_to_stage()
     {
         string database = await MigrateAsync();

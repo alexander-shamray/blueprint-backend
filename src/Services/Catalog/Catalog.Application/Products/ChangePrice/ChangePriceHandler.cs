@@ -25,8 +25,9 @@ public sealed class ChangePriceHandler(IProductRepository products, ICurrentUser
         // Non-null by the validator's NotNull, which runs before any handler (§6.3).
         var price = Money.Of(command.Amount!.Value, command.Currency);
 
-        // A rule failure rather than the aggregate's guard, since the request was well-formed (§10.5).
-        if (price.Currency != product.Price.Currency)
+        // A rule failure rather than the aggregate's guard, since the request was well-formed (§10.5). A draft's
+        // currency is fixed at its publication, not before (ADR-293).
+        if (product.Status == ProductStatus.Published && price.Currency != product.Price!.Value.Currency)
             return Result.Failure(ProductErrors.CurrencyFixed);
 
         product.ChangePrice(price, clock.GetUtcNow());

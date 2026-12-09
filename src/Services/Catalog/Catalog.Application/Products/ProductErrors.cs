@@ -18,8 +18,23 @@ public static class ProductErrors
     public static readonly Error OwnedBySource =
         Error.Rule(
             "product.owned_by_source",
-            "The external system this product is bound to owns its price, external identifier, barcodes and " +
-            "accounting name, so they are changed there.");
+            "The external system this product is bound to owns its price, external identifier, barcodes, " +
+            "accounting name and source suspension, so they are changed there.");
+
+    /// <summary>Only a published product is suspended or resumed: a draft is for sale to nobody (ADR-293).</summary>
+    public static readonly Error Draft = Error.Rule("product.draft", "The product is a draft and is not published.");
+
+    /// <summary>A draft is published once (ADR-293).</summary>
+    public static readonly Error AlreadyPublished =
+        Error.Rule("product.already_published", "The product is already published.");
+
+    /// <summary>A draft is published with a price, which its seller sets first (ADR-293).</summary>
+    public static readonly Error PriceMissing =
+        Error.Rule("product.price_missing", "The draft has no price, so it cannot be published.");
+
+    /// <summary>A draft must have a seller, since no caller could publish one with none (ADR-293).</summary>
+    public static readonly Error NoSeller =
+        Error.Rule("product.no_seller", "Only a caller whose subject names a seller can draft a product.");
 
     /// <summary>Withdrawn products keep theirs, so an identifier names one product for good (ADR-283).</summary>
     public static readonly Error ExternalIdTaken =

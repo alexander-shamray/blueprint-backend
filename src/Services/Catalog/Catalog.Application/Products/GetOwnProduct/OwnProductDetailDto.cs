@@ -3,17 +3,21 @@ using Catalog.Application.Products.GetProduct;
 namespace Catalog.Application.Products.GetOwnProduct;
 
 /// <summary>Every member a seller sets on a product, so a whole-set write starts from what is there (§6.5).</summary>
+/// <remarks>A draft's price may be absent until its seller sets one (ADR-293).</remarks>
 public sealed record OwnProductDetailDto(
     Guid ProductId,
     string Name,
     string? ThumbnailUrl,
-    decimal Amount,
-    string Currency,
+    decimal? Amount,
+    string? Currency,
     string Unit,
     decimal QuantityStep,
     decimal QuantityTolerance,
     DateTimeOffset PublishedAt,
     DateTimeOffset? WithdrawnAt,
+    string Status,
+    bool SuspendedBySource,
+    bool SuspendedByOperator,
     string? ExternalId,
     string? AccountingName,
     int MinimumRemainingShelfLifeDays,

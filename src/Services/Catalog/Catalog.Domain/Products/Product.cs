@@ -42,8 +42,8 @@ public sealed class Product : AggregateRoot<ProductId>
 
     public string? ThumbnailUrl { get; private set; }
 
-    /// <summary>The price of one <see cref="Unit"/>.</summary>
-    public Money Price { get; private set; }
+    /// <summary>The price of one <see cref="Unit"/>; a draft's is null until set, a published one's never.</summary>
+    public Money? Price { get; private set; }
 
     /// <summary>A code <see cref="UnitsOfMeasure"/> lists, fixed at publication like the next two (ADR-268).</summary>
     public string Unit { get; private set; }
@@ -56,8 +56,20 @@ public sealed class Product : AggregateRoot<ProductId>
 
     public DateTimeOffset PublishedAt { get; private set; }
 
-    /// <summary>Always <see cref="ProductStatus.Published"/> until drafts have a writer (ADR-292).</summary>
+    /// <summary>A draft from <see cref="Draft"/> until <see cref="PublishDraft"/> (ADR-293).</summary>
     public ProductStatus Status { get; private set; }
+
+    /// <summary>The source's suspension: the external system's, or the seller's for an unbound product.</summary>
+    public bool SuspendedBySource { get; private set; }
+
+    /// <summary>The operator's suspension, which only the operator's side lifts (ADR-291).</summary>
+    public bool SuspendedByOperator { get; private set; }
+
+    /// <summary>Off sale while published: either side's suspension holds it (ADR-291).</summary>
+    public bool IsSuspended => SuspendedBySource || SuspendedByOperator;
+
+    /// <summary>The stamp of the newest announced change of <see cref="IsSuspended"/>, ADR-090's to restage.</summary>
+    public DateTimeOffset? SuspensionChangedAt { get; private set; }
 
     /// <summary>What an external system calls the product, set once and never changed (ADR-283).</summary>
     public string? ExternalId { get; private set; }
@@ -95,7 +107,8 @@ public sealed class Product : AggregateRoot<ProductId>
         ProductId id,
         string name,
         string? thumbnailUrl,
-        Money price,
+        Money? price,
+        ProductStatus status,
         DateTimeOffset publishedAt,
         SellerId? seller,
         string unit,
@@ -110,7 +123,7 @@ public sealed class Product : AggregateRoot<ProductId>
         Description = description;
         ThumbnailUrl = thumbnailUrl;
         Price = price;
-        Status = ProductStatus.Published;
+        Status = status;
         PublishedAt = publishedAt;
         LastEventAt = publishedAt;
         Seller = seller;
@@ -162,6 +175,7 @@ public sealed class Product : AggregateRoot<ProductId>
             name,
             thumbnailUrl,
             price,
+            ProductStatus.Published,
             now,
             seller,
             unit,
@@ -183,6 +197,7 @@ public sealed class Product : AggregateRoot<ProductId>
                 unit,
                 quantityStep,
                 quantityTolerance,
+                null,
                 product.BarcodeValues(),
                 product.NamesByLocale(),
                 now));
@@ -190,17 +205,73 @@ public sealed class Product : AggregateRoot<ProductId>
         return product;
     }
 
+    /// <summary>A draft of the seller's, in the platform's units, which raises nothing until it is published.</summary>
+    /// <remarks>Its <see cref="PublishedAt"/> is when it was drafted, the seller's list order, until then.</remarks>
+    public static Product Draft(string name, Money? price, DateTimeOffset now, SellerId seller)
+    {
+        // Bug guards, as Publish's (§5.7). A seller is required, since no caller could publish a draft with none.
+        if (string.IsNullOrWhiteSpace(name))
+            throw new DomainException("A product must have a name.");
+        if (price == default(Money))
+            throw new DomainException("A product's price must be a price or none.");
+
+        return new Product(
+            ProductId.New(),
+            name,
+            null,
+            price,
+            ProductStatus.Draft,
+            now,
+            seller,
+            UnitsOfMeasure.Piece,
+            DefaultQuantityStep,
+            DefaultQuantityTolerance,
+            null,
+            0,
+            null);
+    }
+
+    /// <summary>Publishes a draft that has a price, raising what <see cref="Publish"/> raises (ADR-293).</summary>
+    public void PublishDraft(DateTimeOffset now)
+    {
+        // Bug guards: the handler refuses each first, as a rule failure (§5.7). A draft has no suspension to
+        // announce, since SetSuspended refuses one.
+        if (Status != ProductStatus.Draft)
+            throw new DomainException("The product is already published.");
+        if (WithdrawnAt is not null)
+            throw new DomainException("A withdrawn product cannot be published.");
+        if (Price is not { } price)
+            throw new DomainException("A product must have a price to be published.");
+
+        Status = ProductStatus.Published;
+        PublishedAt = NextStamp(now);
+        Raise(
+            new ProductPublishedDomainEvent(
+                Id,
+                Name,
+                ThumbnailUrl,
+                price,
+                Unit,
+                QuantityStep,
+                QuantityTolerance,
+                ExternalId,
+                BarcodeValues(),
+                NamesByLocale(),
+                PublishedAt));
+    }
+
     /// <summary>Reprices the product in its own currency; the same price again raises nothing (§5.4).</summary>
     /// <remarks>
     /// The currency is fixed at publication, because Ordering's projection keys a price by currency and a change
-    /// of currency would leave the old row orderable at the old amount (§6.6).
+    /// of currency would leave the old row orderable at the old amount (§6.6). A draft's is not, and a draft's
+    /// change raises nothing, since no consumer has heard of it (ADR-293).
     /// </remarks>
     public void ChangePrice(Money price, DateTimeOffset now)
     {
         // Bug guards: the validator and the handler refuse all three first (§5.7).
         if (price == default)
             throw new DomainException("A product must have a price.");
-        if (price.Currency != Price.Currency)
+        if (Status == ProductStatus.Published && price.Currency != Price!.Value.Currency)
             throw new DomainException("A product's price cannot change currency.");
         // A PriceChanged after the withdrawal would re-list the product in Ordering's projection (§6.6).
         if (WithdrawnAt is not null)
@@ -210,7 +281,34 @@ public sealed class Product : AggregateRoot<ProductId>
             return;
 
         Price = price;
-        Raise(new PriceChangedDomainEvent(Id, price, NextStamp(now)));
+        if (Status == ProductStatus.Published)
+            Raise(new PriceChangedDomainEvent(Id, price, NextStamp(now)));
+    }
+
+    /// <summary>Sets or lifts one side's suspension, announcing a change of <see cref="IsSuspended"/> once.</summary>
+    /// <remarks>Neither side's call touches the other's flag, so neither lifts the other's (ADR-291).</remarks>
+    public void SetSuspended(SuspensionSide side, bool suspended, DateTimeOffset now)
+    {
+        // Bug guards: the handler refuses both first, as rule failures (§5.7).
+        if (WithdrawnAt is not null)
+            throw new DomainException("A withdrawn product cannot be suspended or resumed.");
+        if (Status != ProductStatus.Published)
+            throw new DomainException("Only a published product can be suspended or resumed.");
+
+        bool wasSuspended = IsSuspended;
+        if (side == SuspensionSide.Source)
+            SuspendedBySource = suspended;
+        else
+            SuspendedByOperator = suspended;
+
+        if (IsSuspended == wasSuspended)
+            return;
+
+        SuspensionChangedAt = NextStamp(now);
+        Raise(
+            IsSuspended
+                ? new ProductSuspendedDomainEvent(Id, SuspensionChangedAt.Value)
+                : (IDomainEvent)new ProductResumedDomainEvent(Id, SuspensionChangedAt.Value));
     }
 
     /// <summary>Sets what an external system knows the product by, each member whole (ADR-283).</summary>
@@ -237,7 +335,8 @@ public sealed class Product : AggregateRoot<ProductId>
         AccountingName = accountingName;
         changed |= ReplaceBarcodes(barcodes);
 
-        if (changed)
+        // A draft's publication carries both, so its change has no one to tell (ADR-293).
+        if (changed && Status == ProductStatus.Published)
             Raise(new ProductIdentifiersChangedDomainEvent(Id, externalId, BarcodeValues(), NextStamp(now)));
     }
 
@@ -263,7 +362,9 @@ public sealed class Product : AggregateRoot<ProductId>
         foreach (ProductBarcode barcode in _barcodes)
             barcode.Release();
 
-        Raise(new ProductDiscontinuedDomainEvent(Id, WithdrawnAt.Value));
+        // A draft was never announced, so its withdrawal is not either (ADR-293).
+        if (Status == ProductStatus.Published)
+            Raise(new ProductDiscontinuedDomainEvent(Id, WithdrawnAt.Value));
     }
 
     private static void GuardShelfLife(int days)

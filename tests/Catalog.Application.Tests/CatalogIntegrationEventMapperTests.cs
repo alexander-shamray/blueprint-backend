@@ -41,6 +41,7 @@ public class CatalogIntegrationEventMapperTests
                     "KGM",
                     0.25m,
                     0.1m,
+                    "erp-1",
                     ["4006381333931"],
                     new Dictionary<string, string> { ["de-DE"] = "Schreibtisch aus Nussbaum" },
                     Raised)
@@ -61,7 +62,7 @@ public class CatalogIntegrationEventMapperTests
         contract.QuantityStep.ShouldBe(0.25m);
         contract.QuantityTolerance.ShouldBe(0.1m);
         contract.Barcodes.ShouldBe(["4006381333931"]);
-        contract.ExternalId.ShouldBeNull("a product created in one step is not bound (ADR-283)");
+        contract.ExternalId.ShouldBe("erp-1", "a bound draft's publication carries its identifier (ADR-293)");
         contract.Names.ShouldBe(new Dictionary<string, string> { ["de-DE"] = "Schreibtisch aus Nussbaum" });
     }
 
@@ -81,6 +82,7 @@ public class CatalogIntegrationEventMapperTests
                         "C62",
                         1m,
                         0m,
+                        null,
                         [],
                         new Dictionary<string, string>(),
                         Raised)
@@ -126,6 +128,27 @@ public class CatalogIntegrationEventMapperTests
         contract.CorrelationId.ShouldBe(productId.Value);
         contract.MessageId.ShouldNotBe(Guid.Empty);
         contract.OccurredAt.ShouldBe(Raised);
+    }
+
+    [Fact]
+    public void A_suspension_and_a_resumption_become_their_contracts_correlated_by_the_product()
+    {
+        var productId = ProductId.New();
+
+        IReadOnlyList<object> mapped = Mapper().Map(
+            [new ProductSuspendedDomainEvent(productId, Raised), new ProductResumedDomainEvent(productId, Raised)]);
+
+        mapped.Count.ShouldBe(2);
+        ProductSuspended suspended = mapped[0].ShouldBeOfType<ProductSuspended>();
+        suspended.ProductId.ShouldBe(productId.Value);
+        suspended.CorrelationId.ShouldBe(productId.Value);
+        suspended.MessageId.ShouldNotBe(Guid.Empty);
+        suspended.OccurredAt.ShouldBe(Raised);
+        ProductResumed resumed = mapped[1].ShouldBeOfType<ProductResumed>();
+        resumed.ProductId.ShouldBe(productId.Value);
+        resumed.CorrelationId.ShouldBe(productId.Value);
+        resumed.MessageId.ShouldNotBe(suspended.MessageId);
+        resumed.OccurredAt.ShouldBe(Raised);
     }
 
     [Fact]

@@ -736,15 +736,29 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         page.Items.Select(i => i.Name).ShouldBe(["Oak shelf"]);
     }
 
-    [Fact]
-    public async Task A_draft_is_in_neither_public_read_and_its_seller_still_reads_it()
+    /// <summary>A body posted under the products, as the seller holding <c>catalog:write</c>.</summary>
+    private async Task<HttpResponseMessage> PostAsSellerAsync(string path, object body)
     {
-        HttpResponseMessage published = await PublishAsync("Walnut desk");
-        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
-        await PublishAsync("Oak shelf");
+        using HttpRequestMessage request = new(HttpMethod.Post, $"/v1/catalog/products/{path}")
+        {
+            Content = JsonContent.Create(body)
+        };
+        request.Headers.Add(TestAuthHandler.UserHeader, _seller.ToString());
+        request.Headers.Add(TestAuthHandler.PermissionsHeader, CatalogPermissions.Write);
 
-        // By hand, before any read could cache the row, since no endpoint writes a draft yet (ADR-292).
-        await fixture.ExecuteAsync("UPDATE catalog.Products SET Status = N'Draft' WHERE Id = {0}", id);
+        return await _client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    private sealed record OwnDraftDto(Guid ProductId, decimal? Amount, string Status, bool SuspendedByOperator);
+
+    [Fact]
+    public async Task A_draft_is_in_neither_public_read_until_its_seller_prices_and_publishes_it()
+    {
+        HttpResponseMessage drafted =
+            await PostAsSellerAsync("drafts", new { CommandId = Guid.CreateVersion7(), Name = "Walnut desk" });
+        drafted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        Guid id = await drafted.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+        await PublishAsync("Oak shelf");
 
         HttpResponseMessage one = await _client.GetAsync(
             $"/v1/catalog/products/{id}",
@@ -759,10 +773,53 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         page.ShouldNotBeNull();
         page.Items.Select(i => i.Name).ShouldBe(["Oak shelf"]);
 
-        HttpResponseMessage own = await GetOwnAsync(_seller);
-        OwnPageDto? mine = await own.Content.ReadFromJsonAsync<OwnPageDto>(TestContext.Current.CancellationToken);
-        mine.ShouldNotBeNull();
-        mine.Items.Select(i => i.ProductId).ShouldContain(id);
+        // The seller's own read keeps it, with no price yet (ADR-292).
+        OwnDraftDto draft = (await (await GetOwnAsync(_seller, $"/{id}")).Content
+            .ReadFromJsonAsync<OwnDraftDto>(TestContext.Current.CancellationToken)).ShouldNotBeNull();
+        draft.Status.ShouldBe("Draft");
+        draft.Amount.ShouldBeNull();
+
+        HttpResponseMessage unpriced =
+            await PostAsSellerAsync($"{id}/publication", new { CommandId = Guid.CreateVersion7() });
+        unpriced.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await unpriced.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .ShouldContain("\"code\":\"product.price_missing\"");
+
+        (await PutAsync(id, "price", new { CommandId = Guid.CreateVersion7(), Amount = 24.50m, Currency = "EUR" }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PostAsSellerAsync($"{id}/publication", new { CommandId = Guid.CreateVersion7() }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await _client.GetAsync($"/v1/catalog/products/{id}", TestContext.Current.CancellationToken))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Each_suspension_has_a_route_of_its_own_and_a_bound_products_source_route_names_the_owner()
+    {
+        HttpResponseMessage published = await PublishAsync("Walnut desk");
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+
+        (await PutAsync(id, "suspensions/operator", new { CommandId = Guid.CreateVersion7(), Suspended = true }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        OwnDraftDto own = (await (await GetOwnAsync(_seller, $"/{id}")).Content
+            .ReadFromJsonAsync<OwnDraftDto>(TestContext.Current.CancellationToken)).ShouldNotBeNull();
+        own.SuspendedByOperator.ShouldBeTrue();
+
+        (await PutAsync(
+                id,
+                "identifiers",
+                new { CommandId = Guid.CreateVersion7(), ExternalId = "000-1742", Barcodes = Array.Empty<string>() }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        HttpResponseMessage source =
+            await PutAsync(id, "suspensions/source", new { CommandId = Guid.CreateVersion7(), Suspended = true });
+
+        source.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await source.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .ShouldContain("\"code\":\"product.owned_by_source\"");
+        (await PutAsync(id, "suspensions/source", new { CommandId = Guid.CreateVersion7() }))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]

@@ -105,6 +105,7 @@ public class OutboxSerialisationTests
                 "KGM",
                 0.25m,
                 0.1m,
+                "erp-1",
                 new List<string> { "4006381333931" },
                 new Dictionary<string, string> { ["de-DE"] = "Schreibtisch aus Nussbaum" },
                 Raised),
@@ -117,7 +118,9 @@ public class OutboxSerialisationTests
                 ProductId.New(),
                 "000-1742",
                 new List<string> { "1", "2" },
-                Raised)
+                Raised),
+            [typeof(ProductSuspendedDomainEvent)] = new ProductSuspendedDomainEvent(ProductId.New(), Raised),
+            [typeof(ProductResumedDomainEvent)] = new ProductResumedDomainEvent(ProductId.New(), Raised)
         };
 
         public static object Create(Type type) =>

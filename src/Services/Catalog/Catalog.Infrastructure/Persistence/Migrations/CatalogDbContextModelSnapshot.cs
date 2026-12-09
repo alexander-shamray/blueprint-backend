@@ -83,6 +83,19 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(16)")
                         .HasDefaultValue("Published");
 
+                    b.Property<bool>("SuspendedByOperator")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("SuspendedBySource")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset?>("SuspensionChangedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<string>("ThumbnailUrl")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
@@ -105,8 +118,6 @@ namespace Catalog.Infrastructure.Persistence.Migrations
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Price", "Catalog.Domain.Products.Product.Price#Money", b1 =>
                         {
-                            b1.IsRequired();
-
                             b1.Property<decimal>("Amount")
                                 .HasPrecision(19, 4)
                                 .HasColumnType("decimal(19,4)")
@@ -131,7 +142,10 @@ namespace Catalog.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Seller", "PublishedAt", "Id");
 
-                    b.ToTable("Products", "catalog");
+                    b.ToTable("Products", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("CK_Products_PublishedHasPrice", "[Status] <> N'Published' OR ([PriceAmount] IS NOT NULL AND [PriceCurrency] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Catalog.Domain.Products.ProductBarcode", b =>

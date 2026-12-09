@@ -187,6 +187,18 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Application/Products/WithdrawProduct/WithdrawProductCommand.cs",
         "src/Services/Catalog/Catalog.Application/Products/WithdrawProduct/WithdrawProductHandler.cs",
         "src/Services/Catalog/Catalog.Application/Products/WithdrawProduct/WithdrawProductValidator.cs",
+        "src/Services/Catalog/Catalog.Application/Products/DraftProduct/DraftProductCommand.cs",
+        "src/Services/Catalog/Catalog.Application/Products/DraftProduct/DraftProductHandler.cs",
+        "src/Services/Catalog/Catalog.Application/Products/DraftProduct/DraftProductValidator.cs",
+        "src/Services/Catalog/Catalog.Application/Products/PublishDraft/PublishDraftCommand.cs",
+        "src/Services/Catalog/Catalog.Application/Products/PublishDraft/PublishDraftHandler.cs",
+        "src/Services/Catalog/Catalog.Application/Products/PublishDraft/PublishDraftValidator.cs",
+        "src/Services/Catalog/Catalog.Application/Products/SetSuspension/SetSuspensionCommand.cs",
+        "src/Services/Catalog/Catalog.Application/Products/SetSuspension/SetSuspensionHandler.cs",
+        "src/Services/Catalog/Catalog.Application/Products/SetSuspension/SetSuspensionValidator.cs",
+        "src/Services/Catalog/Catalog.Domain/Products/ProductResumedDomainEvent.cs",
+        "src/Services/Catalog/Catalog.Domain/Products/ProductSuspendedDomainEvent.cs",
+        "src/Services/Catalog/Catalog.Domain/Products/SuspensionSide.cs",
         "src/Services/Catalog/Catalog.Domain/Products/PriceChangedDomainEvent.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductBarcode.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductLocalisation.cs",
@@ -243,6 +255,8 @@ OMITTED = frozenset(
         "tests/Catalog.Application.Tests/Caller.cs",
         "tests/Catalog.Application.Tests/WithdrawProductHandlerTests.cs",
         "tests/Catalog.Application.Tests/WithdrawProductValidatorTests.cs",
+        "tests/Catalog.Application.Tests/DraftAndSuspensionHandlerTests.cs",
+        "tests/Catalog.Application.Tests/DraftAndSuspensionValidatorTests.cs",
         # Wiring by subject, slice by requirement: the trace is proved through
         # Catalog's own consumer of StockLevelChanged, which a rendered service
         # does not have.

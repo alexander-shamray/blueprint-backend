@@ -85,7 +85,9 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        [typeof(PriceChangedDomainEvent)] = e => ToContract((PriceChangedDomainEvent)e),\n"
             "        [typeof(ProductDiscontinuedDomainEvent)] = e => ToContract((ProductDiscontinuedDomainEvent)e),\n"
             "        [typeof(ProductIdentifiersChangedDomainEvent)] = "
-            "e => ToContract((ProductIdentifiersChangedDomainEvent)e)\n"
+            "e => ToContract((ProductIdentifiersChangedDomainEvent)e),\n"
+            "        [typeof(ProductSuspendedDomainEvent)] = e => ToContract((ProductSuspendedDomainEvent)e),\n"
+            "        [typeof(ProductResumedDomainEvent)] = e => ToContract((ProductResumedDomainEvent)e)\n"
             "    };\n",
             "    // Empty until this service publishes a contract: translation is opt-in (§9.3).\n"            "    private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = [];\n",
         ),
@@ -113,6 +115,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        Unit = e.Unit,\n"
             "        QuantityStep = e.QuantityStep,\n"
             "        QuantityTolerance = e.QuantityTolerance,\n"
+            "        ExternalId = e.ExternalId,\n"
             "        Barcodes = e.Barcodes,\n"
             "        Names = e.Names\n"
             "    };\n"
@@ -145,6 +148,23 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        ProductId = e.ProductId.Value,\n"
             "        ExternalId = e.ExternalId,\n"
             "        Barcodes = e.Barcodes\n"
+            "    };\n"
+            "\n"
+            "    // The product's id alone, as ADR-291 has each carry: a consumer needs only the combined answer.\n"
+            "    private static ProductSuspended ToContract(ProductSuspendedDomainEvent e) => new()\n"
+            "    {\n"
+            "        MessageId = Guid.CreateVersion7(),\n"
+            "        CorrelationId = e.ProductId.Value,\n"
+            "        OccurredAt = e.OccurredAt,\n"
+            "        ProductId = e.ProductId.Value\n"
+            "    };\n"
+            "\n"
+            "    private static ProductResumed ToContract(ProductResumedDomainEvent e) => new()\n"
+            "    {\n"
+            "        MessageId = Guid.CreateVersion7(),\n"
+            "        CorrelationId = e.ProductId.Value,\n"
+            "        OccurredAt = e.OccurredAt,\n"
+            "        ProductId = e.ProductId.Value\n"
             "    };\n",
             "",
         ),
@@ -709,9 +729,13 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        Names(WriteEndpointRule.Writes(Endpoints)).ShouldBe(\n"
             "            [\n"
             '                "ChangePrice",\n'
+            '                "DraftProduct",\n'
             '                "IdentifyProduct",\n'
+            '                "PublishDraft",\n'
             '                "PublishProduct",\n'
+            '                "SetOperatorSuspension",\n'
             '                "SetShelfLifeMargin",\n'
+            '                "SetSourceSuspension",\n'
             '                "WithdrawProduct",\n'
             '                "gRPC - /catalog.pricing.v1.Pricing/GetPrices"\n'
             "            ]);\n",
@@ -744,7 +768,17 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         (
             "        // The floor: an offender list is as green over an empty selection.\n"
             "        Names(RequestExampleRule.Bodied(Endpoints)).ShouldBe(\n"
-            '            ["ChangePrice", "IdentifyProduct", "PublishProduct", "SetShelfLifeMargin", "WithdrawProduct"]);\n',
+            "            [\n"
+            '                "ChangePrice",\n'
+            '                "DraftProduct",\n'
+            '                "IdentifyProduct",\n'
+            '                "PublishDraft",\n'
+            '                "PublishProduct",\n'
+            '                "SetOperatorSuspension",\n'
+            '                "SetShelfLifeMargin",\n'
+            '                "SetSourceSuspension",\n'
+            '                "WithdrawProduct"\n'
+            "            ]);\n",
             "        Names(RequestExampleRule.Bodied(Endpoints)).ShouldBeEmpty(\n"
             '            "This host binds no request body yet, so the rule above is '
             'vacuous. The day it binds " +\n'
@@ -781,7 +815,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "\n"
             "        // Named and ordered, since a count passes on a shorter prefix applied twice.\n"
             "        string[] applied = await fixture.AppliedMigrationsAsync();\n"
-            "        applied.Length.ShouldBe(23);\n"
+            "        applied.Length.ShouldBe(24);\n"
             "        applied[0].ShouldEndWith(\"_InitialCreate\");\n"
             "        applied[1].ShouldEndWith(\"_AddProducts\");\n"
             "        applied[2].ShouldEndWith(\"_AddOutbox\");\n"
@@ -804,7 +838,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        applied[19].ShouldEndWith(\"_AddProductUnitStepAndTolerance\");\n"
             "        applied[20].ShouldEndWith(\"_AddProductIdentifiers\");\n"
             "        applied[21].ShouldEndWith(\"_AddProductLocalisations\");\n"
-            "        applied[22].ShouldEndWith(\"_AddProductStatus\");\n",
+            "        applied[22].ShouldEndWith(\"_AddProductStatus\");\n"
+            "        applied[23].ShouldEndWith(\"_AddProductDraftsAndSuspensions\");\n",
             "        schema.ShouldBe(1, \"InitialCreate's hand-written EnsureSchema is what creates it\");\n"
             "\n"
             "        // Named and ordered, since a count passes on a shorter prefix applied twice.\n"
