@@ -403,8 +403,10 @@ deploy/compose/              §14.1's model, laid out in its `README.md`: one
                              `guest` is NOT among the accounts, and the
                              mechanism matters: RabbitMQ seeds the default user
                              only on an empty database and skips it when
-                             definitions are imported, so a stale volume keeps
-                             it and `down -v` is what makes the removal true.
+                             definitions are imported. The import deletes no
+                             account and the database outlives the container
+                             (§14.1), so a `guest` it holds stays until
+                             `down -v`.
                              `redis/users.conf` is §8.1's per-service ACL
                              users, read by both Redis instances.
                              `object-store/` is ADR-106's local store: the

@@ -407,8 +407,9 @@ What it reads and claims is [its README](../.github/issue-form-gate/README.md)'s
 **The Compose smoke is the one gate that needs a running daemon and the one
 whose run changes the machine it runs on**, so its teardown is part of what
 it asserts rather than tidying: RabbitMQ seeds its default user only on an
-empty database, so ADR-036's removal of `guest` is true after a `down -v`
-and false after a plain `down`.
+empty database, and a plain `down` keeps the broker's database (§14.1), so
+only after a `down -v` does the next run prove ADR-036's absence of `guest`
+from nothing.
 
 ```bash
 docker compose -f deploy/compose/docker-compose.yml config -q
