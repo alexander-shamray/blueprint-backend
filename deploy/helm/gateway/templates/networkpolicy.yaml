@@ -1,1 +1,14 @@
 {{- include "commerce.networkPolicy" . }}
+{{- /* The library's policy ends inside its egress list, and one rule follows for each cluster of the deployment's
+own, on ADR-065's terms: peers stated, and the port its address dials unless one is (ADR-280). */}}
+{{- $clusters := .Values.clusters | default dict }}
+{{- $stated := (.Values.networkPolicy).clusters | default dict }}
+{{- range $id := keys $stated | sortAlpha }}
+{{- if not (hasKey $clusters $id) }}
+{{- fail (printf "networkPolicy.clusters.%s names a cluster that clusters does not hold, so its peers would admit nothing this gateway dials (ADR-280)." $id) }}
+{{- end }}
+{{- end }}
+{{- range $id, $cluster := $clusters }}
+{{- $peer := get $stated $id | default dict }}
+{{- include "commerce.networkPolicyEgress" (list $peer.to (printf "clusters.%s.to" $id) "the gateway forwards to this cluster's address." ($peer.port | default (include "commerce.urlPort" ($cluster).address))) | nindent 4 }}
+{{- end }}
