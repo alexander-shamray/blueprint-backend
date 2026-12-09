@@ -103,6 +103,35 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
     }
 
     [Fact]
+    public async Task A_level_finer_than_any_unit_faults_once_without_climbing_the_retry_ladder()
+    {
+        IBus bus = fixture.Factory.Services.GetRequiredService<IBus>();
+        FaultCountingObserver observer = new();
+        using ConnectHandle handle = bus.ConnectConsumeObserver(observer);
+
+        var messageId = Guid.CreateVersion7();
+        var product = Guid.CreateVersion7();
+        await bus.Publish(
+            new V2.StockLevelChanged
+            {
+                MessageId = messageId,
+                CorrelationId = product,
+                OccurredAt = DateTimeOffset.UtcNow,
+                ProductId = product,
+                QuantityAvailable = 1.2345m
+            },
+            c => c.MessageId = messageId,
+            TestContext.Current.CancellationToken);
+
+        await observer.Entered(messageId).WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken);
+
+        // Past the ladder's first wait; a message still on the ladder has not faulted by then.
+        await Task.Delay(RetryPolicy.MinInterval + TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        observer.FaultsFor(messageId).ShouldBe(1, "§9.8 sends what no attempt can read to the error queue at once");
+    }
+
+    [Fact]
     public async Task The_same_message_delivered_twice_leaves_one_inbox_row_and_one_level_row()
     {
         var product = Guid.CreateVersion7();
