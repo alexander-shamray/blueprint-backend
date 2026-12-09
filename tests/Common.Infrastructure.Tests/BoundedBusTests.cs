@@ -82,6 +82,8 @@ public sealed partial class BoundedBusTests
     [InlineData("var bus = Bus.Factory.CreateUsingRabbitMq(c => { c.Host(a); }); await bus.StartAsync(ct);")]
     [InlineData("await provider.GetRequiredService<IBusControl>().StartAsync(ct);")]
     [InlineData("await Bus.Factory\n    .CreateUsingRabbitMq(c => { c.Host(a); })\n    .DeployAsync(ct);")]
+    [InlineData("var bus = Bus.Factory.CreateUsingInMemory(c => { }); await bus.StartAsync(ct);")]
+    [InlineData("await Bus.Factory.CreateUsingInMemory(c => { }).StartAsync(ct);")]
     [InlineData("BusHandle handle = await Started(); await handle.StopAsync(ct);")]
     [InlineData("await instance.BusControl.StartAsync(ct);")]
     public void A_raw_call_is_found_however_it_is_spelt(string source) =>
@@ -116,8 +118,12 @@ public sealed partial class BoundedBusTests
         string code = AroundDot().Replace(SourceCode.Code(source), ".");
         foreach (string bounded in SourceCode.Calls(code, "DaemonRetry.RetryBoundedAsync("))
             code = code.Replace(bounded, string.Empty, StringComparison.Ordinal);
-        foreach (string built in SourceCode.Calls(code, "Bus.Factory.CreateUsingRabbitMq("))
-            code = code.Replace(built, "BusControl", StringComparison.Ordinal);
+        foreach (string factory in (string[])["Bus.Factory.CreateUsingRabbitMq(", "Bus.Factory.CreateUsingInMemory("])
+        {
+            foreach (string built in SourceCode.Calls(code, factory))
+                code = code.Replace(built, "BusControl", StringComparison.Ordinal);
+        }
+
         code = code.Replace(".GetRequiredService<IBusControl>()", ".BusControl", StringComparison.Ordinal);
 
         HashSet<string> buses = [.. Declared().Matches(code).Select(found => found.Groups["name"].Value), "BusControl"];
