@@ -371,6 +371,16 @@ between the two — §11.2's password grant is on in the local realm and off in 
 deployed one — and a check that guessed would pass a production realm on the
 local realm's terms.
 
+> **The same subtree holds a second artefact, and it is not a seventh.**
+> [ADR-301](adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)'s
+> authenticator is a Maven project under `deploy/keycloak/phone-sign-in/`,
+> and `.github/workflows/phone-sign-in.yml`, path-filtered to it, builds its
+> image, whose build stage runs its unit tests. This section counts subtrees,
+> as the broker gate's callout below says, so it is the realm subtree's
+> second workflow; Compose's smoke builds the same image, and
+> `Keycloak.PhoneSignIn.Tests` drives it in the solution's integration stage.
+> No chart installs it, so it deploys nothing either.
+
 The sixth is the object store check
 ([ADR-110](adr/ADR-110-the-deployed-object-store-is-checked-between-rollouts-985.md)).
 `.github/workflows/object-store.yml`, path-filtered to `deploy/objectstore/**`,
