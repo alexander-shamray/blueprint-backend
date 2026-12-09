@@ -120,7 +120,9 @@ public sealed class SetGalleryHandlerTests(ServiceFixture fixture) : IAsyncLifet
         // The first set is held at its copy, inside its transaction, while the second starts and, unlocked, would
         // load the same empty gallery and commit before it.
         Task<Result> earlier = SendAsync(Gallery(productId, first));
-        await gate.Reached.Task.WaitAsync(TestContext.Current.CancellationToken);
+        // A set that ended before its copy fails here rather than hanging on a gate it never reaches.
+        await Task.WhenAny(gate.Reached.Task, earlier).WaitAsync(TestContext.Current.CancellationToken);
+        gate.Reached.Task.IsCompleted.ShouldBeTrue("the first set ended before its copy");
         Task<Result> later = SendAsync(Gallery(productId, second));
         await Task.WhenAny(later, Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
         gate.Opened.SetResult();
