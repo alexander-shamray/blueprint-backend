@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  The phone sign-in authenticator (ADR-299). Keycloak's own modules are provided at the version of the
+  The phone sign-in authenticator (ADR-301). Keycloak's own modules are provided at the version of the
   image the Dockerfile's last stage pins, and PinTest fails when the two differ. Every version is exact,
   as Directory.Packages.props is for .NET; nothing but this repository's code reaches the image.
 -->
