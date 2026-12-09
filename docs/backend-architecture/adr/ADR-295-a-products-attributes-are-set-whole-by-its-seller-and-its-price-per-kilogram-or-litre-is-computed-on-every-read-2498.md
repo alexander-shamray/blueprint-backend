@@ -9,9 +9,9 @@ one of the four UN/CEFACT Recommendation 20 codes `NetContent` lists, two of
 mass and two of volume, within `NetContent.MaxAmount` and
 `NetContent.DecimalPlaces`; and `ShelfLifeDays`, the whole days the product
 keeps, from one to `Product.MaxShelfLifeDays`, which is not the sale margin
-`MinimumRemainingShelfLifeDays` holds. A seller sets all four through
-`PUT /v1/catalog/products/{id}/attributes`, `SetAttributesCommand`, each member
-whole as the identifiers are, so a null clears one; on a draft as on a published
+`MinimumRemainingShelfLifeDays` holds. A seller sets all four through `PUT
+/v1/catalog/products/{id}/attributes`, `SetAttributesCommand`, each member whole
+as the identifiers are, so a null clears one; on a draft as on a published
 product, and on a bound product by hand, since no external system owns them. On
 a published product a change raises `ProductAttributesChangedDomainEvent`, which
 no contract maps, so it stages a `Local` row alone, on which
@@ -22,8 +22,9 @@ order. `ProductPageDto` carries the unit the product is sold in, the four
 members, and `PricePerKilogramOrLitre`, which
 `NetContent.PricePerKilogramOrLitre` computes after the cache read from the
 price the same response serves. A product sold by mass or volume prices its own
-unit through it; one sold by the piece is priced over its net content; neither
-gives null. It is rounded to the currency's exponent
+unit through it, and one sold in any other unit is priced over its net content,
+or has none where it holds no stated mass or volume. It is rounded to the
+currency's exponent
 ([ADR-067](ADR-067-a-currencys-minor-unit-is-iso-4217s-held-once.md)), half to
 even, as `Money.Of` rounds every price ([§5.3](../05-tactical-ddd.md)). The
 seller's own read carries the four members, `PublishProductCommand` none, and
