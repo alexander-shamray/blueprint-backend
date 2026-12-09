@@ -24,6 +24,10 @@ public sealed class CatalogRepublisher(
 
     private const string ProductIdentifiersChanged = "Common.Contracts.Catalog.V1.ProductIdentifiersChanged";
 
+    private const string ProductSuspended = "Common.Contracts.Catalog.V1.ProductSuspended";
+
+    private const string ProductResumed = "Common.Contracts.Catalog.V1.ProductResumed";
+
     // ProductStatus's persisted name, on the same terms: a draft raised no event, so none is restaged (ADR-292).
     private const string Published = "Published";
 
@@ -67,9 +71,10 @@ public sealed class CatalogRepublisher(
                     int repriced = await StagePriceChangedAsync(all, id, now, token);
                     int identified = await StageIdentifiersChangedAsync(all, id, now, token);
                     int withdrawn = await StageDiscontinuedAsync(all, id, now, token);
+                    int marked = await StageSuspensionAsync(all, id, now, token);
 
                     await transaction.CommitAsync(token);
-                    return (published, published + repriced + identified + withdrawn);
+                    return (published, published + repriced + identified + withdrawn + marked);
                 },
                 ct);
 
@@ -276,6 +281,42 @@ public sealed class CatalogRepublisher(
                 WHERE ({all} = 1 OR Id = {id})
                     AND Status = {Published}
                     AND WithdrawnAt IS NOT NULL
+            ) AS p;
+            """,
+            ct);
+
+    // The product's current mark at the stamp of its newest change, which ADR-291 has Ordering keep: suspended now,
+    // or resumed once and for sale now. A product never suspended has no mark to restore.
+    private Task<int> StageSuspensionAsync(bool all, Guid id, DateTimeOffset now, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO catalog.OutboxMessages
+                (MessageId, CorrelationId, MessageType, Payload, Lane, OccurredAt, Attempts)
+            SELECT
+                p.MessageId,
+                p.Id,
+                CASE WHEN p.Suspended = 1 THEN {ProductSuspended} ELSE {ProductResumed} END,
+                (
+                    SELECT
+                        MessageId     = p.MessageId,
+                        CorrelationId = p.Id,
+                        OccurredAt    = p.SuspensionChangedAt,
+                        ProductId     = p.Id
+                    FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES
+                ),
+                'Broker',
+                {now},
+                0
+            FROM (
+                SELECT
+                    MessageId = NEWID(),
+                    Id,
+                    SuspensionChangedAt,
+                    Suspended = CASE WHEN SuspendedBySource = 1 OR SuspendedByOperator = 1 THEN 1 ELSE 0 END
+                FROM catalog.Products
+                WHERE ({all} = 1 OR Id = {id})
+                    AND Status = {Published}
+                    AND SuspensionChangedAt IS NOT NULL
             ) AS p;
             """,
             ct);

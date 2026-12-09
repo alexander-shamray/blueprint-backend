@@ -38,9 +38,13 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
         Names(WriteEndpointRule.Writes(Endpoints)).ShouldBe(
             [
                 "ChangePrice",
+                "DraftProduct",
                 "IdentifyProduct",
+                "PublishDraft",
                 "PublishProduct",
+                "SetOperatorSuspension",
                 "SetShelfLifeMargin",
+                "SetSourceSuspension",
                 "WithdrawProduct",
                 "gRPC - /catalog.pricing.v1.Pricing/GetPrices"
             ]);

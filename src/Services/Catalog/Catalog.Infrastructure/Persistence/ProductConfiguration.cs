@@ -9,9 +9,18 @@ namespace Catalog.Infrastructure.Persistence;
 /// <summary>§7.2's pattern: configuration in a class, never in attributes on the domain type.</summary>
 internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 {
+    internal const string PublishedHasPrice = "CK_Products_PublishedHasPrice";
+
+    /// <summary>A draft may have no price yet, and a published product always has one (ADR-293).</summary>
+    internal const string PublishedHasPriceSql =
+        "[Status] <> N'Published' OR ([PriceAmount] IS NOT NULL AND [PriceCurrency] IS NOT NULL)";
+
     public void Configure(EntityTypeBuilder<Product> builder)
     {
-        builder.ToTable("Products", "catalog");
+        builder.ToTable(
+            "Products",
+            "catalog",
+            table => table.HasCheckConstraint(PublishedHasPrice, PublishedHasPriceSql));
         builder.HasKey(p => p.Id);
 
         builder
@@ -28,7 +37,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         // ThumbnailUrl takes the 400 default from §7.2's string convention.
 
-        // A complex type: columns on the same table and no identity, as a value object has none (§7.2).
+        // A complex type: columns on the same table and no identity, as a value object has none (§7.2). Optional,
+        // so a draft with no price is null in both columns.
         builder.ComplexProperty(
             p => p.Price,
             price =>
@@ -88,12 +98,21 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasDefaultValue(ProductStatus.Published)
             .HasSentinel(default(ProductStatus));
 
+        // Defaults on LastEventAt's terms (§7.4): every row older than the columns is on sale (ADR-291).
+        builder
+            .Property(p => p.SuspendedBySource)
+            .HasDefaultValue(false);
+        builder
+            .Property(p => p.SuspendedByOperator)
+            .HasDefaultValue(false);
+
         // Optimistic concurrency — SQL Server maintains this automatically.
         builder.Property(p => p.Version).IsRowVersion();
 
         // The exact seek §6.5's keyset predicate performs, once per ordering ADR-073 admits, and once for a seller's
-        // own list (ADR-074). Each also includes every column here its read takes, which AddProductStatus, after
-        // CoverProductListingIndexes, writes by hand: IncludeProperties cannot name the price's columns (ADR-179).
+        // own list (ADR-074). Each also includes every column here its read takes, which the newest writer of the
+        // three, AddProductDraftsAndSuspensions, writes by hand: IncludeProperties cannot name the price's columns
+        // (ADR-179).
         builder.HasIndex(p => new { p.PublishedAt, p.Id });
         builder.HasIndex(p => new { p.Name, p.Id });
         builder.HasIndex(p => new { p.Seller, p.PublishedAt, p.Id });

@@ -1,0 +1,29 @@
+using Catalog.Domain.Products;
+using Common.Application;
+
+namespace Catalog.Application.Products.PublishDraft;
+
+/// <summary>Loads, checks the caller owns a draft with a price (§11.4), and lets the aggregate publish it.</summary>
+public sealed class PublishDraftHandler(IProductRepository products, ICurrentUser currentUser, TimeProvider clock)
+    : ICommandHandler<PublishDraftCommand, Result>
+{
+    public async Task<Result> HandleAsync(PublishDraftCommand command, CancellationToken ct)
+    {
+        Result<Product> loaded = await ProductOwnership.WritableAsync(products, currentUser, command.ProductId, ct);
+        if (loaded.IsFailure)
+            return Result.Failure(loaded.Error);
+
+        Product product = loaded.Value;
+
+        // Rule failures rather than the aggregate's guards, since the request was well-formed (§10.5).
+        if (product.Status == ProductStatus.Published)
+            return Result.Failure(ProductErrors.AlreadyPublished);
+        if (product.Price is null)
+            return Result.Failure(ProductErrors.PriceMissing);
+
+        product.PublishDraft(clock.GetUtcNow());
+
+        // No SaveChangesAsync: TransactionBehavior owns the commit (§6.3).
+        return Result.Success();
+    }
+}

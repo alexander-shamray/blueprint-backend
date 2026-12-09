@@ -35,7 +35,7 @@ public class CatalogSeederTests(ServiceFixture fixture)
 
         products
             .OrderBy(p => p.Id.Value)
-            .Select(p => (p.Id.Value, p.Name, p.Price.Amount, p.Price.Currency))
+            .Select(p => (p.Id.Value, p.Name, p.Price!.Value.Amount, p.Price.Value.Currency))
             .ShouldBe(expected.OrderBy(e => e.Id).Select(e => (e.Id, e.Name, e.Amount, e.Currency)));
     }
 
@@ -70,8 +70,8 @@ public class CatalogSeederTests(ServiceFixture fixture)
             row.OccurredAt.ShouldBe(product.PublishedAt);
             published.Name.ShouldBe(product.Name);
             published.ThumbnailUrl.ShouldBeNull();
-            published.Amount.ShouldBe(product.Price.Amount);
-            published.Currency.ShouldBe(product.Price.Currency);
+            published.Amount.ShouldBe(product.Price!.Value.Amount);
+            published.Currency.ShouldBe(product.Price.Value.Currency);
             published.Unit.ShouldBe(product.Unit);
             published.QuantityStep.ShouldBe(product.QuantityStep);
             published.QuantityTolerance.ShouldBe(product.QuantityTolerance);
