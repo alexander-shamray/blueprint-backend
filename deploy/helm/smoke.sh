@@ -1678,6 +1678,8 @@ check 'notifications: the second SMS provider'"'"'s key is a Secret reference of
 policy_of "$SMS_F" >"$OUT/notifications-sms-fallback.policy.yaml"
 check 'notifications: the second SMS provider is an egress rule to its own peer on its port' \
     test "$(egress_ports "$OUT/notifications-sms-fallback.policy.yaml" 'cidr: 10.87.0.0/16$')" = 8443
+check 'notifications: the chart as shipped mounts no second SMS provider'"'"'s key' \
+    sh -c '! grep -q "Sms__Fallback__ApiKey" "$0"' "$N"
 check 'notifications: the chart as shipped opens no egress to a second SMS provider' \
     sh -c '! grep -q "10.87.0.0/16" "$0"' "$N"
 check 'notifications: the first SMS provider alone opens no egress to a second' \
