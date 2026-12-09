@@ -493,8 +493,9 @@ def narrowed_upconfig(config: object) -> object:
     if config.get("unmanagedAttributePolicy") is not None:
         policy = config["unmanagedAttributePolicy"]
         kept["unmanagedAttributePolicy"] = policy if isinstance(policy, str) else NOT_A_STRING
-    declared = config.get("attributes")
-    if declared is not None:
+    # Kept when present, None included: the deploy path projects twice, and a dropped key reads as compliant.
+    if "attributes" in config:
+        declared = config["attributes"]
         kept["attributes"] = None if not isinstance(declared, list) else [narrowed_attribute(a) for a in declared]
     return kept
 
