@@ -62,6 +62,11 @@ page's is, so the first consequence above no longer holds; and the category
 tree and listing by category are built, so of the last consequence's three
 only the gallery is #2498's still.
 
+**Amended by
+[ADR-299](ADR-299-a-products-sale-margin-is-shorter-than-its-stated-shelf-life-and-both-writes-refuse-one-that-is-not-2604-amending-adr-295.md)**:
+the two writes now refuse a sale margin not shorter than a stated shelf life,
+so the consequence that nothing compares them no longer holds.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
