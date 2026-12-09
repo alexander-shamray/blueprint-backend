@@ -1737,8 +1737,9 @@ arrived, since `PriceChanged` reaches the same insert branch and lists it.
 > service has applied neither of the two events that write a price row — and
 > here, in the reference domain
 > ([E.4.6](appendix-e-reference-domain.md#e46-the-price-projections-rebuild))
-> the `ProductPublished` Catalog necessarily emitted, because `Product.Publish`
-> is its factory, nor any later `PriceChanged`, which is optional — this
+> the `ProductPublished` Catalog necessarily emitted when it published the
+> product, a draft being announced to nobody
+> ([ADR-292](adr/ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090-and-adr-179.md)), nor any later `PriceChanged`, which is optional — this
 > table has no row for the product and every order containing it fails,
 > silently, with a 422 `order.products_unavailable` and no error in any log.
 > Silently is the word that matters: a rule rejection is a *correct* answer from
@@ -1784,8 +1785,9 @@ arrived, since `PriceChanged` reaches the same insert branch and lists it.
 > [E.4.6](appendix-e-reference-domain.md#e46-the-price-projections-rebuild)).
 > Rebuilding a read model is
 > therefore not "replay the current state" but "replay the facts with the times
-> they happened", which means Catalog has to have kept them: it has
-> (`PublishedAt`, `LastEventAt` and `WithdrawnAt`, [ADR-075](adr/ADR-075-a-products-events-are-stamped-in-the-order-its-writes-committed.md)),
+> they happened", which means Catalog has to have kept them: it has, each as a
+> column of the product's row ([ADR-075](adr/ADR-075-a-products-events-are-stamped-in-the-order-its-writes-committed.md),
+> [ADR-090](adr/ADR-090-catalog-republishes-the-facts-it-still-holds-from-the-migrator-image-with-their-original-stamps.md)),
 > and the run stages each product's current state under those stamps. The price
 > a product held between its first and last change is kept nowhere, and is not
 > replayed.
@@ -2187,8 +2189,8 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
     //
     // A product this projection has not applied a ProductPublished for
     // matches no row here and drops out. Note the condition is Ordering's
-    // knowledge, not Catalog's act: Product.Publish is the factory, so every
-    // product Catalog holds was published, and an absent row means the event
+    // knowledge, not Catalog's act: every product Catalog has published raised
+    // ProductPublished, a draft none (ADR-292), and an absent row means the event
     // has not reached this table — dropped before the queue was bound, or
     // still in flight. This section then shows a name or shows no product.
     private const string NamesSql =

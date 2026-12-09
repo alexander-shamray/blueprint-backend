@@ -55,6 +55,12 @@ the public listing's two indexes also include `Status`, which their reads
 filter on, and the seller's index does not, so it is no longer "the same as
 the first". The include lists in force are `AddProductStatus`'s.
 
+**Amended by
+[ADR-293](ADR-293-a-seller-drafts-a-product-and-publishes-it-and-either-side-sets-its-own-suspension-2521.md)**:
+the seller's index includes `Status`, `SuspendedBySource` and
+`SuspendedByOperator`, which the seller's read now takes, so the include
+lists in force are `AddProductDraftsAndSuspensions`'.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

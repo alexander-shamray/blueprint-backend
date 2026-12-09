@@ -876,8 +876,8 @@ Catalog republishes the facts it still holds from its migrator image, with
 their original stamps
 ([ADR-090](adr/ADR-090-catalog-republishes-the-facts-it-still-holds-from-the-migrator-image-with-their-original-stamps.md)),
 which is the rebuild procedure for both `ordering.ProductPrices` and
-`ordering.Products`, because Ordering has no source of truth for either. The
-stamps are `PublishedAt`, `LastEventAt` and `WithdrawnAt`, and Catalog orders a
+`ordering.Products`, because Ordering has no source of truth for either. Each
+stamp is a column of the product's row, and Catalog orders a
 product's events by its row version
 ([ADR-075](adr/ADR-075-a-products-events-are-stamped-in-the-order-its-writes-committed.md)).
 Everything published before `ordering-catalog-events` was first declared is

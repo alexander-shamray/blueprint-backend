@@ -80,6 +80,16 @@ product has them now.
 a draft is never announced, so "for every product" above reads as "for every
 published product", and a named draft is a run that exits non-zero.
 
+**Amended by
+[ADR-293](ADR-293-a-seller-drafts-a-product-and-publishes-it-and-either-side-sets-its-own-suspension-2521.md)**:
+the run also stages each published product's current suspension mark,
+`ProductSuspended` or `ProductResumed` at the stamp of its newest change, as
+[ADR-291](ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md)
+asks; a product never suspended has none. One more statement stages either
+event, so the statements read as five and the events as six, and the stamps
+Catalog keeps include `SuspensionChangedAt`. A suspension's stamp advances
+`LastEventAt` too, at which the price and identifiers rows are stamped.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
