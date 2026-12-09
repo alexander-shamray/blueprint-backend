@@ -160,13 +160,14 @@ public sealed class SmsReceiptWorker(
         }
 
         // A failure is the first provider's last word, so the second may send it without a duplicate; a new processor
-        // is a new send, so the pair is asked again, and a withdrawal ends the text here (ADR-120, ADR-295).
+        // is a new send, so the pair is asked again, and one changed since the intent ends the text here, so that
+        // both sends name the one entry they were decided under (ADR-120, ADR-295).
         if (status == SmsStatus.Failed && SmsProviders.FallsBack(sp, work.FellBack) &&
             work.CustomerId is { } customer &&
             await ConsentChecks.StateAsync(sp, customer, work.TemplateKey, ConsentVocabulary.Sms, ct) is
-            { OptedIn: true } consent)
+            { OptedIn: true } consent && consent.Version == work.ConsentEntryId)
         {
-            if (await CommitAsync(sp, work, (n, at) => n.FallBack(consent.Version, at), ct))
+            if (await CommitAsync(sp, work, (n, at) => n.FallBack(at), ct))
                 HandedOn(log, work.NotificationId, work.OrderId, null);
             else
                 Outgrown(log, work.NotificationId, work.OrderId, null);

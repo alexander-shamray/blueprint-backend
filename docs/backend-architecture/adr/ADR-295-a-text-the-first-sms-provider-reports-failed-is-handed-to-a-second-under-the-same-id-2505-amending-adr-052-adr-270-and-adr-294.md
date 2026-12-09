@@ -11,10 +11,11 @@ first reads `failed`
 is not ended while the customer's pair for it still stands: the reads ask
 the pair again, as a send does
 ([ADR-120](ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)),
-and only then mark the row `FellBack`, stamp it with the entry that answer
-was decided under and make it `Pending` again, and the
-next send pass hands the second the stamped text under the same id. A pair
-withdrawn since the intent, or a row an erasure has anonymised, ends the
+and only while its newest entry is still the one the intent was decided
+under, so the row's one `ConsentEntryId` names both sends, mark the row
+`FellBack` and make it `Pending` again, and the next send pass hands the
+second the stamped text under the same id. A pair withdrawn or written
+again since the intent, or a row an erasure has anonymised, ends the
 text `Undeliverable` with `NotificationReasons.NotDelivered`, as with no
 second. From then on every send and status read of the row goes to the
 second, whose answer ends it as one provider's would, and a row falls back
@@ -50,6 +51,10 @@ give-up age, still counted from the row's creation, reaches it: a text the
 first reports failed late may reach the send pass past it and end
 `gave_up` without the second being asked, which ADR-294 said an accepted
 text never does. **An outage of the first still makes its texts wait.**
+**A pair written again between the intent and the failure ends the text**,
+an opt-in renewed included: the row names one entry, and a second column to
+name the hand-on's own was judged not worth the schema, so the evidence of
+the first send is kept and the second is not made.
 **The chart does not name a second provider yet.** A worker from before
 this record reads neither key and sends a handed-on row to the first again,
 which answers as it did, so it sends nothing twice; but it misreads the row,
