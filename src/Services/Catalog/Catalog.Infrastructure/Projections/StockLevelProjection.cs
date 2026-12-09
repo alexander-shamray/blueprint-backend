@@ -2,6 +2,7 @@ using System.Data;
 using Catalog.Application.Products.GetProduct;
 using Common.Application;
 using Common.Contracts.Inventory.V1;
+using Common.Domain;
 using Dapper;
 using V2 = Common.Contracts.Inventory.V2;
 
@@ -39,9 +40,17 @@ public sealed class StockLevelProjection(IDbConnectionFactory connections, IProd
     public Task HandleAsync(V2.StockLevelChanged integrationEvent, CancellationToken ct) =>
         UpsertAsync(
             integrationEvent.ProductId,
-            integrationEvent.QuantityAvailable,
+            Exact(integrationEvent.QuantityAvailable),
             integrationEvent.OccurredAt,
             ct);
+
+    // The column holds this many places and would round a finer one without a word, so §9.8's error queue
+    // takes it, as ReserveStockV2Mapper's refusal does (ADR-282).
+    private static decimal Exact(decimal quantity) =>
+        decimal.Round(quantity, UnitsOfMeasure.MaxDecimalPlaces) == quantity
+            ? quantity
+            : throw new ContractMappingException(
+                $"A quantity of {quantity} on {nameof(V2.StockLevelChanged)}, finer than any unit allows.");
 
     private async Task UpsertAsync(
         Guid productId,

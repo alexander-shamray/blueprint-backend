@@ -116,6 +116,29 @@ public sealed class BffOrderEventsTests(BffServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task A_line_finer_than_any_unit_faults_once_without_climbing_the_retry_ladder()
+    {
+        FaultCountingObserver observer = new();
+        using ConnectHandle handle = fixture.Factory.Services
+            .GetRequiredService<IBus>()
+            .ConnectConsumeObserver(observer);
+
+        Common.Contracts.Ordering.V2.OrderPlaced placed =
+            OrderEvents.PlacedV2(Guid.CreateVersion7(), Guid.CreateVersion7(), At, quantity: 1.2345m);
+        await fixture.SendAsync(placed);
+
+        await observer
+            .Entered(placed.MessageId)
+            .WaitAsync(BffServiceFixture.StepDeadline, TestContext.Current.CancellationToken);
+
+        // Past the ladder's first wait; a message still on the ladder has not faulted by then.
+        await Task.Delay(RetryPolicy.MinInterval + TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        observer.FaultsFor(placed.MessageId)
+            .ShouldBe(1, "§9.8 sends what no attempt can read to the error queue at once");
+    }
+
+    [Fact]
     public async Task A_cancelled_and_refunded_order_reads_its_member_with_the_refund_beside_it()
     {
         Guid order = Guid.CreateVersion7();
