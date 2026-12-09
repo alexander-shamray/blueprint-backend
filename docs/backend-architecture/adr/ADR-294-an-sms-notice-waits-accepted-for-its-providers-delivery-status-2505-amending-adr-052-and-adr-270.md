@@ -17,15 +17,17 @@ give-up age from the row's creation, and a row still `Accepted` then ends
 gave it: the provider took the message, and nothing is known of the handset.
 So a text still `Accepted` when its reads stop ends `Sent`, never `gave_up`.
 Both figures, and how many texts a replica reads at once, are the document's
-`x-caller`, held by a test to the defaults `SendPacing` binds, which only
+`x-caller`, held by a test to the code: the two figures to
+`SmsReceiptWorker`'s constants, which no option moves, and the count to the
+default `SendPacing` binds, which with the reads' lease and tick only
 [ADR-157](ADR-157-the-gateways-budgets-and-the-workers-third-party-pacing-are-options-only-a-stress-override-raises-1488.md)'s
-stress override raises; a read that met a fault backs off no sooner than a
-`pollInterval` either, and `notifications.overdue` ages the reads' due rows
-beside the sends'. An `Accepted` row has no `CompletedAt`, so the log purge
-passes it, the erasure anonymises it as it does an ended row, and nothing
-but the reads moves it. The reads are a loop of their own beside the send
-pass, claimed by an index filtered to `Accepted`, and the provider's breaker
-parks both.
+stress override raises, a fifth loop beside its four; a read that met a
+fault backs off no sooner than a `pollInterval` either, and
+`notifications.overdue` ages the reads' due rows beside the sends'. An
+`Accepted` row has no `CompletedAt`, so the log purge passes it, the erasure
+anonymises it as it does an ended row, and nothing but the reads moves it.
+The reads are a loop of their own beside the send pass, claimed by an index
+filtered to `Accepted`, and the provider's breaker parks both.
 **Why.** `Sent` said that the provider took a text, which is not that a
 customer saw it, and the fallback to a second provider that ADR-270 still
 owes needs to know a text failed before it hands the notice to anyone else:
