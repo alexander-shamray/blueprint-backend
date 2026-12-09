@@ -427,16 +427,19 @@ public class NotificationTests
     {
         Notification text = Accepted();
 
-        text.FallBack(Later).ShouldBeTrue();
+        Guid handOn = Guid.NewGuid();
+
+        text.FallBack(handOn, Later).ShouldBeTrue();
 
         text.Status.ShouldBe(NotificationStatus.Pending);
         text.FellBack.ShouldBeTrue();
+        text.ConsentEntryId.ShouldBe(handOn, "the second's send names the entry it was decided under");
         text.NextAttemptAt.ShouldBe(Later, "the second provider is asked at the next pass");
         text.LockedUntil.ShouldBeNull();
         text.SendStartedAt.ShouldBe(Now, "a resend under the stamped text, not a new intent");
         text.CompletedAt.ShouldBeNull();
         text.Accept(Later).ShouldBeTrue("the second's accept is read as the first's was");
-        text.FallBack(Later).ShouldBeFalse("the second provider's answer is the last");
+        text.FallBack(null, Later).ShouldBeFalse("the second provider's answer is the last");
     }
 
     [Fact]
@@ -445,9 +448,9 @@ public class NotificationTests
         Notification started = Pending(channel: ConsentVocabulary.Sms);
         started.StartSend(1, "en", null, Now).ShouldBeTrue();
 
-        started.FallBack(Later).ShouldBeFalse("a refusal is the recipient's word, never handed on");
-        Pending(channel: ConsentVocabulary.Sms).FallBack(Later).ShouldBeFalse("no provider was asked");
-        Accepted(erased: true).FallBack(Later).ShouldBeFalse("an anonymised row is evidence, not a send owed");
-        Terminals().ShouldAllBe(n => !n.FallBack(Later), "an ended row stays ended");
+        started.FallBack(null, Later).ShouldBeFalse("a refusal is the recipient's word, never handed on");
+        Pending(channel: ConsentVocabulary.Sms).FallBack(null, Later).ShouldBeFalse("no provider was asked");
+        Accepted(erased: true).FallBack(null, Later).ShouldBeFalse("an anonymised row is evidence, not a send owed");
+        Terminals().ShouldAllBe(n => !n.FallBack(null, Later), "an ended row stays ended");
     }
 }

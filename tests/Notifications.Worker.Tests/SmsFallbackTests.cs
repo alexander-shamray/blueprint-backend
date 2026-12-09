@@ -100,7 +100,7 @@ public sealed class SmsFallbackTests(ServiceFixture fixture, SmsSimulator first,
     public async Task A_pair_withdrawn_since_the_intent_ends_a_failed_text_rather_than_handing_it_on()
     {
         Notification notice = await AcceptedAsync();
-        await WithdrawAsync((await fixture.NotificationAsync(notice.NotificationId)).CustomerId!.Value);
+        await SetAsync((await fixture.NotificationAsync(notice.NotificationId)).CustomerId!.Value, optedIn: false);
         AnswerRead(first.Server, notice.NotificationId, Failed);
 
         (await ReadPassAsync()).ShouldBe(new SendPass(1, 1));
@@ -110,6 +110,23 @@ public sealed class SmsFallbackTests(ServiceFixture fixture, SmsSimulator first,
         ended.Reason.ShouldBe(NotificationReasons.NotDelivered);
         ended.FellBack.ShouldBeFalse("a second processor is a new send, which the withdrawal reaches");
         second.Server.LogEntries.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_hand_on_names_the_consent_entry_it_was_decided_under()
+    {
+        Notification notice = await AcceptedAsync();
+        Guid customer = (await fixture.NotificationAsync(notice.NotificationId)).CustomerId!.Value;
+        PreferenceWrite withdrawn = await SetAsync(customer, optedIn: false);
+        PreferenceWrite renewed = await SetAsync(customer, optedIn: true, withdrawn.State.Version);
+        AnswerRead(first.Server, notice.NotificationId, Failed);
+
+        (await ReadPassAsync()).ShouldBe(new SendPass(1, 0));
+
+        Notification handed = await fixture.NotificationAsync(notice.NotificationId);
+        handed.FellBack.ShouldBeTrue();
+        renewed.State.Version.ShouldNotBeNull();
+        handed.ConsentEntryId.ShouldBe(renewed.State.Version, "the second's send was decided under the renewed entry");
     }
 
     [Fact]
@@ -187,13 +204,16 @@ public sealed class SmsFallbackTests(ServiceFixture fixture, SmsSimulator first,
         return notice;
     }
 
-    private async Task WithdrawAsync(Guid customer)
+    private async Task<PreferenceWrite> SetAsync(Guid customer, bool optedIn, Guid? readVersion = null)
     {
         await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
 
-        await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
-            new SetPreferenceCommand(customer, TemplateKeys.OrderPlaced, ConsentVocabulary.Sms, false, null, "app"),
+        Result<PreferenceWrite> written = await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
+            new SetPreferenceCommand(
+                customer, TemplateKeys.OrderPlaced, ConsentVocabulary.Sms, optedIn, readVersion, "app"),
             Ct);
+
+        return written.Value;
     }
 
     private Task<SendPass> SendPassAsync() => _host.Services.GetRequiredService<SendWorker>().RunOnceAsync(Ct);
