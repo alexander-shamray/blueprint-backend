@@ -734,7 +734,7 @@ The reference domain's names behind §8's rules and samples:
 | Where in §8 | The chapter writes | The reference domain has |
 |---|---|---|
 | §8.1, the `ApplicationName` example | "a host deployed as `Service.Api` takes `~Service.Api:*`" | "a host deployed as `Ordering.Api` takes `~Ordering.Api:*`" |
-| §8.2, the one-product read | "A real one-product read may not be this handler" | **Catalog's real one-product read is not this handler, and it caches through `IProductReadCache`.** `GetProductHandler` ([§6.5](06-cqrs.md)) returns `ProductPageDto`, still Dapper at level 1, read through `HybridCache` keyed by `ProductCacheKeys.Key` and tagged `product:{id}`. Its text is fixed at publication, so no invalidator owes it; its attributes are not, and `ProductAttributesCacheInvalidator` drops the key on the `Local` row staged for `ProductAttributesChangedDomainEvent`, while `PricePerKilogramOrLitre` is computed after the read from the price it returns, so no entry holds one ([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)). The row carries Inventory's stock level, which `StockLevelProjection` writes, so that projection drops the key after its upsert; the price and the withdrawal are dropped by `ProductPriceCacheInvalidator` and `ProductWithdrawalCacheInvalidator`, `Local` rows staged for `PriceChangedDomainEvent` and `ProductDiscontinuedDomainEvent` (§8.4). A miss is never stored (the load throws on it, which `HybridCache` does not cache, and the adapter turns that back into no row), so an id anyone can send leaves nothing behind. Another replica's level 1 copy lives until `CacheDefaults.LocalCacheExpiration`, which is the staleness this read accepts. The listing stays uncached |
+| §8.2, the one-product read | "A real one-product read may not be this handler" | **Catalog's real one-product read is not this handler, and it caches through `IProductReadCache`.** `GetProductHandler` ([§6.5](06-cqrs.md)) returns `ProductPageDto`, still Dapper at level 1, read through `HybridCache` keyed by `ProductCacheKeys.Key` and tagged `product:{id}`. Its text is fixed at publication, so no invalidator owes it; its attributes are not, and `ProductAttributesCacheInvalidator` drops the key on the `Local` row staged for `ProductAttributesChangedDomainEvent`, and `ProductCategoryCacheInvalidator` on the one staged for `ProductCategorisedDomainEvent` ([ADR-297](adr/ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)), while `PricePerKilogramOrLitre` is computed after the read from the price it returns, so no entry holds one ([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)). The row carries Inventory's stock level, which `StockLevelProjection` writes, so that projection drops the key after its upsert; the price and the withdrawal are dropped by `ProductPriceCacheInvalidator` and `ProductWithdrawalCacheInvalidator`, `Local` rows staged for `PriceChangedDomainEvent` and `ProductDiscontinuedDomainEvent` (§8.4). A miss is never stored (the load throws on it, which `HybridCache` does not cache, and the adapter turns that back into no row), so an id anyone can send leaves nothing behind. Another replica's level 1 copy lives until `CacheDefaults.LocalCacheExpiration`, which is the staleness this read accepts. The listing stays uncached |
 | §8.4, the sequence diagram | participants "Owning API" and "Consuming service" | participants "Catalog API" and "Ordering" |
 | §8.4, the local lane | "The owner's own invalidation goes through the local outbox lane" | "Catalog's own invalidation goes through the local outbox lane, not an inline call after commit" (ADR-018) |
 | §8.4, the first-cache rule | "A service that caches nothing stages the `Broker` row alone" | Catalog's price change stages the `Broker` row and, since the one-product read is cached, a `Local` row for `PriceChangedDomainEvent`, as does a withdrawal, and an attribute change, which no contract carries, stages the `Local` row alone; the `Local` half arrived with that read, beside its handler. A service that still caches nothing stages the `Broker` row alone |
@@ -836,10 +836,15 @@ has never reported and whose `Localisations` carry the product's text per
 locale ([ADR-284](adr/ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md)),
 and whose `PricePerKilogramOrLitre` is `null` for a product neither sold by
 nor holding a stated mass or volume ([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)).
-Its listing, `GetProductsQuery`, adds `Q` and `Sort` (one of `ProductSort`'s
-values), and `ProductCursor` carries both through `Cursor.Wrap`
+Its listing, `GetProductsQuery`, adds `Q`, `Sort` (one of `ProductSort`'s
+values) and `Category`, and `ProductCursor` carries all three through
+`Cursor.Wrap`
 ([ADR-073](adr/ADR-073-the-product-listing-takes-a-search-and-a-closed-sort-and-its-cursor-carries-both.md),
-[ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)).
+[ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md),
+[ADR-297](adr/ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)),
+and its row carries `PricePerKilogramOrLitre` as the page's does. The category
+tree is `GetCategoriesQuery`, every `CategoryDto` in one response, which
+`Category.MaxCategories` bounds.
 
 ### E.4.5 The Ordering escalation
 
@@ -1183,7 +1188,8 @@ them to `authenticated`
 ([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md),
 [ADR-283](adr/ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)).
 **Catalog's write side is `catalog-write`**: the endpoint still requires
-`catalog:write`, and the route's `authenticated` is the edge's coarser check.
+`catalog:write`, or `catalog:admin` for a category, and the route's
+`authenticated` is the edge's coarser check.
 **One write under Payments is the gateway's**, an operator's refund:
 `payments-refund` matches that one path for `POST`
 ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
@@ -1280,7 +1286,7 @@ code is the owner of the strings, and this section the owner of the reasons.
 | Service | Constants | Why this set |
 |---|---|---|
 | Ordering | `orders:write`, `orders:cancel`, `orders:delivery-address`, `orders:saga-read`, `orders:list` | There is no `orders:read`, because a buyer's own order is the BFF's to show; `orders:saga-read` is staff's, since the saga instance holds no customer (ADR-028) to check a caller against, and so is `orders:list`, which opens every customer's orders ([E.6.15](#e615-the-staff-order-list)) |
-| Catalog | `catalog:write` | Its listing is anonymous (§10.2), so there is no `catalog:read` |
+| Catalog | `catalog:write`, `catalog:admin` | Its listing is anonymous (§10.2), so there is no `catalog:read`; `catalog:admin` is the operator's, who keeps the one category tree every seller places products in ([ADR-297](adr/ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)) |
 | Inventory | `inventory:admin` | Registered at the gateway as well (§10.2) |
 | Payments | `payments:admin` | Registered at the gateway as well (§10.2) |
 | Privacy | `privacy:erase` | Registered at the gateway as well (§10.2) |
