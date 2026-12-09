@@ -9,6 +9,9 @@ public static class CatalogPermissions
 {
     public const string Write = "catalog:write";
 
-    /// <summary>The operator's: keep the category tree every seller places products in (ADR-298).</summary>
+    /// <summary>
+    /// The operator's: keep the category tree every seller places products in (ADR-298), and suspend any seller's
+    /// product (ADR-301).
+    /// </summary>
     public const string Admin = "catalog:admin";
 }

@@ -105,9 +105,10 @@ public static class ProductEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("PublishDraft");
 
-        // ADR-291's two flags, one route each (ADR-293), so neither side's request can reach the other's flag.
-        MapSuspension(group, "source", SuspensionSide.Source, "SetSourceSuspension");
-        MapSuspension(group, "operator", SuspensionSide.Operator, "SetOperatorSuspension");
+        // ADR-291's two flags, one route each (ADR-293), so neither side's request can reach the other's flag; the
+        // operator's is catalog:admin's alone (ADR-301).
+        MapSuspension(group, "source", SuspensionSide.Source, CatalogPermissions.Write, "SetSourceSuspension");
+        MapSuspension(group, "operator", SuspensionSide.Operator, CatalogPermissions.Admin, "SetOperatorSuspension");
 
         // §8.4's route: a request record, since the product is the route's and the body carries the rest.
         group
@@ -340,7 +341,12 @@ public static class ProductEndpoints
             .WithName("GetProduct");
     }
 
-    private static void MapSuspension(RouteGroupBuilder group, string route, SuspensionSide side, string name) =>
+    private static void MapSuspension(
+        RouteGroupBuilder group,
+        string route,
+        SuspensionSide side,
+        string permission,
+        string name) =>
         group
             .MapPut(
                 $"/{{id:guid}}/suspensions/{route}",
@@ -352,7 +358,7 @@ public static class ProductEndpoints
 
                     return result.ToHttpResult();
                 })
-            .RequireAuthorization(CatalogPermissions.Write)
+            .RequireAuthorization(permission)
             .Idempotent<SetSuspensionCommand>()
             .WithRequestExample(new SetSuspensionRequest(Guid.Parse("0199b0c4-f8ca-73b9-8ed5-a02b4c5d6e7f"), true))
             .ProducesProblem(StatusCodes.Status404NotFound)
