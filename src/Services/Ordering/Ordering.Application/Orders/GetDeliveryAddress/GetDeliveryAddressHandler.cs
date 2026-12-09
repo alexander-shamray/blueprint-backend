@@ -11,22 +11,9 @@ public sealed class GetDeliveryAddressHandler(IDbConnectionFactory connections)
 {
     // Compared as text, since §7.2 persists the status by name. In the view's order, which Dapper binds by.
     private const string Sql =
-        """
+        $"""
         SELECT
-            CustomerId     = o.CustomerId,
-            Line1          = o.ShipToLine1,
-            Line2          = o.ShipToLine2,
-            City           = o.ShipToCity,
-            PostalCode     = o.ShipToPostalCode,
-            Country        = o.ShipToCountry,
-            Apartment      = o.ShipToApartment,
-            Entrance       = o.ShipToEntrance,
-            Floor          = o.ShipToFloor,
-            EntryCode      = o.ShipToEntryCode,
-            CourierComment = o.ShipToCourierComment,
-            LeaveAtDoor    = o.ShipToLeaveAtDoor,
-            Latitude       = o.ShipToLatitude,
-            Longitude      = o.ShipToLongitude
+        {ShipToColumns.Select}
         FROM ordering.Orders o
         WHERE o.Id = @OrderId
             AND o.Status <> 'Cancelled';
