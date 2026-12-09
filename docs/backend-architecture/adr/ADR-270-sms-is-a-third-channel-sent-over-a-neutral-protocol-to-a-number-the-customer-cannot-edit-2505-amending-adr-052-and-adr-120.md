@@ -118,6 +118,12 @@ rule 3 has each such party be a chart value, and that value is owed until the
 chart can name a provider, which is before any deployment it renders shows one
 anything.
 
+**Amended by
+[ADR-285](ADR-285-an-sms-provider-is-a-chart-value-and-a-conformance-image-holds-the-connector-2505.md)**:
+the chart names a provider under ADR-126's hold, the realm gate reads who may
+edit the two attributes of a running realm, and the protocol has its
+conformance suite. Delivery status and a second provider are still owed.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

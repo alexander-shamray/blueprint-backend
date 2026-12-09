@@ -114,6 +114,11 @@ record is otherwise unchanged.
 which adds to the gateway's row: it also reaches the destination of each
 cluster a deployment adds, by the peers `networkPolicy.clusters` states for it.
 
+**Amended by [ADR-285](ADR-285-an-sms-provider-is-a-chart-value-and-a-conformance-image-holds-the-connector-2505.md)**,
+which adds the SMS provider to the worker's row: `notifications` reaches it by
+`networkPolicy.sms` while `sms.baseUrl` names one, on the port its address
+dials unless one is stated.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
