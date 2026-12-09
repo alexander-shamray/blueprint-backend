@@ -13,12 +13,11 @@ public sealed class ChangePriceHandler(IProductRepository products, ICurrentUser
 {
     public async Task<Result> HandleAsync(ChangePriceCommand command, CancellationToken ct)
     {
-        Product? product = await products.GetAsync(new ProductId(command.ProductId), ct);
-        if (product is null || !ProductOwnership.IsCallers(product, currentUser))
-            return Result.Failure(ProductErrors.NotFound);
+        Result<Product> loaded = await ProductOwnership.WritableAsync(products, currentUser, command.ProductId, ct);
+        if (loaded.IsFailure)
+            return Result.Failure(loaded.Error);
 
-        if (product.WithdrawnAt is not null)
-            return Result.Failure(ProductErrors.Withdrawn);
+        Product product = loaded.Value;
 
         if (product.IsBound)
             return Result.Failure(ProductErrors.OwnedBySource);
