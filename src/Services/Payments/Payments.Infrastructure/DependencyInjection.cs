@@ -147,10 +147,10 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<ReconciliationOptions>, ReconciliationOptionsValidator>();
 
-        // ADR-260's gauge, on the runtime key with the bounded connect AddApiHalf gives the outbox's.
+        // ADR-260's gauge and ADR-281's, on the runtime key with the bounded connect AddApiHalf gives the outbox's.
         string metricsConnectionString = MetricsConnectionString(configuration);
-        services.AddSingleton<IRefundStats>(sp =>
-            new RefundStats(
+        services.AddSingleton<IOverdueStats>(sp =>
+            new OverdueStats(
                 new SqlConnectionFactory(metricsConnectionString),
                 sp.GetRequiredService<IOptions<ReconciliationOptions>>(),
                 sp.GetRequiredService<TimeProvider>()));
