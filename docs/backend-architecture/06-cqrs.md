@@ -1050,16 +1050,24 @@ projection** in Ordering's own
 database ([E.4.3](appendix-e-reference-domain.md#e43-placeorder-and-where-its-prices-come-from)), kept current by three of Catalog's product events —
 `ProductPublished`, `PriceChanged` and `ProductDiscontinued` (§6.6). The third
 is easy to leave off a list like this one and is what stops a withdrawn product
-staying orderable. `ProjectedPriceReader`, in
+staying orderable. Two more, `ProductSuspended` and `ProductResumed`, keep a
+mark of their own beside it, which no price clears (§6.6;
+[ADR-291](adr/ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md)).
+`ProjectedPriceReader`, in
 `Ordering.Infrastructure/Persistence/ProjectedPriceReader.cs`, reads only the
 rows still on sale:
 
 ```sql
-SELECT ProductId, Amount, Currency
-FROM ordering.ProductPrices
-WHERE ProductId IN @ProductIds
-    AND Currency = @Currency
-    AND IsAvailable = 1;
+SELECT p.ProductId, p.Amount, p.Currency
+FROM ordering.ProductPrices AS p
+WHERE p.ProductId IN @ProductIds
+    AND p.Currency = @Currency
+    AND p.IsAvailable = 1
+    AND NOT EXISTS (
+        SELECT 1
+        FROM ordering.ProductSuspensions AS s
+        WHERE s.ProductId = p.ProductId
+            AND s.IsSuspended = 1);
 ```
 
 It binds the currency upper-cased:
@@ -1392,13 +1400,14 @@ the network.
 Here, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)) the
 upgrade adds denormalised tables inside Ordering's own database, kept
-current by projections. Two of them serve the history query, one serves
-`PlaceOrder`, and a fourth — `ordering.ProductWithdrawals` — is a watermark
-the upsert below consults and nothing reads. What feeds each table and what
-reads it is [E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)'s
+current by projections. Two of them serve the history query, two serve
+`PlaceOrder` — the prices and `ordering.ProductSuspensions`, a mark the price
+reader consults — and a fifth, `ordering.ProductWithdrawals`, is a watermark
+the upsert below consults and nothing reads. What
+feeds each table and what reads it is [E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)'s
 table; the shape the chapter argues from is a split in who reads. The tables for
 the history screen are read by the escalated query below, which replaces
-§6.5's, and the one for `PlaceOrder` is read on the **write** path (§6.4).
+§6.5's, and the two for `PlaceOrder` are read on the **write** path (§6.4).
 
 Here, in the reference domain `ordering.ProductPrices` is the consequential one
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)). A read
@@ -1414,18 +1423,21 @@ graph LR
         OB -.->|local lane, after commit| PROJ[OrderSummaryProjection]
         PUB[[ProductPublished]] --> PROJ
         PUB --> PP[ProductPriceProjection]
-        CAT_EV[[PriceChanged<br/>ProductDiscontinued]] --> PP
+        CAT_EV[[PriceChanged<br/>ProductDiscontinued<br/>ProductSuspended<br/>ProductResumed]] --> PP
         PROJ --> RDB[(OrderSummaries)]
         PROJ --> PRD[(Products)]
         PP --> PDB[(ProductPrices)]
+        PP --> PSD[(ProductSuspensions)]
         RDB --> QRY[Query handlers]
         PRD --> QRY
         PDB --> CMD
+        PSD --> CMD
     end
 ```
 
-Note the direction of that last edge: `ProductPrices` feeds the **command**
-side. It is the only read model in this design that a write path depends on,
+Note the direction of the last two edges: `ProductPrices`, and the suspended
+mark beside it, feed the **command** side. They are the only read models in
+this design that a write path depends on,
 which is why §6.4 treats its staleness as a business question
 rather than a display one.
 
@@ -1528,6 +1540,15 @@ CREATE TABLE ordering.ProductWithdrawals
 (
     ProductId    UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
     WithdrawnAt  DATETIMEOFFSET   NOT NULL
+);
+
+-- The suspended mark, at product level for the same reason, and moved by
+-- ProductSuspended and ProductResumed alone (ADR-291).
+CREATE TABLE ordering.ProductSuspensions
+(
+    ProductId    UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    IsSuspended  BIT              NOT NULL,
+    ChangedAt    DATETIMEOFFSET   NOT NULL
 );
 ```
 
@@ -1683,6 +1704,18 @@ hole. Redelivery repairs either, a message that exhausts §9.8's retries does
 not, and `XACT_ABORT` is what rolls the first statement back when the second
 fails.
 
+Here, in the reference domain
+([ADR-291](adr/ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md))
+a suspension is a third fact about a product, and unlike a withdrawal it is
+lifted: `ProductSuspended` and `ProductResumed` each run one `MERGE` into
+`ordering.ProductSuspensions`, under the same `HOLDLOCK` and the same strict
+`ChangedAt < @OccurredAt` guard as the price upsert, so the newest of the two
+wins whichever arrives first. Neither statement touches `ProductPrices`, and
+no price touches the mark: a price for a suspended product is stored and
+does not make it orderable, where a later price does re-list a withdrawn
+one. The record says why the source's prices must not lift a person's
+suspension.
+
 The currency is upper-cased in the projection, and in the reader (§6.4) as
 well. Nothing between the publisher's `Money` and this statement normalises
 anything: `Currency` crosses the wire as a string like any other, so what
@@ -1691,9 +1724,10 @@ collation an unnormalised one writes a row the reader cannot find, and a
 second primary-key row beside the one it can — so both sides normalise, and
 neither call is redundant.
 
-`ProjectedPriceReader` (§6.4) filters on `IsAvailable = 1`, so a discontinued
-product produces the same `ProductsUnavailable` failure as one this service
-holds no price for at all — which is what the customer experiences either way.
+`ProjectedPriceReader` (§6.4) filters on `IsAvailable = 1` and leaves out a
+suspended product, so a discontinued or suspended product produces the same
+`ProductsUnavailable` failure as one this service holds no price for at all —
+which is what the customer experiences either way.
 Note which condition that is: **not** a product whose `ProductPublished` never
 arrived, since `PriceChanged` reaches the same insert branch and lists it.
 
@@ -1941,7 +1975,7 @@ public async Task HandleAsync(ProductPublished e, CancellationToken ct)
         -- fills that too. Ordinary rather than guaranteed — the two
         -- handlers commit separately, so an order can slip into the gap
         -- between them. HOLDLOCK for the same reason
-        -- ProductPriceProjection's two upserts carry it: this branch makes
+        -- ProductPriceProjection's upserts carry it: this branch makes
         -- concurrent deliveries for one key able to both insert, and the
         -- endpoint's retry would absorb the violation rather than surface
         -- it. The two OrderSummaries MERGEs carry it for the same reason:

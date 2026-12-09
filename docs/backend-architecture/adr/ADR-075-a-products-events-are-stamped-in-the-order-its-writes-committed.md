@@ -50,6 +50,11 @@ own clock's stamp; this record is about Catalog's three product events.
 `ProductIdentifiersChanged` advances `LastEventAt` as well, so "Catalog's three
 product events" above reads as four.
 
+**Amended by
+[ADR-291](ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md)**:
+`ProductSuspended` and `ProductResumed` advance `LastEventAt` as well, once
+Catalog raises them, so it reads as six.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
