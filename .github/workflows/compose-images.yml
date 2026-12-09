@@ -34,5 +34,5 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: The mirror names the stack's images, and the broker keeps its hostname
+      - name: The mirror names the stack's images, and the broker keeps its hostname and volume
         run: python -m unittest discover -s deploy/compose/images
