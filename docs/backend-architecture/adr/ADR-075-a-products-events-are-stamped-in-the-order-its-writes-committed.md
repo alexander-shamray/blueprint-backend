@@ -55,6 +55,12 @@ product events" above reads as four.
 `ProductSuspended` and `ProductResumed` advance `LastEventAt` as well, once
 Catalog raises them, so it reads as six.
 
+**Amended by
+[ADR-295](ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)**:
+`ProductAttributesChangedDomainEvent`, which only Catalog's own cache reads,
+carries its write's clock and leaves `LastEventAt` alone, so "the newest event
+it raised" above reads as the newest one Catalog announces.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
