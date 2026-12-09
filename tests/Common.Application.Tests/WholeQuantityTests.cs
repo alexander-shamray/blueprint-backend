@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Common.Application.Tests;
 
-/// <summary>A version 2 quantity in an integer store: kept when whole, refused when not (ADR-281).</summary>
+/// <summary>A version 2 quantity in an integer store: kept when whole, refused when not (ADR-282).</summary>
 public class WholeQuantityTests
 {
     [Theory]

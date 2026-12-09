@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Ordering.Api.Tests;
 
-/// <summary>§7.4: the next release widens the line's quantity under this one, which goes on (ADR-281).</summary>
+/// <summary>§7.4: the next release widens the line's quantity under this one, which goes on (ADR-282).</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class WidenedQuantityTests(ServiceFixture fixture) : IAsyncLifetime
 {

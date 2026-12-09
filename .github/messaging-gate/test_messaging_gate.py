@@ -148,7 +148,7 @@ class TableAgainstCode(Fixture):
         self.assertIn("Ordering's code accepts ConfirmOrder and §3.2's Ordering row does not say so", problems)
 
     def test_a_version_named_through_an_alias_is_read_by_its_name(self) -> None:
-        # The table names no version, so a host left on a later one alone still has its row (ADR-281).
+        # The table names no version, so a host left on a later one alone still has its row (ADR-282).
         ordering = "src/Services/Ordering/Ordering.Infrastructure/Messaging/"
         self.edit(ordering + "OrderFulfilmentSaga.cs", "Event<OrderPlaced>", "Event<OrderingV2.OrderPlaced>")
         self.edit(ordering + "DependencyInjection.cs", "<CommandConsumer<CancelOrder,",

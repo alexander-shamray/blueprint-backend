@@ -1,6 +1,6 @@
 namespace Common.Contracts.Ordering.V2;
 
-/// <summary>Version 1 with a decimal quantity (ADR-281), and as free of an address (ADR-035, §11.7).</summary>
+/// <summary>Version 1 with a decimal quantity (ADR-282), and as free of an address (ADR-035, §11.7).</summary>
 public sealed record OrderConfirmed : IIntegrationEvent
 {
     public required Guid MessageId { get; init; }

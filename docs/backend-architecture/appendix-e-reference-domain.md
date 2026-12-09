@@ -906,7 +906,7 @@ who binds what. `OrderPlaced`, `OrderConfirmed` and `OrderCancelled` each carry
 `ErasedUnder`, optional on all three in version 1
 ([ADR-099](adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md))
 and required in version 2 of the first two
-([ADR-281](adr/ADR-281-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
+([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
 `PlacedLine` and `ConfirmedLine` are each their own record, and `StockLine` is
 the stock command's, so that versioning an order event does not version a
 command. `AuthorisePayment`, `CapturePayment` and `RefundPayment` each carry

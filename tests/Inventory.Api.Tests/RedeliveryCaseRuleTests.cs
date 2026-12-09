@@ -26,7 +26,7 @@ public class RedeliveryCaseRuleTests(ConsumerCallRuleTests.ComposedFactory facto
         IReadOnlyList<Type> commands = RedeliveryCaseRule.Commands(factory.Composition, Host);
 
         // Named, so a command this host gains is seen here before its case is missed above; two
-        // versions of one share its name (ADR-281).
+        // versions of one share its name (ADR-282).
         Names(commands).ShouldBe(["ReleaseStock", "ReserveStock", "ReserveStock"]);
 
         // And the rule can fail: with no cases, every command is an offender.

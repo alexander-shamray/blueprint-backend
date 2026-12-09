@@ -26,7 +26,7 @@ public sealed class OrderPlacedHandler(IDispatcher dispatcher, IErasedSubjects e
                 integrationEvent.ErasedUnder ?? []),
             ct);
 
-    // The total, as the saga asks for it still: the two change to the authorisation amount together (ADR-281).
+    // The total, as the saga asks for it still: the two change to the authorisation amount together (ADR-282).
     public Task HandleAsync(V2.OrderPlaced integrationEvent, CancellationToken ct) =>
         RecordAsync(
             new RecordOrderPlacedCommand(

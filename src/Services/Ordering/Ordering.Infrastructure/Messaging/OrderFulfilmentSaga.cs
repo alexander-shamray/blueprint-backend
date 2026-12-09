@@ -38,7 +38,7 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
 
     public Event<OrderPlaced> OrderPlaced { get; private set; } = null!;
 
-    // Both versions, as one is published and then the other, and no order in both (ADR-281).
+    // Both versions, as one is published and then the other, and no order in both (ADR-282).
     public Event<OrderingV2.OrderPlaced> OrderPlacedV2 { get; private set; } = null!;
 
     public Event<StockReserved> StockReserved { get; private set; } = null!;
@@ -182,7 +182,7 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                         [.. ctx.Message.Lines.Select(l => new StockLine(l.ProductId, l.Quantity))]))
                 .TransitionTo(AwaitingStock),
 
-            // Version 2 in, version 2 out: Ordering publishes it only once Inventory takes it too (ADR-281), and an
+            // Version 2 in, version 2 out: Ordering publishes it only once Inventory takes it too (ADR-282), and an
             // integer command could not carry the quantity.
             When(OrderPlacedV2)
                 .Then(ctx =>

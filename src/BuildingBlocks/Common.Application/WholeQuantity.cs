@@ -1,7 +1,7 @@
 namespace Common.Application;
 
-/// <summary>A version 2 quantity as the integer its store still holds (ADR-281).</summary>
-/// <remarks>A fraction is refused, as the column would cut it and say nothing (ADR-281).</remarks>
+/// <summary>A version 2 quantity as the integer its store still holds (ADR-282).</summary>
+/// <remarks>A fraction is refused, as the column would cut it and say nothing (ADR-282).</remarks>
 public static class WholeQuantity
 {
     public static int Of(decimal quantity, string contract) =>
