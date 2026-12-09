@@ -63,9 +63,10 @@ public sealed class RedisAclTests(RedisFixture fixture)
     [Fact]
     public async Task An_outside_service_s_user_mounted_as_Compose_mounts_it_reaches_its_own_keys_alone()
     {
-        // The directory is read from users.conf's include, so a moved one fails here and not in an adopter's stack.
-        string include = File.ReadLines(DocumentedRedisGrant.PathOf("users.conf"))
-            .Single(l => l.StartsWith("include ", StringComparison.Ordinal))["include ".Length..];
+        // The README and ADR-288 name this directory: a moved include fails here, not in an adopter's stack.
+        const string outside = "/usr/local/etc/redis/outside/";
+        File.ReadLines(DocumentedRedisGrant.PathOf("users.conf"))
+            .Single(l => l.StartsWith("include ", StringComparison.Ordinal)).ShouldBe($"include {outside}*.conf");
         // The example logs nobody in, so it takes the password an adopter adds after `on`.
         string user = OutsideServiceLine().Replace(" on ", " on >s3cret ", StringComparison.Ordinal) + "\n";
 
@@ -73,7 +74,7 @@ public sealed class RedisAclTests(RedisFixture fixture)
             .WithResourceMapping(
                 FilePath.Of(DocumentedRedisGrant.PathOf("users.conf")), DirectoryPath.Of("/usr/local/etc/redis/"))
             .WithResourceMapping(
-                Encoding.UTF8.GetBytes(user), FilePath.Of(include.Replace("*", "loyalty", StringComparison.Ordinal)))
+                Encoding.UTF8.GetBytes(user), FilePath.Of($"{outside}loyalty.conf"))
             .WithCommand("/usr/local/etc/redis/users.conf")
             .Build();
         await DaemonRetry.StartAsync(redis, TestContext.Current.CancellationToken);
