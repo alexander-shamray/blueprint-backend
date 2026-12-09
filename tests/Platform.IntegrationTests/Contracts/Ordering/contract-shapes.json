@@ -56,5 +56,42 @@
     "ProductId": "required System.Guid",
     "Quantity": "required System.Int32",
     "UnitPrice": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.ConfirmedLine": {
+    "LineId": "required System.Guid",
+    "ProductId": "required System.Guid",
+    "Quantity": "required System.Decimal",
+    "Unit": "required System.String",
+    "UnitPrice": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.OrderConfirmed": {
+    "CorrelationId": "required System.Guid",
+    "Currency": "required System.String",
+    "CustomerId": "required System.Guid",
+    "ErasedUnder": "required System.Collections.Generic.IReadOnlyList<System.Guid>",
+    "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.ConfirmedLine>",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "TotalAmount": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.OrderPlaced": {
+    "AuthorisationAmount": "required System.Decimal",
+    "CorrelationId": "required System.Guid",
+    "Currency": "required System.String",
+    "CustomerId": "required System.Guid",
+    "ErasedUnder": "required System.Collections.Generic.IReadOnlyList<System.Guid>",
+    "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.PlacedLine>",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "TotalAmount": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.PlacedLine": {
+    "LineId": "required System.Guid",
+    "ProductId": "required System.Guid",
+    "Quantity": "required System.Decimal",
+    "Unit": "required System.String",
+    "UnitPrice": "required System.Decimal"
   }
 }

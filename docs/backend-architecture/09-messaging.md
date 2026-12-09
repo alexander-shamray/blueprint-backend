@@ -146,7 +146,7 @@ bought to avoid.
 
 ## 9.2 Versioning
 
-Contracts live in a versioned namespace: `Common.Contracts.<Service>.V1`.
+Contracts live in a versioned namespace: `Common.Contracts.<Service>.V<n>`.
 
 **Additive changes** — new optional fields — do not require a version bump.
 Consumers deserialising an unknown field ignore it.
@@ -214,9 +214,13 @@ rather than the breaking-change paragraph below.
 > owed a cluster that has.
 
 **Breaking changes** — removing a field, renaming, changing a type, changing
-semantics — require a new version. The publisher then emits both V1 and V2 for a
-deprecation window, consumers migrate independently, and V1 is retired once
-telemetry confirms no consumer remains on it. The first three fail the build:
+semantics — require a new version. Consumers migrate independently, each taking
+V2 beside V1. Once every one does, the publisher changes from V1 to V2, and V1
+is retired when no message of it is left. The time between is the deprecation
+window. No message is published in both versions, since a consumer bound to
+both would handle it twice
+([ADR-281](adr/ADR-281-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
+The first three fail the build:
 [§12.6](12-test-strategy.md)'s recorded shape holds every versioned contract
 to the members it was recorded with, and a change of semantics stays a
 review's.
@@ -272,9 +276,9 @@ architecture exists to avoid.
 > the point of the change is that a field *must not be on the wire* —
 > [ADR-028](adr/ADR-028-a-money-movement-command-carries-no-subject.md)
 > removing the subject from `AuthorisePayment` is the worked case, and ADR-035
-> is another — emitting V1 alongside V2 keeps the offending shape published,
-> and consumable, for the length of the window. The standard remedy would
-> re-arm the defect it was asked to fix.
+> is another — publishing V1 until every consumer takes V2 keeps the offending
+> shape published, and consumable, for the length of the window. The standard
+> remedy would re-arm the defect it was asked to fix.
 
 ## 9.3 Domain event → integration event: the allow-list mapper
 

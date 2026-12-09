@@ -888,8 +888,8 @@ them.
 
 ### E.5.1 The contracts
 
-Contracts live under `src/BuildingBlocks/Common.Contracts/<Service>/V1`, one
-namespace per owning service, and every event is an `IIntegrationEvent`.
+Contracts live under `src/BuildingBlocks/Common.Contracts/<Service>/V<n>`, one
+namespace per owning service and version, and every event is an `IIntegrationEvent`.
 
 | Owner | Events it publishes | Commands it accepts |
 |---|---|---|
@@ -902,8 +902,10 @@ namespace per owning service, and every event is an `IIntegrationEvent`.
 
 [E.1.1](#e11-32-the-service-responsibilities-table)'s Accepts and Consumes columns are the owner of
 who binds what. `OrderPlaced`, `OrderConfirmed` and `OrderCancelled` each carry
-`ErasedUnder`, optional on all three
-([ADR-099](adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md)).
+`ErasedUnder`, optional on all three in version 1
+([ADR-099](adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md))
+and required in version 2
+([ADR-281](adr/ADR-281-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
 `PlacedLine` and `ConfirmedLine` are each their own record, and `StockLine` is
 the stock command's, so that versioning an order event does not version a
 command. `AuthorisePayment`, `CapturePayment` and `RefundPayment` each carry
