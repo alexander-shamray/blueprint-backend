@@ -160,6 +160,27 @@ public sealed class NotificationGaugeTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task A_due_accepted_text_no_read_holds_reads_as_the_overdue_wait()
+    {
+        // The status reads' population (ADR-294): not Pending, so the send claim's filter alone would miss it.
+        Notification text = await fixture.PendingAsync(
+            TemplateKeys.OrderPlaced,
+            Guid.CreateVersion7(),
+            channel: ConsentVocabulary.Sms);
+        await fixture.ExecuteAsync(
+            """
+            UPDATE notifications.NotificationLog
+            SET Status = 'Accepted', SendStartedAt = SYSDATETIMEOFFSET()
+            WHERE NotificationId = {0};
+            """,
+            text.NotificationId);
+        await DueAsync(text, TimeSpan.FromSeconds(120));
+
+        double grace = NotificationStats.OverdueGrace.TotalSeconds;
+        ReadGauge("notifications.overdue").ShouldHaveSingleItem().Value.ShouldBeInRange(120 - grace, 180 - grace);
+    }
+
+    [Fact]
     public async Task A_notice_due_inside_two_ticks_reads_as_no_wait()
     {
         Notification due = await fixture.PendingAsync(TemplateKeys.OrderPlaced, Guid.CreateVersion7());
