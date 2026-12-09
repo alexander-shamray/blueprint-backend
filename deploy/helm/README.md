@@ -25,9 +25,10 @@ payments-worker/   the same on the payments chart's schema, a worker with no
 web-bff-assistant/ the same over web-bff's image and schema, one replica under
                    Recreate with the model provider on, rolled in place and
                    never up the canary ladder (ADR-153)
-gateway/           the same, plus edge-config.yaml — the two keys no service
-                   has (§15.3), in a template only this chart carries — and
-                   own-routes.yaml, the routes a deployment adds (ADR-280)
+gateway/           the same, plus templates only this chart carries:
+                   edge-config.yaml, the two keys no service has (§15.3),
+                   own-routes.yaml, the routes a deployment adds (ADR-280),
+                   and route-switch.yaml, the routes switched off (ADR-119)
 platform/          the umbrella — one dependency per service chart and no
                    values of its own
 smoke.sh           renders every chart and the umbrella and asserts what
