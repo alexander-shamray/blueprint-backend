@@ -19,21 +19,21 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         builder.HasIndex(n => new { n.EventId, n.TemplateKey, n.Channel }).IsUnique();
 
         // The send claim's population, its filter repeated by SendClaims.Claimable so the optimiser matches it; the
-        // channel included, as an open relay narrows the claim to push notices (the push design's section 1). Keyed
-        // on the row's id, whose order SQL Server reads as random, so the insert, the lease and the outcome do not
-        // all latch the newest page; the claim sorts the few pending rows instead (ADR-175).
+        // lane's columns included, as an open relay or breaker narrows the claim (ADR-295). Keyed on the row's id,
+        // whose order SQL Server reads as random, so the insert, the lease and the outcome do not all latch the
+        // newest page; the claim sorts the few pending rows instead (ADR-175).
         builder
             .HasIndex(n => n.NotificationId)
             .HasDatabaseName("IX_NotificationLog_SendClaim")
             .HasFilter("[Status] = 'Pending'")
-            .IncludeProperties(n => new { n.NextAttemptAt, n.LockedUntil, n.Channel });
+            .IncludeProperties(n => new { n.NextAttemptAt, n.LockedUntil, n.Channel, n.FellBack });
 
-        // The status reads' population, its filter repeated by ReceiptClaims.Claimable, on the send claim's key for
-        // the same reason (ADR-175, ADR-294).
+        // The status reads' population, its filter repeated by ReceiptClaims.Claimable, on the send claim's key and
+        // with its lane for the same reasons (ADR-175, ADR-294).
         builder
             .HasIndex(n => n.NotificationId, "IX_NotificationLog_ReceiptClaim")
             .HasFilter("[Status] = 'Accepted'")
-            .IncludeProperties(n => new { n.NextAttemptAt, n.LockedUntil });
+            .IncludeProperties(n => new { n.NextAttemptAt, n.LockedUntil, n.Channel, n.FellBack });
 
         // OrderRetention's floor: an order record goes only once no pending notice names its order.
         builder
