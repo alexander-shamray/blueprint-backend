@@ -1,4 +1,4 @@
-# ADR-295 — A text the first SMS provider reports failed is handed to a second under the same id (#2505), amending ADR-052, ADR-270 and ADR-294
+# ADR-296 — A text the first SMS provider reports failed is handed to a second under the same id (#2505), amending ADR-052, ADR-270 and ADR-294
 
 **Decision.** Notifications' worker may name a second SMS provider beside
 the first, `Sms__Fallback__BaseUrl` and `Sms__Fallback__ApiKey`, both or
@@ -24,7 +24,10 @@ be sent to, one whose holder opted out among them, so it ends the text as
 before. **Nor is a fault**: no answer, a `408`, a `429`, a `5xx`, a refused
 key or an open breaker makes the text wait for its own provider. Each
 provider has its own client on `SmsHop`'s figures and its own breaker, which
-parks only the texts that provider holds, and
+parks only the texts that provider holds, by a lane read from `Channel` and
+`FellBack`, both included in the send and status-read claims' indexes so a
+parked row is passed over inside them
+([ADR-175](ADR-175-the-send-claims-index-is-keyed-on-the-notices-id-1607.md)), and
 `notifications.sms.unavailable` carries a `provider` attribute, `primary` or
 `fallback`.
 **Why.** ADR-270 kept the fallback back because a notice handed to a second

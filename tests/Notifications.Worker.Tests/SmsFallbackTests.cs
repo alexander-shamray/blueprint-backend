@@ -18,7 +18,7 @@ using Xunit;
 
 namespace Notifications.Worker.Tests;
 
-/// <summary>ADR-295 against SQL Server and two simulators: a text the first reports failed goes on.</summary>
+/// <summary>ADR-296 against SQL Server and two simulators: a text the first reports failed goes on.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class SmsFallbackTests(ServiceFixture fixture, SmsSimulator first, SmsFallbackSimulator second)
     : IClassFixture<SmsSimulator>, IClassFixture<SmsFallbackSimulator>, IAsyncLifetime

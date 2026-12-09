@@ -15,7 +15,7 @@ public static class SmsHop
     /// <summary>The name the resilience options are filed under (§9.7).</summary>
     public const string ResilienceOptionsName = $"{ClientName}-standard";
 
-    /// <summary>The second provider's client, on these figures behind a breaker of its own (ADR-295).</summary>
+    /// <summary>The second provider's client, on these figures behind a breaker of its own (ADR-296).</summary>
     public const string FallbackClientName = "sms-fallback";
 
     public const string FallbackResilienceOptionsName = $"{FallbackClientName}-standard";

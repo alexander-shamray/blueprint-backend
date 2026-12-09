@@ -10,7 +10,7 @@ namespace Notifications.Infrastructure.Delivery;
 /// <summary>ADR-052's lease and backoff over <c>NotificationLog</c>, in <c>FulfilmentClaims</c>' shape.</summary>
 internal sealed class SendClaims(IDbConnectionFactory connections, IOptions<SendPacingOptions> pacing)
 {
-    /// <summary>What an open breaker parks a row by: its channel, or the second SMS provider (ADR-295).</summary>
+    /// <summary>What an open breaker parks a row by: its channel, or the second SMS provider (ADR-296).</summary>
     internal const string Lane = $"(CASE WHEN FellBack = 1 THEN '{SmsHop.FallbackClientName}' ELSE Channel END)";
 
     /// <summary>A pending row due and unleased; the first line repeats the claim index's filter.</summary>

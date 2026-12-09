@@ -59,7 +59,7 @@ network and not the handset; the connector decides what it maps to it.
 `Undeliverable`, where the fallback will hand it on instead.
 
 **Amended by
-[ADR-295](ADR-295-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)**:
+[ADR-296](ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)**:
 where a second provider is named, a `failed` text is handed to it under the
 same id rather than ended, and its reads go to the second from then on.
 

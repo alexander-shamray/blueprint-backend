@@ -217,7 +217,7 @@ before anything else:
   `fallback`, and `rejected` is an answer the protocol does not define, from
   a wrong address or a connector that breaks it. A text waits on the provider
   it is with: an outage of the first is never handed to the second
-  ([ADR-295](../backend-architecture/adr/ADR-295-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)).
+  ([ADR-296](../backend-architecture/adr/ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)).
 - **`devices`** — a push notice past its order record that has not fanned
   out: its device rows or, for the language, the contact read. With Keycloak
   healthy this is the database, and the worker's "failed; the row backs off"

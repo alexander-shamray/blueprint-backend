@@ -54,6 +54,11 @@ the Decision's leaving `IX_NotificationLog_CompletedAt` unchanged, and the
 consequence that it stays as it is. The claim index, its figures and the
 refused shapes stand.
 
+**Amended by
+[ADR-296](ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)**:
+the claim index includes `FellBack` beside `Channel`, the two columns its
+lane is read from. Its key, name, filter and hint stand.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

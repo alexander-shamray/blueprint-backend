@@ -308,7 +308,7 @@ a text its provider accepted is past this record's wait, so the give-up age
 ends it `Sent` once its status reads stop, never with the waiting reason.
 
 **Amended by
-[ADR-295](ADR-295-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)**:
+[ADR-296](ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)**:
 a text handed to a second SMS provider is pending again, and the give-up age
 ends it with the waiting reason like any other.
 
