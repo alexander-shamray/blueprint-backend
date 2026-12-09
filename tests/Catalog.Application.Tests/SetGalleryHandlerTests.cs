@@ -115,13 +115,20 @@ public sealed class SetGalleryHandlerTests(ServiceFixture fixture) : IAsyncLifet
         Guid productId = await PublishedAsync();
         string first = Uploaded();
         string second = Uploaded();
+        AttachGate gate = Store.Hold(first);
 
-        Result[] results =
-            await Task.WhenAll(SendAsync(Gallery(productId, first)), SendAsync(Gallery(productId, second)));
+        // The first set is held at its copy, inside its transaction, while the second starts and, unlocked, would
+        // load the same empty gallery and commit before it.
+        Task<Result> earlier = SendAsync(Gallery(productId, first));
+        await gate.Reached.Task.WaitAsync(TestContext.Current.CancellationToken);
+        Task<Result> later = SendAsync(Gallery(productId, second));
+        await Task.WhenAny(later, Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
+        gate.Opened.SetResult();
 
-        results.ShouldAllBe(r => r.IsSuccess);
-        // The later set read the earlier one's gallery and replaced it, so one image is left, not both.
-        (await OwnAsync(productId)).Gallery.ShouldHaveSingleItem();
+        (await earlier).IsSuccess.ShouldBeTrue();
+        (await later).IsSuccess.ShouldBeTrue();
+        // The later set waited for the earlier one, read its gallery and replaced it, so one image is left.
+        (await OwnAsync(productId)).Gallery.Select(i => i.Key).ShouldBe([Attached(second)]);
     }
 
     [Fact]
