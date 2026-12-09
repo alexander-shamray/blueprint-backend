@@ -49,6 +49,12 @@ Catalog's republish restores it, as for every event this projection takes.
 A withdrawn product keeps whatever mark it had, which nothing reads past the
 withdrawal.
 
+**Amended by
+[ADR-293](ADR-293-a-seller-drafts-a-product-and-publishes-it-and-either-side-sets-its-own-suspension-2521.md)**:
+until a platform operator has a permission of its own, each flag has a route
+and both routes take `catalog:write`, so "the side that set it" above reads as
+"its side's route": the seller of an unbound product holds both flags.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

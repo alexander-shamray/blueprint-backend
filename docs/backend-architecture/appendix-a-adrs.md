@@ -299,6 +299,7 @@ decision looks wrong.
 | **ADR-290** | [Shipping reads an order's delivery details, keeps them with its address and hands them to the carrier (#2580), amending ADR-275 and ADR-286](adr/ADR-290-shipping-reads-an-orders-delivery-details-keeps-them-with-its-address-and-hands-them-to-the-carrier-2580.md) |
 | **ADR-291** | [A product may be suspended by its source or by an operator, and Ordering's price projection keeps a suspended mark that no price clears (#2521), amending ADR-075](adr/ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md) |
 | **ADR-292** | [A product has a status, and a draft is in no public read, no price quote and no republish (#2521), amending ADR-090 and ADR-179](adr/ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090-and-adr-179.md) |
+| **ADR-293** | [A seller drafts a product and publishes it, either side sets its own suspension, and the republish restages each product's mark (#2521), amending ADR-090, ADR-179, ADR-291 and ADR-292](adr/ADR-293-a-seller-drafts-a-product-and-publishes-it-and-either-side-sets-its-own-suspension-2521.md) |
 
 ---
 
