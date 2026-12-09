@@ -45,7 +45,9 @@ internal static class ReservationTestSupport
             available);
 
     public static Task<decimal> Available(ServiceFixture fixture, Guid product) =>
-        fixture.ScalarAsync<decimal>("SELECT Value = Available FROM inventory.StockItems WHERE ProductId = {0}", product);
+        fixture.ScalarAsync<decimal>(
+            "SELECT Value = Available FROM inventory.StockItems WHERE ProductId = {0}",
+            product);
 
     public static Task<string> StatusAsync(ServiceFixture fixture, Guid orderId) =>
         fixture.ScalarAsync<string>("SELECT Value = Status FROM inventory.Reservations WHERE OrderId = {0}", orderId);

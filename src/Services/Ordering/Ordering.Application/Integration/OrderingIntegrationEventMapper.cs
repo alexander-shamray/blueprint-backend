@@ -47,7 +47,7 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         OrderId = e.OrderId.Value,
         CustomerId = e.CustomerId.Value,
         TotalAmount = e.Total.Amount,
-        // The total, while the validator holds every product to no tolerance (ADR-282); #2487 stores the bound.
+        // The total, exact while the validator holds every product to no tolerance and the order stores no bound.
         AuthorisationAmount = e.Total.Amount,
         Currency = e.Total.Currency,
         Lines = [.. e.Lines.Select(l => new V2.PlacedLine(

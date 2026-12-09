@@ -43,7 +43,9 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
             ageMinutes);
 
     private Task<decimal> Available(Guid product) =>
-        fixture.ScalarAsync<decimal>("SELECT Value = Available FROM inventory.StockItems WHERE ProductId = {0}", product);
+        fixture.ScalarAsync<decimal>(
+            "SELECT Value = Available FROM inventory.StockItems WHERE ProductId = {0}",
+            product);
 
     [Fact]
     public async Task Taking_every_line_decrements_and_returns_the_levels_left()
@@ -140,7 +142,9 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
             l.GiveBackAsync([new(new ProductId(a), 2)], TestContext.Current.CancellationToken));
 
         levels.ShouldHaveSingleItem().Available.ShouldBe(2);
-        (await fixture.ScalarAsync<decimal>("SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}", a))
+        (await fixture.ScalarAsync<decimal>(
+                "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
+                a))
             .ShouldBe(0);
     }
 
@@ -181,7 +185,9 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
         });
 
         (await Available(a)).ShouldBe(3);
-        (await fixture.ScalarAsync<decimal>("SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}", a))
+        (await fixture.ScalarAsync<decimal>(
+                "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
+                a))
             .ShouldBe(0);
     }
 
@@ -218,7 +224,9 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
             }));
 
         error.Message.ShouldContain(b.ToString());
-        (await fixture.ScalarAsync<decimal>("SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}", a))
+        (await fixture.ScalarAsync<decimal>(
+                "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
+                a))
             .ShouldBe(2);
     }
 }
