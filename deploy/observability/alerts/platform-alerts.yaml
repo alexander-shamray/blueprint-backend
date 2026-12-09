@@ -630,6 +630,24 @@ groups:
             about; the runbook tells that from a verdict that was lost.
           runbook_url: docs/runbooks/payment-refund-overdue.md
 
+      # PaymentRefundOverdue's shape, over payments due on delivery and past
+      # ReconciliationOptions.CollectionOverdueAge. ADR-281 argues why the age
+      # starts at the opening and not at the delivery.
+      - alert: PaymentCollectionOverdue
+        expr: max by (service_name) (payments_collections_overdue) > 0
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "A payment due on delivery and not reported on within its age on {{ $labels.service_name }}"
+          description: >-
+            An order was to be paid for at the door, and its channel has
+            reported neither the money nor a refusal within the configured
+            age of the payment's opening. The goods may be gone. Nothing asks
+            such a channel, so only its own report, or the order's
+            cancellation, ends this.
+          runbook_url: docs/runbooks/payment-collection-overdue.md
+
       # CaptureOutcome's two ends with no money. A refusal is counted once, so
       # any one counts and the second branch is PaymentNeedsAPerson's. It
       # clears a window later with the order unpaid; ADR-261 says why.

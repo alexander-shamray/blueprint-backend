@@ -181,7 +181,7 @@ sets, and leave the queue's others.
 
 | `impact` | `confirmation` | Meaning | Phases |
 |---|---|---|---|
-| `none` | none | Plants or sends synthetic rows and messages, removes them by id or by source | `error-queue`, `skipped-queue`, `outbox-abandoned`, `unscanned-shipment`, `unattributed-order`, `erasure-overdue`, `payment-pending`, `payment-review`, `payment-reconciliation-faults`, `payment-notifications-refused`, `payment-refund-overdue`, `payment-capture-failed`, `stuck-saga` |
+| `none` | none | Plants or sends synthetic rows and messages, removes them by id or by source | `error-queue`, `skipped-queue`, `outbox-abandoned`, `unscanned-shipment`, `unattributed-order`, `erasure-overdue`, `payment-pending`, `payment-review`, `payment-reconciliation-faults`, `payment-notifications-refused`, `payment-refund-overdue`, `payment-collection-overdue`, `payment-capture-failed`, `stuck-saga` |
 | `outage` | confirm | Stops, pauses or cuts a grant from something the rest of the stack uses | `outbox-broker`, `outbox-growth` (the broker); `projection-lag` (a table renamed); `address-refused` (a worker and a grant); `error-rate`, `latency` (`ordering-api`, `sql`); `queue-backlog`'s lag half (`web-bff`) |
 | `data` | typed | Deletes or purges what the game day did not put there | `contact-refused` (every stored contact); `queue-backlog`'s backlog half (restore purges `bff-order-events`) |
 
@@ -300,6 +300,7 @@ three, and the erasure-overdue run, fired.
 | `payment-reconciliation-faults` | `PaymentReconciliationFaulting` | a Pending intent planted through SQL on a channel no host configures, held past the 25-minute `for:` | 37m23s |
 | `payment-notifications-refused` | `PaymentNotificationsRefused` | eleven unsigned deliveries to the `default` channel's ingress | 32m21s |
 | `payment-refund-overdue` | `PaymentRefundOverdue` | a refund accepted six days ago planted through SQL with its captured payment, under a reference the simulator reads with no refund | 5m17s |
+| `payment-collection-overdue` | `PaymentCollectionOverdue` | a payment due on delivery, opened fifteen days ago, planted through SQL with no report | not run yet |
 | `payment-capture-failed` | `PaymentNotCaptured` | an Authorised intent planted through SQL, under a reference whose capture the simulator declines, and a `CapturePayment` for it sent to `payments-commands` | 32m20s |
 | `stuck-saga` | `StuckProcess` | a saga instance two hours in `AwaitingStock` planted through SQL, with no timer behind it | not run yet |
 | `error-rate` | `ErrorRateGateway`, then `ErrorRateService` | `stop ordering-api` behind the gateway; then `stop sql` under the services | 27m36s |
@@ -355,9 +356,10 @@ simulator's mappings, the runbook and the host's own wording. Each plant is an
 intent with no order behind it, and for `payment-refund-overdue` a refund of it,
 which the reconciliation loop claims as it would any other; the reference
 decides what the simulator answers, and none of those is settled, so nothing is
-published for an order no saga tracks. `payment-capture-failed` is the
-exception: its intent owes no check, so the loop never claims it and a
-`CapturePayment` message acts on it instead. The refusal is published, Ordering
+published for an order no saga tracks. Two are exceptions, whose intents owe no
+check, so the loop never claims them. Nothing at all acts on
+`payment-collection-overdue`'s, which is the condition. A `CapturePayment`
+message acts on `payment-capture-failed`'s: the refusal is published, Ordering
 raises a `capture_failed` review off it, and the restore deletes that row with
 the intent. The faults script is the long one. Its row faults at 0, 1, 3, 7, 15
 and 30 minutes, and its window empties 20 minutes after the last fault. The

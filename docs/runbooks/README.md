@@ -42,6 +42,7 @@ clock.
 | [`payment-notifications-missing.md`](payment-notifications-missing.md) | `PaymentNotificationsMissing` | yes |
 | [`payment-reconciliation-faults.md`](payment-reconciliation-faults.md) | `PaymentReconciliationFaulting` | yes |
 | [`payment-refund-overdue.md`](payment-refund-overdue.md) | `PaymentRefundOverdue` | yes |
+| [`payment-collection-overdue.md`](payment-collection-overdue.md) | `PaymentCollectionOverdue` | yes |
 | [`payment-capture-failed.md`](payment-capture-failed.md) | `PaymentNotCaptured` | yes |
 | [`migration-failure.md`](migration-failure.md) | `MigrationJobFailed` | yes |
 | [`business-volume.md`](business-volume.md) | `BusinessVolumeDrop` | yes |
