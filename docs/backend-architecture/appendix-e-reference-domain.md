@@ -734,7 +734,7 @@ The reference domain's names behind §8's rules and samples:
 | Where in §8 | The chapter writes | The reference domain has |
 |---|---|---|
 | §8.1, the `ApplicationName` example | "a host deployed as `Service.Api` takes `~Service.Api:*`" | "a host deployed as `Ordering.Api` takes `~Ordering.Api:*`" |
-| §8.2, the one-product read | "A real one-product read may not be this handler" | **Catalog's real one-product read is not this handler, and it caches through `IProductReadCache`.** `GetProductHandler` ([§6.5](06-cqrs.md)) returns `ProductPageDto`, still Dapper at level 1, read through `HybridCache` keyed by `ProductCacheKeys.Key` and tagged `product:{id}`. Its text is fixed at publication, so no invalidator owes it; its attributes are not, and `ProductAttributesCacheInvalidator` drops the key on the `Local` row staged for `ProductAttributesChangedDomainEvent`, and `ProductCategoryCacheInvalidator` on the one staged for `ProductCategorisedDomainEvent` ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)), while `PricePerKilogramOrLitre` is computed after the read from the price it returns, so no entry holds one ([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)). The row carries Inventory's stock level, which `StockLevelProjection` writes, so that projection drops the key after its upsert; the price and the withdrawal are dropped by `ProductPriceCacheInvalidator` and `ProductWithdrawalCacheInvalidator`, `Local` rows staged for `PriceChangedDomainEvent` and `ProductDiscontinuedDomainEvent` (§8.4). A miss is never stored (the load throws on it, which `HybridCache` does not cache, and the adapter turns that back into no row), so an id anyone can send leaves nothing behind. Another replica's level 1 copy lives until `CacheDefaults.LocalCacheExpiration`, which is the staleness this read accepts. The listing stays uncached |
+| §8.2, the one-product read | "A real one-product read may not be this handler" | **Catalog's real one-product read is not this handler, and it caches through `IProductReadCache`.** `GetProductHandler` ([§6.5](06-cqrs.md)) returns `ProductPageDto`, still Dapper at level 1, read through `HybridCache` keyed by `ProductCacheKeys.Key` and tagged `product:{id}`. Its text is fixed at publication, so no invalidator owes it; its attributes, category and gallery are not, and `ProductAttributesCacheInvalidator` drops the key on the `Local` row staged for `ProductAttributesChangedDomainEvent`, `ProductCategoryCacheInvalidator` on the one staged for `ProductCategorisedDomainEvent` ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)), and `ProductGalleryCacheInvalidator` on the one staged for `ProductGalleryChangedDomainEvent` ([ADR-300](adr/ADR-300-a-products-gallery-is-set-whole-and-in-order-each-upload-attached-as-the-thumbnail-is-2498.md)), while `PricePerKilogramOrLitre` is computed after the read from the price it returns, so no entry holds one ([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)). The row carries Inventory's stock level, which `StockLevelProjection` writes, so that projection drops the key after its upsert; the price and the withdrawal are dropped by `ProductPriceCacheInvalidator` and `ProductWithdrawalCacheInvalidator`, `Local` rows staged for `PriceChangedDomainEvent` and `ProductDiscontinuedDomainEvent` (§8.4). A miss is never stored (the load throws on it, which `HybridCache` does not cache, and the adapter turns that back into no row), so an id anyone can send leaves nothing behind. Another replica's level 1 copy lives until `CacheDefaults.LocalCacheExpiration`, which is the staleness this read accepts. The listing stays uncached |
 | §8.4, the sequence diagram | participants "Owning API" and "Consuming service" | participants "Catalog API" and "Ordering" |
 | §8.4, the local lane | "The owner's own invalidation goes through the local outbox lane" | "Catalog's own invalidation goes through the local outbox lane, not an inline call after commit" (ADR-018) |
 | §8.4, the first-cache rule | "A service that caches nothing stages the `Broker` row alone" | Catalog's price change stages the `Broker` row and, since the one-product read is cached, a `Local` row for `PriceChangedDomainEvent`, as does a withdrawal, and an attribute change, which no contract carries, stages the `Local` row alone; the `Local` half arrived with that read, beside its handler. A service that still caches nothing stages the `Broker` row alone |
@@ -834,8 +834,10 @@ ceiling is `GetPricesValidator.MaxProductIds`. Catalog's one-product read,
 `ProductPageDto`, whose `QuantityAvailable` is `null` for a level Inventory
 has never reported and whose `Localisations` carry the product's text per
 locale ([ADR-284](adr/ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md)),
-and whose `PricePerKilogramOrLitre` is `null` for a product neither sold by
-nor holding a stated mass or volume ([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)).
+whose `PricePerKilogramOrLitre` is `null` for a product neither sold by
+nor holding a stated mass or volume ([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)),
+and whose `Gallery` is the URLs of its images in the order its seller set
+([ADR-300](adr/ADR-300-a-products-gallery-is-set-whole-and-in-order-each-upload-attached-as-the-thumbnail-is-2498.md)).
 Its listing, `GetProductsQuery`, adds `Q`, `Sort` (one of `ProductSort`'s
 values) and `Category`, and `ProductCursor` carries all three through
 `Cursor.Wrap`
@@ -1687,8 +1689,16 @@ replaced by the `key`, and a product published without one has no image, as a
 null `ThumbnailUrl` already means. [ADR-085](adr/ADR-085-a-published-products-name-is-visible-text-and-its-thumbnail-is-https-from-a-host-the-seller-chooses.md)'s `https`
 rule becomes a rule about the configured base, which is an absolute `https` URL
 (`http` for a loopback host alone, which Compose's local edge is) short enough
-that the base and the longest destination key (87 characters) fit
-`ThumbnailUrl`'s 400, both checked when the host starts.
+that the base and the longest destination key (87 characters) fit a stored
+image URL's 400, `ThumbnailUrl`'s and a gallery image's `Url`'s, both checked
+when the host starts.
+
+**Setting a gallery attaches each new image the same way.**
+`PUT /v1/catalog/products/{id}/gallery` carries the whole gallery as keys in
+order: an upload's `key`, which is checked and copied as above, or the key under
+`products/` of an image the gallery already holds, which the seller's own read
+returns and which keeps that image without a copy
+([ADR-300](adr/ADR-300-a-products-gallery-is-set-whole-and-in-order-each-upload-attached-as-the-thumbnail-is-2498.md)).
 
 **A key that cannot be attached is a 422, and each refusal has its own code.**
 `product.image_key_invalid` is a key that is not the shape the BFF mints, is
@@ -1702,9 +1712,11 @@ than the longest destination key is a 400 before any of that, from the
 validator.
 
 **The expiry rule is on `uploads/`.** Its lifecycle rule deletes objects after
-one day, and `products/` has none. A copy whose publish transaction then fails
-leaves one object nothing names, which the retry reuses
-([ADR-106](adr/ADR-106-an-s3-compatible-object-store-for-product-images-the-bff-issues-a-pre-signed-upload-url-472.md)).
+one day, and `products/` has none. A copy whose publish or gallery set then
+fails, in its transaction or at a later upload's attach, leaves an object
+nothing names, which the retry reuses
+([ADR-106](adr/ADR-106-an-s3-compatible-object-store-for-product-images-the-bff-issues-a-pre-signed-upload-url-472.md),
+[ADR-300](adr/ADR-300-a-products-gallery-is-set-whole-and-in-order-each-upload-attached-as-the-thumbnail-is-2498.md)).
 
 **The two credential pairs are the BFF's, which writes under `uploads/`, and the
 product service's, which reads `uploads/` and writes `products/`.** Compose's
@@ -2638,7 +2650,7 @@ hold can be written, and the host refuses to start without a required one.
 | `Mail__UserName` | Config | Helm `mail.userName` → ConfigMap | ✓ **outside Development** — **Notifications only**; set with the password or not at all |
 | `Mail__Password` | Secret | Helm `mail.passwordSecretRef` → External Secrets | ✓ **outside Development** — **Notifications only**; the relay's credential, and absent in Compose, where the sink takes unauthenticated submission |
 | `ProductImages__Store__Endpoint`, `__Bucket`, `__Region`, `__PathStyle` | Config | Helm `objectStore.*` → ConfigMap | ✓ — **Web.Bff's main release and Catalog only**, the assistant's release registering no signer ([ADR-223](adr/ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md)); the object store of [ADR-106](adr/ADR-106-an-s3-compatible-object-store-for-product-images-the-bff-issues-a-pre-signed-upload-url-472.md), refused at start when missing. The BFF's endpoint is the address a client reaches, since it signs the URL the client uploads to, and Catalog's is the one that service reaches |
-| `ProductImages__Store__PublicBaseUrl` | Config | Helm `objectStore.publicBaseUrl` → ConfigMap | ✓ — **Catalog only**; where `products/` is served from, the absolute base every stored image URL is built from (its scheme is [E.6.11](#e611-the-product-image-upload)'s rule), and short enough that it and the longest destination key fit `ThumbnailUrl` ([E.6.11](#e611-the-product-image-upload)) |
+| `ProductImages__Store__PublicBaseUrl` | Config | Helm `objectStore.publicBaseUrl` → ConfigMap | ✓ — **Catalog only**; where `products/` is served from, the absolute base every stored image URL is built from (its scheme is [E.6.11](#e611-the-product-image-upload)'s rule), and short enough that it and the longest destination key fit a stored image URL ([E.6.11](#e611-the-product-image-upload)) |
 | `Push__Apps__0…n__AppId`, `__Platform` | Config | Helm `push.apps` → ConfigMap, empty in the BFF's two charts and Notifications' | — **Web.Bff's two releases and Notifications' worker**; the worker registers a provider for each platform the list names, and writes a push notice beside each mail notice only once it names an app, since no device row can exist before; the three charts state the same list. The rollout refuses the notifications release while the list names an app and either track serves a revision from before push deliveries landed, whose workers claim a push notice as mail ([ADR-126](adr/ADR-126-the-rollout-keeps-a-values-path-empty-while-either-track-serves-a-revision-older-than-the-one-its-descriptor-names-1059.md)), so the first app is named once a release from push deliveries onward is the stable track. Each entry is one of [ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md)'s apps, each an app id and its platform, which a registration must match (§10.10). The host refuses an app id named twice or a platform outside `fcm` and `apns` at start, and an empty list refuses every registration |
 | `ProductImages__Store__AccessKey`, `__SecretKey` | Secret | Helm `objectStore.secretRef` → External Secrets | ✓ — **Web.Bff's main release and Catalog only**, as above; one pair per host, never shared: the BFF's writes `uploads/` and nothing else, and Catalog's reads `uploads/` and writes `products/` (§10.8) |
 | `ContactSource__BaseUrl` | Config | Helm `contactSource.baseUrl` → ConfigMap | ✓ — **Notifications only**; Keycloak's address for [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s contact read, HTTPS outside Development, and the host refuses to start without it |

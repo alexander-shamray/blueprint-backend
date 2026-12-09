@@ -1333,8 +1333,10 @@ page shows and a list does not
 then its attributes, and the price per kilogram or litre the handler
 computes on every read from the unit it is sold in and the net content
 ([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)),
-which the listing's row carries too, and its category
-([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
+which the listing's row carries too, its category
+([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)),
+and its gallery's URLs in order
+([ADR-300](adr/ADR-300-a-products-gallery-is-set-whole-and-in-order-each-upload-attached-as-the-thumbnail-is-2498.md)).
 Its seller and its withdrawal are the seller's own reads'. The rule above
 asks for the shape the caller needs, and the page needs more than the row,
 so the detail record is its own type rather than the row widened for every

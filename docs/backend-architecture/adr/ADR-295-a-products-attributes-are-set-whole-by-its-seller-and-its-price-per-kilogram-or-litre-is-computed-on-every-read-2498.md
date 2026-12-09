@@ -67,6 +67,11 @@ only the gallery is #2498's still.
 the two writes now refuse a sale margin not shorter than a stated shelf life,
 so the consequence that nothing compares them no longer holds.
 
+**Amended by
+[ADR-300](ADR-300-a-products-gallery-is-set-whole-and-in-order-each-upload-attached-as-the-thumbnail-is-2498.md)**:
+the gallery is built, so none of the last consequence's three is #2498's
+still.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
