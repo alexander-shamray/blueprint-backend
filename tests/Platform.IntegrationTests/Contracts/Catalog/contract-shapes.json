@@ -29,6 +29,7 @@
     "ExternalId": "System.String?",
     "MessageId": "required System.Guid",
     "Name": "required System.String",
+    "Names": "System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>?",
     "OccurredAt": "required System.DateTimeOffset",
     "ProductId": "required System.Guid",
     "QuantityStep": "System.Decimal?",

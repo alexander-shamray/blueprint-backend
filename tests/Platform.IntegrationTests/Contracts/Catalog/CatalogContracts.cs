@@ -24,7 +24,8 @@ internal sealed class CatalogContracts : ContractContext
             QuantityStep = 0.25m,
             QuantityTolerance = 0.1m,
             ExternalId = "000-1742",
-            Barcodes = ["4006381333931"]
+            Barcodes = ["4006381333931"],
+            Names = new Dictionary<string, string> { ["de-DE"] = "Espressomaschine" }
         },
         [typeof(PriceChanged)] = () => new PriceChanged
         {
@@ -61,6 +62,8 @@ internal sealed class CatalogContracts : ContractContext
         "Common.Contracts.Catalog.V1.ProductPublished.QuantityTolerance",
         // Absent means not bound, and published before a product had barcodes (ADR-283).
         "Common.Contracts.Catalog.V1.ProductPublished.ExternalId",
-        "Common.Contracts.Catalog.V1.ProductPublished.Barcodes"
+        "Common.Contracts.Catalog.V1.ProductPublished.Barcodes",
+        // Absent means published before a product had a name per locale (ADR-284).
+        "Common.Contracts.Catalog.V1.ProductPublished.Names"
     ];
 }
