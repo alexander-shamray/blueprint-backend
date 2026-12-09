@@ -1605,13 +1605,15 @@ check 'notifications: an SMS provider renders its address' \
     in_configmap "$SMS_N" '^ *Sms__BaseUrl: "https://sms.example.invalid/"$'
 check 'notifications: the SMS provider'"'"'s key is a Secret reference' \
     sh -c 'grep -q "name: Sms__ApiKey" "$0" && grep -q "name: \"notifications-sms\"" "$0"' "$SMS_N"
+policy_of "$SMS_N" >"$OUT/notifications-sms.policy.yaml"
 check 'notifications: the SMS provider is an egress rule to the stated peer on 443' \
-    sh -c 'grep -q "10.88.0.0/16" "$0" && grep -q "port: 443" "$0"' "$SMS_N"
+    test "$(egress_ports "$OUT/notifications-sms.policy.yaml" 'cidr: 10.88.0.0/16$')" = 443
 "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
     $(overlay_for notifications) --set-string sms.baseUrl=https://sms.example.invalid:8443/ \
     >"$OUT/notifications-sms-port.yaml"
+policy_of "$OUT/notifications-sms-port.yaml" >"$OUT/notifications-sms-port.policy.yaml"
 check 'notifications: an SMS address on another port opens that port' \
-    grep -q 'port: 8443' "$OUT/notifications-sms-port.yaml"
+    test "$(egress_ports "$OUT/notifications-sms-port.policy.yaml" 'cidr: 10.88.0.0/16$')" = 8443
 check 'notifications: the chart as shipped renders no SMS key' outside_configmap "$N" '^ *Sms__'
 check 'notifications: the chart as shipped mounts no SMS key' sh -c '! grep -q "Sms__ApiKey" "$0"' "$N"
 check 'notifications: the chart as shipped opens no SMS egress' sh -c '! grep -q "10.88.0.0/16" "$0"' "$N"
