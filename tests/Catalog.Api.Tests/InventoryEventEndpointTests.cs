@@ -56,7 +56,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
                 "the projection — a consumer registered and never bound looks exactly like this until the " +
                 "budget runs out");
 
-        (await fixture.ScalarAsync<int>(
+        (await fixture.ScalarAsync<decimal>(
             "SELECT Value = QuantityAvailable FROM catalog.StockLevels WHERE ProductId = {0}",
             product))
             .ShouldBe(7);
@@ -70,7 +70,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
     }
 
     [Fact]
-    public async Task A_version_2_level_reaches_the_projection_over_the_broker()
+    public async Task A_fractional_version_2_level_reaches_the_projection_over_the_broker()
     {
         var product = Guid.CreateVersion7();
         V2.StockLevelChanged message = new()
@@ -79,7 +79,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
             CorrelationId = product,
             OccurredAt = DateTimeOffset.UtcNow,
             ProductId = product,
-            QuantityAvailable = 7.000m
+            QuantityAvailable = 7.125m
         };
         _published.Add(message.MessageId);
 
@@ -96,39 +96,10 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
 
         await Eventually(
             () => fixture.ScalarAsync<int>(
-                "SELECT Value = COUNT(*) FROM catalog.StockLevels WHERE ProductId = {0} AND QuantityAvailable = 7",
+                "SELECT Value = COUNT(*) FROM catalog.StockLevels WHERE ProductId = {0} AND QuantityAvailable = 7.125",
                 product),
             expected: 1,
             because: "version 2 has an exchange of its own, which the endpoint binds beside version 1's (ADR-282)");
-    }
-
-    [Fact]
-    public async Task A_fractional_version_2_level_faults_once_without_climbing_the_retry_ladder()
-    {
-        IBus bus = fixture.Factory.Services.GetRequiredService<IBus>();
-        FaultCountingObserver observer = new();
-        using ConnectHandle handle = bus.ConnectConsumeObserver(observer);
-
-        var messageId = Guid.CreateVersion7();
-        var product = Guid.CreateVersion7();
-        await bus.Publish(
-            new V2.StockLevelChanged
-            {
-                MessageId = messageId,
-                CorrelationId = product,
-                OccurredAt = DateTimeOffset.UtcNow,
-                ProductId = product,
-                QuantityAvailable = 1.25m
-            },
-            c => c.MessageId = messageId,
-            TestContext.Current.CancellationToken);
-
-        await observer.Entered(messageId).WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken);
-
-        // Past the ladder's first wait; a message still on the ladder has not faulted by then.
-        await Task.Delay(RetryPolicy.MinInterval + TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
-
-        observer.FaultsFor(messageId).ShouldBe(1, "§9.8 sends what no attempt can read to the error queue at once");
     }
 
     [Fact]
@@ -183,7 +154,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
             "SELECT Value = COUNT(*) FROM catalog.StockLevels WHERE ProductId = {0}",
             product))
             .ShouldBe(1);
-        (await fixture.ScalarAsync<int>(
+        (await fixture.ScalarAsync<decimal>(
             "SELECT Value = QuantityAvailable FROM catalog.StockLevels WHERE ProductId = {0}",
             product))
             .ShouldBe(

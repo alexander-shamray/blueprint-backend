@@ -14,7 +14,6 @@ public sealed class GetOwnProductsHandler(IDbConnectionFactory connections, ICur
     /// <summary>This read's own ceiling (§6.5): a larger <c>limit</c> is clamped to it, never refused.</summary>
     public const int MaxLimit = 100;
 
-    // The level is cast, so the row's constructor still matches once its column is a decimal (ADR-282).
     private const string Columns =
         """
         SELECT TOP (@Take)
@@ -28,7 +27,7 @@ public sealed class GetOwnProductsHandler(IDbConnectionFactory connections, ICur
             Status              = p.Status,
             SuspendedBySource   = p.SuspendedBySource,
             SuspendedByOperator = p.SuspendedByOperator,
-            QuantityAvailable   = CAST(s.QuantityAvailable AS int)
+            QuantityAvailable   = s.QuantityAvailable
         FROM catalog.Products p
         LEFT JOIN catalog.StockLevels s
             ON s.ProductId = p.Id

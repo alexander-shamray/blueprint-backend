@@ -6,36 +6,30 @@ using Catalog.Domain.Products;
 using Catalog.Infrastructure.Persistence;
 using Catalog.TestSupport;
 using Common.Application;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>§7.4: the next release widens the level under this one, whose reads and write go on (ADR-282).</summary>
+/// <summary>A version 2 level with a fraction, written and read back by every read of it as it was (ADR-282).</summary>
 [Collection(nameof(IntegrationCollection))]
-public sealed class WidenedStockLevelTests(ServiceFixture fixture) : IAsyncLifetime
+public sealed class FractionalStockLevelTests(ServiceFixture fixture) : IAsyncLifetime
 {
     private static readonly Guid Seller = Guid.CreateVersion7();
 
-    public async ValueTask InitializeAsync()
-    {
-        await fixture.ResetAsync();
-        await fixture.ExecuteAsync(
-            "ALTER TABLE catalog.StockLevels ALTER COLUMN QuantityAvailable decimal(19,3) NOT NULL;");
-    }
+    public async ValueTask InitializeAsync() => await fixture.ResetAsync();
 
-    public async ValueTask DisposeAsync() =>
-        await fixture.ExecuteAsync("ALTER TABLE catalog.StockLevels ALTER COLUMN QuantityAvailable int NOT NULL;");
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task A_level_is_written_and_every_read_of_it_still_answers()
+    public async Task A_fractional_level_is_written_and_every_read_of_it_answers_it()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         Product product = Product.Publish(
-            "Widened",
+            "Weighed",
             null,
             Money.Of(10m, "EUR"),
             DateTimeOffset.UtcNow,
@@ -53,19 +47,19 @@ public sealed class WidenedStockLevelTests(ServiceFixture fixture) : IAsyncLifet
                     CorrelationId = product.Id.Value,
                     OccurredAt = DateTimeOffset.UtcNow,
                     ProductId = product.Id.Value,
-                    QuantityAvailable = 4
+                    QuantityAvailable = 4.25m
                 },
                 ct);
 
         IDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
-        (await dispatcher.QueryAsync(new GetProductQuery(product.Id.Value), ct)).Value.QuantityAvailable.ShouldBe(4);
+        (await dispatcher.QueryAsync(new GetProductQuery(product.Id.Value), ct)).Value.QuantityAvailable.ShouldBe(4.25m);
         (await dispatcher.QueryAsync(new GetProductsQuery(null, 10), ct))
-            .Items.ShouldHaveSingleItem().QuantityAvailable.ShouldBe(4);
+            .Items.ShouldHaveSingleItem().QuantityAvailable.ShouldBe(4.25m);
 
         GetOwnProductsHandler own =
             new(scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>(), new SellerUser());
         (await own.HandleAsync(new GetOwnProductsQuery(null, 10), ct))
-            .Items.ShouldHaveSingleItem().QuantityAvailable.ShouldBe(4);
+            .Items.ShouldHaveSingleItem().QuantityAvailable.ShouldBe(4.25m);
     }
 
     /// <summary>The seller as the caller, since a scope with no request has no principal.</summary>

@@ -70,7 +70,8 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
             "_AddOrderListIndexes",
             "_IndexSagaStateAge",
             "_AddDeliveryDetailsToShippingAddress",
-            "_AddProductSuspensions"
+            "_AddProductSuspensions",
+            "_WidenQuantitiesToDecimal"
         ];
 
         string[] applied = await fixture.AppliedMigrationsAsync();

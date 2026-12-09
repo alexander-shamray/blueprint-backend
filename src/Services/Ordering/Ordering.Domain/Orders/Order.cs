@@ -23,7 +23,7 @@ public sealed class Order : AggregateRoot<OrderId>
 
     /// <summary>An immutable copy of the lines for events, since <see cref="Lines"/> is a live view.</summary>
     private IReadOnlyList<OrderLineSnapshot> SnapshotLines() =>
-        [.. _lines.Select(l => new OrderLineSnapshot(l.ProductId, l.Quantity, l.UnitPrice))];
+        [.. _lines.Select(l => new OrderLineSnapshot(l.Id, l.ProductId, l.Quantity, l.UnitPrice))];
 
     private readonly string _currency = null!;
 
@@ -43,7 +43,7 @@ public sealed class Order : AggregateRoot<OrderId>
     public static Order Place(
         CustomerId customerId,
         Address shippingAddress,
-        IEnumerable<(ProductId Product, int Quantity, Money UnitPrice)> items,
+        IEnumerable<(ProductId Product, decimal Quantity, Money UnitPrice)> items,
         string currency,
         IReadOnlyList<Guid> erasedUnder,
         DateTimeOffset now)
@@ -76,10 +76,13 @@ public sealed class Order : AggregateRoot<OrderId>
         return order;
     }
 
-    private void AddLine(ProductId product, int quantity, Money unitPrice)
+    private void AddLine(ProductId product, decimal quantity, Money unitPrice)
     {
         if (quantity <= 0)
             throw new DomainException("Quantity must be positive.");
+        // The column holds this many places and would round a finer quantity without a word (ADR-282).
+        if (decimal.Round(quantity, UnitsOfMeasure.MaxDecimalPlaces) != quantity)
+            throw new DomainException("A quantity has no more decimal places than any unit allows.");
         if (unitPrice.Currency != _currency)
             throw new DomainException("All lines must share the order currency.");
 
@@ -111,7 +114,7 @@ public sealed class Order : AggregateRoot<OrderId>
     {
         EnsureStatus(OrderStatus.AwaitingPayment);
         Status = OrderStatus.Confirmed;
-        // Total and Lines are required by the V1.OrderConfirmed contract (§9.1);
+        // Total and Lines are required by the V2.OrderConfirmed contract (§9.1);
         // the mapper has only the event to work from.
         Raise(
             new OrderConfirmedDomainEvent(

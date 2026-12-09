@@ -40,7 +40,7 @@ public readonly record struct Money
         return new Money(left.Amount + right.Amount, left.Currency);
     }
 
-    public static Money operator *(Money money, int quantity)
+    public static Money operator *(Money money, decimal quantity)
     {
         // Otherwise a back door past Of: a negative quantity would construct negative Money.
         if (quantity < 0)

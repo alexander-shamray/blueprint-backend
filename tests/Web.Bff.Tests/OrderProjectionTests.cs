@@ -76,16 +76,14 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
-    public async Task A_fractional_version_2_line_is_refused_and_writes_nothing()
+    public async Task A_fractional_version_2_line_is_stored_as_it_was_sent()
     {
         Guid order = Guid.CreateVersion7();
 
-        await Should.ThrowAsync<ContractMappingException>(() =>
-            ApplyAsync(OrderEvents.PlacedV2(order, _customer, At, quantity: 1.25m)));
-        await Should.ThrowAsync<ContractMappingException>(() =>
-            ApplyAsync(OrderEvents.ConfirmedV2(order, _customer, At, quantity: 1.25m)));
+        await ApplyAsync(OrderEvents.PlacedV2(order, _customer, At, quantity: 1.25m));
+        await ApplyAsync(OrderEvents.ConfirmedV2(order, _customer, At, quantity: 1.25m));
 
-        (await fixture.OrderAsync(order)).ShouldBeNull("the integer column would have stored 1 (ADR-282)");
+        (await fixture.LinesAsync(order)).ShouldHaveSingleItem().Quantity.ShouldBe(1.25m, "ADR-282's column");
     }
 
     [Fact]
@@ -356,7 +354,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
 
         await ApplyAsync(placed);
 
-        (await fixture.LinesAsync(order)).Select(l => (l.LineNumber, l.Quantity)).ShouldBe([(1, 1), (2, 2)]);
+        (await fixture.LinesAsync(order)).Select(l => (l.LineNumber, l.Quantity)).ShouldBe([(1, 1m), (2, 2m)]);
     }
 
     [Theory]

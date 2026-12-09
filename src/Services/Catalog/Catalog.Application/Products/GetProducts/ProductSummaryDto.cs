@@ -14,7 +14,7 @@ public sealed record ProductSummaryDto(
     decimal Amount,
     string Currency,
     DateTimeOffset PublishedAt,
-    int? QuantityAvailable,
+    decimal? QuantityAvailable,
     string Unit,
     decimal? NetContentAmount,
     string? NetContentUnit)

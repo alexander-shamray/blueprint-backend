@@ -15,12 +15,12 @@ public class OrderTests
     private static Address AnAddress() =>
         Address.Of("1 Test Street", null, "Almaty", "050000", "KZ");
 
-    private static (ProductId Product, int Quantity, Money UnitPrice) AnItem(
+    private static (ProductId Product, decimal Quantity, Money UnitPrice) AnItem(
         decimal price = 10m,
-        int quantity = 1) =>
+        decimal quantity = 1) =>
         (ProductId.New(), quantity, Money.Of(price, "EUR"));
 
-    private static Order AnOrder(params (ProductId Product, int Quantity, Money UnitPrice)[] items) =>
+    private static Order AnOrder(params (ProductId Product, decimal Quantity, Money UnitPrice)[] items) =>
         Order.Place(
             new CustomerId(Guid.CreateVersion7()),
             AnAddress(),
@@ -130,6 +130,19 @@ public class OrderTests
     public void Place_refuses_a_non_positive_quantity(int quantity)
     {
         Should.Throw<DomainException>(() => AnOrder((ProductId.New(), quantity, Money.Of(1m, "EUR"))));
+    }
+
+    [Fact]
+    public void Place_keeps_a_fraction_to_the_thousandth_and_refuses_a_finer_one()
+    {
+        Order order = AnOrder((ProductId.New(), 1.255m, Money.Of(19.99m, "EUR")));
+
+        order.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(1.255m);
+        order.Total.Amount.ShouldBe(25.09m);
+
+        // A fourth place would be rounded by the column without a word (ADR-282).
+        Should.Throw<DomainException>(() => AnOrder((ProductId.New(), 1.2555m, Money.Of(1m, "EUR"))))
+            .Message.ShouldBe("A quantity has no more decimal places than any unit allows.");
     }
 
     [Fact]

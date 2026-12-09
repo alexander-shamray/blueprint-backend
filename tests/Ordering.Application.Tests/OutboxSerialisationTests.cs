@@ -164,7 +164,7 @@ public class OutboxSerialisationTests
         private static readonly Money Total = Money.Of(19.99m, "EUR");
 
         private static readonly IReadOnlyList<OrderLineSnapshot> Lines =
-            [new OrderLineSnapshot(ProductId.New(), 2, Money.Of(9.995m, "EUR"))];
+            [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 2.5m, Money.Of(9.995m, "EUR"))];
 
         private static readonly Dictionary<Type, object> Samples = new()
         {

@@ -6,13 +6,13 @@ namespace Inventory.Domain.Stock;
 /// <summary>One count per product, loaded by the admin path only; reservations move it by §7.3's statement.</summary>
 public sealed class StockItem : AggregateRoot<ProductId>
 {
-    public int Available { get; private set; }
-    public int Reserved { get; private set; }
+    public decimal Available { get; private set; }
+    public decimal Reserved { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
     private StockItem() { }
 
-    private StockItem(ProductId id, int available, int reserved, DateTimeOffset now)
+    private StockItem(ProductId id, decimal available, decimal reserved, DateTimeOffset now)
     {
         Id = id;
         Available = available;
@@ -22,12 +22,12 @@ public sealed class StockItem : AggregateRoot<ProductId>
 
     internal static StockItem Rehydrate(
         ProductId product,
-        int available,
-        int reserved,
+        decimal available,
+        decimal reserved,
         DateTimeOffset? updatedAt = null) =>
         new(product, available, reserved, updatedAt ?? DateTimeOffset.MinValue);
 
-    public void SetOnHand(int onHand, DateTimeOffset now)
+    public void SetOnHand(decimal onHand, DateTimeOffset now)
     {
         if (onHand < 0)
             throw new DomainException("On-hand stock cannot be negative.");

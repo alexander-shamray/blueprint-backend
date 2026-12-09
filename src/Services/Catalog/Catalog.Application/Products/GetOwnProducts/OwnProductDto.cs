@@ -16,4 +16,4 @@ public sealed record OwnProductDto(
     string Status,
     bool SuspendedBySource,
     bool SuspendedByOperator,
-    int? QuantityAvailable);
+    decimal? QuantityAvailable);

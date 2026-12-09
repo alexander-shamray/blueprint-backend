@@ -8,7 +8,7 @@ namespace Ordering.Domain.Orders;
 public sealed class OrderLine : Entity<OrderLineId>
 {
     public ProductId ProductId { get; private set; }
-    public int Quantity { get; private set; }
+    public decimal Quantity { get; private set; }
     public Money UnitPrice { get; private set; }
 
     public Money LineTotal => UnitPrice * Quantity;
@@ -16,7 +16,7 @@ public sealed class OrderLine : Entity<OrderLineId>
     // EF Core materialisation only (§5.4).
     private OrderLine() { }
 
-    private OrderLine(OrderLineId id, ProductId productId, int quantity, Money unitPrice)
+    private OrderLine(OrderLineId id, ProductId productId, decimal quantity, Money unitPrice)
     {
         Id = id;
         ProductId = productId;
@@ -25,10 +25,10 @@ public sealed class OrderLine : Entity<OrderLineId>
     }
 
     /// <summary>Internal: only <see cref="Order"/> creates a line; the quantity guard is on <c>AddLine</c>.</summary>
-    internal static OrderLine For(ProductId productId, int quantity, Money unitPrice) =>
+    internal static OrderLine For(ProductId productId, decimal quantity, Money unitPrice) =>
         new(OrderLineId.New(), productId, quantity, unitPrice);
 
-    internal void IncreaseQuantity(int by)
+    internal void IncreaseQuantity(decimal by)
     {
         if (by <= 0)
             throw new DomainException("Quantity must be positive.");

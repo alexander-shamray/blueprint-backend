@@ -19,8 +19,8 @@ internal sealed class StockItemConfiguration : IEntityTypeConfiguration<StockIte
             .HasConversion(id => id.Value, value => new ProductId(value))
             .ValueGeneratedNever();
 
-        builder.Property(s => s.Available).IsRequired().HasQuantityMapping();
-        builder.Property(s => s.Reserved).IsRequired().HasQuantityMapping();
+        builder.Property(s => s.Available).IsRequired().HasQuantityPrecision();
+        builder.Property(s => s.Reserved).IsRequired().HasQuantityPrecision();
         builder.Property(s => s.UpdatedAt).IsRequired();
 
         // §7.3: the admin path is optimistic; the reservation path bypasses
