@@ -1,4 +1,4 @@
-# ADR-292 — A product has a status, and a draft is in no public read, no price quote and no republish (#2521), amending ADR-090
+# ADR-292 — A product has a status, and a draft is in no public read, no price quote and no republish (#2521), amending ADR-090 and ADR-179
 
 **Decision.** `Product` gains `Status`, a `ProductStatus` that is `Draft` or
 `Published`, stored by name in `catalog.Products.Status` with `Published` as
@@ -14,7 +14,8 @@ quote ([§6.5](../06-cqrs.md)). A seller's own reads keep it
 run stages nothing for a draft, withdrawn or not, and a run that names one
 exits non-zero as for an id that matches nothing. The public listing's two
 indexes include the column, so a page still walks its index with no lookup
-([ADR-179](ADR-179-a-listing-orders-index-covers-its-page-and-a-cursors-page-has-its-own-statement-1626.md)).
+([ADR-179](ADR-179-a-listing-orders-index-covers-its-page-and-a-cursors-page-has-its-own-statement-1626.md),
+amended); the seller's index does not, since its read keeps a draft.
 No member of `ProductStatus` is zero, so EF Core never reads a status as
 unset and leaves the column to its default.
 **Why.** The ERP exchange design makes a product a draft until a person

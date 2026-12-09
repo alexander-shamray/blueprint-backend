@@ -49,6 +49,12 @@ next two-machine run to say, and a cache still needs
 refused for the cursor's page: it compiles on every call of the busiest
 read, where a second statement compiles once.
 
+**Amended by
+[ADR-292](ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090-and-adr-179.md)**:
+the public listing's two indexes also include `Status`, which their reads
+filter on, and the seller's index does not, so it is no longer "the same as
+the first". The include lists in force are `AddProductStatus`'s.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
