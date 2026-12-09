@@ -32,6 +32,11 @@ the keys outside the chart gets none unasked. The render checks the limit's
 form and not its bound: one past `ErasureRequest.MaxRetentionLimit` renders,
 and the host refuses to start on it.
 
+**Amended by
+[ADR-289](ADR-289-an-unset-workers-retention-limit-is-refused-at-start-once-a-workers-holder-is-named-2584-amending-adr-287.md)**:
+the host requires the limit too once a worker's holder is named, and refuses to
+start without it, so the render is no longer the only check.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
