@@ -30,7 +30,7 @@ internal static class IdentifierRules
                 $"'{{PropertyName}}' must each be 1 to {ProductBarcode.MaxLength} visible characters with no space " +
                 "at either end.");
 
-    public static void ShelfLife<T>(AbstractValidator<T> validator, Expression<Func<T, int?>> days) =>
+    public static void ShelfLifeMargin<T>(AbstractValidator<T> validator, Expression<Func<T, int?>> days) =>
         validator.RuleFor(days).InclusiveBetween(0, Product.MaxShelfLifeMarginDays);
 
     private static void Text<T>(AbstractValidator<T> validator, Expression<Func<T, string?>> text, int maxLength) =>

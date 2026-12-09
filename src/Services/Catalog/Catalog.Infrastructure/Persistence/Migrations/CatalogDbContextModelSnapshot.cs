@@ -33,6 +33,14 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("Brand")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Composition")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<string>("Description")
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
@@ -76,6 +84,9 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("SellerId");
 
+                    b.Property<int?>("ShelfLifeDays")
+                        .HasColumnType("int");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -115,6 +126,20 @@ namespace Catalog.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("WithdrawnAt")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "NetContent", "Catalog.Domain.Products.Product.NetContent#NetContent", b1 =>
+                        {
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(9, 3)
+                                .HasColumnType("decimal(9,3)")
+                                .HasColumnName("NetContentAmount");
+
+                            b1.Property<string>("Unit")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .HasColumnType("nvarchar(3)")
+                                .HasColumnName("NetContentUnit");
+                        });
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Price", "Catalog.Domain.Products.Product.Price#Money", b1 =>
                         {

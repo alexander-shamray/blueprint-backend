@@ -7,6 +7,7 @@ using Catalog.Application.Products.GetProducts;
 using Catalog.Application.Products.IdentifyProduct;
 using Catalog.Application.Products.PublishDraft;
 using Catalog.Application.Products.PublishProduct;
+using Catalog.Application.Products.SetAttributes;
 using Catalog.Application.Products.SetShelfLifeMargin;
 using Catalog.Application.Products.SetSuspension;
 using Catalog.Application.Products.WithdrawProduct;
@@ -168,6 +169,39 @@ public static class ProductEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("SetShelfLifeMargin");
 
+        // ADR-295's attributes, each member whole as the identifiers' are; a draft's as well as a published one's.
+        group
+            .MapPut(
+                "/{id:guid}/attributes",
+                async (Guid id, SetAttributesRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new SetAttributesCommand(
+                            request.CommandId,
+                            id,
+                            request.Brand,
+                            request.Composition,
+                            request.NetContentAmount,
+                            request.NetContentUnit,
+                            request.ShelfLifeDays),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Write)
+            .Idempotent<SetAttributesCommand>()
+            .WithRequestExample(
+                new SetAttributesRequest(
+                    Guid.Parse("0199b0c4-d9fb-7c4a-8f13-b13c5d6e7f80"),
+                    "Hollow Oak",
+                    "Turned walnut, brass, cotton-braided cable.",
+                    1.8m,
+                    "KGM",
+                    null))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("SetAttributes");
+
         // ADR-074's withdrawal: POST, which catalog-write already routes, and keyed as ChangePrice is.
         group
             .MapPost(
@@ -286,6 +320,15 @@ public sealed record IdentifyProductRequest(
 
 // int? for the same reason: `{}` must be a 400, not a margin of none.
 public sealed record SetShelfLifeMarginRequest(Guid CommandId, int? Days);
+
+// Every member optional, since a null clears it (ADR-295).
+public sealed record SetAttributesRequest(
+    Guid CommandId,
+    string? Brand,
+    string? Composition,
+    decimal? NetContentAmount,
+    string? NetContentUnit,
+    int? ShelfLifeDays);
 
 // The product is the route's, so the body carries the key alone.
 public sealed record WithdrawProductRequest(Guid CommandId);

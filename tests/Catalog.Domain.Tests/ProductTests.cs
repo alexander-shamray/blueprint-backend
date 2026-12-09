@@ -610,4 +610,66 @@ public class ProductTests
         withdrawn.Withdraw(Now);
         Should.Throw<DomainException>(() => withdrawn.SetSuspended(SuspensionSide.Source, true, Now));
     }
+
+    [Fact]
+    public void A_published_products_attributes_are_set_whole_and_raise_the_caches_event_once()
+    {
+        Product product = Sold();
+        product.ClearDomainEvents();
+        NetContent content = NetContent.Of(250m, NetContent.Gram);
+
+        product.SetAttributes("Hollow Oak", "Walnut.\nBrass.", content, 365, Now.AddMinutes(1));
+        product.SetAttributes("Hollow Oak", "Walnut.\nBrass.", content, 365, Now.AddMinutes(2));
+
+        product.Brand.ShouldBe("Hollow Oak");
+        product.Composition.ShouldBe("Walnut.\nBrass.");
+        product.NetContent.ShouldBe(content);
+        product.ShelfLifeDays.ShouldBe(365);
+        product.DomainEvents.ShouldHaveSingleItem().ShouldBe(
+            new ProductAttributesChangedDomainEvent(product.Id, Now.AddMinutes(1)),
+            "the same set again changes nothing a cache holds");
+
+        product.SetAttributes(null, null, null, null, Now.AddMinutes(3));
+
+        product.Brand.ShouldBeNull();
+        product.NetContent.ShouldBeNull();
+        product.DomainEvents.Count.ShouldBe(2);
+        product.LastEventAt.ShouldBe(Now, "a local event is not one ADR-075 orders");
+    }
+
+    [Fact]
+    public void A_drafts_attributes_raise_nothing_and_a_withdrawn_products_are_refused()
+    {
+        Product draft = Drafted();
+
+        draft.SetAttributes("Hollow Oak", null, null, 30, Now);
+
+        draft.Brand.ShouldBe("Hollow Oak");
+        draft.DomainEvents.ShouldBeEmpty();
+
+        Product withdrawn = Sold();
+        withdrawn.Withdraw(Now);
+        Should.Throw<DomainException>(() => withdrawn.SetAttributes("Hollow Oak", null, null, null, Now));
+    }
+
+    [Theory]
+    [InlineData("", null, null)]
+    [InlineData(null, "", null)]
+    [InlineData(null, null, 0)]
+    [InlineData(null, null, Product.MaxShelfLifeDays + 1)]
+    public void An_attribute_out_of_its_bound_is_a_bug_the_aggregate_refuses(
+        string? brand,
+        string? composition,
+        int? days)
+    {
+        Should.Throw<DomainException>(() => Sold().SetAttributes(brand, composition, null, days, Now));
+    }
+
+    [Fact]
+    public void A_default_net_content_or_a_long_brand_is_a_bug_the_aggregate_refuses()
+    {
+        Should.Throw<DomainException>(() => Sold().SetAttributes(null, null, default(NetContent), null, Now));
+        Should.Throw<DomainException>(
+            () => Sold().SetAttributes(new string('b', Product.MaxBrandLength + 1), null, null, null, Now));
+    }
 }

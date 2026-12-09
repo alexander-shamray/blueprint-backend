@@ -12,6 +12,6 @@ public sealed class SetShelfLifeMarginValidator : AbstractValidator<SetShelfLife
         RuleFor(x => x.ProductId).NotEmpty();
 
         RuleFor(x => x.Days).NotNull();
-        IdentifierRules.ShelfLife(this, x => x.Days);
+        IdentifierRules.ShelfLifeMargin(this, x => x.Days);
     }
 }
