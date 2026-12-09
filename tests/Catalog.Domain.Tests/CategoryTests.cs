@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Catalog.Domain.Tests;
 
-/// <summary>ADR-297's tree, tested §12.3's way: no dependencies and no doubles.</summary>
+/// <summary>ADR-298's tree, tested §12.3's way: no dependencies and no doubles.</summary>
 public class CategoryTests
 {
     [Fact]

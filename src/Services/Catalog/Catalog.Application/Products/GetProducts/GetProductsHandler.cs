@@ -7,8 +7,8 @@ namespace Catalog.Application.Products.GetProducts;
 
 /// <summary>
 /// §6.5's read side over the write tables with Inventory's projected level (§6.1, §3.2), a keyset seek per ordering
-/// tied on <c>Id</c>, narrowed by ADR-073's search and ADR-297's category, with no withdrawn product or draft
-/// (ADR-074, ADR-292); each row carries its price per kilogram or litre (ADR-295, ADR-297).
+/// tied on <c>Id</c>, narrowed by ADR-073's search and ADR-298's category, with no withdrawn product or draft
+/// (ADR-074, ADR-292); each row carries its price per kilogram or litre (ADR-295, ADR-298).
 /// </summary>
 public sealed class GetProductsHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetProductsQuery, CursorPage<ProductSummaryDto>>

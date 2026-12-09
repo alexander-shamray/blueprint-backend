@@ -1,4 +1,4 @@
-# ADR-297 — The catalogue has one category tree the operator keeps, and the listing narrows to a category and prices a kilogram (#2498), amending ADR-073, ADR-179 and ADR-295
+# ADR-298 — The catalogue has one category tree the operator keeps, and the listing narrows to a category and prices a kilogram (#2498), amending ADR-073, ADR-179 and ADR-295
 
 **Decision.** Catalog keeps one tree of `Category`, each a name on a product
 name's rules up to `Category.MaxNameLength` and a parent, null for a root,

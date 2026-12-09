@@ -3,7 +3,7 @@ using Common.Application;
 
 namespace Catalog.Application.Categories.CreateCategory;
 
-/// <summary>Checks the tree's bounds and the sibling's name, and adds the node (ADR-297).</summary>
+/// <summary>Checks the tree's bounds and the sibling's name, and adds the node (ADR-298).</summary>
 /// <remarks>The permission is the endpoint's: the tree is the operator's, and no caller owns a node (§11.4).</remarks>
 public sealed class CreateCategoryHandler(ICategoryRepository categories)
     : ICommandHandler<CreateCategoryCommand, Result<Guid>>
