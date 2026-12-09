@@ -1,0 +1,35 @@
+name: Phone sign-in
+
+# ADR-301's Keycloak extension, built and unit-tested on every change to it.
+# Its own workflow, on broker-permissions.yml's reasoning: path filtering is
+# per-workflow, and the solution build never reads this Java tree. The image's
+# build stage runs the Maven suite, so building the Dockerfile is the test,
+# with no JDK or Maven on the runner and the pins the image itself uses. The
+# integration suite against Keycloak runs in ci.yml's integration stage.
+on:
+  pull_request:
+    paths:
+      - 'deploy/keycloak/phone-sign-in/**'
+      - '.github/workflows/phone-sign-in.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/keycloak/phone-sign-in/**'
+      - '.github/workflows/phone-sign-in.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-sign-in-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the image, running the unit suite in its build stage
+        run: docker build --progress plain --tag phone-sign-in:ci deploy/keycloak/phone-sign-in

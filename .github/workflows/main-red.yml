@@ -21,6 +21,7 @@ on:
       - Helm
       - Object store
       - Observability
+      - Phone sign-in
       - Realm
     types: [completed]
     branches: [main]
