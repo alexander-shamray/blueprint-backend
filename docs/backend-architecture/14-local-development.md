@@ -52,8 +52,10 @@ which holds the rest.
 Redis instances [§8.1](08-caching-redis.md) keeps apart because eviction policy
 cannot be shared, the broker, the object store of
 [ADR-106](adr/ADR-106-an-s3-compatible-object-store-for-product-images-the-bff-issues-a-pre-signed-upload-url-472.md)
-with its edge, Keycloak, the OpenTelemetry collector and Grafana, with the
-volumes that outlive a `down`. It pins every image's tag.
+with its edge, Keycloak, the SMS simulator every text the stack sends goes
+through, the OpenTelemetry collector and Grafana, with the volumes that
+outlive a `down`. It pins every image's tag, or builds the image from a
+Dockerfile that does.
 Both Redis instances read `deploy/compose/redis/users.conf`, §8.1's
 per-service ACL users: each service's user reaches its own prefix only, and the
 default user may `PING` and nothing else. The file also includes any `.conf`
@@ -136,8 +138,8 @@ outlives the response's `expiresAt` asks step 1 again. The store is ready when
 fields to `/bff/v1/saved-address` with the same token, and a `GET` there reads
 it back.
 
-**The broker is built rather than pulled, and it is the one infrastructure
-service that is.** `deploy/compose/rabbitmq/Dockerfile` adds the delayed
+**The broker is built rather than pulled, as Keycloak is (below).**
+`deploy/compose/rabbitmq/Dockerfile` adds the delayed
 message exchange plugin §9.6's saga timeouts are scheduled through
 ([ADR-021](adr/ADR-021-saga-timeouts-are-scheduled-by-the-broker.md)), pinned
 by digest; the base image is an official tag, one line inside it. A broker
@@ -217,6 +219,18 @@ no HTTP client, and that is the form Keycloak's own documentation gives.
 Without a healthcheck `up --wait` returns when the process launches rather
 than when the realm is importable, and the first token request races the
 import.
+
+**Keycloak is built rather than pulled, so that it carries the telephone
+sign-in.** `deploy/keycloak/phone-sign-in/Dockerfile` builds
+[ADR-301](adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)'s
+authenticator in a Maven image pinned by digest, running its unit tests on the
+way, and copies the JAR into the Keycloak image its last `FROM` names: that
+line is Keycloak's pin, which the suites read through
+`ComposeImage.Keycloak()`.
+The authenticator's provider options name the SMS simulator below, over the
+plain HTTP only `start-dev` accepts, with its local key `local-dev-sms` and the
+one calling code `999`, which the simulator's scripted numbers use and E.164
+gives no country, so no code the stack sends reaches a real telephone.
 
 **An Android emulator reaches Keycloak as `localhost:8080`, through
 `adb reverse tcp:8080 tcp:8080`, and not as `10.0.2.2:8080`.** Keycloak's
@@ -470,10 +484,12 @@ and anywhere else the host refuses plain HTTP and a missing key
 ([§15.4](15-cicd-deployment.md)). The image's tag is the WireMock.Net pin, and
 a test holds the two equal.
 
-**The SMS provider is a simulator of the same kind.** It is in the same unit at
-`sms-simulator:80`, serves `docs/protocols/sms-provider-v1.yaml`, answers by the
-number's prefix (`deploy/compose/sms-simulator/README.md`), and publishes
-`127.0.0.1:5193` for its request log. Its local defaults are `Sms__BaseUrl`
+**The SMS provider is a simulator of the same kind.** It is in
+`infrastructure.yml` rather than the unit whose notices it serves, since
+Keycloak sends its sign-in codes through it too, at `sms-simulator:80`. It
+serves `docs/protocols/sms-provider-v1.yaml`, answers by the number's prefix
+(`deploy/compose/sms-simulator/README.md`), and publishes `127.0.0.1:5193`
+for its request log. Its local defaults are `Sms__BaseUrl`
 on that address and `Sms__ApiKey` `local-dev-sms`, which the simulator ignores
 ([ADR-270](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
 
