@@ -1,0 +1,359 @@
+package blueprint.phonesignin;
+
+import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.Response;
+import java.io.IOException;
+import java.text.MessageFormat;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.UUID;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import org.keycloak.authentication.AuthenticationFlowContext;
+import org.keycloak.authentication.Authenticator;
+import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.KeyUse;
+import org.keycloak.crypto.KeyWrapper;
+import org.keycloak.forms.login.LoginFormsProvider;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.SingleUseObjectProvider;
+import org.keycloak.models.UserModel;
+import org.keycloak.models.credential.PasswordCredentialModel;
+import org.keycloak.protocol.oidc.endpoints.AuthorizationEndpoint;
+import org.keycloak.sessions.AuthenticationSessionModel;
+import org.keycloak.theme.Theme;
+
+/**
+ * Sign-in by telephone number and one-time code (ADR-301): an alternative ahead of the forms in the browser flow,
+ * shown only to a request carrying sign_in=phone and otherwise reported attempted, so the password sign-in is
+ * reached exactly as before. It holds no password, issues no token and keeps no session: each is Keycloak's.
+ */
+final class PhoneSignInAuthenticator implements Authenticator {
+
+    static final String NUMBER_ATTRIBUTE = "phoneNumber";
+    static final String VERIFIED_ATTRIBUTE = "phoneNumberVerified";
+
+    /** The request parameter, which Keycloak keeps as a client note of the authentication session. */
+    static final String REQUEST_NOTE = AuthorizationEndpoint.LOGIN_SESSION_NOTE_ADDITIONAL_REQ_PARAMS_PREFIX + "sign_in";
+
+    private static final String NUMBER_PAGE = "phone-sign-in-number.ftl";
+    private static final String CODE_PAGE = "phone-sign-in-code.ftl";
+
+    private static final String NOTE_NUMBER = "phone-sign-in.number";
+    private static final String NOTE_HASH = "phone-sign-in.hash";
+    private static final String NOTE_SALT = "phone-sign-in.salt";
+    private static final String NOTE_EXPIRES = "phone-sign-in.expires";
+    private static final String NOTE_ATTEMPTS = "phone-sign-in.attempts";
+    private static final String NOTE_SENT = "phone-sign-in.sent";
+
+    private final Settings settings;
+    private final SmsSender sender;
+
+    PhoneSignInAuthenticator(Settings settings, SmsSender sender) {
+        this.settings = settings;
+        this.sender = sender;
+    }
+
+    @Override
+    public void authenticate(AuthenticationFlowContext context) {
+        AuthenticationSessionModel auth = context.getAuthenticationSession();
+        if (!settings.enabled() || !"phone".equals(auth.getClientNote(REQUEST_NOTE))) {
+            context.attempted();
+            return;
+        }
+
+        clear(auth);
+        context.challenge(numberPage(context, null, null));
+    }
+
+    @Override
+    public void action(AuthenticationFlowContext context) {
+        MultivaluedMap<String, String> form = context.getHttpRequest().getDecodedFormParameters();
+        AuthenticationSessionModel auth = context.getAuthenticationSession();
+
+        if (form.containsKey("use-password")) {
+            clear(auth);
+            context.attempted();
+        } else if (form.containsKey("resend")) {
+            String number = auth.getAuthNote(NOTE_NUMBER);
+            if (number == null)
+                context.challenge(numberPage(context, null, null));
+            else
+                send(context, number);
+        } else if (form.containsKey("code")) {
+            verify(context, form.getFirst("code"));
+        } else {
+            String typed = form.getFirst(NUMBER_ATTRIBUTE);
+            Optional<String> number = PhoneNumbers.normalise(typed);
+            if (number.isEmpty())
+                context.challenge(numberPage(context, typed, "phoneSignInInvalidNumber"));
+            else if (!PhoneNumbers.inCountries(number.get(), settings.countryCodes()))
+                context.challenge(numberPage(context, typed, "phoneSignInCountry"));
+            else
+                send(context, number.get());
+        }
+    }
+
+    /** The send of ADR-301's flow: the interval, the three counters, the draw, one PUT and the page it decides. */
+    private void send(AuthenticationFlowContext context, String number) {
+        AuthenticationSessionModel auth = context.getAuthenticationSession();
+        Instant now = Instant.now();
+
+        String sent = auth.getAuthNote(NOTE_SENT);
+        if (sent != null && number.equals(auth.getAuthNote(NOTE_NUMBER))
+            && now.isBefore(Instant.ofEpochSecond(Long.parseLong(sent)).plus(settings.resendInterval()))) {
+            context.challenge(codePage(context, number, auth.getAuthNote(NOTE_HASH) == null, "phoneSignInWait"));
+            return;
+        }
+
+        Limits limits;
+        try {
+            limits = limits(context);
+        } catch (IllegalStateException e) {
+            context.getEvent().detail("reason", "no realm HMAC key").error("phone_sign_in_unavailable");
+            context.challenge(numberPage(context, number, "phoneSignInUnavailable"));
+            return;
+        }
+
+        if (!limits.admit(number, address(context), settings, now)) {
+            clear(auth);
+            context.getEvent().error("phone_sign_in_limited");
+            context.challenge(numberPage(context, number, "phoneSignInLimited"));
+            return;
+        }
+
+        String code = Codes.draw(settings.codeLength());
+        Instant expires = now.plus(settings.codeLifespan());
+
+        SmsSender.Outcome outcome = sender.send(number, smsText(context, code), expires);
+        switch (outcome) {
+            case ACCEPTED -> {
+                String salt = Codes.salt();
+                auth.setAuthNote(NOTE_NUMBER, number);
+                auth.setAuthNote(NOTE_SALT, salt);
+                auth.setAuthNote(NOTE_HASH, Codes.hash(code, salt));
+                auth.setAuthNote(NOTE_EXPIRES, Long.toString(expires.getEpochSecond()));
+                auth.setAuthNote(NOTE_ATTEMPTS, "0");
+                auth.setAuthNote(NOTE_SENT, Long.toString(now.getEpochSecond()));
+                context.challenge(codePage(context, number, false, null));
+            }
+            case REFUSED -> {
+                clear(auth);
+                context.challenge(numberPage(context, number, "phoneSignInUndeliverable"));
+            }
+            case KEY_REFUSED -> {
+                clear(auth);
+                context.getEvent().detail("reason", "sms-api-key refused").error("phone_sign_in_unavailable");
+                context.challenge(numberPage(context, number, "phoneSignInUnavailable"));
+            }
+            case UNAVAILABLE -> {
+                clear(auth);
+                context.challenge(numberPage(context, number, "phoneSignInUnavailable"));
+            }
+        }
+    }
+
+    private void verify(AuthenticationFlowContext context, String typed) {
+        AuthenticationSessionModel auth = context.getAuthenticationSession();
+        String number = auth.getAuthNote(NOTE_NUMBER);
+        String hash = auth.getAuthNote(NOTE_HASH);
+
+        if (number == null) {
+            context.challenge(numberPage(context, null, null));
+            return;
+        }
+
+        if (hash == null) {
+            context.challenge(codePage(context, number, true, "phoneSignInVoided"));
+            return;
+        }
+
+        long left = Long.parseLong(auth.getAuthNote(NOTE_EXPIRES)) - Instant.now().getEpochSecond();
+        if (left <= 0) {
+            voidCode(auth);
+            context.challenge(codePage(context, number, true, "phoneSignInExpired"));
+            return;
+        }
+
+        if (!limits(context).takeAttempt(auth.getAuthNote(NOTE_SALT), settings.codeAttempts(), left)) {
+            voidCode(auth);
+            context.challenge(codePage(context, number, true, "phoneSignInVoided"));
+            return;
+        }
+
+        if (!Codes.matches(typed, auth.getAuthNote(NOTE_SALT), hash)) {
+            int attempts = Integer.parseInt(auth.getAuthNote(NOTE_ATTEMPTS)) + 1;
+            auth.setAuthNote(NOTE_ATTEMPTS, Integer.toString(attempts));
+            context.getEvent().error("invalid_phone_sign_in_code");
+
+            if (attempts >= settings.codeAttempts()) {
+                voidCode(auth);
+                context.challenge(codePage(context, number, true, "phoneSignInVoided"));
+            } else {
+                context.challenge(codePage(context, number, false, "phoneSignInWrongCode"));
+            }
+
+            return;
+        }
+
+        signIn(context, number);
+    }
+
+    /** ADR-301's table of who holds the number, asked only once the code has proved the number is the caller's. */
+    private void signIn(AuthenticationFlowContext context, String number) {
+        KeycloakSession session = context.getSession();
+        RealmModel realm = context.getRealm();
+
+        List<UserModel> holders = session.users()
+            .searchForUserByUserAttributeStream(realm, NUMBER_ATTRIBUTE, number)
+            .limit(2)
+            .toList();
+
+        if (holders.size() > 1) {
+            context.getEvent().error("phone_number_not_unique");
+            context.challenge(numberPage(context, number, "phoneSignInAmbiguous"));
+            return;
+        }
+
+        UserModel user;
+        if (holders.size() == 1) {
+            user = holders.get(0);
+            if (!"true".equals(user.getFirstAttribute(VERIFIED_ATTRIBUTE))) {
+                context.getEvent().user(user).error("phone_number_unverified");
+                context.challenge(numberPage(context, number, "phoneSignInUnverified"));
+                return;
+            }
+
+            // A code by SMS must not stand in for a factor the holder chose beside their password (ADR-301).
+            if (user.credentialManager().getStoredCredentialsStream()
+                    .anyMatch(credential -> !PasswordCredentialModel.TYPE.equals(credential.getType()))) {
+                context.getEvent().user(user).error("phone_sign_in_second_factor");
+                context.challenge(numberPage(context, number, "phoneSignInSecondFactor"));
+                return;
+            }
+        } else {
+            if (!limits(context).lockCreation(number)) {
+                context.challenge(codePage(context, number, false, "phoneSignInBusy"));
+                return;
+            }
+
+            // Never the number: a username travels in tokens as preferred_username and in Keycloak's own logs.
+            user = session.users().addUser(realm, "phone-" + UUID.randomUUID());
+            user.setEnabled(true);
+            user.setSingleAttribute(NUMBER_ATTRIBUTE, number);
+            user.setSingleAttribute(VERIFIED_ATTRIBUTE, "true");
+            context.getEvent().detail("phone_sign_in", "account made");
+        }
+
+        clear(context.getAuthenticationSession());
+        context.getEvent().detail("auth_method", "phone-sign-in");
+        // A disabled holder is refused by Keycloak itself once the user is set, as any sign-in is.
+        context.setUser(user);
+        context.success();
+    }
+
+    private Limits limits(AuthenticationFlowContext context) {
+        KeyWrapper key = context.getSession().keys().getActiveKey(context.getRealm(), KeyUse.SIG, Algorithm.HS512);
+        if (key == null || key.getSecretKey() == null)
+            throw new IllegalStateException("The realm holds no active HS512 key.");
+
+        SecretKey mac = new SecretKeySpec(key.getSecretKey().getEncoded(), "HmacSHA256");
+        SingleUseObjectProvider objects = context.getSession().singleUseObjects();
+
+        return new Limits(new Limits.Store() {
+            @Override
+            public Map<String, String> get(String k) {
+                return objects.get(k);
+            }
+
+            @Override
+            public void put(String k, long lifespanSeconds, Map<String, String> notes) {
+                objects.put(k, lifespanSeconds, notes);
+            }
+
+            @Override
+            public boolean putIfAbsent(String k, long lifespanSeconds) {
+                return objects.putIfAbsent(k, lifespanSeconds);
+            }
+        }, mac, context.getRealm().getId());
+    }
+
+    private static String address(AuthenticationFlowContext context) {
+        String address = context.getConnection().getRemoteAddr();
+
+        return address == null ? "" : address;
+    }
+
+    private String smsText(AuthenticationFlowContext context, String code) {
+        KeycloakSession session = context.getSession();
+        Locale locale = session.getContext().resolveLocale(null);
+        String pattern = null;
+        try {
+            Properties messages = session.theme().getTheme(Theme.Type.LOGIN).getEnhancedMessages(context.getRealm(), locale);
+            pattern = messages.getProperty("phoneSignInSms");
+        } catch (IOException e) {
+            // The bundle's English below.
+        }
+
+        if (pattern == null)
+            pattern = "{0} is your sign-in code for the shop. Nobody from the shop will ever ask you for it.";
+
+        return MessageFormat.format(pattern, code);
+    }
+
+    /** The number page, with the message keyed by error where there is one; it never says who holds a number. */
+    private static Response numberPage(AuthenticationFlowContext context, String number, String error) {
+        LoginFormsProvider form = context.form().setAttribute(NUMBER_ATTRIBUTE, number == null ? "" : number);
+        if (error != null)
+            form.setError(error);
+
+        return form.createForm(NUMBER_PAGE);
+    }
+
+    /** The code page; a voided code leaves only the links to a new code and to the password sign-in. */
+    private static Response codePage(AuthenticationFlowContext context, String number, boolean voided, String error) {
+        LoginFormsProvider form = context.form()
+            .setAttribute(NUMBER_ATTRIBUTE, number)
+            .setAttribute("codeVoided", voided);
+        if (error != null)
+            form.setError(error);
+
+        return form.createForm(CODE_PAGE);
+    }
+
+    private static void voidCode(AuthenticationSessionModel auth) {
+        auth.removeAuthNote(NOTE_HASH);
+        auth.removeAuthNote(NOTE_SALT);
+        auth.removeAuthNote(NOTE_EXPIRES);
+        auth.removeAuthNote(NOTE_ATTEMPTS);
+    }
+
+    private static void clear(AuthenticationSessionModel auth) {
+        voidCode(auth);
+        auth.removeAuthNote(NOTE_NUMBER);
+        auth.removeAuthNote(NOTE_SENT);
+    }
+
+    @Override
+    public boolean requiresUser() {
+        return false;
+    }
+
+    @Override
+    public boolean configuredFor(KeycloakSession session, RealmModel realm, UserModel user) {
+        return true;
+    }
+
+    @Override
+    public void setRequiredActions(KeycloakSession session, RealmModel realm, UserModel user) {
+    }
+
+    @Override
+    public void close() {
+    }
+}

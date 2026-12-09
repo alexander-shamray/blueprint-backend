@@ -74,6 +74,7 @@ updates:
       - /tests/Shipping.Conformance.Tests
       - /deploy/compose/rabbitmq
       - /deploy/compose/images
+      - /deploy/keycloak/phone-sign-in
     schedule:
       interval: weekly
     commit-message:
@@ -98,6 +99,20 @@ updates:
         update-types: [version-update:semver-minor, version-update:semver-major]
       # Nothing here holds back the collector's -386 tag, read as a build number newer than its release: an
       # ignore's versions take Ruby requirement syntax, which has no wildcard. The mirror's test refuses the bump.
+
+  # ADR-301's Keycloak extension. Its Keycloak modules are provided at the version of the image its Dockerfile's
+  # last stage pins, which PinTest holds them to, so they move with the docker entry's bump of that image and not
+  # on their own. The types are named so that a security update still opens; the rest are build and test tools.
+  - package-ecosystem: maven
+    directory: /deploy/keycloak/phone-sign-in
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      - dependency-name: 'org.keycloak:*'
+        update-types: [version-update:semver-patch, version-update:semver-minor, version-update:semver-major]
 
   # gates.yml is managed (.harness/manifest.json), so its pins move only with a harness
   # sync: a bump here differs from the payload and harness-drift refuses it
