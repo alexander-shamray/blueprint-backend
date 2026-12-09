@@ -2214,12 +2214,12 @@ py -3.12 .github/coverage/domain_coverage.py ./TestResults/unit ./TestResults/in
 ```
 
 **Both flags around the collector are load-bearing.** Without
-`--results-directory` the collector writes under each test project's own
-`TestResults/` rather than the repo root, so the reporter finds nothing; the
-filter is what keeps §4.2's gates out of the instrumented run, for the reason
-the callout below gives. Two invocations rather than one, because the figure
-is a union across §15.1's stages — the paragraph on the union below says why
-— and `docs/testing.md` carries the same block beside every other runner.
+`--results-directory` the collector writes to `TestResults/` where the command
+ran, not to the stage directories the reporter is handed, so it finds nothing;
+the filter is what keeps §4.2's gates out of the instrumented run, for the
+reason the callout below gives. Two invocations rather than one, because the
+figure is a union across §15.1's stages — the paragraph on the union below says
+why — and `docs/testing.md` carries the same block beside every other runner.
 
 The filter keeps the report to `[*.Domain]*`, the Domain assemblies, and CI
 prints the figure to the job summary. **Reported, never gated** — a diagnostic

@@ -485,9 +485,8 @@ py -3.12 .github/coverage/domain_coverage.py ./TestResults/unit ./TestResults/in
 ```
 
 **`--results-directory` is not decoration either.** Without it the collector
-writes under each *test project's* own `TestResults/`, and the reporter,
-which defaults to `./TestResults` at the repo root, finds nothing and exits
-non-zero.
+writes both stages' reports to `TestResults/` where the command ran, and the
+reporter, handed the two stage directories, finds nothing and exits non-zero.
 
 `Directory.Build.props` filters the report to `[*.Domain]*`, the Domain
 assemblies, and the run asks for Cobertura. That is §12.9's "watch coverage
