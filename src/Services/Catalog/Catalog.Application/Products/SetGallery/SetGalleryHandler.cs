@@ -13,6 +13,10 @@ public sealed class SetGalleryHandler(
 {
     public async Task<Result> HandleAsync(SetGalleryCommand command, CancellationToken ct)
     {
+        // Before the load, so a concurrent set waits and then reads this one's gallery: a set changes only the
+        // gallery's rows, which the product's row version never checks (ADR-300).
+        await products.LockAsync(new ProductId(command.ProductId), ct);
+
         Result<Product> loaded = await ProductOwnership.WritableAsync(products, currentUser, command.ProductId, ct);
         if (loaded.IsFailure)
             return Result.Failure(loaded.Error);

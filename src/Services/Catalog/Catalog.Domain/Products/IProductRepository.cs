@@ -8,6 +8,10 @@ public interface IProductRepository
 
     void Add(Product product);
 
+    /// <summary>Holds the product's row until the caller's transaction ends, so a second writer waits.</summary>
+    /// <remarks>For a write to the product's children alone, which its row version never sees (ADR-300).</remarks>
+    Task LockAsync(ProductId id, CancellationToken ct);
+
     /// <summary>Whether one of the seller's products has the identifier, withdrawn ones included.</summary>
     /// <remarks>An answer of no holds until the caller's transaction ends, as the next one's does (ADR-283).</remarks>
     Task<bool> IsExternalIdTakenAsync(SellerId seller, string externalId, CancellationToken ct);

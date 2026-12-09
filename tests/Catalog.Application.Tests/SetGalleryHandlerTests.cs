@@ -110,6 +110,21 @@ public sealed class SetGalleryHandlerTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task Two_concurrent_sets_each_replace_the_gallery_whole_rather_than_merging()
+    {
+        Guid productId = await PublishedAsync();
+        string first = Uploaded();
+        string second = Uploaded();
+
+        Result[] results =
+            await Task.WhenAll(SendAsync(Gallery(productId, first)), SendAsync(Gallery(productId, second)));
+
+        results.ShouldAllBe(r => r.IsSuccess);
+        // The later set read the earlier one's gallery and replaced it, so one image is left, not both.
+        (await OwnAsync(productId)).Gallery.ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public async Task An_upload_beside_the_key_it_was_attached_under_is_refused()
     {
         Guid productId = await PublishedAsync();
