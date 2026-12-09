@@ -1,7 +1,7 @@
 namespace Ordering.Application.Orders;
 
 /// <summary>An order's buyer and whole shipping address, read from <c>ordering.Orders o</c> (ADR-286).</summary>
-/// <remarks>The staff list's buyer (ADR-274) and Shipping's address read, in the order its view binds (ADR-290).</remarks>
+/// <remarks>The staff list's buyer (ADR-274) and the address read, in the order its view binds (ADR-290).</remarks>
 internal static class ShipToColumns
 {
     /// <summary>Indented to sit under a <c>SELECT</c>, each line but the last ending in a comma.</summary>
