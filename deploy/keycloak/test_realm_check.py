@@ -179,6 +179,19 @@ def scope_documents() -> dict:
     }
 
 
+def profile(**overrides) -> dict:
+    """A user profile in which only an administrator edits the two SMS attributes (ADR-270)."""
+    found = {
+        "attributes": [
+            {"name": "email", "permissions": {"edit": ["admin", "user"]}},
+            {"name": "phoneNumber", "permissions": {"edit": ["admin"]}},
+            {"name": "phoneNumberVerified", "permissions": {"edit": ["admin"]}},
+        ],
+    }
+    found.update(overrides)
+    return found
+
+
 def realm(*clients, **overrides) -> dict:
     """A realm document of the shape both an export and the admin API produce.
 
@@ -202,6 +215,7 @@ def realm(*clients, **overrides) -> dict:
         "refreshTokenMaxReuse": 0,
         "clients": client_list,
         **scope_documents(),
+        realm_check.PROFILE_KEY: profile(),
     }
     document.update(overrides)
     return document
@@ -758,6 +772,113 @@ class TheScopeDocuments(Fixture):
         document = realm(browser())
         del document["clientScopes"]
         self.assertIn("carries no clientScopes", self.one(document))
+
+
+class TheUserProfile(Fixture):
+    """Only an administrator writes the two SMS attributes, in the export and in the admin API's answer (ADR-270)."""
+
+    def attributes(self, name: str, edit: object) -> dict:
+        """The compliant profile with one attribute's `permissions.edit` replaced."""
+        found = profile()
+        for attribute in found["attributes"]:
+            if attribute["name"] == name:
+                attribute["permissions"] = {"edit": edit}
+        return found
+
+    def exported(self, text: object) -> dict:
+        """The shipped export with its profile component's JSON string replaced, loaded as the gate loads it."""
+        document = json.loads((realm_check.ROOT / realm_check.COMPOSE_REALM).read_text(encoding="utf-8"))
+        component = document["components"][realm_check.PROFILE_COMPONENT][0]
+        component["config"][realm_check.PROFILE_CONFIG] = [text]
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "realm.json"
+        path.write_text(json.dumps(document), encoding="utf-8")
+        return realm_check.load_realm(path)
+
+    def test_the_shipped_export_holds_it(self):
+        """The subject is the file Compose imports, not a fixture, so this is the control for the cases below."""
+        document = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
+        self.assertEqual(
+            [a["name"] for a in document[realm_check.PROFILE_KEY]["attributes"]
+             if a["name"] in realm_check.SMS_ATTRIBUTES], list(realm_check.SMS_ATTRIBUTES))
+        self.assertEqual(self.problems(document, realm_check.LOCAL), [])
+
+    def test_an_edit_by_the_user_is_caught_on_each_attribute_and_names_it(self):
+        for name in realm_check.SMS_ATTRIBUTES:
+            with self.subTest(name=name):
+                edited = self.attributes(name, ["admin", "user"])
+                found = self.one(realm(browser(), **{realm_check.PROFILE_KEY: edited}))
+                self.assertIn(name, found)
+                self.assertIn("ADR-270", found)
+
+    def test_an_edit_by_nobody_or_no_permissions_is_refused_because_the_contact_read_gets_no_number(self):
+        for edit in ([], None, "admin", ["user"], [None]):
+            with self.subTest(edit=edit):
+                self.assertIn("phoneNumber", self.one(
+                    realm(browser(), **{realm_check.PROFILE_KEY: self.attributes("phoneNumber", edit)})))
+
+    def test_an_undeclared_attribute_under_a_policy_a_user_writes_through_is_caught(self):
+        found = profile(unmanagedAttributePolicy="ENABLED")
+        found["attributes"] = [a for a in found["attributes"] if a["name"] != "phoneNumberVerified"]
+        self.assertIn("phoneNumberVerified", self.one(realm(browser(), **{realm_check.PROFILE_KEY: found})))
+
+    def test_enabled_does_no_harm_while_both_attributes_are_declared(self):
+        self.assertEqual(self.problems(realm(browser(), **{
+            realm_check.PROFILE_KEY: profile(unmanagedAttributePolicy="ENABLED")})), [])
+
+    def test_the_policies_only_an_administrator_writes_through_are_accepted_and_an_unknown_one_is_not(self):
+        for policy, held in (("DISABLED", True), ("ADMIN_VIEW", True), ("ADMIN_EDIT", True), (None, True),
+                             ("enabled", False), ("PUBLIC", False), (7, False)):
+            with self.subTest(policy=policy):
+                found = {"unmanagedAttributePolicy": policy}
+                self.assertEqual(
+                    self.problems(realm(browser(), **{realm_check.PROFILE_KEY: found})) == [], held)
+
+    def test_a_deployed_realm_with_no_profile_is_refused_and_a_local_one_is_keycloaks_default(self):
+        deployed = realm(browser())
+        del deployed[realm_check.PROFILE_KEY]
+        self.assertIn(realm_check.PROFILE_KEY, self.one(deployed))
+        local = realm(browser(directAccessGrantsEnabled=True))
+        del local[realm_check.PROFILE_KEY]
+        self.assertEqual(self.problems(local, realm_check.LOCAL), [])
+
+    def test_a_profile_that_is_not_an_object_is_refused_rather_than_skipped(self):
+        for found in (None, [], "x", {"attributes": {}}, {"attributes": [None]}):
+            with self.subTest(found=found):
+                self.assertEqual(len(self.problems(realm(browser(), **{realm_check.PROFILE_KEY: found}))), 1)
+
+    def test_an_attribute_declared_twice_is_refused(self):
+        found = profile()
+        found["attributes"].append({"name": "phoneNumber", "permissions": {"edit": ["admin"]}})
+        self.assertIn("2 times", self.one(realm(browser(), **{realm_check.PROFILE_KEY: found})))
+
+    def test_the_export_s_string_is_read_and_an_edit_by_the_user_in_it_is_caught(self):
+        shipped = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
+        self.assertEqual(self.problems(shipped, realm_check.LOCAL), [])
+        text = json.dumps(self.attributes("phoneNumber", ["admin", "user"]))
+        self.assertIn("phoneNumber", self.one(self.exported(text), realm_check.LOCAL))
+
+    def test_an_export_string_that_is_not_json_is_refused_and_its_text_is_not_held(self):
+        document = self.exported("not json, and a-secret-shaped-text")
+        self.assertIsNone(document[realm_check.PROFILE_KEY])
+        self.assertNotIn("a-secret-shaped-text", json.dumps(document))
+        self.assertIn("unreadable", self.one(document, realm_check.LOCAL))
+
+    def test_the_export_component_wins_over_a_profile_key_an_export_never_carries(self):
+        """Otherwise a safe key beside an unsafe component would be the profile judged."""
+        shipped = json.loads((realm_check.ROOT / realm_check.COMPOSE_REALM).read_text(encoding="utf-8"))
+        shipped[realm_check.PROFILE_KEY] = profile()
+        component = shipped["components"][realm_check.PROFILE_COMPONENT][0]
+        component["config"][realm_check.PROFILE_CONFIG] = [json.dumps(self.attributes("phoneNumber", ["user"]))]
+        self.assertIn("phoneNumber", self.one(realm_check.judged(shipped), realm_check.LOCAL))
+
+    def test_only_the_keys_the_check_reads_are_held(self):
+        found = profile(unmanagedAttributePolicy="ADMIN_EDIT", groups=[{"name": "g"}])
+        found["attributes"][0]["validations"] = {"pattern": {"pattern": "x"}}
+        kept = realm_check.judged(realm(browser(), **{realm_check.PROFILE_KEY: found}))[realm_check.PROFILE_KEY]
+        self.assertEqual(set(kept), {"attributes", "unmanagedAttributePolicy"})
+        self.assertEqual(kept["attributes"][0], {"name": "email", "permissions": {"edit": ["admin", "user"]}})
 
 
 class TheTokenWriters(Fixture):
@@ -2252,6 +2373,7 @@ class WhatTheGateHolds(unittest.TestCase):
                                "pkce.code.challenge.method": "S256"},
             }, worker(), contact(), bff()],
             **scope_documents(),
+            realm_check.PROFILE_KEY: profile(),
         }
 
     def test_no_credential_bearing_field_survives_the_projection(self):
