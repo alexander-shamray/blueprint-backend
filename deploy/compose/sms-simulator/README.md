@@ -19,13 +19,16 @@ E.164 assigns to nobody, so no scripted number is anyone's:
 | `+9998…` | `202`, after `SmsHop`'s attempt timeout |
 | any other | `202`, accepted |
 
+A read of any id (`GET`, ADR-294) is answered `200`, `delivered`, whatever the
+key and whether or not the id was ever sent.
+
 The worker reads a number from the user's `phoneNumber` attribute in
 Keycloak, and only while `phoneNumberVerified` is `true`. The realm export
 gives its demo customer one.
 
 It is held to the protocol by the conformance suite,
 [`tests/Notifications.Conformance.Tests/`](../../../tests/Notifications.Conformance.Tests/README.md),
-whose `simulator.profile.json` names the numbers it asks with and the two
+whose `simulator.profile.json` names the numbers it asks with and the three
 rules these mappings cannot keep, each with its reason. A mapping that changes
 the answer to one of those numbers is a change to that profile too.
 

@@ -5,6 +5,7 @@
   },
   "excused": {
     "refusesKey": "The simulator takes any key.",
-    "remembersId": "The simulator keeps no state, so a repeated id is answered by its number again."
+    "remembersId": "The simulator keeps no state, so a repeated id is answered by its number again.",
+    "knowsItsMessages": "The simulator keeps no state, so a read of an id never sent is answered delivered like any other."
   }
 }

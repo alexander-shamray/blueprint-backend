@@ -20,7 +20,10 @@ public enum Flaw
     RemembersARefusedKey,
     AnswersAReplayToAnyKey,
     ForgetsAcceptedIds,
-    ForgetsRefusedIds
+    ForgetsRefusedIds,
+    ReadHasNoStatus,
+    ReadsAnUnknownIdAsDelivered,
+    ReadAnswers204
 }
 
 /// <summary>
@@ -55,6 +58,7 @@ public sealed class ReferenceProvider : IAsyncDisposable
         ReferenceProvider provider = new(app, flaw);
 
         app.MapPut("/v1/messages/{id}", (HttpRequest request, string id) => provider.SendAsync(request, id));
+        app.MapGet("/v1/messages/{id}", (HttpRequest request, string id) => provider.Read(request, id));
 
         await app.StartAsync();
         provider.Address = new Uri(app.Urls.First() + "/");
@@ -104,6 +108,28 @@ public sealed class ReferenceProvider : IAsyncDisposable
                 _answers[id] = (status, answer);
 
             return Results.Json(answer, statusCode: status);
+        }
+    }
+
+    // The document's read: 404 for an id it holds no status under, and the key is asked before the id.
+    private IResult Read(HttpRequest request, string id)
+    {
+        if (!Knows(request))
+            return Results.Unauthorized();
+
+        lock (_gate)
+        {
+            bool accepted = _answers.TryGetValue(id, out (int Status, JsonObject Body) held) &&
+                held.Status == StatusCodes.Status202Accepted;
+            if (!accepted && _flaw != Flaw.ReadsAnUnknownIdAsDelivered)
+                return Results.NotFound();
+
+            return _flaw switch
+            {
+                Flaw.ReadHasNoStatus => Results.Json(new JsonObject()),
+                Flaw.ReadAnswers204 => Results.NoContent(),
+                _ => Results.Json(new JsonObject { ["status"] = accepted ? "accepted" : "delivered" })
+            };
         }
     }
 
