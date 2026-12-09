@@ -14,6 +14,17 @@ public static class ProductErrors
     /// <summary>A withdrawal is final, so neither a second one nor a price change follows it (ADR-074).</summary>
     public static readonly Error Withdrawn = Error.Rule("product.withdrawn", "The product has been withdrawn.");
 
+    /// <summary>The refusal that names the owner of what a bound product's caller tried to change (ADR-283).</summary>
+    public static readonly Error OwnedBySource =
+        Error.Rule(
+            "product.owned_by_source",
+            "The external system this product is bound to owns its price, external identifier, barcodes and " +
+            "accounting name, so they are changed there.");
+
+    /// <summary>Withdrawn products keep theirs, so an identifier names one product for good (ADR-283).</summary>
+    public static readonly Error ExternalIdTaken =
+        Error.Rule("product.external_id_taken", "Another of this seller's products has that external identifier.");
+
     /// <summary>Not the shape the BFF mints, or under another seller's prefix (§10.8).</summary>
     public static readonly Error ImageKeyInvalid =
         Error.Rule("product.image_key_invalid", "The image key is not one this seller's upload returned.");
@@ -27,4 +38,8 @@ public static class ProductErrors
         Error.Rule(
             "product.image_not_an_image",
             "The uploaded file could not be verified as the image its content type declares.");
+
+    /// <summary>One code whichever barcode it was, since the code is a metric's dimension (§10.5).</summary>
+    public static Error BarcodeTaken(string barcode) =>
+        Error.Rule("product.barcode_taken", $"Another of this seller's products has the barcode '{barcode}'.");
 }

@@ -55,7 +55,17 @@ public sealed class PublishProductHandler(
             currentUser.IsAuthenticated ? new SellerId(currentUser.Id) : null,
             command.Unit ?? UnitsOfMeasure.Piece,
             command.QuantityStep ?? Product.DefaultQuantityStep,
-            command.QuantityTolerance ?? Product.DefaultQuantityTolerance);
+            command.QuantityTolerance ?? Product.DefaultQuantityTolerance,
+            command.Barcodes,
+            command.AccountingName,
+            command.MinimumRemainingShelfLifeDays ?? 0);
+
+        if (product.Seller is { } seller &&
+            command.Barcodes is { } barcodes &&
+            await products.FindTakenBarcodeAsync(seller, product.Id, barcodes, ct) is { } taken)
+        {
+            return Result.Failure<Guid>(ProductErrors.BarcodeTaken(taken));
+        }
 
         products.Add(product);
 

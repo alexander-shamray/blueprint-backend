@@ -44,6 +44,8 @@ public sealed class ProductsSchemaTests(ServiceFixture fixture)
                             AND Unit = 'C62'
                             AND QuantityStep = 1
                             AND QuantityTolerance = 0
+                            AND ExternalId IS NULL
+                            AND MinimumRemainingShelfLifeDays = 0
                         """)
                     .SingleAsync(token);
 

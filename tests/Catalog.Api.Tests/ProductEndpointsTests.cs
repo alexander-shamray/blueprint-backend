@@ -523,6 +523,120 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
             .ShouldBe(19.99m);
     }
 
+    private sealed record OwnDetailDto(
+        Guid ProductId,
+        string Name,
+        decimal Amount,
+        DateTimeOffset? WithdrawnAt,
+        string? ExternalId,
+        string? AccountingName,
+        int MinimumRemainingShelfLifeDays,
+        string[] Barcodes);
+
+    /// <summary>A body put under the product, as <paramref name="caller"/> holding <c>catalog:write</c>.</summary>
+    private async Task<HttpResponseMessage> PutAsync(Guid id, string path, object body, Guid? caller = null)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Put, $"/v1/catalog/products/{id}/{path}")
+        {
+            Content = JsonContent.Create(body)
+        };
+        request.Headers.Add(TestAuthHandler.UserHeader, (caller ?? _seller).ToString());
+        request.Headers.Add(TestAuthHandler.PermissionsHeader, CatalogPermissions.Write);
+
+        return await _client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task What_a_seller_sets_on_a_product_its_own_read_answers_and_the_public_one_does_not()
+    {
+        HttpResponseMessage published = await PublishAsync("Walnut desk");
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+
+        HttpResponseMessage identified = await PutAsync(
+            id,
+            "identifiers",
+            new
+            {
+                CommandId = Guid.CreateVersion7(),
+                ExternalId = "000-1742",
+                AccountingName = "DESK WAL",
+                Barcodes = new List<string> { "2", "1" }
+            });
+        HttpResponseMessage margin = await PutAsync(
+            id,
+            "minimum-remaining-shelf-life",
+            new { CommandId = Guid.CreateVersion7(), Days = 5 });
+
+        identified.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        margin.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        HttpResponseMessage own = await GetOwnAsync(_seller, $"/{id}");
+        own.StatusCode.ShouldBe(HttpStatusCode.OK);
+        OwnDetailDto detail = (await own.Content
+            .ReadFromJsonAsync<OwnDetailDto>(TestContext.Current.CancellationToken)).ShouldNotBeNull();
+        detail.ProductId.ShouldBe(id);
+        detail.Name.ShouldBe("Walnut desk");
+        detail.Amount.ShouldBe(10m);
+        detail.WithdrawnAt.ShouldBeNull();
+        detail.ExternalId.ShouldBe("000-1742");
+        detail.AccountingName.ShouldBe("DESK WAL");
+        detail.MinimumRemainingShelfLifeDays.ShouldBe(5);
+        detail.Barcodes.ShouldBe(["1", "2"]);
+
+        string everyone = await _client.GetStringAsync(
+            $"/v1/catalog/products/{id}",
+            TestContext.Current.CancellationToken);
+        everyone.ShouldNotContain("DESK WAL");
+        everyone.ShouldNotContain("000-1742");
+    }
+
+    [Fact]
+    public async Task A_bound_products_price_change_is_a_422_that_names_the_owner()
+    {
+        HttpResponseMessage published = await PublishAsync("Walnut desk");
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+        (await PutAsync(
+                id,
+                "identifiers",
+                new { CommandId = Guid.CreateVersion7(), ExternalId = "000-1742", Barcodes = Array.Empty<string>() }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        HttpResponseMessage response = await PutAsync(
+            id,
+            "price",
+            new { CommandId = Guid.CreateVersion7(), Amount = 24.50m, Currency = "EUR" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        string body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        body.ShouldContain("\"code\":\"product.owned_by_source\"");
+        body.ShouldContain("external system");
+    }
+
+    [Theory]
+    [InlineData("identifiers")]
+    [InlineData("minimum-remaining-shelf-life")]
+    public async Task A_body_that_omits_what_it_sets_is_a_400_and_not_an_empty_value(string path)
+    {
+        HttpResponseMessage published = await PublishAsync("Walnut desk");
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+
+        HttpResponseMessage response = await PutAsync(id, path, new { CommandId = Guid.CreateVersion7() });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task The_own_read_of_another_sellers_product_is_the_404_an_unknown_one_is()
+    {
+        HttpResponseMessage published = await PublishAsync("Walnut desk");
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+
+        (await GetOwnAsync(Guid.CreateVersion7(), $"/{id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await GetOwnAsync(_seller, $"/{Guid.CreateVersion7()}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await _client.GetAsync($"/v1/catalog/products/mine/{id}", TestContext.Current.CancellationToken))
+            .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
     private sealed record OwnPageDto(List<OwnItemDto> Items, string? NextCursor);
 
     private sealed record OwnItemDto(Guid ProductId, string Name, DateTimeOffset? WithdrawnAt);
