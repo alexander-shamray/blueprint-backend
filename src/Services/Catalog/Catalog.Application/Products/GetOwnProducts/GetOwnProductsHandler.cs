@@ -18,14 +18,17 @@ public sealed class GetOwnProductsHandler(IDbConnectionFactory connections, ICur
     private const string Columns =
         """
         SELECT TOP (@Take)
-            ProductId         = p.Id,
-            Name              = p.Name,
-            ThumbnailUrl      = p.ThumbnailUrl,
-            Amount            = p.PriceAmount,
-            Currency          = p.PriceCurrency,
-            PublishedAt       = p.PublishedAt,
-            WithdrawnAt       = p.WithdrawnAt,
-            QuantityAvailable = CAST(s.QuantityAvailable AS int)
+            ProductId           = p.Id,
+            Name                = p.Name,
+            ThumbnailUrl        = p.ThumbnailUrl,
+            Amount              = p.PriceAmount,
+            Currency            = p.PriceCurrency,
+            PublishedAt         = p.PublishedAt,
+            WithdrawnAt         = p.WithdrawnAt,
+            Status              = p.Status,
+            SuspendedBySource   = p.SuspendedBySource,
+            SuspendedByOperator = p.SuspendedByOperator,
+            QuantityAvailable   = CAST(s.QuantityAvailable AS int)
         FROM catalog.Products p
         LEFT JOIN catalog.StockLevels s
             ON s.ProductId = p.Id

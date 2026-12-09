@@ -497,4 +497,117 @@ public class ProductTests
         Should.Throw<DomainException>(
             () => new ProductLocalisation("de", "A", new string('x', Product.MaxDescriptionLength + 1)));
     }
+
+    private static Product Drafted(Money? price = null) => Product.Draft("Walnut desk", price, Now, Seller);
+
+    [Fact]
+    public void A_draft_has_no_price_until_one_is_set_and_raises_nothing_on_the_way()
+    {
+        Product draft = Drafted();
+
+        draft.Status.ShouldBe(ProductStatus.Draft);
+        draft.Price.ShouldBeNull();
+        draft.Seller.ShouldBe(Seller);
+
+        // A draft's currency is not fixed yet, and none of its writes is announced (ADR-292).
+        draft.ChangePrice(Money.Of(19.99m, "EUR"), Now.AddMinutes(1));
+        draft.ChangePrice(Money.Of(21m, "USD"), Now.AddMinutes(2));
+        draft.Identify("000-1742", "LAMP", ["4006381333931"], Now.AddMinutes(3));
+
+        draft.Price.ShouldBe(Money.Of(21m, "USD"));
+        draft.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Publishing_a_draft_raises_ProductPublished_with_what_it_holds_then()
+    {
+        Product draft = Drafted(Money.Of(19.99m, "EUR"));
+        draft.Identify("000-1742", null, ["4006381333931"], Now.AddMinutes(1));
+
+        draft.PublishDraft(Now.AddMinutes(5));
+
+        draft.Status.ShouldBe(ProductStatus.Published);
+        draft.PublishedAt.ShouldBe(Now.AddMinutes(5));
+        ProductPublishedDomainEvent published =
+            draft.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProductPublishedDomainEvent>();
+        published.Price.ShouldBe(Money.Of(19.99m, "EUR"));
+        published.Barcodes.ShouldBe(["4006381333931"]);
+        published.ExternalId.ShouldBe("000-1742", "the draft's binding is announced by its publication");
+        published.OccurredAt.ShouldBe(draft.PublishedAt);
+        draft.LastEventAt.ShouldBe(draft.PublishedAt, "ADR-090 restages no PriceChanged for a fresh publication");
+    }
+
+    [Fact]
+    public void A_draft_with_no_price_a_published_product_and_a_withdrawn_draft_cannot_be_published()
+    {
+        Should.Throw<DomainException>(() => Drafted().PublishDraft(Now));
+        Should.Throw<DomainException>(() => Sold().PublishDraft(Now));
+
+        Product withdrawn = Drafted(Money.Of(1m, "EUR"));
+        withdrawn.Withdraw(Now);
+        Should.Throw<DomainException>(() => withdrawn.PublishDraft(Now));
+    }
+
+    [Fact]
+    public void A_withdrawn_draft_raises_nothing()
+    {
+        Product draft = Drafted();
+
+        draft.Withdraw(Now.AddMinutes(1));
+
+        draft.WithdrawnAt.ShouldNotBeNull();
+        draft.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_draft_needs_a_name_and_a_whole_price_or_none()
+    {
+        Should.Throw<DomainException>(() => Product.Draft(" ", null, Now, Seller));
+        Should.Throw<DomainException>(() => Product.Draft("Desk", default(Money), Now, Seller));
+    }
+
+    [Fact]
+    public void Each_side_lifts_only_its_own_suspension_and_the_combined_answer_is_announced_once_per_change()
+    {
+        Product product = Sold();
+        product.ClearDomainEvents();
+
+        product.SetSuspended(SuspensionSide.Source, true, Now.AddMinutes(1));
+        product.SetSuspended(SuspensionSide.Operator, true, Now.AddMinutes(2));
+        product.SetSuspended(SuspensionSide.Source, false, Now.AddMinutes(3));
+
+        // The operator's flag still holds it, so the source's lift changes nothing a consumer reads (ADR-291).
+        product.IsSuspended.ShouldBeTrue();
+        product.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProductSuspendedDomainEvent>()
+            .OccurredAt.ShouldBe(Now.AddMinutes(1));
+        product.SuspensionChangedAt.ShouldBe(Now.AddMinutes(1));
+
+        product.SetSuspended(SuspensionSide.Operator, false, Now.AddMinutes(4));
+
+        product.IsSuspended.ShouldBeFalse();
+        product.DomainEvents.Count.ShouldBe(2);
+        product.DomainEvents[1].ShouldBeOfType<ProductResumedDomainEvent>().OccurredAt.ShouldBe(Now.AddMinutes(4));
+        product.SuspensionChangedAt.ShouldBe(Now.AddMinutes(4));
+    }
+
+    [Fact]
+    public void A_suspension_stamps_after_the_products_last_event_on_a_clock_behind_it()
+    {
+        Product product = Sold();
+        product.ChangePrice(Money.Of(24.50m, "EUR"), Now.AddMinutes(5));
+
+        product.SetSuspended(SuspensionSide.Operator, true, Now.AddMinutes(1));
+
+        product.SuspensionChangedAt.ShouldBe(Now.AddMinutes(5).AddTicks(1), "ADR-075's order of commits");
+    }
+
+    [Fact]
+    public void A_draft_and_a_withdrawn_product_cannot_be_suspended()
+    {
+        Should.Throw<DomainException>(() => Drafted().SetSuspended(SuspensionSide.Operator, true, Now));
+
+        Product withdrawn = Sold();
+        withdrawn.Withdraw(Now);
+        Should.Throw<DomainException>(() => withdrawn.SetSuspended(SuspensionSide.Source, true, Now));
+    }
 }

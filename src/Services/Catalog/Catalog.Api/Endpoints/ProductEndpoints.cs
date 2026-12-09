@@ -1,12 +1,16 @@
 using Catalog.Application.Products.ChangePrice;
+using Catalog.Application.Products.DraftProduct;
 using Catalog.Application.Products.GetOwnProduct;
 using Catalog.Application.Products.GetOwnProducts;
 using Catalog.Application.Products.GetProduct;
 using Catalog.Application.Products.GetProducts;
 using Catalog.Application.Products.IdentifyProduct;
+using Catalog.Application.Products.PublishDraft;
 using Catalog.Application.Products.PublishProduct;
 using Catalog.Application.Products.SetShelfLifeMargin;
+using Catalog.Application.Products.SetSuspension;
 using Catalog.Application.Products.WithdrawProduct;
+using Catalog.Domain.Products;
 using Common.Application;
 using Common.Web;
 
@@ -57,6 +61,43 @@ public static class ProductEndpoints
                     "A desk lamp on a turned walnut base.\nTakes one E27 bulb, not included.",
                     SampleLocalisations))
             .WithName("PublishProduct");
+
+        // ADR-293's draft, which PUT price, identifiers and the margin then complete before its publication below.
+        group
+            .MapPost(
+                "/drafts",
+                async (DraftProductCommand command, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result<Guid> result = await dispatcher.SendAsync(command, ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Write)
+            .WithRequestExample(
+                new DraftProductCommand(Guid.Parse("0199b0c4-d6a8-7197-8cb3-8e0f2a3b4c5d"), "Walnut desk lamp"))
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("DraftProduct");
+
+        // POST, keyed as the withdrawal is: a draft is published once (ADR-293).
+        group
+            .MapPost(
+                "/{id:guid}/publication",
+                async (Guid id, PublishDraftRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(new PublishDraftCommand(request.CommandId, id), ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Write)
+            .Idempotent<PublishDraftCommand>()
+            .WithRequestExample(new PublishDraftRequest(Guid.Parse("0199b0c4-e7b9-72a8-9dc4-9f1a3b4c5d6e")))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("PublishDraft");
+
+        // ADR-291's two flags, one route each (ADR-293), so neither side's request can reach the other's flag.
+        MapSuspension(group, "source", SuspensionSide.Source, "SetSourceSuspension");
+        MapSuspension(group, "operator", SuspensionSide.Operator, "SetOperatorSuspension");
 
         // §8.4's route: a request record, since the product is the route's and the body carries the rest.
         group
@@ -212,6 +253,25 @@ public static class ProductEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetProduct");
     }
+
+    private static void MapSuspension(RouteGroupBuilder group, string route, SuspensionSide side, string name) =>
+        group
+            .MapPut(
+                $"/{{id:guid}}/suspensions/{route}",
+                async (Guid id, SetSuspensionRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new SetSuspensionCommand(request.CommandId, id, side, request.Suspended),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Write)
+            .Idempotent<SetSuspensionCommand>()
+            .WithRequestExample(new SetSuspensionRequest(Guid.Parse("0199b0c4-f8ca-73b9-8ed5-a02b4c5d6e7f"), true))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName(name);
 }
 
 // decimal? for the reason ChangePriceCommand gives: `{}` must be a 400, not a free product.
@@ -229,3 +289,9 @@ public sealed record SetShelfLifeMarginRequest(Guid CommandId, int? Days);
 
 // The product is the route's, so the body carries the key alone.
 public sealed record WithdrawProductRequest(Guid CommandId);
+
+// The same again for the draft's publication.
+public sealed record PublishDraftRequest(Guid CommandId);
+
+// bool? for the reason SetSuspensionCommand gives: `{}` must be a 400, not a lifted suspension.
+public sealed record SetSuspensionRequest(Guid CommandId, bool? Suspended);

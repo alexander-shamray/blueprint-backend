@@ -23,7 +23,9 @@ internal sealed class CatalogIntegrationEventMapper : IIntegrationEventMapper
         [typeof(ProductPublishedDomainEvent)] = e => ToContract((ProductPublishedDomainEvent)e),
         [typeof(PriceChangedDomainEvent)] = e => ToContract((PriceChangedDomainEvent)e),
         [typeof(ProductDiscontinuedDomainEvent)] = e => ToContract((ProductDiscontinuedDomainEvent)e),
-        [typeof(ProductIdentifiersChangedDomainEvent)] = e => ToContract((ProductIdentifiersChangedDomainEvent)e)
+        [typeof(ProductIdentifiersChangedDomainEvent)] = e => ToContract((ProductIdentifiersChangedDomainEvent)e),
+        [typeof(ProductSuspendedDomainEvent)] = e => ToContract((ProductSuspendedDomainEvent)e),
+        [typeof(ProductResumedDomainEvent)] = e => ToContract((ProductResumedDomainEvent)e)
     };
 
     public IReadOnlyList<object> Map(IReadOnlyList<IDomainEvent> domainEvents)
@@ -63,6 +65,7 @@ internal sealed class CatalogIntegrationEventMapper : IIntegrationEventMapper
         Unit = e.Unit,
         QuantityStep = e.QuantityStep,
         QuantityTolerance = e.QuantityTolerance,
+        ExternalId = e.ExternalId,
         Barcodes = e.Barcodes,
         Names = e.Names
     };
@@ -95,5 +98,22 @@ internal sealed class CatalogIntegrationEventMapper : IIntegrationEventMapper
         ProductId = e.ProductId.Value,
         ExternalId = e.ExternalId,
         Barcodes = e.Barcodes
+    };
+
+    // The product's id alone, as ADR-291 has each carry: a consumer needs only the combined answer.
+    private static ProductSuspended ToContract(ProductSuspendedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.ProductId.Value,
+        OccurredAt = e.OccurredAt,
+        ProductId = e.ProductId.Value
+    };
+
+    private static ProductResumed ToContract(ProductResumedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.ProductId.Value,
+        OccurredAt = e.OccurredAt,
+        ProductId = e.ProductId.Value
     };
 }
