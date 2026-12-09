@@ -1,5 +1,6 @@
 using Common.Contracts.Ordering.V1;
 using static Platform.IntegrationTests.Contracts.SampleValues;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Platform.IntegrationTests.Contracts.Ordering;
 
@@ -37,6 +38,33 @@ internal sealed class OrderingContracts : ContractContext
             ErasedUnder = [Request]
         },
         [typeof(ConfirmedLine)] = () => new ConfirmedLine(Product, 2, 499.99m),
+        [typeof(V2.OrderPlaced)] = () => new V2.OrderPlaced
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            CustomerId = Customer,
+            TotalAmount = 624.99m,
+            AuthorisationAmount = 687.49m,
+            Currency = "EUR",
+            Lines = [new V2.PlacedLine(Line, Product, "KGM", 1.25m, 499.99m)],
+            ErasedUnder = [Request]
+        },
+        [typeof(V2.PlacedLine)] = () => new V2.PlacedLine(Line, Product, "KGM", 1.25m, 499.99m),
+        [typeof(V2.OrderConfirmed)] = () => new V2.OrderConfirmed
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            CustomerId = Customer,
+            TotalAmount = 624.99m,
+            Currency = "EUR",
+            Lines = [new V2.ConfirmedLine(Line, Product, "KGM", 1.25m, 499.99m)],
+            ErasedUnder = [Request]
+        },
+        [typeof(V2.ConfirmedLine)] = () => new V2.ConfirmedLine(Line, Product, "KGM", 1.25m, 499.99m),
         [typeof(OrderCancelled)] = () => new OrderCancelled
         {
             MessageId = Message,
@@ -77,7 +105,9 @@ internal sealed class OrderingContracts : ContractContext
     public override Type[] EventPayloads =>
     [
         typeof(PlacedLine),         // OrderPlaced — exempt, only an event reaches it
-        typeof(ConfirmedLine)       // OrderConfirmed — the same
+        typeof(ConfirmedLine),      // OrderConfirmed — the same
+        typeof(V2.PlacedLine),
+        typeof(V2.ConfirmedLine)
     ];
 
     public override (Type Contract, string Member)[] ApprovedCommandMembers =>
