@@ -3,12 +3,16 @@ using Common.Application;
 using Common.Infrastructure.Outbox;
 using Dapper;
 using Microsoft.Extensions.Options;
+using Notifications.Infrastructure.Sms;
 
 namespace Notifications.Infrastructure.Delivery;
 
 /// <summary>ADR-052's lease and backoff over <c>NotificationLog</c>, in <c>FulfilmentClaims</c>' shape.</summary>
 internal sealed class SendClaims(IDbConnectionFactory connections, IOptions<SendPacingOptions> pacing)
 {
+    /// <summary>What an open breaker parks a row by: its channel, or the second SMS provider (ADR-295).</summary>
+    internal const string Lane = $"(CASE WHEN FellBack = 1 THEN '{SmsHop.FallbackClientName}' ELSE Channel END)";
+
     /// <summary>A pending row due and unleased; the first line repeats the claim index's filter.</summary>
     internal const string Claimable =
         """
@@ -19,16 +23,16 @@ internal sealed class SendClaims(IDbConnectionFactory connections, IOptions<Send
 
     // One statement selects and leases, so two replicas cannot take one row; READPAST skips another's. An empty
     // CorrelationId is the column's default, left by a version that predates it while both run (§7.4), so the row's
-    // order stands in. A channel whose breaker is open is left out (the push design's section 1). The claim index is
-    // named, as reading the pending-order one locks every pending row it looks up (ADR-175).
-    // SendPacingOptions sets the batch and the lease.
+    // order stands in. A channel whose breaker is open is left out (the push design's section 1), and so is a text
+    // whose provider's is, by its Lane. The claim index is named, as reading the pending-order one locks every
+    // pending row it looks up (ADR-175). SendPacingOptions sets the batch and the lease.
     private static readonly string ClaimSql =
         $"""
         WITH claimable AS (
             SELECT TOP (@BatchSize) *
             FROM notifications.NotificationLog WITH (UPDLOCK, READPAST, ROWLOCK, INDEX(IX_NotificationLog_SendClaim))
             WHERE {Claimable}
-                AND Channel NOT IN @Parked
+                AND {Lane} NOT IN @Parked
             ORDER BY NextAttemptAt
         )
         UPDATE claimable
@@ -37,7 +41,7 @@ internal sealed class SendClaims(IDbConnectionFactory connections, IOptions<Send
             COALESCE(NULLIF(inserted.CorrelationId, '{Guid.Empty:D}'), inserted.OrderId) AS CorrelationId,
             inserted.OrderId, inserted.CustomerId, inserted.TemplateKey, inserted.Channel, inserted.Parameters,
             inserted.CreatedAt, inserted.SendStartedAt, inserted.TemplateVersion, inserted.Languages,
-            inserted.TraceParent, inserted.TraceState, inserted.LockedUntil;
+            inserted.TraceParent, inserted.TraceState, inserted.LockedUntil, inserted.FellBack;
         """;
 
     // The dispatcher's ladder, read from its constants so the two cannot drift; the lease drops with it. No count
@@ -60,7 +64,7 @@ internal sealed class SendClaims(IDbConnectionFactory connections, IOptions<Send
             AND LockedUntil = @Lease;
         """;
 
-    /// <summary>Leases due notices of every channel but <paramref name="parked"/>'s.</summary>
+    /// <summary>Leases due notices of every lane but <paramref name="parked"/>'s.</summary>
     public async Task<IReadOnlyList<SendWork>> ClaimAsync(IReadOnlyList<string> parked, CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();

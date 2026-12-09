@@ -34,6 +34,7 @@ public sealed class NotificationLogSchemaTests(ServiceFixture fixture) : IAsyncL
                 "CreatedAt",
                 "CustomerId",
                 "EventId",
+                "FellBack",
                 "Languages",
                 "LockedUntil",
                 "NextAttemptAt",

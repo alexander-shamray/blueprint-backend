@@ -19,6 +19,8 @@ public sealed class SmsRegistrationTests
 {
     private const string Provider = "https://sms.example.invalid/connector";
 
+    private const string Fallback = "https://fallback.example.invalid/";
+
     [Fact]
     public void A_deployment_that_names_no_provider_starts_and_owes_no_sms_notice()
     {
@@ -71,6 +73,69 @@ public sealed class SmsRegistrationTests
         Should
             .Throw<InvalidOperationException>(() => SmsSettings.Registered(Environments.Production, settings))
             .Message.ShouldContain("together or not at all");
+    }
+
+    [Fact]
+    public void A_second_provider_is_a_keyed_channel_on_its_own_client_and_breaker()
+    {
+        using ServiceProvider provider = SmsSettings
+            .Registered(Environments.Production, SmsSettings.At(Provider, Fallback))
+            .BuildServiceProvider();
+
+        provider.GetRequiredKeyedService<ISmsChannel>(SmsHop.FallbackClientName).ShouldNotBeNull();
+        provider.GetRequiredService<IHttpClientFactory>().CreateClient(SmsHop.FallbackClientName).BaseAddress
+            .ShouldBe(new Uri(Fallback));
+        provider.GetRequiredService<IOptionsMonitor<HttpStandardResilienceOptions>>()
+            .Get(SmsHop.FallbackResilienceOptionsName).TotalRequestTimeout.Timeout
+            .ShouldBe(SmsHop.TotalRequestTimeout, "the second runs on the first's budget");
+        provider.GetRequiredService<DeliveryChannels>().All.ShouldBe([ConsentVocabulary.Email, ConsentVocabulary.Sms]);
+    }
+
+    [Fact]
+    public void A_deployment_with_one_provider_has_no_second_to_fall_back_to()
+    {
+        using ServiceProvider provider =
+            SmsSettings.Registered(Environments.Production, SmsSettings.At(Provider)).BuildServiceProvider();
+
+        provider.GetKeyedService<ISmsChannel>(SmsHop.FallbackClientName).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("", "names no first or the same one")]
+    [InlineData(Provider, "names no first or the same one")]
+    [InlineData(Provider + "/", "names no first or the same one")]
+    public void A_second_provider_with_no_first_or_the_first_again_stops_the_host(string first, string message)
+    {
+        Dictionary<string, string?> settings = SmsSettings.At(first, first.Length == 0 ? Fallback : first);
+        if (first.Length == 0)
+            settings[SmsRegistration.ApiKeyKey] = null;
+
+        Should
+            .Throw<InvalidOperationException>(() => SmsSettings.Registered(Environments.Production, settings))
+            .Message.ShouldContain(message);
+    }
+
+    [Theory]
+    [InlineData(SmsRegistration.FallbackBaseUrlKey)]
+    [InlineData(SmsRegistration.FallbackApiKeyKey)]
+    public void Half_the_second_provider_s_setting_stops_the_host(string missing)
+    {
+        Dictionary<string, string?> settings = SmsSettings.At(Provider, Fallback);
+        settings[missing] = " ";
+
+        Should
+            .Throw<InvalidOperationException>(() => SmsSettings.Registered(Environments.Production, settings))
+            .Message.ShouldContain("together or not at all");
+    }
+
+    [Fact]
+    public void A_second_provider_over_plain_http_stops_the_host_outside_development()
+    {
+        Should
+            .Throw<InvalidOperationException>(() => SmsSettings.Registered(
+                Environments.Production,
+                SmsSettings.At(Provider, "http://fallback.example.invalid/")))
+            .Message.ShouldContain(SmsRegistration.FallbackBaseUrlKey);
     }
 
     [Fact]

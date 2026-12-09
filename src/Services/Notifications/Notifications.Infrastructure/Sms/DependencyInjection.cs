@@ -19,20 +19,25 @@ public static class DependencyInjection
     public const string BaseUrlKey = $"{Section}:BaseUrl";
     public const string ApiKeyKey = $"{Section}:ApiKey";
 
+    /// <summary>The second provider's pair, set with the first's and never alone (ADR-295).</summary>
+    public const string FallbackBaseUrlKey = $"{Section}:Fallback:BaseUrl";
+
+    public const string FallbackApiKeyKey = $"{Section}:Fallback:ApiKey";
+
     /// <summary>Registers the channel where an address is named; with none, no SMS notice is written.</summary>
     public static IServiceCollection AddSmsChannel(
         this IServiceCollection services,
         IConfiguration configuration,
         IHostEnvironment environment)
     {
-        Uri? baseAddress = BaseUrl(configuration, environment);
-        string? apiKey = configuration[ApiKeyKey];
+        Uri? baseAddress = Address(configuration, environment, BaseUrlKey, ApiKeyKey);
+        Uri? fallbackAddress = Address(configuration, environment, FallbackBaseUrlKey, FallbackApiKeyKey);
 
-        // Half a setting is a typo, and starting without the channel would hide it (§15.4).
-        if (baseAddress is null != string.IsNullOrWhiteSpace(apiKey))
+        // A second provider with no first would never be asked, and the first again would answer as it did (ADR-295).
+        if (fallbackAddress is not null && (baseAddress is null || fallbackAddress == baseAddress))
         {
             throw new InvalidOperationException(
-                $"{BaseUrlKey} and {ApiKeyKey} are set together or not at all; one of them is missing.");
+                $"{FallbackBaseUrlKey} names a second SMS provider, and {BaseUrlKey} names no first or the same one.");
         }
 
         services.AddSingleton<SmsMetrics>();
@@ -46,10 +51,41 @@ public static class DependencyInjection
         if (baseAddress is null)
             return services;
 
-        services.AddTransient<SmsAttempts>();
+        services.AddTransient<ISmsChannel>(sp => Provider(sp, SmsHop.ClientName, SmsMetrics.Primary));
+        AddProvider(services, SmsHop.ClientName, baseAddress, configuration[ApiKeyKey]!, SmsMetrics.Primary);
 
-        IHttpClientBuilder client = services.AddHttpClient<ISmsChannel, HttpSmsChannel>(
-            SmsHop.ClientName,
+        if (fallbackAddress is not null)
+        {
+            services.AddKeyedTransient<ISmsChannel>(
+                SmsHop.FallbackClientName,
+                (sp, _) => Provider(sp, SmsHop.FallbackClientName, SmsMetrics.Fallback));
+            AddProvider(
+                services,
+                SmsHop.FallbackClientName,
+                fallbackAddress,
+                configuration[FallbackApiKeyKey]!,
+                SmsMetrics.Fallback);
+        }
+
+        return services;
+    }
+
+    private static HttpSmsChannel Provider(IServiceProvider sp, string client, string provider) =>
+        new(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(client),
+            sp.GetRequiredService<SmsMetrics>(),
+            provider);
+
+    // One provider's client: the same budget and the same answers under each, and a breaker of its own.
+    private static void AddProvider(
+        IServiceCollection services,
+        string client,
+        Uri baseAddress,
+        string apiKey,
+        string provider)
+    {
+        IHttpClientBuilder builder = services.AddHttpClient(
+            client,
             http =>
             {
                 http.BaseAddress = baseAddress;
@@ -57,9 +93,9 @@ public static class DependencyInjection
             });
 
         // A followed redirect would replay the number wherever it pointed and take that answer as the send's.
-        client.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        builder.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
-        client.AddStandardResilienceHandler().Configure((HttpStandardResilienceOptions options, IServiceProvider sp) =>
+        builder.AddStandardResilienceHandler().Configure((HttpStandardResilienceOptions options, IServiceProvider sp) =>
         {
             options.TotalRequestTimeout.Timeout = SmsHop.TotalRequestTimeout;
             options.AttemptTimeout.Timeout = SmsHop.AttemptTimeout;
@@ -82,48 +118,63 @@ public static class DependencyInjection
             options.CircuitBreaker.ShouldHandle = args => ValueTask.FromResult(
                 HttpClientResiliencePredicates.IsTransient(args.Outcome) ||
                 (args.Outcome.Result is { } answer && !SmsHop.IsAnswer(answer)));
-            sp.GetRequiredService<SmsBreaker>().Park.Follow(options.CircuitBreaker);
+            SmsBreaker breakers = sp.GetRequiredService<SmsBreaker>();
+            (provider == SmsMetrics.Fallback ? breakers.Fallback : breakers.Park).Follow(options.CircuitBreaker);
 
             // The one place an attempt timeout is distinguishable from the caller cancelling.
             SmsMetrics metrics = sp.GetRequiredService<SmsMetrics>();
             options.AttemptTimeout.OnTimeout = _ =>
             {
-                metrics.Unavailable(SmsFault.Transient);
+                metrics.Unavailable(SmsFault.Transient, provider);
                 return ValueTask.CompletedTask;
             };
         });
 
         // Added after the pipeline, so it is inside it and sees every attempt.
-        client.AddHttpMessageHandler<SmsAttempts>();
+        builder.AddHttpMessageHandler(sp => new SmsAttempts(sp.GetRequiredService<SmsMetrics>(), provider));
+    }
 
-        return services;
+    // Half a pair is a typo, and starting without the provider would hide it (§15.4).
+    private static Uri? Address(
+        IConfiguration configuration,
+        IHostEnvironment environment,
+        string urlKey,
+        string apiKey)
+    {
+        Uri? address = BaseUrl(configuration[urlKey], environment, urlKey, apiKey);
+
+        if (address is null != string.IsNullOrWhiteSpace(configuration[apiKey]))
+        {
+            throw new InvalidOperationException(
+                $"{urlKey} and {apiKey} are set together or not at all; one of them is missing.");
+        }
+
+        return address;
     }
 
     // No message echoes the configured value, since an address can carry user information.
-    private static Uri? BaseUrl(IConfiguration configuration, IHostEnvironment environment)
+    private static Uri? BaseUrl(string? configured, IHostEnvironment environment, string urlKey, string apiKey)
     {
-        string? configured = configuration[BaseUrlKey];
-
         if (string.IsNullOrWhiteSpace(configured))
             return null;
 
         if (!Uri.TryCreate(configured, UriKind.Absolute, out Uri? parsed) ||
             (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp))
         {
-            throw new InvalidOperationException($"{BaseUrlKey} is not an absolute HTTP(S) address.");
+            throw new InvalidOperationException($"{urlKey} is not an absolute HTTP(S) address.");
         }
 
         if (parsed.UserInfo.Length > 0 || parsed.Query.Length > 0 || parsed.Fragment.Length > 0)
         {
             throw new InvalidOperationException(
-                $"{BaseUrlKey} carries user information, a query or a fragment; the credential is {ApiKeyKey} alone.");
+                $"{urlKey} carries user information, a query or a fragment; the credential is {apiKey} alone.");
         }
 
         // HTTPS outside Development, as for the contact read: the body is a customer's number, the key a credential.
         if (!environment.IsDevelopment() && parsed.Scheme != Uri.UriSchemeHttps)
         {
             throw new InvalidOperationException(
-                $"{BaseUrlKey} is plain HTTP outside Development; the provider's key and every number would travel " +
+                $"{urlKey} is plain HTTP outside Development; the provider's key and every number would travel " +
                 "in the clear.");
         }
 

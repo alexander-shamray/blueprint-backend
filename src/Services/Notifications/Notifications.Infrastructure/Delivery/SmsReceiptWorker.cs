@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Notifications.Application.Delivery;
+using Notifications.Application.Preferences;
 using Notifications.Application.Records;
 using Notifications.Application.Sms;
 using Notifications.Infrastructure.Sms;
@@ -54,11 +55,11 @@ public sealed class SmsReceiptWorker(
             new EventId(1, nameof(ClaimFailed)),
             "SMS status claim failed; retrying next tick.");
 
-    private static readonly Action<ILogger, DateTimeOffset?, Exception?> Parked =
-        LoggerMessage.Define<DateTimeOffset?>(
+    private static readonly Action<ILogger, string, DateTimeOffset?, Exception?> Parked =
+        LoggerMessage.Define<string, DateTimeOffset?>(
             LogLevel.Debug,
             new EventId(2, nameof(Parked)),
-            "The SMS provider's breaker is open until {ParkedUntil}; no status is read.");
+            "The {Lane} breaker is open until {ParkedUntil}; no status is read from that provider.");
 
     private static readonly Action<ILogger, Guid, Guid, Exception?> PassFailed =
         LoggerMessage.Define<Guid, Guid>(
@@ -106,6 +107,13 @@ public sealed class SmsReceiptWorker(
             "Backoff for notification {NotificationId} on order {OrderId} failed; its lease lapses and a later pass " +
             "reclaims it.");
 
+    private static readonly Action<ILogger, Guid, Guid, Exception?> HandedOn =
+        LoggerMessage.Define<Guid, Guid>(
+            LogLevel.Information,
+            new EventId(10, nameof(HandedOn)),
+            "The first SMS provider reported notification {NotificationId} on order {OrderId} failed; it is handed " +
+            "to the second.");
+
     public override string SwitchName => Name;
 
     protected override TimeSpan PassInterval => pacing.Value.ReceiptTick;
@@ -141,11 +149,25 @@ public sealed class SmsReceiptWorker(
         if (!sp.GetRequiredService<DeliveryChannels>().Sms)
             throw new InvalidOperationException("An accepted text was claimed and no SMS provider is configured.");
 
-        SmsStatus status = await sp.GetRequiredService<ISmsChannel>().ReadAsync(work.NotificationId, ct);
+        SmsStatus status = await SmsProviders.For(sp, work.FellBack).ReadAsync(work.NotificationId, ct);
 
         if (status == SmsStatus.Awaited)
         {
             if (!await CommitAsync(sp, work, (n, at) => n.ReadAgainAt(at + PollInterval), ct))
+                Outgrown(log, work.NotificationId, work.OrderId, null);
+
+            return false;
+        }
+
+        // A failure is the first provider's last word, so the second may send it without a duplicate; a new processor
+        // is a new send, so the pair is asked again, and a withdrawal ends the text here (ADR-120, ADR-295).
+        if (status == SmsStatus.Failed && SmsProviders.FallsBack(sp, work.FellBack) &&
+            work.CustomerId is { } customer &&
+            (await ConsentChecks.StateAsync(sp, customer, work.TemplateKey, ConsentVocabulary.Sms, ct)).OptedIn)
+        {
+            if (await CommitAsync(sp, work, (n, at) => n.FallBack(at), ct))
+                HandedOn(log, work.NotificationId, work.OrderId, null);
+            else
                 Outgrown(log, work.NotificationId, work.OrderId, null);
 
             return false;
@@ -188,23 +210,17 @@ public sealed class SmsReceiptWorker(
 
     /// <summary>The read pass's steps for <see cref="ClaimPass{TWork, TClaims, TState}"/>.</summary>
     private sealed class ReceiptRows(SmsReceiptWorker worker, IServiceScopeFactory scopes, ILogger log)
-        : ClaimPass<ReceiptWork, ReceiptClaims, bool>(scopes)
+        : ClaimPass<ReceiptWork, ReceiptClaims, IReadOnlyList<string>>(scopes)
     {
-        // An open breaker claims nothing, so the texts keep their next read (§9.7); past the break a read probes.
-        protected override bool Begin(IServiceProvider claimScope)
-        {
-            BreakerPark provider = claimScope.GetRequiredService<SmsBreaker>().Park;
+        // An open breaker claims none of its provider's texts, so they keep their next read (§9.7); past the break a
+        // read probes.
+        protected override IReadOnlyList<string> Begin(IServiceProvider claimScope) =>
+            claimScope.GetRequiredService<SmsBreaker>().Parked((lane, until) => Parked(log, lane, until, null));
 
-            if (provider.IsOpen)
-                Parked(log, provider.ParkedUntil, null);
-
-            return provider.IsOpen;
-        }
-
-        protected override async Task<IReadOnlyList<ReceiptWork>> ClaimAsync(
+        protected override Task<IReadOnlyList<ReceiptWork>> ClaimAsync(
             ReceiptClaims claims,
-            bool state,
-            CancellationToken rows) => state ? [] : await claims.ClaimAsync(rows);
+            IReadOnlyList<string> state,
+            CancellationToken rows) => claims.ClaimAsync(state, rows);
 
         // A child of the intake that wrote the row, so the read joins the order's trace (§9.4).
         protected override Activity? StartSpan(ReceiptWork work)
@@ -218,7 +234,7 @@ public sealed class SmsReceiptWorker(
         protected override Task<bool> SendAsync(
             IServiceProvider row,
             ReceiptClaims claims,
-            bool state,
+            IReadOnlyList<string> state,
             ReceiptWork work,
             CancellationToken ct) => worker.ReadAsync(row, work, ct);
 
