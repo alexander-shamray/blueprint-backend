@@ -209,7 +209,7 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_NotificationLog_SendClaim")
                         .HasFilter("[Status] = 'Pending'");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("NotificationId"), new[] { "NextAttemptAt", "LockedUntil", "Channel" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("NotificationId"), new[] { "NextAttemptAt", "LockedUntil", "Channel", "FellBack" });
 
                     b.HasIndex("OrderId")
                         .HasDatabaseName("IX_NotificationLog_PendingOrder")
@@ -226,7 +226,7 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                     b.HasIndex(new[] { "NotificationId" }, "IX_NotificationLog_ReceiptClaim")
                         .HasFilter("[Status] = 'Accepted'");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "NotificationId" }, "IX_NotificationLog_ReceiptClaim"), new[] { "NextAttemptAt", "LockedUntil" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "NotificationId" }, "IX_NotificationLog_ReceiptClaim"), new[] { "NextAttemptAt", "LockedUntil", "Channel", "FellBack" });
 
                     b.ToTable("NotificationLog", "notifications");
                 });
