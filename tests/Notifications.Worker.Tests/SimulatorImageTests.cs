@@ -22,7 +22,7 @@ public sealed partial class SimulatorImageTests
             .SingleOrDefault(e => (string?)e.Attribute("Include") == "WireMock.Net")
             ?.Attribute("Version")?.Value;
 
-        MatchCollection images = SimulatorImage().Matches(Unit(root));
+        MatchCollection images = SimulatorImage().Matches(Units(root));
 
         pin.ShouldNotBeNullOrWhiteSpace();
         images.Count.ShouldBe(2, "the push simulator and the SMS one");
@@ -35,14 +35,16 @@ public sealed partial class SimulatorImageTests
     public void A_simulator_publishes_to_loopback_alone(string simulator)
     {
         Match block = SimulatorBlock()
-            .Matches(Unit(RepositoryRoot.Locate()))
+            .Matches(Units(RepositoryRoot.Locate()))
             .Single(m => m.Groups["name"].Value == simulator);
 
         block.Groups["ports"].Value.Split(',').ShouldAllBe(p => p.Trim().StartsWith("\"127.0.0.1:"));
     }
 
-    private static string Unit(string root) =>
-        File.ReadAllText(Path.Combine(root, "deploy", "compose", "services", "notifications.yml"));
+    /// <summary>Notifications' unit and the baseline, which holds the SMS simulator Keycloak sends through too.</summary>
+    private static string Units(string root) =>
+        File.ReadAllText(Path.Combine(root, "deploy", "compose", "services", "notifications.yml"))
+        + File.ReadAllText(Path.Combine(root, "deploy", "compose", "infrastructure.yml"));
 
     [GeneratedRegex(@"^\s*image:\s*sheyenrath/wiremock\.net:(?<tag>\S+)\s*$", RegexOptions.Multiline)]
     private static partial Regex SimulatorImage();

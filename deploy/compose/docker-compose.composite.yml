@@ -38,8 +38,6 @@ services:
     extends: { file: services/notifications.yml, service: mailpit }
   push-simulator:
     extends: { file: services/notifications.yml, service: push-simulator }
-  sms-simulator:
-    extends: { file: services/notifications.yml, service: sms-simulator }
   shipping-migrator:
     extends: { file: services/shipping.yml, service: shipping-migrator }
     depends_on:

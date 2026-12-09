@@ -1,8 +1,8 @@
 # SMS simulator
 
 The SMS provider, simulated: a WireMock.Net server loaded with the mappings
-in `mappings/`, which the adapter's own tests and this Compose unit both
-read. It serves
+in `mappings/`, which the adapter's own tests and Compose's
+`infrastructure.yml` both read. It serves
 [the neutral SMS protocol](../../../docs/protocols/sms-provider-v1.yaml),
 which is the specification; this file is what a person at the keyboard needs.
 
@@ -25,6 +25,12 @@ key and whether or not the id was ever sent.
 The worker reads a number from the user's `phoneNumber` attribute in
 Keycloak, and only while `phoneNumberVerified` is `true`. The realm export
 gives its demo customer one.
+
+Keycloak sends the telephone sign-in's codes here too
+([ADR-301](../../../docs/backend-architecture/adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)),
+and accepts only `+999` numbers, so a code is read from `/__admin/requests`
+below. A `+9992…` number is refused there as the worker's is, and a `+9995…`
+one is asked twice and then told to try later.
 
 It is held to the protocol by the conformance suite,
 [`tests/Notifications.Conformance.Tests/`](../../../tests/Notifications.Conformance.Tests/README.md),
