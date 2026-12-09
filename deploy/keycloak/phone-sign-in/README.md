@@ -1,0 +1,54 @@
+# The telephone sign-in
+
+A Keycloak authenticator of the platform's own: a customer types a number,
+receives a code by SMS and is signed in, with an account made the first time.
+[ADR-301](../../../docs/backend-architecture/adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)
+is the decision and owns every figure, option and refusal; this file is what
+a person building or running it needs.
+
+## Building it
+
+No JDK or Maven is needed. The Dockerfile builds the JAR in a Maven image
+pinned by digest, running the unit tests under `src/test/` on the way, and
+copies it into `/opt/keycloak/providers/` of the Keycloak image its last
+`FROM` names:
+
+```bash
+docker build deploy/keycloak/phone-sign-in
+```
+
+`pom.xml`'s `keycloak.version` and that `FROM` line name one Keycloak, and
+`PinTest` fails the build when they differ, since an extension built against
+one Keycloak and loaded into another fails only at its first sign-in. A
+Keycloak bump moves both in one pull request; Dependabot's Maven entry ignores
+`org.keycloak` for that reason. `PackagingTest` fails the build on a JAR that
+lost its service entry, its templates or a message key.
+
+`.github/workflows/phone-sign-in.yml` runs that build on a change here, and
+Compose builds the same image for its `keycloak` service
+([§14.1](../../../docs/backend-architecture/14-local-development.md)).
+
+## Asking for it
+
+The step sits in the browser flow ahead of the password forms and shows its
+page only to an authorization request that carries `sign_in=phone`. A client
+offers two buttons, each an ordinary authorization request, one of them with
+that parameter. On the Compose stack, open:
+
+```text
+http://localhost:8080/realms/commerce/protocol/openid-connect/auth?client_id=web-app&response_type=code&scope=openid&redirect_uri=http://localhost:5173/&code_challenge=<challenge>&code_challenge_method=S256&sign_in=phone
+```
+
+Any `+999` number is accepted there, and its code is in the SMS simulator's
+journal at `http://localhost:5193/__admin/requests`
+([`sms-simulator/README.md`](../../compose/sms-simulator/README.md)).
+`tests/Keycloak.PhoneSignIn.Tests` drives the same pages against a container.
+
+## What it does not do
+
+- Sign in from the direct-grant flow, or from any flow but a browser's.
+- Let a customer change their number: the user profile keeps that an
+  administrator's (ADR-270).
+- Hand a code to a second SMS provider, or read a text's status.
+- Install itself: no chart deploys Keycloak, so a deployment adds the JAR to
+  its own image and names the provider options there.
