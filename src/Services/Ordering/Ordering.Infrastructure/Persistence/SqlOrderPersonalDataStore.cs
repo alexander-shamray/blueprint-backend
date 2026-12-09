@@ -12,12 +12,14 @@ internal sealed class SqlOrderPersonalDataStore(OrderingDbContext db) : IOrderPe
     // country keeps the two-letter shape: Address.Erased, which the outbox reads back. The order and its money
     // stay. The requests it was placed under go with the id, since a request id joined to an open request names the
     // buyer (ADR-095, ADR-099). An order whose list holds the request was placed after it, so a reissue leaves it
-    // whole.
+    // whole. The delivery details are optional and go to none (ADR-286).
     private const string AnonymiseOrdersSql =
         """
         UPDATE ordering.Orders
         SET CustomerId = '00000000-0000-0000-0000-000000000000',
             ShipToLine1 = '', ShipToLine2 = NULL, ShipToCity = '', ShipToPostalCode = '', ShipToCountry = 'ZZ',
+            ShipToApartment = NULL, ShipToEntrance = NULL, ShipToFloor = NULL, ShipToEntryCode = NULL,
+            ShipToCourierComment = NULL, ShipToLeaveAtDoor = 0, ShipToLatitude = NULL, ShipToLongitude = NULL,
             ErasedUnder = N'[]'
         WHERE CustomerId = @SubjectId
             AND NOT EXISTS (SELECT 1 FROM OPENJSON(ErasedUnder) AS u WHERE u.value = @RequestId);

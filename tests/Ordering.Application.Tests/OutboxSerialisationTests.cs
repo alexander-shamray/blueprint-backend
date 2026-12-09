@@ -86,6 +86,34 @@ public class OutboxSerialisationTests
     }
 
     [Fact]
+    public void An_address_payload_written_before_the_details_reads_back_with_none()
+    {
+        // A row staged by the version before this one confirms after the rollout, and described no details (ADR-286).
+        using ServiceProvider provider = Registered();
+        JsonSerializerOptions options = provider.GetRequiredService<OutboxJson>().Options;
+
+        JsonSerializer
+            .Deserialize<Address>(
+                """{"Line1":"1 Test Street","Line2":null,"City":"Almaty","PostalCode":"050000","Country":"KZ"}""",
+                options)
+            .ShouldBe(Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"));
+    }
+
+    [Fact]
+    public void An_address_payload_with_half_a_pair_of_coordinates_is_refused()
+    {
+        using ServiceProvider provider = Registered();
+        JsonSerializerOptions options = provider.GetRequiredService<OutboxJson>().Options;
+
+        Should.Throw<Common.Domain.DomainException>(() => JsonSerializer.Deserialize<Address>(
+            """
+            {"Line1":"1 Test Street","Line2":null,"City":"Almaty","PostalCode":"050000","Country":"KZ",
+             "Details":{"Latitude":43.25,"Longitude":null}}
+            """,
+            options));
+    }
+
+    [Fact]
     public void An_erased_address_payload_reads_back_as_the_erased_address()
     {
         // An order erased mid-saga confirms with the blank its erasure wrote, and Address.Of refuses that shape.
@@ -148,7 +176,13 @@ public class OutboxSerialisationTests
                 Order,
                 Customer,
                 PaymentReference.Of("pay_123"),
-                Address.Of("1 Test Street", "Flat 4", "Almaty", "050000", "KZ"),
+                Address.Of(
+                    "1 Test Street",
+                    "Flat 4",
+                    "Almaty",
+                    "050000",
+                    "KZ",
+                    DeliveryDetails.Of("12", "B", "3", "1234#", "Ring twice", true, 43.238949m, -76.889701m)),
                 Total,
                 Lines,
                 [],

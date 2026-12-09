@@ -47,12 +47,20 @@ public sealed class GetOrdersHandler(IDbConnectionFactory connections, ICurrentU
     private const string WithBuyer =
         $"""
         {Columns},
-            CustomerId    = o.CustomerId,
-            Line1         = o.ShipToLine1,
-            Line2         = o.ShipToLine2,
-            City          = o.ShipToCity,
-            PostalCode    = o.ShipToPostalCode,
-            Country       = o.ShipToCountry
+            CustomerId     = o.CustomerId,
+            Line1          = o.ShipToLine1,
+            Line2          = o.ShipToLine2,
+            City           = o.ShipToCity,
+            PostalCode     = o.ShipToPostalCode,
+            Country        = o.ShipToCountry,
+            Apartment      = o.ShipToApartment,
+            Entrance       = o.ShipToEntrance,
+            Floor          = o.ShipToFloor,
+            EntryCode      = o.ShipToEntryCode,
+            CourierComment = o.ShipToCourierComment,
+            LeaveAtDoor    = o.ShipToLeaveAtDoor,
+            Latitude       = o.ShipToLatitude,
+            Longitude      = o.ShipToLongitude
         FROM ordering.OrderSummaries s
         LEFT JOIN ordering.Orders o
             ON o.Id = s.OrderId
@@ -144,7 +152,7 @@ public sealed class GetOrdersHandler(IDbConnectionFactory connections, ICurrentU
     private static void AppendPredicate(StringBuilder sql, string predicate) =>
         sql.Append("\n    AND ").Append(predicate);
 
-    /// <summary>The columns as selected; the buyer's six stay null where the statement did not read them.</summary>
+    /// <summary>The columns as selected; the buyer's columns stay null where the statement did not read them.</summary>
     private sealed record OrderRow
     {
         public Guid OrderId { get; init; }
@@ -177,6 +185,22 @@ public sealed class GetOrdersHandler(IDbConnectionFactory connections, ICurrentU
 
         public string? Country { get; init; }
 
+        public string? Apartment { get; init; }
+
+        public string? Entrance { get; init; }
+
+        public string? Floor { get; init; }
+
+        public string? EntryCode { get; init; }
+
+        public string? CourierComment { get; init; }
+
+        public bool? LeaveAtDoor { get; init; }
+
+        public decimal? Latitude { get; init; }
+
+        public decimal? Longitude { get; init; }
+
         public StaffOrderDto ToDto() =>
             new(
                 OrderId,
@@ -194,6 +218,21 @@ public sealed class GetOrdersHandler(IDbConnectionFactory connections, ICurrentU
         private OrderBuyerDto? Buyer() =>
             CustomerId is not { } customer || customer == Guid.Empty
                 ? null
-                : new OrderBuyerDto(customer, new AddressDto(Line1!, Line2, City!, PostalCode!, Country!));
+                : new OrderBuyerDto(
+                    customer,
+                    new AddressDto(
+                        Line1!,
+                        Line2,
+                        City!,
+                        PostalCode!,
+                        Country!,
+                        Apartment,
+                        Entrance,
+                        Floor,
+                        EntryCode,
+                        CourierComment,
+                        LeaveAtDoor ?? false,
+                        Latitude,
+                        Longitude));
     }
 }

@@ -1735,9 +1735,10 @@ prefills the checkout by copying them across: `line1`, `line2`, `city`,
 `postalCode` and `country`. The delivery details follow, all optional:
 `apartment`, `entrance`, `floor`, `entryCode`, `courierComment`, `leaveAtDoor`,
 false where it is not sent, and `latitude` and `longitude` in degrees. A `PUT`
-replaces the whole address, so a detail it leaves out is cleared. An order
-does not carry the details: a request that includes them is accepted, and they
-are dropped.
+replaces the whole address, so a detail it leaves out is cleared. The order
+request's `shippingAddress` takes the same details under the same rules, and
+the order stores them
+([ADR-286](adr/ADR-286-an-orders-address-carries-the-delivery-details-and-an-erasure-clears-them-2504-amending-adr-272.md)).
 
 **The order's own fields are validated by the rule an order applies and by no
 more.** A `line1`, a `city` and a `postalCode` are present, a `country` is two
@@ -1945,7 +1946,9 @@ the summary has applied happened, which says how far the row has got
 nobody has to look at ([§9.6](09-messaging.md)).
 
 **`buyer` is `customerId` and `shippingAddress`, and is `null` without
-`orders:personal-data`.** It is `null` with it as well for an order an erasure
+`orders:personal-data`.** The address is the order request's, its delivery
+details included
+([ADR-286](adr/ADR-286-an-orders-address-carries-the-delivery-details-and-an-erasure-clears-them-2504-amending-adr-272.md)). It is `null` with it as well for an order an erasure
 has anonymised ([E.6.9](#e69-personal-data-erasure)), and a client tells the two
 apart by the permission it holds.
 

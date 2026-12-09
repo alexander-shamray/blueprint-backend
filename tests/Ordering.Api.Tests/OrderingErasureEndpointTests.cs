@@ -58,8 +58,16 @@ public sealed class OrderingErasureEndpointTests(ServiceFixture fixture) : IAsyn
                 AND ShipToCity = ''
                 AND ShipToPostalCode = ''
                 AND ShipToCountry = 'ZZ'
+                AND ShipToApartment IS NULL
+                AND ShipToEntrance IS NULL
+                AND ShipToFloor IS NULL
+                AND ShipToEntryCode IS NULL
+                AND ShipToCourierComment IS NULL
+                AND ShipToLeaveAtDoor = 0
+                AND ShipToLatitude IS NULL
+                AND ShipToLongitude IS NULL
             """,
-            Guid.Empty)).ShouldBe(1, "every address field is cleared with the id");
+            Guid.Empty)).ShouldBe(1, "every address field and delivery detail is cleared with the id (ADR-286)");
         (await fixture.ScalarAsync<int>(
             """
             SELECT Value = COUNT(*)
@@ -70,6 +78,14 @@ public sealed class OrderingErasureEndpointTests(ServiceFixture fixture) : IAsyn
                 AND ShipToCity = 'Paris'
                 AND ShipToPostalCode = '75001'
                 AND ShipToCountry = 'FR'
+                AND ShipToApartment = '12'
+                AND ShipToEntrance = 'B'
+                AND ShipToFloor = '3'
+                AND ShipToEntryCode = '1234#'
+                AND ShipToCourierComment = 'Ring twice'
+                AND ShipToLeaveAtDoor = 1
+                AND ShipToLatitude = 48.860611
+                AND ShipToLongitude = 2.337644
             """,
             Bystander)).ShouldBe(1, "a bystander keeps their whole address");
     }
@@ -282,9 +298,36 @@ public sealed class OrderingErasureEndpointTests(ServiceFixture fixture) : IAsyn
                 ShipToLine2,
                 ShipToCity,
                 ShipToPostalCode,
-                ShipToCountry
+                ShipToCountry,
+                ShipToApartment,
+                ShipToEntrance,
+                ShipToFloor,
+                ShipToEntryCode,
+                ShipToCourierComment,
+                ShipToLeaveAtDoor,
+                ShipToLatitude,
+                ShipToLongitude
             )
-            VALUES ({0}, {1}, 'Placed', SYSDATETIMEOFFSET(), 'EUR', '1 Rue Exemple', 'Apt 2', 'Paris', '75001', 'FR')
+            VALUES (
+                {0},
+                {1},
+                'Placed',
+                SYSDATETIMEOFFSET(),
+                'EUR',
+                '1 Rue Exemple',
+                'Apt 2',
+                'Paris',
+                '75001',
+                'FR',
+                '12',
+                'B',
+                '3',
+                '1234#',
+                'Ring twice',
+                1,
+                48.860611,
+                2.337644
+            )
             """,
             order,
             customer);

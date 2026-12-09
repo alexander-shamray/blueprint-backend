@@ -21,13 +21,38 @@ public sealed record PlaceOrderCommand(
 public sealed record PlaceOrderItem(Guid ProductId, int Quantity);
 
 /// <summary>The wire shape of an address, since <see cref="Address"/>'s factory throws on bad input.</summary>
+/// <remarks>Member for member the BFF's saved address, so a client copies one across; the details are optional
+/// (ADR-286).</remarks>
 public sealed record AddressDto(
     string Line1,
     string? Line2,
     string City,
     string PostalCode,
-    string Country)
+    string Country,
+    string? Apartment = null,
+    string? Entrance = null,
+    string? Floor = null,
+    string? EntryCode = null,
+    string? CourierComment = null,
+    bool LeaveAtDoor = false,
+    decimal? Latitude = null,
+    decimal? Longitude = null)
 {
     /// <summary>Called after validation; the factory's guards still run, as a backstop (§5.3).</summary>
-    public Address ToDomain() => Address.Of(Line1, Line2, City, PostalCode, Country);
+    public Address ToDomain() =>
+        Address.Of(
+            Line1,
+            Line2,
+            City,
+            PostalCode,
+            Country,
+            DeliveryDetails.Of(
+                Apartment,
+                Entrance,
+                Floor,
+                EntryCode,
+                CourierComment,
+                LeaveAtDoor,
+                Latitude,
+                Longitude));
 }

@@ -65,6 +65,71 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
             .ShouldBe("AwaitingStock", "stored by name, never by number (§7.2)");
     }
 
+    [Fact]
+    public async Task The_addresss_delivery_details_are_stored_with_it()
+    {
+        // ADR-286: what a saved address prefills reaches the order's row rather than being dropped at the edge.
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 19.99m, "EUR");
+        AddressDto address = new(
+            "1 Test Street",
+            null,
+            "Almaty",
+            "050000",
+            "KZ",
+            Apartment: " 12 ",
+            Entrance: "B",
+            Floor: "ground",
+            EntryCode: "1234#",
+            CourierComment: "Ring twice",
+            LeaveAtDoor: true,
+            Latitude: 43.238949m,
+            Longitude: 76.889701m);
+
+        HttpResponseMessage response = await PlaceAsync(product, address: address);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        Guid id = await IdOfAsync(response);
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(*)
+            FROM ordering.Orders
+            WHERE Id = {0}
+                AND ShipToApartment = '12'
+                AND ShipToEntrance = 'B'
+                AND ShipToFloor = 'ground'
+                AND ShipToEntryCode = '1234#'
+                AND ShipToCourierComment = 'Ring twice'
+                AND ShipToLeaveAtDoor = 1
+                AND ShipToLatitude = 43.238949
+                AND ShipToLongitude = 76.889701
+            """,
+            id)).ShouldBe(1, "each detail is stored, trimmed as the address's own parts are");
+    }
+
+    [Fact]
+    public async Task An_address_without_details_stores_none()
+    {
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 19.99m, "EUR");
+
+        Guid id = await IdOfAsync(await PlaceAsync(product));
+
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(*)
+            FROM ordering.Orders
+            WHERE Id = {0}
+                AND ShipToApartment IS NULL
+                AND ShipToEntryCode IS NULL
+                AND ShipToCourierComment IS NULL
+                AND ShipToLeaveAtDoor = 0
+                AND ShipToLatitude IS NULL
+                AND ShipToLongitude IS NULL
+            """,
+            id)).ShouldBe(1);
+    }
+
     [Theory]
     [InlineData("JPY", 1500, 3000)]
     [InlineData("KWD", 1.234, 2.468)]
@@ -395,13 +460,14 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
         int quantity = 1,
         string currency = "EUR",
         Guid? commandId = null,
-        Guid? caller = null) =>
+        Guid? caller = null,
+        AddressDto? address = null) =>
         Authenticated(caller).PostAsJsonAsync(
             "/v1/orders",
             new PlaceOrderCommand(
                 commandId ?? Guid.CreateVersion7(),
                 [new PlaceOrderItem(product, quantity)],
-                new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
+                address ?? new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
                 currency),
             TestContext.Current.CancellationToken);
 

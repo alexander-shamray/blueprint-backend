@@ -39,7 +39,7 @@ public static class OrderEndpoints
                 new PlaceOrderCommand(
                     Guid.Parse("0199b0c4-8b21-7c53-8e7f-4a6b8c9d0e1f"),
                     [new PlaceOrderItem(Guid.Parse("0199b0c4-6f2e-7a31-8c5d-2e4f6a7b8c9d"), 2)],
-                    new AddressDto("1 Example Street", null, "Sampleton", "1234 AB", "NL"),
+                    new AddressDto("1 Example Street", null, "Sampleton", "1234 AB", "NL", Apartment: "12", Floor: "3"),
                     "EUR"))
             .WithName("PlaceOrder");
 

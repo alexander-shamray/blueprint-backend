@@ -1,6 +1,7 @@
 using Common.Contracts.Ordering.V1;
 using FluentValidation.Results;
 using Ordering.Application.Orders.PlaceOrder;
+using Ordering.Domain.Common;
 using Shouldly;
 using Xunit;
 
@@ -180,6 +181,81 @@ public class PlaceOrderValidatorTests
         Validator.Validate(WithItems(1) with { ShippingAddress = AnAddress() with { Line2 = "Flat 4, Gate 2" } })
             .IsValid.ShouldBeTrue();
     }
+
+    [Fact]
+    public void An_address_with_every_delivery_detail_at_its_width_is_accepted()
+    {
+        AddressDto address = AnAddress() with
+        {
+            Apartment = new string('a', DeliveryDetails.UnitMaxLength),
+            Entrance = new string('e', DeliveryDetails.UnitMaxLength),
+            Floor = new string('f', DeliveryDetails.UnitMaxLength),
+            EntryCode = new string('c', DeliveryDetails.EntryCodeMaxLength),
+            CourierComment = new string('m', DeliveryDetails.CourierCommentMaxLength),
+            LeaveAtDoor = true,
+            Latitude = -90m,
+            Longitude = 180m
+        };
+
+        Validator.Validate(WithItems(1) with { ShippingAddress = address }).IsValid.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(nameof(AddressDto.Apartment))]
+    [InlineData(nameof(AddressDto.Entrance))]
+    [InlineData(nameof(AddressDto.Floor))]
+    [InlineData(nameof(AddressDto.EntryCode))]
+    [InlineData(nameof(AddressDto.CourierComment))]
+    public void A_delivery_detail_past_its_width_is_refused_and_named(string detail)
+    {
+        // Past the widest detail's width, so one value is too long for each of them.
+        string tooLong = new('x', DeliveryDetails.CourierCommentMaxLength + 1);
+
+        PlaceOrderCommand command = WithItems(1) with { ShippingAddress = WithDetail(detail, tooLong) };
+
+        ValidationResult result = Validator.Validate(command);
+
+        result.IsValid.ShouldBeFalse();
+        result.Errors.ShouldContain(e => e.PropertyName == $"{nameof(PlaceOrderCommand.ShippingAddress)}.{detail}");
+    }
+
+    [Theory]
+    [InlineData(nameof(AddressDto.Apartment))]
+    [InlineData(nameof(AddressDto.EntryCode))]
+    [InlineData(nameof(AddressDto.CourierComment))]
+    public void A_delivery_detail_holding_a_line_break_is_refused(string detail)
+    {
+        // A courier's label prints the comment, so a line break would forge one (ADR-213, ADR-286).
+        AddressDto address = WithDetail(detail, "Ring twice\nThen leave");
+
+        Validator.Validate(WithItems(1) with { ShippingAddress = address }).IsValid.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(43.25, null)]
+    [InlineData(null, 76.95)]
+    [InlineData(90.000001, 76.95)]
+    [InlineData(43.25, -180.000001)]
+    public void A_coordinate_out_of_range_or_without_its_pair_is_refused(double? latitude, double? longitude)
+    {
+        AddressDto address = AnAddress() with
+        {
+            Latitude = (decimal?)latitude,
+            Longitude = (decimal?)longitude
+        };
+
+        Validator.Validate(WithItems(1) with { ShippingAddress = address }).IsValid.ShouldBeFalse();
+    }
+
+    private static AddressDto WithDetail(string detail, string value) =>
+        detail switch
+        {
+            nameof(AddressDto.Apartment) => AnAddress() with { Apartment = value },
+            nameof(AddressDto.Entrance) => AnAddress() with { Entrance = value },
+            nameof(AddressDto.Floor) => AnAddress() with { Floor = value },
+            nameof(AddressDto.EntryCode) => AnAddress() with { EntryCode = value },
+            _ => AnAddress() with { CourierComment = value }
+        };
 
     [Theory]
     [InlineData("EURO")]
