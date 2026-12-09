@@ -1076,8 +1076,11 @@ the contact only for a verified email
 no hop of the budget. Shipping cannot function without a delivery address, and
 `OrderConfirmed` carries none
 ([ADR-035](adr/ADR-035-an-integration-event-carries-identifiers-not-personal-data.md)),
-which is why the worker reads it from Ordering. The one consumer call granted
-is Payments' provider call
+which is why the worker reads it from Ordering. The read answers the order's
+delivery details beside its five parts, Shipping keeps them in its row and
+deletes them with it, and the carrier's booking carries them
+([ADR-290](adr/ADR-290-shipping-reads-an-orders-delivery-details-keeps-them-with-its-address-and-hands-them-to-the-carrier-2580.md)).
+The one consumer call granted is Payments' provider call
 ([ADR-070](adr/ADR-070-payments-calls-its-provider-inside-its-consumers.md)),
 and `ProviderChannelRedelivery` in `Payments.Infrastructure/Messaging` holds
 back a channel's messages while its circuit is open
