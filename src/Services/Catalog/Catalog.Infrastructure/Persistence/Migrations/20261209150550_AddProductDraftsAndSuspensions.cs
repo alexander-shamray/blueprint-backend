@@ -3,13 +3,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Catalog.Infrastructure.Persistence.Migrations;
 
 /// <summary>
-/// A draft's optional price and the check that a published product has one (ADR-293), and the two suspensions
-/// with the stamp ADR-090's republish restages (ADR-291), each defaulted for the release beside this one (§7.4).
+/// A draft's optional price under the check that a published product has one (ADR-293), and the two suspensions
+/// with ADR-090's restaged stamp (ADR-291), defaulted for the release beside this one (§7.4); the listing indexes,
+/// whose price refuses a change of nullability, uncovered around it and covered again with the seller's (ADR-179).
 /// </summary>
-/// <remarks>
-/// The three listing indexes include the price, which refuses its change of nullability, so they are uncovered
-/// around it and covered again, the seller's now with the status and the flags its read takes (ADR-179).
-/// </remarks>
 public partial class AddProductDraftsAndSuspensions : Migration
 {
     /// <summary>AddProductStatus's public pair, and the seller's with what its read now takes.</summary>

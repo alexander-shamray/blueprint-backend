@@ -262,9 +262,8 @@ public sealed class Product : AggregateRoot<ProductId>
 
     /// <summary>Reprices the product in its own currency; the same price again raises nothing (§5.4).</summary>
     /// <remarks>
-    /// The currency is fixed at publication, because Ordering's projection keys a price by currency and a change
-    /// of currency would leave the old row orderable at the old amount (§6.6). A draft's is not, and a draft's
-    /// change raises nothing, since no consumer has heard of it (ADR-293).
+    /// A published product's currency is fixed, since Ordering keys a price by currency and a change would leave
+    /// the old row orderable (§6.6); a draft's is not, and its change raises nothing, no consumer knowing it (ADR-293).
     /// </remarks>
     public void ChangePrice(Money price, DateTimeOffset now)
     {
