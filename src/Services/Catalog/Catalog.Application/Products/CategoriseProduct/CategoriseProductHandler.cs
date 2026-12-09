@@ -4,7 +4,7 @@ using Common.Application;
 
 namespace Catalog.Application.Products.CategoriseProduct;
 
-/// <summary>Checks the caller owns the product (§11.4) and the category exists, and places it (ADR-297).</summary>
+/// <summary>Checks the caller owns the product (§11.4) and the category exists, and places it (ADR-298).</summary>
 public sealed class CategoriseProductHandler(
     IProductRepository products,
     ICategoryRepository categories,

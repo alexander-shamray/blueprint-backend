@@ -6,7 +6,7 @@ using Common.Web;
 namespace Catalog.Api.Endpoints;
 
 /// <summary>
-/// The category tree's endpoints (ADR-297), one static class per aggregate (ADR-015); the gateway's catalog-public
+/// The category tree's endpoints (ADR-298), one static class per aggregate (ADR-015); the gateway's catalog-public
 /// and catalog-write routes already match both, by method.
 /// </summary>
 public static class CategoryEndpoints
@@ -38,7 +38,7 @@ public static class CategoryEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("CreateCategory");
 
-        // The whole tree, read whole: Category.MaxCategories bounds it, so it is not paged (ADR-297).
+        // The whole tree, read whole: Category.MaxCategories bounds it, so it is not paged (ADR-298).
         group
             .MapGet(
                 "/",

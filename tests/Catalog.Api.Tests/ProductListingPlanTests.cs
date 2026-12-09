@@ -12,7 +12,7 @@ namespace Catalog.Api.Tests;
 /// <summary>
 /// ADR-073's walk: each ordering reads its own index from the cursor and stops after <c>limit + 1</c> rows, so a
 /// page never scans and sorts the table; a category's page seeks a category index per node of its subtree and
-/// sorts only those rows (ADR-297); and a seller's own list seeks to its cursor.
+/// sorts only those rows (ADR-298); and a seller's own list seeks to its cursor.
 /// </summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class ProductListingPlanTests(ServiceFixture fixture)

@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>ADR-297's two writes' bounds, each a field-keyed 400 (§10.5).</summary>
+/// <summary>ADR-298's two writes' bounds, each a field-keyed 400 (§10.5).</summary>
 public class CategoryValidatorTests
 {
     private static readonly CreateCategoryValidator Create = new();

@@ -5,7 +5,7 @@ namespace Catalog.Application.Products.GetProduct;
 
 /// <summary>
 /// The listing's row and the text, attributes and category a product's page shows besides (ADR-284, ADR-295,
-/// ADR-297), in the row's order, so Dapper's positional mapping holds.
+/// ADR-298), in the row's order, so Dapper's positional mapping holds.
 /// </summary>
 public sealed record ProductPageDto(
     Guid ProductId,
@@ -38,7 +38,7 @@ public sealed record ProductLocalisationDto(string Locale, string Name, string? 
 public sealed record PricePerMeasureDto(decimal Amount, string Currency, string Per)
 {
     /// <summary>The figure for a row's price, sale unit and net content, or null where it has none (ADR-295).</summary>
-    /// <remarks>Both reads call it, so the page and the listing cannot price a row two ways (ADR-297).</remarks>
+    /// <remarks>Both reads call it, so the page and the listing cannot price a row two ways (ADR-298).</remarks>
     public static PricePerMeasureDto? Of(
         decimal amount,
         string currency,

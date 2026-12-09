@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Catalog.Infrastructure.Persistence.Migrations;
 
 /// <summary>
-/// The category tree and a product's place in it (ADR-297), nullable for the release beside this one (§7.4); the
+/// The category tree and a product's place in it (ADR-298), nullable for the release beside this one (§7.4); the
 /// listing's indexes cover the unit and net content its price per kilogram or litre is read from, and the two
 /// category indexes are created covered (ADR-179).
 /// </summary>

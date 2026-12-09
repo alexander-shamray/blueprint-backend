@@ -2,7 +2,7 @@ using Common.Application;
 
 namespace Catalog.Application.Products.CategoriseProduct;
 
-/// <summary>Place one of the caller's own products in a category, or in none where it is null (ADR-297).</summary>
+/// <summary>Place one of the caller's own products in a category, or in none where it is null (ADR-298).</summary>
 /// <remarks>
 /// Keyed rather than convergent, as the attributes are: a stale repeat would put an older category back (ADR-058).
 /// The platform's own member, so a bound product's too.

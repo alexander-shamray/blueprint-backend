@@ -2,10 +2,10 @@ using Common.Domain;
 
 namespace Catalog.Domain.Categories;
 
-/// <summary>A node of the catalogue's category tree, which the operator keeps and products sit in (ADR-297).</summary>
+/// <summary>A node of the catalogue's category tree, which the operator keeps and products sit in (ADR-298).</summary>
 /// <remarks>
 /// Created under a parent that exists and never moved, so the tree has no cycle and a node's depth is fixed. It
-/// raises nothing: no other context reads the tree, and no cached read holds it (ADR-297).
+/// raises nothing: no other context reads the tree, and no cached read holds it (ADR-298).
 /// </remarks>
 public sealed class Category : AggregateRoot<CategoryId>
 {
@@ -14,7 +14,7 @@ public sealed class Category : AggregateRoot<CategoryId>
     /// <summary>A root and four levels under it: deep enough for a shop's aisles, shallow enough to browse.</summary>
     public const int MaxLevels = 5;
 
-    /// <summary>The whole tree is read in one response, so its size is bounded rather than paged (ADR-297).</summary>
+    /// <summary>The whole tree is read in one response, so its size is bounded rather than paged (ADR-298).</summary>
     public const int MaxCategories = 1000;
 
     public string Name { get; private set; }

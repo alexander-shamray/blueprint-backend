@@ -1298,7 +1298,7 @@ Rules for the read side:
   larger than that bound, a page for a customer's addresses
   ([ADR-272](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md))
   and `Category.MaxCategories` for the catalogue's category tree
-  ([ADR-297](adr/ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
+  ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
   The other has exactly one instance: a query the caller
   bounds by *enumerating* what it wants — in the reference domain, Catalog's
   `GetPrices`
@@ -1334,7 +1334,7 @@ then its attributes, and the price per kilogram or litre the handler
 computes on every read from the unit it is sold in and the net content
 ([ADR-295](adr/ADR-295-a-products-attributes-are-set-whole-by-its-seller-and-its-price-per-kilogram-or-litre-is-computed-on-every-read-2498.md)),
 which the listing's row carries too, and its category
-([ADR-297](adr/ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
+([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
 Its seller and its withdrawal are the seller's own reads'. The rule above
 asks for the shape the caller needs, and the page needs more than the row,
 so the detail record is its own type rather than the row widened for every
@@ -1372,7 +1372,7 @@ budget is what bounds how often a caller asks
 cursor carries it too; a category's page seeks a `(CategoryId, …, Id)` index
 once per category under it and sorts what those seeks return, and each row
 carries the price per kilogram or litre the page computes
-([ADR-297](adr/ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
+([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
 
 ## 6.6 The progression — escalating to a physical split
 

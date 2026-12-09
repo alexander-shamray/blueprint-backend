@@ -16,7 +16,7 @@ public static class CategoryErrors
     public static readonly Error TooDeep =
         Error.Rule("category.too_deep", $"A category tree is at most {Category.MaxLevels} levels deep.");
 
-    /// <summary>The tree is read whole, so its size is a bound rather than a page (ADR-297).</summary>
+    /// <summary>The tree is read whole, so its size is a bound rather than a page (ADR-298).</summary>
     public static readonly Error TreeFull =
         Error.Rule("category.tree_full", $"The category tree already holds {Category.MaxCategories} categories.");
 }
