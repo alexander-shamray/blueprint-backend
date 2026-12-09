@@ -113,20 +113,21 @@ public sealed class SmsFallbackTests(ServiceFixture fixture, SmsSimulator first,
     }
 
     [Fact]
-    public async Task A_hand_on_names_the_consent_entry_it_was_decided_under()
+    public async Task A_pair_renewed_since_the_intent_ends_a_failed_text_so_both_sends_name_one_entry()
     {
         Notification notice = await AcceptedAsync();
-        Guid customer = (await fixture.NotificationAsync(notice.NotificationId)).CustomerId!.Value;
-        PreferenceWrite withdrawn = await SetAsync(customer, optedIn: false);
-        PreferenceWrite renewed = await SetAsync(customer, optedIn: true, withdrawn.State.Version);
+        Notification sent = await fixture.NotificationAsync(notice.NotificationId);
+        PreferenceWrite withdrawn = await SetAsync(sent.CustomerId!.Value, optedIn: false);
+        (await SetAsync(sent.CustomerId!.Value, optedIn: true, withdrawn.State.Version)).State.OptedIn.ShouldBeTrue();
         AnswerRead(first.Server, notice.NotificationId, Failed);
 
-        (await ReadPassAsync()).ShouldBe(new SendPass(1, 0));
+        (await ReadPassAsync()).ShouldBe(new SendPass(1, 1));
 
-        Notification handed = await fixture.NotificationAsync(notice.NotificationId);
-        handed.FellBack.ShouldBeTrue();
-        renewed.State.Version.ShouldNotBeNull();
-        handed.ConsentEntryId.ShouldBe(renewed.State.Version, "the second's send was decided under the renewed entry");
+        Notification ended = await fixture.NotificationAsync(notice.NotificationId);
+        ended.Status.ShouldBe(NotificationStatus.Undeliverable);
+        ended.FellBack.ShouldBeFalse("the second's send would rest on an entry the row cannot also name");
+        ended.ConsentEntryId.ShouldBe(sent.ConsentEntryId, "the first send's evidence is kept");
+        second.Server.LogEntries.ShouldBeEmpty();
     }
 
     [Fact]
