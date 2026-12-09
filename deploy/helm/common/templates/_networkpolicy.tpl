@@ -166,6 +166,9 @@ spec:
     {{- range $port := uniq $pushPorts }}
     {{- include "commerce.networkPolicyEgress" (list ($np.push).to "push.to" "push.apps names a platform whose provider this host calls (ADR-124)." $port) | nindent 4 }}
     {{- end }}
+    {{- if (.Values.sms).baseUrl }}
+    {{- include "commerce.networkPolicyEgress" (list ($np.sms).to "sms.to" "sms.baseUrl names the SMS provider this host calls (ADR-285)." (($np.sms).port | default (include "commerce.urlPort" .Values.sms.baseUrl))) | nindent 4 }}
+    {{- end }}
     {{- range $np.egressTo }}
     - to:
         - podSelector:
