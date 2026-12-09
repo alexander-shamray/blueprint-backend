@@ -668,6 +668,43 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         page.ShouldBe(expected with { PricePerKilogramOrLitre = new PerMeasureBody(40m, "EUR", "KGM") });
     }
 
+    private sealed record GalleryImageBody(string Key, string Url);
+
+    private sealed record OwnGalleryBody(IReadOnlyList<GalleryImageBody> Gallery);
+
+    private sealed record PageGalleryBody(IReadOnlyList<string> Gallery);
+
+    [Fact]
+    public async Task The_gallery_a_seller_sets_reaches_both_reads_in_order_and_an_omitted_one_is_a_400()
+    {
+        fixture.Factory.ImageStore.Reset();
+        HttpResponseMessage published = await PublishAsync("Walnut desk");
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+        Guid image = Guid.CreateVersion7();
+        string upload = ProductImageKeys.UploadKey(_seller, image, "webp");
+        fixture.Factory.ImageStore.Upload(upload);
+
+        HttpResponseMessage set = await PutAsync(
+            id,
+            "gallery",
+            new { CommandId = Guid.CreateVersion7(), ImageKeys = new[] { upload } });
+
+        set.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        string key = ProductImageKeys.ProductKey(_seller, image, "webp");
+        string url = $"{FakeProductImageStore.PublicBase}/{key}";
+        OwnGalleryBody own = (await (await GetOwnAsync(_seller, $"/{id}")).Content
+            .ReadFromJsonAsync<OwnGalleryBody>(TestContext.Current.CancellationToken)).ShouldNotBeNull();
+        own.Gallery.ShouldBe([new GalleryImageBody(key, url)]);
+        PageGalleryBody page = (await _client.GetFromJsonAsync<PageGalleryBody>(
+            $"/v1/catalog/products/{id}",
+            TestContext.Current.CancellationToken)).ShouldNotBeNull();
+        page.Gallery.ShouldBe([url], "the page shows the URL and not the key a write names");
+
+        HttpResponseMessage omitted = await PutAsync(id, "gallery", new { CommandId = Guid.CreateVersion7() });
+        omitted.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await omitted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("ImageKeys");
+    }
+
     [Fact]
     public async Task A_net_content_with_no_unit_is_a_400_on_its_field()
     {

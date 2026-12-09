@@ -51,6 +51,11 @@ public sealed class GetOwnProductHandler(IDbConnectionFactory connections, ICurr
         FROM catalog.ProductLocalisations l
         WHERE l.ProductId = @ProductId
         ORDER BY l.Locale;
+
+        SELECT i.[Key], i.Url
+        FROM catalog.ProductGalleryImages i
+        WHERE i.ProductId = @ProductId
+        ORDER BY i.Position;
         """;
 
     public async Task<Result<OwnProductDetailDto>> HandleAsync(GetOwnProductQuery query, CancellationToken ct)
@@ -71,7 +76,8 @@ public sealed class GetOwnProductHandler(IDbConnectionFactory connections, ICurr
             product with
             {
                 Barcodes = (await results.ReadAsync<string>()).AsList(),
-                Localisations = (await results.ReadAsync<ProductLocalisationDto>()).AsList()
+                Localisations = (await results.ReadAsync<ProductLocalisationDto>()).AsList(),
+                Gallery = (await results.ReadAsync<GalleryImageDto>()).AsList()
             });
     }
 }

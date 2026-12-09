@@ -9,6 +9,7 @@ using Catalog.Application.Products.IdentifyProduct;
 using Catalog.Application.Products.PublishDraft;
 using Catalog.Application.Products.PublishProduct;
 using Catalog.Application.Products.SetAttributes;
+using Catalog.Application.Products.SetGallery;
 using Catalog.Application.Products.SetShelfLifeMargin;
 using Catalog.Application.Products.SetSuspension;
 using Catalog.Application.Products.WithdrawProduct;
@@ -24,6 +25,13 @@ namespace Catalog.Api.Endpoints;
 public static class ProductEndpoints
 {
     private static readonly string[] SampleBarcodes = ["4006381333931"];
+
+    // One image the gallery holds, kept, and one upload, attached after it.
+    private static readonly string[] SampleGallery =
+    [
+        "products/0199b0c4-2e3a-7b9f-8e68-a68ba2b33435/0199b0c4-3f4b-7cae-9f79-b79cb3c44546.jpg",
+        "uploads/0199b0c4-2e3a-7b9f-8e68-a68ba2b33435/0199b0c4-405c-7dbf-8a8a-c8adc4d55657.webp"
+    ];
 
     private static readonly LocalisationInput[] SampleLocalisations =
         [new("de-DE", "Schreibtischlampe aus Nussbaum")];
@@ -203,6 +211,26 @@ public static class ProductEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("SetAttributes");
 
+        // ADR-300's gallery, whole and in order, each entry an upload's key or one the gallery already holds.
+        group
+            .MapPut(
+                "/{id:guid}/gallery",
+                async (Guid id, SetGalleryRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new SetGalleryCommand(request.CommandId, id, request.ImageKeys),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Write)
+            .Idempotent<SetGalleryCommand>()
+            .WithRequestExample(
+                new SetGalleryRequest(Guid.Parse("0199b0c4-1d2f-7a8e-9d57-f57a91a22324"), SampleGallery))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("SetGallery");
+
         // ADR-298's category, a draft's as well as a published one's; null takes the product out of every category.
         group
             .MapPut(
@@ -353,6 +381,9 @@ public sealed record SetAttributesRequest(
     decimal? NetContentAmount,
     string? NetContentUnit,
     int? ShelfLifeDays);
+
+// Nullable for the reason SetGalleryCommand gives: an omitted gallery must be a 400, not an empty one.
+public sealed record SetGalleryRequest(Guid CommandId, IReadOnlyList<string>? ImageKeys);
 
 // A null category is a request to take the product out of every one (ADR-298).
 public sealed record CategoriseProductRequest(Guid CommandId, Guid? CategoryId);

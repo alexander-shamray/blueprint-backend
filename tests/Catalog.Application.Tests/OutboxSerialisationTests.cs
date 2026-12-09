@@ -123,7 +123,8 @@ public class OutboxSerialisationTests
             [typeof(ProductResumedDomainEvent)] = new ProductResumedDomainEvent(ProductId.New(), Raised),
             [typeof(ProductAttributesChangedDomainEvent)] =
                 new ProductAttributesChangedDomainEvent(ProductId.New(), Raised),
-            [typeof(ProductCategorisedDomainEvent)] = new ProductCategorisedDomainEvent(ProductId.New(), Raised)
+            [typeof(ProductCategorisedDomainEvent)] = new ProductCategorisedDomainEvent(ProductId.New(), Raised),
+            [typeof(ProductGalleryChangedDomainEvent)] = new ProductGalleryChangedDomainEvent(ProductId.New(), Raised)
         };
 
         public static object Create(Type type) =>

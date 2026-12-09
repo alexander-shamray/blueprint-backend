@@ -135,6 +135,33 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
         (await QueryAsync(id)).Value.CategoryId.ShouldBe(lamps.Id.Value);
     }
 
+    private Task AddImageAsync(Guid productId, string name, int position) =>
+        fixture.ExecuteAsync(
+            "INSERT INTO catalog.ProductGalleryImages (ProductId, [Key], Url, Position) VALUES ({0}, {1}, {2}, {3})",
+            productId,
+            $"products/s/{name}.jpg",
+            $"https://images.test/{name}.jpg",
+            position);
+
+    [Fact]
+    public async Task The_row_carries_the_gallery_in_its_sellers_order_and_a_change_drops_it()
+    {
+        Guid id = await SeedAsync("Pictured");
+        await AddImageAsync(id, "second", 1);
+        await AddImageAsync(id, "first", 0);
+
+        (await QueryAsync(id)).Value.Gallery.ShouldBe(
+            ["https://images.test/first.jpg", "https://images.test/second.jpg"],
+            "the position orders it, not the key or the insert");
+
+        await fixture.ExecuteAsync("DELETE FROM catalog.ProductGalleryImages WHERE ProductId = {0}", id);
+        (await QueryAsync(id)).Value.Gallery.Count.ShouldBe(2, "nothing has invalidated the key yet (§8.2)");
+
+        await HandleAsync(new ProductGalleryChangedDomainEvent(new ProductId(id), DateTimeOffset.UtcNow));
+
+        (await QueryAsync(id)).Value.Gallery.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task The_row_carries_the_attributes_and_a_price_per_kilogram_its_cached_price_gives()
     {
@@ -223,6 +250,7 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
         registry.HasHandler(new ProductDiscontinuedDomainEvent(product, DateTimeOffset.UtcNow)).ShouldBeTrue();
         registry.HasHandler(new ProductAttributesChangedDomainEvent(product, DateTimeOffset.UtcNow)).ShouldBeTrue();
         registry.HasHandler(new ProductCategorisedDomainEvent(product, DateTimeOffset.UtcNow)).ShouldBeTrue();
+        registry.HasHandler(new ProductGalleryChangedDomainEvent(product, DateTimeOffset.UtcNow)).ShouldBeTrue();
     }
 
     [Fact]
