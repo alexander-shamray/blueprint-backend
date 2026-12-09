@@ -38,6 +38,7 @@ public class RetentionMapTests
             "the purge's pacing"),
         new(typeof(SendPacingOptions), nameof(SendPacingOptions.SendTick), "the send loop's pacing"),
         new(typeof(SendPacingOptions), nameof(SendPacingOptions.PushTick), "the push loop's pacing"),
+        new(typeof(SendPacingOptions), nameof(SendPacingOptions.ReceiptTick), "the SMS status loop's pacing"),
         new(typeof(SendPacingOptions), nameof(SendPacingOptions.SendRowBudget), "a mail notice's call budget"),
         new(typeof(SendPacingOptions), nameof(SendPacingOptions.PushRowBudget), "a push delivery's call budget")
     ];

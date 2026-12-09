@@ -41,6 +41,32 @@ internal sealed class HttpSmsChannel(HttpClient http, SmsMetrics metrics) : ISms
         };
     }
 
+    public async Task<SmsStatus> ReadAsync(Guid notificationId, CancellationToken ct)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Get, $"v1/messages/{notificationId:D}");
+        using HttpResponseMessage response = await AskAsync(request, ct);
+        int code = (int)response.StatusCode;
+
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw Fault($"The SMS provider refused this host's key with {code}.", SmsFault.Credential);
+
+        // No status held, or a provider that serves no read (a 405 on a route it holds): its texts end Sent (ADR-294).
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+            return SmsStatus.Awaited;
+
+        if (response.StatusCode is not HttpStatusCode.OK)
+            throw Fault($"The SMS provider answered a status read with {code}.", SmsFault.Rejected);
+
+        // A word the protocol does not name is kept and changes nothing; a body with no word is a fault.
+        return await StatusAsync(response, ct) switch
+        {
+            "delivered" => SmsStatus.Delivered,
+            "failed" => SmsStatus.Failed,
+            { Length: > 0 } => SmsStatus.Awaited,
+            _ => throw Fault($"The SMS provider answered {code} with a body that contradicts it.", SmsFault.Rejected)
+        };
+    }
+
     private async Task<HttpResponseMessage> AskAsync(HttpRequestMessage request, CancellationToken ct)
     {
         HttpResponseMessage response;

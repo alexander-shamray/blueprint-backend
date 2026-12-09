@@ -197,6 +197,54 @@ public sealed class Notification
         return true;
     }
 
+    /// <summary>The SMS provider took the text; its status is first read at <paramref name="readAt"/>.</summary>
+    /// <remarks>
+    /// Not terminal and not completed: the reads end it, so the purge and the erasure's delete pass it (ADR-294). The
+    /// send's lease is dropped, as the row joins the reads' population, and a read's when it sets the next.
+    /// </remarks>
+    public bool Accept(DateTimeOffset readAt)
+    {
+        if (Status != NotificationStatus.Pending || SendStartedAt is null || Channel != ConsentVocabulary.Sms)
+            return false;
+
+        Status = NotificationStatus.Accepted;
+        NextAttemptAt = readAt;
+        LockedUntil = null;
+        return true;
+    }
+
+    /// <summary>The provider gave no final status: the text is read again at <paramref name="readAt"/>.</summary>
+    public bool ReadAgainAt(DateTimeOffset readAt)
+    {
+        if (Status != NotificationStatus.Accepted)
+            return false;
+
+        NextAttemptAt = readAt;
+        LockedUntil = null;
+        return true;
+    }
+
+    /// <summary>The provider reported the text on the handset.</summary>
+    public bool MarkDelivered(DateTimeOffset now) => EndAccepted(NotificationStatus.Delivered, null, now);
+
+    /// <summary>The provider reported that the text will never reach the handset.</summary>
+    public bool MarkNotDelivered(DateTimeOffset now) =>
+        EndAccepted(NotificationStatus.Undeliverable, NotificationReasons.NotDelivered, now);
+
+    /// <summary>The reads ended with no final status: sent, as mail is, and nothing known of the handset.</summary>
+    public bool MarkUnconfirmed(DateTimeOffset now) => EndAccepted(NotificationStatus.Sent, null, now);
+
+    private bool EndAccepted(NotificationStatus status, string? reason, DateTimeOffset now)
+    {
+        if (Status != NotificationStatus.Accepted)
+            return false;
+
+        Status = status;
+        Reason = reason;
+        CompletedAt = now;
+        return true;
+    }
+
     // A malformed value is the caller's defect rather than an arrival to absorb, so it throws.
     private static void Require(string value, int maxLength, string name)
     {

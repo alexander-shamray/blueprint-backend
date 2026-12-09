@@ -273,10 +273,13 @@ public class NotificationTests
     [Fact]
     public void The_closed_set_is_every_terminal_reason_the_record_names()
     {
-        // ADR-052's outcomes, the relay's two refusals, §11.7's erasure, an SMS notice with no number, a push one with
-        // no device, and nothing a caller could misspell.
+        // ADR-052's outcomes, the relay's two refusals, §11.7's erasure, an SMS notice with no number or a failed
+        // status (ADR-294), a push one with no device, and nothing a caller could misspell.
         NotificationReasons.All.ShouldBe(
-            ["no_such_customer", "recipient_refused", "not_a_mailbox", "no_number", "gave_up", "erased", "no_device"],
+            [
+                "no_such_customer", "recipient_refused", "not_a_mailbox", "no_number", "not_delivered", "gave_up",
+                "erased", "no_device"
+            ],
             ignoreOrder: true);
         NotificationReasons.Delivery.ShouldBe(
             ["unregistered", "invalid_token", "no_device", "gave_up"],
@@ -335,6 +338,85 @@ public class NotificationTests
         Notification optedOut = Pending();
         optedOut.OptOut(Entry, Now);
 
-        return [suppressed, undeliverable, sent, optedOut];
+        Notification delivered = Accepted();
+        delivered.MarkDelivered(Now);
+
+        Notification notDelivered = Accepted();
+        notDelivered.MarkNotDelivered(Now);
+
+        Notification unconfirmed = Accepted();
+        unconfirmed.MarkUnconfirmed(Now);
+
+        return [suppressed, undeliverable, sent, optedOut, delivered, notDelivered, unconfirmed];
+    }
+
+    private static Notification Accepted()
+    {
+        Notification text = Pending(channel: ConsentVocabulary.Sms);
+        text.StartSend(1, "en", null, Now).ShouldBeTrue();
+        text.Accept(Later).ShouldBeTrue();
+        return text;
+    }
+
+    [Fact]
+    public void A_text_the_provider_took_is_accepted_and_neither_completed_nor_terminal()
+    {
+        Notification text = Accepted();
+
+        text.Status.ShouldBe(NotificationStatus.Accepted);
+        text.NextAttemptAt.ShouldBe(Later, "the first status read is due then");
+        text.CompletedAt.ShouldBeNull("the purge and the erasure's delete read a completed row as ended");
+    }
+
+    [Fact]
+    public void Only_a_started_text_is_accepted()
+    {
+        Pending(channel: ConsentVocabulary.Sms).Accept(Later).ShouldBeFalse("its intent was never committed");
+        Started().Accept(Later).ShouldBeFalse("a mail has no status to read; the relay's accept makes it sent");
+        Accepted().Accept(Later).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_status_with_no_final_word_moves_the_next_read_and_nothing_else()
+    {
+        Notification text = Accepted();
+        DateTimeOffset next = Later.AddMinutes(1);
+
+        text.ReadAgainAt(next).ShouldBeTrue();
+
+        text.Status.ShouldBe(NotificationStatus.Accepted);
+        text.NextAttemptAt.ShouldBe(next);
+        Pending(channel: ConsentVocabulary.Sms).ReadAgainAt(next).ShouldBeFalse();
+    }
+
+    /// <summary>Each end of an accepted text, with the state it leaves and the reason it stamps (ADR-294).</summary>
+    public static TheoryData<string, Func<Notification, bool>, NotificationStatus, string?> Ends => new()
+    {
+        { "the handset has it", n => n.MarkDelivered(Later), NotificationStatus.Delivered, null },
+        {
+            "it will never reach the handset",
+            n => n.MarkNotDelivered(Later),
+            NotificationStatus.Undeliverable,
+            NotificationReasons.NotDelivered
+        },
+        { "the reads ended with no final word", n => n.MarkUnconfirmed(Later), NotificationStatus.Sent, null },
+    };
+
+    [Theory]
+    [MemberData(nameof(Ends))]
+    public void Each_end_of_an_accepted_text_lands_where_the_record_says(
+        string because,
+        Func<Notification, bool> end,
+        NotificationStatus status,
+        string? reason)
+    {
+        Notification text = Accepted();
+
+        end(text).ShouldBeTrue(because);
+
+        text.Status.ShouldBe(status, because);
+        text.Reason.ShouldBe(reason, because);
+        text.CompletedAt.ShouldBe(Later, because);
+        end(Pending(channel: ConsentVocabulary.Sms)).ShouldBeFalse("only an accepted text has a status to end it");
     }
 }

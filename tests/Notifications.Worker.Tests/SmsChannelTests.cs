@@ -184,6 +184,78 @@ public sealed class SmsChannelTests : IClassFixture<SmsSimulator>, IDisposable
         captured.ShouldNotContain(line => line.Contains(SmsSettings.Key, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_status_is_read_under_the_notice_s_id_with_the_key_and_no_body()
+    {
+        Guid notice = Guid.CreateVersion7();
+
+        (await _channel.ReadAsync(notice, Ct)).ShouldBe(SmsStatus.Delivered, "the simulator's every read");
+
+        ILogEntry call = _simulator.Server.LogEntries.ShouldHaveSingleItem();
+        call.RequestMessage!.Method.ShouldBe("GET");
+        call.RequestMessage.Path.ShouldBe($"/v1/messages/{notice:D}");
+        call.RequestMessage.Headers!["Authorization"].ShouldHaveSingleItem().ShouldBe($"Bearer {SmsSettings.Key}");
+        call.RequestMessage.Body.ShouldBeNullOrEmpty();
+    }
+
+    [Theory]
+    [InlineData(200, """{"status":"delivered"}""", SmsStatus.Delivered)]
+    [InlineData(200, """{"status":"failed"}""", SmsStatus.Failed)]
+    [InlineData(200, """{"status":"accepted"}""", SmsStatus.Awaited)]
+    [InlineData(200, """{"status":"queued_at_carrier"}""", SmsStatus.Awaited)]
+    [InlineData(404, "{}", SmsStatus.Awaited)]
+    [InlineData(404, "", SmsStatus.Awaited)]
+    [InlineData(405, "", SmsStatus.Awaited)]
+    public async Task A_read_s_answer_is_a_status_and_an_unknown_word_or_none_held_awaits_the_next(
+        int status,
+        string body,
+        SmsStatus read)
+    {
+        AnswerRead(status, body);
+
+        (await _channel.ReadAsync(Guid.CreateVersion7(), Ct)).ShouldBe(read);
+
+        _simulator.Server.LogEntries.Count.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(401, "{}", SmsFault.Credential, 1)]
+    [InlineData(403, "{}", SmsFault.Credential, 1)]
+    [InlineData(202, """{"status":"delivered"}""", SmsFault.Rejected, 1)]
+    [InlineData(200, "{}", SmsFault.Rejected, 1)]
+    [InlineData(200, """{"status":""}""", SmsFault.Rejected, 1)]
+    [InlineData(200, "<html>+99900000001</html>", SmsFault.Rejected, 1)]
+    [InlineData(429, "{}", SmsFault.Transient, 2)]
+    [InlineData(503, "{}", SmsFault.Transient, 2)]
+    public async Task A_read_answer_the_protocol_does_not_define_is_a_fault_and_never_a_status(
+        int status,
+        string body,
+        SmsFault cause,
+        int requests)
+    {
+        AnswerRead(status, body);
+
+        SmsUnavailableException thrown = await ReadFaultAsync();
+
+        thrown.Cause.ShouldBe(cause);
+        thrown.ToString().ShouldNotContain("999", Case.Sensitive, "§13.4: no fault's text holds a number");
+        _simulator.Server.LogEntries.Count.ShouldBe(requests);
+    }
+
+    [Theory]
+    [InlineData(404)]
+    [InlineData(405)]
+    public async Task Reads_a_provider_holds_no_status_for_never_open_the_breaker(int status)
+    {
+        AnswerRead(status, "{}");
+
+        for (int i = 0; i < SmsHop.CircuitBreakerMinimumThroughput * 2; i++)
+            await _channel.ReadAsync(Guid.CreateVersion7(), Ct);
+
+        _provider.GetRequiredService<SmsBreaker>().Park.IsOpen.ShouldBeFalse(
+            "a provider that serves no read is no outage (ADR-294)");
+    }
+
     // Retries wait on the host's clock, which is the test's to move.
     private async Task<SmsUnavailableException> FaultAsync(string number)
     {
@@ -205,6 +277,29 @@ public sealed class SmsChannelTests : IClassFixture<SmsSimulator>, IDisposable
         while (_simulator.Server.LogEntries.Count < requests && DateTimeOffset.UtcNow < until)
             await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
     }
+
+    private async Task<SmsUnavailableException> ReadFaultAsync()
+    {
+        Task<SmsStatus> reading = _channel.ReadAsync(Guid.CreateVersion7(), Ct);
+
+        while (!reading.IsCompleted)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), Ct);
+            _clock.Advance(TimeSpan.FromMilliseconds(100));
+        }
+
+        return await Should.ThrowAsync<SmsUnavailableException>(() => reading);
+    }
+
+    private void AnswerRead(int status, string body) =>
+        _simulator.Server
+            .Given(Request.Create().WithPath("/v1/messages/*").UsingGet())
+            .AtPriority(0)
+            .RespondWith(Response
+                .Create()
+                .WithStatusCode(status)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(body));
 
     private void Answer(int status, string body) =>
         _simulator.Server
