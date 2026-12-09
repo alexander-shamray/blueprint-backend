@@ -56,6 +56,9 @@ public sealed class Product : AggregateRoot<ProductId>
 
     public DateTimeOffset PublishedAt { get; private set; }
 
+    /// <summary>Always <see cref="ProductStatus.Published"/> until drafts have a writer (ADR-292).</summary>
+    public ProductStatus Status { get; private set; }
+
     /// <summary>What an external system calls the product, set once and never changed (ADR-283).</summary>
     public string? ExternalId { get; private set; }
 
@@ -107,6 +110,7 @@ public sealed class Product : AggregateRoot<ProductId>
         Description = description;
         ThumbnailUrl = thumbnailUrl;
         Price = price;
+        Status = ProductStatus.Published;
         PublishedAt = publishedAt;
         LastEventAt = publishedAt;
         Seller = seller;

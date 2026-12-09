@@ -737,6 +737,35 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task A_draft_is_in_neither_public_read_and_its_seller_still_reads_it()
+    {
+        HttpResponseMessage published = await PublishAsync("Walnut desk");
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+        await PublishAsync("Oak shelf");
+
+        // By hand, before any read could cache the row, since no endpoint writes a draft yet (ADR-292).
+        await fixture.ExecuteAsync("UPDATE catalog.Products SET Status = N'Draft' WHERE Id = {0}", id);
+
+        HttpResponseMessage one = await _client.GetAsync(
+            $"/v1/catalog/products/{id}",
+            TestContext.Current.CancellationToken);
+        one.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        string body = await one.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        body.ShouldContain("\"code\":\"product.not_found\"");
+
+        PageDto? page = await _client.GetFromJsonAsync<PageDto>(
+            "/v1/catalog/products",
+            TestContext.Current.CancellationToken);
+        page.ShouldNotBeNull();
+        page.Items.Select(i => i.Name).ShouldBe(["Oak shelf"]);
+
+        HttpResponseMessage own = await GetOwnAsync(_seller);
+        OwnPageDto? mine = await own.Content.ReadFromJsonAsync<OwnPageDto>(TestContext.Current.CancellationToken);
+        mine.ShouldNotBeNull();
+        mine.Items.Select(i => i.ProductId).ShouldContain(id);
+    }
+
+    [Fact]
     public async Task A_second_withdrawal_is_a_422_carrying_its_code()
     {
         HttpResponseMessage published = await PublishAsync("Walnut desk");
