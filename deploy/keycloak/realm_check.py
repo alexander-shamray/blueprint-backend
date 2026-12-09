@@ -1293,16 +1293,11 @@ def check_scope_documents(realm: dict) -> list[str]:
 
 
 def check_user_profile(realm: dict, kind: str) -> list[str]:
-    """Only an administrator writes `phoneNumber` or `phoneNumberVerified` (ADR-270).
+    """Only an administrator writes `phoneNumber` or `phoneNumberVerified`: Keycloak never clears the flag (ADR-270).
 
-    Keycloak never clears the flag when the number changes, so a user who may
-    write either could keep a verified flag on a number nobody verified. A
-    declared attribute must have `permissions.edit` exactly `["admin"]`: an
-    empty list is safe but leaves the contact read no number. An undeclared one
-    is written through `unmanagedAttributePolicy`, which may not be `ENABLED`.
-    Absent in the local export is Keycloak's default profile, which declares
-    neither and sets no policy; a deployed realm always carries it, as
-    `read_admin.py` writes it, so absence there is refused."""
+    Declared, `permissions.edit` is exactly `["admin"]`, as an empty list leaves the contact read no number;
+    undeclared, the unmanaged policy lets no user write it. An export without a profile has Keycloak's default,
+    which declares neither; a deployed realm always carries one, as `read_admin.py` writes it."""
     if PROFILE_KEY not in realm:
         if kind == LOCAL:
             return []

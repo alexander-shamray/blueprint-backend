@@ -5,6 +5,6 @@ public static class Figures
 {
     public const string NumberPattern = @"^\+[1-9][0-9]{6,14}$";
 
-    /// <summary>The suite's own bound on an answer, which the document does not state; it is no protocol figure.</summary>
+    /// <summary>The suite's own bound on an answer, which the document does not state.</summary>
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 }

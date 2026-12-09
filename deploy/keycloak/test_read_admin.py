@@ -143,8 +143,7 @@ class Stubbed(unittest.TestCase):
                 profile=None):
         """One realm, its clients and their scopes, served the way Keycloak does.
 
-        The `max` ceiling is honoured, or it would be untested while looking
-        covered; a client given no `id` gets one, as Keycloak always answers it.
+        The `max` ceiling is honoured, or it would be untested while looking covered; a client given no `id` gets one.
         `mappings` and `own_roles` are keyed by subject id, `effective` by that and the target's id or `realm`;
         `profile` is the user-profile answer, a compliant one when not given."""
         listed = [dict(client, id=client.get("id", f"client-id-{n}")) if isinstance(client, dict)
