@@ -45,6 +45,11 @@ seller, leaves `LastEventAt` alone, and nothing is wrong with that. Events
 from Ordering's own lifecycle and from every other service still carry their
 own clock's stamp; this record is about Catalog's three product events.
 
+**Amended by
+[ADR-283](ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)**:
+`ProductIdentifiersChanged` advances `LastEventAt` as well, so "Catalog's three
+product events" above reads as four.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
