@@ -116,7 +116,7 @@ RUN rabbitmq-plugins enable --offline rabbitmq_prometheus \
 # that could write its producers' exchanges could forge their events.
 #
 # So the property this buys is exactly #44's: `catalog-svc` has no `write`
-# matching `ordering-commands` or `Common.Contracts.Ordering.V1:*`, so a
+# matching `ordering-commands`, `Common.Contracts.Ordering.V1:*` or `V2:*`, so a
 # compromised Catalog cannot send `ConfirmOrder` and cannot publish an
 # `OrderPlaced`. §9.4's `CommandOrigin.System` stamp — "arriving on this
 # service's command queue is what earns it" — is enforced by the broker from

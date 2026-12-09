@@ -161,7 +161,7 @@ public sealed class Reservation : AggregateRoot<OrderId>
             throw new DomainException("A product appears at most once in a reservation.");
         if (lines.Any(l => l.Quantity <= 0))
             throw new DomainException("A line's quantity must be positive.");
-        // The column holds this many places and would round a finer quantity without a word (ADR-282).
+        // The column holds this many places and would round a finer one without a word (ADR-268, ADR-282).
         if (lines.Any(l => decimal.Round(l.Quantity, UnitsOfMeasure.MaxDecimalPlaces) != l.Quantity))
             throw new DomainException("A line's quantity has no more decimal places than any unit allows.");
     }
