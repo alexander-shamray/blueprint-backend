@@ -15,12 +15,13 @@ public sealed partial class Profile
 
     public const string RefusesKey = "refusesKey";
     public const string RemembersId = "remembersId";
+    public const string KnowsItsMessages = "knowsItsMessages";
 
     /// <summary>Every scenario a number selects; a profile names each or excuses it.</summary>
     public static readonly IReadOnlyList<string> Scenarios = [Accepted, Refused];
 
     /// <summary>The rules no number selects, which a profile may excuse and nothing else does.</summary>
-    public static readonly IReadOnlyList<string> Rules = [RefusesKey, RemembersId];
+    public static readonly IReadOnlyList<string> Rules = [RefusesKey, RemembersId, KnowsItsMessages];
 
     private static readonly JsonSerializerOptions Strict = new()
     {
