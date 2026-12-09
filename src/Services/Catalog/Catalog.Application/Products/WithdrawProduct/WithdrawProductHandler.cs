@@ -9,13 +9,11 @@ public sealed class WithdrawProductHandler(IProductRepository products, ICurrent
 {
     public async Task<Result> HandleAsync(WithdrawProductCommand command, CancellationToken ct)
     {
-        Product? product = await products.GetAsync(new ProductId(command.ProductId), ct);
-        if (product is null || !ProductOwnership.IsCallers(product, currentUser))
-            return Result.Failure(ProductErrors.NotFound);
+        Result<Product> loaded = await ProductOwnership.WritableAsync(products, currentUser, command.ProductId, ct);
+        if (loaded.IsFailure)
+            return Result.Failure(loaded.Error);
 
-        // A rule failure rather than the aggregate's guard, since the request was well-formed (§10.5).
-        if (product.WithdrawnAt is not null)
-            return Result.Failure(ProductErrors.Withdrawn);
+        Product product = loaded.Value;
 
         product.Withdraw(clock.GetUtcNow());
 

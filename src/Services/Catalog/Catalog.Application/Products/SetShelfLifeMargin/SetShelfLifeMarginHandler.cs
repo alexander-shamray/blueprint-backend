@@ -9,12 +9,11 @@ public sealed class SetShelfLifeMarginHandler(IProductRepository products, ICurr
 {
     public async Task<Result> HandleAsync(SetShelfLifeMarginCommand command, CancellationToken ct)
     {
-        Product? product = await products.GetAsync(new ProductId(command.ProductId), ct);
-        if (product is null || !ProductOwnership.IsCallers(product, currentUser))
-            return Result.Failure(ProductErrors.NotFound);
+        Result<Product> loaded = await ProductOwnership.WritableAsync(products, currentUser, command.ProductId, ct);
+        if (loaded.IsFailure)
+            return Result.Failure(loaded.Error);
 
-        if (product.WithdrawnAt is not null)
-            return Result.Failure(ProductErrors.Withdrawn);
+        Product product = loaded.Value;
 
         // Non-null by the validator's NotNull, which runs before any handler (§6.3).
         product.SetMinimumRemainingShelfLife(command.Days!.Value);

@@ -12,4 +12,19 @@ internal static class ProductOwnership
     /// </summary>
     public static bool IsCallers(Product product, ICurrentUser currentUser) =>
         currentUser.TryGetId(out Guid caller) && product.Seller == new SellerId(caller);
+
+    /// <summary>The caller's own product while it is not withdrawn, or the failure a write on it answers.</summary>
+    public static async Task<Result<Product>> WritableAsync(
+        IProductRepository products,
+        ICurrentUser currentUser,
+        Guid productId,
+        CancellationToken ct)
+    {
+        Product? product = await products.GetAsync(new ProductId(productId), ct);
+        if (product is null || !IsCallers(product, currentUser))
+            return Result.Failure<Product>(ProductErrors.NotFound);
+
+        // A rule failure rather than the aggregate's guard, since the request was well-formed (§10.5).
+        return product.WithdrawnAt is null ? Result.Success(product) : Result.Failure<Product>(ProductErrors.Withdrawn);
+    }
 }
