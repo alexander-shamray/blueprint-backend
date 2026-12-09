@@ -449,8 +449,10 @@ Two rules these illustrate:
 
 **Carry everything the contract needs.** `OrderConfirmedDomainEvent` holds
 `Total` and `Lines` it makes no domain use of, because `V2.OrderConfirmed`
-([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)) requires them and the mapper ([§9.3](09-messaging.md)) sees only the event. An event missing a
-field its contract declares is a mapper that cannot be written. **The rule
+([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md))
+requires them and the mapper ([§9.3](09-messaging.md)) sees only the event.
+An event missing a field its contract declares is a mapper that cannot be
+written. **The rule
 reaches those two fields and stops there** — `ShippingAddress` on the same
 record is carried for a reason no contract supplies, argued in the callout
 below.
