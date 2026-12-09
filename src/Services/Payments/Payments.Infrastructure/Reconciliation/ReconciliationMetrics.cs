@@ -64,7 +64,7 @@ public sealed class ReconciliationMetrics
             "payments.collections.overdue",
             () => Read(overdue.CollectionCount, CollectionReadFailed, logger),
             unit: "{payment}",
-            description: "Payments due on delivery whose channel has reported nothing within the configured age.");
+            description: "Payments due on delivery with no collection or refusal recorded within the configured age.");
     }
 
     public void Checked(string channel, string outcome) =>

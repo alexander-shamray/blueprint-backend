@@ -641,9 +641,9 @@ groups:
         annotations:
           summary: "A payment due on delivery and not reported on within its age on {{ $labels.service_name }}"
           description: >-
-            An order was to be paid for at the door, and its channel has
-            reported neither the money nor a refusal within the configured
-            age of the payment's opening. The goods may be gone. Nothing asks
+            An order was to be paid for at the door, and neither a collection
+            nor a refusal was recorded within the configured age of the
+            payment's opening. The goods may be gone. Nothing asks
             such a channel, so only its own report, or the order's
             cancellation, ends this.
           runbook_url: docs/runbooks/payment-collection-overdue.md

@@ -90,8 +90,8 @@ is held. A seventh rule stands beside these, for a capture refused for good.
 
 **Amended by
 [ADR-281](ADR-281-a-payment-on-delivery-nobody-reports-on-is-counted-from-its-opening-and-alerted-on-2533-amending-adr-256-and-adr-271.md)**:
-an eighth rule stands beside these, for a payment due on delivery whose channel
-has reported nothing. It reads a gauge over the payments, as the refund's does.
+an eighth rule stands beside these, for a payment due on delivery with neither a
+collection nor a refusal recorded. It reads a gauge over the payments, as the refund's does.
 
 ---
 

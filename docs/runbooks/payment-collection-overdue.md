@@ -11,7 +11,7 @@
 
 **An order was to be paid for at the door, and nobody has said what happened
 there.** Its channel reports a collection or a refusal through Payments' signed
-ingress, and has reported neither
+ingress, and neither was recorded
 ([ADR-271](../backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 Where the money was collected, whoever collected it has it and the platform does
 not know: no `PaymentCaptured` was published, and no receipt is due.
