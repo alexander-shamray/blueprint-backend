@@ -193,7 +193,7 @@ observability:
   serviceName: Catalog.Api
 
 # ConfigMaps to mount beyond this chart's own. Empty for every chart but the
-# gateway, which renders a second one for the two keys no service has (§15.3).
+# gateway's (§15.3).
 extraConfigMaps: []
 
 # ADR-065's fence: denied both ways but for the edges named here. A peer inside
