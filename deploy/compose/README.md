@@ -33,10 +33,11 @@ passwords are in that service's own file under `services/` beside every other
 local default it carries — and
 **`guest` is not created at all**. RabbitMQ seeds that account only when it
 boots with an empty database and skips it when definitions are imported, which
-`rabbitmq/20-commerce.conf` arranges. Note the consequence of a stale volume:
-importing definitions does not *delete* a `guest` that already exists, so
-`docker compose -f deploy/compose/docker-compose.yml down -v` is what makes the
-removal true on a stack that ran before this landed.
+`rabbitmq/20-commerce.conf` arranges. The broker's database outlives its
+container ([§14.1](../../docs/backend-architecture/14-local-development.md)),
+and importing definitions does not *delete* a `guest` it already holds, so
+`docker compose -f deploy/compose/docker-compose.yml down -v` is what removes
+one.
 
 No service account carries a tag, so **nothing here can log into
 http://localhost:15672**, and that is the design rather than an oversight —
