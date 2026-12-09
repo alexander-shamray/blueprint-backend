@@ -104,9 +104,46 @@ public sealed class DeliveryAddressServiceTests(ServiceFixture fixture) : IAsync
         reply.PostCode.ShouldBe("050000");
         reply.Country.ShouldBe("KZ");
 
+        // SeedOrderAsync places no details, and each absence is "" as the second line's is (ADR-290).
+        new[] { reply.Apartment, reply.Entrance, reply.Floor, reply.EntryCode, reply.CourierComment }
+            .ShouldAllBe(part => part == "");
+        reply.LeaveAtDoor.ShouldBeFalse();
+        reply.Latitude.ShouldBe("");
+        reply.Longitude.ShouldBe("");
+
         // Nothing of the order travels, so the reader can decide nothing ADR-052 keeps here.
         reply.ToString().ShouldNotContain("AwaitingStock");
         reply.ToString().ShouldNotContain("19.99");
+    }
+
+    [Fact]
+    public async Task The_client_reads_the_delivery_details_the_order_stores()
+    {
+        Guid order = await fixture.SeedOrderAsync(Guid.CreateVersion7());
+        await fixture.ExecuteAsync(
+            """
+            UPDATE ordering.Orders
+            SET ShipToApartment = N'12', ShipToEntrance = N'3', ShipToFloor = N'ground', ShipToEntryCode = N'4521#',
+                ShipToCourierComment = N'Ring twice', ShipToLeaveAtDoor = 1, ShipToLatitude = 43.238949,
+                ShipToLongitude = -76.945465
+            WHERE Id = {0};
+            """,
+            order);
+
+        GetDeliveryAddressReply reply = await Addresses.GetAsync(
+            For(order),
+            Worker(),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // ADR-290: the courier's details travel with the street, the coordinates as invariant decimal text.
+        reply.Apartment.ShouldBe("12");
+        reply.Entrance.ShouldBe("3");
+        reply.Floor.ShouldBe("ground");
+        reply.EntryCode.ShouldBe("4521#");
+        reply.CourierComment.ShouldBe("Ring twice");
+        reply.LeaveAtDoor.ShouldBeTrue();
+        reply.Latitude.ShouldBe("43.238949");
+        reply.Longitude.ShouldBe("-76.945465");
     }
 
     [Fact]

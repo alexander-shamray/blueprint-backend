@@ -38,9 +38,9 @@ message GetDeliveryAddressReply {
   string customer_id = 1;
 
   // Address.Of's five parts (§5.3), with post_code standing for its
-  // PostalCode. Nothing else of the order travels: not its status, not its
-  // total, not its lines. A reader that needed one of those would be reading
-  // an order rather than an address.
+  // PostalCode, then its DeliveryDetails (ADR-290). Nothing else of the order
+  // travels: not its status, not its total, not its lines. A reader that
+  // needed one of those would be reading an order rather than an address.
   string line1 = 2;
 
   // EMPTY, never absent: proto3 has no null string, and Address.Line2 is
@@ -55,4 +55,18 @@ message GetDeliveryAddressReply {
   // set, so ZZ arrives here and whoever ships the parcel is the layer that
   // knows (Address's own remarks).
   string country = 6;
+
+  // The details ADR-286 stores on the order, each EMPTY where the order has
+  // none, as line2 is, and leave_at_door false.
+  string apartment = 7;
+  string entrance = 8;
+  string floor = 9;
+  string entry_code = 10;
+  string courier_comment = 11;
+  bool leave_at_door = 12;
+
+  // Degrees as invariant decimal text, pricing.proto's amount form, both
+  // EMPTY or neither: half a pair is no place, and the order refuses one.
+  string latitude = 13;
+  string longitude = 14;
 }
