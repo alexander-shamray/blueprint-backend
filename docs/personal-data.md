@@ -99,8 +99,9 @@ records, and a request about a worker does not reach it.
 ## Third parties shown personal data
 
 Each is a processor with a country, named by a chart value and never a
-constant (ADR-053 rule 3); what it keeps and for how long is its agreement
-with the adopter, not this platform's.
+constant (ADR-053 rule 3), but for the one whose row says its chart value is
+still owed and names its environment key; what it keeps and for how long is
+its agreement with the adopter, not this platform's.
 
 | Processor | Shown | Named by |
 |---|---|---|
