@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Catalog.Api.Tests;
 
-/// <summary>ADR-297 over HTTP: the operator keeps the tree, anyone reads it, a seller places products in it.</summary>
+/// <summary>ADR-298 over HTTP: the operator keeps the tree, anyone reads it, a seller places products in it.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class CategoryEndpointsTests(ServiceFixture fixture) : IAsyncLifetime
 {

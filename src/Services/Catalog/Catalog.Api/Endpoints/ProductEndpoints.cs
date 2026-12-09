@@ -203,7 +203,7 @@ public static class ProductEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("SetAttributes");
 
-        // ADR-297's category, a draft's as well as a published one's; null takes the product out of every category.
+        // ADR-298's category, a draft's as well as a published one's; null takes the product out of every category.
         group
             .MapPut(
                 "/{id:guid}/category",
@@ -354,7 +354,7 @@ public sealed record SetAttributesRequest(
     string? NetContentUnit,
     int? ShelfLifeDays);
 
-// A null category is a request to take the product out of every one (ADR-297).
+// A null category is a request to take the product out of every one (ADR-298).
 public sealed record CategoriseProductRequest(Guid CommandId, Guid? CategoryId);
 
 // The product is the route's, so the body carries the key alone.

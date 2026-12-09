@@ -236,7 +236,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         ("using Catalog.Domain.Products;\n", "using Catalog.Domain;\n"),
         # ADR-106's store is the product images', and a rendered service holds none.
         ("using Catalog.Infrastructure.ProductImages;\n", ""),
-        # The category tree is the slice's too (ADR-297).
+        # The category tree is the slice's too (ADR-298).
         ("using Catalog.Domain.Categories;\n", ""),
         # The one-product read's cache goes with the read, registration and both usings.
         ("using Catalog.Application.Products.GetProduct;\n", ""),

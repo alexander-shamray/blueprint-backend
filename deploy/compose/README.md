@@ -354,7 +354,7 @@ showing, so a difference of vocabulary is told from a difference of fact.
 
 **The category tree** takes `catalog:admin` to grow, which `demo` holds, and
 nothing to read; a seller places a product in it, and the listing narrows to
-it, as [ADR-297](../../docs/backend-architecture/adr/ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)
+it, as [ADR-298](../../docs/backend-architecture/adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)
 says:
 
 ```bash

@@ -104,7 +104,7 @@ public sealed class Product : AggregateRoot<ProductId>
     /// <summary>The whole days the product keeps from its making, as the card shows; not the sale margin.</summary>
     public int? ShelfLifeDays { get; private set; }
 
-    /// <summary>The category the listing finds the product under, and under each of its ancestors (ADR-297).</summary>
+    /// <summary>The category the listing finds the product under, and under each of its ancestors (ADR-298).</summary>
     public CategoryId? Category { get; private set; }
 
     /// <summary>Whether an external system owns the members ADR-283 lists, which closes them to a hand edit.</summary>
@@ -410,7 +410,7 @@ public sealed class Product : AggregateRoot<ProductId>
             Raise(new ProductAttributesChangedDomainEvent(Id, now));
     }
 
-    /// <summary>Places the product in a category, or in none where it is null (ADR-297).</summary>
+    /// <summary>Places the product in a category, or in none where it is null (ADR-298).</summary>
     /// <remarks>Whether the category exists is the handler's to judge: the aggregate holds no other (§5.6).</remarks>
     public void Categorise(CategoryId? category, DateTimeOffset now)
     {

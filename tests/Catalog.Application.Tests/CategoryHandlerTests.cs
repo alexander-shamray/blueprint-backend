@@ -18,7 +18,7 @@ using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>ADR-297's tree and a product's place in it, through the real container and database (§12.1).</summary>
+/// <summary>ADR-298's tree and a product's place in it, through the real container and database (§12.1).</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class CategoryHandlerTests(ServiceFixture fixture) : IAsyncLifetime
 {
@@ -168,7 +168,7 @@ public sealed class CategoryHandlerTests(ServiceFixture fixture) : IAsyncLifetim
             .IsSuccess.ShouldBeTrue();
 
         (await SendAsync(Categorise(productId, await CreateAsync("Desk lamps"))))
-            .IsSuccess.ShouldBeTrue("the platform's own member (ADR-297)");
+            .IsSuccess.ShouldBeTrue("the platform's own member (ADR-298)");
         (await SendAsync(Categorise(productId, Guid.CreateVersion7()))).Error.ShouldBe(ProductErrors.CategoryNotFound);
     }
 

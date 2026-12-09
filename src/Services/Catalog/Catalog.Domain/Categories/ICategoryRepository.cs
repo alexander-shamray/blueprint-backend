@@ -12,6 +12,6 @@ public interface ICategoryRepository
     Task<int> CountAsync(CancellationToken ct);
 
     /// <summary>Whether a sibling under <paramref name="parent"/>, or a root where it is null, has the name.</summary>
-    /// <remarks>In the column's collation, so it agrees with the unique index it stands before (ADR-297).</remarks>
+    /// <remarks>In the column's collation, so it agrees with the unique index it stands before (ADR-298).</remarks>
     Task<bool> IsNameTakenAsync(CategoryId? parent, string name, CancellationToken ct);
 }

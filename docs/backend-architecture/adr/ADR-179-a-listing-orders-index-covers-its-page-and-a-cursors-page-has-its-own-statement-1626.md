@@ -62,7 +62,7 @@ the seller's index includes `Status`, `SuspendedBySource` and
 lists in force are `AddProductDraftsAndSuspensions`'.
 
 **Amended by
-[ADR-297](ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)**:
+[ADR-298](ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)**:
 each ordering gains a covered `(CategoryId, …, Id)` index, so the listing
 indexes are five, and the public pair and the category pair include `Unit`,
 `NetContentAmount` and `NetContentUnit`, which the listing's row now reads.

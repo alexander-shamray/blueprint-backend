@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>§6.5's and ADR-016's pagination, ADR-073's search and sort over it, and ADR-297's category.</summary>
+/// <summary>§6.5's and ADR-016's pagination, ADR-073's search and sort over it, and ADR-298's category.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLifetime
 {

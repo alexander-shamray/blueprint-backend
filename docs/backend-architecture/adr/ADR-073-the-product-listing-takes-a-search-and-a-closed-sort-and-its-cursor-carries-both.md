@@ -44,7 +44,7 @@ gateway's `anonymous` policy, not a bound on `q`, is what limits how often.
 This record is otherwise unchanged.
 
 **Amended by
-[ADR-297](ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)**:
+[ADR-298](ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)**:
 the listing takes `category` as well, and `ProductCursor` carries it beside
 the pair, so "its cursor carries both" above reads as all three.
 

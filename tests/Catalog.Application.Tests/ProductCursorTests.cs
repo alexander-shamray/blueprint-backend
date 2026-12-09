@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>ADR-073's cursor: the ordering, search and category it was minted under, then the seek (ADR-297).</summary>
+/// <summary>ADR-073's cursor: the ordering, search and category it was minted under, then the seek (ADR-298).</summary>
 public class ProductCursorTests
 {
     [Theory]

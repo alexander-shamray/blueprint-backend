@@ -6,7 +6,7 @@ namespace Catalog.Application.Products.GetProducts;
 /// <summary>
 /// The listing's opaque cursor (ADR-016): the ordering, the search and the category it was minted under, then the
 /// last row's sort key and its <c>Id</c> tiebreaker, so a cursor reused under another query is refused rather than
-/// read as a position in an ordering it does not belong to (ADR-073, ADR-297).
+/// read as a position in an ordering it does not belong to (ADR-073, ADR-298).
 /// </summary>
 public sealed record ProductCursor(
     string Sort,
@@ -39,7 +39,7 @@ public sealed record ProductCursor(
     }
 
     /// <summary>Null for null and for anything unreadable, so an edited cursor gets the first page (§6.5).</summary>
-    /// <remarks>A cursor minted before the category has a field fewer, and so is unreadable (ADR-297).</remarks>
+    /// <remarks>A cursor minted before the category has a field fewer, and so is unreadable (ADR-298).</remarks>
     public static ProductCursor? Decode(string? cursor)
     {
         string[]? parts = Cursor.Unwrap(cursor)?.Split(':', 5);

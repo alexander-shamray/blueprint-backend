@@ -6,7 +6,7 @@ namespace Catalog.Application.Products.GetProduct;
 
 /// <summary>
 /// §6.5's read side: the listing's select by id, a withdrawn product or a draft a 404 (ADR-074, ADR-292), with its
-/// text in every locale (ADR-284), its attributes and price per measure (ADR-295) and its category (ADR-297).
+/// text in every locale (ADR-284), its attributes and price per measure (ADR-295) and its category (ADR-298).
 /// </summary>
 /// <remarks>Cached, unlike the listing: <see cref="IProductReadCache"/> names this row's invalidators.</remarks>
 public sealed class GetProductHandler(IDbConnectionFactory connections, IProductReadCache cache)
