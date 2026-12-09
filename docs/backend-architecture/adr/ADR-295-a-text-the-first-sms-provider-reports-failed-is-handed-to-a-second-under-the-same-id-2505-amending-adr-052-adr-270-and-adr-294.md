@@ -11,7 +11,8 @@ first reads `failed`
 is not ended while the customer's pair for it still stands: the reads ask
 the pair again, as a send does
 ([ADR-120](ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)),
-and only then mark the row `FellBack` and make it `Pending` again, and the
+and only then mark the row `FellBack`, stamp it with the entry that answer
+was decided under and make it `Pending` again, and the
 next send pass hands the second the stamped text under the same id. A pair
 withdrawn since the intent, or a row an erasure has anonymised, ends the
 text `Undeliverable` with `NotificationReasons.NotDelivered`, as with no

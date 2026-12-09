@@ -163,9 +163,10 @@ public sealed class SmsReceiptWorker(
         // is a new send, so the pair is asked again, and a withdrawal ends the text here (ADR-120, ADR-295).
         if (status == SmsStatus.Failed && SmsProviders.FallsBack(sp, work.FellBack) &&
             work.CustomerId is { } customer &&
-            (await ConsentChecks.StateAsync(sp, customer, work.TemplateKey, ConsentVocabulary.Sms, ct)).OptedIn)
+            await ConsentChecks.StateAsync(sp, customer, work.TemplateKey, ConsentVocabulary.Sms, ct) is
+            { OptedIn: true } consent)
         {
-            if (await CommitAsync(sp, work, (n, at) => n.FallBack(at), ct))
+            if (await CommitAsync(sp, work, (n, at) => n.FallBack(consent.Version, at), ct))
                 HandedOn(log, work.NotificationId, work.OrderId, null);
             else
                 Outgrown(log, work.NotificationId, work.OrderId, null);
