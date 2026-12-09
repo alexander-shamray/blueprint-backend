@@ -83,7 +83,7 @@ public class PrivacyOptionsTests
         result.Failures.ShouldNotBeNull().Count().ShouldBe(2);
     }
 
-    private static ValidateOptionsResult ValidateWorkers(string[] responders, TimeSpan limit) =>
+    private static ValidateOptionsResult ValidateWorkers(string[] responders, TimeSpan? limit) =>
         new PrivacyOptionsValidator().Validate(
             name: null,
             new PrivacyOptions
@@ -95,7 +95,7 @@ public class PrivacyOptionsTests
             });
 
     [Fact]
-    public void Workers_holders_are_accepted_with_a_limit_and_without_one()
+    public void Workers_holders_are_accepted_with_a_limit_and_with_zero_for_none()
     {
         ValidateWorkers(["payroll"], TimeSpan.FromDays(2_000)).Succeeded.ShouldBeTrue();
         ValidateWorkers(["payroll"], TimeSpan.Zero).Succeeded.ShouldBeTrue();
@@ -122,6 +122,33 @@ public class PrivacyOptionsTests
     public void A_limit_for_nobody_is_refused()
     {
         ValidateWorkers([], TimeSpan.FromDays(1)).FailureMessage.ShouldNotBeNull().ShouldContain("names nobody");
+    }
+
+    [Fact]
+    public void A_workers_holder_with_no_limit_set_is_refused_rather_than_read_as_none()
+    {
+        ValidateWorkers(["payroll"], limit: null).FailureMessage.ShouldNotBeNull()
+            .ShouldContain("Privacy:WorkerRetentionLimit is missing");
+    }
+
+    [Fact]
+    public void No_workers_holder_needs_no_limit()
+    {
+        ValidateWorkers([], limit: null).Succeeded.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_host_naming_a_workers_holder_with_no_limit_does_not_start()
+    {
+        Exception refused = StartRefusal.Ask(
+            () => new HostSmokeTests.AuthenticatedUnreachableFactory()
+                .WithWebHostBuilder(web => web.ConfigureAppConfiguration((_, configuration) =>
+                    configuration.AddInMemoryCollection(
+                        new Dictionary<string, string?> { ["Privacy:WorkerResponders:0"] = "payroll" }))),
+            factory => factory.CreateClient());
+
+        refused.ToString().ShouldContain(
+            "Privacy:WorkerRetentionLimit is missing", Case.Sensitive, "ValidateOnStart names the setting");
     }
 
     [Fact]

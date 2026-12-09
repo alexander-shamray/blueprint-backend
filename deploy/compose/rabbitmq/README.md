@@ -224,7 +224,10 @@ The responder's name is its service's, and is no longer than
    ([ADR-287](../../../docs/backend-architecture/adr/ADR-287-a-workers-holders-and-retention-limit-are-privacy-chart-values-held-empty-by-adr-126-2512.md)).
    Locally, set the next free index in a Compose file of your own, given after
    the platform's with a second `-f`. The index below is a
-   customer's holder; a worker's is `Privacy__WorkerResponders__0`:
+   customer's holder; a worker's is `Privacy__WorkerResponders__0`, with
+   `Privacy__WorkerRetentionLimit` beside it, `00:00:00` for none, or the
+   host does not start
+   ([ADR-289](../../../docs/backend-architecture/adr/ADR-289-an-unset-workers-retention-limit-is-refused-at-start-once-a-workers-holder-is-named-2584-amending-adr-287.md)):
 
    ```yaml
    services:

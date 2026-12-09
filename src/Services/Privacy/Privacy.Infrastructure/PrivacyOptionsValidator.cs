@@ -26,7 +26,14 @@ internal sealed class PrivacyOptionsValidator : IValidateOptions<PrivacyOptions>
         if (unfitForWorkers is not null)
             failures.Add($"Privacy:WorkerResponders: {unfitForWorkers} (ADR-276)");
 
-        if (!ErasureRequest.IsRetentionLimit(options.WorkerRetentionLimit))
+        if (options.WorkerRetentionLimit is null && options.WorkerResponders.Count > 0)
+        {
+            failures.Add(
+                "Privacy:WorkerRetentionLimit is missing and Privacy:WorkerResponders names a holder; it is the " +
+                "adopter's reading of the law, and 00:00:00 is none (ADR-289).");
+        }
+
+        if (options.WorkerRetentionLimit is { } limit && !ErasureRequest.IsRetentionLimit(limit))
         {
             failures.Add(
                 "Privacy:WorkerRetentionLimit is negative or over " +
