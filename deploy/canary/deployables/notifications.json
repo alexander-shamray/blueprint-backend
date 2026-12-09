@@ -10,7 +10,8 @@
   },
   "emptyUntil": {
     "push.apps": "19ff224ff02274f4c9b33b2685f197f3005ca7f1",
-    "sms.baseUrl": "75782b300f20eea340a233d92d7f4a10d23e3637"
+    "sms.baseUrl": "75782b300f20eea340a233d92d7f4a10d23e3637",
+    "sms.fallback.baseUrl": "be39726f0344b9811641979de3487b2ca2799c81"
   },
   "smoke": {
     "migrator": true,
