@@ -62,6 +62,12 @@ public static class ProductErrors
     public static readonly Error CategoryNotFound =
         Error.Rule("product.category_not_found", "No category with that id.");
 
+    /// <summary>One code for both writes, since either can be the one that crosses the other (ADR-299).</summary>
+    public static readonly Error MarginNotShorterThanShelfLife =
+        Error.Rule(
+            "product.margin_not_shorter_than_shelf_life",
+            "The sale margin must be shorter than the product's shelf life, or no batch of it is ever sold.");
+
     /// <summary>One code whichever barcode it was, since the code is a metric's dimension (§10.5).</summary>
     public static Error BarcodeTaken(string barcode) =>
         Error.Rule("product.barcode_taken", $"Another of this seller's products has the barcode '{barcode}'.");

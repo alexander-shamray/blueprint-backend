@@ -370,6 +370,7 @@ public sealed class Product : AggregateRoot<ProductId>
         if (WithdrawnAt is not null)
             throw new DomainException("A withdrawn product's shelf life margin cannot change.");
         GuardShelfLifeMargin(days);
+        GuardMarginWithinShelfLife(days, ShelfLifeDays);
 
         MinimumRemainingShelfLifeDays = days;
     }
@@ -397,6 +398,7 @@ public sealed class Product : AggregateRoot<ProductId>
             throw new DomainException("A product's net content must be one NetContent.Of built.");
         if (shelfLifeDays is < 1 or > MaxShelfLifeDays)
             throw new DomainException("A product's shelf life must be whole days within its bound.");
+        GuardMarginWithinShelfLife(MinimumRemainingShelfLifeDays, shelfLifeDays);
 
         if (brand == Brand && composition == Composition && netContent == NetContent && shelfLifeDays == ShelfLifeDays)
             return;
@@ -447,6 +449,13 @@ public sealed class Product : AggregateRoot<ProductId>
     {
         if (days is < 0 or > MaxShelfLifeMarginDays)
             throw new DomainException("A product's shelf life margin must be whole days within its bound.");
+    }
+
+    // A margin as long as the shelf life keeps every batch off sale; neither bounds the other where no life is stated.
+    private static void GuardMarginWithinShelfLife(int marginDays, int? shelfLifeDays)
+    {
+        if (shelfLifeDays is { } days && marginDays >= days)
+            throw new DomainException("A product's sale margin must be shorter than its shelf life.");
     }
 
     // The rows that stay are kept, so a set that did not change writes nothing. True if the set changed.

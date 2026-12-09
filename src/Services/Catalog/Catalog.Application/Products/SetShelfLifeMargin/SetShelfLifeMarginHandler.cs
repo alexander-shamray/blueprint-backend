@@ -16,7 +16,11 @@ public sealed class SetShelfLifeMarginHandler(IProductRepository products, ICurr
         Product product = loaded.Value;
 
         // Non-null by the validator's NotNull, which runs before any handler (§6.3).
-        product.SetMinimumRemainingShelfLife(command.Days!.Value);
+        int days = command.Days!.Value;
+        if (product.ShelfLifeDays is { } shelfLife && days >= shelfLife)
+            return Result.Failure(ProductErrors.MarginNotShorterThanShelfLife);
+
+        product.SetMinimumRemainingShelfLife(days);
 
         // No SaveChangesAsync: TransactionBehavior owns the commit (§6.3).
         return Result.Success();

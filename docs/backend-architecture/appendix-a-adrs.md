@@ -305,6 +305,7 @@ decision looks wrong.
 | **ADR-296** | [A text the first SMS provider reports failed is handed to a second under the same id (#2505), amending ADR-052, ADR-175, ADR-270 and ADR-294](adr/ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md) |
 | **ADR-297** | [The second SMS provider is a chart value under ADR-126's hold (#2505), amending ADR-053, ADR-065, ADR-126 and ADR-296](adr/ADR-297-the-second-sms-provider-is-a-chart-value-under-adr-126s-hold-2505-amending-adr-053-adr-065-adr-126-and-adr-296.md) |
 | **ADR-298** | [The catalogue has one category tree the operator keeps, and the listing narrows to a category and prices a kilogram (#2498), amending ADR-073, ADR-179 and ADR-295](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md) |
+| **ADR-299** | [A product's sale margin is shorter than its stated shelf life, and both writes refuse one that is not (#2604), amending ADR-295](adr/ADR-299-a-products-sale-margin-is-shorter-than-its-stated-shelf-life-and-both-writes-refuse-one-that-is-not-2604-amending-adr-295.md) |
 
 ---
 

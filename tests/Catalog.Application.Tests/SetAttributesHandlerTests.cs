@@ -3,6 +3,7 @@ using Catalog.Application.Products.DraftProduct;
 using Catalog.Application.Products.IdentifyProduct;
 using Catalog.Application.Products.PublishProduct;
 using Catalog.Application.Products.SetAttributes;
+using Catalog.Application.Products.SetShelfLifeMargin;
 using Catalog.Application.Products.WithdrawProduct;
 using Catalog.Domain.Products;
 using Catalog.TestSupport;
@@ -99,6 +100,38 @@ public sealed class SetAttributesHandlerTests(ServiceFixture fixture) : IAsyncLi
             .IsSuccess.ShouldBeTrue();
 
         (await SendAsync(Attributes(productId))).IsSuccess.ShouldBeTrue("the platform's own members (ADR-295)");
+    }
+
+    [Fact]
+    public async Task A_shelf_life_no_longer_than_the_set_margin_is_refused()
+    {
+        Guid productId = await PublishedAsync();
+        (await SendAsync(new SetShelfLifeMarginCommand(Guid.CreateVersion7(), productId, 30))).IsSuccess.ShouldBeTrue();
+
+        (await SendAsync(Attributes(productId) with { ShelfLifeDays = 30 }))
+            .Error.ShouldBe(ProductErrors.MarginNotShorterThanShelfLife);
+
+        (await fixture.ScalarAsync<int>(
+                "SELECT Value = COUNT(*) FROM catalog.Products WHERE Id = {0} AND ShelfLifeDays IS NULL",
+                productId))
+            .ShouldBe(1);
+        (await SendAsync(Attributes(productId) with { ShelfLifeDays = 31 })).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_margin_not_shorter_than_the_stated_shelf_life_is_refused()
+    {
+        Guid productId = await PublishedAsync();
+        (await SendAsync(Attributes(productId) with { ShelfLifeDays = 30 })).IsSuccess.ShouldBeTrue();
+
+        (await SendAsync(new SetShelfLifeMarginCommand(Guid.CreateVersion7(), productId, 30)))
+            .Error.ShouldBe(ProductErrors.MarginNotShorterThanShelfLife);
+
+        (await fixture.ScalarAsync<int>(
+                "SELECT Value = MinimumRemainingShelfLifeDays FROM catalog.Products WHERE Id = {0}",
+                productId))
+            .ShouldBe(0);
+        (await SendAsync(new SetShelfLifeMarginCommand(Guid.CreateVersion7(), productId, 29))).IsSuccess.ShouldBeTrue();
     }
 
     [Fact]
