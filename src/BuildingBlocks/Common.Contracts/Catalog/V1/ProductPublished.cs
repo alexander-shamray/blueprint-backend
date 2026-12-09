@@ -34,4 +34,8 @@ public sealed record ProductPublished : IIntegrationEvent
 
     /// <summary>The product's barcodes, whole; absent means an older publisher and none (§9.2).</summary>
     public IReadOnlyList<string>? Barcodes { get; init; }
+
+    /// <summary>The product's name per locale, keyed by tag; <see cref="Name"/> is every other locale's.</summary>
+    /// <remarks>Absent means an older publisher and no localisation (ADR-284).</remarks>
+    public IReadOnlyDictionary<string, string>? Names { get; init; }
 }
