@@ -157,6 +157,7 @@ public sealed class OrderListTests(ServiceFixture fixture) : IAsyncLifetime
         string masked = await BodyAsync(OrderingPermissions.List);
         masked.ShouldNotContain(Buyer.ToString());
         masked.ShouldNotContain("1 Rue Exemple");
+        masked.ShouldNotContain("1234#");
         (await ListAsync("")).Items.ShouldHaveSingleItem().Buyer.ShouldBeNull();
 
         StaffOrderDto shown = (await ListAsync("", WithPersonalData)).Items.ShouldHaveSingleItem();
@@ -167,6 +168,14 @@ public sealed class OrderListTests(ServiceFixture fixture) : IAsyncLifetime
         buyer.ShippingAddress.City.ShouldBe("Paris");
         buyer.ShippingAddress.PostalCode.ShouldBe("75001");
         buyer.ShippingAddress.Country.ShouldBe("FR");
+
+        // The address is the order request's, its delivery details included (ADR-286).
+        buyer.ShippingAddress.Apartment.ShouldBe("12");
+        buyer.ShippingAddress.Entrance.ShouldBeNull();
+        buyer.ShippingAddress.EntryCode.ShouldBe("1234#");
+        buyer.ShippingAddress.LeaveAtDoor.ShouldBeTrue();
+        buyer.ShippingAddress.Latitude.ShouldBe(48.860611m);
+        buyer.ShippingAddress.Longitude.ShouldBe(2.337644m);
     }
 
     [Fact]
@@ -240,9 +249,30 @@ public sealed class OrderListTests(ServiceFixture fixture) : IAsyncLifetime
                 ShipToLine2,
                 ShipToCity,
                 ShipToPostalCode,
-                ShipToCountry
+                ShipToCountry,
+                ShipToApartment,
+                ShipToEntryCode,
+                ShipToLeaveAtDoor,
+                ShipToLatitude,
+                ShipToLongitude
             )
-            VALUES ({0}, {1}, {2}, {3}, 'EUR', '1 Rue Exemple', 'Apt 2', 'Paris', '75001', 'FR');
+            VALUES (
+                {0},
+                {1},
+                {2},
+                {3},
+                'EUR',
+                '1 Rue Exemple',
+                'Apt 2',
+                'Paris',
+                '75001',
+                'FR',
+                '12',
+                '1234#',
+                1,
+                48.860611,
+                2.337644
+            );
 
             INSERT INTO ordering.OrderSummaries (
                 OrderId,

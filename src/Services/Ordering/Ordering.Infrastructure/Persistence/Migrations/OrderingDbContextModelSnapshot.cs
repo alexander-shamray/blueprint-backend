@@ -19,7 +19,7 @@ namespace Ordering.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("ordering")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -425,13 +425,62 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                                 .HasMaxLength(20)
                                 .HasColumnType("nvarchar(20)")
                                 .HasColumnName("ShipToPostalCode");
+
+                            b1.ComplexProperty(typeof(Dictionary<string, object>), "Details", "Ordering.Domain.Orders.Order.ShippingAddress#Address.Details#DeliveryDetails", b2 =>
+                                {
+                                    b2.IsRequired();
+
+                                    b2.Property<string>("Apartment")
+                                        .HasMaxLength(20)
+                                        .HasColumnType("nvarchar(20)")
+                                        .HasColumnName("ShipToApartment");
+
+                                    b2.Property<string>("CourierComment")
+                                        .HasMaxLength(500)
+                                        .HasColumnType("nvarchar(500)")
+                                        .HasColumnName("ShipToCourierComment");
+
+                                    b2.Property<string>("Entrance")
+                                        .HasMaxLength(20)
+                                        .HasColumnType("nvarchar(20)")
+                                        .HasColumnName("ShipToEntrance");
+
+                                    b2.Property<string>("EntryCode")
+                                        .HasMaxLength(50)
+                                        .HasColumnType("nvarchar(50)")
+                                        .HasColumnName("ShipToEntryCode");
+
+                                    b2.Property<string>("Floor")
+                                        .HasMaxLength(20)
+                                        .HasColumnType("nvarchar(20)")
+                                        .HasColumnName("ShipToFloor");
+
+                                    b2.Property<decimal?>("Latitude")
+                                        .HasPrecision(9, 6)
+                                        .HasColumnType("decimal(9,6)")
+                                        .HasColumnName("ShipToLatitude");
+
+                                    b2.Property<bool>("LeaveAtDoor")
+                                        .ValueGeneratedOnAdd()
+                                        .HasColumnType("bit")
+                                        .HasDefaultValue(false)
+                                        .HasColumnName("ShipToLeaveAtDoor");
+
+                                    b2.Property<decimal?>("Longitude")
+                                        .HasPrecision(9, 6)
+                                        .HasColumnType("decimal(9,6)")
+                                        .HasColumnName("ShipToLongitude");
+                                });
                         });
 
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
 
-                    b.ToTable("Orders", "ordering");
+                    b.ToTable("Orders", "ordering", t =>
+                        {
+                            t.HasCheckConstraint("CK_Orders_ShipToCoordinates", "([ShipToLatitude] IS NULL AND [ShipToLongitude] IS NULL) OR ([ShipToLatitude] IS NOT NULL AND [ShipToLongitude] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Ordering.Domain.Orders.OrderLine", b =>

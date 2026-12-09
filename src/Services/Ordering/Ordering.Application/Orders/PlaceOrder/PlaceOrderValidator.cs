@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Contracts.Ordering.V1;
 using FluentValidation;
+using Ordering.Domain.Common;
 
 namespace Ordering.Application.Orders.PlaceOrder;
 
@@ -54,6 +55,33 @@ public sealed class PlaceOrderValidator : AbstractValidator<PlaceOrderCommand>
                 RuleFor(x => x.ShippingAddress.PostalCode).NotEmpty().MaximumLength(20).Must(BeVisibleText);
 
                 RuleFor(x => x.ShippingAddress.Country).NotEmpty().Matches(@"^[A-Za-z]{2}\z");
+
+                // Each detail optional, on the BFF's rules for a saved one, so a saved address prefills (ADR-286).
+                RuleFor(x => x.ShippingAddress.Apartment)
+                    .MaximumLength(DeliveryDetails.UnitMaxLength)
+                    .Must(BeVisibleText);
+                RuleFor(x => x.ShippingAddress.Entrance)
+                    .MaximumLength(DeliveryDetails.UnitMaxLength)
+                    .Must(BeVisibleText);
+                RuleFor(x => x.ShippingAddress.Floor)
+                    .MaximumLength(DeliveryDetails.UnitMaxLength)
+                    .Must(BeVisibleText);
+                RuleFor(x => x.ShippingAddress.EntryCode)
+                    .MaximumLength(DeliveryDetails.EntryCodeMaxLength)
+                    .Must(BeVisibleText);
+                RuleFor(x => x.ShippingAddress.CourierComment)
+                    .MaximumLength(DeliveryDetails.CourierCommentMaxLength)
+                    .Must(BeVisibleText);
+
+                // Must, not InclusiveBetween, whose message repeats the value.
+                RuleFor(x => x.ShippingAddress.Latitude)
+                    .Must(degrees => degrees is null || Math.Abs(degrees.Value) <= DeliveryDetails.MaxLatitude)
+                    .WithMessage("A latitude is between -90 and 90 degrees.");
+                RuleFor(x => x.ShippingAddress.Longitude)
+                    .Must(degrees => degrees is null || Math.Abs(degrees.Value) <= DeliveryDetails.MaxLongitude)
+                    .WithMessage("A longitude is between -180 and 180 degrees.")
+                    .Must((command, degrees) => degrees.HasValue == command.ShippingAddress.Latitude.HasValue)
+                    .WithMessage("A latitude and a longitude are sent together or not at all.");
             });
     }
 

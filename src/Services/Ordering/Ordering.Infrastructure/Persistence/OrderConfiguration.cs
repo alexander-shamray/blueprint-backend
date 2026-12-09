@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 
 namespace Ordering.Infrastructure.Persistence;
@@ -11,7 +12,14 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 {
     public void Configure(EntityTypeBuilder<Order> builder)
     {
-        builder.ToTable("Orders", "ordering");
+        // Half a pair of coordinates is no place, as the BFF's saved address holds too (ADR-286).
+        builder.ToTable(
+            "Orders",
+            "ordering",
+            table => table.HasCheckConstraint(
+                "CK_Orders_ShipToCoordinates",
+                "([ShipToLatitude] IS NULL AND [ShipToLongitude] IS NULL) OR " +
+                "([ShipToLatitude] IS NOT NULL AND [ShipToLongitude] IS NOT NULL)"));
         builder.HasKey(o => o.Id);
 
         builder
@@ -61,6 +69,47 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
                 address.Property(a => a.City).HasColumnName("ShipToCity").HasMaxLength(100);
                 address.Property(a => a.PostalCode).HasColumnName("ShipToPostalCode").HasMaxLength(20);
                 address.Property(a => a.Country).HasColumnName("ShipToCountry").HasMaxLength(2);
+
+                // Columns of the address and not a table, read, replaced and erased with it (ADR-272, ADR-286).
+                address.ComplexProperty(
+                    a => a.Details,
+                    details =>
+                    {
+                        details
+                            .Property(d => d.Apartment)
+                            .HasColumnName("ShipToApartment")
+                            .HasMaxLength(DeliveryDetails.UnitMaxLength);
+                        details
+                            .Property(d => d.Entrance)
+                            .HasColumnName("ShipToEntrance")
+                            .HasMaxLength(DeliveryDetails.UnitMaxLength);
+                        details
+                            .Property(d => d.Floor)
+                            .HasColumnName("ShipToFloor")
+                            .HasMaxLength(DeliveryDetails.UnitMaxLength);
+                        details
+                            .Property(d => d.EntryCode)
+                            .HasColumnName("ShipToEntryCode")
+                            .HasMaxLength(DeliveryDetails.EntryCodeMaxLength);
+                        details
+                            .Property(d => d.CourierComment)
+                            .HasColumnName("ShipToCourierComment")
+                            .HasMaxLength(DeliveryDetails.CourierCommentMaxLength);
+
+                        // A default, so a row the version before inserts during a rollout is not refused.
+                        details
+                            .Property(d => d.LeaveAtDoor)
+                            .HasColumnName("ShipToLeaveAtDoor")
+                            .HasDefaultValue(false);
+                        details
+                            .Property(d => d.Latitude)
+                            .HasColumnName("ShipToLatitude")
+                            .HasPrecision(DeliveryDetails.CoordinatePrecision, DeliveryDetails.CoordinateScale);
+                        details
+                            .Property(d => d.Longitude)
+                            .HasColumnName("ShipToLongitude")
+                            .HasPrecision(DeliveryDetails.CoordinatePrecision, DeliveryDetails.CoordinateScale);
+                    });
             });
 
         // Optimistic concurrency — SQL Server maintains this automatically.

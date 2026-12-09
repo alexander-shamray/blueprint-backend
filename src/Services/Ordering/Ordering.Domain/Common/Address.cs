@@ -15,6 +15,10 @@ public sealed record Address
     public string PostalCode { get; }
     public string Country { get; }
 
+    /// <summary>The apartment, the door and the courier's note; set by an initialiser, as EF binds no complex type
+    /// through a constructor.</summary>
+    public DeliveryDetails Details { get; private init; } = DeliveryDetails.None;
+
     /// <summary>What an erasure leaves on an order it anonymises, a shape <see cref="Of"/> refuses (§11.7).</summary>
     public static Address Erased { get; } = new("", null, "", "", "ZZ");
 
@@ -27,7 +31,13 @@ public sealed record Address
         Country = country;
     }
 
-    public static Address Of(string line1, string? line2, string city, string postalCode, string country)
+    public static Address Of(
+        string line1,
+        string? line2,
+        string city,
+        string postalCode,
+        string country,
+        DeliveryDetails? details = null)
     {
         EnsurePresent(line1, nameof(line1));
         EnsurePresent(city, nameof(city));
@@ -43,7 +53,10 @@ public sealed record Address
             string.IsNullOrWhiteSpace(line2) ? null : line2.Trim(),
             city.Trim(),
             postalCode.Trim(),
-            country.ToUpperInvariant());
+            country.ToUpperInvariant())
+        {
+            Details = details ?? DeliveryDetails.None
+        };
     }
 
     private static void EnsurePresent(string value, string field)
