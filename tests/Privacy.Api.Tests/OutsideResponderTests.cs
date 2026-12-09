@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Common.Contracts.Privacy.V1;
 using Common.Infrastructure.Outbox;
+using Common.TestSupport;
 using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -66,7 +67,7 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
         }
         finally
         {
-            await StopResponderAsync(responder);
+            await BoundedBus.StopAsync(responder);
         }
     }
 
@@ -86,7 +87,7 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
         }
         finally
         {
-            await StopResponderAsync(responder);
+            await BoundedBus.StopAsync(responder);
         }
     }
 
@@ -123,7 +124,7 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
         }
         finally
         {
-            await StopResponderAsync(responder);
+            await BoundedBus.StopAsync(responder);
         }
     }
 
@@ -166,20 +167,10 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
                 });
         });
 
-        // A refused declare is retried for ever, and a cancelled start stops the bus with no limit of its own.
-        using CancellationTokenSource bounded =
-            CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        bounded.CancelAfter(DeliveryBudget);
-        await bus.StartAsync(bounded.Token).WaitAsync(DeliveryBudget * 2, TestContext.Current.CancellationToken);
+        await BoundedBus.StartAsync(bus);
 
         return bus;
     }
-
-    // Abandoned at the budget: a send the broker refuses holds its handler open, and a stop waits for the handler.
-    private static async Task StopResponderAsync(IBusControl responder) =>
-        await Task.WhenAny(
-            responder.StopAsync(CancellationToken.None),
-            Task.Delay(DeliveryBudget, CancellationToken.None));
 
     private async Task AnswerAsPrivacyAsync(Guid request, string holder)
     {

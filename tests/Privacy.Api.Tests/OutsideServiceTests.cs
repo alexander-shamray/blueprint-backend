@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Common.Contracts.Ordering.V1;
 using Common.Infrastructure.Inbox;
+using Common.TestSupport;
 using Loyalty.Contracts.V1;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
@@ -148,14 +149,14 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
 
         await using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
         IBusControl bus = provider.GetRequiredService<IBusControl>();
-        await StartAsync(bus);
+        await BoundedBus.StartAsync(bus);
         try
         {
             await body(bus, received);
         }
         finally
         {
-            await StopAsync(bus);
+            await BoundedBus.StopAsync(bus);
         }
     }
 
@@ -164,29 +165,16 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
         const string owner = "ordering";
         UriBuilder broker = new(_broker) { UserName = $"{owner}-svc", Password = $"local-dev-{owner}" };
         IBusControl ordering = Bus.Factory.CreateUsingRabbitMq(cfg => cfg.Host(broker.Uri));
-        await StartAsync(ordering);
+        await BoundedBus.StartAsync(ordering);
         try
         {
             await ordering.Publish(confirmed, TestContext.Current.CancellationToken);
         }
         finally
         {
-            await StopAsync(ordering);
+            await BoundedBus.StopAsync(ordering);
         }
     }
-
-    // A refused declare is retried for ever, and a cancelled start stops the bus with no limit of its own.
-    private static async Task StartAsync(IBusControl bus)
-    {
-        using CancellationTokenSource bounded =
-            CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        bounded.CancelAfter(DeliveryBudget);
-        await bus.StartAsync(bounded.Token).WaitAsync(DeliveryBudget * 2, TestContext.Current.CancellationToken);
-    }
-
-    // Abandoned at the budget: a publish the broker refuses holds its consumer open, and a stop waits for it.
-    private static async Task StopAsync(IBusControl bus) =>
-        await Task.WhenAny(bus.StopAsync(CancellationToken.None), Task.Delay(DeliveryBudget, CancellationToken.None));
 
     /// <summary>Publishes as the account with no MassTransit between, which would retry a refusal for ever.</summary>
     private async Task PublishRawAsync(string exchange)

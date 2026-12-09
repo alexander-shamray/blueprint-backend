@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
+using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -119,7 +120,7 @@ public sealed class SourceExchangeFilterBrokerTests(RabbitFixture fixture)
     {
         await using ServiceProvider provider = Build(names);
         IBusControl bus = provider.GetRequiredService<IBusControl>();
-        await bus.StartAsync(TestContext.Current.CancellationToken);
+        await BoundedBus.StartAsync(bus);
         try
         {
             await Until(() => bus.CheckHealth().Status == BusHealthStatus.Healthy);
@@ -127,7 +128,7 @@ public sealed class SourceExchangeFilterBrokerTests(RabbitFixture fixture)
         }
         finally
         {
-            await bus.StopAsync(CancellationToken.None);
+            await BoundedBus.StopAsync(bus);
         }
     }
 

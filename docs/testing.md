@@ -199,6 +199,15 @@ held past the limit is a hang to the extension, and `-p:TestHangLimit=2h` gives
 that run longer. `--hangdump-timeout` on the command line is refused, since the
 project already passes one.
 
+**A test starts and stops a bus through `BoundedBus`** in `Common.TestSupport`,
+never by the bus's own calls. A broker that refuses a declare leaves a start
+waiting for ever, and a cancelled token may not end it, because the bus then
+stops with no limit of its own. Through the helper a start that never ends fails
+its test, and a stop that never ends is abandoned with a warning on it, both
+well before the run's limit. A scan of `tests/` in `Common.Infrastructure.Tests`
+refuses a raw call, an in-memory bus's too, since it reads the type's name and
+not the transport.
+
 ## Categories
 
 Every test that needs a container carries `Category=Integration`. Everything

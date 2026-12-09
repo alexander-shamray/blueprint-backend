@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Common.Infrastructure.Switching;
+using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using RabbitMQ.Client;
@@ -97,7 +98,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         await using ServiceProvider provider = Build(source);
         IBusControl bus = provider.GetRequiredService<IBusControl>();
         ReceiveEndpointSwitch endpoints = provider.GetRequiredService<ReceiveEndpointSwitch>();
-        await bus.StartAsync(TestContext.Current.CancellationToken);
+        await BoundedBus.StartAsync(bus);
         try
         {
             await Until(() => provider.GetRequiredService<OperatorSwitches>().Endpoints.Contains(queue));
@@ -125,7 +126,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         }
         finally
         {
-            await bus.StopAsync(CancellationToken.None);
+            await BoundedBus.StopAsync(bus);
         }
     }
 
@@ -145,7 +146,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         firstSource.Set(queue);
         await using ServiceProvider first = Build(firstSource);
         IBusControl bus = first.GetRequiredService<IBusControl>();
-        await bus.StartAsync(TestContext.Current.CancellationToken);
+        await BoundedBus.StartAsync(bus);
         try
         {
             await Until(() => first.GetRequiredService<ReceiveEndpointSwitch>().IsStopped(queue));
@@ -155,7 +156,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         }
         finally
         {
-            await bus.StopAsync(CancellationToken.None);
+            await BoundedBus.StopAsync(bus);
         }
 
         // A floor, since the queue is the collection's and a failed run of the test above leaves its probe there.
@@ -165,7 +166,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         await using ServiceProvider provider = Build(source);
         IBusControl restarted = provider.GetRequiredService<IBusControl>();
         ReceiveEndpointSwitch endpoints = provider.GetRequiredService<ReceiveEndpointSwitch>();
-        await restarted.StartAsync(TestContext.Current.CancellationToken);
+        await BoundedBus.StartAsync(restarted);
         try
         {
             // Start waits for every endpoint the bus configured, and the start's sweep has declared this one's
@@ -184,7 +185,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         }
         finally
         {
-            await restarted.StopAsync(CancellationToken.None);
+            await BoundedBus.StopAsync(restarted);
         }
     }
 
@@ -200,7 +201,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         await using ServiceProvider provider = Build(source, queue, exchange);
         IBusControl bus = provider.GetRequiredService<IBusControl>();
         ReceiveEndpointSwitch endpoints = provider.GetRequiredService<ReceiveEndpointSwitch>();
-        await bus.StartAsync(TestContext.Current.CancellationToken);
+        await BoundedBus.StartAsync(bus);
         try
         {
             await Until(() => endpoints.TopologyPending.Count == 0);
@@ -220,7 +221,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         }
         finally
         {
-            await bus.StopAsync(CancellationToken.None);
+            await BoundedBus.StopAsync(bus);
         }
     }
 }
