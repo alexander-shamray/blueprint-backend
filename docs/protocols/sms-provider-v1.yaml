@@ -8,6 +8,9 @@ info:
     repository, or an adopter's connector in front of a real aggregator. The
     sender name, the splitting of a long text into parts and a country's
     registration rules are the connector's, so none of them is on the wire.
+    A deployment may name a second provider, and hands it a message under
+    the same id once the first reads it failed, so a provider says failed
+    only of a message it will never deliver (ADR-295).
     README.md beside this file owns the rule for changing a version.
     x-caller holds the figures Notifications reads a status with.
 servers:

@@ -131,6 +131,12 @@ the protocol gains a second operation on the one route, the read
 `Accepted` while its status is read; `Sent` is what one ends as when no
 status came. A second provider is still owed.
 
+**Amended by
+[ADR-295](ADR-295-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)**:
+a deployment may name a second provider, and a text the first reports
+failed is handed to it under the same id; a refusal ends it and a fault
+still waits.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
