@@ -16,6 +16,8 @@ DATA_MOUNT = "rabbit-data:/var/lib/rabbitmq"
 DATA_TARGET = re.compile(r":[ ]*/var/lib/rabbitmq/?(?::|$)")
 RABBITMQ_KEY = re.compile(r"^  rabbitmq:(?:[ ]+(.*))?$")
 HOSTNAME_KEY = re.compile(r"""^    (["']?)hostname\1[ ]*:""")
+# A !reset or !override on the volumes key can drop the data mount without naming it.
+TAGGED_VOLUMES = re.compile(r"""^    (["']?)volumes\1[ ]*:[ ]*!""")
 # A literal name at the service's own depth: an interpolated or empty value is not a fixed one.
 HOSTNAME = re.compile(r"""^    hostname:[ ]+(["']?)([A-Za-z0-9][A-Za-z0-9.-]*)\1[ ]*(?:[ ]#.*)?$""")
 
@@ -64,12 +66,13 @@ def departures(lines: list[str], name: str) -> list[str]:
         key = RABBITMQ_KEY.match(line)
         if not key:
             continue
-        # A flow mapping is not read, so one that names either setting is refused.
-        inline = (key.group(1) or "").split("#")[0]
-        if "hostname" in inline or "/var/lib/rabbitmq" in inline:
+        # A flow mapping or a tag on the service is not read, so either is refused.
+        inline = (key.group(1) or "").split("#")[0].strip()
+        if inline.startswith("!") or "hostname" in inline or "/var/lib/rabbitmq" in inline:
             found.append(line.strip())
         block = service(["  rabbitmq:", *lines[index + 1:]], "rabbitmq")
         found += [own.strip() for own in block if HOSTNAME_KEY.match(own) and fixed_hostname([own]) != name]
+        found += [own.strip() for own in block if TAGGED_VOLUMES.match(own)]
         found += [entry for entry in mounts(block) if DATA_TARGET.search(entry) and entry != DATA_MOUNT]
     return found
 
@@ -131,7 +134,9 @@ class BrokerHostnameTests(unittest.TestCase):
                      ["  rabbitmq:  # why", "    'hostname': ''"], ["  rabbitmq: { hostname: rabbitmq }"],
                      ["  rabbitmq:", "    volumes: [ other:/var/lib/rabbitmq ]"],
                      ["  rabbitmq:", "    volumes:", "      - ${DATA:-x}:/var/lib/rabbitmq:ro"],
-                     ["  rabbitmq:", "    volumes:", "      - type: tmpfs", "        target: /var/lib/rabbitmq"]):
+                     ["  rabbitmq:", "    volumes:", "      - type: tmpfs", "        target: /var/lib/rabbitmq"],
+                     ["  rabbitmq:", "    volumes: !reset []"], ["  rabbitmq: !reset {}"],
+                     ["  rabbitmq:", "    volumes: !override", "      - ./a.conf:/etc/rabbitmq/a.conf:ro"]):
             with self.subTest(body=body):
                 self.assertEqual(len(found(*body)), 1)
         for body in (["  rabbitmq:", "    ports: []"], ["  rabbitmq:", "    hostname: rabbitmq"],
