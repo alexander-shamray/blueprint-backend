@@ -57,6 +57,10 @@ back is fronted by a connector that keeps the events and serves the read.
 Whether another repository can pull the image rests on the package's
 visibility, which the owner sets once `main` has pushed it.
 
+**Amended by [ADR-290](ADR-290-shipping-reads-an-orders-delivery-details-keeps-them-with-its-address-and-hands-them-to-the-carrier-2580.md).**
+A booking's address carries the order's delivery details and coordinates, as
+optional members of version 1.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

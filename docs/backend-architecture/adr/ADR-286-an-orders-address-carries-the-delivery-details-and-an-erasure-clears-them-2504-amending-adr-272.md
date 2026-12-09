@@ -40,6 +40,10 @@ replica runs this version, and a rollback past this record after that leaves the
 details on each order an erasure then anonymises. Until Shipping's change lands,
 the details reach a person who reads the order and no courier.
 
+**Amended by [ADR-290](ADR-290-shipping-reads-an-orders-delivery-details-keeps-them-with-its-address-and-hands-them-to-the-carrier-2580.md).**
+Shipping's read carries the details, Shipping keeps them with its copy of the
+address, and the carrier's booking carries them.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
