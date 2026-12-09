@@ -1739,9 +1739,10 @@ arrived, since `PriceChanged` reaches the same insert branch and lists it.
 > ([E.4.6](appendix-e-reference-domain.md#e46-the-price-projections-rebuild))
 > the `ProductPublished` Catalog necessarily emitted when it published the
 > product, a draft being announced to nobody
-> ([ADR-292](adr/ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090-and-adr-179.md)), nor any later `PriceChanged`, which is optional — this
-> table has no row for the product and every order containing it fails,
-> silently, with a 422 `order.products_unavailable` and no error in any log.
+> ([ADR-292](adr/ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090-and-adr-179.md)),
+> nor any later `PriceChanged`, which is optional — this table has no row for
+> the product and every order containing it fails, silently, with a 422
+> `order.products_unavailable` and no error in any log.
 > Silently is the word that matters: a rule rejection is a *correct* answer from
 > a service with no prices, so nothing about it looks like a fault. Two
 > mitigations, both worth having: Catalog republishing its full catalogue on
