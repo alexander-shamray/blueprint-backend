@@ -1,4 +1,5 @@
 using System.Data;
+using Catalog.Application.Products.GetProduct;
 using Common.Application;
 using Dapper;
 
@@ -26,7 +27,8 @@ public sealed class GetOwnProductHandler(IDbConnectionFactory connections, ICurr
             WithdrawnAt                   = p.WithdrawnAt,
             ExternalId                    = p.ExternalId,
             AccountingName                = p.AccountingName,
-            MinimumRemainingShelfLifeDays = p.MinimumRemainingShelfLifeDays
+            MinimumRemainingShelfLifeDays = p.MinimumRemainingShelfLifeDays,
+            Description                   = p.Description
         FROM catalog.Products p
         WHERE p.Id = @ProductId
             AND p.SellerId = @SellerId;
@@ -35,6 +37,11 @@ public sealed class GetOwnProductHandler(IDbConnectionFactory connections, ICurr
         FROM catalog.ProductBarcodes b
         WHERE b.ProductId = @ProductId
         ORDER BY b.Barcode;
+
+        SELECT l.Locale, l.Name, l.Description
+        FROM catalog.ProductLocalisations l
+        WHERE l.ProductId = @ProductId
+        ORDER BY l.Locale;
         """;
 
     public async Task<Result<OwnProductDetailDto>> HandleAsync(GetOwnProductQuery query, CancellationToken ct)
@@ -51,6 +58,11 @@ public sealed class GetOwnProductHandler(IDbConnectionFactory connections, ICurr
         if (product is null)
             return Result.Failure<OwnProductDetailDto>(ProductErrors.NotFound);
 
-        return Result.Success(product with { Barcodes = (await results.ReadAsync<string>()).AsList() });
+        return Result.Success(
+            product with
+            {
+                Barcodes = (await results.ReadAsync<string>()).AsList(),
+                Localisations = (await results.ReadAsync<ProductLocalisationDto>()).AsList()
+            });
     }
 }

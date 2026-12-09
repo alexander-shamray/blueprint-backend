@@ -52,10 +52,13 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
         IdentifierRules.Barcodes(this, x => x.Barcodes);
         IdentifierRules.AccountingName(this, x => x.AccountingName);
         IdentifierRules.ShelfLife(this, x => x.MinimumRemainingShelfLifeDays);
+
+        LocalisationRules.Description(this, x => x.Description);
+        LocalisationRules.Localisations(this, x => x.Localisations);
     }
 
     // Every buyer reads the name, so one that reads differently from what it holds is a spoof (ADR-085): the
     // categories ThirdPartyText refuses (ADR-084). Its bound is MaximumLength's, and null and blank are NotEmpty's.
-    private static bool BeVisibleText(string? name) =>
+    internal static bool BeVisibleText(string? name) =>
         string.IsNullOrWhiteSpace(name) || ThirdPartyText.Recordable(name, int.MaxValue);
 }

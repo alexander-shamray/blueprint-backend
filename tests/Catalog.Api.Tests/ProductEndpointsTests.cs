@@ -356,6 +356,44 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         body.ShouldContain("\"quantityAvailable\":null");
     }
 
+    [Fact]
+    public async Task A_products_text_per_locale_comes_back_through_the_public_and_the_own_read()
+    {
+        HttpResponseMessage published = await PostAsAsync(
+            new
+            {
+                CommandId = Guid.CreateVersion7(),
+                Name = "Walnut desk",
+                Amount = 10m,
+                Currency = "EUR",
+                Description = "Solid walnut.\nOiled.",
+                Localisations = new[]
+                {
+                    new { Locale = "fr-FR", Name = "Bureau en noyer", Description = (string?)null },
+                    new { Locale = "de-DE", Name = "Schreibtisch aus Nussbaum", Description = (string?)"Massiv." }
+                }
+            },
+            _seller);
+        published.StatusCode.ShouldBe(HttpStatusCode.OK);
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+
+        string everyone = await _client.GetStringAsync(
+            $"/v1/catalog/products/{id}",
+            TestContext.Current.CancellationToken);
+        string own = await (await GetOwnAsync(_seller, $"/{id}")).Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken);
+
+        // In locale order, whatever the order sent, so a cached read and a fresh one serialise alike.
+        foreach (string body in new[] { everyone, own })
+        {
+            body.ShouldContain("\"description\":\"Solid walnut.\\nOiled.\"");
+            body.ShouldContain(
+                "\"localisations\":[{\"locale\":\"de-DE\",\"name\":\"Schreibtisch aus Nussbaum\"," +
+                "\"description\":\"Massiv.\"},{\"locale\":\"fr-FR\",\"name\":\"Bureau en noyer\"," +
+                "\"description\":null}]");
+        }
+    }
+
     [Theory]
     [InlineData("JPY", 1500.5, 1500)]
     [InlineData("KWD", 1.2345, 1.234)]

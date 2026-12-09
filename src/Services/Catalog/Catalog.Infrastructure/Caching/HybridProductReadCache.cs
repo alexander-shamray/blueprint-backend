@@ -1,5 +1,4 @@
 using Catalog.Application.Products.GetProduct;
-using Catalog.Application.Products.GetProducts;
 using Microsoft.Extensions.Caching.Hybrid;
 
 namespace Catalog.Infrastructure.Caching;
@@ -7,9 +6,9 @@ namespace Catalog.Infrastructure.Caching;
 /// <summary>§8.2's sample over <see cref="HybridCache"/>, tagged for §8.4's invalidators.</summary>
 internal sealed class HybridProductReadCache(HybridCache cache) : IProductReadCache
 {
-    public async ValueTask<ProductSummaryDto?> GetOrLoadAsync(
+    public async ValueTask<ProductDetailDto?> GetOrLoadAsync(
         Guid productId,
-        Func<CancellationToken, ValueTask<ProductSummaryDto?>> load,
+        Func<CancellationToken, ValueTask<ProductDetailDto?>> load,
         CancellationToken ct)
     {
         try

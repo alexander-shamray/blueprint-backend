@@ -19,6 +19,9 @@ public static class ProductEndpoints
 {
     private static readonly string[] SampleBarcodes = ["4006381333931"];
 
+    private static readonly LocalisationInput[] SampleLocalisations =
+        [new("de-DE", "Schreibtischlampe aus Nussbaum")];
+
     public static void MapProductEndpoints(this IEndpointRouteBuilder app)
     {
         RouteGroupBuilder group = app
@@ -50,7 +53,9 @@ public static class ProductEndpoints
                     0m,
                     SampleBarcodes,
                     "LAMP DESK WALNUT 40W",
-                    0))
+                    0,
+                    "A desk lamp on a turned walnut base.\nTakes one E27 bulb, not included.",
+                    SampleLocalisations))
             .WithName("PublishProduct");
 
         // §8.4's route: a request record, since the product is the route's and the body carries the rest.
@@ -191,18 +196,19 @@ public static class ProductEndpoints
             .AllowAnonymous()
             .WithName("GetProducts");
 
-        // The listing's row and its anonymity (§6.5, §10.2); the metadata is what puts the 404 in the document.
+        // The listing's row with the product's text (ADR-284), and its anonymity (§6.5, §10.2); the metadata is what
+        // puts the 404 in the document.
         group
             .MapGet(
                 "/{id:guid}",
                 async (Guid id, IDispatcher dispatcher, CancellationToken ct) =>
                 {
-                    Result<ProductSummaryDto> result = await dispatcher.QueryAsync(new GetProductQuery(id), ct);
+                    Result<ProductDetailDto> result = await dispatcher.QueryAsync(new GetProductQuery(id), ct);
 
                     return result.ToHttpResult();
                 })
             .AllowAnonymous()
-            .Produces<ProductSummaryDto>()
+            .Produces<ProductDetailDto>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetProduct");
     }
