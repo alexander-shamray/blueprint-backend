@@ -53,6 +53,8 @@ services:
   rabbitmq:
     build:
       context: rabbitmq
+    # The node, and so its directory on the volume, is named after this (§14.1).
+    hostname: rabbitmq
     ports: [ "127.0.0.1:5672:5672", "127.0.0.1:15672:15672" ]
     volumes: [ rabbit-data:/var/lib/rabbitmq ]
     healthcheck:

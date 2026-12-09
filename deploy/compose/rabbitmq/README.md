@@ -63,8 +63,10 @@ are.
    grant leaves out is yours to find: the service's bus never becomes ready.
 
 3. **Import it.** The import adds to what the broker holds and is applied after
-   the command returns. Locally, repeat it whenever the broker's container is
-   recreated, after any `down` among others, since the new one starts empty:
+   the command returns. Locally, the account stays in the broker's database,
+   which a `down` and a recreated container keep
+   ([§14.1](../../../docs/backend-architecture/14-local-development.md)), so
+   repeat the import after a `down -v` and after changing the file:
 
    ```bash
    docker compose -f deploy/compose/docker-compose.yml exec -T rabbitmq \

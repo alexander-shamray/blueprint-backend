@@ -146,6 +146,7 @@ broker:
 rabbitmq:
   build:
     context: rabbitmq
+  hostname: rabbitmq
   ports: [ "127.0.0.1:5672:5672", "127.0.0.1:15672:15672" ]
   volumes: [ rabbit-data:/var/lib/rabbitmq ]
   healthcheck:
@@ -155,6 +156,14 @@ rabbitmq:
     start_interval: 2s
     retries: 3
 ```
+
+**The fixed `hostname` is what keeps the broker's data.** RabbitMQ names its
+database directory after the node, and the node after the container's hostname,
+which Docker otherwise takes from the container's id. With it fixed, a
+recreated container opens the same database on `rabbit-data`, so queues,
+messages and accounts last until `down -v`. A database the volume holds under
+another node name is not opened. A newer base image meets the database an older
+one wrote, and where it will not start on it, `down -v` is the way out.
 
 The check is one `rabbitmqctl eval` that asks the running node for both
 applications, and it is one call because each `rabbitmq` CLI call boots an
