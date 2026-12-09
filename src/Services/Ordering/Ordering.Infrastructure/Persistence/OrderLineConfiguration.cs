@@ -1,3 +1,4 @@
+using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Ordering.Application;
@@ -22,6 +23,8 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
         builder
             .Property(l => l.ProductId)
             .HasConversion(id => id.Value, value => new ProductId(value));
+
+        builder.Property(l => l.Quantity).HasQuantityMapping();
 
         // Value object mapped as a complex type — columns on the same table,
         // no identity, exactly matching the domain semantics (§7.2).

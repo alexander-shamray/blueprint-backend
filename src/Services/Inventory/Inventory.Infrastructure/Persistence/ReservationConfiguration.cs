@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Common.Infrastructure.Persistence;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 using Microsoft.EntityFrameworkCore;
@@ -63,7 +64,7 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
                     .Property(l => l.ProductId)
                     .HasConversion(id => id.Value, value => new ProductId(value));
                 lines.HasKey("OrderId", nameof(ReservationLine.ProductId));
-                lines.Property(l => l.Quantity).IsRequired();
+                lines.Property(l => l.Quantity).IsRequired().HasQuantityMapping();
             });
         builder.Navigation(r => r.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
     }

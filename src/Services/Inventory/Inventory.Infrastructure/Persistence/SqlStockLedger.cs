@@ -46,7 +46,12 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
             AND Reserved >= @Quantity;
         """;
 
-    private sealed record LevelRow(int Available, DateTimeOffset UpdatedAt);
+    // Settable properties, as a constructor has to match the column's type and the next release widens it (ADR-281).
+    private sealed record LevelRow
+    {
+        public int Available { get; init; }
+        public DateTimeOffset UpdatedAt { get; init; }
+    }
 
     public async Task<LedgerOutcome> TryTakeAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct)
     {
