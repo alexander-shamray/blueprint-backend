@@ -49,6 +49,13 @@ the draft before its publication, until it is replaced. A
 suspended product stays in the public reads and in `GetPrices`' quotes, as
 ADR-291 leaves them, and Ordering refuses its order.
 
+**Amended by
+[ADR-301](ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md)**:
+a platform operator has a permission of their own, `catalog:admin`, and the
+operator's route takes it with no ownership check, so the first consequence
+above no longer holds: the seller of an unbound product holds the source's
+flag alone.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

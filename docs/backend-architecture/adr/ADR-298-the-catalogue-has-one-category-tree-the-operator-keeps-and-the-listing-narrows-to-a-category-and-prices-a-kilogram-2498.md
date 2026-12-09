@@ -61,6 +61,11 @@ editing a product's text after publication are #2498's still.
 the gallery is built, so of the last consequence's two only editing a
 product's text after publication is #2498's still.
 
+**Amended by
+[ADR-301](ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md)**:
+`catalog:admin` covers the operator's suspension route too, so the
+consequence that it covers the category tree alone no longer holds.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
