@@ -116,6 +116,14 @@ The customer still does not choose how to pay: the channel is
 `Payments:DefaultChannel`
 ([ADR-234](ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)).
 
+**Amended by
+[ADR-281](ADR-281-a-payment-on-delivery-nobody-reports-on-is-counted-from-its-opening-and-alerted-on-2533-amending-adr-256-and-adr-271.md)**:
+"Nothing counts or alerts on a payment whose collection is never reported" and
+"no alert sees a channel that has stopped reporting" above no longer hold. Such
+a payment is counted once it is an age past its opening, unless a refusal was
+reported or its order was cancelled, and that is also when a silent channel is
+seen.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

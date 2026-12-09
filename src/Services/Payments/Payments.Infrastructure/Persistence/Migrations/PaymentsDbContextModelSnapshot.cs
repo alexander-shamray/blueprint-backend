@@ -18,7 +18,7 @@ namespace Payments.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("payments")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -273,6 +273,10 @@ namespace Payments.Infrastructure.Persistence.Migrations
                         .HasColumnName("RowVersion");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_PaymentIntents_OnDelivery")
+                        .HasFilter("[Status] = N'OnDelivery' AND [CaptureFailedAt] IS NULL");
 
                     b.HasIndex("NextCheckAt")
                         .HasDatabaseName("IX_PaymentIntents_NextCheckAt")

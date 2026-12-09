@@ -42,6 +42,9 @@ public sealed class ReconciliationOptions
     /// <summary>How long a refund may stay accepted before it is counted as overdue (ADR-260).</summary>
     public TimeSpan RefundOverdueAge { get; set; } = TimeSpan.FromDays(5);
 
+    /// <summary>How long after its opening a payment due on delivery is overdue for a report (ADR-281).</summary>
+    public TimeSpan CollectionOverdueAge { get; set; } = TimeSpan.FromDays(14);
+
     /// <summary>What a host refuses to start on, or null.</summary>
     public string? Fault() =>
         PendingAge < TimeSpan.Zero ? $"{SectionName}:PendingAge is negative."
@@ -55,5 +58,7 @@ public sealed class ReconciliationOptions
         : CancelledGrace < TimeSpan.Zero ? $"{SectionName}:CancelledGrace is negative."
         : RefundOverdueAge <= TimeSpan.Zero || RefundOverdueAge > TimeSpan.FromDays(365)
             ? $"{SectionName}:RefundOverdueAge is not within a year."
+        : CollectionOverdueAge <= TimeSpan.Zero || CollectionOverdueAge > TimeSpan.FromDays(365)
+            ? $"{SectionName}:CollectionOverdueAge is not within a year."
         : null;
 }

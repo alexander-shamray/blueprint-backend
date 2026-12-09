@@ -287,6 +287,7 @@ decision looks wrong.
 | **ADR-278** | [A service outside the platform has a broker account whose grant says what it consumes and publishes (#2522), amending ADR-036, ADR-273 and ADR-276](adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md) |
 | **ADR-279** | [The alert rules and dashboards are published as an image under the building blocks' version (#2525), amending ADR-263](adr/ADR-279-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md) |
 | **ADR-280** | [The gateway's chart renders a deployment's own routes, clusters and route permissions (#2530), amending ADR-269 and ADR-065](adr/ADR-280-the-gateways-chart-renders-a-deployments-own-routes-clusters-and-route-permissions-2530-amending-adr-269-and-adr-065.md) |
+| **ADR-281** | [A payment on delivery nobody reports on is counted from its opening and alerted on (#2533), amending ADR-256 and ADR-271](adr/ADR-281-a-payment-on-delivery-nobody-reports-on-is-counted-from-its-opening-and-alerted-on-2533-amending-adr-256-and-adr-271.md) |
 
 ---
 

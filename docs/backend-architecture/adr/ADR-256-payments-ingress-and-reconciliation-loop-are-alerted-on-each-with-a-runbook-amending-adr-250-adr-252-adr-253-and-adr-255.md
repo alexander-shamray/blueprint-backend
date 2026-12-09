@@ -88,6 +88,11 @@ so a loop switched off does not silence it as it does the overdue rule.
 stands "beside them" in the second rule, and it is counted again while the money
 is held. A seventh rule stands beside these, for a capture refused for good.
 
+**Amended by
+[ADR-281](ADR-281-a-payment-on-delivery-nobody-reports-on-is-counted-from-its-opening-and-alerted-on-2533-amending-adr-256-and-adr-271.md)**:
+an eighth rule stands beside these, for a payment due on delivery whose channel
+has reported nothing. It reads a gauge over the payments, as the refund's does.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

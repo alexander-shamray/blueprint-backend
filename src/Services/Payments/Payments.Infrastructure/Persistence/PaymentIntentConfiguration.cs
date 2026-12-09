@@ -65,6 +65,12 @@ internal sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paym
             .HasFilter("[NextCheckAt] IS NOT NULL")
             .HasDatabaseName("IX_PaymentIntents_NextCheckAt");
 
+        // ADR-281: the overdue gauge counts unreported payments on delivery by age, and the table is never purged.
+        builder
+            .HasIndex(i => i.CreatedAt)
+            .HasFilter("[Status] = N'OnDelivery' AND [CaptureFailedAt] IS NULL")
+            .HasDatabaseName("IX_PaymentIntents_OnDelivery");
+
         builder.Property(i => i.Version).HasColumnName("RowVersion").IsRowVersion();
 
         builder.Ignore(i => i.DomainEvents);

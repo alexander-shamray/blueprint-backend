@@ -19,6 +19,9 @@ namespace Payments.Worker.Tests;
 [Collection(nameof(IntegrationCollection))]
 public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
 {
+    private const string Refunds = "payments.refunds.overdue";
+    private const string Collections = "payments.collections.overdue";
+
     private static readonly DateTimeOffset Now = new(2027, 3, 1, 12, 0, 0, TimeSpan.Zero);
 
     private static readonly DateTimeOffset Due = Now.AddMinutes(-10);
@@ -98,6 +101,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         options.MaxInterval.ShouldBe(TimeSpan.FromMinutes(15));
         options.CancelledGrace.ShouldBe(TimeSpan.FromHours(24));
         options.RefundOverdueAge.ShouldBe(TimeSpan.FromDays(5));
+        options.CollectionOverdueAge.ShouldBe(TimeSpan.FromDays(14));
     }
 
     [Fact]
@@ -437,6 +441,8 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     [InlineData("ClaimBatchSize", "0")]
     [InlineData("RefundOverdueAge", "00:00:00")]
     [InlineData("RefundOverdueAge", "365.00:00:01")]
+    [InlineData("CollectionOverdueAge", "00:00:00")]
+    [InlineData("CollectionOverdueAge", "365.00:00:01")]
     public async Task A_pace_the_loop_cannot_run_at_refuses_the_host_and_names_its_key(string key, string value)
     {
         await using Factory worker = new(fixture.ConnectionString, "http://psp.invalid/", key, value);
@@ -539,10 +545,10 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         await RefundAsync(ended, "psp_r_4", "Failed", requestedAt: old);
         await using Factory worker = Worker();
 
-        OverdueRefunds(worker).ShouldBe([2]);
+        Overdue(Refunds, worker).ShouldBe([2]);
 
         await fixture.ExecuteAsync("UPDATE payments.Refunds SET Status = 'Succeeded' WHERE RefundId = {0};", forgotten);
-        OverdueRefunds(worker).ShouldBe([1]);
+        Overdue(Refunds, worker).ShouldBe([1]);
     }
 
     [Fact]
@@ -557,8 +563,8 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
             nameof(ReconciliationOptions.RefundOverdueAge),
             "00:05:00");
 
-        OverdueRefunds(standing).ShouldBe([0], "none overdue is a value, not an absent series");
-        OverdueRefunds(hasty).ShouldBe([1]);
+        Overdue(Refunds, standing).ShouldBe([0], "none overdue is a value, not an absent series");
+        Overdue(Refunds, hasty).ShouldBe([1]);
     }
 
     [Fact]
@@ -566,11 +572,58 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     {
         await using PaymentsWorkerFactory worker = new(HostSmokeTests.UnreachableSql);
 
-        OverdueRefunds(worker).ShouldBeEmpty();
+        Overdue(Refunds, worker).ShouldBeEmpty();
+        Overdue(Collections, worker).ShouldBeEmpty();
     }
 
-    /// <summary>What this host's overdue gauge reports in one collection, by its own meter factory's meter.</summary>
-    private static List<int> OverdueRefunds(PaymentsWorkerFactory worker)
+    [Fact]
+    public async Task A_payment_due_on_delivery_is_counted_from_its_opening_until_its_channel_reports()
+    {
+        // ADR-281: whether or not the order left or arrived, which Payments is not told of.
+        DateTimeOffset old = Now - new ReconciliationOptions().CollectionOverdueAge - TimeSpan.FromMinutes(1);
+        Guid collected = await SeedAsync("OnDelivery", "order_1", old);
+        Guid refused = await SeedAsync("OnDelivery", "order_2", old);
+        Guid cancelled = await SeedAsync("OnDelivery", "order_3", old);
+        await SeedAsync("OnDelivery", "order_4", old.AddMinutes(2));
+        await SeedAsync("Authorised", "psp_c_5", old);
+
+        // With no order row to say it was cancelled, it is owed.
+        Guid bare = await SeedAsync("OnDelivery", "order_6", old);
+        await fixture.ExecuteAsync("DELETE FROM payments.PaymentOrders WHERE OrderId = {0};", bare);
+        await using Factory worker = Worker();
+
+        Overdue(Collections, worker).ShouldBe([4]);
+
+        await fixture.ExecuteAsync(
+            "UPDATE payments.PaymentIntents SET Status = 'Captured' WHERE OrderId = {0};", collected);
+        Overdue(Collections, worker).ShouldBe([3]);
+
+        await fixture.ExecuteAsync(
+            "UPDATE payments.PaymentIntents SET CaptureFailedAt = {1} WHERE OrderId = {0};", refused, Now);
+        Overdue(Collections, worker).ShouldBe([2], "a reported refusal has its review (ADR-271)");
+
+        await fixture.ExecuteAsync(
+            "UPDATE payments.PaymentOrders SET CancelledAt = {1} WHERE OrderId = {0};", cancelled, Now);
+        Overdue(Collections, worker).ShouldBe([1], "a cancelled order's intent stays OnDelivery and owes nothing");
+    }
+
+    [Fact]
+    public async Task No_collection_overdue_reads_zero_and_the_age_is_the_deployments()
+    {
+        await SeedAsync("OnDelivery", "order_1", Due);
+        await using Factory standing = Worker();
+        await using Factory hasty = new(
+            fixture.ConnectionString,
+            fixture.Provider.Urls[0] + "/",
+            nameof(ReconciliationOptions.CollectionOverdueAge),
+            "00:05:00");
+
+        Overdue(Collections, standing).ShouldBe([0], "none overdue is a value, not an absent series");
+        Overdue(Collections, hasty).ShouldBe([1]);
+    }
+
+    /// <summary>What this host's named gauge reports in one collection, by its own meter factory's meter.</summary>
+    private static List<int> Overdue(string gauge, PaymentsWorkerFactory worker)
     {
         worker.Services.GetRequiredService<ReconciliationMetrics>();
         IMeterFactory factory = worker.Services.GetRequiredService<IMeterFactory>();
@@ -579,7 +632,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         using MeterListener listener = new();
         listener.InstrumentPublished = (instrument, l) =>
         {
-            if (instrument.Name == "payments.refunds.overdue" && ReferenceEquals(instrument.Meter.Scope, factory))
+            if (instrument.Name == gauge && ReferenceEquals(instrument.Meter.Scope, factory))
                 l.EnableMeasurementEvents(instrument);
         };
         listener.SetMeasurementEventCallback<int>((_, value, _, _) => read.Add(value));

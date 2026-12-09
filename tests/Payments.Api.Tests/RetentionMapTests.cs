@@ -43,7 +43,11 @@ public class RetentionMapTests
         new(
             typeof(ReconciliationOptions),
             nameof(ReconciliationOptions.RefundOverdueAge),
-            "the age an accepted refund is counted at, which keeps nothing (ADR-260)")
+            "the age an accepted refund is counted at, which keeps nothing (ADR-260)"),
+        new(
+            typeof(ReconciliationOptions),
+            nameof(ReconciliationOptions.CollectionOverdueAge),
+            "the age a payment due on delivery is counted at, which keeps nothing (ADR-281)")
     ];
 
     [Fact]
