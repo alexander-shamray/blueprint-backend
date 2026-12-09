@@ -59,6 +59,11 @@ which adds `sms.baseUrl` on `notifications` as a second path, for the reason
 which adds `privacy.workerResponders` on `privacy-api`: an earlier replica takes
 a worker's erasure request for a customer's.
 
+**Amended by
+[ADR-297](ADR-297-the-second-sms-provider-is-a-chart-value-under-adr-126s-hold-2505-amending-adr-053-adr-065-adr-126-and-adr-296.md)**,
+which adds `sms.fallback.baseUrl` on `notifications` as a third path: an
+earlier worker ends a text handed to the second provider on the first's word.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

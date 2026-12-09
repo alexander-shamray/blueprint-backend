@@ -77,6 +77,13 @@ backed off, until it is named again or the give-up age or the reads' horizon
 ends them; none goes back to the first. The column defaults false, so a
 version from before it writes rows the first provider holds.
 
+**Amended by
+[ADR-297](ADR-297-the-second-sms-provider-is-a-chart-value-under-adr-126s-hold-2505-amending-adr-053-adr-065-adr-126-and-adr-296.md)**,
+which ends the exception this record's consequences state: the chart names the
+second provider by `sms.fallback.baseUrl` and `sms.fallback.apiKeySecretRef`,
+held empty under ADR-126 until the last commit of the pull request that
+added this record.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
