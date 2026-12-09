@@ -28,7 +28,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         schema.ShouldBe(1, "InitialCreate's hand-written EnsureSchema is what creates it");
 
         // Named and ordered, since a count passes on a shorter prefix applied twice. The first seven
-        // and the last five are wiring every service has; the rest are this service's own.
+        // and the five from the trace context on are wiring every service has; the rest are this service's own.
         string[] applied = await fixture.AppliedMigrationsAsync();
         applied.Length.ShouldBe(16);
         applied[0].ShouldEndWith("_InitialCreate");
@@ -46,6 +46,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[12].ShouldEndWith("_KeyOutboxOnRandomId");
         applied[13].ShouldEndWith("_DropInboxHandledAtIndex");
         applied[14].ShouldEndWith("_IncludeProcessedAtInClaimIndex");
+        applied[15].ShouldEndWith("_WidenQuantitiesToDecimal");
     }
 
     [Fact]

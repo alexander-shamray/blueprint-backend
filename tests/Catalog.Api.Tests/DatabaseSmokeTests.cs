@@ -57,6 +57,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[24].ShouldEndWith("_AddProductAttributes");
         applied[25].ShouldEndWith("_AddCategories");
         applied[26].ShouldEndWith("_AddProductGallery");
+        applied[27].ShouldEndWith("_WidenQuantitiesToDecimal");
     }
 
     [Fact]
