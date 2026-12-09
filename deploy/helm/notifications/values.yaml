@@ -179,6 +179,14 @@ sms:
   apiKeySecretRef:
     name: notifications-sms
     key: api-key
+  # ADR-296's second provider, which a text the first reports failed is handed
+  # to: named only beside the first, on its terms, with a Secret of its own.
+  # The rollout holds it empty while either track predates ADR-296 (ADR-297).
+  fallback:
+    baseUrl: ""
+    apiKeySecretRef:
+      name: notifications-sms-fallback
+      key: api-key
 
 # ADR-052's contact read. Keycloak can serve its admin API on a hostname of its
 # own, so the base is the deployment's to state rather than derived from the
@@ -244,6 +252,8 @@ networkPolicy:
   push: { to: [] }
   # While sms.baseUrl names a provider, on the port that address dials unless one is stated here.
   sms: { to: [] }
+  # While sms.fallback.baseUrl names a second provider, on the port that address dials unless one is stated here.
+  smsFallback: { to: [] }
 
 # ADR-079's opt-out: the connection names this deployment runs in plaintext,
 # such as RabbitMq. Empty, the host refuses every hop not encrypted and

@@ -370,6 +370,7 @@ class EmptyUntilTests(unittest.TestCase):
 
     PUSH_DELIVERIES = "19ff224ff02274f4c9b33b2685f197f3005ca7f1"
     SMS_DELIVERIES = "75782b300f20eea340a233d92d7f4a10d23e3637"
+    SMS_FALLBACK = "be39726f0344b9811641979de3487b2ca2799c81"
     SUBJECT_KIND = "31f75fd85396497e0bc64ebcfb8a92b0b3de0220"
 
     @property
@@ -392,7 +393,11 @@ class EmptyUntilTests(unittest.TestCase):
         plan = descriptor_model.load_plan()
 
         self.assertEqual(
-            [("push.apps", self.PUSH_DELIVERIES), ("sms.baseUrl", self.SMS_DELIVERIES)],
+            [
+                ("push.apps", self.PUSH_DELIVERIES),
+                ("sms.baseUrl", self.SMS_DELIVERIES),
+                ("sms.fallback.baseUrl", self.SMS_FALLBACK),
+            ],
             descriptor_model.empty_until("notifications", plan))
         self.assertEqual(
             [("privacy.workerResponders", self.SUBJECT_KIND)], descriptor_model.empty_until("privacy-api", plan))
@@ -403,7 +408,12 @@ class EmptyUntilTests(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = canary.main(["canary", "empty-until", "--workload", "notifications"])
         self.assertEqual(
-            (0, f"push.apps {self.PUSH_DELIVERIES}\nsms.baseUrl {self.SMS_DELIVERIES}\n"), (code, out.getvalue()))
+            (
+                0,
+                f"push.apps {self.PUSH_DELIVERIES}\nsms.baseUrl {self.SMS_DELIVERIES}\n"
+                f"sms.fallback.baseUrl {self.SMS_FALLBACK}\n",
+            ),
+            (code, out.getvalue()))
 
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(1, canary.main(["canary", "empty-until", "--workload", "nobody"]))
