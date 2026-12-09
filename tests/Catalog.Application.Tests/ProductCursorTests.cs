@@ -5,30 +5,37 @@ using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>ADR-073's cursor: it carries the ordering and the search it was minted under, beside the seek.</summary>
+/// <summary>ADR-073's cursor: the ordering, search and category it was minted under, then the seek (ADR-297).</summary>
 public class ProductCursorTests
 {
     [Theory]
-    [InlineData(null, "Desk lamp")]
-    [InlineData("lamp", "Desk: walnut")]
-    [InlineData("12:3", "4:56")]
-    public void A_cursor_round_trips_its_ordering_search_key_and_id(string? search, string name)
+    [InlineData(null, "Desk lamp", false)]
+    [InlineData("lamp", "Desk: walnut", true)]
+    [InlineData("12:3", "4:56", true)]
+    public void A_cursor_round_trips_its_ordering_search_category_key_and_id(
+        string? search,
+        string name,
+        bool inCategory)
     {
         // The search and the name may each hold the payload's own separator, and a digit after the search's.
-        ProductCursor minted = ProductCursor.ForName(search, name, Guid.CreateVersion7());
+        Guid? category = inCategory ? Guid.CreateVersion7() : null;
+        ProductCursor minted = ProductCursor.ForName(search, category, name, Guid.CreateVersion7());
 
         ProductCursor.Decode(minted.Encode()).ShouldBe(minted);
     }
 
     [Fact]
-    public void A_cursor_matches_the_ordering_and_search_it_was_minted_under_and_no_other()
+    public void A_cursor_matches_the_ordering_search_and_category_it_was_minted_under_and_no_other()
     {
-        ProductCursor minted = ProductCursor.ForName("lamp", "Desk lamp", Guid.CreateVersion7());
+        Guid category = Guid.CreateVersion7();
+        ProductCursor minted = ProductCursor.ForName("lamp", category, "Desk lamp", Guid.CreateVersion7());
 
-        minted.Matches(ProductSort.Name, "lamp").ShouldBeTrue();
-        minted.Matches(ProductSort.Newest, "lamp").ShouldBeFalse();
-        minted.Matches(ProductSort.Name, "lamps").ShouldBeFalse();
-        minted.Matches(ProductSort.Name, null).ShouldBeFalse();
+        minted.Matches(ProductSort.Name, "lamp", category).ShouldBeTrue();
+        minted.Matches(ProductSort.Newest, "lamp", category).ShouldBeFalse();
+        minted.Matches(ProductSort.Name, "lamps", category).ShouldBeFalse();
+        minted.Matches(ProductSort.Name, null, category).ShouldBeFalse();
+        minted.Matches(ProductSort.Name, "lamp", null).ShouldBeFalse();
+        minted.Matches(ProductSort.Name, "lamp", Guid.CreateVersion7()).ShouldBeFalse();
     }
 
     [Fact]
@@ -36,7 +43,7 @@ public class ProductCursorTests
     {
         DateTimeOffset local = new(2026, 8, 1, 14, 0, 0, TimeSpan.FromHours(2));
 
-        ProductCursor? decoded = ProductCursor.Decode(ProductCursor.ForNewest(null, local, Guid.Empty).Encode());
+        ProductCursor? decoded = ProductCursor.Decode(ProductCursor.ForNewest(null, null, local, Guid.Empty).Encode());
 
         decoded.ShouldNotBeNull();
         decoded.PublishedAt.ShouldBe(local);
@@ -60,14 +67,24 @@ public class ProductCursorTests
         ProductCursor.Decode(legacy).ShouldBeNull();
     }
 
+    [Fact]
+    public void A_cursor_from_before_the_listing_took_a_category_decodes_to_null()
+    {
+        // The old shape, a field fewer, gets the first page, as any unreadable cursor does (§6.5).
+        string legacy = Cursor.Wrap("newest:0199b0c46f2e7a318c5d2e4f6a7b8c9d:0:638900000000000000");
+
+        ProductCursor.Decode(legacy).ShouldBeNull();
+    }
+
     [Theory]
-    [InlineData("price:0199b0c46f2e7a318c5d2e4f6a7b8c9d:0:1")]
-    [InlineData("newest:0199b0c46f2e7a318c5d2e4f6a7b8c9d:0:yesterday")]
-    [InlineData("newest:0199b0c46f2e7a318c5d2e4f6a7b8c9d:0:99999999999999999999")]
-    [InlineData("newest:not-a-guid:0:1")]
-    [InlineData("name:0199b0c46f2e7a318c5d2e4f6a7b8c9d:9:lamp")]
-    [InlineData("name:0199b0c46f2e7a318c5d2e4f6a7b8c9d:-1:lamp")]
-    [InlineData("name:0199b0c46f2e7a318c5d2e4f6a7b8c9d:4:lamp")]
+    [InlineData("price:0199b0c46f2e7a318c5d2e4f6a7b8c9d::0:1")]
+    [InlineData("newest:0199b0c46f2e7a318c5d2e4f6a7b8c9d::0:yesterday")]
+    [InlineData("newest:0199b0c46f2e7a318c5d2e4f6a7b8c9d::0:99999999999999999999")]
+    [InlineData("newest:not-a-guid::0:1")]
+    [InlineData("newest:0199b0c46f2e7a318c5d2e4f6a7b8c9d:not-a-category:0:1")]
+    [InlineData("name:0199b0c46f2e7a318c5d2e4f6a7b8c9d::9:lamp")]
+    [InlineData("name:0199b0c46f2e7a318c5d2e4f6a7b8c9d::-1:lamp")]
+    [InlineData("name:0199b0c46f2e7a318c5d2e4f6a7b8c9d::4:lamp")]
     [InlineData("name:")]
     public void A_payload_with_an_unknown_sort_or_an_unreadable_field_decodes_to_null(string payload)
     {

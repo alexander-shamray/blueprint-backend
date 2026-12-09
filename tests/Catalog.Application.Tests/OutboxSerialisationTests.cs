@@ -122,7 +122,8 @@ public class OutboxSerialisationTests
             [typeof(ProductSuspendedDomainEvent)] = new ProductSuspendedDomainEvent(ProductId.New(), Raised),
             [typeof(ProductResumedDomainEvent)] = new ProductResumedDomainEvent(ProductId.New(), Raised),
             [typeof(ProductAttributesChangedDomainEvent)] =
-                new ProductAttributesChangedDomainEvent(ProductId.New(), Raised)
+                new ProductAttributesChangedDomainEvent(ProductId.New(), Raised),
+            [typeof(ProductCategorisedDomainEvent)] = new ProductCategorisedDomainEvent(ProductId.New(), Raised)
         };
 
         public static object Create(Type type) =>

@@ -10,8 +10,12 @@ public class GetProductsValidatorTests
 {
     private static readonly GetProductsValidator Validator = new();
 
-    private static ValidationResult Validate(string? q = null, string? sort = null, string? cursor = null) =>
-        Validator.Validate(new GetProductsQuery(cursor, 20, q, sort));
+    private static ValidationResult Validate(
+        string? q = null,
+        string? sort = null,
+        string? cursor = null,
+        Guid? category = null) =>
+        Validator.Validate(new GetProductsQuery(cursor, 20, q, sort, category));
 
     [Fact]
     public void A_query_naming_nothing_is_valid()
@@ -55,7 +59,7 @@ public class GetProductsValidatorTests
     [Fact]
     public void A_cursor_minted_under_the_same_query_is_valid_whatever_whitespace_surrounds_the_search()
     {
-        string cursor = ProductCursor.ForName("lamp", "Desk lamp", Guid.CreateVersion7()).Encode();
+        string cursor = ProductCursor.ForName("lamp", null, "Desk lamp", Guid.CreateVersion7()).Encode();
 
         Validate(q: "  lamp ", sort: ProductSort.Name, cursor: cursor).IsValid.ShouldBeTrue();
     }
@@ -63,7 +67,7 @@ public class GetProductsValidatorTests
     [Fact]
     public void A_cursor_minted_under_another_sort_is_refused_on_its_field()
     {
-        string cursor = ProductCursor.ForNewest(null, DateTimeOffset.UtcNow, Guid.CreateVersion7()).Encode();
+        string cursor = ProductCursor.ForNewest(null, null, DateTimeOffset.UtcNow, Guid.CreateVersion7()).Encode();
 
         ValidationResult result = Validate(sort: ProductSort.Name, cursor: cursor);
 
@@ -74,12 +78,37 @@ public class GetProductsValidatorTests
     [Fact]
     public void A_cursor_minted_under_another_search_is_refused_on_its_field()
     {
-        string cursor = ProductCursor.ForNewest("lamp", DateTimeOffset.UtcNow, Guid.CreateVersion7()).Encode();
+        string cursor = ProductCursor.ForNewest("lamp", null, DateTimeOffset.UtcNow, Guid.CreateVersion7()).Encode();
 
         ValidationResult result = Validate(q: "desk", cursor: cursor);
 
         result.IsValid.ShouldBeFalse();
         result.Errors.ShouldContain(f => f.PropertyName == nameof(GetProductsQuery.Cursor));
+    }
+
+    [Fact]
+    public void A_cursor_minted_under_another_category_is_refused_on_its_field()
+    {
+        Guid lamps = Guid.CreateVersion7();
+        string cursor = ProductCursor.ForNewest(null, lamps, DateTimeOffset.UtcNow, Guid.CreateVersion7()).Encode();
+
+        Validate(cursor: cursor, category: lamps).IsValid.ShouldBeTrue();
+        foreach (Guid? other in new Guid?[] { null, Guid.CreateVersion7() })
+        {
+            ValidationResult result = Validate(cursor: cursor, category: other);
+
+            result.IsValid.ShouldBeFalse();
+            result.Errors.ShouldContain(f => f.PropertyName == nameof(GetProductsQuery.Cursor));
+        }
+    }
+
+    [Fact]
+    public void An_empty_category_id_is_refused_on_its_field()
+    {
+        ValidationResult result = Validate(category: Guid.Empty);
+
+        result.IsValid.ShouldBeFalse();
+        result.Errors.ShouldContain(f => f.PropertyName == nameof(GetProductsQuery.Category));
     }
 
     [Fact]

@@ -120,6 +120,7 @@ COPIED = frozenset(
 OMITTED = frozenset(
     {
         "src/Services/Catalog/Catalog.Api/Endpoints/ProductEndpoints.cs",
+        "src/Services/Catalog/Catalog.Api/Endpoints/CategoryEndpoints.cs",
         # The pricing hop, whole (§9.7): a service scaffolded from Catalog
         # would inherit a gRPC server nobody calls and a second Kestrel
         # endpoint. appsettings.json goes with it: it declares the Http2
@@ -187,6 +188,15 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Application/Products/SetAttributes/SetAttributesCommand.cs",
         "src/Services/Catalog/Catalog.Application/Products/SetAttributes/SetAttributesHandler.cs",
         "src/Services/Catalog/Catalog.Application/Products/SetAttributes/SetAttributesValidator.cs",
+        "src/Services/Catalog/Catalog.Application/Products/CategoriseProduct/CategoriseProductCommand.cs",
+        "src/Services/Catalog/Catalog.Application/Products/CategoriseProduct/CategoriseProductHandler.cs",
+        "src/Services/Catalog/Catalog.Application/Products/CategoriseProduct/CategoriseProductValidator.cs",
+        "src/Services/Catalog/Catalog.Application/Categories/CategoryErrors.cs",
+        "src/Services/Catalog/Catalog.Application/Categories/CreateCategory/CreateCategoryCommand.cs",
+        "src/Services/Catalog/Catalog.Application/Categories/CreateCategory/CreateCategoryHandler.cs",
+        "src/Services/Catalog/Catalog.Application/Categories/CreateCategory/CreateCategoryValidator.cs",
+        "src/Services/Catalog/Catalog.Application/Categories/GetCategories/GetCategoriesHandler.cs",
+        "src/Services/Catalog/Catalog.Application/Categories/GetCategories/GetCategoriesQuery.cs",
         "src/Services/Catalog/Catalog.Application/Products/WithdrawProduct/WithdrawProductCommand.cs",
         "src/Services/Catalog/Catalog.Application/Products/WithdrawProduct/WithdrawProductHandler.cs",
         "src/Services/Catalog/Catalog.Application/Products/WithdrawProduct/WithdrawProductValidator.cs",
@@ -206,6 +216,10 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Domain/Products/ProductBarcode.cs",
         "src/Services/Catalog/Catalog.Domain/Products/NetContent.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductAttributesChangedDomainEvent.cs",
+        "src/Services/Catalog/Catalog.Domain/Products/ProductCategorisedDomainEvent.cs",
+        "src/Services/Catalog/Catalog.Domain/Categories/Category.cs",
+        "src/Services/Catalog/Catalog.Domain/Categories/CategoryId.cs",
+        "src/Services/Catalog/Catalog.Domain/Categories/ICategoryRepository.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductLocalisation.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductStatus.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductDiscontinuedDomainEvent.cs",
@@ -221,6 +235,8 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/ProductLocalisationConfiguration.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/ProductConfiguration.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/ProductRepository.cs",
+        "src/Services/Catalog/Catalog.Infrastructure/Persistence/CategoryConfiguration.cs",
+        "src/Services/Catalog/Catalog.Infrastructure/Persistence/CategoryRepository.cs",
         # §3.2 gives Catalog one Consumes cell, and the projection of it is the
         # slice's: a rendered service consumes nothing and projects nothing.
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/StockLevelConfiguration.cs",
@@ -232,6 +248,7 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Infrastructure/Caching/ProductPriceCacheInvalidator.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Caching/ProductWithdrawalCacheInvalidator.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Caching/ProductAttributesCacheInvalidator.cs",
+        "src/Services/Catalog/Catalog.Infrastructure/Caching/ProductCategoryCacheInvalidator.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Messaging/StockLevelConsumer.cs",
         # §14.3's rows are the slice's products. The hook is not: MigratorHost
         # and MigratorCommand travel, and STAND_INS renders this file empty.
@@ -243,6 +260,7 @@ OMITTED = frozenset(
         "tests/Catalog.Domain.Tests/MoneyTests.cs",
         "tests/Catalog.Domain.Tests/ProductTests.cs",
         "tests/Catalog.Domain.Tests/NetContentTests.cs",
+        "tests/Catalog.Domain.Tests/CategoryTests.cs",
         "tests/Catalog.Domain.Tests/CatalogBoundaryTests.cs",
         "tests/Catalog.Application.Tests/CatalogIntegrationEventMapperTests.cs",
         "tests/Catalog.Application.Tests/GetPricesValidatorTests.cs",
@@ -261,6 +279,8 @@ OMITTED = frozenset(
         "tests/Catalog.Application.Tests/IdentifyProductValidatorTests.cs",
         "tests/Catalog.Application.Tests/SetAttributesHandlerTests.cs",
         "tests/Catalog.Application.Tests/SetAttributesValidatorTests.cs",
+        "tests/Catalog.Application.Tests/CategoryHandlerTests.cs",
+        "tests/Catalog.Application.Tests/CategoryValidatorTests.cs",
         "tests/Catalog.Application.Tests/Caller.cs",
         "tests/Catalog.Application.Tests/WithdrawProductHandlerTests.cs",
         "tests/Catalog.Application.Tests/WithdrawProductValidatorTests.cs",
@@ -299,6 +319,7 @@ OMITTED = frozenset(
         # entity cannot assert it, so it returns with the first real slice.
         "tests/Catalog.Api.Tests/UnitOfWorkRollbackTests.cs",
         "tests/Catalog.Api.Tests/ProductEndpointsTests.cs",
+        "tests/Catalog.Api.Tests/CategoryEndpointsTests.cs",
         "tests/Catalog.Api.Tests/StockLevelsSchemaTests.cs",
         "tests/Catalog.Api.Tests/ProductsSchemaTests.cs",
         "tests/Catalog.Api.Tests/ProductListingPlanTests.cs",

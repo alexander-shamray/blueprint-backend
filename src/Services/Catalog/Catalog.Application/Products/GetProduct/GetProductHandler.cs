@@ -1,14 +1,12 @@
 using System.Data;
-using Catalog.Domain.Common;
-using Catalog.Domain.Products;
 using Common.Application;
 using Dapper;
 
 namespace Catalog.Application.Products.GetProduct;
 
 /// <summary>
-/// §6.5's read side: the listing's select by id, a withdrawn product or a draft the 404 an unknown one is (ADR-074,
-/// ADR-292), with its text in every locale (ADR-284), its attributes and price per kilogram or litre (ADR-295).
+/// §6.5's read side: the listing's select by id, a withdrawn product or a draft a 404 (ADR-074, ADR-292), with its
+/// text in every locale (ADR-284), its attributes and price per measure (ADR-295) and its category (ADR-297).
 /// </summary>
 /// <remarks>Cached, unlike the listing: <see cref="IProductReadCache"/> names this row's invalidators.</remarks>
 public sealed class GetProductHandler(IDbConnectionFactory connections, IProductReadCache cache)
@@ -25,13 +23,14 @@ public sealed class GetProductHandler(IDbConnectionFactory connections, IProduct
             Currency          = p.PriceCurrency,
             PublishedAt       = p.PublishedAt,
             QuantityAvailable = CAST(s.QuantityAvailable AS int),
-            Description       = p.Description,
             Unit              = p.Unit,
-            Brand             = p.Brand,
-            Composition       = p.Composition,
             NetContentAmount  = p.NetContentAmount,
             NetContentUnit    = p.NetContentUnit,
-            ShelfLifeDays     = p.ShelfLifeDays
+            Description       = p.Description,
+            Brand             = p.Brand,
+            Composition       = p.Composition,
+            ShelfLifeDays     = p.ShelfLifeDays,
+            CategoryId        = p.CategoryId
         FROM catalog.Products p
         LEFT JOIN catalog.StockLevels s
             ON s.ProductId = p.Id
@@ -64,18 +63,16 @@ public sealed class GetProductHandler(IDbConnectionFactory connections, IProduct
 
         return product is null
             ? Result.Failure<ProductPageDto>(ProductErrors.NotFound)
-            : Result.Success(product with { PricePerKilogramOrLitre = PricePerMeasureOf(product) });
-    }
-
-    // After the cache, so the figure is always the served price's (ADR-295).
-    private static PricePerMeasureDto? PricePerMeasureOf(ProductPageDto row)
-    {
-        NetContent? content = row.NetContentAmount is { } amount ? NetContent.Of(amount, row.NetContentUnit!) : null;
-
-        Money price = Money.Of(row.Amount, row.Currency);
-
-        return NetContent.PricePerKilogramOrLitre(price, row.Unit, content) is { } perMeasure
-            ? new PricePerMeasureDto(perMeasure.Price.Amount, perMeasure.Price.Currency, perMeasure.Per)
-            : null;
+            : Result.Success(
+                product with
+                {
+                    // After the cache, so the figure is always the served price's (ADR-295).
+                    PricePerKilogramOrLitre = PricePerMeasureDto.Of(
+                        product.Amount,
+                        product.Currency,
+                        product.Unit,
+                        product.NetContentAmount,
+                        product.NetContentUnit)
+                });
     }
 }

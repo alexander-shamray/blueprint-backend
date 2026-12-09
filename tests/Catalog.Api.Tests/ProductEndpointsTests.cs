@@ -1191,7 +1191,7 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task The_openapi_document_describes_the_listings_search_and_sort()
+    public async Task The_openapi_document_describes_the_listings_search_sort_and_category()
     {
         using HttpRequestMessage request = new(HttpMethod.Get, "/openapi/v1.json");
         request.Headers.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
@@ -1211,6 +1211,6 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
                 .EnumerateArray()
                 .Select(p => p.GetProperty("name").GetString()!)
         ];
-        parameters.ShouldBe(["cursor", "q", "sort", "limit"], ignoreOrder: true);
+        parameters.ShouldBe(["cursor", "q", "sort", "category", "limit"], ignoreOrder: true);
     }
 }

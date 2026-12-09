@@ -8,4 +8,7 @@ namespace Catalog.Api;
 public static class CatalogPermissions
 {
     public const string Write = "catalog:write";
+
+    /// <summary>The operator's: keep the category tree every seller places products in (ADR-297).</summary>
+    public const string Admin = "catalog:admin";
 }

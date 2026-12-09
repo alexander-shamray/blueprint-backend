@@ -11,7 +11,8 @@ namespace Catalog.Api.Tests;
 
 /// <summary>
 /// ADR-073's walk: each ordering reads its own index from the cursor and stops after <c>limit + 1</c> rows, so a
-/// page never scans the table and sorts it, whatever the table holds; and a seller's own list seeks to its cursor.
+/// page never scans and sorts the table; a category's page seeks a category index per node of its subtree and
+/// sorts only those rows (ADR-297); and a seller's own list seeks to its cursor.
 /// </summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class ProductListingPlanTests(ServiceFixture fixture)
@@ -36,7 +37,7 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
         string index,
         bool afterCursor)
     {
-        XElement[] plan = await PlanAsync(GetProductsHandler.Sql(sort, afterCursor), afterCursor);
+        XElement[] plan = await PlanAsync(GetProductsHandler.Sql(sort, afterCursor, inCategory: false), afterCursor);
 
         XElement read = Reads(plan).ShouldHaveSingleItem();
         IndexOf(read).ShouldBe(index);
@@ -45,6 +46,22 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
         // From the cursor, a seek; on the first page, a walk from the index's end that the TOP stops.
         string expected = afterCursor ? "Index Seek" : "Index Scan";
         ((string)read.Attribute("PhysicalOp")!).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(ProductSort.Newest, false)]
+    [InlineData(ProductSort.Newest, true)]
+    [InlineData(ProductSort.Name, false)]
+    [InlineData(ProductSort.Name, true)]
+    public async Task A_category_s_page_seeks_a_category_index_with_no_lookup(string sort, bool afterCursor)
+    {
+        XElement[] plan = await PlanAsync(GetProductsHandler.Sql(sort, afterCursor, inCategory: true), afterCursor);
+
+        // One read of the table, covered, so no lookup; the sort is of the subtree's rows, not the catalogue's. Across
+        // more than one category neither index is in the page's order, so either covered one is the optimiser's.
+        XElement read = Reads(plan).ShouldHaveSingleItem();
+        IndexOf(read).ShouldBeOneOf("[IX_Products_CategoryId_PublishedAt_Id]", "[IX_Products_CategoryId_Name_Id]");
+        ((string)read.Attribute("PhysicalOp")!).ShouldBe("Index Seek");
     }
 
     [Theory]
@@ -85,17 +102,25 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         Guid seller = Guid.NewGuid();
+        Guid parent = Guid.NewGuid();
+        Guid child = Guid.NewGuid();
         await using SqlConnection connection = new(fixture.ConnectionString);
         await connection.OpenAsync(ct);
         await using SqlTransaction transaction = connection.BeginTransaction();
 
         // One row in ten is this run's seller's and the rest are spread over others, so the seller index is as
-        // selective as a seller's share of a catalogue; the seeded names alone get stock levels, whatever is here.
+        // selective as a seller's share of a catalogue; one row in fifty sits in a child category and as many again
+        // in its parent, the subtree a category's page reads. The seeded names alone get stock levels.
         await using (SqlCommand seed = new(
             $"""
-            INSERT INTO catalog.Products (Id, Name, ThumbnailUrl, PriceAmount, PriceCurrency, PublishedAt, SellerId)
+            INSERT INTO catalog.Categories (Id, Name, ParentId, Depth)
+            VALUES (@Parent, N'Plan parent {seller:N}', NULL, 0), (@Child, N'Plan child', @Parent, 1);
+
+            INSERT INTO catalog.Products (Id, Name, ThumbnailUrl, PriceAmount, PriceCurrency, PublishedAt, SellerId,
+                CategoryId)
             SELECT NEWID(), CONCAT(N'Plan product {seller:N} ', n), N'https://images.example.test/plan.png', 10, 'EUR',
-                DATEADD(MINUTE, -n, SYSDATETIMEOFFSET()), CASE WHEN n % 10 = 0 THEN @Seller ELSE NEWID() END
+                DATEADD(MINUTE, -n, SYSDATETIMEOFFSET()), CASE WHEN n % 10 = 0 THEN @Seller ELSE NEWID() END,
+                CASE n % 50 WHEN 0 THEN @Child WHEN 25 THEN @Parent END
             FROM (SELECT TOP ({Products}) n = ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) FROM sys.all_objects) s;
 
             INSERT INTO catalog.StockLevels (ProductId, QuantityAvailable, AsOf)
@@ -107,10 +132,12 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
             transaction))
         {
             seed.Parameters.Add(new SqlParameter("@Seller", SqlDbType.UniqueIdentifier) { Value = seller });
+            seed.Parameters.Add(new SqlParameter("@Parent", SqlDbType.UniqueIdentifier) { Value = parent });
+            seed.Parameters.Add(new SqlParameter("@Child", SqlDbType.UniqueIdentifier) { Value = child });
             await seed.ExecuteNonQueryAsync(ct);
         }
 
-        // A middle row, so the cursor's page has rows on both sides of it.
+        // A middle row, so the cursor's page has rows on both sides of it; the seller's, and in the subtree too.
         (DateTimeOffset PublishedAt, string Name, Guid Id)? after = null;
         if (afterCursor)
         {
@@ -118,13 +145,14 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
                 $"""
                 SELECT PublishedAt, Name, Id
                 FROM catalog.Products
-                WHERE SellerId = @Seller
+                WHERE SellerId = @Seller AND CategoryId = @Child
                 ORDER BY PublishedAt DESC, Id DESC
-                OFFSET {Products / 20} ROWS FETCH NEXT 1 ROWS ONLY;
+                OFFSET {Products / 100} ROWS FETCH NEXT 1 ROWS ONLY;
                 """,
                 connection,
                 transaction);
             middle.Parameters.Add(new SqlParameter("@Seller", SqlDbType.UniqueIdentifier) { Value = seller });
+            middle.Parameters.Add(new SqlParameter("@Child", SqlDbType.UniqueIdentifier) { Value = child });
             await using SqlDataReader reader = await middle.ExecuteReaderAsync(ct);
             await reader.ReadAsync(ct);
             after = (reader.GetDateTimeOffset(0), reader.GetString(1), reader.GetGuid(2));
@@ -143,6 +171,7 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
             new("@Take", SqlDbType.Int) { Value = 21 },
             new("@Pattern", SqlDbType.NVarChar, 4000) { Value = DBNull.Value },
             new("@SellerId", SqlDbType.UniqueIdentifier) { Value = seller },
+            new("@Category", SqlDbType.UniqueIdentifier) { Value = parent },
             new("@AfterId", SqlDbType.UniqueIdentifier) { Value = (object?)after?.Id ?? DBNull.Value },
             new("@AfterName", SqlDbType.NVarChar, 4000) { Value = (object?)after?.Name ?? DBNull.Value },
             new("@AfterPublishedAt", SqlDbType.DateTimeOffset) { Value = (object?)after?.PublishedAt ?? DBNull.Value }

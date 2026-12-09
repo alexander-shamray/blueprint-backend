@@ -236,6 +236,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         ("using Catalog.Domain.Products;\n", "using Catalog.Domain;\n"),
         # ADR-106's store is the product images', and a rendered service holds none.
         ("using Catalog.Infrastructure.ProductImages;\n", ""),
+        # The category tree is the slice's too (ADR-297).
+        ("using Catalog.Domain.Categories;\n", ""),
         # The one-product read's cache goes with the read, registration and both usings.
         ("using Catalog.Application.Products.GetProduct;\n", ""),
         ("using Catalog.Infrastructure.Caching;\n", ""),
@@ -253,7 +255,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         ),
         (
             "        services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3\n"
-            "        services.AddScoped<IProductRepository, ProductRepository>();         // §5.6\n",
+            "        services.AddScoped<IProductRepository, ProductRepository>();         // §5.6\n"
+            "        services.AddScoped<ICategoryRepository, CategoryRepository>();       // §5.6\n",
             "        services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3\n"
             "\n"
             "        // §5.6's repository registrations join with the first aggregate.\n",
@@ -334,14 +337,16 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        // about HTTP, and Common.Web must not know Catalog's names.\n"
             "        builder.Services\n"
             "            .AddAuthorizationBuilder()\n"
-            "            .AddPolicy(CatalogPermissions.Write, p => p.RequirePermission(CatalogPermissions.Write));\n"
+            "            .AddPolicy(CatalogPermissions.Write, p => p.RequirePermission(CatalogPermissions.Write))\n"
+            "            .AddPolicy(CatalogPermissions.Admin, p => p.RequirePermission(CatalogPermissions.Admin));\n"
             "\n",
             "        // This service registers no permission policy until an endpoint names one (§11.4).\n"
             "\n",
         ),
         (
             "        app.MapOpenApi();\n"
-            "        app.MapProductEndpoints();        // §11.4\n",
+            "        app.MapProductEndpoints();        // §11.4\n"
+            "        app.MapCategoryEndpoints();       // §11.4\n",
             "        app.MapOpenApi();\n"
             "\n"
             "        // This service maps no endpoint of its own yet. The first one goes\n"
@@ -728,7 +733,9 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         (
             "        Names(WriteEndpointRule.Writes(Endpoints)).ShouldBe(\n"
             "            [\n"
+            '                "CategoriseProduct",\n'
             '                "ChangePrice",\n'
+            '                "CreateCategory",\n'
             '                "DraftProduct",\n'
             '                "IdentifyProduct",\n'
             '                "PublishDraft",\n'
@@ -770,7 +777,9 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        // The floor: an offender list is as green over an empty selection.\n"
             "        Names(RequestExampleRule.Bodied(Endpoints)).ShouldBe(\n"
             "            [\n"
+            '                "CategoriseProduct",\n'
             '                "ChangePrice",\n'
+            '                "CreateCategory",\n'
             '                "DraftProduct",\n'
             '                "IdentifyProduct",\n'
             '                "PublishDraft",\n'
@@ -790,7 +799,12 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             'a permanent one.");\n',
         ),
         # CatalogPermissions is the slice's, and a rendered host binds no body to send anyway.
-        ("                request.Headers.Add(TestAuthHandler.PermissionsHeader, CatalogPermissions.Write);\n", ""),
+        (
+            "                request.Headers.Add(\n"
+            "                    TestAuthHandler.PermissionsHeader,\n"
+            "                    $\"{CatalogPermissions.Write} {CatalogPermissions.Admin}\");\n",
+            "",
+        ),
     ),
     # ADR-017's floor is the template's consumer, which a rendered host does
     # not inherit, so it is inverted on the same argument: the test fails the
@@ -817,7 +831,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "\n"
             "        // Named and ordered, since a count passes on a shorter prefix applied twice.\n"
             "        string[] applied = await fixture.AppliedMigrationsAsync();\n"
-            "        applied.Length.ShouldBe(25);\n"
+            "        applied.Length.ShouldBe(26);\n"
             "        applied[0].ShouldEndWith(\"_InitialCreate\");\n"
             "        applied[1].ShouldEndWith(\"_AddProducts\");\n"
             "        applied[2].ShouldEndWith(\"_AddOutbox\");\n"
@@ -842,7 +856,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        applied[21].ShouldEndWith(\"_AddProductLocalisations\");\n"
             "        applied[22].ShouldEndWith(\"_AddProductStatus\");\n"
             "        applied[23].ShouldEndWith(\"_AddProductDraftsAndSuspensions\");\n"
-            "        applied[24].ShouldEndWith(\"_AddProductAttributes\");\n",
+            "        applied[24].ShouldEndWith(\"_AddProductAttributes\");\n"
+            "        applied[25].ShouldEndWith(\"_AddCategories\");\n",
             "        schema.ShouldBe(1, \"InitialCreate's hand-written EnsureSchema is what creates it\");\n"
             "\n"
             "        // Named and ordered, since a count passes on a shorter prefix applied twice.\n"

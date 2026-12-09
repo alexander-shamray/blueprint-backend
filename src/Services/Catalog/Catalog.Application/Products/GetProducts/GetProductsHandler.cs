@@ -1,13 +1,14 @@
 using System.Data;
+using Catalog.Application.Products.GetProduct;
 using Common.Application;
 using Dapper;
 
 namespace Catalog.Application.Products.GetProducts;
 
 /// <summary>
-/// §6.5's read side over the write tables, left-joining Inventory's projected level (§6.1, §3.2), by a keyset
-/// seek per ordering whose <c>Id</c> tiebreaker keeps rows sharing a sort key from straddling a page boundary,
-/// narrowed by ADR-073's search, and with no withdrawn product or draft in it (ADR-074, ADR-292).
+/// §6.5's read side over the write tables with Inventory's projected level (§6.1, §3.2), a keyset seek per ordering
+/// tied on <c>Id</c>, narrowed by ADR-073's search and ADR-297's category, with no withdrawn product or draft
+/// (ADR-074, ADR-292); each row carries its price per kilogram or litre (ADR-295, ADR-297).
 /// </summary>
 public sealed class GetProductsHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetProductsQuery, CursorPage<ProductSummaryDto>>
@@ -25,13 +26,54 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections)
             Amount            = p.PriceAmount,
             Currency          = p.PriceCurrency,
             PublishedAt       = p.PublishedAt,
-            QuantityAvailable = CAST(s.QuantityAvailable AS int)
+            QuantityAvailable = CAST(s.QuantityAvailable AS int),
+            Unit              = p.Unit,
+            NetContentAmount  = p.NetContentAmount,
+            NetContentUnit    = p.NetContentUnit
         FROM catalog.Products p
         LEFT JOIN catalog.StockLevels s
             ON s.ProductId = p.Id
         WHERE p.WithdrawnAt IS NULL
             AND p.Status = 'Published'
             AND (@Pattern IS NULL OR p.Name LIKE @Pattern ESCAPE '\')
+        """;
+
+    // The category and every one under it; Category.MaxLevels keeps the recursion inside SQL Server's default limit.
+    private const string Subtree =
+        """
+        WITH Subtree AS
+        (
+            SELECT c.Id
+            FROM catalog.Categories c
+            WHERE c.Id = @Category
+            UNION ALL
+            SELECT c.Id
+            FROM catalog.Categories c
+            INNER JOIN Subtree t
+                ON c.ParentId = t.Id
+        )
+
+        """;
+
+    private const string InSubtree =
+        """
+
+            AND p.CategoryId IN (SELECT t.Id FROM Subtree t)
+        """;
+
+    private const string NewestSeek =
+        """
+
+            AND (p.PublishedAt < @AfterPublishedAt
+                OR (p.PublishedAt = @AfterPublishedAt AND p.Id < @AfterId))
+        """;
+
+    // The comparison and the ORDER BY both run in the column's collation, so the seek agrees with the order.
+    private const string NameSeek =
+        """
+
+            AND (p.Name > @AfterName
+                OR (p.Name = @AfterName AND p.Id > @AfterId))
         """;
 
     private const string NewestOrder =
@@ -46,31 +88,6 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections)
         ORDER BY p.Name ASC, p.Id ASC;
         """;
 
-    // Each page has a statement of its own: an "@After IS NULL OR" predicate cannot seek, so a cursor's page
-    // would walk the index from its end rather than from the cursor (ADR-179).
-    internal const string NewestSql = Columns + NewestOrder;
-
-    internal const string NewestAfterSql =
-        Columns +
-        """
-
-            AND (p.PublishedAt < @AfterPublishedAt
-                OR (p.PublishedAt = @AfterPublishedAt AND p.Id < @AfterId))
-        """ +
-        NewestOrder;
-
-    internal const string NameSql = Columns + NameOrder;
-
-    // The comparison and the ORDER BY both run in the column's collation, so the seek agrees with the order.
-    internal const string NameAfterSql =
-        Columns +
-        """
-
-            AND (p.Name > @AfterName
-                OR (p.Name = @AfterName AND p.Id > @AfterId))
-        """ +
-        NameOrder;
-
     public async Task<CursorPage<ProductSummaryDto>> HandleAsync(GetProductsQuery query, CancellationToken ct)
     {
         int limit = Math.Clamp(query.Limit, 1, MaxLimit);
@@ -84,11 +101,12 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections)
         // One extra row says whether a next page exists, without a COUNT(*).
         List<ProductSummaryDto> rows = (await connection.QueryAsync<ProductSummaryDto>(
             new CommandDefinition(
-                Sql(sort, after is not null),
+                Sql(sort, after is not null, query.Category is not null),
                 new
                 {
                     Take = limit + 1,
                     Pattern = Pattern(search),
+                    query.Category,
                     AfterPublishedAt = after?.PublishedAt,
                     AfterName = after?.Name,
                     AfterId = after?.Id
@@ -97,20 +115,40 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections)
 
         bool hasMore = rows.Count > limit;
         List<ProductSummaryDto> items = hasMore ? rows.GetRange(0, limit) : rows;
-        string? next = hasMore && items.Count > 0 ? Next(sort, search, items[^1]).Encode() : null;
+        string? next = hasMore && items.Count > 0 ? Next(sort, search, query.Category, items[^1]).Encode() : null;
 
-        return new CursorPage<ProductSummaryDto>(items, next);
+        // Computed on every read, as the page's is, and never stored (ADR-295).
+        List<ProductSummaryDto> priced =
+        [
+            .. items.Select(row => row with
+            {
+                PricePerKilogramOrLitre = PricePerMeasureDto.Of(
+                    row.Amount,
+                    row.Currency,
+                    row.Unit,
+                    row.NetContentAmount,
+                    row.NetContentUnit)
+            })
+        ];
+
+        return new CursorPage<ProductSummaryDto>(priced, next);
     }
 
-    internal static string Sql(string sort, bool afterCursor) =>
-        sort == ProductSort.Name
-            ? afterCursor ? NameAfterSql : NameSql
-            : afterCursor ? NewestAfterSql : NewestSql;
+    // Each page has a statement of its own: an "@After IS NULL OR" predicate cannot seek, so a cursor's page
+    // would walk the index from its end rather than from the cursor (ADR-179).
+    internal static string Sql(string sort, bool afterCursor, bool inCategory)
+    {
+        bool byName = sort == ProductSort.Name;
+        string seek = afterCursor ? byName ? NameSeek : NewestSeek : "";
+        string order = byName ? NameOrder : NewestOrder;
 
-    private static ProductCursor Next(string sort, string? search, ProductSummaryDto last) =>
+        return inCategory ? Subtree + Columns + InSubtree + seek + order : Columns + seek + order;
+    }
+
+    private static ProductCursor Next(string sort, string? search, Guid? category, ProductSummaryDto last) =>
         sort == ProductSort.Name
-            ? ProductCursor.ForName(search, last.Name, last.ProductId)
-            : ProductCursor.ForNewest(search, last.PublishedAt, last.ProductId);
+            ? ProductCursor.ForName(search, category, last.Name, last.ProductId)
+            : ProductCursor.ForNewest(search, category, last.PublishedAt, last.ProductId);
 
     // A contains-match on text the caller typed, never a pattern the caller wrote: each LIKE metacharacter is
     // escaped, the escape character first so the ones added after it are not escaped twice.

@@ -254,7 +254,7 @@ already uses for `admin/admin` and the broker's service accounts:
 
 | User | Password | Holds |
 |---|---|---|
-| `demo` | `demo` | `catalog:write`, `orders:write`, `orders:cancel`, `inventory:admin`, `payments:admin`, `orders:saga-read`, `orders:list` |
+| `demo` | `demo` | `catalog:write`, `catalog:admin`, `orders:write`, `orders:cancel`, `inventory:admin`, `payments:admin`, `orders:saga-read`, `orders:list` |
 | `privacy` | `privacy` | `privacy:erase` and nothing else |
 | `browser` | `browser` | nothing — the account that proves a refusal |
 
@@ -351,6 +351,18 @@ the instance on
 finalising. [§9.6](../../docs/backend-architecture/09-messaging.md)'s *Reading
 the saga's state* maps each state to the buyer status the BFF should be
 showing, so a difference of vocabulary is told from a difference of fact.
+
+**The category tree** takes `catalog:admin` to grow, which `demo` holds, and
+nothing to read; a seller places a product in it, and the listing narrows to
+it, as [ADR-297](../../docs/backend-architecture/adr/ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)
+says:
+
+```bash
+curl -X POST http://localhost:5000/api/v1/catalog/categories \
+    -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{"commandId":"0199b0c4-eafc-7d5b-9a24-c24d6e7f8091","name":"Lighting"}'
+curl "http://localhost:5000/api/v1/catalog/products?category=<categoryId>"
+```
 
 **Staff's list of every customer's orders** takes `orders:list`, which `demo`
 holds. [E.6.15](../../docs/backend-architecture/appendix-e-reference-domain.md#e615-the-staff-order-list)

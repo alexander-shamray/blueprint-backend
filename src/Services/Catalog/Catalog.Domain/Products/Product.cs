@@ -1,3 +1,4 @@
+using Catalog.Domain.Categories;
 using Catalog.Domain.Common;
 using Common.Domain;
 
@@ -102,6 +103,9 @@ public sealed class Product : AggregateRoot<ProductId>
 
     /// <summary>The whole days the product keeps from its making, as the card shows; not the sale margin.</summary>
     public int? ShelfLifeDays { get; private set; }
+
+    /// <summary>The category the listing finds the product under, and under each of its ancestors (ADR-297).</summary>
+    public CategoryId? Category { get; private set; }
 
     /// <summary>Whether an external system owns the members ADR-283 lists, which closes them to a hand edit.</summary>
     public bool IsBound => ExternalId is not null;
@@ -404,6 +408,23 @@ public sealed class Product : AggregateRoot<ProductId>
         if (Status == ProductStatus.Published)
             // The write's own clock: no consumer orders on a local event, and ADR-090 restages a price at the stamp.
             Raise(new ProductAttributesChangedDomainEvent(Id, now));
+    }
+
+    /// <summary>Places the product in a category, or in none where it is null (ADR-297).</summary>
+    /// <remarks>Whether the category exists is the handler's to judge: the aggregate holds no other (§5.6).</remarks>
+    public void Categorise(CategoryId? category, DateTimeOffset now)
+    {
+        // Bug guard: the handler refuses it first (§5.7).
+        if (WithdrawnAt is not null)
+            throw new DomainException("A withdrawn product's category cannot change.");
+
+        if (category == Category)
+            return;
+
+        Category = category;
+        if (Status == ProductStatus.Published)
+            // The write's own clock, as the attributes' event has, for the same reason (ADR-295).
+            Raise(new ProductCategorisedDomainEvent(Id, now));
     }
 
     /// <summary>Takes the product off sale for good; the listing hides it and new orders cannot price it.</summary>

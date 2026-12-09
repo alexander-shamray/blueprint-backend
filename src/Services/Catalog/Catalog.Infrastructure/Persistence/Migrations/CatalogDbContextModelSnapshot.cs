@@ -24,6 +24,37 @@ namespace Catalog.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("Catalog.Domain.Categories.Category", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Depth")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("Parent")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("ParentId");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Parent", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Categories", "catalog");
+                });
+
             modelBuilder.Entity("Catalog.Domain.Products.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -36,6 +67,10 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.Property<string>("Brand")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("Category")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("CategoryId");
 
                     b.Property<string>("Composition")
                         .HasMaxLength(2000)
@@ -164,6 +199,10 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.HasIndex("Seller", "ExternalId")
                         .IsUnique()
                         .HasFilter("[ExternalId] IS NOT NULL");
+
+                    b.HasIndex("Category", "Name", "Id");
+
+                    b.HasIndex("Category", "PublishedAt", "Id");
 
                     b.HasIndex("Seller", "PublishedAt", "Id");
 
@@ -362,6 +401,22 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ClaimBucket", "OccurredAt"), new[] { "Lane", "Attempts", "LockedUntil", "ProcessedAt" });
 
                     b.ToTable("OutboxMessages", "catalog");
+                });
+
+            modelBuilder.Entity("Catalog.Domain.Categories.Category", b =>
+                {
+                    b.HasOne("Catalog.Domain.Categories.Category", null)
+                        .WithMany()
+                        .HasForeignKey("Parent")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Catalog.Domain.Products.Product", b =>
+                {
+                    b.HasOne("Catalog.Domain.Categories.Category", null)
+                        .WithMany()
+                        .HasForeignKey("Category")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Catalog.Domain.Products.ProductBarcode", b =>

@@ -4,7 +4,7 @@ namespace Catalog.Application.Products.GetProduct;
 public static class ProductCacheKeys
 {
     // The version is the cached shape's, so an entry an earlier release wrote is never read as this one's.
-    public static string Key(Guid productId) => $"product:{productId}:v3";
+    public static string Key(Guid productId) => $"product:{productId}:v4";
 
     public static string Tag(Guid productId) => $"product:{productId}";
 }

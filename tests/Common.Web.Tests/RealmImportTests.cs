@@ -254,6 +254,7 @@ public class RealmImportTests
         Permissions("demo").ShouldBe(
             [
                 "catalog:write",
+                "catalog:admin",
                 "orders:write",
                 "orders:cancel",
                 "inventory:admin",
@@ -352,6 +353,7 @@ public class RealmImportTests
         roles.ShouldBe(
             [
                 "catalog:write",
+                "catalog:admin",
                 "inventory:admin",
                 "payments:admin",
                 "orders:write",
