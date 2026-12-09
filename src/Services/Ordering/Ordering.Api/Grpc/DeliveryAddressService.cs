@@ -1,3 +1,4 @@
+using System.Globalization;
 using Common.Application;
 using Grpc.Core;
 using Microsoft.AspNetCore.Authorization;
@@ -35,7 +36,19 @@ internal sealed class DeliveryAddressService(IDispatcher dispatcher) : DeliveryA
             Line2 = address.Line2 ?? string.Empty,
             City = address.City,
             PostCode = address.PostalCode,
-            Country = address.Country
+            Country = address.Country,
+            Apartment = address.Apartment ?? string.Empty,
+            Entrance = address.Entrance ?? string.Empty,
+            Floor = address.Floor ?? string.Empty,
+            EntryCode = address.EntryCode ?? string.Empty,
+            CourierComment = address.CourierComment ?? string.Empty,
+            LeaveAtDoor = address.LeaveAtDoor,
+            Latitude = Degrees(address.Latitude),
+            Longitude = Degrees(address.Longitude)
         };
     }
+
+    // pricing.proto's decimal form, and none as "" like an absent second line.
+    private static string Degrees(decimal? degrees) =>
+        degrees?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
 }
