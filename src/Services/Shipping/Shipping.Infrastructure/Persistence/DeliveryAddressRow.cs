@@ -10,5 +10,13 @@ internal sealed class DeliveryAddressRow
     public string City { get; set; } = "";
     public string PostalCode { get; set; } = "";
     public string Country { get; set; } = "";
+    public string? Apartment { get; set; }
+    public string? Entrance { get; set; }
+    public string? Floor { get; set; }
+    public string? EntryCode { get; set; }
+    public string? CourierComment { get; set; }
+    public bool LeaveAtDoor { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
     public DateTimeOffset FetchedAt { get; set; }
 }

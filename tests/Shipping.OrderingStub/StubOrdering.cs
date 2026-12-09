@@ -18,7 +18,23 @@ public sealed record StubAddress(
     string? Line2,
     string City,
     string PostalCode,
-    string Country);
+    string Country)
+{
+    /// <summary>The delivery details to answer with besides (ADR-290); none by default.</summary>
+    public StubDetails? Details { get; init; }
+}
+
+/// <summary>Delivery details as the reply carries them, each "" where the order has none.</summary>
+/// <remarks>Its own type, since a test sees the reply generated here and in the client's assembly (§4.3).</remarks>
+public sealed record StubDetails(
+    string Apartment = "",
+    string Entrance = "",
+    string Floor = "",
+    string EntryCode = "",
+    string CourierComment = "",
+    bool LeaveAtDoor = false,
+    string Latitude = "",
+    string Longitude = "");
 
 /// <summary>
 /// A real gRPC server on a loopback port, standing in for Ordering's <c>DeliveryAddresses.Get</c> (ADR-052).
@@ -115,6 +131,8 @@ public sealed class StubOrdering : IAsyncLifetime
             if (!stub.Addresses.TryGetValue(order, out StubAddress? address))
                 throw new RpcException(new Status(StatusCode.NotFound, "No delivery address for that order."));
 
+            StubDetails details = address.Details ?? new StubDetails();
+
             return Task.FromResult(new GetDeliveryAddressReply
             {
                 CustomerId = address.CustomerId.ToString(),
@@ -122,7 +140,15 @@ public sealed class StubOrdering : IAsyncLifetime
                 Line2 = address.Line2 ?? string.Empty,
                 City = address.City,
                 PostCode = address.PostalCode,
-                Country = address.Country
+                Country = address.Country,
+                Apartment = details.Apartment,
+                Entrance = details.Entrance,
+                Floor = details.Floor,
+                EntryCode = details.EntryCode,
+                CourierComment = details.CourierComment,
+                LeaveAtDoor = details.LeaveAtDoor,
+                Latitude = details.Latitude,
+                Longitude = details.Longitude
             });
         }
     }

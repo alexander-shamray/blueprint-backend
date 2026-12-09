@@ -126,7 +126,10 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
             ["shipmentId", "orderId", "address"],
             ignoreOrder: true);
         root.GetProperty("address").EnumerateObject().Select(p => p.Name).ShouldBe(
-            ["line1", "line2", "city", "postalCode", "country"],
+            [
+                "line1", "line2", "city", "postalCode", "country", "apartment", "entrance", "floor", "entryCode",
+                "courierComment", "leaveAtDoor", "latitude", "longitude"
+            ],
             ignoreOrder: true);
         root.GetProperty("shipmentId").GetGuid().ShouldBe(shipment.Value);
         root.GetProperty("orderId").GetGuid().ShouldBe(order.Value);
@@ -134,6 +137,51 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
         call.RequestMessage.Headers!["Authorization"]
             .Single()
             .ShouldBe($"Bearer {ShippingWorkerFactory.LocalCarrierApiKey}");
+    }
+
+    [Fact]
+    public async Task The_courier_is_handed_the_orders_delivery_details()
+    {
+        BookingRequest plain = Booking("050000");
+        BookingRequest request = plain with
+        {
+            Address = plain.Address with
+            {
+                Details = new DeliveryDetails("12", "3", "ground", "4521#", "Ring twice", true, 43.238949m, -76.945465m)
+            }
+        };
+
+        await Carrier().BookAsync(request, TestContext.Current.CancellationToken);
+
+        using JsonDocument body = JsonDocument.Parse(_server.LogEntries.ShouldHaveSingleItem().RequestMessage!.Body!);
+        JsonElement address = body.RootElement.GetProperty("address");
+
+        // ADR-290: what the order holds, the door's code included, since the courier is who stands at the door.
+        address.GetProperty("apartment").GetString().ShouldBe("12");
+        address.GetProperty("entrance").GetString().ShouldBe("3");
+        address.GetProperty("floor").GetString().ShouldBe("ground");
+        address.GetProperty("entryCode").GetString().ShouldBe("4521#");
+        address.GetProperty("courierComment").GetString().ShouldBe("Ring twice");
+        address.GetProperty("leaveAtDoor").GetBoolean().ShouldBeTrue();
+        address.GetProperty("latitude").GetDecimal().ShouldBe(43.238949m);
+        address.GetProperty("longitude").GetDecimal().ShouldBe(-76.945465m);
+    }
+
+    [Fact]
+    public async Task An_address_without_details_sends_each_as_null_and_the_door_unset()
+    {
+        await Carrier().BookAsync(Booking("050000"), TestContext.Current.CancellationToken);
+
+        using JsonDocument body = JsonDocument.Parse(_server.LogEntries.ShouldHaveSingleItem().RequestMessage!.Body!);
+        JsonElement address = body.RootElement.GetProperty("address");
+
+        foreach (string part in (string[])
+            ["apartment", "entrance", "floor", "entryCode", "courierComment", "latitude", "longitude"])
+        {
+            address.GetProperty(part).ValueKind.ShouldBe(JsonValueKind.Null, part);
+        }
+
+        address.GetProperty("leaveAtDoor").GetBoolean().ShouldBeFalse();
     }
 
     [Fact]
