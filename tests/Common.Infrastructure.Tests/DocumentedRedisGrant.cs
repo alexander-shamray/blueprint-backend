@@ -11,9 +11,12 @@ internal static class DocumentedRedisGrant
 
     /// <summary>Every service user: the default user's line is the health checks' and grants PING alone.</summary>
     public static IEnumerable<string> UserLines() =>
-        File.ReadLines(Path.Combine(RepositoryRoot(), "deploy", "compose", "redis", "users.conf"))
+        File.ReadLines(PathOf("users.conf"))
             .Where(l => l.StartsWith("user ", StringComparison.Ordinal) &&
                         !l.StartsWith("user default ", StringComparison.Ordinal));
+
+    /// <summary>A file beside users.conf, such as ADR-288's example for a service outside the platform.</summary>
+    public static string PathOf(string name) => Path.Combine(RepositoryRoot(), "deploy", "compose", "redis", name);
 
     /// <summary>What follows the key pattern: the command rules, without the name, switch or password.</summary>
     public static IReadOnlyList<string> RulesOf(string line)

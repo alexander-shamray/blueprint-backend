@@ -1,5 +1,9 @@
+using System.Text;
+using Common.TestSupport;
+using DotNet.Testcontainers.Builders;
 using Shouldly;
 using StackExchange.Redis;
+using Testcontainers.Redis;
 using Xunit;
 
 namespace Common.Infrastructure.Tests;
@@ -46,6 +50,50 @@ public sealed class RedisAclTests(RedisFixture fixture)
         foreach (string line in users)
             DocumentedRedisGrant.RulesOf(line).ShouldBe(DocumentedRedisGrant.Rules(), line);
     }
+
+    [Fact]
+    public void The_outside_service_example_carries_the_platform_s_rules_on_its_own_prefix()
+    {
+        // ADR-288: an adopter's copy differs from the example by its names alone, so the example is the grant.
+        string line = OutsideServiceLine();
+        line.ShouldStartWith("user loyalty-svc on ~Loyalty.Api:* ");
+        DocumentedRedisGrant.RulesOf(line).ShouldBe(DocumentedRedisGrant.Rules());
+    }
+
+    [Fact]
+    public async Task An_outside_service_s_user_mounted_as_Compose_mounts_it_reaches_its_own_keys_alone()
+    {
+        // The directory is read from users.conf's include, so a moved one fails here and not in an adopter's stack.
+        string include = File.ReadLines(DocumentedRedisGrant.PathOf("users.conf"))
+            .Single(l => l.StartsWith("include ", StringComparison.Ordinal))["include ".Length..];
+        // The example logs nobody in, so it takes the password an adopter adds after `on`.
+        string user = OutsideServiceLine().Replace(" on ", " on >s3cret ", StringComparison.Ordinal) + "\n";
+
+        await using RedisContainer redis = new RedisBuilder(ComposeImage.Of("redis-coordination"))
+            .WithResourceMapping(
+                FilePath.Of(DocumentedRedisGrant.PathOf("users.conf")), DirectoryPath.Of("/usr/local/etc/redis/"))
+            .WithResourceMapping(
+                Encoding.UTF8.GetBytes(user), FilePath.Of(include.Replace("*", "loyalty", StringComparison.Ordinal)))
+            .WithCommand("/usr/local/etc/redis/users.conf")
+            .Build();
+        await DaemonRetry.StartAsync(redis, TestContext.Current.CancellationToken);
+
+        ConfigurationOptions options = ConfigurationOptions.Parse(redis.GetConnectionString());
+        options.User = "loyalty-svc";
+        options.Password = "s3cret";
+        await using ConnectionMultiplexer connection = await ConnectionMultiplexer.ConnectAsync(options);
+        IDatabase database = connection.GetDatabase();
+
+        await database.StringSetAsync("Loyalty.Api:own", "1");
+        ((string?)await database.StringGetAsync("Loyalty.Api:own")).ShouldBe("1");
+        RedisServerException refused = await Should.ThrowAsync<RedisServerException>(
+            () => database.StringGetAsync("Catalog.Api:cache:x"));
+        refused.Message.ShouldStartWith("NOPERM");
+    }
+
+    private static string OutsideServiceLine() =>
+        File.ReadLines(DocumentedRedisGrant.PathOf("outside-service.conf"))
+            .Single(l => l.StartsWith("user ", StringComparison.Ordinal));
 
     private async Task<ConnectionMultiplexer> ConnectAsAsync(string user, string keys)
     {
