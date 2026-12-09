@@ -265,6 +265,76 @@ public sealed class ProductPriceProjectionTests(ServiceFixture fixture) : IAsync
         (await ReadPriceAsync(product, "EUR")).ShouldBe(Money.Of(19.99m, "EUR"));
     }
 
+    [Fact]
+    public async Task A_suspended_product_stops_being_readable_and_a_resumed_one_is_readable_again()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 19.99m, "EUR", Published));
+
+        await HandleAsync(Suspend(product, Later));
+
+        (await ReadPriceAsync(product, "EUR")).ShouldBeNull(
+            "the reader leaves out a product whose newest suspension event is ProductSuspended (ADR-291)");
+        (await IsAvailableAsync(product)).ShouldBeTrue("the mark is its own, so the price row is not touched");
+
+        await HandleAsync(Resume(product, Later.AddHours(1)));
+
+        (await ReadPriceAsync(product, "EUR")).ShouldBe(Money.Of(19.99m, "EUR"));
+    }
+
+    [Fact]
+    public async Task A_price_that_arrives_for_a_suspended_product_is_stored_and_does_not_make_it_orderable()
+    {
+        // Unlike a withdrawal, which a later price overrides: only ProductResumed lifts the mark (ADR-291).
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 19.99m, "EUR", Published));
+        await HandleAsync(Suspend(product, Later));
+
+        await HandleAsync(PriceOf(product, 24.99m, "EUR", Later.AddHours(1)));
+
+        (await AmountAsync(product)).ShouldBe(24.99m);
+        (await ReadPriceAsync(product, "EUR")).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_suspension_that_arrives_before_the_products_publication_still_holds()
+    {
+        // The mark is keyed on the product alone, so it needs no price row to exist first.
+        Guid product = Guid.CreateVersion7();
+
+        await HandleAsync(Suspend(product, Later));
+        await HandleAsync(Publish(product, 19.99m, "EUR", Published));
+
+        (await ReadPriceAsync(product, "EUR")).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_stale_suspension_does_not_undo_a_newer_resumption()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 19.99m, "EUR", Published));
+
+        await HandleAsync(Resume(product, Later.AddHours(1)));
+        await HandleAsync(Suspend(product, Later));
+
+        (await ReadPriceAsync(product, "EUR")).ShouldBe(
+            Money.Of(19.99m, "EUR"),
+            "the MATCHED branch fires only when target.ChangedAt < @OccurredAt, so the older event is a no-op");
+    }
+
+    [Fact]
+    public async Task A_resumption_does_not_put_a_withdrawn_product_back_on_sale()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 19.99m, "EUR", Published));
+        await HandleAsync(Suspend(product, Later));
+        await HandleAsync(Discontinue(product, Later.AddHours(1)));
+
+        await HandleAsync(Resume(product, Later.AddHours(2)));
+
+        (await ReadPriceAsync(product, "EUR")).ShouldBeNull("the two marks are independent, and each must be clear");
+    }
+
     /// <summary>Concurrent deliveries for one key converge on one row with the newest event's amount.</summary>
     /// <remarks>It cannot catch <c>WITH (HOLDLOCK)</c> being removed, a failure §9.8's retry would repair.</remarks>
     [Fact]
@@ -308,6 +378,24 @@ public sealed class ProductPriceProjectionTests(ServiceFixture fixture) : IAsync
         };
 
     private static ProductDiscontinued Discontinue(Guid product, DateTimeOffset at) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = Guid.CreateVersion7(),
+            OccurredAt = at,
+            ProductId = product
+        };
+
+    private static ProductSuspended Suspend(Guid product, DateTimeOffset at) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = Guid.CreateVersion7(),
+            OccurredAt = at,
+            ProductId = product
+        };
+
+    private static ProductResumed Resume(Guid product, DateTimeOffset at) =>
         new()
         {
             MessageId = Guid.CreateVersion7(),
