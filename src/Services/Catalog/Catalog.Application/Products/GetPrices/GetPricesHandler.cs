@@ -5,8 +5,8 @@ using Dapper;
 namespace Catalog.Application.Products.GetPrices;
 
 /// <summary>
-/// §6.5's read side, Dapper over the write tables at level 1, answering §9.7's pricing hop; a withdrawn product is
-/// absent, as an unknown one is (ADR-074).
+/// §6.5's read side, Dapper over the write tables at level 1, answering §9.7's pricing hop; a withdrawn product or a
+/// draft is absent, as an unknown one is (ADR-074, ADR-292).
 /// </summary>
 public sealed class GetPricesHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetPricesQuery, IReadOnlyList<ProductPriceDto>>
@@ -24,7 +24,8 @@ public sealed class GetPricesHandler(IDbConnectionFactory connections)
         FROM catalog.Products p
         WHERE p.Id IN @ProductIds
             AND p.PriceCurrency = @Currency
-            AND p.WithdrawnAt IS NULL;
+            AND p.WithdrawnAt IS NULL
+            AND p.Status = 'Published';
         """;
 
     public async Task<IReadOnlyList<ProductPriceDto>> HandleAsync(GetPricesQuery query, CancellationToken ct)

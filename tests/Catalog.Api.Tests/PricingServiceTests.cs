@@ -205,7 +205,7 @@ public sealed class PricingServiceTests(ServiceFixture fixture) : IAsyncLifetime
         await fixture.ExecuteAsync(
             CoverProductListingIndexes.Uncovered
             + $"ALTER TABLE catalog.Products ALTER COLUMN PriceCurrency nvarchar(3) COLLATE {collation} NOT NULL;"
-            + CoverProductListingIndexes.Covered);
+            + AddProductStatus.Covered);
 
     [Fact]
     public async Task A_product_priced_in_another_currency_is_absent_rather_than_zero()
@@ -247,6 +247,24 @@ public sealed class PricingServiceTests(ServiceFixture fixture) : IAsyncLifetime
         await fixture.ExecuteAsync(
             "UPDATE catalog.Products SET WithdrawnAt = SYSDATETIMEOFFSET() WHERE Id = {0}",
             chair);
+
+        GetPricesRequest request = new() { Currency = "GBP" };
+        request.ProductId.Add(chair.ToString());
+
+        GetPricesReply reply = await Pricing.GetPricesAsync(
+            request,
+            Authenticated(),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        reply.Price.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_draft_is_absent_as_an_unknown_one_is()
+    {
+        // ADR-292: a draft raised no event, so Ordering holds no price for it and a quote would promise a refusal.
+        Guid chair = await PublishAsync("Chair", 49.99m, "GBP");
+        await fixture.ExecuteAsync("UPDATE catalog.Products SET Status = N'Draft' WHERE Id = {0}", chair);
 
         GetPricesRequest request = new() { Currency = "GBP" };
         request.ProductId.Add(chair.ToString());

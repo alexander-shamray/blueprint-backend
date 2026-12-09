@@ -5,8 +5,8 @@ using Dapper;
 namespace Catalog.Application.Products.GetProduct;
 
 /// <summary>
-/// §6.5's read side over the write tables: the listing's select, narrowed to one id, so a withdrawn product is the
-/// same 404 as an unknown one (ADR-074), and the product's text in every locale (ADR-284).
+/// §6.5's read side over the write tables: the listing's select, narrowed to one id, so a withdrawn product or a draft
+/// is the same 404 as an unknown one (ADR-074, ADR-292), and the product's text in every locale (ADR-284).
 /// </summary>
 /// <remarks>Cached, unlike the listing: <see cref="IProductReadCache"/> names this row's invalidators.</remarks>
 public sealed class GetProductHandler(IDbConnectionFactory connections, IProductReadCache cache)
@@ -28,7 +28,8 @@ public sealed class GetProductHandler(IDbConnectionFactory connections, IProduct
         LEFT JOIN catalog.StockLevels s
             ON s.ProductId = p.Id
         WHERE p.Id = @ProductId
-            AND p.WithdrawnAt IS NULL;
+            AND p.WithdrawnAt IS NULL
+            AND p.Status = 'Published';
 
         SELECT l.Locale, l.Name, l.Description
         FROM catalog.ProductLocalisations l

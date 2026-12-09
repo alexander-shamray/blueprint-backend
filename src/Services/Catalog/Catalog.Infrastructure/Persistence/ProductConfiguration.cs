@@ -78,6 +78,16 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .Property(p => p.MinimumRemainingShelfLifeDays)
             .HasDefaultValue(0);
 
+        // By name, as every status column is, with a default on LastEventAt's terms (§7.4): every row older than
+        // the column, and every insert of the release beside this one, is a published product (ADR-292). The
+        // sentinel is the zero no member has, so the aggregate's status is always written.
+        builder
+            .Property(p => p.Status)
+            .HasConversion<string>()
+            .HasMaxLength(16)
+            .HasDefaultValue(ProductStatus.Published)
+            .HasSentinel(default(ProductStatus));
+
         // Optimistic concurrency — SQL Server maintains this automatically.
         builder.Property(p => p.Version).IsRowVersion();
 

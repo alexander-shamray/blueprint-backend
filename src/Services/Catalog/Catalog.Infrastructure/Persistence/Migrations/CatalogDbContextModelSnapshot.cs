@@ -76,6 +76,13 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("SellerId");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Published");
+
                     b.Property<string>("ThumbnailUrl")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");

@@ -781,7 +781,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "\n"
             "        // Named and ordered, since a count passes on a shorter prefix applied twice.\n"
             "        string[] applied = await fixture.AppliedMigrationsAsync();\n"
-            "        applied.Length.ShouldBe(22);\n"
+            "        applied.Length.ShouldBe(23);\n"
             "        applied[0].ShouldEndWith(\"_InitialCreate\");\n"
             "        applied[1].ShouldEndWith(\"_AddProducts\");\n"
             "        applied[2].ShouldEndWith(\"_AddOutbox\");\n"
@@ -803,7 +803,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        applied[18].ShouldEndWith(\"_IncludeProcessedAtInClaimIndex\");\n"
             "        applied[19].ShouldEndWith(\"_AddProductUnitStepAndTolerance\");\n"
             "        applied[20].ShouldEndWith(\"_AddProductIdentifiers\");\n"
-            "        applied[21].ShouldEndWith(\"_AddProductLocalisations\");\n",
+            "        applied[21].ShouldEndWith(\"_AddProductLocalisations\");\n"
+            "        applied[22].ShouldEndWith(\"_AddProductStatus\");\n",
             "        schema.ShouldBe(1, \"InitialCreate's hand-written EnsureSchema is what creates it\");\n"
             "\n"
             "        // Named and ordered, since a count passes on a shorter prefix applied twice.\n"
