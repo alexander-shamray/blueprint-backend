@@ -13,9 +13,9 @@ using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>A version 2 level with a fraction, written and read back by every read of it as it was (ADR-282).</summary>
+/// <summary>The widened level holds a version 2 fraction, and every read of it gives it back (ADR-282).</summary>
 [Collection(nameof(IntegrationCollection))]
-public sealed class FractionalStockLevelTests(ServiceFixture fixture) : IAsyncLifetime
+public sealed class WidenedStockLevelTests(ServiceFixture fixture) : IAsyncLifetime
 {
     private static readonly Guid Seller = Guid.CreateVersion7();
 
