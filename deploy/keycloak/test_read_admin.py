@@ -712,6 +712,12 @@ class WhatItWrites(Stubbed):
         found = self.judged_after({"unmanagedAttributePolicy": "ENABLED"})
         self.assertEqual(len(found), 2, found)
 
+    def test_attributes_that_are_not_a_list_survive_both_projections_and_are_refused(self):
+        """`fetch` projects and `load_realm` projects again, so a malformed list must stay malformed."""
+        found = self.judged_after({"attributes": {}})
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("not a list of objects", found[0])
+
     def test_a_profile_answer_that_is_not_an_object_stops(self):
         self.serve({"realm": "commerce"}, profile=[])
         with self.assertRaises(SystemExit) as stop:
