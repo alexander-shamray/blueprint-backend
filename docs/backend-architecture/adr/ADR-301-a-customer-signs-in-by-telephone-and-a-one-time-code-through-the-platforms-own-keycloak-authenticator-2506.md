@@ -63,9 +63,9 @@ and the Maven build pin one version, a test in the build fails when they
 differ, and Dependabot moves Keycloak only through the image. The store has
 no atomic increment, so concurrent sends pass an hourly limit by the number
 in flight; those limits bound cost and abuse and are no exact quota. A
-customer whose account has a second factor never signs in by telephone. The address
-limit is the client's only where Keycloak's `proxy-headers` option trusts
-the proxy in front of it: behind one it does not trust, every customer
+customer whose account has a second factor never signs in by telephone. The
+address limit is the client's only where Keycloak's `proxy-headers` option
+trusts the proxy in front of it: behind one it does not trust, every customer
 shares the proxy's address and its twenty. A customer signed up by
 telephone has no mailbox, and ADR-270 sends an SMS notice only to a customer
 with a verified one, so they receive no notice until that contact rule

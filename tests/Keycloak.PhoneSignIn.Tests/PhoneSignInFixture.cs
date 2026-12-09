@@ -193,7 +193,8 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
         using HttpResponseMessage response = await AsAdminAsync(request);
         response.EnsureSuccessStatusCode();
 
-        JsonElement users = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        JsonElement users =
+            await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
 
         return [.. users.EnumerateArray()];
     }
@@ -225,7 +226,7 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
         return response.Headers.Location!.Segments[^1];
     }
 
-    /// <summary>A verified holder with an authenticator application, which only a partial import can give a user.</summary>
+    /// <summary>A verified holder with an authenticator application, which only a partial import gives.</summary>
     public async Task CreateUserWithSecondFactorAsync(string number)
     {
         using HttpRequestMessage request = new(HttpMethod.Post, new Uri(Base, $"admin/realms/{Realm}/partialImport"))
@@ -254,7 +255,8 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
                             {
                                 type = "otp",
                                 userLabel = "test",
-                                secretData = JsonSerializer.Serialize(new { value = Guid.CreateVersion7().ToString("N") }),
+                                secretData = JsonSerializer.Serialize(
+                                    new { value = Guid.CreateVersion7().ToString("N") }),
                                 credentialData = JsonSerializer.Serialize(new
                                 {
                                     subType = "totp", digits = 6, counter = 0, period = 30, algorithm = "HmacSHA1"
@@ -287,7 +289,8 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
         token.EnsureSuccessStatusCode();
 
         JsonElement body = await token.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", body.GetProperty("access_token").GetString());
+        request.Headers.Authorization =
+            new AuthenticationHeaderValue("Bearer", body.GetProperty("access_token").GetString());
 
         return await _http.SendAsync(request, TestContext.Current.CancellationToken);
     }
@@ -300,7 +303,8 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
         {
             try
             {
-                using HttpResponseMessage response = await _http.GetAsync(discovery, TestContext.Current.CancellationToken);
+                using HttpResponseMessage response =
+                    await _http.GetAsync(discovery, TestContext.Current.CancellationToken);
                 if (response.IsSuccessStatusCode)
                     return;
             }
@@ -315,7 +319,7 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
         throw new InvalidOperationException($"Keycloak never served realm '{Realm}'; the import may have failed.");
     }
 
-    /// <summary>The authenticator's options as Compose's keycloak block sets them, so the stack's are what run.</summary>
+    /// <summary>The authenticator's options as Compose's keycloak block sets them, so the stack's run.</summary>
     internal static (string Name, string Value)[] ComposeOptions(string root)
     {
         (string Name, string Value)[] options =
