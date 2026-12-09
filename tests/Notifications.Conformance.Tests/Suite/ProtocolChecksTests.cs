@@ -10,9 +10,11 @@ namespace Notifications.Conformance.Tests.Suite;
 /// </summary>
 public sealed class ProtocolChecksTests
 {
-    private const string Accepted = "a message to a number in service answers 202 accepted, whatever script its text is in";
+    private const string Accepted =
+        "a message to a number in service answers 202 accepted, whatever script its text is in";
     private const string Refused = "a message to a number the provider will never send to answers 422 refused";
-    private const string RefusesKey = "a message without the provider's key is refused, and is accepted once sent with it";
+    private const string RefusesKey =
+        "a message without the provider's key is refused, and is accepted once sent with it";
     private const string AcceptedRepeated = "a repeat of an accepted message is answered accepted, whatever its body";
     private const string RefusedRepeated = "a repeat of a refused message is answered refused, whatever its body";
 
