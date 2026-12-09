@@ -37,7 +37,9 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
         // The floor: an offender list is as green over an empty selection.
         Names(WriteEndpointRule.Writes(Endpoints)).ShouldBe(
             [
+                "CategoriseProduct",
                 "ChangePrice",
+                "CreateCategory",
                 "DraftProduct",
                 "IdentifyProduct",
                 "PublishDraft",

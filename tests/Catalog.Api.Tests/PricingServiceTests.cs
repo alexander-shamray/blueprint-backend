@@ -204,11 +204,13 @@ public sealed class PricingServiceTests(ServiceFixture fixture) : IAsyncLifetime
     private async Task SetCurrencyCollationAsync(string collation) =>
         await fixture.ExecuteAsync(
             CoverProductListingIndexes.Uncovered
+            + AddCategories.Uncovered
             + $"ALTER TABLE catalog.Products DROP CONSTRAINT {ProductConfiguration.PublishedHasPrice};"
             + $"ALTER TABLE catalog.Products ALTER COLUMN PriceCurrency nvarchar(3) COLLATE {collation} NULL;"
             + $"ALTER TABLE catalog.Products ADD CONSTRAINT {ProductConfiguration.PublishedHasPrice} "
             + $"CHECK ({ProductConfiguration.PublishedHasPriceSql});"
-            + AddProductDraftsAndSuspensions.Covered);
+            + AddProductDraftsAndSuspensions.Covered
+            + AddCategories.Covered);
 
     [Fact]
     public async Task A_product_priced_in_another_currency_is_absent_rather_than_zero()

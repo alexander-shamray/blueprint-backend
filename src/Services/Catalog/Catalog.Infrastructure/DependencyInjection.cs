@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Catalog.Application.Products.GetProduct;
+using Catalog.Domain.Categories;
 using Catalog.Domain.Products;
 using Catalog.Infrastructure.Caching;
 using Catalog.Infrastructure.Messaging;
@@ -48,6 +49,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3
         services.AddScoped<IProductRepository, ProductRepository>();         // §5.6
+        services.AddScoped<ICategoryRepository, CategoryRepository>();       // §5.6
 
         // §8.5's durable half, on the DbContext alias above and so in EfUnitOfWork's transaction. Its loss
         // fails the first command, not startup: ValidateOnBuild never builds TransactionBehavior's open generic.

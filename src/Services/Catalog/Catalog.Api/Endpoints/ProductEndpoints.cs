@@ -1,3 +1,4 @@
+using Catalog.Application.Products.CategoriseProduct;
 using Catalog.Application.Products.ChangePrice;
 using Catalog.Application.Products.DraftProduct;
 using Catalog.Application.Products.GetOwnProduct;
@@ -202,6 +203,28 @@ public static class ProductEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("SetAttributes");
 
+        // ADR-297's category, a draft's as well as a published one's; null takes the product out of every category.
+        group
+            .MapPut(
+                "/{id:guid}/category",
+                async (Guid id, CategoriseProductRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new CategoriseProductCommand(request.CommandId, id, request.CategoryId),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Write)
+            .Idempotent<CategoriseProductCommand>()
+            .WithRequestExample(
+                new CategoriseProductRequest(
+                    Guid.Parse("0199b0c4-0c1e-7f7d-9c46-e46f80911213"),
+                    Guid.Parse("0199b0c4-eafc-7d5b-9a24-c24d6e7f8091")))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("CategoriseProduct");
+
         // ADR-074's withdrawal: POST, which catalog-write already routes, and keyed as ChangePrice is.
         group
             .MapPost(
@@ -258,12 +281,13 @@ public static class ProductEndpoints
                     string? cursor,
                     string? q,
                     string? sort,
+                    Guid? category,
                     IDispatcher dispatcher,
                     CancellationToken ct,
                     int limit = 20) =>
                 {
                     CursorPage<ProductSummaryDto> page =
-                        await dispatcher.QueryAsync(new GetProductsQuery(cursor, limit, q, sort), ct);
+                        await dispatcher.QueryAsync(new GetProductsQuery(cursor, limit, q, sort, category), ct);
 
                     return Results.Ok(page);
                 })
@@ -329,6 +353,9 @@ public sealed record SetAttributesRequest(
     decimal? NetContentAmount,
     string? NetContentUnit,
     int? ShelfLifeDays);
+
+// A null category is a request to take the product out of every one (ADR-297).
+public sealed record CategoriseProductRequest(Guid CommandId, Guid? CategoryId);
 
 // The product is the route's, so the body carries the key alone.
 public sealed record WithdrawProductRequest(Guid CommandId);
