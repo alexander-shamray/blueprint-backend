@@ -76,7 +76,7 @@ raised a later event since it was published".
 product has them now.
 
 **Amended by
-[ADR-292](ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090.md)**:
+[ADR-292](ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090-and-adr-179.md)**:
 a draft is never announced, so "for every product" above reads as "for every
 published product", and a named draft is a run that exits non-zero.
 
