@@ -23,7 +23,7 @@ each with an error queue of its own:
 
 | Endpoint | Carries |
 |---|---|
-| `ordering-catalog-events` | Catalog's three product events → the price projection (§6.6) |
+| `ordering-catalog-events` | Catalog's product events → the price projection and its marks (§6.6) |
 | `ordering-commands` | The four commands §9.6's saga sends to this service |
 | `ordering-stock-events` | `StockReserved` → `Order.ConfirmStock` |
 | `ordering-fulfilment-saga` | The saga's own correlated events and timeouts |
