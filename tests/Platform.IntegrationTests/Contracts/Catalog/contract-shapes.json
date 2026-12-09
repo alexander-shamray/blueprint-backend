@@ -13,10 +13,20 @@
     "OccurredAt": "required System.DateTimeOffset",
     "ProductId": "required System.Guid"
   },
+  "Common.Contracts.Catalog.V1.ProductIdentifiersChanged": {
+    "Barcodes": "required System.Collections.Generic.IReadOnlyList<System.String>",
+    "CorrelationId": "required System.Guid",
+    "ExternalId": "required System.String?",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "ProductId": "required System.Guid"
+  },
   "Common.Contracts.Catalog.V1.ProductPublished": {
     "Amount": "required System.Decimal",
+    "Barcodes": "System.Collections.Generic.IReadOnlyList<System.String>?",
     "CorrelationId": "required System.Guid",
     "Currency": "required System.String",
+    "ExternalId": "System.String?",
     "MessageId": "required System.Guid",
     "Name": "required System.String",
     "OccurredAt": "required System.DateTimeOffset",

@@ -22,7 +22,9 @@ internal sealed class CatalogContracts : ContractContext
             Currency = "EUR",
             Unit = "KGM",
             QuantityStep = 0.25m,
-            QuantityTolerance = 0.1m
+            QuantityTolerance = 0.1m,
+            ExternalId = "000-1742",
+            Barcodes = ["4006381333931"]
         },
         [typeof(PriceChanged)] = () => new PriceChanged
         {
@@ -39,6 +41,15 @@ internal sealed class CatalogContracts : ContractContext
             CorrelationId = Correlation,
             OccurredAt = Occurred,
             ProductId = Product
+        },
+        [typeof(ProductIdentifiersChanged)] = () => new ProductIdentifiersChanged
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            ProductId = Product,
+            ExternalId = "000-1742",
+            Barcodes = ["4006381333931"]
         }
     };
 
@@ -47,6 +58,9 @@ internal sealed class CatalogContracts : ContractContext
         // Absent means published before the fields existed, when every product was a piece (ADR-268).
         "Common.Contracts.Catalog.V1.ProductPublished.Unit",
         "Common.Contracts.Catalog.V1.ProductPublished.QuantityStep",
-        "Common.Contracts.Catalog.V1.ProductPublished.QuantityTolerance"
+        "Common.Contracts.Catalog.V1.ProductPublished.QuantityTolerance",
+        // Absent means not bound, and published before a product had barcodes (ADR-283).
+        "Common.Contracts.Catalog.V1.ProductPublished.ExternalId",
+        "Common.Contracts.Catalog.V1.ProductPublished.Barcodes"
     ];
 }
