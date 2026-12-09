@@ -70,6 +70,11 @@ carries the identifiers the product has now. `LastEventAt` may now stamp a
 change of identifiers, so "repriced since it was published" reads as "has
 raised a later event since it was published".
 
+**Amended by
+[ADR-284](ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md)**:
+`ProductPublished` carries the product's names per locale too, as the
+product has them now.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

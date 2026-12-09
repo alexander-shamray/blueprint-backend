@@ -734,7 +734,7 @@ The reference domain's names behind §8's rules and samples:
 | Where in §8 | The chapter writes | The reference domain has |
 |---|---|---|
 | §8.1, the `ApplicationName` example | "a host deployed as `Service.Api` takes `~Service.Api:*`" | "a host deployed as `Ordering.Api` takes `~Ordering.Api:*`" |
-| §8.2, the one-product read | "A real one-product read may not be this handler" | **Catalog's real one-product read is not this handler, and it caches through `IProductReadCache`.** `GetProductHandler` ([§6.5](06-cqrs.md)) returns the listing's row, still Dapper at level 1, read through `HybridCache` keyed `product:{id}:v1` and tagged `product:{id}`. The row carries Inventory's stock level, which `StockLevelProjection` writes, so that projection drops the key after its upsert; the price and the withdrawal are dropped by `ProductPriceCacheInvalidator` and `ProductWithdrawalCacheInvalidator`, `Local` rows staged for `PriceChangedDomainEvent` and `ProductDiscontinuedDomainEvent` (§8.4). A miss is never stored (the load throws on it, which `HybridCache` does not cache, and the adapter turns that back into no row), so an id anyone can send leaves nothing behind. Another replica's level 1 copy lives until `CacheDefaults.LocalCacheExpiration`, which is the staleness this read accepts. The listing stays uncached |
+| §8.2, the one-product read | "A real one-product read may not be this handler" | **Catalog's real one-product read is not this handler, and it caches through `IProductReadCache`.** `GetProductHandler` ([§6.5](06-cqrs.md)) returns `ProductDetailDto`, still Dapper at level 1, read through `HybridCache` keyed by `ProductCacheKeys.Key` and tagged `product:{id}`. Its text is fixed at publication, so no invalidator owes it. The row carries Inventory's stock level, which `StockLevelProjection` writes, so that projection drops the key after its upsert; the price and the withdrawal are dropped by `ProductPriceCacheInvalidator` and `ProductWithdrawalCacheInvalidator`, `Local` rows staged for `PriceChangedDomainEvent` and `ProductDiscontinuedDomainEvent` (§8.4). A miss is never stored (the load throws on it, which `HybridCache` does not cache, and the adapter turns that back into no row), so an id anyone can send leaves nothing behind. Another replica's level 1 copy lives until `CacheDefaults.LocalCacheExpiration`, which is the staleness this read accepts. The listing stays uncached |
 | §8.4, the sequence diagram | participants "Owning API" and "Consuming service" | participants "Catalog API" and "Ordering" |
 | §8.4, the local lane | "The owner's own invalidation goes through the local outbox lane" | "Catalog's own invalidation goes through the local outbox lane, not an inline call after commit" (ADR-018) |
 | §8.4, the first-cache rule | "A service that caches nothing stages the `Broker` row alone" | Catalog's price change stages the `Broker` row and, since the one-product read is cached, a `Local` row for `PriceChangedDomainEvent`, as does a withdrawal; the `Local` half arrived with that read, beside its handler. A service that still caches nothing stages the `Broker` row alone |
@@ -828,10 +828,12 @@ Its level 1 form sums a total from `ordering.OrderLines` because
 Catalog's `GetPrices` is the one enumerating query exempt from pagination; its
 ceiling is `GetPricesValidator.MaxProductIds`. Catalog's one-product read,
 `GET /v1/catalog/products/{id}`, is `GetProductQuery` and answers with
-`ProductSummaryDto`, whose `QuantityAvailable` is `null` for a level Inventory
-has never reported. Its listing, `GetProductsQuery`, adds `Q` and `Sort` (one
-of `ProductSort`'s values), and `ProductCursor` carries both through
-`Cursor.Wrap` ([ADR-073](adr/ADR-073-the-product-listing-takes-a-search-and-a-closed-sort-and-its-cursor-carries-both.md),
+`ProductDetailDto`, whose `QuantityAvailable` is `null` for a level Inventory
+has never reported and whose `Localisations` carry the product's text per
+locale ([ADR-284](adr/ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md)).
+Its listing, `GetProductsQuery`, adds `Q` and `Sort` (one of `ProductSort`'s
+values), and `ProductCursor` carries both through `Cursor.Wrap`
+([ADR-073](adr/ADR-073-the-product-listing-takes-a-search-and-a-closed-sort-and-its-cursor-carries-both.md),
 [ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)).
 
 ### E.4.5 The Ordering escalation
