@@ -198,10 +198,10 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "         directly because this file names the type. -->\n",
             "    <!-- MessageTypeSource's Broker half, through IIntegrationEvent until this service has a contract (§9.4). -->\n",
         ),
-        # The migration the grant serves is a later one, which no render copies.
+        # The migrations the grant serves are later ones, which no render copies.
         (
             "  <ItemGroup>\n"
-            "    <!-- CoverProductListingIndexes' two shapes, which a test re-declaring an included column runs around it. -->\n"
+            "    <!-- The listing indexes' hand-written shapes, which a test re-declaring an included column runs around it. -->\n"
             "    <InternalsVisibleTo Include=\"Catalog.Api.Tests\" />\n"
             "  </ItemGroup>\n"
             "\n",
