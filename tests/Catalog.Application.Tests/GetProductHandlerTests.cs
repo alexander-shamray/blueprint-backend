@@ -6,6 +6,7 @@ using Catalog.Infrastructure.Persistence;
 using Catalog.TestSupport;
 using Common.Application;
 using Common.Contracts.Inventory.V1;
+using Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
@@ -20,15 +21,22 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private async Task<Guid> SeedAsync(string name, IReadOnlyCollection<ProductLocalisation>? localisations = null)
+    private async Task<Guid> SeedAsync(
+        string name,
+        IReadOnlyCollection<ProductLocalisation>? localisations = null,
+        NetContent? netContent = null,
+        string unit = UnitsOfMeasure.Piece)
     {
         Product product = Product.Publish(
             name,
             null,
             Money.Of(10m, "EUR"),
             DateTimeOffset.UtcNow,
+            unit: unit,
             description: localisations is null ? null : "Solid walnut.\nOiled.",
             localisations: localisations);
+        if (netContent is not null)
+            product.SetAttributes("Hollow Oak", "Walnut.\nBrass.", netContent, 365, DateTimeOffset.UtcNow);
 
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         CatalogDbContext db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
@@ -99,6 +107,46 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task An_attribute_change_drops_the_cached_row()
+    {
+        Guid id = await SeedAsync("Described");
+        (await QueryAsync(id)).Value.Brand.ShouldBeNull();
+        await fixture.ExecuteAsync("UPDATE catalog.Products SET Brand = N'Hollow Oak' WHERE Id = {0}", id);
+
+        await HandleAsync(new ProductAttributesChangedDomainEvent(new ProductId(id), DateTimeOffset.UtcNow));
+
+        (await QueryAsync(id)).Value.Brand.ShouldBe("Hollow Oak");
+    }
+
+    [Fact]
+    public async Task The_row_carries_the_attributes_and_a_price_per_kilogram_its_cached_price_gives()
+    {
+        Guid id = await SeedAsync("Walnut oil", netContent: NetContent.Of(250m, NetContent.Gram));
+        Guid byTheKilogram = await SeedAsync("Walnuts", unit: "KGM");
+        Guid plain = await SeedAsync("Plain");
+
+        ProductPageDto product = (await QueryAsync(id)).Value;
+
+        product.Unit.ShouldBe(UnitsOfMeasure.Piece);
+        product.Brand.ShouldBe("Hollow Oak");
+        product.Composition.ShouldBe("Walnut.\nBrass.");
+        product.NetContentAmount.ShouldBe(250m);
+        product.NetContentUnit.ShouldBe(NetContent.Gram);
+        product.ShelfLifeDays.ShouldBe(365);
+        product.PricePerKilogramOrLitre.ShouldBe(new PricePerMeasureDto(40m, "EUR", NetContent.Kilogram));
+        (await QueryAsync(byTheKilogram))
+            .Value.PricePerKilogramOrLitre.ShouldBe(new PricePerMeasureDto(10m, "EUR", NetContent.Kilogram));
+        (await QueryAsync(plain))
+            .Value.PricePerKilogramOrLitre.ShouldBeNull("a piece that holds no stated mass has no price per kilogram");
+
+        await SetPriceAsync(id, 99m);
+        ProductPageDto cached = (await QueryAsync(id)).Value;
+        cached.PricePerKilogramOrLitre.ShouldBe(
+            new PricePerMeasureDto(cached.Amount * 4, "EUR", NetContent.Kilogram),
+            "the figure is the served price's, never a second one (ADR-295)");
+    }
+
+    [Fact]
     public async Task A_withdrawal_drops_the_cached_row_so_the_read_is_the_not_found_error()
     {
         Guid id = await SeedAsync("Withdrawn");
@@ -146,7 +194,7 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
-    public async Task Both_own_events_have_a_projection_so_the_dispatcher_stages_their_local_rows()
+    public async Task Each_own_event_has_a_projection_so_the_dispatcher_stages_its_local_row()
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         IProjectionRegistry registry = scope.ServiceProvider.GetRequiredService<IProjectionRegistry>();
@@ -156,6 +204,7 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
             .HasHandler(new PriceChangedDomainEvent(product, Money.Of(1m, "EUR"), DateTimeOffset.UtcNow))
             .ShouldBeTrue();
         registry.HasHandler(new ProductDiscontinuedDomainEvent(product, DateTimeOffset.UtcNow)).ShouldBeTrue();
+        registry.HasHandler(new ProductAttributesChangedDomainEvent(product, DateTimeOffset.UtcNow)).ShouldBeTrue();
     }
 
     [Fact]

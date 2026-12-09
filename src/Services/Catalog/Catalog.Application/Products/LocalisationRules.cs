@@ -13,7 +13,7 @@ internal static class LocalisationRules
     // spelling. \z rather than $, which matches before a trailing line feed.
     private const string LocaleTag = @"^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?\z";
 
-    private const string NotText =
+    internal const string NotText =
         "'{PropertyName}' must not be blank, nor contain control, format or broken characters but a line feed.";
 
     public static void Description<T>(AbstractValidator<T> validator, Expression<Func<T, string?>> description) =>
@@ -63,7 +63,7 @@ internal static class LocalisationRules
         return locales.Distinct(StringComparer.OrdinalIgnoreCase).Count() == locales.Count;
     }
 
-    // A description is paragraphs, so a line feed is the one control character it keeps; the rest are the name's.
-    private static bool BeText(string? text) =>
+    // A description is paragraphs, as a composition is, so a line feed is the one control character either keeps.
+    internal static bool BeText(string? text) =>
         text is null || ThirdPartyText.Recordable(text.Replace('\n', ' '), int.MaxValue);
 }

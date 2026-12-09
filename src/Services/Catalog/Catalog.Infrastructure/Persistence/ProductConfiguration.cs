@@ -88,6 +88,24 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .Property(p => p.MinimumRemainingShelfLifeDays)
             .HasDefaultValue(0);
 
+        // ADR-295's attributes, each nullable, so the release beside this one inserts without naming them (§7.4).
+        builder
+            .Property(p => p.Brand)
+            .HasMaxLength(Product.MaxBrandLength);
+        builder
+            .Property(p => p.Composition)
+            .HasMaxLength(Product.MaxCompositionLength);
+        builder.ComplexProperty(
+            p => p.NetContent,
+            content =>
+            {
+                content
+                    .Property(c => c.Amount)
+                    .HasColumnName("NetContentAmount")
+                    .HasPrecision(9, NetContent.DecimalPlaces);
+                content.Property(c => c.Unit).HasColumnName("NetContentUnit").HasMaxLength(3);
+            });
+
         // By name, as every status column is, with a default on LastEventAt's terms (§7.4): every row older than
         // the column, and every insert of the release beside this one, is a published product (ADR-292). The
         // sentinel is the zero no member has, so the aggregate's status is always written.

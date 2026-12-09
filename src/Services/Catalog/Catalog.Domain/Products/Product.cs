@@ -23,10 +23,18 @@ public sealed class Product : AggregateRoot<ProductId>
     /// <summary>Ten years, past which a margin says the product is never sold.</summary>
     public const int MaxShelfLifeMarginDays = 3650;
 
+    /// <summary>Ten years, past which a product keeping is not a figure a buyer weighs (ADR-295).</summary>
+    public const int MaxShelfLifeDays = 3650;
+
     /// <summary>The widest a product's description may be in any locale, and so its columns' width.</summary>
     public const int MaxDescriptionLength = 4000;
 
     public const int MaxLocalisations = 20;
+
+    public const int MaxBrandLength = 100;
+
+    /// <summary>Room for a long ingredient list, short of the description's, which would crowd the page.</summary>
+    public const int MaxCompositionLength = 2000;
 
     private readonly List<ProductBarcode> _barcodes = [];
 
@@ -83,6 +91,18 @@ public sealed class Product : AggregateRoot<ProductId>
     /// <summary>The whole days before its expiry at which a batch of the product stops being sold.</summary>
     public int MinimumRemainingShelfLifeDays { get; private set; }
 
+    /// <summary>The card's members below are the platform's own and ride no event (ADR-284, ADR-295).</summary>
+    public string? Brand { get; private set; }
+
+    /// <summary>What the product is made of, as text with line feeds, as <see cref="Description"/> is.</summary>
+    public string? Composition { get; private set; }
+
+    /// <summary>What one <see cref="Unit"/> holds, which the price per kilogram or litre is read from.</summary>
+    public NetContent? NetContent { get; private set; }
+
+    /// <summary>The whole days the product keeps from its making, as the card shows; not the sale margin.</summary>
+    public int? ShelfLifeDays { get; private set; }
+
     /// <summary>Whether an external system owns the members ADR-283 lists, which closes them to a hand edit.</summary>
     public bool IsBound => ExternalId is not null;
 
@@ -93,7 +113,7 @@ public sealed class Product : AggregateRoot<ProductId>
     /// <summary>Set once by <see cref="Withdraw"/> and never cleared: a withdrawal is final (ADR-074).</summary>
     public DateTimeOffset? WithdrawnAt { get; private set; }
 
-    /// <summary>The stamp of the newest event this product raised; the next is stamped after it (ADR-075).</summary>
+    /// <summary>The stamp of the newest event this product announced; the next is stamped after it (ADR-075).</summary>
     public DateTimeOffset LastEventAt { get; private set; }
 
     // EF Core materialisation only; null-forgiving, so a defaulted member cannot hide a mapping hole.
@@ -161,7 +181,7 @@ public sealed class Product : AggregateRoot<ProductId>
             throw new DomainException("A product's quantity step must be positive and within its unit's precision.");
         if (quantityTolerance is < 0 or > 1 || !IsWithin(quantityTolerance, ToleranceDecimalPlaces))
             throw new DomainException("A product's quantity tolerance must be a fraction from zero to one.");
-        GuardShelfLife(minimumRemainingShelfLifeDays);
+        GuardShelfLifeMargin(minimumRemainingShelfLifeDays);
         if (description is { Length: > MaxDescriptionLength })
             throw new DomainException("A product's description is too long.");
         localisations ??= [];
@@ -345,9 +365,45 @@ public sealed class Product : AggregateRoot<ProductId>
         // Bug guards, as above (§5.7).
         if (WithdrawnAt is not null)
             throw new DomainException("A withdrawn product's shelf life margin cannot change.");
-        GuardShelfLife(days);
+        GuardShelfLifeMargin(days);
 
         MinimumRemainingShelfLifeDays = days;
+    }
+
+    /// <summary>Sets the card's attributes, each member whole, so null clears one (ADR-295).</summary>
+    /// <remarks>
+    /// A published product's change raises an event its page's cache drops the row on; a draft's raises none, since
+    /// no public read shows a draft (ADR-292).
+    /// </remarks>
+    public void SetAttributes(
+        string? brand,
+        string? composition,
+        NetContent? netContent,
+        int? shelfLifeDays,
+        DateTimeOffset now)
+    {
+        // Bug guards: the validator and the handler refuse each first (§5.7).
+        if (WithdrawnAt is not null)
+            throw new DomainException("A withdrawn product's attributes cannot change.");
+        if (brand is { Length: 0 or > MaxBrandLength })
+            throw new DomainException("A product's brand is empty or too long.");
+        if (composition is { Length: 0 or > MaxCompositionLength })
+            throw new DomainException("A product's composition is empty or too long.");
+        if (netContent is { Unit: null })
+            throw new DomainException("A product's net content must be one NetContent.Of built.");
+        if (shelfLifeDays is < 1 or > MaxShelfLifeDays)
+            throw new DomainException("A product's shelf life must be whole days within its bound.");
+
+        if (brand == Brand && composition == Composition && netContent == NetContent && shelfLifeDays == ShelfLifeDays)
+            return;
+
+        Brand = brand;
+        Composition = composition;
+        NetContent = netContent;
+        ShelfLifeDays = shelfLifeDays;
+        if (Status == ProductStatus.Published)
+            // The write's own clock: no consumer orders on a local event, and ADR-090 restages a price at the stamp.
+            Raise(new ProductAttributesChangedDomainEvent(Id, now));
     }
 
     /// <summary>Takes the product off sale for good; the listing hides it and new orders cannot price it.</summary>
@@ -366,7 +422,7 @@ public sealed class Product : AggregateRoot<ProductId>
             Raise(new ProductDiscontinuedDomainEvent(Id, WithdrawnAt.Value));
     }
 
-    private static void GuardShelfLife(int days)
+    private static void GuardShelfLifeMargin(int days)
     {
         if (days is < 0 or > MaxShelfLifeMarginDays)
             throw new DomainException("A product's shelf life margin must be whole days within its bound.");

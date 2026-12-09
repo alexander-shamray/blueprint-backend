@@ -628,6 +628,62 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         everyone.ShouldNotContain("000-1742");
     }
 
+    private sealed record PerMeasureBody(decimal Amount, string Currency, string Per);
+
+    private sealed record AttributesBody(
+        string? Brand,
+        string? Composition,
+        decimal? NetContentAmount,
+        string? NetContentUnit,
+        int? ShelfLifeDays,
+        PerMeasureBody? PricePerKilogramOrLitre);
+
+    [Fact]
+    public async Task The_attributes_a_seller_sets_reach_both_reads_and_the_page_prices_a_kilogram()
+    {
+        HttpResponseMessage published = await PublishAsync("Walnut oil");
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+
+        HttpResponseMessage set = await PutAsync(
+            id,
+            "attributes",
+            new
+            {
+                CommandId = Guid.CreateVersion7(),
+                Brand = "Hollow Oak",
+                Composition = "Cold-pressed walnut oil.",
+                NetContentAmount = 250m,
+                NetContentUnit = "GRM",
+                ShelfLifeDays = 365
+            });
+
+        set.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        AttributesBody expected = new("Hollow Oak", "Cold-pressed walnut oil.", 250m, "GRM", 365, null);
+        AttributesBody own = (await (await GetOwnAsync(_seller, $"/{id}")).Content
+            .ReadFromJsonAsync<AttributesBody>(TestContext.Current.CancellationToken)).ShouldNotBeNull();
+        own.ShouldBe(expected);
+        AttributesBody page = (await _client.GetFromJsonAsync<AttributesBody>(
+            $"/v1/catalog/products/{id}",
+            TestContext.Current.CancellationToken)).ShouldNotBeNull();
+        page.ShouldBe(expected with { PricePerKilogramOrLitre = new PerMeasureBody(40m, "EUR", "KGM") });
+    }
+
+    [Fact]
+    public async Task A_net_content_with_no_unit_is_a_400_on_its_field()
+    {
+        HttpResponseMessage published = await PublishAsync("Walnut oil");
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+
+        HttpResponseMessage response = await PutAsync(
+            id,
+            "attributes",
+            new { CommandId = Guid.CreateVersion7(), NetContentAmount = 250m });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .ShouldContain("NetContentUnit");
+    }
+
     [Fact]
     public async Task A_bound_products_price_change_is_a_422_that_names_the_owner()
     {
