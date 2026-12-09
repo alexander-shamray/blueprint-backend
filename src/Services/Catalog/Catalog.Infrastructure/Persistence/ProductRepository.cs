@@ -18,6 +18,13 @@ internal sealed class ProductRepository(CatalogDbContext db) : IProductRepositor
 
     public void Add(Product product) => db.Add(product);
 
+    // A read rather than a hint on the load, since EF's include queries would each need one.
+    public Task LockAsync(ProductId id, CancellationToken ct) =>
+        db.Database
+            .SqlQuery<Guid>(
+                $"SELECT Value = p.Id FROM catalog.Products p WITH (UPDLOCK, HOLDLOCK) WHERE p.Id = {id.Value}")
+            .ToListAsync(ct);
+
     // UPDLOCK and HOLDLOCK keep the key's range until the commit, so a second writer of the same identifier waits and
     // is refused by the rule, where the unique index alone would fail it with a 500. The next read is the same.
     public async Task<bool> IsExternalIdTakenAsync(SellerId seller, string externalId, CancellationToken ct)
