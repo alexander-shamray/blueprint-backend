@@ -402,11 +402,13 @@ silence, and `provision.py` sets what the Environment needs
 
 **Five of the six filters name files outside their own tree**, and none is an
 oversight — each names an input its gate actually reads. Compose's names the
-files it mounts from `deploy/observability/` and what a host's healthcheck
-reads: the probe, the endpoints it asks and the files that bind each host's
-port. The Helm one is below; the observability one names `src/**`, because
-deciding whether an alert's signal exists means reading every instrument
-declaration in C#, and
+files it mounts from `deploy/observability/`, the Keycloak build context it
+builds from `deploy/keycloak/phone-sign-in/`
+([ADR-301](adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)),
+and what a host's healthcheck reads: the probe, the endpoints it asks and the
+files that bind each host's port. The Helm one is below; the observability
+one names `src/**`, because deciding whether an alert's signal exists means
+reading every instrument declaration in C#, and
 `docs/runbooks/**`, because a renamed runbook is an alert with no procedure
 behind it; the canary one names `deploy/helm/**`, because its plan asserts each
 workload's chart exists and reads its strategy and service name from the

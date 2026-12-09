@@ -308,8 +308,10 @@ A unit's `image:` is the name `ci.yml`'s `images` matrix pushes it under, and
 name. A consumer that wants the platform running and not rebuilt sets
 `BLUEPRINT_REGISTRY` to the registry address
 ([§15.2](15-cicd-deployment.md)) and `BLUEPRINT_TAG` to `main`, then runs
-`docker compose pull`, `docker compose build rabbitmq` and `up --no-build`; the
-broker is the one image it still builds ([ADR-134](adr/ADR-134-each-image-has-a-main-tag-that-names-its-newest-signed-build-and-compose-names-the-image-beside-its-build-1111-adding-to-adr-109.md)).
+`docker compose pull`, `docker compose build rabbitmq keycloak` and
+`up --no-build`; the broker and Keycloak are the images it still builds, since
+no pipeline publishes the second
+([ADR-301](adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)) ([ADR-134](adr/ADR-134-each-image-has-a-main-tag-that-names-its-newest-signed-build-and-compose-names-the-image-beside-its-build-1111-adding-to-adr-109.md)).
 
 The migrator reads §7.1's migrator key, which may issue DDL, and the API reads
 the runtime key and never the migrator's. Locally both resolve to the one `sa`
@@ -756,6 +758,10 @@ var mq = builder.AddRabbitMQ("RabbitMq").WithManagementPlugin();
 var serviceDb = sql.AddDatabase("<Service>");
 var bffDb = sql.AddDatabase("Bff");
 
+// The stock image, a STATED GAP like the broker's: the realm's browser flow
+// holds ADR-301's telephone step, which only the image
+// deploy/keycloak/phone-sign-in/Dockerfile builds carries, so a browser
+// sign-in fails here until the resource points at that Dockerfile.
 var keycloak = builder
     .AddKeycloak("keycloak", 8080)
     .WithRealmImport("./keycloak/realm-export.json");
