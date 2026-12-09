@@ -40,8 +40,8 @@ locales, and the client, which knows the buyer's preferences and fallbacks,
 chooses.
 **Consequences.** The BFF's projection still stores the one `Name` and ignores
 `Names` until it stores a name per locale and reads the caller's, which is a
-later change of the BFF's own; the member is published a release ahead of that
-consumer, which
+later change of the BFF's own and part of what #2498 still owes; the member is
+published a release ahead of that consumer, which
 [ADR-026](ADR-026-consumer-capability-is-a-release-ahead-of-the-producer-that-uses-it.md)
 allows for an optional member an earlier reader skips. A localisation cannot be
 added after publication until a later change gives it a command and an event
