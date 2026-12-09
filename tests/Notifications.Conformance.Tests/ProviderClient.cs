@@ -43,27 +43,44 @@ public sealed class ProviderClient(HttpClient http, string apiKey)
     public Task<Answer> SendAsync(Message message, CancellationToken ct) => SendWithKeyAsync(message, apiKey, ct);
 
     /// <summary>The same message with another bearer key in place of the provider's, or with none.</summary>
-    public async Task<Answer> SendWithKeyAsync(Message message, string? otherApiKey, CancellationToken ct)
+    public Task<Answer> SendWithKeyAsync(Message message, string? otherApiKey, CancellationToken ct)
     {
-        string path = $"v1/messages/{message.Id}";
-        using HttpRequestMessage request = new(HttpMethod.Put, path)
+        HttpRequestMessage request = new(HttpMethod.Put, $"v1/messages/{message.Id}")
         {
             Content = new StringContent(Body(message).ToJsonString(), Encoding.UTF8, "application/json")
         };
-        if (otherApiKey is not null)
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", otherApiKey);
 
-        try
-        {
-            using HttpResponseMessage response = await http.SendAsync(request, ct);
+        return AskAsync(request, otherApiKey, ct);
+    }
 
-            return new Answer(response.StatusCode, Object(await response.Content.ReadAsStringAsync(ct)));
-        }
-        // The timeout is the client's own cancellation.
-        catch (Exception e) when (e is HttpRequestException ||
-            (e is OperationCanceledException && !ct.IsCancellationRequested))
+    /// <summary>The read of <c>readMessage</c>: what the provider holds under the id (ADR-294).</summary>
+    public Task<Answer> ReadAsync(Guid id, CancellationToken ct) => ReadWithKeyAsync(id, apiKey, ct);
+
+    /// <summary>The same read with another bearer key in place of the provider's, or with none.</summary>
+    public Task<Answer> ReadWithKeyAsync(Guid id, string? otherApiKey, CancellationToken ct) =>
+        AskAsync(new HttpRequestMessage(HttpMethod.Get, $"v1/messages/{id}"), otherApiKey, ct);
+
+    private async Task<Answer> AskAsync(HttpRequestMessage request, string? otherApiKey, CancellationToken ct)
+    {
+        using (request)
         {
-            throw new ConformanceException($"PUT {path} got no answer the caller would read: {e.Message}");
+            string path = request.RequestUri!.ToString();
+            if (otherApiKey is not null)
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", otherApiKey);
+
+            try
+            {
+                using HttpResponseMessage response = await http.SendAsync(request, ct);
+
+                return new Answer(response.StatusCode, Object(await response.Content.ReadAsStringAsync(ct)));
+            }
+            // The timeout is the client's own cancellation.
+            catch (Exception e) when (e is HttpRequestException ||
+                (e is OperationCanceledException && !ct.IsCancellationRequested))
+            {
+                throw new ConformanceException(
+                    $"{request.Method} {path} got no answer the caller would read: {e.Message}");
+            }
         }
     }
 

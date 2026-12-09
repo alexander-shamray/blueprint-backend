@@ -18,6 +18,10 @@ public sealed class ProtocolChecksTests
     private const string AcceptedRepeated = "a repeat of an accepted message is answered accepted, whatever its body";
     private const string RefusedRepeated = "a repeat of a refused message is answered refused, whatever its body";
 
+    private const string ReadAccepted = "a read of an accepted message answers 200 with a status, or 404 or 405";
+    private const string ReadUnknown = "a read of an id never sent answers 404, or 405";
+    private const string ReadRefusesKey = "a read without the provider's key is refused";
+
     private const string Strict =
         $$"""
         {
@@ -55,6 +59,10 @@ public sealed class ProtocolChecksTests
     [InlineData(Flaw.AnswersAReplayToAnyKey, RefusesKey, "repeated with no key")]
     [InlineData(Flaw.ForgetsAcceptedIds, AcceptedRepeated, "repeated with another body")]
     [InlineData(Flaw.ForgetsRefusedIds, RefusedRepeated, "repeated with another body")]
+    [InlineData(Flaw.ReadHasNoStatus, ReadAccepted, "with status ''")]
+    [InlineData(Flaw.ReadAnswers204, ReadAccepted, "answered 204")]
+    [InlineData(Flaw.ReadsAnUnknownIdAsDelivered, ReadUnknown, "answered 200, not 404")]
+    [InlineData(Flaw.TakesAnyKey, ReadRefusesKey, "neither 401 nor 403")]
     public async Task A_provider_that_breaks_a_rule_fails_the_check_for_it(Flaw flaw, string check, string why) =>
         (await Should.ThrowAsync<ConformanceException>(() => RunAsync(flaw, check, []))).Message.ShouldContain(why);
 
@@ -78,6 +86,8 @@ public sealed class ProtocolChecksTests
     [InlineData(Profile.RefusesKey, Flaw.TakesAnyKey, RefusesKey)]
     [InlineData(Profile.RemembersId, Flaw.ForgetsAcceptedIds, AcceptedRepeated)]
     [InlineData(Profile.RemembersId, Flaw.ForgetsRefusedIds, RefusedRepeated)]
+    [InlineData(Profile.KnowsItsMessages, Flaw.ReadsAnUnknownIdAsDelivered, ReadUnknown)]
+    [InlineData(Profile.RefusesKey, Flaw.TakesAnyKey, ReadRefusesKey)]
     public async Task An_excused_rule_passes_and_says_why(string rule, Flaw flaw, string check)
     {
         string excusing = Strict.Replace(

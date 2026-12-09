@@ -1,3 +1,4 @@
+using System.Net;
 using static Notifications.Conformance.Tests.Reading;
 
 namespace Notifications.Conformance.Tests;
@@ -18,7 +19,10 @@ public static class ProtocolChecks
         new("a message to a number the provider will never send to answers 422 refused", RefusedAsync),
         new("a message without the provider's key is refused, and is accepted once sent with it", RefusesKeyAsync),
         new("a repeat of an accepted message is answered accepted, whatever its body", AcceptedRepeatedAsync),
-        new("a repeat of a refused message is answered refused, whatever its body", RefusedRepeatedAsync)
+        new("a repeat of a refused message is answered refused, whatever its body", RefusedRepeatedAsync),
+        new("a read of an accepted message answers 200 with a status, or 404 or 405", ReadAcceptedAsync),
+        new("a read of an id never sent answers 404, or 405", ReadUnknownAsync),
+        new("a read without the provider's key is refused", ReadRefusesKeyAsync)
     ];
 
     private static async Task AcceptedAsync(Target target, CancellationToken ct)
@@ -85,5 +89,42 @@ public static class ProtocolChecks
         Refused(
             await target.Provider.SendAsync(message with { To = other, Text = "Another text" }, ct),
             "A refused message repeated with another body");
+    }
+
+    private static async Task ReadAcceptedAsync(Target target, CancellationToken ct)
+    {
+        if (target.Number(Profile.Accepted) is not { } number)
+            return;
+
+        Message message = Message.Of(number);
+        Accepted(await target.Provider.SendAsync(message, ct), "A message");
+
+        // A provider may hold no status yet, a 404, or serve no read, a 405: either is no final word (ADR-294).
+        Answer read = await target.Provider.ReadAsync(message.Id, ct);
+        if (read.Status is not (HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed))
+            Read(read, "A read of an accepted message");
+    }
+
+    private static async Task ReadUnknownAsync(Target target, CancellationToken ct)
+    {
+        if (target.Excused(Profile.KnowsItsMessages))
+            return;
+
+        NotHeld(await target.Provider.ReadAsync(Guid.CreateVersion7(), ct), "A read of an id never sent");
+    }
+
+    private static async Task ReadRefusesKeyAsync(Target target, CancellationToken ct)
+    {
+        if (target.Excused(Profile.RefusesKey) || target.Number(Profile.Accepted) is not { } number)
+            return;
+
+        // The id is one the provider holds, so a 404 is not what is refused for.
+        Message message = Message.Of(number);
+        Accepted(await target.Provider.SendAsync(message, ct), "A message");
+
+        KeyRefused(await target.Provider.ReadWithKeyAsync(message.Id, null, ct), "A read with no key");
+        KeyRefused(
+            await target.Provider.ReadWithKeyAsync(message.Id, $"unknown-{Guid.NewGuid():N}", ct),
+            "A read with a key never issued");
     }
 }

@@ -13,7 +13,7 @@ public sealed class SuiteInputTests
     private static string SimulatorProfile => File.ReadAllText(ConformanceSettings.SimulatorProfile);
 
     [Fact]
-    public void The_simulators_profile_excuses_the_two_rules_its_mappings_cannot_keep_and_no_scenario()
+    public void The_simulators_profile_excuses_the_three_rules_its_mappings_cannot_keep_and_no_scenario()
     {
         // A third excuse here is a rule the suite stops asking of the simulator in CI, so it is a reviewed edit.
         Profile profile = Profile.Load(ConformanceSettings.SimulatorProfile);

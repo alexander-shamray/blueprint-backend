@@ -64,6 +64,12 @@ object may excuse, each with a reason, the rules no number selects:
 |---|---|
 | `refusesKey` | A message without the provider's key is refused with `401` or `403`, is accepted once it is sent with the key, and is refused again when repeated without it |
 | `remembersId` | A repeat of an accepted or a refused message is answered as the first was, whatever its body |
+| `knowsItsMessages` | A read of an id never sent is answered `404`, or `405` by a provider that serves no read |
+
+A read of an accepted message (`GET`, ADR-294) is answered `200` with a
+status word, or `404`, or `405` where the provider serves no read, and a
+read without the key is refused with `401` or `403`, which is the
+`refusesKey` rule's, so its excuse covers it too.
 
 A name the suite does not know, a scenario left out, a number that is not in
 E.164 and an excuse with no reason refuse the run.
