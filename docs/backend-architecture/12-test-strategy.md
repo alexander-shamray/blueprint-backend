@@ -299,7 +299,7 @@ internal static class OrderBuilder
             AddressBuilder.Valid(),
             Enumerable
                 .Range(0, lines)
-                .Select(_ => (ProductId.New(), 1, Money.Of(10m, currency))),
+                .Select(_ => (ProductId.New(), 1m, Money.Of(10m, currency))),
             currency,
             [],
             DefaultNow);

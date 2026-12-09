@@ -1464,8 +1464,8 @@ public sealed class CancelOrderMapper : ICommandMessageMapper<CancelOrder, Cance
 > **So each service authenticates as itself, and `write` is scoped to what its
 > own code addresses** ([ADR-036](adr/ADR-036-the-broker-has-a-per-service-identity.md)).
 > Here, in the reference domain, `catalog-svc` has no `write` matching
-> `ordering-commands` or `Common.Contracts.Ordering.V1:*`, so a compromised
-> Catalog can neither send `ConfirmOrder` nor forge an `OrderPlaced`
+> `ordering-commands`, `Common.Contracts.Ordering.V1:*` or `V2:*`, so a
+> compromised Catalog can neither send `ConfirmOrder` nor forge an `OrderPlaced`
 > ([Appendix E.5.2](appendix-e-reference-domain.md#e52-the-queues-and-broker-identities)) — and
 > `deploy/compose/rabbitmq/check_permissions.py` asserts, from each service's
 > own source, that no service's `write` covers another's command endpoint or

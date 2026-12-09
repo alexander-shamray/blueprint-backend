@@ -227,7 +227,7 @@ public sealed class Order : AggregateRoot<OrderId>
     {
         if (quantity <= 0)
             throw new DomainException("Quantity must be positive.");
-        // The column holds this many places and would round a finer quantity without a word (ADR-282).
+        // The column holds this many places and would round a finer one without a word (ADR-268, ADR-282).
         if (decimal.Round(quantity, UnitsOfMeasure.MaxDecimalPlaces) != quantity)
             throw new DomainException("A quantity has no more decimal places than any unit allows.");
         if (unitPrice.Currency != _currency)
@@ -261,7 +261,7 @@ public sealed class Order : AggregateRoot<OrderId>
     {
         EnsureStatus(OrderStatus.AwaitingPayment);
         Status = OrderStatus.Confirmed;
-        // Total and Lines are required by the V2.OrderConfirmed contract (§9.1);
+        // Total and Lines are required by the V2.OrderConfirmed contract (§9.1, ADR-282);
         // the mapper has only the event to work from.
         Raise(
             new OrderConfirmedDomainEvent(
@@ -449,7 +449,7 @@ Two rules these illustrate:
 
 **Carry everything the contract needs.** `OrderConfirmedDomainEvent` holds
 `Total` and `Lines` it makes no domain use of, because `V2.OrderConfirmed`
-requires them and the mapper ([§9.3](09-messaging.md)) sees only the event. An event missing a
+([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)) requires them and the mapper ([§9.3](09-messaging.md)) sees only the event. An event missing a
 field its contract declares is a mapper that cannot be written. **The rule
 reaches those two fields and stops there** — `ShippingAddress` on the same
 record is carried for a reason no contract supplies, argued in the callout
