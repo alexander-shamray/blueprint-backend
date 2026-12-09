@@ -39,13 +39,13 @@ public sealed class StockLevelProjection(IDbConnectionFactory connections, IProd
     public Task HandleAsync(V2.StockLevelChanged integrationEvent, CancellationToken ct) =>
         UpsertAsync(
             integrationEvent.ProductId,
-            WholeQuantity.Of(integrationEvent.QuantityAvailable, nameof(V2.StockLevelChanged)),
+            integrationEvent.QuantityAvailable,
             integrationEvent.OccurredAt,
             ct);
 
     private async Task UpsertAsync(
         Guid productId,
-        int quantityAvailable,
+        decimal quantityAvailable,
         DateTimeOffset occurredAt,
         CancellationToken ct)
     {

@@ -24,7 +24,7 @@ public class OrderLineQuantityTests
 
     // The method is internal and Order.AddLine refuses a non-positive quantity first, so reflection is
     // the only way a test reaches the guard it owns.
-    private static void IncreaseQuantity(OrderLine line, int by)
+    private static void IncreaseQuantity(OrderLine line, decimal by)
     {
         MethodInfo method = typeof(OrderLine).GetMethod(
             "IncreaseQuantity", BindingFlags.Instance | BindingFlags.NonPublic)!;

@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Contracts;
 using Common.Contracts.Ordering.V1;
+using Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Application;
 using Ordering.Domain.Common;
@@ -9,6 +10,7 @@ using Ordering.Domain.Orders.Events;
 using Shouldly;
 using System.Text.Json;
 using Xunit;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Ordering.Application.Tests;
 
@@ -23,6 +25,8 @@ public class OrderingIntegrationEventMapperTests
 
     private static readonly ProductId Product = ProductId.New();
 
+    private static readonly OrderLineId Line = OrderLineId.New();
+
     private static IIntegrationEventMapper Mapper()
     {
         ServiceCollection services = new();
@@ -36,19 +40,22 @@ public class OrderingIntegrationEventMapperTests
     }
 
     private static IReadOnlyList<OrderLineSnapshot> Lines() =>
-        [new OrderLineSnapshot(Product, 2, Money.Of(64.99m, "EUR"))];
+        [new OrderLineSnapshot(Line, Product, 2.5m, Money.Of(64.99m, "EUR"))];
 
     [Fact]
-    public void A_placed_order_becomes_its_contract()
+    public void A_placed_order_becomes_its_version_2_contract()
     {
         IReadOnlyList<object> mapped = Mapper().Map(
             [new OrderPlacedDomainEvent(Order, Customer, Money.Of(129.98m, "EUR"), Lines(), [], Raised)]);
 
-        OrderPlaced placed = mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderPlaced>();
+        // Version 2 alone, as no message is published in both (ADR-282).
+        V2.OrderPlaced placed = mapped.ShouldHaveSingleItem().ShouldBeOfType<V2.OrderPlaced>();
 
         placed.OrderId.ShouldBe(Order.Value);
         placed.CustomerId.ShouldBe(Customer.Value);
         placed.TotalAmount.ShouldBe(129.98m);
+        // No product carries a tolerance before its rule is lifted (ADR-282), so the bound is the total.
+        placed.AuthorisationAmount.ShouldBe(129.98m);
         placed.Currency.ShouldBe("EUR");
         placed.OccurredAt.ShouldBe(Raised);
 
@@ -57,9 +64,11 @@ public class OrderingIntegrationEventMapperTests
         placed.MessageId.ShouldNotBe(Guid.Empty);
 
         // The lines are what ReserveStock is drawn from (§9.6).
-        PlacedLine line = placed.Lines.ShouldHaveSingleItem();
+        V2.PlacedLine line = placed.Lines.ShouldHaveSingleItem();
+        line.LineId.ShouldBe(Line.Value);
         line.ProductId.ShouldBe(Product.Value);
-        line.Quantity.ShouldBe(2);
+        line.Unit.ShouldBe(UnitsOfMeasure.Piece);
+        line.Quantity.ShouldBe(2.5m);
         line.UnitPrice.ShouldBe(64.99m);
     }
 
@@ -82,7 +91,7 @@ public class OrderingIntegrationEventMapperTests
                     Raised)
             ]);
 
-        OrderConfirmed confirmed = mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderConfirmed>();
+        V2.OrderConfirmed confirmed = mapped.ShouldHaveSingleItem().ShouldBeOfType<V2.OrderConfirmed>();
 
         // The serialised payload, not the type, because the wire is what ADR-035 is about.
         string payload = JsonSerializer.Serialize(confirmed);
@@ -103,8 +112,10 @@ public class OrderingIntegrationEventMapperTests
             Case.Sensitive,
             "§11.7: no part of the delivery address may reach the wire, and the country did");
 
-        ConfirmedLine line = confirmed.Lines.ShouldHaveSingleItem();
+        V2.ConfirmedLine line = confirmed.Lines.ShouldHaveSingleItem();
+        line.LineId.ShouldBe(Line.Value);
         line.ProductId.ShouldBe(Product.Value);
+        line.Quantity.ShouldBe(2.5m);
         line.UnitPrice.ShouldBe(64.99m);
 
         confirmed.CustomerId.ShouldBe(Customer.Value);
@@ -136,8 +147,8 @@ public class OrderingIntegrationEventMapperTests
                 Raised)
         ]);
 
-        mapped.OfType<OrderPlaced>().Single().ErasedUnder.ShouldBe(requests);
-        mapped.OfType<OrderConfirmed>().Single().ErasedUnder.ShouldBe(requests);
+        mapped.OfType<V2.OrderPlaced>().Single().ErasedUnder.ShouldBe(requests);
+        mapped.OfType<V2.OrderConfirmed>().Single().ErasedUnder.ShouldBe(requests);
         mapped.OfType<OrderCancelled>().Single().ErasedUnder.ShouldBe(requests);
     }
 

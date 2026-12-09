@@ -69,7 +69,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
 
         await EventuallyStatus(order, "Fulfilled");
         (await Available(product)).ShouldBe(1);
-        (await fixture.ScalarAsync<int>(
+        (await fixture.ScalarAsync<decimal>(
                 "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
                 product))
             .ShouldBe(0);
@@ -209,7 +209,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
         await PublishAsync(ShipmentDispatchedFor(order));
 
         (await fixture.OutboxAsync()).Count.ShouldBe(staged, "no §3.2 event describes a second despatch");
-        (await fixture.ScalarAsync<int>(
+        (await fixture.ScalarAsync<decimal>(
                 "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
                 product))
             .ShouldBe(0, "the second despatch found nothing held to move");
@@ -247,13 +247,13 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
             because: "both deliveries are consumed; the loser blocked on the winner's row lock and then " +
                 "read its commit");
         string status = await StatusAsync(order);
-        int available = await Available(product);
-        int reserved = await fixture.ScalarAsync<int>(
+        decimal available = await Available(product);
+        decimal reserved = await fixture.ScalarAsync<decimal>(
             "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
             product);
         (status, available, reserved).ShouldBeOneOf(
-            ("Released", 3, 0),
-            ("Fulfilled", 1, 0));
+            ("Released", 3m, 0m),
+            ("Fulfilled", 1m, 0m));
         (await fixture.OutboxAsync())
             .Count(r => r.MessageType.Contains("StockReleased", StringComparison.Ordinal) &&
                 r.Lane == OutboxLane.Broker)
@@ -311,7 +311,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
     private Task SeedStock(Guid product, int available) =>
         ReservationTestSupport.SeedStock(fixture, product, available);
 
-    private Task<int> Available(Guid product) =>
+    private Task<decimal> Available(Guid product) =>
         ReservationTestSupport.Available(fixture, product);
 
     private Task<string> StatusAsync(Guid orderId) =>

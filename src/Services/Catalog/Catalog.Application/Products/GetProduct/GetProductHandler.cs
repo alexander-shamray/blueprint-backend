@@ -12,7 +12,6 @@ namespace Catalog.Application.Products.GetProduct;
 public sealed class GetProductHandler(IDbConnectionFactory connections, IProductReadCache cache)
     : IQueryHandler<GetProductQuery, Result<ProductPageDto>>
 {
-    // The level is cast, so the row's constructor still matches once its column is a decimal (ADR-282).
     private const string Sql =
         """
         SELECT
@@ -22,7 +21,7 @@ public sealed class GetProductHandler(IDbConnectionFactory connections, IProduct
             Amount            = p.PriceAmount,
             Currency          = p.PriceCurrency,
             PublishedAt       = p.PublishedAt,
-            QuantityAvailable = CAST(s.QuantityAvailable AS int),
+            QuantityAvailable = s.QuantityAvailable,
             Unit              = p.Unit,
             NetContentAmount  = p.NetContentAmount,
             NetContentUnit    = p.NetContentUnit,

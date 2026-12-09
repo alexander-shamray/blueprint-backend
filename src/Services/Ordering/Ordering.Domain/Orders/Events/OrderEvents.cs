@@ -4,7 +4,7 @@ using Ordering.Domain.Common;
 namespace Ordering.Domain.Orders.Events;
 
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
-public sealed record OrderLineSnapshot(ProductId ProductId, int Quantity, Money UnitPrice);
+public sealed record OrderLineSnapshot(OrderLineId LineId, ProductId ProductId, decimal Quantity, Money UnitPrice);
 
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,

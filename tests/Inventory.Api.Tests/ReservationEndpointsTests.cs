@@ -211,10 +211,10 @@ public sealed class ReservationEndpointsTests(ServiceFixture fixture) : IAsyncLi
 
         responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NoContent);
         string status = await StatusAsync(order);
-        int available = await Available(product);
+        decimal available = await Available(product);
         (status, available).ShouldBeOneOf(
-            ("Reserved", 1),   // the reinstate ran second and re-took the lines
-            ("Released", 3));  // the release ran second and gave them back
+            ("Reserved", 1m),   // the reinstate ran second and re-took the lines
+            ("Released", 3m));  // the release ran second and gave them back
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public sealed class ReservationEndpointsTests(ServiceFixture fixture) : IAsyncLi
     private Task SeedStock(Guid product, int available) =>
         ReservationTestSupport.SeedStock(fixture, product, available);
 
-    private Task<int> Available(Guid product) =>
+    private Task<decimal> Available(Guid product) =>
         ReservationTestSupport.Available(fixture, product);
 
     private Task<string> StatusAsync(Guid orderId) =>

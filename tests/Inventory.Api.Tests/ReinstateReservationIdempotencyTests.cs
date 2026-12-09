@@ -217,7 +217,7 @@ public sealed class ReinstateReservationIdempotencyTests(ServiceFixture fixture)
         (await fixture.OutboxAsync())
             .Count(r => r.MessageType.Contains("StockLevelChanged", StringComparison.Ordinal));
 
-    private Task<int> Available(Guid product) => ReservationTestSupport.Available(fixture, product);
+    private Task<decimal> Available(Guid product) => ReservationTestSupport.Available(fixture, product);
 
     private Task<string> StatusAsync(Guid orderId) => ReservationTestSupport.StatusAsync(fixture, orderId);
 

@@ -1,3 +1,4 @@
+using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -12,7 +13,7 @@ internal sealed class StockLevelConfiguration : IEntityTypeConfiguration<StockLe
         builder.ToTable("StockLevels", "catalog");
         builder.HasKey(s => s.ProductId);
         builder.Property(s => s.ProductId).ValueGeneratedNever();
-        builder.Property(s => s.QuantityAvailable).IsRequired();
+        builder.Property(s => s.QuantityAvailable).IsRequired().HasQuantityPrecision();
         builder.Property(s => s.AsOf).IsRequired();
 
         // Wide enough that two rows cannot share a page's 8096 bytes, so the listing's reads and the projection's
@@ -30,6 +31,6 @@ internal sealed class StockLevelConfiguration : IEntityTypeConfiguration<StockLe
 internal sealed class StockLevel
 {
     public Guid ProductId { get; set; }
-    public int QuantityAvailable { get; set; }
+    public decimal QuantityAvailable { get; set; }
     public DateTimeOffset AsOf { get; set; }
 }

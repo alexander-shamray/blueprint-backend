@@ -52,8 +52,8 @@ public sealed class StockLevelProjectionTests(ServiceFixture fixture) : IAsyncLi
             TestContext.Current.CancellationToken);
     }
 
-    private Task<int?> Level(Guid product) =>
-        fixture.ScalarAsync<int?>(
+    private Task<decimal?> Level(Guid product) =>
+        fixture.ScalarAsync<decimal?>(
             "SELECT Value = QuantityAvailable FROM catalog.StockLevels WHERE ProductId = {0}",
             product);
 
@@ -96,14 +96,14 @@ public sealed class StockLevelProjectionTests(ServiceFixture fixture) : IAsyncLi
     }
 
     [Fact]
-    public async Task A_fractional_level_is_refused_and_leaves_the_row_alone()
+    public async Task A_fractional_level_is_stored_as_it_was_sent()
     {
         var product = Guid.CreateVersion7();
         await Apply(product, 5, T0);
 
-        await Should.ThrowAsync<ContractMappingException>(() => ApplyV2(product, 3.5m, T0.AddSeconds(10)));
+        await ApplyV2(product, 3.125m, T0.AddSeconds(10));
 
-        (await Level(product)).ShouldBe(5, "the integer column would have stored 3 (ADR-282)");
+        (await Level(product)).ShouldBe(3.125m, "the column holds the thousandth a unit may have (ADR-282)");
     }
 
     [Fact]

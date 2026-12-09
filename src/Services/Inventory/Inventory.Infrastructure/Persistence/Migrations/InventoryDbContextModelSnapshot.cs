@@ -18,7 +18,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("inventory")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -192,11 +192,13 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("ProductId");
 
-                    b.Property<int>("Available")
-                        .HasColumnType("int");
+                    b.Property<decimal>("Available")
+                        .HasPrecision(19, 3)
+                        .HasColumnType("decimal(19,3)");
 
-                    b.Property<int>("Reserved")
-                        .HasColumnType("int");
+                    b.Property<decimal>("Reserved")
+                        .HasPrecision(19, 3)
+                        .HasColumnType("decimal(19,3)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("datetimeoffset(7)");
@@ -223,8 +225,9 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                             b1.Property<Guid>("ProductId")
                                 .HasColumnType("uniqueidentifier");
 
-                            b1.Property<int>("Quantity")
-                                .HasColumnType("int");
+                            b1.Property<decimal>("Quantity")
+                                .HasPrecision(19, 3)
+                                .HasColumnType("decimal(19,3)");
 
                             b1.HasKey("OrderId", "ProductId");
 

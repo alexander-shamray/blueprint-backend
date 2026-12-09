@@ -160,7 +160,7 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
             order,
             Customer(order),
             Money.Of(19.99m, "EUR"),
-            [new OrderLineSnapshot(ProductId.New(), 1, Money.Of(19.99m, "EUR"))],
+            [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 1, Money.Of(19.99m, "EUR"))],
             [],
             Placed);
 
@@ -174,7 +174,7 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
             PaymentReference.Of("pay-1"),
             Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
             Money.Of(19.99m, "EUR"),
-            [new OrderLineSnapshot(ProductId.New(), 1, Money.Of(19.99m, "EUR"))],
+            [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 1, Money.Of(19.99m, "EUR"))],
             [],
             at);
 }

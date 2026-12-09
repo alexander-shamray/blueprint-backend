@@ -1,3 +1,4 @@
+using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -13,6 +14,7 @@ internal sealed class OrderLineRowConfiguration : IEntityTypeConfiguration<Order
         // By position, since nothing in the contracts' line types promises a product appears once (ADR-051).
         builder.HasKey(l => new { l.OrderId, l.LineNumber });
         builder.Property(l => l.LineNumber).ValueGeneratedNever();
+        builder.Property(l => l.Quantity).HasQuantityPrecision();
 
         // Cascade, so erasing a buyer's orders takes their lines in the same statement.
         builder

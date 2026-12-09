@@ -12,8 +12,8 @@ namespace Inventory.Migrator;
 /// </remarks>
 public sealed class InventorySeeder(InventoryDbContext db, ILogger<InventorySeeder> logger)
 {
-    // The persisted name MessageTypeMap gives V1.StockLevelChanged (§9.4), whose assembly the migrator cannot see.
-    private const string StockLevelChanged = "Common.Contracts.Inventory.V1.StockLevelChanged";
+    // The persisted name MessageTypeMap gives V2.StockLevelChanged (§9.4), whose assembly the migrator cannot see.
+    private const string StockLevelChanged = "Common.Contracts.Inventory.V2.StockLevelChanged";
 
     private static readonly Action<ILogger, int, int, Exception?> Seeded =
         LoggerMessage.Define<int, int>(

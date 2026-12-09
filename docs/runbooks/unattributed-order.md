@@ -113,6 +113,8 @@ SELECT
 FROM ordering.OutboxMessages
 WHERE Lane = 'Broker'
     AND MessageType IN (
+        'Common.Contracts.Ordering.V2.OrderPlaced',
+        'Common.Contracts.Ordering.V2.OrderConfirmed',
         'Common.Contracts.Ordering.V1.OrderPlaced',
         'Common.Contracts.Ordering.V1.OrderConfirmed',
         'Common.Contracts.Ordering.V1.OrderCancelled')
@@ -121,7 +123,9 @@ ORDER BY OccurredAt;
 ```
 
 `MessageType` is the contract's full name and the payload keeps its property
-names as declared, which is why the filter reads `$.OrderId`.
+names as declared, which is why the filter reads `$.OrderId`. Ordering stages
+version 2 of the first two; a version 1 row is one staged before it did
+([ADR-282](../backend-architecture/adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
 
 - **`ProcessedAt` null**: the event is still in Ordering's outbox. Work
   [`outbox-broker.md`](outbox-broker.md), or

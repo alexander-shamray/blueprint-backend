@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Common.Application;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Infrastructure.Migration;
 using Common.Infrastructure.Outbox;
 using Common.TestSupport;
@@ -36,7 +36,7 @@ public class InventorySeederTests(ServiceFixture fixture)
         items
             .OrderBy(i => i.Id.Value)
             .Select(i => (i.Id.Value, i.Available, i.Reserved))
-            .ShouldBe(expected.OrderBy(e => e.Id).Select(e => (e.Id, e.OnHand, 0)));
+            .ShouldBe(expected.OrderBy(e => e.Id).Select(e => (e.Id, (decimal)e.OnHand, 0m)));
     }
 
     [Fact]

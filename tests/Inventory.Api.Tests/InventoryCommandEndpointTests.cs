@@ -330,7 +330,7 @@ public sealed class InventoryCommandEndpointTests(ServiceFixture fixture) : IAsy
     private Task SeedStock(Guid product, int available) =>
         ReservationTestSupport.SeedStock(fixture, product, available);
 
-    private Task<int> Available(Guid product) =>
+    private Task<decimal> Available(Guid product) =>
         ReservationTestSupport.Available(fixture, product);
 
     private Task<string> StatusAsync(Guid orderId) =>

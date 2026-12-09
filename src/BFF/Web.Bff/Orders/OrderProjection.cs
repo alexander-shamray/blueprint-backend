@@ -44,7 +44,7 @@ public sealed class OrderProjection(
                 WITH (
                     LineNumber int '$.LineNumber',
                     ProductId uniqueidentifier '$.ProductId',
-                    Quantity int '$.Quantity',
+                    Quantity decimal(19, 3) '$.Quantity',
                     UnitPrice decimal(38, 10) '$.UnitPrice') AS l;
         """;
 
@@ -320,7 +320,7 @@ public sealed class OrderProjection(
             integrationEvent.CustomerId,
             integrationEvent.TotalAmount,
             integrationEvent.Currency,
-            integrationEvent.Lines.Select(l => (l.ProductId, l.Quantity, l.UnitPrice)),
+            integrationEvent.Lines.Select(l => (l.ProductId, (decimal)l.Quantity, l.UnitPrice)),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
             ct);
@@ -333,7 +333,7 @@ public sealed class OrderProjection(
             integrationEvent.TotalAmount,
             integrationEvent.Currency,
             integrationEvent.Lines.Select(l =>
-                (l.ProductId, WholeQuantity.Of(l.Quantity, nameof(V2.OrderPlaced)), l.UnitPrice)),
+                (l.ProductId, l.Quantity, l.UnitPrice)),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
             ct);
@@ -345,7 +345,7 @@ public sealed class OrderProjection(
             integrationEvent.CustomerId,
             integrationEvent.TotalAmount,
             integrationEvent.Currency,
-            integrationEvent.Lines.Select(l => (l.ProductId, l.Quantity, l.UnitPrice)),
+            integrationEvent.Lines.Select(l => (l.ProductId, (decimal)l.Quantity, l.UnitPrice)),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
             ct);
@@ -358,7 +358,7 @@ public sealed class OrderProjection(
             integrationEvent.TotalAmount,
             integrationEvent.Currency,
             integrationEvent.Lines.Select(l =>
-                (l.ProductId, WholeQuantity.Of(l.Quantity, nameof(V2.OrderConfirmed)), l.UnitPrice)),
+                (l.ProductId, l.Quantity, l.UnitPrice)),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
             ct);
@@ -481,7 +481,7 @@ public sealed class OrderProjection(
         Guid customerId,
         decimal totalAmount,
         string? eventCurrency,
-        IEnumerable<(Guid ProductId, int Quantity, decimal UnitPrice)> lines,
+        IEnumerable<(Guid ProductId, decimal Quantity, decimal UnitPrice)> lines,
         IReadOnlyList<Guid>? erasedUnder,
         DateTimeOffset occurredAt,
         CancellationToken ct)
@@ -605,7 +605,7 @@ public sealed class OrderProjection(
         JsonSerializer.Serialize(erasedUnder ?? []);
 
     /// <summary>The lines as one parameter, numbered by their position in the event.</summary>
-    private static string LinesJson(IEnumerable<(Guid ProductId, int Quantity, decimal UnitPrice)> lines) =>
+    private static string LinesJson(IEnumerable<(Guid ProductId, decimal Quantity, decimal UnitPrice)> lines) =>
         JsonSerializer.Serialize(lines.Select((line, index) => new
         {
             LineNumber = index + 1,

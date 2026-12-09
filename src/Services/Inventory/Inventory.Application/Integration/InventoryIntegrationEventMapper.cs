@@ -3,6 +3,7 @@ using Common.Contracts.Inventory.V1;
 using Common.Domain;
 using Inventory.Domain.Reservations.Events;
 using Inventory.Domain.Stock.Events;
+using V2 = Common.Contracts.Inventory.V2;
 
 namespace Inventory.Application.Integration;
 
@@ -33,8 +34,8 @@ internal sealed class InventoryIntegrationEventMapper : IIntegrationEventMapper
         return mapped;
     }
 
-    // The correlation is the product, which Catalog's projection keys on.
-    private static StockLevelChanged ToContract(StockLevelChangedDomainEvent e) => new()
+    // The correlation is the product, which Catalog's projection keys on; version 2 alone (ADR-282).
+    private static V2.StockLevelChanged ToContract(StockLevelChangedDomainEvent e) => new()
     {
         MessageId = Guid.CreateVersion7(),
         CorrelationId = e.ProductId.Value,

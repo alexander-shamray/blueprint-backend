@@ -46,10 +46,9 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
             AND Reserved >= @Quantity;
         """;
 
-    // Settable properties, as a constructor has to match the column's type and the next release widens it (ADR-282).
     private sealed record LevelRow
     {
-        public int Available { get; init; }
+        public decimal Available { get; init; }
         public DateTimeOffset UpdatedAt { get; init; }
     }
 
