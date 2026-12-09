@@ -1948,9 +1948,10 @@ nobody has to look at ([§9.6](09-messaging.md)).
 **`buyer` is `customerId` and `shippingAddress`, and is `null` without
 `orders:personal-data`.** The address is the order request's, its delivery
 details included
-([ADR-286](adr/ADR-286-an-orders-address-carries-the-delivery-details-and-an-erasure-clears-them-2504-amending-adr-272.md)). It is `null` with it as well for an order an erasure
-has anonymised ([E.6.9](#e69-personal-data-erasure)), and a client tells the two
-apart by the permission it holds.
+([ADR-286](adr/ADR-286-an-orders-address-carries-the-delivery-details-and-an-erasure-clears-them-2504-amending-adr-272.md)).
+It is `null` with it as well for an order an erasure has anonymised
+([E.6.9](#e69-personal-data-erasure)), and a client tells the two apart by the
+permission it holds.
 
 ## E.7 §12: the test strategy
 
