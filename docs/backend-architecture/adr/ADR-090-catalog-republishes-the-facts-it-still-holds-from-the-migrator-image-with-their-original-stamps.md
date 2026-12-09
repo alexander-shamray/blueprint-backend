@@ -62,6 +62,14 @@ repriced while the run reads it is announced by its own commit as well, and the
 later stamp wins. The run does not touch Ordering, so it cannot say which rows
 were missing, and it announces nothing for a product Catalog itself has lost.
 
+**Amended by
+[ADR-283](ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)**:
+the run stages a fourth event, `ProductIdentifiersChanged`, so "three
+statements" and "three events" above read as four, and `ProductPublished`
+carries the identifiers the product has now. `LastEventAt` may now stamp a
+change of identifiers, so "repriced since it was published" reads as "has
+raised a later event since it was published".
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

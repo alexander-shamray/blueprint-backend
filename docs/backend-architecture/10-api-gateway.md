@@ -134,8 +134,7 @@ rules below; `catalog-write` and `catalog-own` are described after them,
 `payments-refund`'s single path and method
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md),
 [ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)),
-and `payments-action` is one path and method under `authenticated`, as
-`catalog-own` is:
+and `payments-action` is one path and method under `authenticated`:
 
 ```json
 "Routes": {
@@ -221,10 +220,11 @@ one route rather than across two, and it is the same point — not a second one.
 **The catch-all serves a resource's one-item read as well as the listing**
 ([§6.5](06-cqrs.md)), under the same pair, so a deep link needs no route of
 its own and is metered by §10.3's per-IP window like the page that linked to
-it. The one GET it must not serve is a caller's own list
-([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)),
-which names a caller: a route matching that literal path, which routing ranks
-above the catch-all, holds it to `authenticated`.
+it. The GETs it must not serve are a caller's own reads, the list and one
+item ([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md),
+[ADR-283](adr/ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)),
+which name a caller: a route matching their path, which routing ranks above
+the catch-all because its prefix is longer, holds them to `authenticated`.
 
 **A public resource's write side is a route of its own.** It matches the same
 path for `POST` and `PUT` under `authenticated`, so the public GET cannot

@@ -1047,7 +1047,7 @@ network call to another service.
 
 Instead, in the reference domain, `IProductPriceReader` reads a **local
 projection** in Ordering's own
-database ([E.4.3](appendix-e-reference-domain.md#e43-placeorder-and-where-its-prices-come-from)), kept current by all three of Catalog's product events —
+database ([E.4.3](appendix-e-reference-domain.md#e43-placeorder-and-where-its-prices-come-from)), kept current by three of Catalog's product events —
 `ProductPublished`, `PriceChanged` and `ProductDiscontinued` (§6.6). The third
 is easy to leave off a list like this one and is what stops a withdrawn product
 staying orderable. `ProjectedPriceReader`, in
@@ -1315,15 +1315,16 @@ Rules for the read side:
 listing's row** ([E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)).
 `GET /v1/catalog/products/{id}` is `GetProductQuery`, and it answers with
 `ProductSummaryDto` because the aggregate holds nothing a buyer needs that row
-leaves out — its seller and its withdrawal are the seller's own list's:
+leaves out — its seller and its withdrawal are the seller's own reads':
 the rule above asks for the shape the caller needs, both callers need this
 one, and a second record with the same members would be two types to keep in
 step. `QuantityAvailable` keeps the listing's meaning —
 `null` is a level Inventory has never reported, not zero. An unknown id is
 `ProductErrors.NotFound`, returned through `Result<T>` so the 404 carries its
 `code` ([§10.5](10-api-gateway.md)), and so is a withdrawn product: both
-reads hide one, and only its seller's own list still shows it
-([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)).
+reads hide one, and only its seller's own reads still show it
+([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md),
+[ADR-283](adr/ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)).
 It is cached, unlike the listing, because its row has invalidators for
 everything it carries; [§8.2](08-caching-redis.md) gives the rule and
 [E.3.3](appendix-e-reference-domain.md#e33-8-caching) the three.
