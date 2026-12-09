@@ -35,6 +35,7 @@ public sealed class DatabaseSmokeTests(BffServiceFixture fixture)
         applied[11].ShouldEndWith("_AddOrderCapture");
         applied[12].ShouldEndWith("_AddOrderRefunds");
         applied[13].ShouldEndWith("_AddAddressBook");
+        applied[14].ShouldEndWith("_WidenQuantitiesToDecimal");
     }
 
     [Fact]
