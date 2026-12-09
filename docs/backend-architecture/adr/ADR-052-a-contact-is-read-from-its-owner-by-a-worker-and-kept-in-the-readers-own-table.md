@@ -302,6 +302,11 @@ under which Notifications' contact read also keeps the customer's verified
 phone number, from two attributes of the same Keycloak user, while the
 deployment names an SMS provider.
 
+**Amended by
+[ADR-294](ADR-294-an-sms-notice-waits-accepted-for-its-providers-delivery-status-2505-amending-adr-052-and-adr-270.md)**:
+a text its provider accepted is past this record's wait, so the give-up age
+ends it `Sent` once its status reads stop, never with the waiting reason.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
