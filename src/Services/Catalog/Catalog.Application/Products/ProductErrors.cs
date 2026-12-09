@@ -58,6 +58,10 @@ public static class ProductErrors
             "product.image_not_an_image",
             "The uploaded file could not be verified as the image its content type declares.");
 
+    /// <summary>An upload sent beside the key it was attached under: one image, named twice (ADR-300).</summary>
+    public static readonly Error GalleryImageRepeated =
+        Error.Rule("product.gallery_image_repeated", "The gallery names one image twice.");
+
     /// <summary>A rule failure and not a 404: the route's product was found, and the body named the category.</summary>
     public static readonly Error CategoryNotFound =
         Error.Rule("product.category_not_found", "No category with that id.");

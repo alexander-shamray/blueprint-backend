@@ -7,11 +7,12 @@ namespace Catalog.Infrastructure.Persistence;
 internal sealed class ProductRepository(CatalogDbContext db) : IProductRepository
 {
     /// <summary>Whole, since replacing barcodes and withdrawing act on the whole set (§5.6).</summary>
-    /// <remarks>Split, so the two collections are read side by side rather than as their product (§7.2).</remarks>
+    /// <remarks>Split, so the collections are read side by side rather than as their product (§7.2).</remarks>
     public Task<Product?> GetAsync(ProductId id, CancellationToken ct) =>
         db.Set<Product>()
             .Include(p => p.Barcodes)
             .Include(p => p.Localisations)
+            .Include(p => p.Gallery)
             .AsSplitQuery()
             .SingleOrDefaultAsync(p => p.Id == id, ct);
 

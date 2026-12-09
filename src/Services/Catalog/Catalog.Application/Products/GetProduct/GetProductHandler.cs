@@ -6,7 +6,7 @@ namespace Catalog.Application.Products.GetProduct;
 
 /// <summary>
 /// §6.5's read side: the listing's select by id, a withdrawn product or a draft a 404 (ADR-074, ADR-292), with its
-/// text in every locale (ADR-284), its attributes and price per measure (ADR-295) and its category (ADR-298).
+/// text per locale, attributes, price per measure, category and gallery (ADR-284, ADR-295, ADR-298, ADR-300).
 /// </summary>
 /// <remarks>Cached, unlike the listing: <see cref="IProductReadCache"/> names this row's invalidators.</remarks>
 public sealed class GetProductHandler(IDbConnectionFactory connections, IProductReadCache cache)
@@ -42,6 +42,11 @@ public sealed class GetProductHandler(IDbConnectionFactory connections, IProduct
         FROM catalog.ProductLocalisations l
         WHERE l.ProductId = @ProductId
         ORDER BY l.Locale;
+
+        SELECT i.Url
+        FROM catalog.ProductGalleryImages i
+        WHERE i.ProductId = @ProductId
+        ORDER BY i.Position;
         """;
 
     public async Task<Result<ProductPageDto>> HandleAsync(GetProductQuery query, CancellationToken ct)
@@ -57,7 +62,11 @@ public sealed class GetProductHandler(IDbConnectionFactory connections, IProduct
                 ProductPageDto? row = await results.ReadSingleOrDefaultAsync<ProductPageDto>();
                 return row is null
                     ? null
-                    : row with { Localisations = (await results.ReadAsync<ProductLocalisationDto>()).AsList() };
+                    : row with
+                    {
+                        Localisations = (await results.ReadAsync<ProductLocalisationDto>()).AsList(),
+                        Gallery = (await results.ReadAsync<string>()).AsList()
+                    };
             },
             ct);
 

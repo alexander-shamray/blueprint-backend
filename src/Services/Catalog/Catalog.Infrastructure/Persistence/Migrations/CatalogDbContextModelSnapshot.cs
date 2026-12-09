@@ -55,6 +55,29 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.ToTable("Categories", "catalog");
                 });
 
+            modelBuilder.Entity("Catalog.Domain.Products.GalleryImage", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(87)
+                        .HasColumnType("nvarchar(87)")
+                        .UseCollation("Latin1_General_BIN2");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("ProductId", "Key");
+
+                    b.ToTable("ProductGalleryImages", "catalog");
+                });
+
             modelBuilder.Entity("Catalog.Domain.Products.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -411,6 +434,15 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
+            modelBuilder.Entity("Catalog.Domain.Products.GalleryImage", b =>
+                {
+                    b.HasOne("Catalog.Domain.Products.Product", null)
+                        .WithMany("Gallery")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Catalog.Domain.Products.Product", b =>
                 {
                     b.HasOne("Catalog.Domain.Categories.Category", null)
@@ -440,6 +472,8 @@ namespace Catalog.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Catalog.Domain.Products.Product", b =>
                 {
                     b.Navigation("Barcodes");
+
+                    b.Navigation("Gallery");
 
                     b.Navigation("Localisations");
                 });

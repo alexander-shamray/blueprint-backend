@@ -12,8 +12,8 @@ public sealed class ProductImageStoreOptions
 {
     public const string SectionName = "ProductImages:Store";
 
-    /// <summary><c>ThumbnailUrl</c>'s column width, which the stored URL must fit (§10.8).</summary>
-    public const int MaxThumbnailUrlLength = 400;
+    /// <summary><c>ThumbnailUrl</c>'s width and a gallery image's, which a stored URL must fit (§10.8).</summary>
+    public const int MaxImageUrlLength = 400;
 
     public Uri? Endpoint { get; init; }
 
@@ -71,11 +71,11 @@ public sealed class ProductImageStoreOptionsValidator : IValidateOptions<Product
                 failures.Add($"{section}:PublicBaseUrl must carry no query, fragment or user.");
 
             int longest = options.PublicUrlOf(new string('x', ProductImageKeys.LongestDestinationKeyLength)).Length;
-            if (longest > ProductImageStoreOptions.MaxThumbnailUrlLength)
+            if (longest > ProductImageStoreOptions.MaxImageUrlLength)
             {
                 failures.Add(
                     $"{section}:PublicBaseUrl is too long: it and the longest destination key must fit " +
-                    $"{ProductImageStoreOptions.MaxThumbnailUrlLength} characters.");
+                    $"{ProductImageStoreOptions.MaxImageUrlLength} characters.");
             }
         }
 

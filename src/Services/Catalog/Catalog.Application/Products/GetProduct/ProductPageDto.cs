@@ -4,8 +4,8 @@ using Catalog.Domain.Products;
 namespace Catalog.Application.Products.GetProduct;
 
 /// <summary>
-/// The listing's row and the text, attributes and category a product's page shows besides (ADR-284, ADR-295,
-/// ADR-298), in the row's order, so Dapper's positional mapping holds.
+/// The listing's row and the text, attributes, category and gallery a product's page shows besides (ADR-284,
+/// ADR-295, ADR-298, ADR-300), in the row's order, so Dapper's positional mapping holds.
 /// </summary>
 public sealed record ProductPageDto(
     Guid ProductId,
@@ -26,6 +26,9 @@ public sealed record ProductPageDto(
 {
     /// <summary>An init member and not a parameter, since Dapper builds the row through the constructor.</summary>
     public IReadOnlyList<ProductLocalisationDto> Localisations { get; init; } = [];
+
+    /// <summary>The gallery's URLs in its seller's order (ADR-300); init, as the localisations are.</summary>
+    public IReadOnlyList<string> Gallery { get; init; } = [];
 
     /// <summary>Computed on every read from the price and the net content, never cached or stored (ADR-295).</summary>
     public PricePerMeasureDto? PricePerKilogramOrLitre { get; init; }

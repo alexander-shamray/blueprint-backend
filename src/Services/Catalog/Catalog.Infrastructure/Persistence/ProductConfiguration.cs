@@ -177,6 +177,16 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .Navigation(p => p.Localisations)
             .HasField("_localisations")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder
+            .HasMany(p => p.Gallery)
+            .WithOne()
+            .HasForeignKey("ProductId")
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+        builder
+            .Navigation(p => p.Gallery)
+            .HasField("_gallery")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
 
         builder.Ignore(p => p.DomainEvents);
     }

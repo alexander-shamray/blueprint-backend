@@ -34,4 +34,10 @@ public sealed record OwnProductDetailDto(
 
     /// <summary>Init, as <see cref="Barcodes"/> is.</summary>
     public IReadOnlyList<ProductLocalisationDto> Localisations { get; init; } = [];
+
+    /// <summary>In order, each with the key a whole-set write names to keep it (ADR-300); init, as above.</summary>
+    public IReadOnlyList<GalleryImageDto> Gallery { get; init; } = [];
 }
+
+/// <summary>One image of the gallery: the key <c>SetGalleryCommand</c> takes, and the URL the page shows.</summary>
+public sealed record GalleryImageDto(string Key, string Url);

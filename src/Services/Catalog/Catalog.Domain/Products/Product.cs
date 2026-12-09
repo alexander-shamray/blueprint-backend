@@ -37,9 +37,13 @@ public sealed class Product : AggregateRoot<ProductId>
     /// <summary>Room for a long ingredient list, short of the description's, which would crowd the page.</summary>
     public const int MaxCompositionLength = 2000;
 
+    public const int MaxGalleryImages = 10;
+
     private readonly List<ProductBarcode> _barcodes = [];
 
     private readonly List<ProductLocalisation> _localisations = [];
+
+    private readonly List<GalleryImage> _gallery = [];
 
     /// <summary>The name a caller whose locale has no localisation reads, as <see cref="Description"/> is.</summary>
     public string Name { get; private set; }
@@ -106,6 +110,9 @@ public sealed class Product : AggregateRoot<ProductId>
 
     /// <summary>The category the listing finds the product under, and under each of its ancestors (ADR-298).</summary>
     public CategoryId? Category { get; private set; }
+
+    /// <summary>The page's images besides the thumbnail, in <see cref="GalleryImage.Position"/> order.</summary>
+    public IReadOnlyCollection<GalleryImage> Gallery => _gallery;
 
     /// <summary>Whether an external system owns the members ADR-283 lists, which closes them to a hand edit.</summary>
     public bool IsBound => ExternalId is not null;
@@ -427,6 +434,38 @@ public sealed class Product : AggregateRoot<ProductId>
         if (Status == ProductStatus.Published)
             // The write's own clock, as the attributes' event has, for the same reason (ADR-295).
             Raise(new ProductCategorisedDomainEvent(Id, now));
+    }
+
+    /// <summary>Sets the gallery whole, in the order given; an image whose key it holds keeps its row.</summary>
+    /// <remarks>Whether each key is the caller's is the handler's to judge, as for the thumbnail (ADR-300).</remarks>
+    public void SetGallery(IReadOnlyList<GalleryImage> images, DateTimeOffset now)
+    {
+        // Bug guards: the validator and the handler refuse each first (§5.7).
+        if (WithdrawnAt is not null)
+            throw new DomainException("A withdrawn product's gallery cannot change.");
+        if (images.Count > MaxGalleryImages)
+            throw new DomainException("A product's gallery has too many images.");
+        if (images.DistinctBy(i => i.Key, StringComparer.Ordinal).Count() != images.Count)
+            throw new DomainException("A product's gallery holds one image twice.");
+
+        List<string> wanted = [.. images.Select(i => i.Key)];
+        bool changed = _gallery.RemoveAll(held => !wanted.Contains(held.Key, StringComparer.Ordinal)) > 0;
+        for (int position = 0; position < images.Count; position++)
+        {
+            GalleryImage? held = _gallery.Find(i => i.Key == images[position].Key);
+            if (held is null)
+            {
+                held = images[position];
+                _gallery.Add(held);
+                changed = true;
+            }
+
+            changed |= held.MoveTo(position);
+        }
+
+        if (changed && Status == ProductStatus.Published)
+            // The write's own clock, as the attributes' event has, for the same reason (ADR-295).
+            Raise(new ProductGalleryChangedDomainEvent(Id, now));
     }
 
     /// <summary>Takes the product off sale for good; the listing hides it and new orders cannot price it.</summary>

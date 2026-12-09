@@ -29,7 +29,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
 
         // Named and ordered, since a count passes on a shorter prefix applied twice.
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(26);
+        applied.Length.ShouldBe(27);
         applied[0].ShouldEndWith("_InitialCreate");
         applied[1].ShouldEndWith("_AddProducts");
         applied[2].ShouldEndWith("_AddOutbox");
@@ -56,6 +56,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[23].ShouldEndWith("_AddProductDraftsAndSuspensions");
         applied[24].ShouldEndWith("_AddProductAttributes");
         applied[25].ShouldEndWith("_AddCategories");
+        applied[26].ShouldEndWith("_AddProductGallery");
     }
 
     [Fact]
