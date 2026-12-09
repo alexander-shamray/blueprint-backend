@@ -79,13 +79,22 @@ internal sealed class SendClaims(IDbConnectionFactory connections, IOptions<Send
     }
 
     /// <summary>Backs the row off, if it is still under <paramref name="lease"/>; true when it was.</summary>
-    public async Task<bool> BackOffAsync(Guid notificationId, DateTimeOffset lease, CancellationToken ct)
+    public Task<bool> BackOffAsync(Guid notificationId, DateTimeOffset lease, CancellationToken ct) =>
+        BackOffAsync(connections, BackOffSql, notificationId, lease, ct);
+
+    /// <summary>Runs a backoff keyed by the row and its lease, for <see cref="ReceiptClaims"/> too.</summary>
+    internal static async Task<bool> BackOffAsync(
+        IDbConnectionFactory connections,
+        string sql,
+        Guid notificationId,
+        DateTimeOffset lease,
+        CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
 
         return await connection.ExecuteAsync(
             new CommandDefinition(
-                BackOffSql,
+                sql,
                 new { NotificationId = notificationId, Lease = lease },
                 cancellationToken: ct)) == 1;
     }
