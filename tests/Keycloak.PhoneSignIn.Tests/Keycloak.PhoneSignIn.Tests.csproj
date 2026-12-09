@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- ADR-301's phone sign-in against a real Keycloak: the image deploy/keycloak/phone-sign-in builds, the realm
+       Compose imports and the SMS simulator Compose runs. It references nothing of the extension, which is Java
+       and is tested where it is built; what it asserts is the pages' and the token's. -->
+
+  <PropertyGroup>
+    <!-- xUnit v3 test projects are self-executing: the runner is compiled in
+         rather than loaded by a host, so the assembly has to be an Exe. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Testcontainers.Keycloak" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- DaemonRetry, TestcontainersWarmUp and ComposeImage. -->
+    <ProjectReference Include="..\Common.TestSupport\Common.TestSupport.csproj" />
+  </ItemGroup>
+
+</Project>

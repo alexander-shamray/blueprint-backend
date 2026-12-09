@@ -88,6 +88,7 @@
     <Project Path="tests/Inventory.Application.Tests/Inventory.Application.Tests.csproj" />
     <Project Path="tests/Inventory.Domain.Tests/Inventory.Domain.Tests.csproj" />
     <Project Path="tests/Inventory.TestSupport/Inventory.TestSupport.csproj" />
+    <Project Path="tests/Keycloak.PhoneSignIn.Tests/Keycloak.PhoneSignIn.Tests.csproj" />
     <Project Path="tests/Notifications.Api.Tests/Notifications.Api.Tests.csproj" />
     <Project Path="tests/Notifications.Application.Tests/Notifications.Application.Tests.csproj" />
     <Project Path="tests/Notifications.Conformance.Tests/Notifications.Conformance.Tests.csproj" />
