@@ -1,0 +1,80 @@
+# ADR-301 — A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-009 and ADR-270
+
+**Decision.** The realm's browser flow holds an authenticator of the
+platform's own, `phone-sign-in`, built from `deploy/keycloak/phone-sign-in/`
+into the Keycloak image Compose runs. It is an alternative after
+Organization and ahead of the forms, and it shows its page only when the
+authorization request carries `sign_in=phone`, which Keycloak keeps as a
+client note of the authentication session; on any other request it reports
+itself attempted and the forms follow unchanged. The customer types a number
+in E.164 under one of the deployment's calling codes, and a code of six
+digits drawn from `SecureRandom` goes to the SMS provider over
+[`sms-provider-v1.yaml`](../../protocols/sms-provider-v1.yaml): one
+`PUT /v1/messages/{id}` under a new id, repeated once under the same id on
+no answer, a `408`, a `429` or a `5xx`, and never handed to a second
+provider. The authentication session keeps the number, a salted hash of the
+code, its expiry and an attempt count; the code itself is kept nowhere. A
+code matched in constant time signs in the one enabled user whose
+`phoneNumber` it is and whose `phoneNumberVerified` is `true`, makes an
+account named `phone-` and a random UUID, carrying the two attributes, when
+nobody holds the number, and refuses more than one holder, an unverified
+one, or one with any credential beside a password, since a code by SMS must
+not stand in for the authenticator application or passkey they chose.
+**The limits** are five attempts at a code, five minutes before it expires,
+a minute between two codes in one session, and five codes an hour to one
+number, twenty asked for from one network address and five hundred for the
+realm. The three hourly counters move before the send, in Keycloak's
+single-use object store, each under an HMAC of its value with the realm's
+active `HS512` key, so no number is a key there, and a lock under an HMAC of
+the number keeps two sign-ins by one new number from making two accounts.
+Each attempt at a code takes one of its five slots there, put only if
+absent, so requests racing on one session compare no more codes than that.
+**The provider is named by the options `sms-base-url` and `sms-api-key` of
+the authenticator, both or neither**, as
+[ADR-270](ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)
+names Notifications' pair: with neither nobody can ask for the step, and
+with one of the two, or a plain HTTP address outside `start-dev`, Keycloak
+refuses to start. `country-codes` lists the calling codes the page accepts,
+empty accepting none, and every figure above is an option of the same form.
+The user profile no longer requires `email`. This amends ADR-270, whose
+profile let an administrator alone write the two attributes: the
+authenticator writes them on the account it makes, after the code has
+proved the number, and the customer still edits neither. It amends
+[ADR-009](ADR-009-keycloak-not-a-hand-built-identity-service.md): the
+platform extends Keycloak in this one place.
+**Why.** Keycloak 26.8.2 has no sign-in by SMS, and on 2026-12-08 the owner
+took neither published extension, one last released for Keycloak 21 and the
+other a second factor after a password. ADR-009's reason still holds, since
+the authenticator holds no password, issues no token and keeps no session:
+each of those stays Keycloak's. The request parameter keeps the password
+sign-in every test, the stress script and every adopter already drives,
+where a page of the extension's own offering both would move it, and
+Keycloak's "Try another way" is documented for a step after the user is
+known, not for the first one. A limit per number alone lets a script spread
+its sends over numbers it chooses at the shop's expense, so the address and
+realm figures bound the cost; the realm figure is a circuit breaker an
+adopter raises with its traffic. A sign-in code is worth nothing by the time
+a status read could report it failed, so the second provider of
+[ADR-296](ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)
+does not apply; a customer who receives nothing asks for another.
+**Consequences.** The platform keeps Java code against Keycloak's server
+SPI, private modules included, which may change in any release: the image
+and the Maven build pin one version, a test in the build fails when they
+differ, and Dependabot moves Keycloak only through the image. The store has
+no atomic increment, so concurrent sends pass an hourly limit by the number
+in flight; those limits bound cost and abuse and are no exact quota. A
+customer whose account has a second factor never signs in by telephone. The address
+limit is the client's only where Keycloak's `proxy-headers` option trusts
+the proxy in front of it: behind one it does not trust, every customer
+shares the proxy's address and its twenty. A customer signed up by
+telephone has no mailbox, and ADR-270 sends an SMS notice only to a customer
+with a verified one, so they receive no notice until that contact rule
+changes. Compose builds Keycloak instead of pulling it; a suite that starts
+the stock image still imports the realm, and its browser flow fails on the
+missing step, which no such suite drives. No chart deploys Keycloak, so an
+adopter adds the JAR to their own image, and the realm gate requires the
+step of the Compose realm alone.
+
+---
+
+[Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

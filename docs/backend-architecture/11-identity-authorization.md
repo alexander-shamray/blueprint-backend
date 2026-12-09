@@ -33,6 +33,16 @@ container, and speaks standard OIDC. The realistic alternatives:
 Because everything speaks OIDC, swapping providers changes configuration rather
 than code.
 
+> **The platform extends Keycloak in one place: a customer may sign in by
+> telephone and a one-time code.** A Keycloak authenticator of the
+> platform's own, under `deploy/keycloak/phone-sign-in/`, sits in the
+> browser flow and is asked for by the authorization request
+> ([ADR-301](adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)).
+> It is not identity built in-house: it holds no password, issues no token
+> and keeps no session, and each of those stays Keycloak's. It is the one
+> part of sign-in a swapped provider does not keep, and an adopter on
+> another provider takes that provider's own telephone sign-in instead.
+
 ## 11.2 Token flow
 
 ```mermaid

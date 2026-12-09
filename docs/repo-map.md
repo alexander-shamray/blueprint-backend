@@ -478,6 +478,13 @@ deploy/keycloak/             §11's token obligations against a Keycloak realm
                              because one obligation inverts between the two:
                              §11.2's password grant is on locally and off in a
                              deployed realm
+  phone-sign-in/             ADR-301's Keycloak authenticator: a Maven
+                             project, not a project of the .NET solution
+                             §4.1 shapes, and nothing under src/ references
+                             it. Its Dockerfile builds the JAR, running the
+                             unit tests, into the Keycloak image Compose
+                             builds, so its last FROM is Keycloak's pin;
+                             Keycloak.PhoneSignIn.Tests drives the result
 
 src/BuildingBlocks/
   Common.Domain/               Entity<TId>, AggregateRoot<TId>, IDomainEvent
@@ -575,6 +582,10 @@ tests/                       per service: .Domain.Tests, .Application.Tests,
                              neutral carrier protocol (ADR-275), and
                              Notifications.Conformance.Tests for the SMS
                              provider protocol (ADR-285).
+                             Keycloak.PhoneSignIn.Tests builds ADR-301's
+                             Keycloak image, imports §14.1's realm and drives
+                             the telephone sign-in's pages over HTTP, the
+                             SMS simulator's journal handing it each code.
                              ExporterTimeout.cs is no project's:
                              Directory.Build.props links it into every test
                              project
