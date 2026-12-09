@@ -58,8 +58,9 @@ and both routes take `catalog:write`, so "the side that set it" above reads as
 **Amended by
 [ADR-301](ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md)**:
 the operator's route now takes `catalog:admin` and checks no owner, so "the
-side that set it" above reads as written again: a seller holds the source's
-flag alone, and an operator the operator's on any seller's product.
+side that set it" above reads as written again: the seller of an unbound
+product holds the source's flag alone, and an operator the operator's on any
+seller's product.
 
 ---
 
