@@ -7,6 +7,7 @@ using Common.Contracts.Shipping.V1;
 using Dapper;
 using Web.Bff.Persistence;
 using Web.Bff.Privacy;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Web.Bff.Orders;
 
@@ -21,7 +22,9 @@ public sealed class OrderProjection(
     TimeProvider clock,
     ILogger<OrderProjection> log)
     : IIntegrationEventHandler<OrderPlaced>,
+      IIntegrationEventHandler<V2.OrderPlaced>,
       IIntegrationEventHandler<OrderConfirmed>,
+      IIntegrationEventHandler<V2.OrderConfirmed>,
       IIntegrationEventHandler<OrderCancelled>,
       IIntegrationEventHandler<PaymentAuthorised>,
       IIntegrationEventHandler<PaymentActionRequired>,
@@ -310,55 +313,55 @@ public sealed class OrderProjection(
             "Dropped {Field} on order {OrderId}: blank, longer than its column's {Width} characters, or outside its " +
             "alphabet.");
 
-    public Task HandleAsync(OrderPlaced integrationEvent, CancellationToken ct)
-    {
-        // CK_Orders_Total holds the pair together, so a currency that cannot be stored takes its total with it.
-        string? currency = CurrencyOf(integrationEvent.Currency, integrationEvent.OrderId);
-
-        return AttributeAsync(
+    public Task HandleAsync(OrderPlaced integrationEvent, CancellationToken ct) =>
+        LinedAsync(
             PlacedSql,
             integrationEvent.OrderId,
             integrationEvent.CustomerId,
+            integrationEvent.TotalAmount,
+            integrationEvent.Currency,
+            integrationEvent.Lines.Select(l => (l.ProductId, l.Quantity, l.UnitPrice)),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
-            new
-            {
-                integrationEvent.OrderId,
-                integrationEvent.CustomerId,
-                ErasedUnder = ErasedUnderJson(integrationEvent.ErasedUnder),
-                Currency = currency,
-                TotalAmount = currency is null ? (decimal?)null : integrationEvent.TotalAmount,
-                integrationEvent.OccurredAt,
-                Now = clock.GetUtcNow(),
-                Lines = LinesJson(integrationEvent.Lines.Select(l => (l.ProductId, l.Quantity, l.UnitPrice)))
-            },
             ct);
-    }
 
-    public Task HandleAsync(OrderConfirmed integrationEvent, CancellationToken ct)
-    {
-        // CK_Orders_Total holds the pair together, so a currency that cannot be stored takes its total with it.
-        string? currency = CurrencyOf(integrationEvent.Currency, integrationEvent.OrderId);
+    public Task HandleAsync(V2.OrderPlaced integrationEvent, CancellationToken ct) =>
+        LinedAsync(
+            PlacedSql,
+            integrationEvent.OrderId,
+            integrationEvent.CustomerId,
+            integrationEvent.TotalAmount,
+            integrationEvent.Currency,
+            integrationEvent.Lines.Select(l =>
+                (l.ProductId, WholeQuantity.Of(l.Quantity, nameof(V2.OrderPlaced)), l.UnitPrice)),
+            integrationEvent.ErasedUnder,
+            integrationEvent.OccurredAt,
+            ct);
 
-        return AttributeAsync(
+    public Task HandleAsync(OrderConfirmed integrationEvent, CancellationToken ct) =>
+        LinedAsync(
             ConfirmedSql,
             integrationEvent.OrderId,
             integrationEvent.CustomerId,
+            integrationEvent.TotalAmount,
+            integrationEvent.Currency,
+            integrationEvent.Lines.Select(l => (l.ProductId, l.Quantity, l.UnitPrice)),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
-            new
-            {
-                integrationEvent.OrderId,
-                integrationEvent.CustomerId,
-                ErasedUnder = ErasedUnderJson(integrationEvent.ErasedUnder),
-                Currency = currency,
-                TotalAmount = currency is null ? (decimal?)null : integrationEvent.TotalAmount,
-                integrationEvent.OccurredAt,
-                Now = clock.GetUtcNow(),
-                Lines = LinesJson(integrationEvent.Lines.Select(l => (l.ProductId, l.Quantity, l.UnitPrice)))
-            },
             ct);
-    }
+
+    public Task HandleAsync(V2.OrderConfirmed integrationEvent, CancellationToken ct) =>
+        LinedAsync(
+            ConfirmedSql,
+            integrationEvent.OrderId,
+            integrationEvent.CustomerId,
+            integrationEvent.TotalAmount,
+            integrationEvent.Currency,
+            integrationEvent.Lines.Select(l =>
+                (l.ProductId, WholeQuantity.Of(l.Quantity, nameof(V2.OrderConfirmed)), l.UnitPrice)),
+            integrationEvent.ErasedUnder,
+            integrationEvent.OccurredAt,
+            ct);
 
     public Task HandleAsync(OrderCancelled integrationEvent, CancellationToken ct) =>
         AttributeAsync(
@@ -470,6 +473,41 @@ public sealed class OrderProjection(
                 Now = clock.GetUtcNow()
             },
             ct);
+
+    /// <summary>The write of the two events that carry the lines, whichever version each arrived in.</summary>
+    private Task LinedAsync(
+        string sql,
+        Guid orderId,
+        Guid customerId,
+        decimal totalAmount,
+        string? eventCurrency,
+        IEnumerable<(Guid ProductId, int Quantity, decimal UnitPrice)> lines,
+        IReadOnlyList<Guid>? erasedUnder,
+        DateTimeOffset occurredAt,
+        CancellationToken ct)
+    {
+        // CK_Orders_Total holds the pair together, so a currency that cannot be stored takes its total with it.
+        string? currency = CurrencyOf(eventCurrency, orderId);
+
+        return AttributeAsync(
+            sql,
+            orderId,
+            customerId,
+            erasedUnder,
+            occurredAt,
+            new
+            {
+                OrderId = orderId,
+                CustomerId = customerId,
+                ErasedUnder = ErasedUnderJson(erasedUnder),
+                Currency = currency,
+                TotalAmount = currency is null ? (decimal?)null : totalAmount,
+                OccurredAt = occurredAt,
+                Now = clock.GetUtcNow(),
+                Lines = LinesJson(lines)
+            },
+            ct);
+    }
 
     /// <summary>An Ordering event's write, then the owner it left, which a disagreeing event never moves.</summary>
     private async Task AttributeAsync(

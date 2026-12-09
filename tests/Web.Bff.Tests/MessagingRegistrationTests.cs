@@ -13,17 +13,20 @@ using Microsoft.Extensions.Options;
 using Shouldly;
 using Web.Bff.Messaging;
 using Xunit;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Web.Bff.Tests;
 
 /// <summary>The production helper composes under the in-memory transport the harness swaps in.</summary>
 public sealed class MessagingRegistrationTests
 {
-    /// <summary>ADR-051's ten events, the BFF's row in §3.2's Consumes column.</summary>
+    /// <summary>ADR-051's events in every version consumed, the BFF's row in §3.2's Consumes column.</summary>
     public static readonly Type[] Consumed =
     [
         typeof(OrderPlaced),
+        typeof(V2.OrderPlaced),
         typeof(OrderConfirmed),
+        typeof(V2.OrderConfirmed),
         typeof(OrderCancelled),
         typeof(PaymentAuthorised),
         typeof(PaymentActionRequired),

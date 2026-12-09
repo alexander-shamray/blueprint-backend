@@ -22,12 +22,13 @@ COLUMNS = ("publishes", "consumes", "accepts")
 HEADER = "| Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |"
 
 # What the code says, each read where the registration lives (§9.3, §9.4, §9.6).
-TO_CONTRACT = re.compile(r"private static (\w+) ToContract\(")
-BOUND_EVENT = re.compile(r"ConfigureConsumer<\s*IntegrationEventConsumer<\s*(\w+)\s*>\s*>")
+# The table names a message without its version, so `V2.OrderPlaced` is read as `OrderPlaced` (ADR-281).
+TO_CONTRACT = re.compile(r"private static (?:\w+\.)*(\w+) ToContract\(")
+BOUND_EVENT = re.compile(r"ConfigureConsumer<\s*IntegrationEventConsumer<\s*(?:\w+\.)*(\w+)\s*>\s*>")
 STATE_MACHINE = re.compile(r"MassTransitStateMachine<\s*(\w+)\s*>")
-SAGA_EVENT = re.compile(r"public Event<(\w+)> \w+ \{")
+SAGA_EVENT = re.compile(r"public Event<(?:\w+\.)*(\w+)> \w+ \{")
 BOUND_SAGA = re.compile(r"ConfigureSaga<\s*(\w+)\s*>")
-BOUND_COMMAND = re.compile(r"ConfigureConsumer<\s*CommandConsumer<\s*(\w+)\s*,")
+BOUND_COMMAND = re.compile(r"ConfigureConsumer<\s*CommandConsumer<\s*(?:\w+\.)*(\w+)\s*,")
 NAMED = re.compile(r"`(\w+)`")
 ROW_NAME = re.compile(r"^\*\*([\w.]+)\*\*")
 OWED_LINE = re.compile(r"^([\w.]+) (publishes|consumes|accepts) (\w+) (#\d+)$")

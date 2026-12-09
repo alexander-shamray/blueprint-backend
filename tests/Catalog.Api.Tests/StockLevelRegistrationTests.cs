@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
+using V2 = Common.Contracts.Inventory.V2;
 
 namespace Catalog.Api.Tests;
 
@@ -12,7 +13,7 @@ namespace Catalog.Api.Tests;
 public class StockLevelRegistrationTests
 {
     [Fact]
-    public void Catalog_binds_exactly_the_one_consumer_in_its_consumes_column()
+    public void Catalog_binds_exactly_the_one_event_in_its_consumes_column_in_both_versions()
     {
         ServiceCollection services = new();
 
@@ -31,8 +32,12 @@ public class StockLevelRegistrationTests
             .Select(d => d.ImplementationType ?? d.ServiceType)
             .Distinct()
             .ShouldBe(
-                [typeof(IntegrationEventConsumer<StockLevelChanged>)],
-                "§3.2 gives Catalog one Consumes cell, StockLevelChanged, and a second consumer here is a " +
+                [
+                    typeof(IntegrationEventConsumer<StockLevelChanged>),
+                    typeof(IntegrationEventConsumer<V2.StockLevelChanged>)
+                ],
+                ignoreOrder: true,
+                "§3.2 gives Catalog one Consumes cell, StockLevelChanged, and another event here is a " +
                 "subscription the table does not give it");
     }
 }

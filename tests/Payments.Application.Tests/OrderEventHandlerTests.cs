@@ -6,6 +6,7 @@ using Payments.Application.Orders.RecordOrderPlaced;
 using Payments.Application.Privacy;
 using Shouldly;
 using Xunit;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Payments.Application.Tests;
 
@@ -51,6 +52,30 @@ public class OrderEventHandlerTests
         dispatcher.Sent
             .ShouldHaveSingleItem()
             .ShouldBe(new RecordOrderPlacedCommand(order, customer, 42.10m, "EUR", Occurred, []));
+    }
+
+    [Fact]
+    public async Task Version_2_records_the_total_and_not_the_larger_authorisation_amount()
+    {
+        RecordingDispatcher dispatcher = new();
+        Erased erased = new(true);
+        Guid order = Guid.CreateVersion7();
+        Guid customer = Guid.CreateVersion7();
+        Guid request = Guid.CreateVersion7();
+
+        await new OrderPlacedHandler(dispatcher, erased).HandleAsync(
+            PlacedV2(order, customer, [request]),
+            TestContext.Current.CancellationToken);
+
+        RecordOrderPlacedCommand recorded = dispatcher.Sent[0].ShouldBeOfType<RecordOrderPlacedCommand>();
+        recorded.OrderId.ShouldBe(order);
+        recorded.CustomerId.ShouldBe(customer);
+        recorded.TotalAmount.ShouldBe(42.10m, "the saga asks for the total (ADR-281)");
+        recorded.Currency.ShouldBe("EUR");
+        recorded.PlacedAt.ShouldBe(Occurred);
+        recorded.ErasedUnder.ShouldBe([request]);
+        erased.PlacedAfter.ShouldHaveSingleItem().ShouldBe([request]);
+        dispatcher.Sent[1].ShouldBe(new EndErasedOrderCommand(order, customer));
     }
 
     [Fact]
@@ -118,6 +143,20 @@ public class OrderEventHandlerTests
         TotalAmount = 42.10m,
         Currency = "EUR",
         Lines = [new PlacedLine(Guid.CreateVersion7(), 1, 42.10m)],
+        ErasedUnder = erasedUnder
+    };
+
+    private static V2.OrderPlaced PlacedV2(Guid order, Guid customer, IReadOnlyList<Guid> erasedUnder) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = order,
+        OccurredAt = Occurred,
+        OrderId = order,
+        CustomerId = customer,
+        TotalAmount = 42.10m,
+        AuthorisationAmount = 46.31m,
+        Currency = "EUR",
+        Lines = [new V2.PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 1.25m, 33.68m)],
         ErasedUnder = erasedUnder
     };
 

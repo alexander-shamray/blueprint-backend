@@ -6,6 +6,7 @@ using Inventory.Application.Reservations.ReleaseStock;
 using Inventory.Application.Reservations.ReserveStock;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
+using V2 = Common.Contracts.Inventory.V2;
 
 namespace Inventory.Infrastructure.Messaging;
 
@@ -41,6 +42,22 @@ public sealed class ReserveStockMapper : ICommandMessageMapper<ReserveStock, Res
             message.OrderId,
             [.. message.Lines.Select(l => new ReservationLine(new ProductId(l.ProductId), l.Quantity))]);
     }
+}
+
+/// <summary>Version 1's refusals over the same lines, once each quantity is known to be whole (ADR-281).</summary>
+public sealed class ReserveStockV2Mapper : ICommandMessageMapper<V2.ReserveStock, ReserveStockCommand>
+{
+    private readonly ReserveStockMapper _whole = new();
+
+    public ReserveStockCommand Map(V2.ReserveStock message) =>
+        _whole.Map(
+            new ReserveStock(
+                message.OrderId,
+                [
+                    .. (message.Lines ?? []).Select(l => l is null
+                        ? null!
+                        : new StockLine(l.ProductId, WholeQuantity.Of(l.Quantity, nameof(V2.ReserveStock))))
+                ]));
 }
 
 public sealed class ReleaseStockMapper : ICommandMessageMapper<ReleaseStock, ReleaseStockCommand>

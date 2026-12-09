@@ -1,4 +1,5 @@
 using System.Net.Security;
+using Common.Application;
 using Common.Contracts;
 using Common.Contracts.Catalog.V1;
 using Common.Contracts.Ordering.V1;
@@ -12,6 +13,7 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Web.Bff.Persistence;
 using Web.Bff.Privacy;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Web.Bff.Messaging;
 
@@ -52,7 +54,9 @@ public static class DependencyInjection
 
             // Registering and binding are two statements and both are needed.
             x.AddConsumer<IntegrationEventConsumer<OrderPlaced>>();
+            x.AddConsumer<IntegrationEventConsumer<V2.OrderPlaced>>();
             x.AddConsumer<IntegrationEventConsumer<OrderConfirmed>>();
+            x.AddConsumer<IntegrationEventConsumer<V2.OrderConfirmed>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentAuthorised>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentActionRequired>>();
@@ -80,8 +84,14 @@ public static class DependencyInjection
                     EventsQueue,
                     e =>
                     {
-                        // Bare, with no redelivery: no handler meets a wait, and none maps a command (§9.8).
-                        e.UseMessageRetry(RetryPolicy.Standard);
+                        // No redelivery, as no handler meets a wait (§9.8).
+                        e.UseMessageRetry(r =>
+                        {
+                            // A fraction this release cannot store stays one on every attempt (§9.8, ADR-281).
+                            r.Ignore<ContractMappingException>();
+
+                            RetryPolicy.Standard(r);
+                        });
 
                         // The inbox around the in-memory outbox, so its row commits after the flush (§9.8).
                         e.UseInboxAndInMemoryOutbox(context);
@@ -92,9 +102,15 @@ public static class DependencyInjection
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderPlaced>>(
                             context,
                             ByOrder<OrderPlaced>(byOrder, m => m.OrderId));
+                        e.ConfigureConsumer<IntegrationEventConsumer<V2.OrderPlaced>>(
+                            context,
+                            ByOrder<V2.OrderPlaced>(byOrder, m => m.OrderId));
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderConfirmed>>(
                             context,
                             ByOrder<OrderConfirmed>(byOrder, m => m.OrderId));
+                        e.ConfigureConsumer<IntegrationEventConsumer<V2.OrderConfirmed>>(
+                            context,
+                            ByOrder<V2.OrderConfirmed>(byOrder, m => m.OrderId));
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(
                             context,
                             ByOrder<OrderCancelled>(byOrder, m => m.OrderId));

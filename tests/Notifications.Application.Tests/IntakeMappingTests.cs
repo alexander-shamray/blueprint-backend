@@ -7,6 +7,7 @@ using Notifications.Application.Privacy;
 using Notifications.Application.Rendering;
 using Shouldly;
 using Xunit;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Notifications.Application.Tests;
 
@@ -82,6 +83,73 @@ public class IntakeMappingTests
                     Currency = "GBP"
                 },
                 new OrderFact(confirmed.CustomerId, Cancellation: null)));
+    }
+
+    [Fact]
+    public async Task Version_2_of_OrderPlaced_owes_the_same_notice()
+    {
+        V2.OrderPlaced placed = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = Guid.CreateVersion7(),
+            OccurredAt = At,
+            OrderId = Guid.CreateVersion7(),
+            CustomerId = Guid.CreateVersion7(),
+            TotalAmount = 99.5m,
+            AuthorisationAmount = 120m,
+            Currency = "GBP",
+            Lines = [],
+            ErasedUnder = []
+        };
+
+        await new OrderPlacedHandler(Intake()).HandleAsync(placed, TestContext.Current.CancellationToken);
+
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(
+            new RecordNotificationCommand(
+                placed.MessageId,
+                placed.CorrelationId,
+                TemplateKeys.OrderPlaced,
+                new NotificationParameters
+                {
+                    OrderId = placed.OrderId,
+                    OccurredAt = At,
+                    Amount = 99.5m,
+                    Currency = "GBP"
+                },
+                new OrderFact(placed.CustomerId, Cancellation: null, placed.ErasedUnder)));
+    }
+
+    [Fact]
+    public async Task Version_2_of_OrderConfirmed_owes_the_same_notice()
+    {
+        V2.OrderConfirmed confirmed = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = Guid.CreateVersion7(),
+            OccurredAt = At,
+            OrderId = Guid.CreateVersion7(),
+            CustomerId = Guid.CreateVersion7(),
+            TotalAmount = 99.5m,
+            Currency = "GBP",
+            Lines = [],
+            ErasedUnder = []
+        };
+
+        await new OrderConfirmedHandler(Intake()).HandleAsync(confirmed, TestContext.Current.CancellationToken);
+
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(
+            new RecordNotificationCommand(
+                confirmed.MessageId,
+                confirmed.CorrelationId,
+                TemplateKeys.OrderConfirmed,
+                new NotificationParameters
+                {
+                    OrderId = confirmed.OrderId,
+                    OccurredAt = At,
+                    Amount = 99.5m,
+                    Currency = "GBP"
+                },
+                new OrderFact(confirmed.CustomerId, Cancellation: null, confirmed.ErasedUnder)));
     }
 
     [Fact]

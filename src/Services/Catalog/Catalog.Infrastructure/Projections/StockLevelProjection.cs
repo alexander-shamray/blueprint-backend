@@ -3,6 +3,7 @@ using Catalog.Application.Products.GetProduct;
 using Common.Application;
 using Common.Contracts.Inventory.V1;
 using Dapper;
+using V2 = Common.Contracts.Inventory.V2;
 
 namespace Catalog.Infrastructure.Projections;
 
@@ -12,7 +13,8 @@ namespace Catalog.Infrastructure.Projections;
 /// projection out of the write transaction.
 /// </remarks>
 public sealed class StockLevelProjection(IDbConnectionFactory connections, IProductReadCache cache)
-    : IIntegrationEventHandler<StockLevelChanged>
+    : IIntegrationEventHandler<StockLevelChanged>,
+      IIntegrationEventHandler<V2.StockLevelChanged>
 {
     // HOLDLOCK, or two first deliveries both take NOT MATCHED; the guard is strict, as §6.6's price upsert's is.
     private const string UpsertSql =
@@ -27,18 +29,36 @@ public sealed class StockLevelProjection(IDbConnectionFactory connections, IProd
             UPDATE SET QuantityAvailable = @QuantityAvailable, AsOf = @OccurredAt;
         """;
 
-    public async Task HandleAsync(StockLevelChanged integrationEvent, CancellationToken ct)
+    public Task HandleAsync(StockLevelChanged integrationEvent, CancellationToken ct) =>
+        UpsertAsync(
+            integrationEvent.ProductId,
+            integrationEvent.QuantityAvailable,
+            integrationEvent.OccurredAt,
+            ct);
+
+    public Task HandleAsync(V2.StockLevelChanged integrationEvent, CancellationToken ct) =>
+        UpsertAsync(
+            integrationEvent.ProductId,
+            WholeQuantity.Of(integrationEvent.QuantityAvailable, nameof(V2.StockLevelChanged)),
+            integrationEvent.OccurredAt,
+            ct);
+
+    private async Task UpsertAsync(
+        Guid productId,
+        int quantityAvailable,
+        DateTimeOffset occurredAt,
+        CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
 
         await connection.ExecuteAsync(
             new CommandDefinition(
                 UpsertSql,
-                new { integrationEvent.ProductId, integrationEvent.QuantityAvailable, integrationEvent.OccurredAt },
+                new { ProductId = productId, QuantityAvailable = quantityAvailable, OccurredAt = occurredAt },
                 cancellationToken: ct));
 
         // After the upsert in this one handler, so no read refills the cache from the old row (§8.4's ordering
         // question); a redelivery whose MERGE changed nothing still drops the key, which is what retries a lost drop.
-        await cache.InvalidateAsync(integrationEvent.ProductId, ct);
+        await cache.InvalidateAsync(productId, ct);
     }
 }

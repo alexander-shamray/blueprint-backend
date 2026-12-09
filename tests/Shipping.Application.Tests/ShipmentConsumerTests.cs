@@ -8,6 +8,7 @@ using Shipping.Application.Shipments;
 using Shipping.Domain.Shipments;
 using Shouldly;
 using Xunit;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Shipping.Application.Tests;
 
@@ -209,6 +210,31 @@ public class ShipmentConsumerTests
             .HandleAsync(cancelled, TestContext.Current.CancellationToken);
 
         cancelledDispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new VoidShipmentCommand(cancelled.OrderId));
+    }
+
+    [Fact]
+    public async Task Version_2_of_the_confirmation_creates_the_same_shipment()
+    {
+        Guid request = Guid.CreateVersion7();
+        V2.OrderConfirmed confirmed = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = Guid.CreateVersion7(),
+            OccurredAt = Now,
+            OrderId = Order(),
+            CustomerId = Guid.CreateVersion7(),
+            TotalAmount = 42.10m,
+            Currency = "EUR",
+            Lines = [new V2.ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 1.25m, 33.68m)],
+            ErasedUnder = [request]
+        };
+        RecordingDispatcher dispatcher = new();
+
+        await new OrderConfirmedHandler(dispatcher).HandleAsync(confirmed, TestContext.Current.CancellationToken);
+
+        CreateShipmentCommand created = dispatcher.Sent.ShouldHaveSingleItem().ShouldBeOfType<CreateShipmentCommand>();
+        created.OrderId.ShouldBe(confirmed.OrderId);
+        created.ErasedUnder.ShouldBe([request]);
     }
 
     private sealed class FakeShipments : IShipmentRepository

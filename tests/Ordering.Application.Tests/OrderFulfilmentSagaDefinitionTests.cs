@@ -47,6 +47,7 @@ public class OrderFulfilmentSagaDefinitionTests
 
             // AwaitingConfirmation is the door entered with an OrderConfirmed still outstanding.
             nameof(saga.OrderConfirmed),
+            nameof(saga.OrderConfirmedV2),
             $"{nameof(saga.ReleaseTimeout)}.Received",
 
             // The exit that ends the payment wait a cancellation from AwaitingPayment leaves armed.
@@ -57,6 +58,7 @@ public class OrderFulfilmentSagaDefinitionTests
         string[] notReachableHere =
         [
             nameof(saga.OrderPlaced),
+            nameof(saga.OrderPlacedV2),
             nameof(saga.ShipmentDispatched),
             $"{nameof(saga.StockTimeout)}.Received",
             $"{nameof(saga.ConfirmationTimeout)}.Received",
@@ -126,6 +128,7 @@ public class OrderFulfilmentSagaDefinitionTests
             saga.AwaitingConfirmation,
             [
                 nameof(saga.OrderConfirmed),
+                nameof(saga.OrderConfirmedV2),
                 nameof(saga.OrderCancelled),
                 nameof(saga.ShipmentDispatched),
                 nameof(saga.StockReleased),
@@ -138,6 +141,7 @@ public class OrderFulfilmentSagaDefinitionTests
             saga.Confirmed,
             [
                 nameof(saga.OrderConfirmed),
+                nameof(saga.OrderConfirmedV2),
                 nameof(saga.OrderCancelled),
                 nameof(saga.ShipmentDispatched),
                 nameof(saga.StockReleased),

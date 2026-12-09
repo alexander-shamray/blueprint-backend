@@ -147,6 +147,18 @@ class TableAgainstCode(Fixture):
         self.assertIn("§3.2's Ordering row accepts CancelOrder and the code does not", problems)
         self.assertIn("Ordering's code accepts ConfirmOrder and §3.2's Ordering row does not say so", problems)
 
+    def test_a_version_named_through_an_alias_is_read_by_its_name(self) -> None:
+        # The table names no version, so a host left on a later one alone still has its row (ADR-281).
+        ordering = "src/Services/Ordering/Ordering.Infrastructure/Messaging/"
+        self.edit(ordering + "OrderFulfilmentSaga.cs", "Event<OrderPlaced>", "Event<OrderingV2.OrderPlaced>")
+        self.edit(ordering + "DependencyInjection.cs", "<CommandConsumer<CancelOrder,",
+                  "<CommandConsumer<V2.CancelOrder,")
+        self.edit("src/BFF/Web.Bff/Messaging/DependencyInjection.cs", "<OrderPlaced>", "<V2.OrderPlaced>")
+        self.edit("src/Services/Ordering/Ordering.Application/Integration/OrderingIntegrationEventMapper.cs",
+                  "static OrderPlaced ", "static V2.OrderPlaced ")
+
+        self.assertEqual(self.check(), [])
+
     def test_a_binding_wrapped_inside_its_generic_is_still_read(self) -> None:
         # Past 120 columns the type argument goes below its `<`, as the style guide's wrapping allows.
         path = "src/Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs"
