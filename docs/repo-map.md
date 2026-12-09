@@ -420,12 +420,13 @@ deploy/compose/              §14.1's model, laid out in its `README.md`: one
                              too
 deploy/helm/                 §15.3's charts. `common/` is a LIBRARY chart
                              holding every template once, and a deployable's
-                             chart is values plus one-line includes. Two
-                             carry a template of their own: the gateway's
-                             `edge-config.yaml`, for the two keys no service
-                             has, and Payments' `capabilities.yaml`, which
-                             refuses the one capability its host registers
-                             unconditionally. `platform/` is the umbrella.
+                             chart is values plus one-line includes. Where a
+                             chart needs more it carries a template of its own:
+                             the gateway's, for which see §15.3 and, for its
+                             route switch, §10.2, or a `capabilities.yaml`,
+                             which refuses values the library would render and
+                             that release must not run on. `platform/` is the
+                             umbrella.
                              `smoke.sh` renders every chart but the library,
                              which renders nothing, and asserts what comes
                              out — it reaches no cluster, and says so
