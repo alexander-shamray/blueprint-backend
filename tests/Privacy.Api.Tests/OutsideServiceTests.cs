@@ -11,6 +11,7 @@ using RabbitMQ.Client.Events;
 using RabbitMQ.Client.Exceptions;
 using Shouldly;
 using Xunit;
+using V2 = Common.Contracts.Ordering.V2;
 
 namespace Privacy.Api.Tests;
 
@@ -48,6 +49,31 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
 
             await EventuallyAsync(() => received.Earned.Contains(confirmed.OrderId), "its own event came back to it");
             received.Confirmed.ShouldContain(confirmed.OrderId);
+        });
+    }
+
+    [Fact]
+    public async Task It_hears_version_2_of_the_event_on_the_same_grant()
+    {
+        await RunAsync(new Received(), async (_, received) =>
+        {
+            OrderConfirmed shape = Confirmed();
+            await PublishAsOrderingAsync(new V2.OrderConfirmed
+            {
+                MessageId = shape.MessageId,
+                CorrelationId = shape.CorrelationId,
+                OccurredAt = shape.OccurredAt,
+                OrderId = shape.OrderId,
+                CustomerId = shape.CustomerId,
+                TotalAmount = shape.TotalAmount,
+                Currency = shape.Currency,
+                Lines = [],
+                ErasedUnder = []
+            });
+
+            await EventuallyAsync(
+                () => received.Confirmed.Contains(shape.OrderId),
+                "the example names both versions, so a copy of it outlives the change of version (ADR-281)");
         });
     }
 
@@ -160,7 +186,8 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
         }
     }
 
-    private async Task PublishAsOrderingAsync(OrderConfirmed confirmed)
+    private async Task PublishAsOrderingAsync<T>(T confirmed)
+        where T : class
     {
         const string owner = "ordering";
         UriBuilder broker = new(_broker) { UserName = $"{owner}-svc", Password = $"local-dev-{owner}" };
@@ -239,8 +266,15 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
         }
     }
 
-    public sealed class ConfirmedConsumer(Received received) : IConsumer<OrderConfirmed>
+    public sealed class ConfirmedConsumer(Received received)
+        : IConsumer<OrderConfirmed>, IConsumer<V2.OrderConfirmed>
     {
+        public Task Consume(ConsumeContext<V2.OrderConfirmed> context)
+        {
+            received.Confirmed.Add(context.Message.OrderId);
+            return Task.CompletedTask;
+        }
+
         public async Task Consume(ConsumeContext<OrderConfirmed> context)
         {
             received.Fail(nameof(OrderConfirmed));

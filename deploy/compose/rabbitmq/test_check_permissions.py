@@ -1669,12 +1669,16 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
                 self.assertEqual([], self.judge(definitions))
 
     def test_a_part_granted_by_halves(self):
-        event, own = self.CONFIRMED, "Loyalty.Anything:Anything"
-        consuming, publishing = f"consuming `{event}`", "publishing events of its own"
+        own, publishing = "Loyalty.Anything:Anything", "publishing events of its own"
+        # Both versions, which the example names so that a copy of it outlives the change of version (ADR-281).
+        consumed = [case for version in ("V1", "V2")
+                    for event in [self.CONFIRMED.replace("V1", version)]
+                    for name in [f"|{self.ORDERING.replace('V1', version)}OrderConfirmed"]
+                    for case in [("configure", f"{name}$", event, f"consuming `{event}`"),
+                                 ("read", f"{name}$", event, f"consuming `{event}`"),
+                                 ("read", f"{name}--$", f"MassTransit:Fault--{event}--", f"consuming `{event}`")]]
         cases = [
-            ("configure", rf"|{self.ORDERING}OrderConfirmed$", event, consuming),
-            ("read", rf"|{self.ORDERING}OrderConfirmed$", event, consuming),
-            ("read", rf"|{self.ORDERING}OrderConfirmed--$", f"MassTransit:Fault--{event}--", consuming),
+            *consumed,
             ("configure", r"|Loyalty\.", own, publishing),
             ("write", r"|Loyalty\.", own, publishing),
             ("read", r"|Loyalty\.", own, publishing),
