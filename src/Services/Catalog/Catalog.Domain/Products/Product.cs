@@ -451,7 +451,7 @@ public sealed class Product : AggregateRoot<ProductId>
             throw new DomainException("A product's shelf life margin must be whole days within its bound.");
     }
 
-    // A margin as long as the shelf life keeps every batch off sale; neither bounds the other where no life is stated.
+    // Neither bounds the other where no shelf life is stated (ADR-299).
     private static void GuardMarginWithinShelfLife(int marginDays, int? shelfLifeDays)
     {
         if (shelfLifeDays is { } days && marginDays >= days)
