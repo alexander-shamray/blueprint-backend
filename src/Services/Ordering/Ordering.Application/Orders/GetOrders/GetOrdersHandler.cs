@@ -47,20 +47,7 @@ public sealed class GetOrdersHandler(IDbConnectionFactory connections, ICurrentU
     private const string WithBuyer =
         $"""
         {Columns},
-            CustomerId     = o.CustomerId,
-            Line1          = o.ShipToLine1,
-            Line2          = o.ShipToLine2,
-            City           = o.ShipToCity,
-            PostalCode     = o.ShipToPostalCode,
-            Country        = o.ShipToCountry,
-            Apartment      = o.ShipToApartment,
-            Entrance       = o.ShipToEntrance,
-            Floor          = o.ShipToFloor,
-            EntryCode      = o.ShipToEntryCode,
-            CourierComment = o.ShipToCourierComment,
-            LeaveAtDoor    = o.ShipToLeaveAtDoor,
-            Latitude       = o.ShipToLatitude,
-            Longitude      = o.ShipToLongitude
+        {ShipToColumns.Select}
         FROM ordering.OrderSummaries s
         LEFT JOIN ordering.Orders o
             ON o.Id = s.OrderId
