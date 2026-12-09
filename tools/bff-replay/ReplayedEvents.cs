@@ -25,7 +25,7 @@ public static class ReplayedEvents
         typeof(ProductPublished)
     ];
 
-    /// <summary>The share a publisher owns, selected by the namespace its name gives, in every version (§9.2).</summary>
+    /// <summary>The share a publisher owns, by the namespace its name gives, in every version (§9.2).</summary>
     public static IReadOnlyList<Type> PublishedBy(Publisher publisher) =>
         [.. Types.Where(type => type.Namespace!.StartsWith(publisher.ContractNamespace, StringComparison.Ordinal))];
 }

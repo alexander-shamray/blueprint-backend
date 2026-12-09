@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Common.Infrastructure.Persistence;
 
 /// <summary>An <c>int</c> column this release still reads once the next has made it a decimal (ADR-281).</summary>
-/// <remarks>EF's own mapping asks for <c>GetInt32</c>, which refuses a decimal column however whole its value.</remarks>
+/// <remarks>EF's own mapping asks for <c>GetInt32</c>, which refuses any decimal column (§7.4).</remarks>
 public sealed class QuantityTypeMapping : IntTypeMapping
 {
     private static readonly MethodInfo GetValue =
