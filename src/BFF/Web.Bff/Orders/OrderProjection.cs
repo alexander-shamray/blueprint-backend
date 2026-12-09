@@ -473,7 +473,6 @@ public sealed class OrderProjection(
             },
             ct);
 
-    /// <summary>The write of the two events that carry the lines, whichever version each arrived in.</summary>
     // The column holds this many places and would round a finer one without a word, so §9.8's error queue
     // takes it, as ReserveStockV2Mapper's refusal does (ADR-282).
     private static decimal Exact(decimal quantity) =>
@@ -481,6 +480,7 @@ public sealed class OrderProjection(
             ? quantity
             : throw new ContractMappingException($"A line's quantity of {quantity} is finer than any unit allows.");
 
+    /// <summary>The write of the two events that carry the lines, whichever version each arrived in.</summary>
     private Task LinedAsync(
         string sql,
         Guid orderId,
