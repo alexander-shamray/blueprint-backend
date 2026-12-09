@@ -28,7 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- CoverProductListingIndexes' two shapes, which a test re-declaring an included column runs around it. -->
+    <!-- The listing indexes' hand-written shapes, which a test re-declaring an included column runs around it. -->
     <InternalsVisibleTo Include="Catalog.Api.Tests" />
   </ItemGroup>
 
