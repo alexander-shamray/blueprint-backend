@@ -8,8 +8,10 @@ operator sets or lifts `SuspendedByOperator` on any seller's published product
 that is not withdrawn, bound or unbound, and one with no seller. The handler
 asks the claim as well as the route's policy, as
 [§11.4](../11-identity-authorization.md) asks of a permission that overrides
-ownership, so a caller without it is answered `product.not_found`, as a
-stranger is. The source's route is unchanged: `catalog:write` and
+ownership: the route answers a caller without it 403, and the handler answers
+`product.not_found`, as to a stranger, only one that reaches it without the
+claim, past a route whose policy was dropped. The source's route is unchanged:
+`catalog:write` and
 [ADR-074](ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)'s
 check. Both routes still refuse a draft as `product.draft`, and only the
 source's refuses a bound product
