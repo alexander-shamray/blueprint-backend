@@ -3,13 +3,24 @@ using Common.Application;
 
 namespace Catalog.Application.Products.SetSuspension;
 
-/// <summary>Loads, checks the caller owns a published product (§11.4), and lets the aggregate set the flag.</summary>
+/// <summary>
+/// Loads a published product the caller may suspend on the command's side, and lets the aggregate set the flag: the
+/// source's on the caller's own (§11.4), the operator's on any seller's (ADR-301).
+/// </summary>
 public sealed class SetSuspensionHandler(IProductRepository products, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<SetSuspensionCommand, Result>
 {
+    /// <summary>
+    /// <c>CatalogPermissions.Admin</c>'s claim, spelled here since Application cannot reference Api; a Catalog.Api
+    /// test holds the two equal (§11.4).
+    /// </summary>
+    public const string OperatorPermission = "catalog:admin";
+
     public async Task<Result> HandleAsync(SetSuspensionCommand command, CancellationToken ct)
     {
-        Result<Product> loaded = await ProductOwnership.WritableAsync(products, currentUser, command.ProductId, ct);
+        Result<Product> loaded = command.Side == SuspensionSide.Operator
+            ? await ProductOwnership.OverriddenAsync(products, currentUser, OperatorPermission, command.ProductId, ct)
+            : await ProductOwnership.WritableAsync(products, currentUser, command.ProductId, ct);
         if (loaded.IsFailure)
             return Result.Failure(loaded.Error);
 

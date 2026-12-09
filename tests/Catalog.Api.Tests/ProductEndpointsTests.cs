@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Catalog.Application.Products.SetSuspension;
 using Catalog.TestSupport;
 using Common.Application;
 using Microsoft.AspNetCore.Authentication;
@@ -571,15 +572,20 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         int MinimumRemainingShelfLifeDays,
         string[] Barcodes);
 
-    /// <summary>A body put under the product, as <paramref name="caller"/> holding <c>catalog:write</c>.</summary>
-    private async Task<HttpResponseMessage> PutAsync(Guid id, string path, object body, Guid? caller = null)
+    /// <summary>A body put under the product, as <paramref name="caller"/> holding those permissions.</summary>
+    private async Task<HttpResponseMessage> PutAsync(
+        Guid id,
+        string path,
+        object body,
+        Guid? caller = null,
+        string permissions = CatalogPermissions.Write)
     {
         using HttpRequestMessage request = new(HttpMethod.Put, $"/v1/catalog/products/{id}/{path}")
         {
             Content = JsonContent.Create(body)
         };
         request.Headers.Add(TestAuthHandler.UserHeader, (caller ?? _seller).ToString());
-        request.Headers.Add(TestAuthHandler.PermissionsHeader, CatalogPermissions.Write);
+        request.Headers.Add(TestAuthHandler.PermissionsHeader, permissions);
 
         return await _client.SendAsync(request, TestContext.Current.CancellationToken);
     }
@@ -842,7 +848,12 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         return await _client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    private sealed record OwnDraftDto(Guid ProductId, decimal? Amount, string Status, bool SuspendedByOperator);
+    private sealed record OwnDraftDto(
+        Guid ProductId,
+        decimal? Amount,
+        string Status,
+        bool SuspendedByOperator,
+        bool SuspendedBySource);
 
     [Fact]
     public async Task A_draft_is_in_neither_public_read_until_its_seller_prices_and_publishes_it()
@@ -893,7 +904,13 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         HttpResponseMessage published = await PublishAsync("Walnut desk");
         Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
 
-        (await PutAsync(id, "suspensions/operator", new { CommandId = Guid.CreateVersion7(), Suspended = true }))
+        // An operator, who sells nothing, under catalog:admin alone: the route checks no owner (ADR-301).
+        (await PutAsync(
+                id,
+                "suspensions/operator",
+                new { CommandId = Guid.CreateVersion7(), Suspended = true },
+                Guid.CreateVersion7(),
+                CatalogPermissions.Admin))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         OwnDraftDto own = (await (await GetOwnAsync(_seller, $"/{id}")).Content
@@ -913,6 +930,36 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
             .ShouldContain("\"code\":\"product.owned_by_source\"");
         (await PutAsync(id, "suspensions/source", new { CommandId = Guid.CreateVersion7() }))
             .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public void The_operators_claim_the_handler_asks_is_the_one_its_route_requires()
+    {
+        // Two spellings of one name, since Application cannot reference Api (§11.4): this is what keeps them one.
+        SetSuspensionHandler.OperatorPermission.ShouldBe(CatalogPermissions.Admin);
+    }
+
+    [Fact]
+    public async Task The_operators_route_refuses_the_seller_whose_product_it_is()
+    {
+        HttpResponseMessage published = await PublishAsync("Walnut desk");
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+
+        // catalog:write is the seller's, so it reaches the source's flag and never the operator's (ADR-301).
+        (await PutAsync(id, "suspensions/operator", new { CommandId = Guid.CreateVersion7(), Suspended = true }))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await PutAsync(
+                id,
+                "suspensions/source",
+                new { CommandId = Guid.CreateVersion7(), Suspended = true },
+                Guid.CreateVersion7(),
+                CatalogPermissions.Admin))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        OwnDraftDto own = (await (await GetOwnAsync(_seller, $"/{id}")).Content
+            .ReadFromJsonAsync<OwnDraftDto>(TestContext.Current.CancellationToken)).ShouldNotBeNull();
+        own.SuspendedByOperator.ShouldBeFalse();
+        own.SuspendedBySource.ShouldBeFalse();
     }
 
     [Fact]
