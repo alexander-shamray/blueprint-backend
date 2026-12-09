@@ -64,7 +64,7 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
                     .Property(l => l.ProductId)
                     .HasConversion(id => id.Value, value => new ProductId(value));
                 lines.HasKey("OrderId", nameof(ReservationLine.ProductId));
-                lines.Property(l => l.Quantity).IsRequired().HasQuantityMapping();
+                lines.Property(l => l.Quantity).IsRequired().HasQuantityPrecision();
             });
         builder.Navigation(r => r.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
     }

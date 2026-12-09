@@ -297,8 +297,9 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(4100)")
                         .HasDefaultValue("");
 
-                    b.Property<int>("QuantityAvailable")
-                        .HasColumnType("int");
+                    b.Property<decimal>("QuantityAvailable")
+                        .HasPrecision(19, 3)
+                        .HasColumnType("decimal(19,3)");
 
                     b.HasKey("ProductId");
 

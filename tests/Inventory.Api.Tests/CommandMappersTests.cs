@@ -116,17 +116,17 @@ public sealed class CommandMappersTests
     }
 
     [Fact]
-    public void A_whole_version_2_reserve_maps_to_the_command_version_1_maps_to()
+    public void A_fractional_version_2_reserve_maps_to_its_command()
     {
         ReserveStockCommand command =
-            new ReserveStockV2Mapper().Map(new V2.ReserveStock(Order, [new V2.StockLine(Product, 2.000m)]));
+            new ReserveStockV2Mapper().Map(new V2.ReserveStock(Order, [new V2.StockLine(Product, 1.25m)]));
 
         command.OrderId.ShouldBe(Order);
         command.Lines.ShouldHaveSingleItem().ProductId.Value.ShouldBe(Product);
-        command.Lines[0].Quantity.ShouldBe(2);
+        command.Lines[0].Quantity.ShouldBe(1.25m);
     }
 
-    /// <summary>Each version 2 reserve refused, by name; the last is refused for its fraction alone.</summary>
+    /// <summary>Each version 2 reserve refused, by name; the last for a place the column would round away.</summary>
     private static readonly Dictionary<string, V2.ReserveStock> Refused = new()
     {
         ["null lines"] = new(Order, null!),
@@ -137,14 +137,14 @@ public sealed class CommandMappersTests
         ["below the floor"] = new(Order, [new V2.StockLine(Product, OrderLimits.MinQuantity - 1)]),
         ["above the ceiling"] = new(Order, [new V2.StockLine(Product, OrderLimits.MaxQuantity + 1)]),
         ["a repeated product"] = new(Order, [new V2.StockLine(Product, 1m), new V2.StockLine(Product, 1m)]),
-        ["a fraction"] = new(Order, [new V2.StockLine(Product, 1.25m)])
+        ["a fourth decimal place"] = new(Order, [new V2.StockLine(Product, 1.2345m)])
     };
 
     public static TheoryData<string> RefusedNames => new(Refused.Keys);
 
     [Theory]
     [MemberData(nameof(RefusedNames))]
-    public void A_version_2_reserve_is_refused_where_version_1_is_and_for_a_fraction(string name) =>
+    public void A_version_2_reserve_is_refused_where_version_1_is_and_finer_than_its_column(string name) =>
         Should.Throw<ContractMappingException>(() => new ReserveStockV2Mapper().Map(Refused[name]), name);
 
     [Fact]

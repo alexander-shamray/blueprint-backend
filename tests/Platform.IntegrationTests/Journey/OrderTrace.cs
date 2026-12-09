@@ -9,8 +9,8 @@ namespace Platform.IntegrationTests.Journey;
 public sealed record OrderSnapshot(
     string OrderStatus,
     string SagaState,
-    int Available,
-    int Reserved,
+    decimal Available,
+    decimal Reserved,
     string PaymentStatus,
     string ShipmentStatus)
 {
@@ -241,14 +241,14 @@ internal static class JourneyReads
         string[] stock = [.. (await world.ColumnAsync(
             JourneyWorld.Inventory,
             """
-            SELECT CAST(Available AS varchar(11)) + ',' + CAST(Reserved AS varchar(11))
+            SELECT CAST(Available AS varchar(24)) + ',' + CAST(Reserved AS varchar(24))
             FROM inventory.StockItems
             WHERE ProductId = @p0
             """,
             order.Product)).SelectMany(row => row.Split(','))];
 
-        int available = stock.Length == 2 ? int.Parse(stock[0], CultureInfo.InvariantCulture) : 0;
-        int reserved = stock.Length == 2 ? int.Parse(stock[1], CultureInfo.InvariantCulture) : 0;
+        decimal available = stock.Length == 2 ? decimal.Parse(stock[0], CultureInfo.InvariantCulture) : 0;
+        decimal reserved = stock.Length == 2 ? decimal.Parse(stock[1], CultureInfo.InvariantCulture) : 0;
 
         string payment = await world.ScalarAsync<string?>(
             JourneyWorld.Payments,

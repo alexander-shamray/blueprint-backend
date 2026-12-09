@@ -8,6 +8,7 @@ using Inventory.Domain.Stock.Events;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
+using V2 = Common.Contracts.Inventory.V2;
 
 namespace Inventory.Application.Tests;
 
@@ -26,15 +27,16 @@ public class InventoryIntegrationEventMapperTests
     }
 
     [Fact]
-    public void A_level_change_becomes_its_contract_with_the_product_as_correlation()
+    public void A_level_change_becomes_its_version_2_contract_with_the_product_as_correlation()
     {
         ProductId product = ProductId.New();
 
-        IReadOnlyList<object> mapped = Mapper().Map([new StockLevelChangedDomainEvent(product, 7, Raised)]);
+        IReadOnlyList<object> mapped = Mapper().Map([new StockLevelChangedDomainEvent(product, 7.25m, Raised)]);
 
-        StockLevelChanged contract = mapped.ShouldHaveSingleItem().ShouldBeOfType<StockLevelChanged>();
+        // Version 2 alone, as no message is published in both (ADR-282).
+        V2.StockLevelChanged contract = mapped.ShouldHaveSingleItem().ShouldBeOfType<V2.StockLevelChanged>();
         contract.ProductId.ShouldBe(product.Value);
-        contract.QuantityAvailable.ShouldBe(7);
+        contract.QuantityAvailable.ShouldBe(7.25m);
         contract.CorrelationId.ShouldBe(product.Value);
         contract.OccurredAt.ShouldBe(Raised);
         contract.MessageId.ShouldNotBe(Guid.Empty);

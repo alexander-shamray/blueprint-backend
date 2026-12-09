@@ -33,7 +33,7 @@ public sealed record OrderLineDetail(
     Guid ProductId,
     string? ProductName,
     Money LineTotal,
-    int Quantity,
+    decimal Quantity,
     Money UnitPrice);
 
 /// <summary>The payment outcome there is to give; a decline has none, and the status says so (E.6.10).</summary>

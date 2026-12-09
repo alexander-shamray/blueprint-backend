@@ -53,6 +53,15 @@ public class ReservationBoundaryTests
 
     [Theory]
     [MemberData(nameof(Creators))]
+    public void A_quantity_finer_than_the_column_is_refused_with_its_wording(string name)
+    {
+        DomainException thrown = Should.Throw<DomainException>(() => Create(name, [new(A, 1.0005m)]));
+
+        thrown.Message.ShouldBe("A line's quantity has no more decimal places than any unit allows.");
+    }
+
+    [Theory]
+    [MemberData(nameof(Creators))]
     public void One_bad_line_among_good_ones_is_refused_wherever_it_stands(string name)
     {
         Should.Throw<DomainException>(() => Create(name, [new(A, 1), new(B, 0)]));

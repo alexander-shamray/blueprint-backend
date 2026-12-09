@@ -494,8 +494,9 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<int>("Quantity")
-                        .HasColumnType("int");
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(19, 3)
+                        .HasColumnType("decimal(19,3)");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "UnitPrice", "Ordering.Domain.Orders.OrderLine.UnitPrice#Money", b1 =>
                         {

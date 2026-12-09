@@ -24,7 +24,7 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
             .Property(l => l.ProductId)
             .HasConversion(id => id.Value, value => new ProductId(value));
 
-        builder.Property(l => l.Quantity).HasQuantityMapping();
+        builder.Property(l => l.Quantity).HasQuantityPrecision();
 
         // Value object mapped as a complex type — columns on the same table,
         // no identity, exactly matching the domain semantics (§7.2).

@@ -42,8 +42,8 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
             reserved,
             ageMinutes);
 
-    private Task<int> Available(Guid product) =>
-        fixture.ScalarAsync<int>("SELECT Value = Available FROM inventory.StockItems WHERE ProductId = {0}", product);
+    private Task<decimal> Available(Guid product) =>
+        fixture.ScalarAsync<decimal>("SELECT Value = Available FROM inventory.StockItems WHERE ProductId = {0}", product);
 
     [Fact]
     public async Task Taking_every_line_decrements_and_returns_the_levels_left()
@@ -63,7 +63,7 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
         outcome.Unavailable.ShouldBeEmpty();
         outcome.Levels
             .Select(l => (l.ProductId, l.Available))
-            .ShouldBe([(new ProductId(a), 3), (new ProductId(b), 0)], ignoreOrder: true);
+            .ShouldBe([(new ProductId(a), 3m), (new ProductId(b), 0m)], ignoreOrder: true);
         outcome.Levels.ShouldAllBe(
             l => l.UpdatedAt >= before,
             "the instant is the statement's, stamped under the row lock");
@@ -140,7 +140,7 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
             l.GiveBackAsync([new(new ProductId(a), 2)], TestContext.Current.CancellationToken));
 
         levels.ShouldHaveSingleItem().Available.ShouldBe(2);
-        (await fixture.ScalarAsync<int>("SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}", a))
+        (await fixture.ScalarAsync<decimal>("SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}", a))
             .ShouldBe(0);
     }
 
@@ -181,7 +181,7 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
         });
 
         (await Available(a)).ShouldBe(3);
-        (await fixture.ScalarAsync<int>("SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}", a))
+        (await fixture.ScalarAsync<decimal>("SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}", a))
             .ShouldBe(0);
     }
 
@@ -218,7 +218,7 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
             }));
 
         error.Message.ShouldContain(b.ToString());
-        (await fixture.ScalarAsync<int>("SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}", a))
+        (await fixture.ScalarAsync<decimal>("SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}", a))
             .ShouldBe(2);
     }
 }

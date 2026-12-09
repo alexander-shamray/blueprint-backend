@@ -58,7 +58,7 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
             id))
             .ShouldBe(19.99m);
 
-        (await fixture.ScalarAsync<int>("SELECT Value = Quantity FROM ordering.OrderLines WHERE OrderId = {0}", id))
+        (await fixture.ScalarAsync<decimal>("SELECT Value = Quantity FROM ordering.OrderLines WHERE OrderId = {0}", id))
             .ShouldBe(2);
 
         (await fixture.ScalarAsync<string>("SELECT Value = Status FROM ordering.Orders WHERE Id = {0}", id))

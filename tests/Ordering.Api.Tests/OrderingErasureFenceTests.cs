@@ -121,7 +121,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
                     new OrderId(order),
                     new CustomerId(Subject),
                     Money.Of(19.99m, "EUR"),
-                    [new OrderLineSnapshot(ProductId.New(), 1, Money.Of(19.99m, "EUR"))],
+                    [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 1, Money.Of(19.99m, "EUR"))],
                     [],
                     DateTimeOffset.UtcNow),
                 ct);
