@@ -265,21 +265,23 @@ itself when upstream does.
 
 **The overdue gauge is the one that says three replicas are too few.**
 `notifications.overdue` is how long rows due for a pass have gone unclaimed
-past two ticks, in `shipping.shipments.overdue`'s form, and it sees the row no
+past two send ticks, in `shipping.shipments.overdue`'s form, and it sees the row no
 pass has reached yet, which the waiting gauge cannot: that one counts only
 rows a pass has already backed off. It reads the notices, the push deliveries
 and the due `Accepted` texts, the SMS status reads' population, at once, so it
 climbs for any of the three workers
 ([ADR-294](../backend-architecture/adr/ADR-294-an-sms-notice-waits-accepted-for-its-providers-delivery-status-2505-amending-adr-052-and-adr-270.md)).
-Healthy, it stays near zero. One that climbs while the relay, Keycloak, the SMS
-provider and both push providers answer promptly is a send, push send or
-`SmsReceiptWorker` that cannot keep up with its population, and the answer is
+Healthy, it stays near zero, a due text reading up to a receipt tick less than
+the grace. One that climbs while the relay, Keycloak, the SMS provider and both
+push providers answer promptly is the send worker, the push send worker or
+`SmsReceiptWorker` not keeping up with its population, and the answer is
 `replicaCount`, as the paragraph on a worker's replica count above says. One
 that climbs with any of them slow is a dependency holding every pass to its
 budget, so read those first: for Keycloak, the SMS provider, whose status read
-answering slowly parks `SmsReceiptWorker` as its send does the send worker, and
-the push providers, the `contact`, `sms`, `fcm` and `apns` steps above and the
-worker's outbound HTTP request duration by `server_address`.
+answering slowly holds `SmsReceiptWorker`'s pass to its budget as a slow send
+holds the send worker's, and the push providers, the `contact`, `sms`, `fcm`
+and `apns` steps above and the worker's outbound HTTP request duration by
+`server_address`.
 `notifications.contact.refused`, `notifications.sms.unavailable` and
 `notifications.push.unavailable` count a refusal or a fault and never a slow
 answer, so a flat one clears neither Keycloak nor a provider. The relay is not
