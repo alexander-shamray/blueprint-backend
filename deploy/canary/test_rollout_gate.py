@@ -370,6 +370,7 @@ class EmptyUntilTests(unittest.TestCase):
 
     PUSH_DELIVERIES = "19ff224ff02274f4c9b33b2685f197f3005ca7f1"
     SMS_DELIVERIES = "75782b300f20eea340a233d92d7f4a10d23e3637"
+    SUBJECT_KIND = "31f75fd85396497e0bc64ebcfb8a92b0b3de0220"
 
     @property
     def workloads(self) -> dict:
@@ -393,6 +394,8 @@ class EmptyUntilTests(unittest.TestCase):
         self.assertEqual(
             [("push.apps", self.PUSH_DELIVERIES), ("sms.baseUrl", self.SMS_DELIVERIES)],
             descriptor_model.empty_until("notifications", plan))
+        self.assertEqual(
+            [("privacy.workerResponders", self.SUBJECT_KIND)], descriptor_model.empty_until("privacy-api", plan))
         self.assertEqual([], descriptor_model.empty_until("web-bff", plan))
 
     def test_the_cli_prints_one_key_a_line_and_refuses_an_unknown_workload(self) -> None:
@@ -623,7 +626,8 @@ class EmptyUntilTests(unittest.TestCase):
 
     def test_with_no_key_declared_there_is_nothing_to_hold(self) -> None:
         workloads = self.workloads
-        del workloads["notifications"]["emptyUntil"]
+        for entry in workloads.values():
+            entry.pop("emptyUntil", None)
 
         self.assertEqual([], rollout_gate._rollout_keeps_values_empty(workloads, self._workflow("")))
 

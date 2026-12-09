@@ -154,7 +154,7 @@ when no holder answers under it or the holder never held this subject.
 
 Then fix the configured set, so the next request is raised under the right one:
 `privacy.responders` in the deployment's values for a customer's holders, and
-`Privacy:WorkerResponders`, which no chart carries yet, for a worker's.
+`privacy.workerResponders` for a worker's.
 
 ### When a holder keeps a record too long
 
@@ -168,7 +168,7 @@ at all, as one about a customer never does. It has erased the rest.
 - **The date is wrong.** Have the holder corrected, then reissue. Its next
   answer replaces this one.
 - **The date is right and the limit was too short.** Once whoever reads the law
-  for the deployment accepts the date, correct `Privacy:WorkerRetentionLimit`
+  for the deployment accepts the date, correct `privacy.workerRetentionLimit`
   and, when every replica runs with it, reissue. The reissue takes the longer
   limit to this request, and the holder's next answer is counted. Do not remove
   the holder: that asserts it holds nothing.

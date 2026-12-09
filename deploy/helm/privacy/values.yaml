@@ -120,6 +120,11 @@ privacy:
   enabled: true
   responders: []
   completionSlo: ""
+  # ADR-287's: a worker's holders and how long one may keep a record past the
+  # request, required once a holder is named. The rollout holds the holders
+  # empty while either track predates the subject kind (ADR-126).
+  workerResponders: []
+  workerRetentionLimit: ""
 
 observability:
   otlpEndpoint: http://otel-collector.observability:4317

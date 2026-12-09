@@ -153,11 +153,13 @@ The responder's name is its service's, and is no longer than
    ([ADR-263](../../../docs/backend-architecture/adr/ADR-263-the-building-blocks-a-service-is-built-from-are-published-as-one-set-of-prerelease-packages-2459-amending-adr-149.md)).
 
 3. **Then name it in the responder set** of each kind it holds, once its queue
-   exists. A worker's holder goes in `Privacy:WorkerResponders`, which no chart
-   carries yet; while that set is empty, a request about a worker is refused
-   (ADR-276). A customer's goes in `Privacy:Responders`: in a deployment, add it
+   exists. A customer's goes in `Privacy:Responders`: in a deployment, add it
    to `privacy.responders` in the Privacy chart's values, beside the platform's
-   holders. Locally, set the next free index in a Compose file of your own,
+   holders. A worker's goes in `Privacy:WorkerResponders`, the chart's
+   `privacy.workerResponders`, with `privacy.workerRetentionLimit` beside it;
+   while that set is empty, a request about a worker is refused (ADR-276), and
+   the rollout keeps it empty until no track predates the subject kind
+   ([ADR-287](../../../docs/backend-architecture/adr/ADR-287-a-workers-holders-and-retention-limit-are-privacy-chart-values-held-empty-by-adr-126-2512.md)). Locally, set the next free index in a Compose file of your own,
    given after the platform's with a second `-f`. The index below is a
    customer's holder; a worker's is `Privacy__WorkerResponders__0`:
 
