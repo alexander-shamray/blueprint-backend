@@ -18,7 +18,7 @@ namespace Shipping.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("shipping")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -312,6 +312,10 @@ namespace Shipping.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Apartment")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -324,11 +328,36 @@ namespace Shipping.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(2)")
                         .IsFixedLength();
 
+                    b.Property<string>("CourierComment")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Entrance")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("EntryCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<DateTimeOffset>("FetchedAt")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Floor")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<bool>("LeaveAtDoor")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Line1")
                         .IsRequired()
@@ -339,6 +368,10 @@ namespace Shipping.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
                     b.Property<string>("PostalCode")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -346,7 +379,10 @@ namespace Shipping.Infrastructure.Persistence.Migrations
 
                     b.HasKey("OrderId");
 
-                    b.ToTable("DeliveryAddresses", "shipping");
+                    b.ToTable("DeliveryAddresses", "shipping", t =>
+                        {
+                            t.HasCheckConstraint("CK_DeliveryAddresses_Coordinates", "([Latitude] IS NULL AND [Longitude] IS NULL) OR ([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Shipping.Domain.Shipments.TrackingEvent", b =>

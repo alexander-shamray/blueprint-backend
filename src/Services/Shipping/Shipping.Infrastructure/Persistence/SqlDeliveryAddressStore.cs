@@ -17,18 +17,23 @@ internal sealed class SqlDeliveryAddressStore(IDbConnectionFactory connections) 
         """
         UPDATE shipping.DeliveryAddresses
         SET CustomerId = @CustomerId, Line1 = @Line1, Line2 = @Line2, City = @City,
-            PostalCode = @PostalCode, Country = @Country, FetchedAt = @FetchedAt
+            PostalCode = @PostalCode, Country = @Country, Apartment = @Apartment, Entrance = @Entrance,
+            Floor = @Floor, EntryCode = @EntryCode, CourierComment = @CourierComment,
+            LeaveAtDoor = @LeaveAtDoor, Latitude = @Latitude, Longitude = @Longitude, FetchedAt = @FetchedAt
         WHERE OrderId = @OrderId;
 
         IF @@ROWCOUNT = 0
             INSERT INTO shipping.DeliveryAddresses
-                (OrderId, CustomerId, Line1, Line2, City, PostalCode, Country, FetchedAt)
-            VALUES (@OrderId, @CustomerId, @Line1, @Line2, @City, @PostalCode, @Country, @FetchedAt);
+                (OrderId, CustomerId, Line1, Line2, City, PostalCode, Country, Apartment, Entrance, Floor,
+                 EntryCode, CourierComment, LeaveAtDoor, Latitude, Longitude, FetchedAt)
+            VALUES (@OrderId, @CustomerId, @Line1, @Line2, @City, @PostalCode, @Country, @Apartment, @Entrance,
+                    @Floor, @EntryCode, @CourierComment, @LeaveAtDoor, @Latitude, @Longitude, @FetchedAt);
         """;
 
     private const string GetSql =
         """
-        SELECT Line1, Line2, City, PostalCode, Country
+        SELECT Line1, Line2, City, PostalCode, Country, Apartment, Entrance, Floor, EntryCode, CourierComment,
+            LeaveAtDoor, Latitude, Longitude
         FROM shipping.DeliveryAddresses
         WHERE OrderId = @OrderId;
         """;
@@ -46,7 +51,21 @@ internal sealed class SqlDeliveryAddressStore(IDbConnectionFactory connections) 
         WHERE OrderId = @OrderId;
         """;
 
-    private sealed record Row(string Line1, string? Line2, string City, string PostalCode, string Country);
+    // In GetSql's column order, which Dapper binds a constructor by.
+    private sealed record Row(
+        string Line1,
+        string? Line2,
+        string City,
+        string PostalCode,
+        string Country,
+        string? Apartment,
+        string? Entrance,
+        string? Floor,
+        string? EntryCode,
+        string? CourierComment,
+        bool LeaveAtDoor,
+        decimal? Latitude,
+        decimal? Longitude);
 
     public async Task SaveAsync(
         OrderId orderId,
@@ -69,6 +88,14 @@ internal sealed class SqlDeliveryAddressStore(IDbConnectionFactory connections) 
                     address.City,
                     address.PostalCode,
                     address.Country,
+                    address.Details.Apartment,
+                    address.Details.Entrance,
+                    address.Details.Floor,
+                    address.Details.EntryCode,
+                    address.Details.CourierComment,
+                    address.Details.LeaveAtDoor,
+                    address.Details.Latitude,
+                    address.Details.Longitude,
                     FetchedAt = fetchedAt
                 },
                 cancellationToken: ct));
@@ -100,6 +127,17 @@ internal sealed class SqlDeliveryAddressStore(IDbConnectionFactory connections) 
         // char(2) space-pads a shorter value; two letters by contract, so the trim is defensive.
         return row is null
             ? null
-            : new DeliveryAddress(row.Line1, row.Line2, row.City, row.PostalCode, row.Country.Trim());
+            : new DeliveryAddress(row.Line1, row.Line2, row.City, row.PostalCode, row.Country.Trim())
+            {
+                Details = new DeliveryDetails(
+                    row.Apartment,
+                    row.Entrance,
+                    row.Floor,
+                    row.EntryCode,
+                    row.CourierComment,
+                    row.LeaveAtDoor,
+                    row.Latitude,
+                    row.Longitude)
+            };
     }
 }

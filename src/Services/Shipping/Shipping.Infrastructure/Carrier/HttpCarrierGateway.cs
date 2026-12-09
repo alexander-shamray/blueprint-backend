@@ -14,7 +14,21 @@ internal sealed class HttpCarrierGateway(HttpClient http, CarrierMetrics metrics
 {
     private const string KeyHeader = "Idempotency-Key";
 
-    private sealed record AddressBody(string Line1, string? Line2, string City, string PostalCode, string Country);
+    // The details flat beside the street, as the order request and a saved address carry them (ADR-290).
+    private sealed record AddressBody(
+        string Line1,
+        string? Line2,
+        string City,
+        string PostalCode,
+        string Country,
+        string? Apartment,
+        string? Entrance,
+        string? Floor,
+        string? EntryCode,
+        string? CourierComment,
+        bool LeaveAtDoor,
+        decimal? Latitude,
+        decimal? Longitude);
 
     private sealed record BookBody(Guid ShipmentId, Guid OrderId, AddressBody Address);
 
@@ -48,13 +62,27 @@ internal sealed class HttpCarrierGateway(HttpClient http, CarrierMetrics metrics
     public async Task<BookingResult> BookAsync(BookingRequest request, CancellationToken ct)
     {
         DeliveryAddress address = request.Address;
+        DeliveryDetails details = address.Details;
         using HttpRequestMessage message = new(HttpMethod.Post, "v1/shipments")
         {
             Content = JsonContent.Create(
                 new BookBody(
                     request.ShipmentId.Value,
                     request.OrderId.Value,
-                    new AddressBody(address.Line1, address.Line2, address.City, address.PostalCode, address.Country)))
+                    new AddressBody(
+                        address.Line1,
+                        address.Line2,
+                        address.City,
+                        address.PostalCode,
+                        address.Country,
+                        details.Apartment,
+                        details.Entrance,
+                        details.Floor,
+                        details.EntryCode,
+                        details.CourierComment,
+                        details.LeaveAtDoor,
+                        details.Latitude,
+                        details.Longitude)))
         };
         message.Headers.Add(KeyHeader, request.IdempotencyKey);
 

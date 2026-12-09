@@ -8,7 +8,14 @@ internal sealed class DeliveryAddressRowConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<DeliveryAddressRow> builder)
     {
-        builder.ToTable("DeliveryAddresses", "shipping");
+        // Half a pair of coordinates is no place, as Ordering's order holds too (ADR-286, ADR-290).
+        builder.ToTable(
+            "DeliveryAddresses",
+            "shipping",
+            table => table.HasCheckConstraint(
+                "CK_DeliveryAddresses_Coordinates",
+                "([Latitude] IS NULL AND [Longitude] IS NULL) OR " +
+                "([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL)"));
 
         // Keyed by the order, not the shipment: ADR-052's contact row is Ordering's fact about an order.
         builder.HasKey(r => r.OrderId);
@@ -27,5 +34,19 @@ internal sealed class DeliveryAddressRowConfiguration : IEntityTypeConfiguration
             .IsFixedLength()
             .IsUnicode(false)
             .IsRequired();
+
+        // ADR-290's details, each nullable but the flag, which a row read before them holds as false.
+        builder.Property(r => r.Apartment).HasMaxLength(AddressLimits.MaxUnitLength);
+        builder.Property(r => r.Entrance).HasMaxLength(AddressLimits.MaxUnitLength);
+        builder.Property(r => r.Floor).HasMaxLength(AddressLimits.MaxUnitLength);
+        builder.Property(r => r.EntryCode).HasMaxLength(AddressLimits.MaxEntryCodeLength);
+        builder.Property(r => r.CourierComment).HasMaxLength(AddressLimits.MaxCourierCommentLength);
+        builder.Property(r => r.LeaveAtDoor).HasDefaultValue(false);
+        builder
+            .Property(r => r.Latitude)
+            .HasPrecision(AddressLimits.CoordinatePrecision, AddressLimits.CoordinateScale);
+        builder
+            .Property(r => r.Longitude)
+            .HasPrecision(AddressLimits.CoordinatePrecision, AddressLimits.CoordinateScale);
     }
 }

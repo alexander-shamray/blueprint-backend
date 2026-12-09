@@ -107,6 +107,20 @@ public sealed partial class CarrierProtocolDocumentTests
         address["city"].MaxLength.ShouldBe(AddressLimits.MaxCityLength);
         address["postalCode"].MaxLength.ShouldBe(AddressLimits.MaxPostalCodeLength);
         address["country"].Pattern.ShouldBe($"^[A-Z]{{{AddressLimits.CountryLength}}}$");
+        address["apartment"].MaxLength.ShouldBe(AddressLimits.MaxUnitLength);
+        address["entrance"].MaxLength.ShouldBe(AddressLimits.MaxUnitLength);
+        address["floor"].MaxLength.ShouldBe(AddressLimits.MaxUnitLength);
+        address["entryCode"].MaxLength.ShouldBe(AddressLimits.MaxEntryCodeLength);
+        address["courierComment"].MaxLength.ShouldBe(AddressLimits.MaxCourierCommentLength);
+
+        decimal step = new(1, 0, 0, false, AddressLimits.CoordinateScale);
+        foreach ((string member, decimal bound) in (ValueTuple<string, decimal>[])
+            [("latitude", AddressLimits.MaxLatitude), ("longitude", AddressLimits.MaxLongitude)])
+        {
+            address[member].Minimum.ShouldBe(Text(-bound), member);
+            address[member].Maximum.ShouldBe(Text(bound), member);
+            address[member].MultipleOf.ShouldBe(step, member);
+        }
     }
 
     [Fact]
@@ -194,6 +208,8 @@ public sealed partial class CarrierProtocolDocumentTests
     }
 
     private static string Text(int figure) => figure.ToString(CultureInfo.InvariantCulture);
+
+    private static string Text(decimal figure) => figure.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The members a wire record carries, named as the adapter's web serialiser names them.</summary>
     private static string[] Wire(string record) =>

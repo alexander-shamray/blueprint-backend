@@ -1,3 +1,4 @@
+using System.Globalization;
 using Grpc.Core;
 using Ordering.Delivery.V1;
 using Shipping.Application.Addresses;
@@ -50,17 +51,55 @@ internal sealed class GrpcDeliveryAddressSource(
         return new AddressLookup.Found(
             new DeliveryAddress(
                 Required(reply.Line1, AddressLimits.MaxLineLength, "line1"),
-                reply.Line2.Length == 0 ? null : Bounded(reply.Line2, AddressLimits.MaxLineLength, "line2"),
+                Optional(reply.Line2, AddressLimits.MaxLineLength, "line2"),
                 Required(reply.City, AddressLimits.MaxCityLength, "city"),
                 Required(reply.PostCode, AddressLimits.MaxPostalCodeLength, "post_code"),
-                Country(reply.Country)),
+                Country(reply.Country))
+            {
+                Details = Details(reply)
+            },
             Customer(reply.CustomerId));
+
+        static DeliveryDetails Details(GetDeliveryAddressReply reply) =>
+            new(
+                Optional(reply.Apartment, AddressLimits.MaxUnitLength, "apartment"),
+                Optional(reply.Entrance, AddressLimits.MaxUnitLength, "entrance"),
+                Optional(reply.Floor, AddressLimits.MaxUnitLength, "floor"),
+                Optional(reply.EntryCode, AddressLimits.MaxEntryCodeLength, "entry_code"),
+                Optional(reply.CourierComment, AddressLimits.MaxCourierCommentLength, "courier_comment"),
+                reply.LeaveAtDoor,
+                Pair(reply) ? Degrees(reply.Latitude, AddressLimits.MaxLatitude, "latitude") : null,
+                Pair(reply) ? Degrees(reply.Longitude, AddressLimits.MaxLongitude, "longitude") : null);
 
         // The field, never the value: §13.4's redactor cannot see an address interpolated into a message.
         static string Bounded(string value, int maxLength, string field) =>
             value.Length <= maxLength
                 ? value
                 : throw new InvalidOperationException($"Ordering answered with a {field} longer than {maxLength}.");
+
+        // proto3 has no null string, so an absent part arrives as "" and is kept as the absence it is.
+        static string? Optional(string value, int maxLength, string field) =>
+            value.Length == 0 ? null : Bounded(value, maxLength, field);
+
+        // Half a pair is no place, and the table's check would refuse it after the read was spent (ADR-290).
+        static bool Pair(GetDeliveryAddressReply reply) =>
+            (reply.Latitude.Length == 0) == (reply.Longitude.Length == 0)
+                ? reply.Latitude.Length > 0
+                : throw new InvalidOperationException("Ordering answered with half a pair of coordinates.");
+
+        // Ordering's column's scale, so the copy stores what the order holds rather than a rounding of it.
+        static decimal Degrees(string value, decimal max, string field) =>
+            decimal.TryParse(
+                value,
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture,
+                out decimal degrees) &&
+            Math.Abs(degrees) <= max &&
+            degrees.Scale <= AddressLimits.CoordinateScale
+                ? degrees
+                : throw new InvalidOperationException(
+                    $"Ordering answered with a {field} that is not degrees within {max} at a scale of at most " +
+                    $"{AddressLimits.CoordinateScale}.");
 
         // Address.Of refuses a blank one, so a blank reply is no address.
         static string Required(string value, int maxLength, string field) =>

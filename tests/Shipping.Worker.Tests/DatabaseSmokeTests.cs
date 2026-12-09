@@ -27,10 +27,10 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
             "SELECT Value = COUNT(*) FROM sys.schemas WHERE name = 'shipping'");
         schema.ShouldBe(1, "InitialCreate's hand-written EnsureSchema is what creates it");
 
-        // Named and ordered, since a count passes on a shorter prefix applied twice. The first seven, the last four
-        // and _AddOutboxTraceContext are wiring every service with an outbox has; the rest are its own (§3.2).
+        // Named and ordered, since a count passes on a shorter prefix applied twice. The first seven, 16 to 19 and
+        // _AddOutboxTraceContext are wiring every service with an outbox has; the rest are its own (§3.2).
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(20);
+        applied.Length.ShouldBe(21);
         applied[0].ShouldEndWith("_InitialCreate");
         applied[1].ShouldEndWith("_AddOutbox");
         applied[2].ShouldEndWith("_AddInbox");
@@ -51,6 +51,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[17].ShouldEndWith("_KeyOutboxOnRandomId");
         applied[18].ShouldEndWith("_DropInboxHandledAtIndex");
         applied[19].ShouldEndWith("_IncludeProcessedAtInClaimIndex");
+        applied[20].ShouldEndWith("_AddDeliveryDetailsToDeliveryAddresses");
     }
 
     [Fact]

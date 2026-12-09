@@ -187,8 +187,7 @@ components:
       required: [shipmentId, orderId, address]
       description: >
         All the carrier is told. It holds no recipient's name or telephone
-        number, no coordinates, and nothing of the parcel: no contents, weight,
-        size or value.
+        number, and nothing of the parcel: no contents, weight, size or value.
       properties:
         shipmentId:
           type: string
@@ -202,7 +201,11 @@ components:
     Address:
       type: object
       required: [line1, city, postalCode, country]
-      description: A postal address, as the customer gave it with the order.
+      description: >
+        A postal address, as the customer gave it with the order, and the
+        delivery details the courier needs at the door (ADR-290). A detail
+        the order has none of is null, and leaveAtDoor false, as is each of an
+        address read before the details were carried.
       properties:
         line1: { type: string, minLength: 1, maxLength: 200 }
         line2:
@@ -215,6 +218,32 @@ components:
           type: string
           pattern: "^[A-Z]{2}$"
           description: ISO 3166-1 alpha-2.
+        apartment: { type: [string, "null"], maxLength: 20 }
+        entrance: { type: [string, "null"], maxLength: 20 }
+        floor:
+          type: [string, "null"]
+          maxLength: 20
+          description: Text, since a floor is "ground" as often as a number.
+        entryCode:
+          type: [string, "null"]
+          maxLength: 50
+          description: The door's code. Personal data, and never to be logged.
+        courierComment: { type: [string, "null"], maxLength: 500 }
+        leaveAtDoor:
+          type: boolean
+          description: Whether the customer asked for the parcel to be left at the door.
+        latitude:
+          type: [number, "null"]
+          minimum: -90
+          maximum: 90
+          multipleOf: 0.000001
+          description: Degrees, given with a longitude or not at all.
+        longitude:
+          type: [number, "null"]
+          minimum: -180
+          maximum: 180
+          multipleOf: 0.000001
+          description: Degrees, given with a latitude or not at all.
     Booking:
       type: object
       required: [status, reference, trackingNumber]

@@ -80,7 +80,16 @@ public sealed class CarrierClient(HttpClient http, string apiKey)
             ["line2"] = offer.Address.Line2,
             ["city"] = offer.Address.City,
             ["postalCode"] = offer.Address.PostalCode,
-            ["country"] = offer.Address.Country
+            ["country"] = offer.Address.Country,
+            // Every optional member the document names, so a carrier that refuses one fails here (ADR-275, ADR-290).
+            ["apartment"] = "12",
+            ["entrance"] = "3",
+            ["floor"] = "2",
+            ["entryCode"] = "4521",
+            ["courierComment"] = "Ring twice",
+            ["leaveAtDoor"] = false,
+            ["latitude"] = 43.238949m,
+            ["longitude"] = 76.945465m
         }
     };
 

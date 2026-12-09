@@ -89,6 +89,65 @@ public sealed class DeliveryAddressSourceTests : IClassFixture<DeliveryAddressSo
     }
 
     [Fact]
+    public async Task An_order_answers_with_its_delivery_details()
+    {
+        Guid order = Guid.CreateVersion7();
+        _ordering.Addresses[order] =
+            new StubAddress(Guid.CreateVersion7(), "1 Abay Avenue", null, "Almaty", "050000", "KZ")
+            {
+                Details = new StubDetails("12", "3", "ground", "4521#", "Ring twice", true, "43.238949", "-76.945465")
+            };
+
+        AddressLookup lookup = await Source().GetAsync(new OrderId(order), TestContext.Current.CancellationToken);
+
+        lookup.ShouldBeOfType<AddressLookup.Found>().Address.Details.ShouldBe(
+            new DeliveryDetails("12", "3", "ground", "4521#", "Ring twice", true, 43.238949m, -76.945465m));
+    }
+
+    [Fact]
+    public async Task An_order_without_details_arrives_with_none()
+    {
+        AddressLookup lookup = await Source().GetAsync(
+            new OrderId(KnownOrder()),
+            TestContext.Current.CancellationToken);
+
+        lookup.ShouldBeOfType<AddressLookup.Found>().Address.Details.ShouldBe(DeliveryDetails.None);
+    }
+
+    [Theory]
+    [InlineData("43.238949", "")]
+    [InlineData("", "76.945465")]
+    public async Task Half_a_pair_of_coordinates_is_refused(string latitude, string longitude)
+    {
+        Guid order = Guid.CreateVersion7();
+        _ordering.Addresses[order] = Detailed(new StubDetails(Latitude: latitude, Longitude: longitude));
+
+        (await Should.ThrowAsync<InvalidOperationException>(() =>
+                Source().GetAsync(new OrderId(order), TestContext.Current.CancellationToken)))
+            .Message.ShouldContain("half a pair");
+    }
+
+    [Theory]
+    [InlineData("90.000001", "0", "latitude")]
+    [InlineData("0", "-180.000001", "longitude")]
+    [InlineData("43.2389491", "0", "latitude")]
+    [InlineData("4E1", "0", "latitude")]
+    [InlineData("43,238949", "0", "latitude")]
+    [InlineData("0", "north", "longitude")]
+    public async Task A_coordinate_that_is_not_degrees_at_the_columns_scale_is_refused_by_name(
+        string latitude,
+        string longitude,
+        string field)
+    {
+        Guid order = Guid.CreateVersion7();
+        _ordering.Addresses[order] = Detailed(new StubDetails(Latitude: latitude, Longitude: longitude));
+
+        (await Should.ThrowAsync<InvalidOperationException>(() =>
+                Source().GetAsync(new OrderId(order), TestContext.Current.CancellationToken)))
+            .Message.ShouldContain(field);
+    }
+
+    [Fact]
     public async Task An_empty_second_line_arrives_as_absent_rather_than_blank()
     {
         Guid order = Guid.CreateVersion7();
@@ -247,6 +306,11 @@ public sealed class DeliveryAddressSourceTests : IClassFixture<DeliveryAddressSo
     [InlineData("city")]
     [InlineData("post_code")]
     [InlineData("country")]
+    [InlineData("apartment")]
+    [InlineData("entrance")]
+    [InlineData("floor")]
+    [InlineData("entry_code")]
+    [InlineData("courier_comment")]
     public async Task A_field_wider_than_its_column_is_refused_by_name_and_never_by_value(string field)
     {
         using OutboundCount counted = CountRefused();
@@ -267,19 +331,41 @@ public sealed class DeliveryAddressSourceTests : IClassFixture<DeliveryAddressSo
     public async Task Every_field_at_its_column_width_is_accepted()
     {
         Guid order = Guid.CreateVersion7();
+        StubDetails details = new(
+            new string('Ж', AddressLimits.MaxUnitLength),
+            new string('Ж', AddressLimits.MaxUnitLength),
+            new string('Ж', AddressLimits.MaxUnitLength),
+            new string('Ж', AddressLimits.MaxEntryCodeLength),
+            new string('Ж', AddressLimits.MaxCourierCommentLength),
+            Latitude: "-90.000000",
+            Longitude: "180.000000");
         StubAddress widest = new(
             Guid.CreateVersion7(),
             new string('Ж', AddressLimits.MaxLineLength),
             new string('Ж', AddressLimits.MaxLineLength),
             new string('Ж', AddressLimits.MaxCityLength),
             new string('Ж', AddressLimits.MaxPostalCodeLength),
-            "KZ");
+            "KZ")
+        {
+            Details = details
+        };
         _ordering.Addresses[order] = widest;
 
         AddressLookup lookup = await Source().GetAsync(new OrderId(order), TestContext.Current.CancellationToken);
 
         lookup.ShouldBeOfType<AddressLookup.Found>().Address.ShouldBe(
-            new DeliveryAddress(widest.Line1, widest.Line2, widest.City, widest.PostalCode, widest.Country));
+            new DeliveryAddress(widest.Line1, widest.Line2, widest.City, widest.PostalCode, widest.Country)
+            {
+                Details = new DeliveryDetails(
+                    details.Apartment,
+                    details.Entrance,
+                    details.Floor,
+                    details.EntryCode,
+                    details.CourierComment,
+                    false,
+                    -90m,
+                    180m)
+            });
     }
 
     [Theory]
@@ -441,9 +527,20 @@ public sealed class DeliveryAddressSourceTests : IClassFixture<DeliveryAddressSo
             "city" => valid with { City = new string('Ж', AddressLimits.MaxCityLength + 1) },
             "post_code" => valid with { PostalCode = new string('Ж', AddressLimits.MaxPostalCodeLength + 1) },
             "country" => valid with { Country = "ЖЖЖ" },
+            "apartment" => Detailed(new StubDetails(Apartment: new string('Ж', AddressLimits.MaxUnitLength + 1))),
+            "entrance" => Detailed(new StubDetails(Entrance: new string('Ж', AddressLimits.MaxUnitLength + 1))),
+            "floor" => Detailed(new StubDetails(Floor: new string('Ж', AddressLimits.MaxUnitLength + 1))),
+            "entry_code" =>
+                Detailed(new StubDetails(EntryCode: new string('Ж', AddressLimits.MaxEntryCodeLength + 1))),
+            "courier_comment" =>
+                Detailed(new StubDetails(CourierComment: new string('Ж', AddressLimits.MaxCourierCommentLength + 1))),
             _ => throw new ArgumentOutOfRangeException(nameof(field), field, "not a field of the reply")
         };
     }
+
+    /// <summary>A valid address answering with these delivery details besides (ADR-290).</summary>
+    private static StubAddress Detailed(StubDetails details) =>
+        new(Guid.CreateVersion7(), "1 Abay Avenue", null, "Almaty", "050000", "KZ") { Details = details };
 
     /// <summary>The host with <c>Program</c>'s own token source left in place.</summary>
     private sealed class ProgramTokensFactory() : ShippingWorkerFactory(Unreachable.Sql, Unreachable.Rabbit)
