@@ -21,6 +21,9 @@ public sealed class IdentifyProductHandler(IProductRepository products, ICurrent
         if (product.IsBound)
             return Result.Failure(ProductErrors.OwnedBySource);
 
+        if (command.ExternalId is not null && product.SuspendedBySource)
+            return Result.Failure(ProductErrors.SourceSuspended);
+
         // Both non-null: the ownership check above matched a seller, and the validator requires the set (§6.3).
         SellerId seller = product.Seller!.Value;
         IReadOnlyList<string> barcodes = command.Barcodes!;

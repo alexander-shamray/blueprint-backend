@@ -24,6 +24,10 @@ public static class ProductErrors
     /// <summary>Only a published product is suspended or resumed: a draft is for sale to nobody (ADR-293).</summary>
     public static readonly Error Draft = Error.Rule("product.draft", "The product is a draft and is not published.");
 
+    /// <summary>Bound, the seller's own source suspension would have no route left to lift it (ADR-293).</summary>
+    public static readonly Error SourceSuspended =
+        Error.Rule("product.source_suspended", "Lift the product's source suspension before binding it.");
+
     /// <summary>A draft is published once (ADR-293).</summary>
     public static readonly Error AlreadyPublished =
         Error.Rule("product.already_published", "The product is already published.");
