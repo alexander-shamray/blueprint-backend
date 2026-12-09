@@ -164,7 +164,7 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
             string group = ServiceGroups[route.ClusterId];
             string forwarded = route.ForwardedPathPrefix;
 
-            // A catch-all forwards a prefix of the group; a literal route like catalog-own, one path under it.
+            // A catch-all forwards a prefix of the group; a route like catalog-own, paths under it.
             bool serves =
                 group.Equals(forwarded, StringComparison.Ordinal) ||
                 group.StartsWith(forwarded.TrimEnd('/') + "/", StringComparison.Ordinal) ||
