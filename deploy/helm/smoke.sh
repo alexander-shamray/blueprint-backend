@@ -1664,8 +1664,8 @@ refuses_chart notifications 'an SMS provider with no Secret named fails the rend
     --set sms.apiKeySecretRef=null
 refuses_foreign web-bff 'an SMS provider on the BFF fails the render' \
     'sms is set on the web-bff chart' --set-string 'sms.baseUrl=https://sms.example.invalid/'
-# ADR-296's second provider, on the first's terms and only beside it (ADR-297); the shipped checks above find
-# no Sms__ key, so these hold what an address renders and what the render refuses.
+# ADR-296's second provider, on the first's terms and only beside it (ADR-297): what an address renders, that the
+# chart as shipped mounts and opens none of it, and what the render refuses.
 SMS_F="$OUT/notifications-sms-fallback.yaml"
 "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
     $(overlay_for notifications) --set-string sms.baseUrl=https://sms.example.invalid/ \
