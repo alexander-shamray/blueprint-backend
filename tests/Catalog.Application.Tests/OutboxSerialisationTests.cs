@@ -106,6 +106,7 @@ public class OutboxSerialisationTests
                 0.25m,
                 0.1m,
                 new List<string> { "4006381333931" },
+                new Dictionary<string, string> { ["de-DE"] = "Schreibtisch aus Nussbaum" },
                 Raised),
             [typeof(PriceChangedDomainEvent)] = new PriceChangedDomainEvent(
                 ProductId.New(),

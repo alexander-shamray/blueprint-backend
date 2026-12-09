@@ -22,6 +22,9 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder
             .Property(p => p.Name)
             .HasMaxLength(PublishProductValidator.MaxNameLength);
+        builder
+            .Property(p => p.Description)
+            .HasMaxLength(Product.MaxDescriptionLength);
 
         // ThumbnailUrl takes the 400 default from §7.2's string convention.
 
@@ -101,6 +104,16 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder
             .Navigation(p => p.Barcodes)
             .HasField("_barcodes")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder
+            .HasMany(p => p.Localisations)
+            .WithOne()
+            .HasForeignKey("ProductId")
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+        builder
+            .Navigation(p => p.Localisations)
+            .HasField("_localisations")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
         builder.Ignore(p => p.DomainEvents);

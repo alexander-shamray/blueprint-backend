@@ -23,9 +23,22 @@ public sealed class Product : AggregateRoot<ProductId>
     /// <summary>Ten years, past which a margin says the product is never sold.</summary>
     public const int MaxShelfLifeMarginDays = 3650;
 
+    /// <summary>The widest a product's description may be in any locale, and so its columns' width.</summary>
+    public const int MaxDescriptionLength = 4000;
+
+    public const int MaxLocalisations = 20;
+
     private readonly List<ProductBarcode> _barcodes = [];
 
+    private readonly List<ProductLocalisation> _localisations = [];
+
+    /// <summary>The name a caller whose locale has no localisation reads, as <see cref="Description"/> is.</summary>
     public string Name { get; private set; }
+
+    public string? Description { get; private set; }
+
+    /// <summary>The product's name and description per locale, one each, fixed at publication (ADR-284).</summary>
+    public IReadOnlyCollection<ProductLocalisation> Localisations => _localisations;
 
     public string? ThumbnailUrl { get; private set; }
 
@@ -86,10 +99,12 @@ public sealed class Product : AggregateRoot<ProductId>
         decimal quantityStep,
         decimal quantityTolerance,
         string? accountingName,
-        int minimumRemainingShelfLifeDays)
+        int minimumRemainingShelfLifeDays,
+        string? description)
     {
         Id = id;
         Name = name;
+        Description = description;
         ThumbnailUrl = thumbnailUrl;
         Price = price;
         PublishedAt = publishedAt;
@@ -113,7 +128,9 @@ public sealed class Product : AggregateRoot<ProductId>
         decimal quantityTolerance = DefaultQuantityTolerance,
         IReadOnlyCollection<string>? barcodes = null,
         string? accountingName = null,
-        int minimumRemainingShelfLifeDays = 0)
+        int minimumRemainingShelfLifeDays = 0,
+        string? description = null,
+        IReadOnlyCollection<ProductLocalisation>? localisations = null)
     {
         // Bug guards, not input validation: the validator refuses each first (§5.7). The price check catches
         // default(Money), which Money's private constructor cannot prevent.
@@ -128,6 +145,13 @@ public sealed class Product : AggregateRoot<ProductId>
         if (quantityTolerance is < 0 or > 1 || !IsWithin(quantityTolerance, ToleranceDecimalPlaces))
             throw new DomainException("A product's quantity tolerance must be a fraction from zero to one.");
         GuardShelfLife(minimumRemainingShelfLifeDays);
+        if (description is { Length: > MaxDescriptionLength })
+            throw new DomainException("A product's description is too long.");
+        localisations ??= [];
+        if (localisations.Count > MaxLocalisations)
+            throw new DomainException("A product has too many localisations.");
+        if (localisations.DistinctBy(l => l.Locale, StringComparer.OrdinalIgnoreCase).Count() != localisations.Count)
+            throw new DomainException("A product has two localisations for one locale.");
 
         var product = new Product(
             ProductId.New(),
@@ -140,8 +164,10 @@ public sealed class Product : AggregateRoot<ProductId>
             quantityStep,
             quantityTolerance,
             accountingName,
-            minimumRemainingShelfLifeDays);
+            minimumRemainingShelfLifeDays,
+            description);
         product.ReplaceBarcodes(barcodes ?? []);
+        product._localisations.AddRange(localisations);
 
         // Raised whether or not anything dispatches it (§5.5); §9.3's allow-list stages it on the Broker lane.
         product.Raise(
@@ -154,6 +180,7 @@ public sealed class Product : AggregateRoot<ProductId>
                 quantityStep,
                 quantityTolerance,
                 product.BarcodeValues(),
+                product.NamesByLocale(),
                 now));
 
         return product;
@@ -254,6 +281,9 @@ public sealed class Product : AggregateRoot<ProductId>
 
         return removed > 0 || wanted.Count > 0;
     }
+
+    private Dictionary<string, string> NamesByLocale() =>
+        _localisations.OrderBy(l => l.Locale, StringComparer.Ordinal).ToDictionary(l => l.Locale, l => l.Name);
 
     private string[] BarcodeValues() => [.. _barcodes.Select(b => b.Value).Order(StringComparer.Ordinal)];
 

@@ -58,7 +58,9 @@ public sealed class PublishProductHandler(
             command.QuantityTolerance ?? Product.DefaultQuantityTolerance,
             command.Barcodes,
             command.AccountingName,
-            command.MinimumRemainingShelfLifeDays ?? 0);
+            command.MinimumRemainingShelfLifeDays ?? 0,
+            command.Description,
+            command.Localisations?.Select(l => new ProductLocalisation(l.Locale, l.Name, l.Description)).ToList());
 
         if (product.Seller is { } seller &&
             command.Barcodes is { } barcodes &&

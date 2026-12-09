@@ -421,4 +421,80 @@ public class ProductTests
         Should.Throw<DomainException>(
             () => product.SetMinimumRemainingShelfLife(Product.MaxShelfLifeMarginDays + 1));
     }
+
+    [Fact]
+    public void Publish_keeps_the_text_per_locale_and_the_event_carries_the_names_alone()
+    {
+        var product = Product.Publish(
+            "Walnut desk",
+            null,
+            Money.Of(19.99m, "EUR"),
+            Now,
+            description: "Solid walnut.",
+            localisations:
+            [
+                new ProductLocalisation("fr-FR", "Bureau en noyer", null),
+                new ProductLocalisation("de-DE", "Schreibtisch aus Nussbaum", "Massives Nussbaumholz.")
+            ]);
+
+        product.Description.ShouldBe("Solid walnut.");
+        product.Localisations.Select(l => (l.Locale, l.Name, l.Description)).ShouldBe(
+        [
+            ("fr-FR", "Bureau en noyer", null),
+            ("de-DE", "Schreibtisch aus Nussbaum", "Massives Nussbaumholz.")
+        ]);
+
+        // A subscriber stores a name and no description, so the event carries only what it stores (ADR-284).
+        ProductPublishedDomainEvent published =
+            product.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProductPublishedDomainEvent>();
+        published.Names.ShouldBe(
+            new Dictionary<string, string>
+            {
+                ["de-DE"] = "Schreibtisch aus Nussbaum",
+                ["fr-FR"] = "Bureau en noyer"
+            });
+    }
+
+    [Fact]
+    public void Publish_without_localisations_has_none_and_an_empty_set_of_names()
+    {
+        var product = Product.Publish("Walnut desk", null, Money.Of(19.99m, "EUR"), Now);
+
+        product.Description.ShouldBeNull();
+        product.Localisations.ShouldBeEmpty();
+        product.DomainEvents.OfType<ProductPublishedDomainEvent>().Single().Names.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Publish_refuses_a_locale_twice_too_many_localisations_and_a_description_too_long()
+    {
+        Money price = Money.Of(1m, "EUR");
+
+        Should.Throw<DomainException>(() => Product.Publish(
+            "Desk",
+            null,
+            price,
+            Now,
+            localisations: [new ProductLocalisation("de-DE", "A", null), new ProductLocalisation("de-de", "B", null)]));
+        Should.Throw<DomainException>(() => Product.Publish(
+            "Desk",
+            null,
+            price,
+            Now,
+            localisations:
+            [
+                .. Enumerable.Range(0, Product.MaxLocalisations + 1)
+                    .Select(i => new ProductLocalisation($"x{i}", "A", null))
+            ]));
+        Should.Throw<DomainException>(() => Product.Publish(
+            "Desk",
+            null,
+            price,
+            Now,
+            description: new string('x', Product.MaxDescriptionLength + 1)));
+        Should.Throw<DomainException>(() => new ProductLocalisation("", "A", null));
+        Should.Throw<DomainException>(() => new ProductLocalisation("de", " ", null));
+        Should.Throw<DomainException>(
+            () => new ProductLocalisation("de", "A", new string('x', Product.MaxDescriptionLength + 1)));
+    }
 }

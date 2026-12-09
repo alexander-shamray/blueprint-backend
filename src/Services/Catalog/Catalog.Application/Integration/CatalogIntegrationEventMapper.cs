@@ -63,7 +63,8 @@ internal sealed class CatalogIntegrationEventMapper : IIntegrationEventMapper
         Unit = e.Unit,
         QuantityStep = e.QuantityStep,
         QuantityTolerance = e.QuantityTolerance,
-        Barcodes = e.Barcodes
+        Barcodes = e.Barcodes,
+        Names = e.Names
     };
 
     // The same envelope as ProductPublished's, for the same reasons.

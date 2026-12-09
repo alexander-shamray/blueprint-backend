@@ -1,3 +1,5 @@
+using Catalog.Application.Products.GetProduct;
+
 namespace Catalog.Application.Products.GetOwnProduct;
 
 /// <summary>Every member a seller sets on a product, so a whole-set write starts from what is there (§6.5).</summary>
@@ -14,8 +16,12 @@ public sealed record OwnProductDetailDto(
     DateTimeOffset? WithdrawnAt,
     string? ExternalId,
     string? AccountingName,
-    int MinimumRemainingShelfLifeDays)
+    int MinimumRemainingShelfLifeDays,
+    string? Description)
 {
     /// <summary>An init member and not a parameter, since Dapper builds the row through the constructor.</summary>
     public IReadOnlyList<string> Barcodes { get; init; } = [];
+
+    /// <summary>Init, as <see cref="Barcodes"/> is.</summary>
+    public IReadOnlyList<ProductLocalisationDto> Localisations { get; init; } = [];
 }

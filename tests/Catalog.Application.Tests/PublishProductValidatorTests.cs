@@ -1,4 +1,5 @@
 using Catalog.Application.Products.PublishProduct;
+using Catalog.Domain.Products;
 using Common.Application;
 using FluentValidation.Results;
 using Shouldly;
@@ -145,8 +146,58 @@ public class PublishProductValidatorTests
         { nameof(PublishProductCommand.Unit), Valid() with { Unit = "KGM" } },
         { nameof(PublishProductCommand.QuantityStep), Valid() with { QuantityStep = 2m } },
         { nameof(PublishProductCommand.QuantityTolerance), Valid() with { QuantityTolerance = 0.1m } },
-        { nameof(PublishProductCommand.Unit), Valid() with { Unit = "" } }
+        { nameof(PublishProductCommand.Unit), Valid() with { Unit = "" } },
+        { nameof(PublishProductCommand.Description), Valid() with { Description = " " } },
+        { nameof(PublishProductCommand.Description), Valid() with { Description = "Walnut\u200Bdesk" } },
+        {
+            nameof(PublishProductCommand.Description),
+            Valid() with { Description = new string('x', Product.MaxDescriptionLength + 1) }
+        },
+        {
+            nameof(PublishProductCommand.Localisations),
+            Valid() with { Localisations = [new("de-DE", "Tisch"), new("de-DE", "Schreibtisch")] }
+        },
+        {
+            nameof(PublishProductCommand.Localisations),
+            Valid() with
+            {
+                Localisations =
+                [
+                    .. Enumerable.Range(0, Product.MaxLocalisations + 1)
+                        .Select(i => new LocalisationInput($"x{i}", "A"))
+                ]
+            }
+        },
+        { "Localisations[0]", Valid() with { Localisations = [null!] } },
+        // Case is the registry's, so a locale has one spelling; $ would admit a trailing line feed, \z does not.
+        { "Localisations[0].Locale", Valid() with { Localisations = [new("de-de", "Tisch")] } },
+        { "Localisations[0].Locale", Valid() with { Localisations = [new("de-DE\n", "Tisch")] } },
+        { "Localisations[0].Locale", Valid() with { Localisations = [new("de-DE-x-private", "Tisch")] } },
+        { "Localisations[0].Locale", Valid() with { Localisations = [new("", "Tisch")] } },
+        { "Localisations[0].Name", Valid() with { Localisations = [new("de", "")] } },
+        { "Localisations[0].Name", Valid() with { Localisations = [new("de", "Tisch\n")] } },
+        { "Localisations[0].Name", Valid() with { Localisations = [new("de", new string('x', 201))] } },
+        { "Localisations[0].Description", Valid() with { Localisations = [new("de", "Tisch", "\u0007")] } }
     };
+
+    [Fact]
+    public void A_description_keeps_its_line_feeds_and_each_tag_shape_is_valid()
+    {
+        PublishProductCommand command = Valid() with
+        {
+            Description = "Solid walnut.\nOiled, not lacquered.",
+            Localisations =
+            [
+                new("de", "Schreibtisch", "Massiv.\nGeölt."),
+                new("de-AT", "Schreibtisch"),
+                new("sr-Latn-RS", "Pisaći sto"),
+                new("es-419", "Escritorio"),
+                new("zh-Hant", "書桌")
+            ]
+        };
+
+        Validator.Validate(command).IsValid.ShouldBeTrue();
+    }
 
     [Theory]
     [MemberData(nameof(Invalid))]

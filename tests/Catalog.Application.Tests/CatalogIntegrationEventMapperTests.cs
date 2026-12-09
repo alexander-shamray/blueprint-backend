@@ -42,6 +42,7 @@ public class CatalogIntegrationEventMapperTests
                     0.25m,
                     0.1m,
                     ["4006381333931"],
+                    new Dictionary<string, string> { ["de-DE"] = "Schreibtisch aus Nussbaum" },
                     Raised)
             ]);
 
@@ -61,6 +62,7 @@ public class CatalogIntegrationEventMapperTests
         contract.QuantityTolerance.ShouldBe(0.1m);
         contract.Barcodes.ShouldBe(["4006381333931"]);
         contract.ExternalId.ShouldBeNull("a product created in one step is not bound (ADR-283)");
+        contract.Names.ShouldBe(new Dictionary<string, string> { ["de-DE"] = "Schreibtisch aus Nussbaum" });
     }
 
     [Fact]
@@ -80,6 +82,7 @@ public class CatalogIntegrationEventMapperTests
                         1m,
                         0m,
                         [],
+                        new Dictionary<string, string>(),
                         Raised)
                 ])
             .ShouldHaveSingleItem()

@@ -33,6 +33,10 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
                     b.Property<string>("ExternalId")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)")
@@ -145,6 +149,29 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .HasFilter("[SellerId] IS NOT NULL");
 
                     b.ToTable("ProductBarcodes", "catalog");
+                });
+
+            modelBuilder.Entity("Catalog.Domain.Products.ProductLocalisation", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Locale")
+                        .HasMaxLength(35)
+                        .HasColumnType("nvarchar(35)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("ProductId", "Locale");
+
+                    b.ToTable("ProductLocalisations", "catalog");
                 });
 
             modelBuilder.Entity("Catalog.Infrastructure.Persistence.StockLevel", b =>
@@ -300,9 +327,20 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Catalog.Domain.Products.ProductLocalisation", b =>
+                {
+                    b.HasOne("Catalog.Domain.Products.Product", null)
+                        .WithMany("Localisations")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Catalog.Domain.Products.Product", b =>
                 {
                     b.Navigation("Barcodes");
+
+                    b.Navigation("Localisations");
                 });
 #pragma warning restore 612, 618
         }

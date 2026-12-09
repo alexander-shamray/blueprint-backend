@@ -73,6 +73,11 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
             .Select(e => (e.ExternalId, string.Join('|', e.Barcodes!)))
             .ShouldBe([(null, ""), ("000-1742", "1\"2|3"), (null, "")]);
 
+        // Names alone, since a subscriber stores no description (ADR-284).
+        published.Single(e => e.ProductId == Untouched).Names.ShouldBeEmpty();
+        published.Single(e => e.ProductId == PriceMoved).Names.ShouldBe(
+            new Dictionary<string, string> { ["de-DE"] = "Preis \"neu\"", ["fr-FR"] = "Prix bougé" });
+
         ProductDiscontinued gone = rows.Select(r => r.Event).OfType<ProductDiscontinued>().Single();
         gone.ProductId.ShouldBe(Pulled);
         gone.OccurredAt.ShouldBe(Withdrawn);
@@ -197,6 +202,11 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
 
             INSERT INTO catalog.ProductBarcodes (ProductId, Barcode)
             VALUES ({PriceMoved}, N'3'), ({PriceMoved}, N'1"2');
+
+            INSERT INTO catalog.ProductLocalisations (ProductId, Locale, Name, Description)
+            VALUES
+                ({PriceMoved}, N'fr-FR', N'Prix bougé', N'Not carried'),
+                ({PriceMoved}, N'de-DE', N'Preis "neu"', NULL);
             """,
             TestContext.Current.CancellationToken);
 
