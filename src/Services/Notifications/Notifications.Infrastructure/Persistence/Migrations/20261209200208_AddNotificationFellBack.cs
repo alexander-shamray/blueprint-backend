@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Notifications.Infrastructure.Persistence.Migrations;
 
-/// <summary>Adds the column a handed-on text is marked by, and both claims' lanes to their indexes (ADR-295).</summary>
+/// <summary>Adds the column a handed-on text is marked by, and both claims' lanes to their indexes (ADR-296).</summary>
 /// <remarks>
 /// Backward compatible with the version before (§7.4): it never names the column, every row it writes takes the
 /// default, the first provider's, and each index keeps its name, filter and the columns that version reads.

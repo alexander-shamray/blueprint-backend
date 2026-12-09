@@ -19,7 +19,7 @@ public static class DependencyInjection
     public const string BaseUrlKey = $"{Section}:BaseUrl";
     public const string ApiKeyKey = $"{Section}:ApiKey";
 
-    /// <summary>The second provider's pair, set with the first's and never alone (ADR-295).</summary>
+    /// <summary>The second provider's pair, set with the first's and never alone (ADR-296).</summary>
     public const string FallbackBaseUrlKey = $"{Section}:Fallback:BaseUrl";
 
     public const string FallbackApiKeyKey = $"{Section}:Fallback:ApiKey";
@@ -33,7 +33,7 @@ public static class DependencyInjection
         Uri? baseAddress = Address(configuration, environment, BaseUrlKey, ApiKeyKey);
         Uri? fallbackAddress = Address(configuration, environment, FallbackBaseUrlKey, FallbackApiKeyKey);
 
-        // A second provider with no first would never be asked, and the first again would answer as it did (ADR-295).
+        // A second provider with no first would never be asked, and the first again would answer as it did (ADR-296).
         if (fallbackAddress is not null && (baseAddress is null || fallbackAddress == baseAddress))
         {
             throw new InvalidOperationException(
