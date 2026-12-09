@@ -51,6 +51,12 @@ adopter hears of it. The filter protects only the endpoints that call it, and
 nothing here reads an outside service's code to see that it does. Provisioning a
 deployed broker stays the obligation ADR-036 makes it.
 
+**Amended by
+[ADR-288](ADR-288-a-service-outside-the-platform-has-a-redis-user-of-its-own-limited-to-its-key-prefix-2571-amending-adr-278.md)**:
+a service that calls `AddRedisConnections` has a Redis user of its own beside
+its broker account, on the same name, and never instances of its own. This
+record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
