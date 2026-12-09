@@ -60,6 +60,10 @@ details**: an order request that includes them is accepted and they are dropped,
 so until the order stores them they reach no courier. The saved address is still
 a prefill and an input to nothing.
 
+**Amended by [ADR-286](ADR-286-an-orders-address-carries-the-delivery-details-and-an-erasure-clears-them-2504-amending-adr-272.md).**
+The order's address carries the details under the same names and rules, and
+an erasure clears them with it.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
