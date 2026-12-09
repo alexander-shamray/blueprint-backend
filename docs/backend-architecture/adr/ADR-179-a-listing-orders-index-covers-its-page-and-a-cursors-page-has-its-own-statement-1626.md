@@ -61,6 +61,14 @@ the seller's index includes `Status`, `SuspendedBySource` and
 `SuspendedByOperator`, which the seller's read now takes, so the include
 lists in force are `AddProductDraftsAndSuspensions`'.
 
+**Amended by
+[ADR-297](ADR-297-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)**:
+each ordering gains a covered `(CategoryId, …, Id)` index, so the listing
+indexes are five, and the public pair and the category pair include `Unit`,
+`NetContentAmount` and `NetContentUnit`, which the listing's row now reads.
+The include lists in force are `AddCategories`' for those four and
+`AddProductDraftsAndSuspensions`' for the seller's.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
