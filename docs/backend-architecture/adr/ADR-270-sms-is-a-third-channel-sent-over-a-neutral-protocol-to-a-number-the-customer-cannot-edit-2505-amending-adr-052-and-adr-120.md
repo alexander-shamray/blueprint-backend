@@ -124,6 +124,13 @@ the chart names a provider under ADR-126's hold, the realm gate reads who may
 edit the two attributes of a running realm, and the protocol has its
 conformance suite. Delivery status and a second provider are still owed.
 
+**Amended by
+[ADR-294](ADR-294-an-sms-notice-waits-accepted-for-its-providers-delivery-status-2505-amending-adr-052-and-adr-270.md)**:
+the protocol gains a second operation on the one route, the read
+`GET /v1/messages/{id}` under the same id, and an accepted text waits
+`Accepted` while its status is read; `Sent` is what one ends as when no
+status came. A second provider is still owed.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
