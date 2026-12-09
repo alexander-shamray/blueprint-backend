@@ -7,7 +7,7 @@ This page is for a service that is not in this repository: how it gets an
 account of its own, the exchanges of its own context and its bindings to the
 platform's events, with no file here edited
 ([ADR-278](../../../docs/backend-architecture/adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md)),
-and how one that holds personal data answers an erasure request
+its Redis user, and how one that holds personal data answers an erasure request
 ([ADR-273](../../../docs/backend-architecture/adr/ADR-273-a-responder-outside-the-platform-is-an-account-of-its-own-on-the-grant-one-answer-takes-2518-amending-adr-036.md)).
 
 ## Give a service outside the platform its account
@@ -119,6 +119,68 @@ The account publishes no platform event, and sends no platform command but
 `PersonalDataDeleteCompleted`, its answer to an erasure request. It reads no
 queue of the platform's. The check also refuses it the events of another service
 outside the platform.
+
+## Give it a Redis user
+
+A host that calls `AddRedisConnections` needs both of the platform's Redis
+instances, the cache and the coordination one, and uses them under a user of its
+own, never instances of its own
+([ADR-288](../../../docs/backend-architecture/adr/ADR-288-a-service-outside-the-platform-has-a-redis-user-of-its-own-limited-to-its-key-prefix-2571-amending-adr-278.md)).
+The user is the broker account's name, `loyalty-svc`, and it reaches only the
+keys that start with the host's `ApplicationName` and a colon, which every key
+`RedisKeys` writes does
+([§8.1](../../../docs/backend-architecture/08-caching-redis.md)).
+
+1. **Declare the user.** Copy
+   [`outside-service.conf`](../redis/outside-service.conf) into your own
+   repository, replace `loyalty` with the service's name and
+   `Loyalty.Api` with its host's `ApplicationName`, and put `><password>` after
+   `on`: as it is, it logs nobody in. Change nothing after the key pattern;
+   those are a platform service's rules, and when they change the example does.
+
+2. **Mount it locally** into both instances, in the Compose file of your own
+   that step 4 above gives after the platform's. Compose resolves a relative
+   path in that file against `deploy/compose`, so give your file's absolute
+   path:
+
+   ```yaml
+   services:
+     redis-cache:
+       volumes: [ "/abs/path/loyalty-redis.conf:/usr/local/etc/redis/outside/loyalty.conf:ro" ]
+     redis-coordination:
+       volumes: [ "/abs/path/loyalty-redis.conf:/usr/local/etc/redis/outside/loyalty.conf:ro" ]
+   ```
+
+   `users.conf` includes every `.conf` file in that directory, and the next
+   `up` recreates both instances. A line Redis cannot parse stops both from
+   starting, and the platform's services that use Redis with them, and so does
+   a user a platform file already declares, so leave the line as the example
+   has it but for the two names and the password. Then connect the service as
+   its user:
+
+   ```yaml
+   services:
+     loyalty:
+       environment:
+         ConnectionStrings__RedisCache: "${LOYALTY_REDIS_CACHE}"
+         ConnectionStrings__RedisCoordination: "${LOYALTY_REDIS_COORDINATION}"
+       depends_on:
+         redis-cache: { condition: service_healthy }
+         redis-coordination: { condition: service_healthy }
+   ```
+
+   `LOYALTY_REDIS_CACHE` is
+   `redis-cache:6379,user=loyalty-svc,password=<password>`, and
+   `LOYALTY_REDIS_COORDINATION` the same with `redis-coordination`, set in your
+   shell or your `.env`.
+
+3. **In a deployment**, provision the same line on both Redis deployments, the
+   way the platform's users are, with a password from your vault. In a chart
+   that depends on `commerce-common`, set `redis.enabled` and
+   `redis.secretRef` to a Secret of the service's own, `loyalty-redis`, with
+   the two connection strings under its two keys, as
+   `deploy/helm/catalog/values.yaml` does, and give `networkPolicy.redis` the
+   deployments' addresses.
 
 ## Name a responder outside the platform
 

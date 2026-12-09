@@ -56,7 +56,10 @@ with its edge, Keycloak, the OpenTelemetry collector and Grafana, with the
 volumes that outlive a `down`. It pins every image's tag.
 Both Redis instances read `deploy/compose/redis/users.conf`, §8.1's
 per-service ACL users: each service's user reaches its own prefix only, and the
-default user may `PING` and nothing else. The cache evicts `allkeys-lru`; the
+default user may `PING` and nothing else. The file also includes any `.conf`
+file mounted under `/usr/local/etc/redis/outside/`, which is how a service
+outside the platform adds its own user
+([ADR-288](adr/ADR-288-a-service-outside-the-platform-has-a-redis-user-of-its-own-limited-to-its-key-prefix-2571-amending-adr-278.md)). The cache evicts `allkeys-lru`; the
 coordination instance runs `noeviction`, because locks and idempotency keys
 must never be evicted, and `appendonly`, so a restart does not silently release
 held locks.
