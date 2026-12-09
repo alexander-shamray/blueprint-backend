@@ -557,7 +557,7 @@ to be tidied away:
 | BFF client secret | `${BFF_CLIENT_SECRET:-local-dev-secret}` |
 | Keycloak admin | `admin` / `admin` |
 | RabbitMQ | one `<name>-svc` / `local-dev-<name>` per service account in `deploy/compose/rabbitmq/definitions.json`; `dead-letter-operator` ships with no password ([ADR-072](backend-architecture/adr/ADR-072-a-person-replays-dead-letters-as-a-broker-account-of-its-own.md)) |
-| Redis | one `<name>-svc` / `local-dev-<name>` per service that calls `AddRedisConnections`, in `deploy/compose/redis/users.conf` |
+| Redis | one `<name>-svc` / `local-dev-<name>` per platform service that calls `AddRedisConnections`, in `deploy/compose/redis/users.conf`; a service outside the platform brings its own user and password in a file its adopter mounts ([ADR-288](backend-architecture/adr/ADR-288-a-service-outside-the-platform-has-a-redis-user-of-its-own-limited-to-its-key-prefix-2571-amending-adr-278.md)) |
 | Object store | one `<service>-images-svc` / `local-dev-<service>-images` per service that touches the store (the BFF and Catalog), in `deploy/compose/object-store/s3.json` ([ADR-106](backend-architecture/adr/ADR-106-an-s3-compatible-object-store-for-product-images-the-bff-issues-a-pre-signed-upload-url-472.md)) |
 | Payment provider key | `local-dev-psp` |
 | Payment notification secret | `local-dev-notification-secret` |

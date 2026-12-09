@@ -409,7 +409,10 @@ deploy/compose/              §14.1's model, laid out in its `README.md`: one
                              (§14.1), so a `guest` it holds stays until
                              `down -v`.
                              `redis/users.conf` is §8.1's per-service ACL
-                             users, read by both Redis instances.
+                             users, read by both Redis instances, and
+                             includes the user of each service outside the
+                             platform, of which `redis/outside-service.conf`
+                             is the example (ADR-288).
                              `object-store/` is ADR-106's local store: the
                              S3 identities it imports (`s3.json`), the
                              policies they name (`policies/`), the
