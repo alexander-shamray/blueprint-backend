@@ -261,7 +261,7 @@ public sealed class Order : AggregateRoot<OrderId>
     {
         EnsureStatus(OrderStatus.AwaitingPayment);
         Status = OrderStatus.Confirmed;
-        // Total and Lines are required by the V2.OrderConfirmed contract (§9.1, ADR-282);
+        // Total and Lines are required by the V1.OrderConfirmed contract (§9.1);
         // the mapper has only the event to work from.
         Raise(
             new OrderConfirmedDomainEvent(
@@ -448,11 +448,9 @@ call site hides completely.
 Two rules these illustrate:
 
 **Carry everything the contract needs.** `OrderConfirmedDomainEvent` holds
-`Total` and `Lines` it makes no domain use of, because `V2.OrderConfirmed`
-([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md))
-requires them and the mapper ([§9.3](09-messaging.md)) sees only the event.
-An event missing a field its contract declares is a mapper that cannot be
-written. **The rule
+`Total` and `Lines` it makes no domain use of, because `V1.OrderConfirmed`
+requires them and the mapper ([§9.3](09-messaging.md)) sees only the event. An event missing a
+field its contract declares is a mapper that cannot be written. **The rule
 reaches those two fields and stops there** — `ShippingAddress` on the same
 record is carried for a reason no contract supplies, argued in the callout
 below.
@@ -466,7 +464,7 @@ when it was raised.
 event (§9.1) — the mapper is where they are flattened to primitives.
 
 > **`ShippingAddress` is on this record and on no contract, and the asymmetry
-> is the point rather than an omission.** `V2.OrderConfirmed` carries no
+> is the point rather than an omission.** `V1.OrderConfirmed` carries no
 > address at all
 > ([ADR-035](adr/ADR-035-an-integration-event-carries-identifiers-not-personal-data.md)),
 > so §9.3's mapper no longer reads this field — and the mapper was its only
