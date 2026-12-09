@@ -567,6 +567,13 @@ commerce.env's. Empty is a deployment that writes no SMS notice (ADR-285). */}}
 {{- if (.Values.sms).baseUrl }}
 Sms__BaseUrl: {{ include "commerce.requireUrl" (list .Values.sms.baseUrl "sms.baseUrl names the provider every number and the key are sent to.") | quote }}
 {{- end }}
+{{- /* ADR-296's second provider, on the first's terms and only beside it, which the host refuses to start without. */}}
+{{- if ((.Values.sms).fallback).baseUrl }}
+{{- if not .Values.sms.baseUrl }}
+{{- fail "sms.fallback.baseUrl names a second SMS provider while sms.baseUrl names none, and the worker refuses to start with a second and no first (ADR-296)." }}
+{{- end }}
+Sms__Fallback__BaseUrl: {{ include "commerce.requireUrl" (list .Values.sms.fallback.baseUrl "sms.fallback.baseUrl names the second provider every number handed on and its key are sent to.") | quote }}
+{{- end }}
 {{- /* ADR-079's opt-out, by connection name: each one listed is a hop the
 deployer accepts in plaintext. Empty or absent, as each chart ships it, the
 host refuses each one that is not encrypted and verified. */}}
@@ -826,6 +833,13 @@ product service's reads it and writes products/, and neither lists or deletes (�
     secretKeyRef:
       name: {{ include "commerce.require" (list (.Values.sms.apiKeySecretRef).name "sms.apiKeySecretRef.name is required while sms.baseUrl names a provider. The key is a reference, never a value (§15.3).") | quote }}
       key: {{ include "commerce.require" (list (.Values.sms.apiKeySecretRef).key "sms.apiKeySecretRef.key is required while sms.baseUrl names a provider.") | quote }}
+{{- end }}
+{{- if ((.Values.sms).fallback).baseUrl }}
+- name: Sms__Fallback__ApiKey
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "commerce.require" (list (.Values.sms.fallback.apiKeySecretRef).name "sms.fallback.apiKeySecretRef.name is required while sms.fallback.baseUrl names a second provider. The key is a reference, never a value (§15.3).") | quote }}
+      key: {{ include "commerce.require" (list (.Values.sms.fallback.apiKeySecretRef).key "sms.fallback.apiKeySecretRef.key is required while sms.fallback.baseUrl names a second provider.") | quote }}
 {{- end }}
 {{- end -}}
 

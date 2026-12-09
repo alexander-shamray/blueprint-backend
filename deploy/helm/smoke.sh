@@ -43,6 +43,7 @@ paymentProvider=10.97.0.0/16
 objectStore=10.99.0.0/16
 assistant=10.89.0.0/16
 sms=10.88.0.0/16
+smsFallback=10.87.0.0/16
 "
 NETPOL_OVERLAY=''
 for pair in $NETPOL_PEERS; do
@@ -1663,6 +1664,35 @@ refuses_chart notifications 'an SMS provider with no Secret named fails the rend
     --set sms.apiKeySecretRef=null
 refuses_foreign web-bff 'an SMS provider on the BFF fails the render' \
     'sms is set on the web-bff chart' --set-string 'sms.baseUrl=https://sms.example.invalid/'
+# ADR-296's second provider, on the first's terms and only beside it (ADR-297); the shipped checks above find
+# no Sms__ key, so these hold what an address renders and what the render refuses.
+SMS_F="$OUT/notifications-sms-fallback.yaml"
+"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
+    $(overlay_for notifications) --set-string sms.baseUrl=https://sms.example.invalid/ \
+    --set-string sms.fallback.baseUrl=https://sms-two.example.invalid:8443/ >"$SMS_F"
+check 'notifications: a second SMS provider renders its address' \
+    in_configmap "$SMS_F" '^ *Sms__Fallback__BaseUrl: "https://sms-two.example.invalid:8443/"$'
+check 'notifications: the second SMS provider'"'"'s key is a Secret reference of its own' \
+    sh -c 'grep -q "name: Sms__Fallback__ApiKey" "$0" && grep -q "name: \"notifications-sms-fallback\"" "$0"' \
+    "$SMS_F"
+policy_of "$SMS_F" >"$OUT/notifications-sms-fallback.policy.yaml"
+check 'notifications: the second SMS provider is an egress rule to its own peer on its port' \
+    test "$(egress_ports "$OUT/notifications-sms-fallback.policy.yaml" 'cidr: 10.87.0.0/16$')" = 8443
+check 'notifications: the chart as shipped opens no egress to a second SMS provider' \
+    sh -c '! grep -q "10.87.0.0/16" "$0"' "$N"
+check 'notifications: the first SMS provider alone opens no egress to a second' \
+    sh -c '! grep -q "10.87.0.0/16" "$0"' "$SMS_N"
+refuses_chart notifications 'a second SMS provider with no first fails the render' \
+    'sms.baseUrl names none' --set-string sms.fallback.baseUrl=https://sms-two.example.invalid/
+refuses_chart notifications 'a plain-HTTP second SMS provider fails the render' \
+    'HTTPS address this chart will accept' --set-string sms.baseUrl=https://sms.example.invalid/ \
+    --set-string 'sms.fallback.baseUrl=http://sms-two.example.invalid/'
+refuses_chart notifications 'a second SMS provider with no egress peer stated fails the render' \
+    'networkPolicy.smsFallback.to is required' --set-string sms.baseUrl=https://sms.example.invalid/ \
+    --set-string sms.fallback.baseUrl=https://sms-two.example.invalid/ --set networkPolicy.smsFallback.to=null
+refuses_chart notifications 'a second SMS provider with no Secret named fails the render' \
+    'sms.fallback.apiKeySecretRef.name is required' --set-string sms.baseUrl=https://sms.example.invalid/ \
+    --set-string sms.fallback.baseUrl=https://sms-two.example.invalid/ --set sms.fallback.apiKeySecretRef=null
 refuses_chart notifications 'a cleared contact source fails the render' \
     'contactSource.baseUrl is required' --set-string 'contactSource.baseUrl='
 refuses_chart notifications 'a plain-HTTP contact source fails the render' \

@@ -169,6 +169,9 @@ spec:
     {{- if (.Values.sms).baseUrl }}
     {{- include "commerce.networkPolicyEgress" (list ($np.sms).to "sms.to" "sms.baseUrl names the SMS provider this host calls (ADR-285)." (($np.sms).port | default (include "commerce.urlPort" .Values.sms.baseUrl))) | nindent 4 }}
     {{- end }}
+    {{- if ((.Values.sms).fallback).baseUrl }}
+    {{- include "commerce.networkPolicyEgress" (list ($np.smsFallback).to "smsFallback.to" "sms.fallback.baseUrl names the second SMS provider this host calls (ADR-297)." (($np.smsFallback).port | default (include "commerce.urlPort" .Values.sms.fallback.baseUrl))) | nindent 4 }}
+    {{- end }}
     {{- range $np.egressTo }}
     - to:
         - podSelector:

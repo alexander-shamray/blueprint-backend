@@ -220,6 +220,10 @@ notifications:
     # is notifications-sms. The rollout holds it empty while either track
     # predates SMS (ADR-126).
     baseUrl: https://sms.staging.example.com/
+    fallback:
+      # ADR-296's second provider, its key notifications-sms-fallback; held
+      # empty while either track predates the hand-on (ADR-297).
+      baseUrl: https://sms-two.staging.example.com/
   push:
     # ADR-117's apps; the BFF states the same list, so every token it
     # registers has a provider here.
