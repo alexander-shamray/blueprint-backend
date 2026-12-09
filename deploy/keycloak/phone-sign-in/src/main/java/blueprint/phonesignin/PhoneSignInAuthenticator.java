@@ -105,9 +105,10 @@ final class PhoneSignInAuthenticator implements Authenticator {
         Instant now = Instant.now();
 
         String sent = auth.getAuthNote(NOTE_SENT);
-        if (sent != null && number.equals(auth.getAuthNote(NOTE_NUMBER))
-            && now.isBefore(Instant.ofEpochSecond(Long.parseLong(sent)).plus(settings.resendInterval()))) {
-            context.challenge(codePage(context, number, auth.getAuthNote(NOTE_HASH) == null, "phoneSignInWait"));
+        // Whatever number is typed: a session switching numbers would otherwise send again without waiting.
+        if (sent != null && now.isBefore(Instant.ofEpochSecond(Long.parseLong(sent)).plus(settings.resendInterval()))) {
+            String held = auth.getAuthNote(NOTE_NUMBER);
+            context.challenge(codePage(context, held, auth.getAuthNote(NOTE_HASH) == null, "phoneSignInWait"));
             return;
         }
 
