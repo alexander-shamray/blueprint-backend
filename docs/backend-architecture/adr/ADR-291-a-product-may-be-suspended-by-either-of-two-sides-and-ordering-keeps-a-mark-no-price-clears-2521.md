@@ -55,6 +55,12 @@ until a platform operator has a permission of its own, each flag has a route
 and both routes take `catalog:write`, so "the side that set it" above reads as
 "its side's route": the seller of an unbound product holds both flags.
 
+**Amended by
+[ADR-301](ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md)**:
+the operator's route now takes `catalog:admin` and checks no owner, so "the
+side that set it" above reads as written again: a seller holds the source's
+flag alone, and an operator the operator's on any seller's product.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
