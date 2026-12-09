@@ -46,6 +46,12 @@ stress run records describe unpaced workers, so they are not the baseline under
 load that ADR-063 waits on. The SLO run never uses the override, and its rate
 budgets in `slo.js` stay sized to the defaults.
 
+**Amended by
+[ADR-294](ADR-294-an-sms-notice-waits-accepted-for-its-providers-delivery-status-2505-amending-adr-052-and-adr-270.md)**:
+the SMS status reads are a fifth loop that paces itself to a third party,
+and `SendPacingOptions` holds their batch, lease and tick beside the send
+and push loops'.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
