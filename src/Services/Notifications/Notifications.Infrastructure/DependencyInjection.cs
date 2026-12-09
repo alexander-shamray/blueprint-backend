@@ -190,6 +190,10 @@ public static class DependencyInjection
         services.AddScoped<PushClaims>();
         services.AddHostedService<PushSendWorker>();
 
+        // The SMS status reads, a loop of their own so a read never holds a send (ADR-294).
+        services.AddScoped<ReceiptClaims>();
+        services.AddHostedService<SmsReceiptWorker>();
+
         // ADR-053's three windows, applied by a pass of its own; by implementation type, which §12.4's fixture
         // removes it by, so its start-up pass never races a seed.
         services.AddHostedService<NotificationsRetentionService>();
