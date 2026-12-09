@@ -187,6 +187,18 @@ names instead. Their READMEs
 [carrier](../tests/Shipping.Conformance.Tests/README.md)) own the variables,
 and the image built from each is run by hand there, not by a test.
 
+## A hung run ends by itself
+
+**Every test project ends its own hang, locally as in CI.**
+`Directory.Build.props` passes the hang-dump extension and `TestHangLimit` to
+each one, so a run in which no test has ended for that long is dumped and
+killed, and fails. The dump goes to the results directory, `TestResults/` where
+the command ran unless it names one, beside a `_hang.log` naming the tests still
+running. It is a full dump of the process, so delete it once read. A breakpoint
+held past the limit is a hang to the extension, and `-p:TestHangLimit=2h` gives
+that run longer. `--hangdump-timeout` on the command line is refused, since the
+project already passes one.
+
 ## Categories
 
 Every test that needs a container carries `Category=Integration`. Everything

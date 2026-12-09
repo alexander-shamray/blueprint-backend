@@ -1603,10 +1603,9 @@ running bus into whatever runs next.
 >
 > **Release the gate in a `finally`.** Without one, a failing assertion leaves
 > the consumer blocked, the harness never drains and disposal never returns —
-> so the run **hangs** instead of going red. Measured that way round, a
-> ten-minute runner is spent and nothing named. A hang is a worse outcome than
-> the race it replaces, because a red says which assertion and a hang says
-> nothing at all.
+> so the run **hangs** until `TestHangLimit` in `Directory.Build.props` ends
+> it. A hang is a worse outcome than the race it replaces, because a red says
+> which assertion and a hang says only which test was running.
 
 > **Trap — the harness gives up after 1.2 seconds, and the timeout named
 > `TestTimeout` is not the one that says so.** An `Any(…)` ends at the
