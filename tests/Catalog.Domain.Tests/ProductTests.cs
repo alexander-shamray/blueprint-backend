@@ -287,4 +287,138 @@ public class ProductTests
 
         product.LastEventAt.ShouldBe(Now);
     }
+
+    private static readonly SellerId Seller = new(Guid.CreateVersion7());
+
+    private static Product Sold() => Product.Publish("Walnut desk", null, Money.Of(19.99m, "EUR"), Now, Seller);
+
+    private static string[] Values(Product product) =>
+        [.. product.Barcodes.Select(b => b.Value).Order(StringComparer.Ordinal)];
+
+    [Fact]
+    public void Publish_takes_barcodes_an_accounting_name_and_a_margin_and_leaves_the_product_unbound()
+    {
+        var product = Product.Publish(
+            "Walnut desk",
+            null,
+            Money.Of(19.99m, "EUR"),
+            Now,
+            Seller,
+            barcodes: ["2", "1", "2"],
+            accountingName: "DESK WAL",
+            minimumRemainingShelfLifeDays: 5);
+
+        Values(product).ShouldBe(["1", "2"], "a set, whatever the caller repeats");
+        product.Barcodes.ShouldAllBe(b => b.TakenFor == Seller);
+        product.AccountingName.ShouldBe("DESK WAL");
+        product.MinimumRemainingShelfLifeDays.ShouldBe(5);
+        product.IsBound.ShouldBeFalse();
+        product.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<ProductPublishedDomainEvent>()
+            .Barcodes.ShouldBe(["1", "2"]);
+    }
+
+    [Fact]
+    public void Identify_binds_the_product_and_raises_both_members_whole()
+    {
+        Product product = Sold();
+        product.Identify(null, null, ["1", "2"], Now);
+        product.ClearDomainEvents();
+
+        product.Identify("000-1742", "DESK WAL", ["2", "3"], Now);
+
+        product.IsBound.ShouldBeTrue();
+        product.ExternalId.ShouldBe("000-1742");
+        product.AccountingName.ShouldBe("DESK WAL");
+        Values(product).ShouldBe(["2", "3"]);
+
+        ProductIdentifiersChangedDomainEvent raised = product.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<ProductIdentifiersChangedDomainEvent>();
+        raised.ProductId.ShouldBe(product.Id);
+        raised.ExternalId.ShouldBe("000-1742");
+        raised.Barcodes.ShouldBe(["2", "3"]);
+        raised.OccurredAt.ShouldBe(product.LastEventAt);
+        raised.OccurredAt.ShouldBeGreaterThan(Now, "a product's stamps follow its commits (ADR-075)");
+    }
+
+    [Fact]
+    public void Identify_with_what_is_already_there_raises_nothing()
+    {
+        Product product = Sold();
+        product.Identify("000-1742", null, ["1"], Now);
+        product.ClearDomainEvents();
+        DateTimeOffset stamp = product.LastEventAt;
+
+        // The accounting name is Catalog's own, so its change is no event either.
+        product.Identify("000-1742", "DESK WAL", ["1"], Now.AddDays(1));
+
+        product.AccountingName.ShouldBe("DESK WAL");
+        product.DomainEvents.ShouldBeEmpty();
+        product.LastEventAt.ShouldBe(stamp);
+    }
+
+    [Theory]
+    [InlineData("000-1743")]
+    [InlineData(null)]
+    public void Identify_refuses_to_change_or_clear_an_external_identifier(string? next)
+    {
+        Product product = Sold();
+        product.Identify("000-1742", null, [], Now);
+
+        Should.Throw<DomainException>(() => product.Identify(next, null, [], Now));
+
+        product.ExternalId.ShouldBe("000-1742");
+    }
+
+    [Fact]
+    public void Identify_refuses_a_value_out_of_bounds()
+    {
+        string[] tooMany = [.. Enumerable.Range(0, Product.MaxBarcodes + 1).Select(i => $"{i}")];
+
+        Should.Throw<DomainException>(() => Sold().Identify("", null, [], Now));
+        Should.Throw<DomainException>(() => Sold().Identify(new string('1', 65), null, [], Now));
+        Should.Throw<DomainException>(() => Sold().Identify(null, null, [" "], Now));
+        Should.Throw<DomainException>(() => Sold().Identify(null, null, [new string('1', 65)], Now));
+        Should.Throw<DomainException>(() => Sold().Identify(null, null, tooMany, Now));
+    }
+
+    [Fact]
+    public void Withdraw_keeps_the_barcodes_and_frees_them_for_another_product()
+    {
+        Product product = Sold();
+        product.Identify("000-1742", null, ["1"], Now);
+
+        product.Withdraw(Now);
+
+        Values(product).ShouldBe(["1"]);
+        product.Barcodes.ShouldAllBe(b => b.TakenFor == null);
+        product.ExternalId.ShouldBe("000-1742");
+    }
+
+    [Fact]
+    public void A_withdrawn_product_takes_no_identifiers_and_no_margin()
+    {
+        Product product = Sold();
+        product.Withdraw(Now);
+
+        Should.Throw<DomainException>(() => product.Identify("000-1742", null, [], Now));
+        Should.Throw<DomainException>(() => product.SetMinimumRemainingShelfLife(1));
+    }
+
+    [Fact]
+    public void The_shelf_life_margin_is_set_within_its_bound_and_raises_nothing()
+    {
+        Product product = Sold();
+        product.ClearDomainEvents();
+
+        product.SetMinimumRemainingShelfLife(Product.MaxShelfLifeMarginDays);
+
+        product.MinimumRemainingShelfLifeDays.ShouldBe(Product.MaxShelfLifeMarginDays);
+        product.DomainEvents.ShouldBeEmpty();
+        Should.Throw<DomainException>(() => product.SetMinimumRemainingShelfLife(-1));
+        Should.Throw<DomainException>(
+            () => product.SetMinimumRemainingShelfLife(Product.MaxShelfLifeMarginDays + 1));
+    }
 }

@@ -122,7 +122,9 @@ public sealed class CatalogSeeder(CatalogDbContext db, ILogger<CatalogSeeder> lo
                         Currency          = {Currency},
                         Unit              = p.Unit,
                         QuantityStep      = p.QuantityStep,
-                        QuantityTolerance = p.QuantityTolerance
+                        QuantityTolerance = p.QuantityTolerance,
+                        ExternalId        = p.ExternalId,
+                        Barcodes          = JSON_QUERY('[]')
                     FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES
                 ),
                 'Broker',

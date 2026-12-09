@@ -7,4 +7,15 @@ public interface IProductRepository
     Task<Product?> GetAsync(ProductId id, CancellationToken ct);
 
     void Add(Product product);
+
+    /// <summary>Whether one of the seller's products has the identifier, withdrawn ones included.</summary>
+    /// <remarks>An answer of no holds until the caller's transaction ends, as the next one's does (ADR-283).</remarks>
+    Task<bool> IsExternalIdTakenAsync(SellerId seller, string externalId, CancellationToken ct);
+
+    /// <summary>One of the barcodes that is taken for another of the seller's products, or null.</summary>
+    Task<string?> FindTakenBarcodeAsync(
+        SellerId seller,
+        ProductId product,
+        IReadOnlyCollection<string> barcodes,
+        CancellationToken ct);
 }

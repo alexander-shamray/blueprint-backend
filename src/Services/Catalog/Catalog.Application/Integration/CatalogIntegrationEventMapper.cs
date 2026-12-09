@@ -22,7 +22,8 @@ internal sealed class CatalogIntegrationEventMapper : IIntegrationEventMapper
         // nothing to assert against.
         [typeof(ProductPublishedDomainEvent)] = e => ToContract((ProductPublishedDomainEvent)e),
         [typeof(PriceChangedDomainEvent)] = e => ToContract((PriceChangedDomainEvent)e),
-        [typeof(ProductDiscontinuedDomainEvent)] = e => ToContract((ProductDiscontinuedDomainEvent)e)
+        [typeof(ProductDiscontinuedDomainEvent)] = e => ToContract((ProductDiscontinuedDomainEvent)e),
+        [typeof(ProductIdentifiersChangedDomainEvent)] = e => ToContract((ProductIdentifiersChangedDomainEvent)e)
     };
 
     public IReadOnlyList<object> Map(IReadOnlyList<IDomainEvent> domainEvents)
@@ -61,7 +62,8 @@ internal sealed class CatalogIntegrationEventMapper : IIntegrationEventMapper
         Currency = e.Price.Currency,
         Unit = e.Unit,
         QuantityStep = e.QuantityStep,
-        QuantityTolerance = e.QuantityTolerance
+        QuantityTolerance = e.QuantityTolerance,
+        Barcodes = e.Barcodes
     };
 
     // The same envelope as ProductPublished's, for the same reasons.
@@ -82,5 +84,15 @@ internal sealed class CatalogIntegrationEventMapper : IIntegrationEventMapper
         CorrelationId = e.ProductId.Value,
         OccurredAt = e.OccurredAt,
         ProductId = e.ProductId.Value
+    };
+
+    private static ProductIdentifiersChanged ToContract(ProductIdentifiersChangedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.ProductId.Value,
+        OccurredAt = e.OccurredAt,
+        ProductId = e.ProductId.Value,
+        ExternalId = e.ExternalId,
+        Barcodes = e.Barcodes
     };
 }

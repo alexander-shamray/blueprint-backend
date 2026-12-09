@@ -22,6 +22,8 @@ public sealed class CatalogRepublisher(
 
     private const string ProductDiscontinued = "Common.Contracts.Catalog.V1.ProductDiscontinued";
 
+    private const string ProductIdentifiersChanged = "Common.Contracts.Catalog.V1.ProductIdentifiersChanged";
+
     private static readonly Action<ILogger, int, int, Exception?> Staged =
         LoggerMessage.Define<int, int>(
             LogLevel.Information,
@@ -60,10 +62,11 @@ public sealed class CatalogRepublisher(
 
                     int published = await StagePublishedAsync(all, id, now, token);
                     int repriced = await StagePriceChangedAsync(all, id, now, token);
+                    int identified = await StageIdentifiersChangedAsync(all, id, now, token);
                     int withdrawn = await StageDiscontinuedAsync(all, id, now, token);
 
                     await transaction.CommitAsync(token);
-                    return (published, published + repriced + withdrawn);
+                    return (published, published + repriced + identified + withdrawn);
                 },
                 ct);
 
@@ -84,8 +87,8 @@ public sealed class CatalogRepublisher(
         }
     }
 
-    // Every product was published, so every product gets this row; it carries the price it has now, stamped as
-    // it was published, and a newer row in Ordering wins over it (§6.6's strict comparison).
+    // Every product was published, so every product gets this row; it carries the price and identifiers it has now,
+    // stamped as it was published, and a newer row in Ordering wins over it (§6.6's strict comparison).
     private Task<int> StagePublishedAsync(bool all, Guid id, DateTimeOffset now, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(
             $"""
@@ -107,7 +110,9 @@ public sealed class CatalogRepublisher(
                         Currency          = p.PriceCurrency,
                         Unit              = p.Unit,
                         QuantityStep      = p.QuantityStep,
-                        QuantityTolerance = p.QuantityTolerance
+                        QuantityTolerance = p.QuantityTolerance,
+                        ExternalId        = p.ExternalId,
+                        Barcodes          = JSON_QUERY(p.Barcodes)
                     FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES
                 ),
                 'Broker',
@@ -116,23 +121,35 @@ public sealed class CatalogRepublisher(
             FROM (
                 SELECT
                     MessageId = NEWID(),
-                    Id,
-                    Name,
-                    ThumbnailUrl,
-                    PriceAmount,
-                    PriceCurrency,
-                    PublishedAt,
-                    Unit,
-                    QuantityStep,
-                    QuantityTolerance
-                FROM catalog.Products
+                    q.Id,
+                    q.Name,
+                    q.ThumbnailUrl,
+                    q.PriceAmount,
+                    q.PriceCurrency,
+                    q.PublishedAt,
+                    q.Unit,
+                    q.QuantityStep,
+                    q.QuantityTolerance,
+                    q.ExternalId,
+                    b.Barcodes
+                FROM catalog.Products q
+                CROSS APPLY (
+                    SELECT Barcodes = CONCAT(
+                        N'[',
+                        STRING_AGG(CONVERT(nvarchar(max), CONCAT(N'"', STRING_ESCAPE(c.Barcode, 'json'), N'"')), N',')
+                            WITHIN GROUP (ORDER BY c.Barcode),
+                        N']')
+                    FROM catalog.ProductBarcodes c
+                    WHERE c.ProductId = q.Id
+                ) AS b
                 WHERE {all} = 1
-                    OR Id = {id}
+                    OR q.Id = {id}
             ) AS p;
             """,
             ct);
 
-    // A withdrawn product's last stamp is its withdrawal, so the price it had before is not kept and not needed.
+    // Stamped as the product's newest event, which may be a change of its identifiers: the price stands at that time
+    // too. A withdrawn product's is its withdrawal, so the price it had before is not kept and not needed (ADR-283).
     private Task<int> StagePriceChangedAsync(bool all, Guid id, DateTimeOffset now, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(
             $"""
@@ -161,6 +178,48 @@ public sealed class CatalogRepublisher(
                 WHERE ({all} = 1 OR Id = {id})
                     AND WithdrawnAt IS NULL
                     AND LastEventAt > PublishedAt
+            ) AS p;
+            """,
+            ct);
+
+    // On the price change's terms, so a consumer that missed the event itself is given a stamp it has not passed.
+    private Task<int> StageIdentifiersChangedAsync(bool all, Guid id, DateTimeOffset now, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO catalog.OutboxMessages
+                (MessageId, CorrelationId, MessageType, Payload, Lane, OccurredAt, Attempts)
+            SELECT
+                p.MessageId,
+                p.Id,
+                {ProductIdentifiersChanged},
+                (
+                    SELECT
+                        MessageId     = p.MessageId,
+                        CorrelationId = p.Id,
+                        OccurredAt    = p.LastEventAt,
+                        ProductId     = p.Id,
+                        ExternalId    = p.ExternalId,
+                        Barcodes      = JSON_QUERY(p.Barcodes)
+                    FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES
+                ),
+                'Broker',
+                {now},
+                0
+            FROM (
+                SELECT MessageId = NEWID(), q.Id, q.LastEventAt, q.ExternalId, b.Barcodes
+                FROM catalog.Products q
+                CROSS APPLY (
+                    SELECT Barcodes = CONCAT(
+                        N'[',
+                        STRING_AGG(CONVERT(nvarchar(max), CONCAT(N'"', STRING_ESCAPE(c.Barcode, 'json'), N'"')), N',')
+                            WITHIN GROUP (ORDER BY c.Barcode),
+                        N']')
+                    FROM catalog.ProductBarcodes c
+                    WHERE c.ProductId = q.Id
+                ) AS b
+                WHERE ({all} = 1 OR q.Id = {id})
+                    AND q.WithdrawnAt IS NULL
+                    AND q.LastEventAt > q.PublishedAt
             ) AS p;
             """,
             ct);

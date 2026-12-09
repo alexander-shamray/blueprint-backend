@@ -20,6 +20,9 @@ public sealed class ChangePriceHandler(IProductRepository products, ICurrentUser
         if (product.WithdrawnAt is not null)
             return Result.Failure(ProductErrors.Withdrawn);
 
+        if (product.IsBound)
+            return Result.Failure(ProductErrors.OwnedBySource);
+
         // Non-null by the validator's NotNull, which runs before any handler (§6.3).
         var price = Money.Of(command.Amount!.Value, command.Currency);
 

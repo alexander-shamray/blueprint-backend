@@ -16,6 +16,15 @@ public sealed class Product : AggregateRoot<ProductId>
     /// <summary>The finest a tolerance may be written, and so its column's scale.</summary>
     public const int ToleranceDecimalPlaces = 4;
 
+    public const int MaxExternalIdLength = 64;
+
+    public const int MaxBarcodes = 20;
+
+    /// <summary>Ten years, past which a margin says the product is never sold.</summary>
+    public const int MaxShelfLifeMarginDays = 3650;
+
+    private readonly List<ProductBarcode> _barcodes = [];
+
     public string Name { get; private set; }
 
     public string? ThumbnailUrl { get; private set; }
@@ -33,6 +42,21 @@ public sealed class Product : AggregateRoot<ProductId>
     public decimal QuantityTolerance { get; private set; }
 
     public DateTimeOffset PublishedAt { get; private set; }
+
+    /// <summary>What an external system calls the product, set once and never changed (ADR-283).</summary>
+    public string? ExternalId { get; private set; }
+
+    /// <summary>The external system's name for the product, which no customer is shown.</summary>
+    public string? AccountingName { get; private set; }
+
+    /// <summary>At most one product of a seller that is not withdrawn holds a given one (ADR-283).</summary>
+    public IReadOnlyCollection<ProductBarcode> Barcodes => _barcodes;
+
+    /// <summary>The whole days before its expiry at which a batch of the product stops being sold.</summary>
+    public int MinimumRemainingShelfLifeDays { get; private set; }
+
+    /// <summary>Whether an external system owns the members ADR-283 lists, which closes them to a hand edit.</summary>
+    public bool IsBound => ExternalId is not null;
 
     /// <summary>Null for a product no person published: the seeder's, and every row older than the column.</summary>
     /// <remarks>No seller owns such a product, so ADR-074's ownership check refuses every caller on it.</remarks>
@@ -60,7 +84,9 @@ public sealed class Product : AggregateRoot<ProductId>
         SellerId? seller,
         string unit,
         decimal quantityStep,
-        decimal quantityTolerance)
+        decimal quantityTolerance,
+        string? accountingName,
+        int minimumRemainingShelfLifeDays)
     {
         Id = id;
         Name = name;
@@ -72,6 +98,8 @@ public sealed class Product : AggregateRoot<ProductId>
         Unit = unit;
         QuantityStep = quantityStep;
         QuantityTolerance = quantityTolerance;
+        AccountingName = accountingName;
+        MinimumRemainingShelfLifeDays = minimumRemainingShelfLifeDays;
     }
 
     public static Product Publish(
@@ -82,7 +110,10 @@ public sealed class Product : AggregateRoot<ProductId>
         SellerId? seller = null,
         string unit = UnitsOfMeasure.Piece,
         decimal quantityStep = DefaultQuantityStep,
-        decimal quantityTolerance = DefaultQuantityTolerance)
+        decimal quantityTolerance = DefaultQuantityTolerance,
+        IReadOnlyCollection<string>? barcodes = null,
+        string? accountingName = null,
+        int minimumRemainingShelfLifeDays = 0)
     {
         // Bug guards, not input validation: the validator refuses each first (§5.7). The price check catches
         // default(Money), which Money's private constructor cannot prevent.
@@ -96,6 +127,7 @@ public sealed class Product : AggregateRoot<ProductId>
             throw new DomainException("A product's quantity step must be positive and within its unit's precision.");
         if (quantityTolerance is < 0 or > 1 || !IsWithin(quantityTolerance, ToleranceDecimalPlaces))
             throw new DomainException("A product's quantity tolerance must be a fraction from zero to one.");
+        GuardShelfLife(minimumRemainingShelfLifeDays);
 
         var product = new Product(
             ProductId.New(),
@@ -106,7 +138,10 @@ public sealed class Product : AggregateRoot<ProductId>
             seller,
             unit,
             quantityStep,
-            quantityTolerance);
+            quantityTolerance,
+            accountingName,
+            minimumRemainingShelfLifeDays);
+        product.ReplaceBarcodes(barcodes ?? []);
 
         // Raised whether or not anything dispatches it (§5.5); §9.3's allow-list stages it on the Broker lane.
         product.Raise(
@@ -118,6 +153,7 @@ public sealed class Product : AggregateRoot<ProductId>
                 unit,
                 quantityStep,
                 quantityTolerance,
+                product.BarcodeValues(),
                 now));
 
         return product;
@@ -146,6 +182,45 @@ public sealed class Product : AggregateRoot<ProductId>
         Raise(new PriceChangedDomainEvent(Id, price, NextStamp(now)));
     }
 
+    /// <summary>Sets what an external system knows the product by, each member whole (ADR-283).</summary>
+    /// <remarks>
+    /// Whether the caller may is the handler's to judge, since a bound product's source edits it too. The event
+    /// carries what other contexts read, so a change of the accounting name alone raises none (§5.5).
+    /// </remarks>
+    public void Identify(
+        string? externalId,
+        string? accountingName,
+        IReadOnlyCollection<string> barcodes,
+        DateTimeOffset now)
+    {
+        // Bug guards: the validator and the handler refuse each first (§5.7).
+        if (WithdrawnAt is not null)
+            throw new DomainException("A withdrawn product's identifiers cannot change.");
+        if (externalId is { Length: 0 or > MaxExternalIdLength })
+            throw new DomainException("A product's external identifier is empty or too long.");
+        if (ExternalId is not null && externalId != ExternalId)
+            throw new DomainException("A product's external identifier cannot change once set.");
+
+        bool changed = externalId != ExternalId;
+        ExternalId = externalId;
+        AccountingName = accountingName;
+        changed |= ReplaceBarcodes(barcodes);
+
+        if (changed)
+            Raise(new ProductIdentifiersChangedDomainEvent(Id, externalId, BarcodeValues(), NextStamp(now)));
+    }
+
+    /// <summary>Sets the margin before expiry; nothing outside Catalog reads it yet, so it raises nothing.</summary>
+    public void SetMinimumRemainingShelfLife(int days)
+    {
+        // Bug guards, as above (§5.7).
+        if (WithdrawnAt is not null)
+            throw new DomainException("A withdrawn product's shelf life margin cannot change.");
+        GuardShelfLife(days);
+
+        MinimumRemainingShelfLifeDays = days;
+    }
+
     /// <summary>Takes the product off sale for good; the listing hides it and new orders cannot price it.</summary>
     public void Withdraw(DateTimeOffset now)
     {
@@ -154,8 +229,33 @@ public sealed class Product : AggregateRoot<ProductId>
             throw new DomainException("The product is already withdrawn.");
 
         WithdrawnAt = NextStamp(now);
+        foreach (ProductBarcode barcode in _barcodes)
+            barcode.Release();
+
         Raise(new ProductDiscontinuedDomainEvent(Id, WithdrawnAt.Value));
     }
+
+    private static void GuardShelfLife(int days)
+    {
+        if (days is < 0 or > MaxShelfLifeMarginDays)
+            throw new DomainException("A product's shelf life margin must be whole days within its bound.");
+    }
+
+    // The rows that stay are kept, so a set that did not change writes nothing. True if the set changed.
+    private bool ReplaceBarcodes(IReadOnlyCollection<string> barcodes)
+    {
+        HashSet<string> wanted = new(barcodes, StringComparer.Ordinal);
+        if (wanted.Count > MaxBarcodes)
+            throw new DomainException("A product has too many barcodes.");
+
+        int removed = _barcodes.RemoveAll(b => !wanted.Contains(b.Value));
+        wanted.ExceptWith(_barcodes.Select(b => b.Value));
+        _barcodes.AddRange(wanted.Select(value => new ProductBarcode(value, Seller)));
+
+        return removed > 0 || wanted.Count > 0;
+    }
+
+    private string[] BarcodeValues() => [.. _barcodes.Select(b => b.Value).Order(StringComparer.Ordinal)];
 
     private static bool IsWithin(decimal value, int places) => decimal.Round(value, places) == value;
 

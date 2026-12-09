@@ -28,9 +28,10 @@ public class OutboxSerialisationTests
             object sample = DomainEventSamples.Create(type);
             string json = JsonSerializer.Serialize(sample, type, options);
 
+            // By member, since a record compares a list it holds by reference.
             JsonSerializer
                 .Deserialize(json, type, options)
-                .ShouldBe(sample, $"{type.Name} cannot survive the Local lane");
+                .ShouldBeEquivalentTo(sample, $"{type.Name} cannot survive the Local lane");
         }
     }
 
@@ -104,12 +105,18 @@ public class OutboxSerialisationTests
                 "KGM",
                 0.25m,
                 0.1m,
+                new List<string> { "4006381333931" },
                 Raised),
             [typeof(PriceChangedDomainEvent)] = new PriceChangedDomainEvent(
                 ProductId.New(),
                 Money.Of(24.50m, "EUR"),
                 Raised),
-            [typeof(ProductDiscontinuedDomainEvent)] = new ProductDiscontinuedDomainEvent(ProductId.New(), Raised)
+            [typeof(ProductDiscontinuedDomainEvent)] = new ProductDiscontinuedDomainEvent(ProductId.New(), Raised),
+            [typeof(ProductIdentifiersChangedDomainEvent)] = new ProductIdentifiersChangedDomainEvent(
+                ProductId.New(),
+                "000-1742",
+                new List<string> { "1", "2" },
+                Raised)
         };
 
         public static object Create(Type type) =>

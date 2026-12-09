@@ -16,7 +16,11 @@ public sealed record PublishProductCommand(
     string Currency,
     string? Unit = null,
     decimal? QuantityStep = null,
-    decimal? QuantityTolerance = null) : ICommand<Result<Guid>>, IIdempotentCommand
+    decimal? QuantityTolerance = null,
+    // No external identifier: a product created in one step is not bound (ADR-283).
+    IReadOnlyList<string>? Barcodes = null,
+    string? AccountingName = null,
+    int? MinimumRemainingShelfLifeDays = null) : ICommand<Result<Guid>>, IIdempotentCommand
 {
     /// <summary>Declared, never derived from the type name, so a rename cannot change a live key (§8.5).</summary>
     public static string OperationName => "catalog.product.publish";

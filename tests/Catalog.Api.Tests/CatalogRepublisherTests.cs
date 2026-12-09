@@ -43,7 +43,7 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
 
         IReadOnlyList<(OutboxMessage Row, object Event)> rows = await StagedAsync(database);
 
-        rows.Count.ShouldBe(5, "three publications, one price change and one withdrawal");
+        rows.Count.ShouldBe(6, "three publications, a price change, its identifiers and a withdrawal");
 
         ProductPublished[] published = [.. rows.Select(r => r.Event).OfType<ProductPublished>()];
         published.Single(e => e.ProductId == Untouched).OccurredAt.ShouldBe(Published);
@@ -60,6 +60,18 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
         change.OccurredAt.ShouldBe(Repriced);
         change.Amount.ShouldBe(12.5m);
         change.Currency.ShouldBe("EUR");
+
+        // Stamped as the price change is, so a consumer that missed the event takes it (ADR-283).
+        ProductIdentifiersChanged identified = rows.Select(r => r.Event).OfType<ProductIdentifiersChanged>().Single();
+        identified.ProductId.ShouldBe(PriceMoved);
+        identified.OccurredAt.ShouldBe(Repriced);
+        identified.ExternalId.ShouldBe("000-1742");
+        identified.Barcodes.ShouldBe(["1\"2", "3"]);
+
+        published
+            .OrderBy(e => e.ProductId)
+            .Select(e => (e.ExternalId, string.Join('|', e.Barcodes!)))
+            .ShouldBe([(null, ""), ("000-1742", "1\"2|3"), (null, "")]);
 
         ProductDiscontinued gone = rows.Select(r => r.Event).OfType<ProductDiscontinued>().Single();
         gone.ProductId.ShouldBe(Pulled);
@@ -101,8 +113,8 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
 
         IReadOnlyList<(OutboxMessage Row, object Event)> rows = await StagedAsync(database);
 
-        rows.Count.ShouldBe(10);
-        rows.Select(r => r.Row.MessageId).Distinct().Count().ShouldBe(10);
+        rows.Count.ShouldBe(12);
+        rows.Select(r => r.Row.MessageId).Distinct().Count().ShouldBe(12);
     }
 
     [Fact]
@@ -114,7 +126,7 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
 
         IReadOnlyList<(OutboxMessage Row, object Event)> rows = await StagedAsync(database);
 
-        rows.Count.ShouldBe(2);
+        rows.Count.ShouldBe(3);
         rows.ShouldAllBe(r => r.Row.CorrelationId == PriceMoved);
     }
 
@@ -178,6 +190,13 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
                 QuantityStep = 0.25,
                 QuantityTolerance = 0.1
             WHERE Id = {Untouched};
+
+            UPDATE catalog.Products
+            SET ExternalId = N'000-1742'
+            WHERE Id = {PriceMoved};
+
+            INSERT INTO catalog.ProductBarcodes (ProductId, Barcode)
+            VALUES ({PriceMoved}, N'3'), ({PriceMoved}, N'1"2');
             """,
             TestContext.Current.CancellationToken);
 

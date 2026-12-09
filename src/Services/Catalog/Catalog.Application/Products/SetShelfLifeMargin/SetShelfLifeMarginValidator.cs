@@ -1,0 +1,17 @@
+using FluentValidation;
+
+namespace Catalog.Application.Products.SetShelfLifeMargin;
+
+/// <summary>The user-input half of the boundary, a field-keyed 400 before any handler runs (§6.3, §10.5).</summary>
+public sealed class SetShelfLifeMarginValidator : AbstractValidator<SetShelfLifeMarginCommand>
+{
+    public SetShelfLifeMarginValidator()
+    {
+        // Guid.Empty would be one key for all of a caller's requests (§8.5); validation runs before a claim (§6.3).
+        RuleFor(x => x.CommandId).NotEmpty();
+        RuleFor(x => x.ProductId).NotEmpty();
+
+        RuleFor(x => x.Days).NotNull();
+        IdentifierRules.ShelfLife(this, x => x.Days);
+    }
+}
