@@ -106,6 +106,11 @@ other service's keys on the shared instance, their names if not their values.
 `RedisAclTests` provisions the rules `users.conf` ships and is refused all
 three.
 
+A service outside the platform, built on the published blocks, takes a user of
+its own on both deployments with these rules unchanged, on its own
+`ApplicationName`, rather than instances of its own
+([ADR-288](adr/ADR-288-a-service-outside-the-platform-has-a-redis-user-of-its-own-limited-to-its-key-prefix-2571-amending-adr-278.md)).
+
 Two rules the helper library enforces rather than documents:
 
 - **Every cache and lock key has a TTL.** A key without one is a memory leak
