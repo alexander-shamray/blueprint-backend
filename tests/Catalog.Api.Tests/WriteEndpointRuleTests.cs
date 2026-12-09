@@ -42,6 +42,7 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "IdentifyProduct",
                 "PublishDraft",
                 "PublishProduct",
+                "SetAttributes",
                 "SetOperatorSuspension",
                 "SetShelfLifeMargin",
                 "SetSourceSuspension",

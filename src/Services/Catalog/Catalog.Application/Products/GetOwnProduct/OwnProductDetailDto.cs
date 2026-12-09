@@ -21,7 +21,12 @@ public sealed record OwnProductDetailDto(
     string? ExternalId,
     string? AccountingName,
     int MinimumRemainingShelfLifeDays,
-    string? Description)
+    string? Description,
+    string? Brand,
+    string? Composition,
+    decimal? NetContentAmount,
+    string? NetContentUnit,
+    int? ShelfLifeDays)
 {
     /// <summary>An init member and not a parameter, since Dapper builds the row through the constructor.</summary>
     public IReadOnlyList<string> Barcodes { get; init; } = [];

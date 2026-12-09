@@ -31,7 +31,12 @@ public sealed class GetOwnProductHandler(IDbConnectionFactory connections, ICurr
             ExternalId                    = p.ExternalId,
             AccountingName                = p.AccountingName,
             MinimumRemainingShelfLifeDays = p.MinimumRemainingShelfLifeDays,
-            Description                   = p.Description
+            Description                   = p.Description,
+            Brand                         = p.Brand,
+            Composition                   = p.Composition,
+            NetContentAmount              = p.NetContentAmount,
+            NetContentUnit                = p.NetContentUnit,
+            ShelfLifeDays                 = p.ShelfLifeDays
         FROM catalog.Products p
         WHERE p.Id = @ProductId
             AND p.SellerId = @SellerId;

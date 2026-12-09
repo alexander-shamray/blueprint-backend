@@ -36,6 +36,7 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
                 "IdentifyProduct",
                 "PublishDraft",
                 "PublishProduct",
+                "SetAttributes",
                 "SetOperatorSuspension",
                 "SetShelfLifeMargin",
                 "SetSourceSuspension",

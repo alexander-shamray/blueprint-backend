@@ -51,7 +51,7 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
 
         IdentifierRules.Barcodes(this, x => x.Barcodes);
         IdentifierRules.AccountingName(this, x => x.AccountingName);
-        IdentifierRules.ShelfLife(this, x => x.MinimumRemainingShelfLifeDays);
+        IdentifierRules.ShelfLifeMargin(this, x => x.MinimumRemainingShelfLifeDays);
 
         LocalisationRules.Description(this, x => x.Description);
         LocalisationRules.Localisations(this, x => x.Localisations);
