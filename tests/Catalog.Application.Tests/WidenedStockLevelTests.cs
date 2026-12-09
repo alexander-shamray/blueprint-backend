@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>§7.4: the next release widens the level under this one, whose reads and write go on (ADR-281).</summary>
+/// <summary>§7.4: the next release widens the level under this one, whose reads and write go on (ADR-282).</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class WidenedStockLevelTests(ServiceFixture fixture) : IAsyncLifetime
 {

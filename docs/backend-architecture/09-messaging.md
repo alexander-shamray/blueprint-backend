@@ -219,7 +219,7 @@ V2 beside V1. Once every one does, the publisher changes from V1 to V2, and V1
 is retired when no message of it is left. The time between is the deprecation
 window. No message is published in both versions, since a consumer bound to
 both would handle it twice
-([ADR-281](adr/ADR-281-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
+([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
 The first three fail the build:
 [§12.6](12-test-strategy.md)'s recorded shape holds every versioned contract
 to the members it was recorded with, and a change of semantics stays a

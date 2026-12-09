@@ -28,7 +28,7 @@ public static class StockLevelConsumer
             {
                 e.UseMessageRetry(r =>
                 {
-                    // A fraction this release cannot store stays one on every attempt (§9.8, ADR-281).
+                    // A fraction this release cannot store stays one on every attempt (§9.8, ADR-282).
                     r.Ignore<ContractMappingException>();
 
                     RetryPolicy.Standard(r);

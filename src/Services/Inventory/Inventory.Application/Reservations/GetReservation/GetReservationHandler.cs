@@ -7,7 +7,7 @@ namespace Inventory.Application.Reservations.GetReservation;
 public sealed class GetReservationHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetReservationQuery, Result<ReservationDto>>
 {
-    // Cast, so ReservationLineDto's constructor still matches once the column is a decimal (ADR-281).
+    // Cast, so ReservationLineDto's constructor still matches once the column is a decimal (ADR-282).
     private const string Sql =
         """
         SELECT OrderId, Status, UpdatedAt FROM inventory.Reservations WHERE OrderId = @OrderId;

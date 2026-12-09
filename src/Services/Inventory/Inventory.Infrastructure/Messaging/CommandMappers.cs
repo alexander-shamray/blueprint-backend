@@ -44,7 +44,7 @@ public sealed class ReserveStockMapper : ICommandMessageMapper<ReserveStock, Res
     }
 }
 
-/// <summary>Version 1's refusals over the same lines, once each quantity is known to be whole (ADR-281).</summary>
+/// <summary>Version 1's refusals over the same lines, once each quantity is known to be whole (ADR-282).</summary>
 public sealed class ReserveStockV2Mapper : ICommandMessageMapper<V2.ReserveStock, ReserveStockCommand>
 {
     private readonly ReserveStockMapper _whole = new();

@@ -10,7 +10,7 @@ using static Inventory.Api.Tests.ReservationTestSupport;
 
 namespace Inventory.Api.Tests;
 
-/// <summary>§7.4: the next release widens these columns under this one, whose paths all go on (ADR-281).</summary>
+/// <summary>§7.4: the next release widens these columns under this one, whose paths all go on (ADR-282).</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class WidenedQuantityTests(ServiceFixture fixture) : IAsyncLifetime
 {
