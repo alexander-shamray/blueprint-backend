@@ -13,7 +13,9 @@ namespace Ordering.Infrastructure.Projections;
 public sealed class ProductPriceProjection(IDbConnectionFactory connections)
     : IIntegrationEventHandler<ProductPublished>,
       IIntegrationEventHandler<PriceChanged>,
-      IIntegrationEventHandler<ProductDiscontinued>
+      IIntegrationEventHandler<ProductDiscontinued>,
+      IIntegrationEventHandler<ProductSuspended>,
+      IIntegrationEventHandler<ProductResumed>
 {
     /// <summary>§6.6's upsert; each <c>WITH (HOLDLOCK)</c> guards a different absence (§6.6).</summary>
     private const string UpsertSql =
@@ -108,6 +110,21 @@ public sealed class ProductPriceProjection(IDbConnectionFactory connections)
         COMMIT;
         """;
 
+    /// <summary>§6.6's suspended mark: the newest of the two events wins, and no price moves it (ADR-291).</summary>
+    private const string SuspendSql =
+        """
+        -- Strict, as the price upsert's guard is: Catalog stamps a product's
+        -- events in commit order (ADR-075), so a tie is a redelivery.
+        MERGE ordering.ProductSuspensions WITH (HOLDLOCK) AS target
+        USING (SELECT ProductId = @ProductId) AS source
+            ON target.ProductId = source.ProductId
+        WHEN NOT MATCHED THEN
+            INSERT (ProductId, IsSuspended, ChangedAt)
+            VALUES (@ProductId, @IsSuspended, @OccurredAt)
+        WHEN MATCHED AND target.ChangedAt < @OccurredAt THEN
+            UPDATE SET IsSuspended = @IsSuspended, ChangedAt = @OccurredAt;
+        """;
+
     public Task HandleAsync(ProductPublished integrationEvent, CancellationToken ct) =>
         UpsertAsync(
             integrationEvent.ProductId,
@@ -128,6 +145,18 @@ public sealed class ProductPriceProjection(IDbConnectionFactory connections)
         ExecuteAsync(
             DiscontinueSql,
             new { integrationEvent.ProductId, integrationEvent.OccurredAt },
+            ct);
+
+    public Task HandleAsync(ProductSuspended integrationEvent, CancellationToken ct) =>
+        ExecuteAsync(
+            SuspendSql,
+            new { integrationEvent.ProductId, IsSuspended = true, integrationEvent.OccurredAt },
+            ct);
+
+    public Task HandleAsync(ProductResumed integrationEvent, CancellationToken ct) =>
+        ExecuteAsync(
+            SuspendSql,
+            new { integrationEvent.ProductId, IsSuspended = false, integrationEvent.OccurredAt },
             ct);
 
     /// <summary>One statement for both price-bearing events, so neither can end up without the guard (§6.6).</summary>

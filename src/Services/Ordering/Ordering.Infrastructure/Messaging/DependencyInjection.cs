@@ -89,6 +89,8 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<ProductPublished>>();
             x.AddConsumer<IntegrationEventConsumer<PriceChanged>>();
             x.AddConsumer<IntegrationEventConsumer<ProductDiscontinued>>();
+            x.AddConsumer<IntegrationEventConsumer<ProductSuspended>>();
+            x.AddConsumer<IntegrationEventConsumer<ProductResumed>>();
 
             // Consumed here and by the saga, because it means two things (StockEventsQueue).
             x.AddConsumer<IntegrationEventConsumer<StockReserved>>();
@@ -169,6 +171,8 @@ public static class DependencyInjection
                         e.ConfigureConsumer<IntegrationEventConsumer<ProductPublished>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PriceChanged>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<ProductDiscontinued>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<ProductSuspended>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<ProductResumed>>(context);
                     });
 
                 cfg.ReceiveEndpoint(
