@@ -11,10 +11,9 @@ lets an operator stop, and a route forwards to a cluster of the deployment's
 own. Every route states its path, an authorization policy and a rate limiter;
 every cluster states its address and the path its health check reads. A key the
 chart does not know, a policy nothing registers and a permission another policy
-holds fail the render, and so does a value the gateway would refuse or misread,
-whose shapes `templates/own-routes.yaml` holds. The network policy admits each
-cluster's destination by `networkPolicy.clusters`, under the cluster's id, on
-the terms
+holds fail the render, and so does a value outside the shapes
+`templates/own-routes.yaml` holds. The network policy admits each cluster's
+destination by `networkPolicy.clusters`, under the cluster's id, on the terms
 [ADR-065](ADR-065-every-workload-is-fenced-by-a-default-deny-networkpolicy.md)
 sets for a peer the deployment states: peers required, and the port the address
 dials unless one is given. This ends the exception
@@ -40,15 +39,17 @@ all reach a deployment's entry: it strips whatever leading segments its service
 wants gone, and its health check runs on YARP's own interval and timeout. A
 platform release that takes an id a deployment uses refuses to render until the
 deployment renames its own. Anything else YARP can match or transform waits for
-a value of its own. The chart does not compare paths: a deployment's route takes
-the requests it matches more specifically than the platform's, by its template
-or, on an equal one, by naming methods where the platform's names none; where
-neither is more specific and their methods overlap, the match is ambiguous and
-the request fails. The gateway forwards the caller's token to whatever address a
-cluster names, and the chart accepts plain HTTP there as the platform's own hops
-use it, so a destination outside the cluster has to be given as `https://`. A
-route of the deployment's own cannot be switched off by `routeSwitch.off`, since
-the gateway decides that by the cluster's id.
+a value of its own. The shapes are looser than the gateway's: a malformed route
+template renders, and the new pods refuse to start on it. The chart does not
+compare paths: a deployment's route takes the requests it matches more
+specifically than the platform's, by its template or, on an equal one, by naming
+methods where the platform's names none; where neither is more specific and
+their methods overlap, the match is ambiguous and the request fails. The gateway
+forwards the caller's token to whatever address a cluster names, and the chart
+accepts plain HTTP there as the platform's own hops use it, so a destination
+outside the cluster has to be given as `https://`. A route of the deployment's
+own cannot be switched off by `routeSwitch.off`, since the gateway decides that
+by the cluster's id.
 
 ---
 
