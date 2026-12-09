@@ -3,8 +3,7 @@ using MassTransit;
 
 namespace Common.TestSupport;
 
-/// <summary>Counts each message's faults: a ladder reports one when it is spent, an exclusion at once.</summary>
-/// <remarks>Bus-wide, since MassTransit constructs a fresh consumer per delivery.</remarks>
+/// <summary>Counts each message's faults: a ladder reports one when it is spent, an exclusion at once (§9.8).</summary>
 public sealed class FaultCountingObserver : IConsumeObserver
 {
     private readonly ConcurrentDictionary<Guid, int> _faults = new();

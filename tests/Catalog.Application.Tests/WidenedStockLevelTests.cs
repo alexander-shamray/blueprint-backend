@@ -34,7 +34,12 @@ public sealed class WidenedStockLevelTests(ServiceFixture fixture) : IAsyncLifet
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
-        Product product = Product.Publish("Widened", null, Money.Of(10m, "EUR"), DateTimeOffset.UtcNow, new SellerId(Seller));
+        Product product = Product.Publish(
+            "Widened",
+            null,
+            Money.Of(10m, "EUR"),
+            DateTimeOffset.UtcNow,
+            new SellerId(Seller));
         CatalogDbContext db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
         db.Add(product);
         await db.SaveChangesAsync(ct);
