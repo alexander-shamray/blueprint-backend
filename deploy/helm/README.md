@@ -215,6 +215,11 @@ notifications:
     host: smtp.staging.example.com
     from: "Commerce <no-reply@staging.example.com>"
     userName: notifications
+  sms:
+    # ADR-270's provider, a connector serving the neutral protocol; its key
+    # is notifications-sms. The rollout holds it empty while either track
+    # predates SMS (ADR-126).
+    baseUrl: https://sms.staging.example.com/
   push:
     # ADR-117's apps; the BFF states the same list, so every token it
     # registers has a provider here.

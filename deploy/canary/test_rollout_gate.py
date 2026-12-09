@@ -369,6 +369,7 @@ class EmptyUntilTests(unittest.TestCase):
     """ADR-126: a value earlier revisions misread stays empty while either track serves one; check 15 holds it."""
 
     PUSH_DELIVERIES = "19ff224ff02274f4c9b33b2685f197f3005ca7f1"
+    SMS_DELIVERIES = "75782b300f20eea340a233d92d7f4a10d23e3637"
 
     @property
     def workloads(self) -> dict:
@@ -386,17 +387,20 @@ class EmptyUntilTests(unittest.TestCase):
     def shipped(self) -> str:
         return workflow_reads.WORKFLOW.read_text(encoding="utf-8")
 
-    def test_the_shipped_key_waits_on_the_last_commit_of_push_deliveries(self) -> None:
+    def test_each_shipped_key_waits_on_the_last_commit_of_its_deliveries(self) -> None:
         plan = descriptor_model.load_plan()
 
-        self.assertEqual([("push.apps", self.PUSH_DELIVERIES)], descriptor_model.empty_until("notifications", plan))
+        self.assertEqual(
+            [("push.apps", self.PUSH_DELIVERIES), ("sms.baseUrl", self.SMS_DELIVERIES)],
+            descriptor_model.empty_until("notifications", plan))
         self.assertEqual([], descriptor_model.empty_until("web-bff", plan))
 
     def test_the_cli_prints_one_key_a_line_and_refuses_an_unknown_workload(self) -> None:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = canary.main(["canary", "empty-until", "--workload", "notifications"])
-        self.assertEqual((0, f"push.apps {self.PUSH_DELIVERIES}\n"), (code, out.getvalue()))
+        self.assertEqual(
+            (0, f"push.apps {self.PUSH_DELIVERIES}\nsms.baseUrl {self.SMS_DELIVERIES}\n"), (code, out.getvalue()))
 
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(1, canary.main(["canary", "empty-until", "--workload", "nobody"]))

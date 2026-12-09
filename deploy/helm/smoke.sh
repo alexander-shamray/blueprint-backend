@@ -42,6 +42,7 @@ push=10.90.0.0/16
 paymentProvider=10.97.0.0/16
 objectStore=10.99.0.0/16
 assistant=10.89.0.0/16
+sms=10.88.0.0/16
 "
 NETPOL_OVERLAY=''
 for pair in $NETPOL_PEERS; do
@@ -1594,6 +1595,36 @@ refuses_chart notifications 'a signing key with no Secret named fails the render
     'apns.privateKeySecretRef.name is required' $PUSH_APPS --set apns.privateKeySecretRef=null
 refuses_foreign web-bff 'a provider block on the BFF fails the render' \
     'fcm or apns is set on the web-bff chart' --set-string 'fcm.projectId=commerce'
+# ADR-270's provider: the chart ships no address, so it renders no SMS key, no Secret reference and no egress,
+# and an address makes the key's Secret and the egress peer required (ADR-285). ADR-126 holds the address empty
+# while either track predates SMS, which canary.py's own suite reads.
+SMS_N="$OUT/notifications-sms.yaml"
+"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
+    $(overlay_for notifications) --set-string sms.baseUrl=https://sms.example.invalid/ >"$SMS_N"
+check 'notifications: an SMS provider renders its address' \
+    in_configmap "$SMS_N" '^ *Sms__BaseUrl: "https://sms.example.invalid/"$'
+check 'notifications: the SMS provider'"'"'s key is a Secret reference' \
+    sh -c 'grep -q "name: Sms__ApiKey" "$0" && grep -q "name: \"notifications-sms\"" "$0"' "$SMS_N"
+check 'notifications: the SMS provider is an egress rule to the stated peer on 443' \
+    sh -c 'grep -q "10.88.0.0/16" "$0" && grep -q "port: 443" "$0"' "$SMS_N"
+"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
+    $(overlay_for notifications) --set-string sms.baseUrl=https://sms.example.invalid:8443/ \
+    >"$OUT/notifications-sms-port.yaml"
+check 'notifications: an SMS address on another port opens that port' \
+    grep -q 'port: 8443' "$OUT/notifications-sms-port.yaml"
+check 'notifications: the chart as shipped renders no SMS key' outside_configmap "$N" '^ *Sms__'
+check 'notifications: the chart as shipped mounts no SMS key' sh -c '! grep -q "Sms__ApiKey" "$0"' "$N"
+check 'notifications: the chart as shipped opens no SMS egress' sh -c '! grep -q "10.88.0.0/16" "$0"' "$N"
+refuses_chart notifications 'a plain-HTTP SMS provider fails the render' \
+    'HTTPS address this chart will accept' --set-string 'sms.baseUrl=http://sms.example.invalid/'
+refuses_chart notifications 'an SMS provider with no egress peer stated fails the render' \
+    'networkPolicy.sms.to is required' --set-string sms.baseUrl=https://sms.example.invalid/ \
+    --set networkPolicy.sms.to=null
+refuses_chart notifications 'an SMS provider with no Secret named fails the render' \
+    'sms.apiKeySecretRef.name is required' --set-string sms.baseUrl=https://sms.example.invalid/ \
+    --set sms.apiKeySecretRef=null
+refuses_foreign web-bff 'an SMS provider on the BFF fails the render' \
+    'sms is set on the web-bff chart' --set-string 'sms.baseUrl=https://sms.example.invalid/'
 refuses_chart notifications 'a cleared contact source fails the render' \
     'contactSource.baseUrl is required' --set-string 'contactSource.baseUrl='
 refuses_chart notifications 'a plain-HTTP contact source fails the render' \

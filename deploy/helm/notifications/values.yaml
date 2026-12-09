@@ -169,6 +169,17 @@ apns:
     name: notifications-apns
     key: private-key
 
+# ADR-270's provider, a connector serving sms-provider-v1.yaml and a processor
+# with a country (ADR-053), so its address is the deployment's to state. Empty,
+# the worker writes no SMS notice; an address makes the key's Secret required.
+# The rollout holds it empty while either track predates SMS (ADR-126), and the
+# realm gate reads that only an administrator edits the number (ADR-285).
+sms:
+  baseUrl: ""
+  apiKeySecretRef:
+    name: notifications-sms
+    key: api-key
+
 # ADR-052's contact read. Keycloak can serve its admin API on a hostname of its
 # own, so the base is the deployment's to state rather than derived from the
 # authority; the realm must be the authority's, and the render refuses it
@@ -231,6 +242,8 @@ networkPolicy:
   # ADR-124: FCM, Google's token endpoint and APNs while an app names their platform, each on the port its address
   # dials unless one is stated here.
   push: { to: [] }
+  # While sms.baseUrl names a provider, on the port that address dials unless one is stated here.
+  sms: { to: [] }
 
 # ADR-079's opt-out: the connection names this deployment runs in plaintext,
 # such as RabbitMq. Empty, the host refuses every hop not encrypted and

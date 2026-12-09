@@ -551,6 +551,11 @@ Apns__BaseUrl: {{ include "commerce.requireUrl" (list .Values.apns.baseUrl "apns
 Apns__TeamId: {{ include "commerce.pushWord" (list .Values.apns.teamId "apns.teamId") | quote }}
 Apns__KeyId: {{ include "commerce.pushWord" (list .Values.apns.keyId "apns.keyId") | quote }}
 {{- end }}
+{{- /* ADR-270's provider, over HTTPS unconditionally, as `commerce.requireUrl` argues; its key is
+commerce.env's. Empty is a deployment that writes no SMS notice (ADR-285). */}}
+{{- if (.Values.sms).baseUrl }}
+Sms__BaseUrl: {{ include "commerce.requireUrl" (list .Values.sms.baseUrl "sms.baseUrl names the provider every number and the key are sent to.") | quote }}
+{{- end }}
 {{- /* ADR-079's opt-out, by connection name: each one listed is a hop the
 deployer accepts in plaintext. Empty or absent, as each chart ships it, the
 host refuses each one that is not encrypted and verified. */}}
@@ -663,6 +668,9 @@ has two: its worker asks the provider what it has not reported (ADR-252). */}}
 {{- end }}
 {{- if and (or .Values.fcm .Values.apns) (ne .Chart.Name "notifications") }}
 {{- fail (printf "fcm or apns is set on the %s chart, and only notifications sends a push (ADR-118). This would mount a provider's signing key into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
+{{- end }}
+{{- if and .Values.sms (ne .Chart.Name "notifications") }}
+{{- fail (printf "sms is set on the %s chart, and only notifications sends an SMS (ADR-270). This would mount the provider's key into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
 {{- end }}
 {{- if and (.Values.mail).enabled (ne .Chart.Name "notifications") }}
 {{- fail (printf "mail.enabled is true on the %s chart, and only notifications submits to a relay (§3.2). This would mount the relay's Secret into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
@@ -800,6 +808,13 @@ product service's reads it and writes products/, and neither lists or deletes (�
     secretKeyRef:
       name: {{ include "commerce.require" (list (.Values.apns.privateKeySecretRef).name "apns.privateKeySecretRef.name is required while push.apps names an apns app. The key is a reference, never a value (§15.3).") | quote }}
       key: {{ include "commerce.require" (list (.Values.apns.privateKeySecretRef).key "apns.privateKeySecretRef.key is required while push.apps names an apns app.") | quote }}
+{{- end }}
+{{- if (.Values.sms).baseUrl }}
+- name: Sms__ApiKey
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "commerce.require" (list (.Values.sms.apiKeySecretRef).name "sms.apiKeySecretRef.name is required while sms.baseUrl names a provider. The key is a reference, never a value (§15.3).") | quote }}
+      key: {{ include "commerce.require" (list (.Values.sms.apiKeySecretRef).key "sms.apiKeySecretRef.key is required while sms.baseUrl names a provider.") | quote }}
 {{- end }}
 {{- end -}}
 
