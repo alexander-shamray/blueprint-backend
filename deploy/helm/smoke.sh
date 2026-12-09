@@ -2225,9 +2225,9 @@ check 'and it routes to the gateway Service' \
 # --------------------------------------------------------------------------
 section 'Every ConfigMap an envFrom names is rendered by the same release'
 # --------------------------------------------------------------------------
-# The gateway mounts a second ConfigMap it renders itself, and the name is
-# derived in two places — values.yaml's extraConfigMaps suffix and
-# edge-config.yaml's metadata. Without this a rename in one is a pod stuck in
+# The gateway mounts ConfigMaps it renders itself, and each name is derived in
+# two places — values.yaml's extraConfigMaps suffix and its template's
+# metadata. Without this a rename in one is a pod stuck in
 # CreateContainerConfigError.
 awk '/configMapRef:/ { want = 1; next } want && /name:/ { sub(/^ *name: /, ""); print; want = 0 }' \
     "$OUT/platform.yaml" | sort -u >"$OUT/mounted.txt"
@@ -3220,6 +3220,170 @@ for chart in $SERVICE_CHARTS; do
         $GATEWAY_OVERLAY --set 'routeSwitch.off={privacy-erase}'
     check "$chart: mounts no route switch" \
         test "$(count 'mountPath: /etc/commerce/routes' "$OUT/switch-base-$chart.txt")" -eq 0
+done
+
+# --------------------------------------------------------------------------
+section 'A deployment'"'"'s own routes render from the gateway'"'"'s values, beside the platform'"'"'s (ADR-280)'
+# --------------------------------------------------------------------------
+# The ids and names the chart refuses to reuse are the image's, so each list is
+# read from its owner: one missing here is a platform route a value can rewrite.
+shipped() {
+    # shipped <list> -> the chart's entries, one per line
+    sed -n "s/^  \"$1\": \[\(.*\)\],*$/\1/p" "$CHARTS_DIR/gateway/templates/own-routes.yaml" |
+        tr -d '" ' | tr ',' '\n' | sort
+}
+route_file_ids() {
+    # route_file_ids <Routes|Clusters> -> the ids the route file gives that section
+    tr -d '\r' <"$ROOT/src/Gateway/Gateway.Api/appsettings.json" |
+        awk -v s="$1" '/^    "(Routes|Clusters)": \{/ { in_s = ($1 == "\"" s "\":"); next }
+            /^    \}/ { in_s = 0 }
+            in_s && /^      "[^"]+": \{/ { gsub(/[":]/, "", $1); print $1 }' | sort
+}
+constants_of() {
+    # constants_of <file> -> the string constants it declares
+    sed -nE 's/^ *public const string [A-Za-z]+ = "([^"]+)";.*$/\1/p' "$ROOT/src/Gateway/Gateway.Api/$1" | sort
+}
+holds_shipped() {
+    # holds_shipped <list> <owner's entries>
+    check "the gateway chart's shipped $1 were read from their owner" test -n "$2"
+    check "the gateway chart's shipped $1 are their owner's" test "$(shipped "$1")" = "$2"
+}
+holds_shipped routes "$(route_file_ids Routes)"
+holds_shipped clusters "$(route_file_ids Clusters)"
+holds_shipped suspendable "$(sed -nE '/SuspendableClusters =/,/;/s/^.*\{ (.*) \};.*$/\1/p' \
+    "$ROOT/src/Gateway/Gateway.Api/SuspendedRoute.cs" | tr -d '" ' | tr ',' '\n' | sort)"
+holds_shipped permissions "$(constants_of GatewayPermissions.cs)"
+holds_shipped limiters "$(constants_of GatewayRateLimiterPolicies.cs)"
+
+check 'the gateway ships no route, cluster or permission beside the image'"'"'s' \
+    test "$(count 'ReverseProxy__\|RoutePermissions__' "$OUT/gateway.yaml")" -eq 0
+
+cat >"$OUT/own-routes.values.yaml" <<'VALUES'
+routes:
+  partner:
+    cluster: partner
+    path: /api/v1/partner/{**catch-all}
+    methods: [GET, POST]
+    authorizationPolicy: partner:read
+    rateLimiterPolicy: authenticated
+    pathRemovePrefix: /api
+  partner-status:
+    cluster: partner
+    path: /partner/status
+    authorizationPolicy: anonymous
+    rateLimiterPolicy: anonymous
+clusters:
+  partner:
+    address: http://partner-api.partner:8081/
+    healthPath: /health/ready
+routePermissions: [partner:read]
+networkPolicy:
+  clusters:
+    partner:
+      to: [{ ipBlock: { cidr: 10.88.0.0/16 } }]
+VALUES
+OWN_ROUTES="$GATEWAY_OVERLAY -f $OUT/own-routes.values.yaml"
+"$HELM" template gateway "$CHARTS_DIR/gateway" --set-string "image.tag=$TAG" $OWN_ROUTES >"$OUT/own-routes.yaml" 2>&1 || true
+while read -r line; do
+    check "a route of the deployment's own renders $line" \
+        test "$(docs_of "$OUT/own-routes.yaml" ConfigMap plain | grep -cxF "  $line")" -eq 1
+done <<'KEYS'
+RoutePermissions__0: "partner:read"
+ReverseProxy__Clusters__partner__Destinations__d1__Address: "http://partner-api.partner:8081/"
+ReverseProxy__Clusters__partner__HealthCheck__Active__Enabled: "true"
+ReverseProxy__Clusters__partner__HealthCheck__Active__Path: "/health/ready"
+ReverseProxy__Routes__partner__ClusterId: "partner"
+ReverseProxy__Routes__partner__Match__Path: "/api/v1/partner/{**catch-all}"
+ReverseProxy__Routes__partner__Match__Methods__0: "GET"
+ReverseProxy__Routes__partner__Match__Methods__1: "POST"
+ReverseProxy__Routes__partner__AuthorizationPolicy: "partner:read"
+ReverseProxy__Routes__partner__RateLimiterPolicy: "authenticated"
+ReverseProxy__Routes__partner__Transforms__0__PathRemovePrefix: "/api"
+ReverseProxy__Routes__partner-status__ClusterId: "partner"
+ReverseProxy__Routes__partner-status__Match__Path: "/partner/status"
+ReverseProxy__Routes__partner-status__AuthorizationPolicy: "anonymous"
+ReverseProxy__Routes__partner-status__RateLimiterPolicy: "anonymous"
+KEYS
+check 'and nothing else: an unstated method or strip is no key at all' \
+    test "$(count 'ReverseProxy__\|RoutePermissions__' "$OUT/own-routes.yaml")" -eq 15
+check 'the pod mounts the ConfigMap they are in' \
+    test "$(count 'name: gateway-own-routes$' "$OUT/own-routes.yaml")" -eq 2
+check 'adding one rolls the gateway pods' \
+    test "$(grep 'checksum/values:' "$OUT/own-routes.yaml")" != "$(grep 'checksum/values:' "$OUT/gateway.yaml")"
+
+# The fence follows the address, as it does for every peer a deployment states.
+policy_of "$OUT/own-routes.yaml" >"$OUT/own-routes.policy.yaml"
+check 'the policy admits the cluster'"'"'s destination on the port its address dials' \
+    test "$(egress_ports "$OUT/own-routes.policy.yaml" 'cidr: 10.88.0.0/16$')" = 8081
+check 'and adds that one rule to the platform'"'"'s' \
+    test "$(count '^    - to:$' "$OUT/own-routes.policy.yaml")" -eq $(($(count '^    - to:$' "$OUT/gateway.policy.yaml") + 1))
+render_policy gateway "$OUT/own-routes.port.yaml" $OWN_ROUTES --set networkPolicy.clusters.partner.port=9000
+check 'a stated pod port wins over the address'"'"'s' \
+    test "$(egress_ports "$OUT/own-routes.port.yaml" 'cidr: 10.88.0.0/16$')" = 9000
+
+refuses_own() {
+    # refuses_own <label> <needle> <helm args...> -> the deployment above with one value changed
+    local label="$1" needle="$2"
+    shift 2
+    refuses_chart gateway "$label" "$needle" $OWN_ROUTES "$@"
+}
+refuses_own 'a cluster with no peer stated fails the render' \
+    'networkPolicy.clusters.partner.to is required' --set networkPolicy.clusters.partner.to=null
+refuses_own 'a cluster peer of every address fails the render' 'wider than a /8' \
+    --set 'networkPolicy.clusters.partner.to[0].ipBlock.cidr=0.0.0.0/0'
+refuses_own 'a peer for a cluster that does not exist fails the render' 'names a cluster that clusters does not hold' \
+    --set 'networkPolicy.clusters.partnr.to[0].ipBlock.cidr=10.88.0.0/16'
+refuses_own 'a route under a platform id fails the render' 'routes.catalog-public is an id the platform' \
+    --set routes.catalog-public.authorizationPolicy=anonymous
+refuses_own 'a cluster under a platform id fails the render' 'clusters.payments is an id the platform' \
+    --set clusters.payments.address=http://elsewhere:8080/
+refuses_own 'a cluster under an id ADR-104 lets an operator stop fails the render' 'clusters.shipping is an id the platform' \
+    --set clusters.shipping.address=http://elsewhere:8080/
+refuses_own 'an id that a configuration key would split fails the render' 'which is not an id' \
+    --set routes.partner__x.cluster=partner
+refuses_own 'a misspelt key fails the render' 'routes.partner.method is not a key' --set routes.partner.method=GET
+refuses_own 'an unknown cluster key fails the render' 'clusters.partner.port is not a key' --set clusters.partner.port=1
+refuses_own 'routes as a list fail the render' 'routes is not a map' --set-json 'routes=[{"cluster":"partner"}]'
+refuses_own 'a route to a cluster that does not exist fails the render' 'which clusters does not hold' \
+    --set routes.partner.cluster=partnr
+refuses_own 'a route to a platform cluster fails the render' 'which clusters does not hold' \
+    --set routes.partner.cluster=ordering
+for required in cluster path authorizationPolicy rateLimiterPolicy; do
+    refuses_own "a route with a blank $required fails the render" "routes.partner.$required is required" \
+        --set-string "routes.partner.$required= "
+done
+refuses_own 'a path with no leading slash fails the render' 'which is not a path' --set routes.partner.path=api
+refuses_own 'a policy nothing registers fails the render' 'which no policy registers' \
+    --set routes.partner.authorizationPolicy=partner:raed
+refuses_own 'a limiter the gateway does not register fails the render' 'and the gateway registers' \
+    --set routes.partner.rateLimiterPolicy=disable
+refuses_own 'a scalar method fails the render' 'methods is not a list' --set routes.partner.methods=GET
+refuses_own 'an empty method list fails the render' 'methods is not a list' --set-json 'routes.partner.methods=[]'
+refuses_own 'an unknown method fails the render' 'which is not GET' --set 'routes.partner.methods={get}'
+refuses_own 'a method named twice fails the render' 'names a method twice' --set 'routes.partner.methods={GET,GET}'
+refuses_own 'a strip that is not the path'"'"'s own prefix fails the render' 'not the leading segments' \
+    --set routes.partner.pathRemovePrefix=/ap
+refuses_own 'a cluster with no address fails the render' 'clusters.partner.address is required' \
+    --set-string 'clusters.partner.address='
+refuses_own 'a cluster with no health path fails the render' 'clusters.partner.healthPath is required' \
+    --set-string 'clusters.partner.healthPath='
+refuses_own 'a health path with no leading slash fails the render' 'which is not a path' \
+    --set clusters.partner.healthPath=health
+for bad in 'partner-api:8081' 'http://user:secret@partner-api/' 'http://partner-api/?x' 'ftp://partner-api/'; do
+    refuses_own "a cluster address of '$bad' fails the render" 'not an address this chart will accept' \
+        --set-string "clusters.partner.address=$bad"
+done
+refuses_own 'a cluster port past 65535 fails the render' 'outside 1-65535' \
+    --set-string clusters.partner.address=http://partner-api:65536/
+refuses_own 'a permission as a scalar fails the render' 'routePermissions is not a list' \
+    --set-json 'routePermissions="partner:read"'
+refuses_own 'a blank permission fails the render' 'routePermissions\[1\] is blank' \
+    --set-json 'routePermissions=["partner:read"," "]'
+refuses_own 'a permission holding whitespace fails the render' 'holds no whitespace' \
+    --set-json 'routePermissions=["partner:read","partner read"]'
+for taken in Default anonymous authenticated Payments:Admin PARTNER:READ; do
+    refuses_own "a permission entry of '$taken' fails the render" 'another policy already holds' \
+        --set-json "routePermissions=[\"partner:read\",\"$taken\"]"
 done
 
 # --------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 # The gateway's chart is not a service chart with the database parts deleted
-# (§15.3). It has no migrator, no client credentials, and two keys no service
-# has — and every one of those differences is something it will not start
-# without, or will start wrongly without.
+# (§15.3). It has no migrator, no client credentials, and the ingress and CORS
+# keys no service has — and every one of those differences is something it will
+# not start without, or will start wrongly without.
 
 workload:
   name: gateway
@@ -152,15 +152,20 @@ cors:
   # rather than serving a policy that rejects every browser.
   origins: []
 
-# The gateway's own ConfigMap, rendered by templates/edge-config.yaml — the two
-# keys no service has.
-#
-# A SUFFIX, not a name: the mounted reference and the ConfigMap's own metadata
-# both derive from workload.name, so they cannot disagree. This held the full
-# name "gateway-edge" and matched only while workload.name was "gateway" —
-# an overlay renaming the workload mounted one ConfigMap and rendered another.
+# A deployment's own routes, the clusters they forward to and the permissions
+# that guard them (§10.2), added beside the platform's, whose ids are refused.
+# None ships; §15.3 shows the shape, templates/own-routes.yaml holds its rules,
+# and each cluster states its peers under networkPolicy.clusters (ADR-280).
+routes: {}
+clusters: {}
+routePermissions: []
+
+# The ConfigMaps this chart renders itself, from templates/edge-config.yaml and
+# templates/own-routes.yaml. Each is a suffix, so that the mount and the object
+# both take their name from workload.name (§15.3).
 extraConfigMaps:
   - edge
+  - own-routes
 
 # ADR-065's fence: denied both ways but for the edges named here. A peer inside
 # the namespace is a workload and a port name; what runs outside it is a list
@@ -186,6 +191,9 @@ networkPolicy:
     to:
       - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: observability } }
   identity: { to: [] }
+  # The peers of each entry of clusters above, by its id: `to`, and `port`
+  # where the pod's is not the one the address dials.
+  clusters: {}
 
 # ADR-119's route switch: the gateway's route ids an operator has switched off,
 # as a ConfigMap the pod mounts and the gateway follows while it runs. Throwing
