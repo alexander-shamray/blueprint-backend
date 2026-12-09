@@ -33,7 +33,7 @@ public sealed class Notification
     public string? Languages { get; private set; }
 
     /// <summary>The journal entry a send or an opt-out was decided under; null where a default or a duty was.</summary>
-    /// <remarks>Stamped with the intent, a hand-on or the opt-out, so the row shows its consent (ADR-120).</remarks>
+    /// <remarks>Stamped once, with the intent or the opt-out, so the row shows its consent (ADR-120).</remarks>
     public Guid? ConsentEntryId { get; private set; }
 
     /// <summary>The values the template's placeholders take, as their own writer formats them.</summary>
@@ -236,17 +236,16 @@ public sealed class Notification
 
     /// <summary>
     /// The first provider reported the accepted text failed: it is pending again, for the second, under the same id
-    /// and text and the consent entry the hand-on was decided under. Once only, since the second's own answer ends
-    /// it, and never for a row an erasure anonymised, which no send pass could take again (ADR-295).
+    /// and text, and under its intent's consent entry, which the caller has found still the pair's newest. Once
+    /// only, since the second's own answer ends it, and never for a row an erasure anonymised (ADR-295).
     /// </summary>
-    public bool FallBack(Guid? consentEntryId, DateTimeOffset now)
+    public bool FallBack(DateTimeOffset now)
     {
         if (Status != NotificationStatus.Accepted || FellBack || CustomerId is null)
             return false;
 
         Status = NotificationStatus.Pending;
         FellBack = true;
-        ConsentEntryId = consentEntryId;
         NextAttemptAt = now;
         LockedUntil = null;
         return true;
