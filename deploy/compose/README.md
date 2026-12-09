@@ -360,7 +360,7 @@ says:
 ```bash
 curl -X POST http://localhost:5000/api/v1/catalog/categories \
     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-    -d '{"commandId":"0199b0c4-eafc-7d5b-9a24-c24d6e7f8091","name":"Lighting"}'
+    -d '{"commandId":"'"$(uuidgen)"'","name":"Lighting"}'
 curl "http://localhost:5000/api/v1/catalog/products?category=<categoryId>"
 ```
 
