@@ -1447,6 +1447,42 @@ privacy_refuses 'a privacy setting with the capability off fails the render'    
 privacy_refuses 'the privacy capability off and cleared fails the render'     'privacy.enabled is false on the privacy chart'     --set privacy.enabled=false --set-string 'privacy.responders=' --set-string 'privacy.completionSlo='
 refuses_foreign ordering 'the holder set is refused on a chart that is not Privacy'     'privacy.enabled is true on the ordering chart'     --set privacy.enabled=true --set 'privacy.responders={ordering}'     --set-string privacy.completionSlo=30.00:00:00
 
+# A worker's holders and their retention limit (ADR-287): shipped empty, which
+# renders neither key, and the limit required once a holder is named.
+check 'privacy: the chart as shipped names no worker holder and no limit' \
+    outside_configmap "$OUT/privacy-capability.yaml" '^ *Privacy__Worker'
+PRIVACY_WORKERS="$OUT/privacy-workers.yaml"
+privacy_render --set 'privacy.responders={ordering}' $PRIVACY_SLO \
+    --set 'privacy.workerResponders={payroll,rota}' \
+    --set-string privacy.workerRetentionLimit=2190.00:00:00 >"$PRIVACY_WORKERS"
+check 'privacy: each worker holder is in the ConfigMap, one indexed key each' \
+    in_configmap "$PRIVACY_WORKERS" '^ *Privacy__WorkerResponders__1: "rota"$'
+check 'privacy: the worker retention limit is in the ConfigMap' \
+    in_configmap "$PRIVACY_WORKERS" '^ *Privacy__WorkerRetentionLimit: "2190\.00:00:00"$'
+privacy_render --set 'privacy.responders={ordering}' $PRIVACY_SLO --set 'privacy.workerResponders={payroll}' \
+    --set-string privacy.workerRetentionLimit=00:00:00 >"$OUT/privacy-workers-zero.yaml"
+check 'privacy: a zero limit is stated, not defaulted' \
+    in_configmap "$OUT/privacy-workers-zero.yaml" '^ *Privacy__WorkerRetentionLimit: "00:00:00"$'
+privacy_refuses 'a worker holder with no limit fails the render' 'privacy.workerRetentionLimit is required' \
+    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set 'privacy.workerResponders={payroll}'
+privacy_refuses 'a worker limit with no worker holder fails the render' 'names nobody it is for' \
+    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set-string privacy.workerRetentionLimit=30.00:00:00
+privacy_refuses 'a worker holder named with a capital fails the render' 'privacy.workerResponders\[0\] is "Payroll"' \
+    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set 'privacy.workerResponders={Payroll}' \
+    --set-string privacy.workerRetentionLimit=30.00:00:00
+privacy_refuses 'a worker holder named twice fails the render' 'privacy.workerResponders names "payroll" twice' \
+    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set 'privacy.workerResponders={payroll,payroll}' \
+    --set-string privacy.workerRetentionLimit=30.00:00:00
+privacy_refuses 'worker holders that are not a list fail the render' 'privacy.workerResponders is not a list' \
+    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set-string privacy.workerResponders=payroll \
+    --set-string privacy.workerRetentionLimit=30.00:00:00
+privacy_refuses 'a worker limit that is not a TimeSpan fails the render' 'not a TimeSpan this chart will accept' \
+    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set 'privacy.workerResponders={payroll}' \
+    --set-string 'privacy.workerRetentionLimit=6 years'
+privacy_refuses 'a worker holder with the capability off fails the render' 'but a privacy setting is set' \
+    --set privacy.enabled=false --set-string 'privacy.responders=' --set-string 'privacy.completionSlo=' \
+    --set 'privacy.workerResponders={payroll}'
+
 # --------------------------------------------------------------------------
 section "Notifications' chart declares its capabilities, and each is required"
 # --------------------------------------------------------------------------
