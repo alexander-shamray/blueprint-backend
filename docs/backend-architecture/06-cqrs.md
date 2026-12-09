@@ -1330,7 +1330,8 @@ reads hide one, and only its seller's own reads still show it
 ([ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md),
 [ADR-283](adr/ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)).
 It is cached, unlike the listing, because its row has invalidators for
-everything it carries; [§8.2](08-caching-redis.md) gives the rule and
+everything it carries that can change, its text being fixed at publication;
+[§8.2](08-caching-redis.md) gives the rule and
 [E.3.3](appendix-e-reference-domain.md#e33-8-caching) the three.
 
 **Here, in the reference domain, Catalog's listing takes a search and a
