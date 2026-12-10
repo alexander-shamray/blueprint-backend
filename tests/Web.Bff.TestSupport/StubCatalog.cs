@@ -35,6 +35,9 @@ public sealed class StubCatalog : IAsyncLifetime
     /// <summary>A unit and step to answer a product with; one absent here gets neither, as a piece.</summary>
     public ConcurrentDictionary<Guid, (string Unit, string Step)> Units { get; } = new();
 
+    /// <summary>A tolerance to answer a product with; one absent here gets none, as a zero.</summary>
+    public ConcurrentDictionary<Guid, string> Tolerances { get; } = new();
+
     /// <summary>Statuses to fail the next calls with, one per call, before answering normally.</summary>
     public ConcurrentQueue<StatusCode> FailNextWith { get; } = new();
 
@@ -184,6 +187,9 @@ public sealed class StubCatalog : IAsyncLifetime
                     answer.Unit = measure.Unit;
                     answer.QuantityStep = measure.Step;
                 }
+
+                if (stub.Tolerances.TryGetValue(productId, out string? tolerance))
+                    answer.QuantityTolerance = tolerance;
 
                 reply.Price.Add(answer);
             }
