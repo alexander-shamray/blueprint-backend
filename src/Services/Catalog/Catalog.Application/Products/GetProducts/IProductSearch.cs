@@ -6,7 +6,7 @@ namespace Catalog.Application.Products.GetProducts;
 /// </summary>
 public interface IProductSearch
 {
-    /// <summary>The ids that match, as of a read begun after this call; empty where nothing does.</summary>
-    /// <remarks>An id may name a product the listing no longer shows, so its predicates apply (ADR-306).</remarks>
-    Task<IReadOnlyCollection<Guid>> FindAsync(string search, CancellationToken ct);
+    /// <summary>The products that match, as of a read begun after this call; empty where nothing does.</summary>
+    /// <remarks>A match may name a product the listing no longer shows, so its predicates apply (ADR-306).</remarks>
+    Task<IReadOnlyCollection<ProductMatch>> FindAsync(string search, CancellationToken ct);
 }

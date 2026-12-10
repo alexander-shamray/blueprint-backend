@@ -12,7 +12,7 @@ namespace Catalog.Api.Tests;
 /// <summary>
 /// ADR-073's walk: each ordering reads its own index from the cursor and stops after <c>limit + 1</c> rows; a
 /// category's page seeks a category index per node of its subtree and sorts only those rows (ADR-298); a searched
-/// page seeks the rows the search found (ADR-306); and a seller's own list seeks to its cursor.
+/// page seeks only the batch of its matches the handler cut (ADR-308); and a seller's own list seeks to its cursor.
 /// </summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class ProductListingPlanTests(ServiceFixture fixture)
@@ -38,7 +38,7 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
         bool afterCursor)
     {
         XElement[] plan = await PlanAsync(
-            GetProductsHandler.Sql(sort, afterCursor, inCategory: false, searched: false),
+            GetProductsHandler.Sql(sort, afterCursor, inCategory: false),
             afterCursor);
 
         XElement read = Reads(plan).ShouldHaveSingleItem();
@@ -58,7 +58,7 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
     public async Task A_category_s_page_seeks_a_category_index_with_no_lookup(string sort, bool afterCursor)
     {
         XElement[] plan = await PlanAsync(
-            GetProductsHandler.Sql(sort, afterCursor, inCategory: true, searched: false),
+            GetProductsHandler.Sql(sort, afterCursor, inCategory: true),
             afterCursor);
 
         // One read of the table, covered, so no lookup; the sort is of the subtree's rows, not the catalogue's. Across
@@ -68,26 +68,34 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
         ((string)read.Attribute("PhysicalOp")!).ShouldBe("Index Seek");
     }
 
-    [Theory]
-    [InlineData(ProductSort.Newest, false, false)]
-    [InlineData(ProductSort.Newest, true, false)]
-    [InlineData(ProductSort.Name, false, false)]
-    [InlineData(ProductSort.Name, true, false)]
-    [InlineData(ProductSort.Newest, true, true)]
-    [InlineData(ProductSort.Name, true, true)]
-    public async Task A_searched_page_seeks_the_rows_the_search_found_and_walks_no_ordering(
-        string sort,
-        bool afterCursor,
-        bool inCategory)
+    [Fact]
+    public async Task A_searched_page_seeks_the_batch_s_rows_and_walks_no_ordering()
     {
-        XElement[] plan = await PlanAsync(
-            GetProductsHandler.Sql(sort, afterCursor, inCategory, searched: true),
-            afterCursor);
+        XElement[] plan = await PlanAsync(GetProductsHandler.SearchedSql, afterCursor: false);
 
         // A walk of an ordering's index would read until a page of matches, the whole table for a rare word.
         XElement read = Reads(plan).ShouldHaveSingleItem();
         IndexOf(read).ShouldStartWith("[PK_Products");
         ((string)read.Attribute("PhysicalOp")!).ShouldBe("Clustered Index Seek");
+    }
+
+    [Theory]
+    [InlineData(ProductSort.Newest)]
+    [InlineData(ProductSort.Name)]
+    public void A_searched_page_s_batch_is_a_page_of_its_matches_however_many_a_common_word_finds(string sort)
+    {
+        // ADR-308: every match once went to SQL Server; the batch is all that goes now, from the cursor on.
+        DateTimeOffset at = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        List<ProductMatch> matches =
+        [
+            .. Enumerable.Range(0, 5000)
+                .Select(n => new ProductMatch(Guid.NewGuid(), $"Lamp {n % 97:D2}", at.AddMinutes(n % 89), null))
+        ];
+        List<ProductMatch> ordered = [.. matches.OrderBy(m => m, Ordering(sort))];
+
+        GetProductsHandler.Batch(matches, sort, null, 21).ShouldBe(ordered.GetRange(0, 21));
+        GetProductsHandler.Batch(matches, sort, ordered[20], 21).ShouldBe(ordered.GetRange(21, 21));
+        GetProductsHandler.Batch(matches, sort, ordered[^1], 21).ShouldBeEmpty();
     }
 
     [Theory]
@@ -112,6 +120,16 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
             .Any(c => (string?)c.Attribute("Column") == "PublishedAt");
         seeksPublishedAt.ShouldBe(afterCursor);
     }
+
+    // A searched page's orders (ADR-308), spelled out again, so the handler's own comparers are checked against them.
+    private static Comparer<ProductMatch> Ordering(string sort) =>
+        sort == ProductSort.Name
+            ? Comparer<ProductMatch>.Create((x, y) =>
+                string.Compare(x.Name, y.Name, StringComparison.OrdinalIgnoreCase) is var c and not 0
+                    ? c
+                    : x.Id.CompareTo(y.Id))
+            : Comparer<ProductMatch>.Create((x, y) =>
+                y.PublishedAt.CompareTo(x.PublishedAt) is var c and not 0 ? c : y.Id.CompareTo(x.Id));
 
     private static IEnumerable<XElement> Reads(XElement[] plan) =>
         plan

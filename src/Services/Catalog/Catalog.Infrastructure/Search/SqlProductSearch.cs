@@ -14,6 +14,7 @@ public sealed class SqlProductSearch(IDbConnectionFactory connections) : IProduc
     // The window is [Since, Upper): MIN_ACTIVE_ROWVERSION is the least an open transaction may yet commit, so a row
     // below it is final and one at or above it is the next read's. A listed product's rename moves its row through
     // ADR-075's stamp (ADR-304), a draft's at its publication, and a product is withdrawn, never deleted (ADR-074).
+    // A change of category is a write to the row too, so the listing keys ADR-308 holds move with it.
     internal const string Delta =
         """
         DECLARE @Upper bigint = CAST(MIN_ACTIVE_ROWVERSION() AS bigint);
@@ -22,6 +23,8 @@ public sealed class SqlProductSearch(IDbConnectionFactory connections) : IProduc
             Id            = p.Id,
             Listed        = CAST(CASE WHEN p.WithdrawnAt IS NULL AND p.Status = 'Published' THEN 1 ELSE 0 END AS bit),
             Name          = p.Name,
+            PublishedAt   = p.PublishedAt,
+            CategoryId    = p.CategoryId,
             LocalisedName = l.Name
         FROM catalog.Products p
         LEFT JOIN catalog.ProductLocalisations l
@@ -41,10 +44,10 @@ public sealed class SqlProductSearch(IDbConnectionFactory connections) : IProduc
     /// <summary>How many products this replica's index holds.</summary>
     public int Count => _index.Count;
 
-    public async Task<IReadOnlyCollection<Guid>> FindAsync(string search, CancellationToken ct)
+    public async Task<IReadOnlyCollection<ProductMatch>> FindAsync(string search, CancellationToken ct)
     {
         await RefreshAsync(ct);
-        return _index.Find(search);
+        return _index.Find(search, ct);
     }
 
     /// <summary>Reads what changed since the last read, unless one begun after this call has finished.</summary>
@@ -65,13 +68,7 @@ public sealed class SqlProductSearch(IDbConnectionFactory connections) : IProduc
             List<Row> rows = [.. await grid.ReadAsync<Row>()];
             long upper = await grid.ReadSingleAsync<long>();
 
-            _index.Apply(
-                rows
-                    .GroupBy(r => r.Id)
-                    .Select(g => new ProductNames(
-                        g.Key,
-                        g.First().Listed,
-                        [g.First().Name, .. g.Select(r => r.LocalisedName).OfType<string>()])));
+            _index.Apply(rows.GroupBy(r => r.Id).Select(Names));
             _since = upper;
             _finished = read;
         }
@@ -87,6 +84,22 @@ public sealed class SqlProductSearch(IDbConnectionFactory connections) : IProduc
         _gate.Dispose();
     }
 
+    // A product's rows differ only in their localised name.
+    private static ProductNames Names(IGrouping<Guid, Row> rows)
+    {
+        Row product = rows.First();
+        return new ProductNames(
+            new ProductMatch(product.Id, product.Name, product.PublishedAt, product.CategoryId),
+            product.Listed,
+            [product.Name, .. rows.Select(r => r.LocalisedName).OfType<string>()]);
+    }
+
     // In the statement's column order, for Dapper's positional mapping.
-    private sealed record Row(Guid Id, bool Listed, string Name, string? LocalisedName);
+    private sealed record Row(
+        Guid Id,
+        bool Listed,
+        string Name,
+        DateTimeOffset PublishedAt,
+        Guid? CategoryId,
+        string? LocalisedName);
 }

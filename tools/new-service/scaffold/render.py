@@ -155,6 +155,7 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Application/Products/GetProducts/ProductSummaryDto.cs",
         # ADR-306's search is the listing's, its index and its warm-up with it.
         "src/Services/Catalog/Catalog.Application/Products/GetProducts/IProductSearch.cs",
+        "src/Services/Catalog/Catalog.Application/Products/GetProducts/ProductMatch.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Search/ProductNames.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Search/ProductSearchIndex.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Search/ProductSearchWarmUp.cs",
