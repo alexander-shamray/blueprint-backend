@@ -191,4 +191,18 @@ internal static class OrderEvents
         Amount = 19.99m,
         Currency = Currency
     };
+
+    public static ProductRenamed Renamed(
+        Guid product,
+        string name,
+        DateTimeOffset at,
+        IReadOnlyDictionary<string, string>? names = null) => new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = product,
+            OccurredAt = at,
+            ProductId = product,
+            Name = name,
+            Names = names ?? new Dictionary<string, string>()
+        };
 }

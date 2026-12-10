@@ -20,6 +20,9 @@ public sealed class BffDbContext(DbContextOptions<BffDbContext> options) : DbCon
     /// <summary>The product names Catalog published.</summary>
     public DbSet<ProductRow> Products => Set<ProductRow>();
 
+    /// <summary>Each product's name per locale (ADR-305).</summary>
+    public DbSet<ProductNameRow> ProductNames => Set<ProductNameRow>();
+
     /// <summary>§9.5's inbox.</summary>
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
 
