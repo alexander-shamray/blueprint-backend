@@ -980,8 +980,8 @@ The three queues the saga addresses are `inventory-commands`,
 go to the first, `AuthorisePayment` to the second, and the four Ordering
 commands the saga sends to its own service to the third, where
 `MarkOrderPacked` comes from whoever packs the order and never from the saga
-([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)). The
-projection endpoint carries five of Catalog's events, `ProductPublished`,
+([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)).
+The projection endpoint carries five of Catalog's events, `ProductPublished`,
 `PriceChanged`, `ProductDiscontinued`, `ProductSuspended` and
 `ProductResumed`, into Ordering's price projection;
 the stock-events endpoint carries `StockReserved` to the consumer that records

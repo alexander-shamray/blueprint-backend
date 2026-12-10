@@ -3297,8 +3297,8 @@ The saga sends its own service four commands and the Accepts column of
 [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
 lists those four and `MarkOrderPacked`, which whoever packs the order sends and
 the saga never does
-([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)) — none of which advances the order out of
-`AwaitingStock`.
+([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md))
+— none of which advances the order out of `AwaitingStock`.
 §5.4's
 `Order.ConfirmStock` is that transition: `ConfirmOrder` arrives after payment,
 `Order.ConfirmPayment` requires `AwaitingPayment`, and something in between
