@@ -6,6 +6,7 @@ internal sealed class PaymentOrderRow
     public Guid OrderId { get; set; }
     public Guid? CustomerId { get; set; }
     public decimal? TotalAmount { get; set; }
+    public decimal? AuthorisationAmount { get; set; }
     public string? Currency { get; set; }
     public DateTimeOffset? PlacedAt { get; set; }
     public DateTimeOffset? CancelledAt { get; set; }

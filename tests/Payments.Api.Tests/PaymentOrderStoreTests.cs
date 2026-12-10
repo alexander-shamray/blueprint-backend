@@ -45,11 +45,13 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
         Guid customer = Guid.CreateVersion7();
 
         await InTransaction(s =>
-            s.RecordPlacedAsync(first, customer, 25.50m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+            s.RecordPlacedAsync(
+                first, customer, 25.50m, 28.05m, "EUR", Placed, [], TestContext.Current.CancellationToken));
         await InTransaction(s => s.RecordCancelledAsync(first, Cancelled, TestContext.Current.CancellationToken));
         await InTransaction(s => s.RecordCancelledAsync(second, Cancelled, TestContext.Current.CancellationToken));
         await InTransaction(s =>
-            s.RecordPlacedAsync(second, customer, 25.50m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+            s.RecordPlacedAsync(
+                second, customer, 25.50m, 28.05m, "EUR", Placed, [], TestContext.Current.CancellationToken));
 
         PaymentOrderRecord? a = await InTransaction(s => s.LockAsync(first, TestContext.Current.CancellationToken));
         PaymentOrderRecord? b = await InTransaction(s => s.LockAsync(second, TestContext.Current.CancellationToken));
@@ -61,6 +63,7 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
         a.IsCancelled.ShouldBeTrue();
         a.CustomerId.ShouldBe(customer);
         a.TotalAmount.ShouldBe(25.50m);
+        a.AuthorisationAmount.ShouldBe(28.05m, "the bound AuthorisePayment is compared with (ADR-315)");
         a.Currency.ShouldBe("EUR");
     }
 
@@ -86,9 +89,9 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
         Guid customer = Guid.CreateVersion7();
 
         await InTransaction(s =>
-            s.RecordPlacedAsync(order, customer, 10m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+            s.RecordPlacedAsync(order, customer, 10m, 10m, "EUR", Placed, [], TestContext.Current.CancellationToken));
         await InTransaction(s =>
-            s.RecordPlacedAsync(order, customer, 10m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+            s.RecordPlacedAsync(order, customer, 10m, 10m, "EUR", Placed, [], TestContext.Current.CancellationToken));
 
         (await fixture.ScalarAsync<int>(
             "SELECT Value = COUNT(*) FROM payments.PaymentOrders WHERE OrderId = {0}",
@@ -174,6 +177,7 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
                 order,
                 customer,
                 25.50m,
+                25.50m,
                 "EUR",
                 Placed,
                 [],
@@ -200,6 +204,7 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
                 order,
                 customer,
                 25.50m,
+                25.50m,
                 "EUR",
                 Placed,
                 [],
@@ -207,6 +212,7 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
             (store, order) => store.RecordPlacedAsync(
                 order,
                 customer,
+                25.50m,
                 25.50m,
                 "EUR",
                 Placed,

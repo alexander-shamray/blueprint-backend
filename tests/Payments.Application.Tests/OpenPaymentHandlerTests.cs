@@ -27,10 +27,17 @@ public class OpenPaymentHandlerTests
         _channels = new OneChannel(_provider, "second");
     }
 
-    private Task<Result<OpenedPayment>> Open(OrderId order, decimal amount = 42.10m, string currency = "EUR") =>
+    private Task<Result<OpenedPayment>> Open(
+        OrderId order,
+        decimal amount = 42.10m,
+        string currency = "EUR",
+        ChannelHold? hold = null) =>
         new OpenPaymentHandler(_orders, _intents, _channels, new FixedClock(Now)).HandleAsync(
-            new OpenPaymentCommand(order.Value, amount, currency),
+            new OpenPaymentCommand(order.Value, amount, currency, hold),
             TestContext.Current.CancellationToken);
+
+    // A total of 42.10 bound at 46.31, as a line weighed after checkout may be (ADR-315).
+    private static PaymentOrderRecord WithMargin(OrderId id) => Placed(id) with { AuthorisationAmount = 46.31m };
 
     private static PaymentOrderRecord Placed(OrderId id, decimal total = 42.10m, DateTimeOffset? cancelledAt = null) =>
         new(id, Payer, total, "EUR", Now.AddMinutes(-1), cancelledAt);
@@ -243,5 +250,73 @@ public class OpenPaymentHandlerTests
 
         _orders.LockCalls.ShouldBe(1);
         _intents.GetCallsBeforeLock.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task An_order_with_a_margin_opens_nothing_until_its_channel_says_whether_it_holds()
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = WithMargin(order);
+
+        Result<OpenedPayment> opened = await Open(order, 46.31m);
+
+        opened.Value.ShouldBe(new OpenedPayment("second", null, false, HoldUnknown: true));
+        _intents.Added.ShouldBeEmpty();
+        _channels.Asked.ShouldBeEmpty("the capabilities are read outside the unit, as Start is");
+    }
+
+    [Theory]
+    [InlineData(true, 46.31)]
+    [InlineData(false, 42.10)]
+    public async Task A_channel_that_holds_is_asked_for_the_bound_and_one_that_does_not_for_the_total(
+        bool holds, decimal asked)
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = WithMargin(order);
+
+        Result<OpenedPayment> opened = await Open(order, 46.31m, hold: new ChannelHold("second", holds));
+
+        opened.Value.ShouldBe(new OpenedPayment("second", new StartRequest(order.Value, Payer, asked, "EUR"), false));
+        _intents.Added.ShouldHaveSingleItem().Amount.ShouldBe(asked, "the intent holds what the provider is asked");
+    }
+
+    [Fact]
+    public async Task A_hold_read_on_another_channel_than_the_default_is_asked_again()
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = WithMargin(order);
+
+        Result<OpenedPayment> opened = await Open(order, 46.31m, hold: new ChannelHold("first", true));
+
+        opened.Value.HoldUnknown.ShouldBeTrue();
+        _intents.Added.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_placed_order_with_a_margin_is_authorised_for_its_bound_and_not_its_total()
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = WithMargin(order);
+
+        await Should.ThrowAsync<PaymentMismatchException>(() => Open(order, 42.10m));
+
+        _intents.Added.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(46.31)]
+    [InlineData(42.10)]
+    public async Task An_intent_holding_the_total_answers_the_sagas_bound_and_a_reconciliations_total(decimal amount)
+    {
+        // A channel that does not hold took the total; the saga's redelivery asks for the bound again.
+        OrderId order = OrderId.New();
+        _orders.Record = WithMargin(order);
+        _intents.Seed(PaymentIntent.Open(order, 42.10m, "EUR", "first", Now.AddMinutes(-1)));
+
+        Result<OpenedPayment> opened = await Open(order, amount);
+
+        opened.Value.Start.ShouldBe(
+            new StartRequest(order.Value, Payer, 42.10m, "EUR"),
+            "the repeat is the same payment, for what the intent holds");
     }
 }
