@@ -1,5 +1,6 @@
 using Catalog.Domain.Products;
 using Common.Application;
+using Common.Contracts.Ordering.V1;
 using Common.Domain;
 using FluentValidation;
 
@@ -11,8 +12,8 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
     /// <summary>The <c>Name</c> column's width, which the listing's search shares (ADR-073).</summary>
     public const int MaxNameLength = 200;
 
-    private const string OnlyThePiece =
-        "'{PropertyName}' must be {ComparisonValue}: an order cannot carry a measured quantity yet.";
+    private const string NoToleranceYet =
+        "'{PropertyName}' must be {ComparisonValue}: an order cannot hold a margin for a weighed quantity yet.";
 
     public PublishProductValidator()
     {
@@ -34,19 +35,23 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
 
         PriceRules.Price(this, x => x.Amount, x => x.Currency);
 
-        // The defaults alone. ADR-268 lets these give way to the rules Product.Publish guards once version 2 is
-        // published, which ADR-282's release 2 did; the lift is a change of its own.
+        // The rules Product.Publish guards, so a bad unit or step is a 400 and not its guard's 500 (ADR-268). The
+        // step's ceiling is OrderLimits.MaxQuantity: past it nobody could order the product (ADR-311).
         RuleFor(x => x.Unit)
-            .Equal(UnitsOfMeasure.Piece)
-            .WithMessage(OnlyThePiece)
+            .Must(unit => UnitsOfMeasure.DecimalPlacesOf(unit!) is not null)
+            .WithMessage("'{PropertyName}' must be a unit the platform lists.")
             .When(x => x.Unit is not null);
         RuleFor(x => x.QuantityStep)
-            .Equal(Product.DefaultQuantityStep)
-            .WithMessage(OnlyThePiece)
+            .GreaterThan(0m)
+            .LessThanOrEqualTo(OrderLimits.MaxQuantity)
+            .Must((command, step) => IsWithinUnit(step!.Value, command.Unit))
+            .WithMessage("'{PropertyName}' must have no more decimal places than its unit allows.")
             .When(x => x.QuantityStep is not null);
+
+        // The default alone, until an order holds each line's upper bound (ADR-311).
         RuleFor(x => x.QuantityTolerance)
             .Equal(Product.DefaultQuantityTolerance)
-            .WithMessage(OnlyThePiece)
+            .WithMessage(NoToleranceYet)
             .When(x => x.QuantityTolerance is not null);
 
         IdentifierRules.Barcodes(this, x => x.Barcodes);
@@ -56,6 +61,11 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
         LocalisationRules.Description(this, x => x.Description);
         LocalisationRules.Localisations(this, x => x.Localisations);
     }
+
+    // An unlisted unit passes here, since the unit's own rule names it, and an omitted one is a piece.
+    private static bool IsWithinUnit(decimal step, string? unit) =>
+        UnitsOfMeasure.DecimalPlacesOf(unit ?? UnitsOfMeasure.Piece) is not { } places
+        || decimal.Round(step, places) == step;
 
     // Every buyer reads the name, so one that reads differently from what it holds is a spoof (ADR-085): the
     // categories ThirdPartyText refuses (ADR-084). Its bound is MaximumLength's, and null and blank are NotEmpty's.
