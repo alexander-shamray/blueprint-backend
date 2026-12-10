@@ -29,15 +29,17 @@ above what was ordered, and
 [ADR-311](ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)
 kept every tolerance at zero because the amount authorised was the total, so an
 overweight line would cost more than was held. The upper bound is stored rather
-than derived because the product's tolerance may change after checkout and the
-customer was told the amount then, and the authorisation amount because lines
-may be added to an order later. The ceiling is judged on the authorisation
+than derived because the line's quantity may later follow what was packed, and
+the customer was told the amount at checkout; the authorisation amount because
+lines may be added to an order later. The ceiling is judged on the authorisation
 amount because it is the larger number every consumer records. A channel that
 does not hold is asked for the total since charging a margin and refunding it is
 the outcome this exists to avoid;
 [ADR-234](ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)
 returns a charge taken in one step anyway, and a payment on delivery collects
-what is due then. The capabilities are read between the units, as
+what is due then. One that holds but captures only in full is asked for the
+total too, since the despatch captures the total and it would refuse a part.
+The capabilities are read between the units, as
 [ADR-235](ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)
 reads Start, since it keeps the call that opens a payment out of the order's
 lock; with no margin the two amounts are one and nothing extra is read. The

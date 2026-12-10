@@ -50,7 +50,8 @@ public sealed class OrderLine : Entity<OrderLineId>
         Quantity += by;
     }
 
-    /// <summary>Fixes the bound from the merged quantity, so a later change to the product cannot move it.</summary>
+    /// <summary>Fixes the bound from the merged quantity at placement, so the line's later quantity cannot move it.
+    /// </summary>
     internal void FixUpperBound(decimal tolerance)
     {
         if (tolerance is < 0m or > 1m)
