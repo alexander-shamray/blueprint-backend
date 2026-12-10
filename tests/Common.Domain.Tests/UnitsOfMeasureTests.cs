@@ -27,4 +27,26 @@ public class UnitsOfMeasureTests
     {
         UnitsOfMeasure.DecimalPlacesOf(unit).ShouldBeNull();
     }
+
+    [Theory]
+    [InlineData("KGM", 1.25, 0.1, 1.375)]
+    [InlineData("KGM", 0.333, 0.1, 0.366)]
+    [InlineData("KGM", 2, 0, 2)]
+    [InlineData("KGM", 1, 1, 2)]
+    [InlineData("C62", 3, 0.5, 4)]
+    [InlineData("GRM", 999, 0.0005, 999)]
+    public void A_bound_is_the_raised_quantity_cut_to_the_units_places(
+        string unit, double quantity, double tolerance, double bound)
+    {
+        UnitsOfMeasure.UpperBound((decimal)quantity, (decimal)tolerance, unit).ShouldBe((decimal)bound);
+    }
+
+    [Theory]
+    [InlineData("LBR", 0.1)]
+    [InlineData("KGM", -0.1)]
+    [InlineData("KGM", 1.5)]
+    public void A_bound_refuses_an_unlisted_unit_and_a_tolerance_outside_zero_to_one(string unit, double tolerance)
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => UnitsOfMeasure.UpperBound(1m, (decimal)tolerance, unit));
+    }
 }
