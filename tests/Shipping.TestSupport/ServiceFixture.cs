@@ -68,18 +68,6 @@ public sealed class ServiceFixture()
             migratorConnectionString,
             runtimeConnectionString);
 
-    /// <summary>Messages a queue holds, read from the broker, or zero when the queue does not exist yet.</summary>
-    public async Task<int> QueueDepthAsync(string queue)
-    {
-        foreach (string[] columns in await BrokerRowsAsync(["list_queues", "name", "messages"]))
-        {
-            if (columns.Length == 2 && columns[0] == queue)
-                return int.Parse(columns[1], System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        return 0;
-    }
-
     protected override Task<int> MigrateAsync(string connectionString) => RunMigratorAsync(connectionString);
 
     // The factory's retention defaults are the invented windows, so this
@@ -430,14 +418,6 @@ public sealed class ServiceFixture()
         throw new TimeoutException($"The staged condition did not hold within {StepDeadline}.");
     }
 
-    /// <summary>The exchanges bound to one queue, read from the broker itself.</summary>
-    public async Task<string[]> BindingsAsync(string queue) =>
-    [
-        .. (await BrokerRowsAsync(["list_bindings", "source_name", "destination_name"]))
-            .Where(columns => columns.Length == 2 && columns[1] == queue)
-            .Select(columns => columns[0])
-    ];
-
     /// <summary>A second worker host over these containers, with its own pipeline, consuming nothing.</summary>
     public ShippingWorkerFactory NewWorkerHost(string carrierBaseUrl) => Host(carrierBaseUrl, consumes: false);
 
@@ -448,18 +428,6 @@ public sealed class ServiceFixture()
             carrierBaseUrl,
             addressSourceBaseUrl: Ordering.Address.ToString(),
             consumes: consumes);
-
-    /// <summary>How many consumers the broker holds on one queue, none before it is declared.</summary>
-    public async Task<int> ConsumersAsync(string queue)
-    {
-        foreach (string[] columns in await BrokerRowsAsync(["list_queues", "name", "consumers"]))
-        {
-            if (columns.Length == 2 && columns[0] == queue)
-                return int.Parse(columns[1], System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        return 0;
-    }
 
     /// <summary>Makes one carrier server answer one path with one status code, after an optional delay.</summary>
     public static IDisposable CarrierAnswers(
