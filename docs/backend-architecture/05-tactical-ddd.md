@@ -168,7 +168,7 @@ public sealed class Order : AggregateRoot<OrderId>
     /// next.
     /// </summary>
     private IReadOnlyList<OrderLineSnapshot> SnapshotLines() =>
-        [.. _lines.Select(l => new OrderLineSnapshot(l.Id, l.ProductId, l.Quantity, l.UnitPrice))];
+        [.. _lines.Select(l => new OrderLineSnapshot(l.Id, l.ProductId, l.Quantity, l.UnitPrice, l.Unit))];
 
     private readonly string _currency;
 
@@ -188,7 +188,7 @@ public sealed class Order : AggregateRoot<OrderId>
     public static Order Place(
         CustomerId customerId,
         Address shippingAddress,
-        IEnumerable<(ProductId Product, decimal Quantity, Money UnitPrice)> items,
+        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice)> items,
         string currency,
         IReadOnlyList<Guid> erasedUnder,
         DateTimeOffset now)
@@ -206,8 +206,8 @@ public sealed class Order : AggregateRoot<OrderId>
             ErasedUnder = [.. erasedUnder.Distinct()]
         };
 
-        foreach (var (product, quantity, unitPrice) in items)
-            order.AddLine(product, quantity, unitPrice);
+        foreach (var (product, unit, quantity, unitPrice) in items)
+            order.AddLine(product, unit, quantity, unitPrice);
 
         if (order._lines.Count == 0)
             throw new DomainException("An order must contain at least one line.");
@@ -223,13 +223,15 @@ public sealed class Order : AggregateRoot<OrderId>
         return order;
     }
 
-    private void AddLine(ProductId product, decimal quantity, Money unitPrice)
+    private void AddLine(ProductId product, string unit, decimal quantity, Money unitPrice)
     {
         if (quantity <= 0)
             throw new DomainException("Quantity must be positive.");
-        // The column holds this many places and would round a finer one without a word (ADR-268, ADR-282).
-        if (decimal.Round(quantity, UnitsOfMeasure.MaxDecimalPlaces) != quantity)
-            throw new DomainException("A quantity has no more decimal places than any unit allows.");
+        if (UnitsOfMeasure.DecimalPlacesOf(unit) is not { } places)
+            throw new DomainException("A line's unit must be one the platform lists.");
+        // The unit's places, which the column's cover: a finer one would be rounded without a word (ADR-268).
+        if (decimal.Round(quantity, places) != quantity)
+            throw new DomainException("A quantity has no more decimal places than its unit allows.");
         if (unitPrice.Currency != _currency)
             throw new DomainException("All lines must share the order currency.");
 
@@ -241,12 +243,14 @@ public sealed class Order : AggregateRoot<OrderId>
             // as well — a Total no consumer could derive from the request.
             if (existing.UnitPrice != unitPrice)
                 throw new DomainException("A product cannot appear twice at different prices.");
+            if (existing.Unit != unit)
+                throw new DomainException("A product cannot appear twice in different units.");
 
             existing.IncreaseQuantity(quantity);
         }
         else
         {
-            _lines.Add(OrderLine.For(product, quantity, unitPrice));
+            _lines.Add(OrderLine.For(product, unit, quantity, unitPrice));
         }
     }
 
@@ -400,7 +404,13 @@ types — that freedom is the point of keeping them separate from contracts:
 namespace Service.Domain.Orders.Events;
 
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
-public sealed record OrderLineSnapshot(OrderLineId LineId, ProductId ProductId, decimal Quantity, Money UnitPrice);
+/// <remarks>Unit last and defaulted: an outbox row written before it held a piece (ADR-311).</remarks>
+public sealed record OrderLineSnapshot(
+    OrderLineId LineId,
+    ProductId ProductId,
+    decimal Quantity,
+    Money UnitPrice,
+    string Unit = UnitsOfMeasure.Piece);
 
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,

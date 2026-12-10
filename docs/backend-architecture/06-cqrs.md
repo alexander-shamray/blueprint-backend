@@ -901,7 +901,7 @@ public sealed record PlaceOrderCommand(
     public static string OperationName => "ordering.order.place";
 }
 
-public sealed record PlaceOrderItem(Guid ProductId, int Quantity);
+public sealed record PlaceOrderItem(Guid ProductId, decimal Quantity);
 ```
 
 The validator's rules over the currency and the items, which
@@ -922,15 +922,16 @@ RuleForEach(x => x.Items).ChildRules(item =>
     item.RuleFor(i => i.ProductId).NotEmpty();
     item
         .RuleFor(i => i.Quantity)
-        .GreaterThanOrEqualTo(OrderLimits.MinQuantity)
+        .GreaterThan(0m)
         .LessThanOrEqualTo(OrderLimits.MaxQuantity);
 });
 RuleFor(x => x.Items)
     .Must(items => items
         .GroupBy(i => i.ProductId)
-        .All(product => product.Sum(i => (long)i.Quantity) <= OrderLimits.MaxQuantity))
+        .All(product => product.Sum(i => i.Quantity) <= OrderLimits.MaxQuantity))
     .WithMessage($"An order cannot contain more than {OrderLimits.MaxQuantity} of one product.")
-    .When(x => x.Items is not null && x.Items.All(i => i is not null));
+    .When(x => x.Items is not null
+        && x.Items.All(i => i is not null && i.Quantity > 0 && i.Quantity <= OrderLimits.MaxQuantity));
 ```
 
 - **`NotEmpty` before `Matches`**, because `Matches` alone skips null, and a
@@ -938,9 +939,13 @@ RuleFor(x => x.Items)
   Letters, not just length — `Money.Of` refuses `"1$?"` as a bug; this refuses
   it as input (§5.7's division). `\z`, not `$`: .NET's `$` matches before a
   trailing newline, and `"EUR\n"` must fail here, not in the domain.
-- **A maximum as well as a minimum, and the bounds are `OrderLimits`'** rather
-  than this validator's: `Web.Bff` quotes for the order this command places, so
-  the two must refuse exactly the same baskets (ADR-045). The reader expands the
+- **A maximum, and the bounds are `OrderLimits`'** rather than this
+  validator's: `Web.Bff` quotes for the order this command places, so the two
+  must refuse exactly the same baskets (ADR-045). The smallest quantity is the
+  product's step, which only the price projection holds, so the handler judges
+  it and this rule asks only for a positive number
+  ([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)).
+  The reader expands the
   product ids into one SQL parameter each and adds `@Currency` beside them;
   SQL Server's limit is 2100, so an unbounded list turns a well-formed request
   into a 500 rather than a 400.
@@ -955,12 +960,12 @@ RuleFor(x => x.Items)
 - **The quantity is bounded again over the merged lines**, because the
   per-item rule is not a bound on the order: a repeated product is legitimate
   and `Order.AddLine` merges the lines, so two items at the ceiling would place
-  an order for twice it (ADR-045). It is summed as `long` because
-  `Enumerable.Sum` over `int` is checked, and this rule runs before
+  an order for twice it (ADR-045). It sums only items already in bounds,
+  because a `decimal` sum past its range throws, and this rule runs before
   `RuleForEach` reports either item.
 
-The handler, less the order-total ceiling `PlaceOrderHandler` checks between
-the prices and the order:
+The handler, less the two checks of each product's line amount
+`PlaceOrderHandler` makes between the step and the order:
 
 ```csharp
 public sealed class PlaceOrderHandler(
@@ -974,18 +979,29 @@ public sealed class PlaceOrderHandler(
     public async Task<Result<Guid>> HandleAsync(PlaceOrderCommand command, CancellationToken ct)
     {
         ProductId[] productIds = [.. command.Items.Select(i => new ProductId(i.ProductId)).Distinct()];
-        IReadOnlyDictionary<ProductId, Money> priceList =
+        IReadOnlyDictionary<ProductId, PricedProduct> priceList =
             await prices.GetAsync(productIds, command.Currency, ct);
 
         ProductId[] missing = [.. productIds.Where(id => !priceList.ContainsKey(id))];
         if (missing.Length > 0)
             return Result.Failure<Guid>(OrderErrors.ProductsUnavailable(missing));
 
-        IEnumerable<(ProductId Product, decimal Quantity, Money UnitPrice)> items =
+        ProductId[] offStep =
+        [
+            .. command.Items
+                .Where(i => i.Quantity % priceList[new ProductId(i.ProductId)].QuantityStep != 0)
+                .Select(i => new ProductId(i.ProductId))
+                .Distinct()
+        ];
+        if (offStep.Length > 0)
+            return Result.Failure<Guid>(OrderErrors.QuantitiesOffStep(offStep));
+
+        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice)> items =
             command.Items.Select(i =>
             {
                 var id = new ProductId(i.ProductId);
-                return (id, (decimal)i.Quantity, priceList[id]);
+                PricedProduct priced = priceList[id];
+                return (id, priced.Unit, i.Quantity, priced.UnitPrice);
             });
 
         // Read in the unit that inserts the order, so a holder can tell an order placed after an erasure from the
@@ -1011,9 +1027,18 @@ public sealed class PlaceOrderHandler(
 
 The handler is thin by design. It loads what the domain needs, calls one domain
 operation, and returns. The order's own rules — line merging, currency
-consistency, minimum one line — live in `Order`, and the handler checks the
-order total against its ceiling. If a handler grows past about forty lines,
-logic has usually leaked out of the aggregate.
+consistency, minimum one line, a quantity within its unit's places — live in
+`Order`. The handler checks what the aggregate cannot see. Each item's
+quantity is judged against its product's step, which is the product's and
+comes with its price, on its own as the quote judges it, so two halves of a
+piece merged into a whole one are still refused, as
+`order.quantity_off_step`, a 422 for the reason `order.products_unavailable`
+is one. Each product's line amount is then judged twice: a priced one that
+rounds to nothing is `order.quantity_below_minor_unit`, since it would be
+sold for nothing, and the order total against its ceiling
+([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)).
+If a handler grows past about forty lines, logic has usually leaked out of
+the aggregate.
 
 `ICurrentUser` ([§11.4](11-identity-authorization.md)) is the only source of
 the subject on this path. A command that reaches here is HTTP-borne — nothing
@@ -1055,11 +1080,18 @@ mark of their own beside it, which no price clears (§6.6;
 [ADR-291](adr/ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md)).
 `ProjectedPriceReader`, in
 `Ordering.Infrastructure/Persistence/ProjectedPriceReader.cs`, reads only the
-rows still on sale:
+rows still on sale, each with the unit and step its product was published in:
 
 ```sql
-SELECT p.ProductId, p.Amount, p.Currency
+SELECT
+    p.ProductId,
+    p.Amount,
+    p.Currency,
+    Unit = COALESCE(u.Unit, @Piece),
+    QuantityStep = COALESCE(u.QuantityStep, 1)
 FROM ordering.ProductPrices AS p
+    LEFT JOIN ordering.ProductUnits AS u
+        ON u.ProductId = p.ProductId
 WHERE p.ProductId IN @ProductIds
     AND p.Currency = @Currency
     AND p.IsAvailable = 1
@@ -1070,15 +1102,25 @@ WHERE p.ProductId IN @ProductIds
             AND s.IsSuspended = 1);
 ```
 
-It binds the currency upper-cased:
+It binds the currency upper-cased, and the piece a product with no unit row
+is:
 
 ```csharp
 new
 {
     ProductIds = productIds.Select(p => p.Value),
-    Currency = currency.ToUpperInvariant()
+    Currency = currency.ToUpperInvariant(),
+    Piece = UnitsOfMeasure.Piece
 },
 ```
+
+A product has no unit row when its `ProductPublished` has not arrived, when
+the projection refused it (§6.6), or when it arrived before the table
+existed, when every product was a piece
+([ADR-268](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md)).
+The join is outer for the last: an inner one would refuse every such
+product until its owner republished it (§6.6). The cost is the first two,
+each read as a piece once a price lists it.
 
 Upper-cased because the **projection** upper-cases on write (§6.6) — not
 because `Money.Of` does, which is true of the domain and not of the wire the
@@ -1425,14 +1467,15 @@ the network.
 Here, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)) the
 upgrade adds denormalised tables inside Ordering's own database, kept
-current by projections. Two of them serve the history query, two serve
-`PlaceOrder` — the prices and `ordering.ProductSuspensions`, a mark the price
-reader consults — and a fifth, `ordering.ProductWithdrawals`, is a watermark
-the upsert below consults and nothing reads. What
+current by projections. Two of them serve the history query, three serve
+`PlaceOrder` — the prices, `ordering.ProductSuspensions`, a mark the price
+reader consults, and `ordering.ProductUnits`, which it joins — and a sixth,
+`ordering.ProductWithdrawals`, is a watermark the upsert below consults and
+nothing reads. What
 feeds each table and what reads it is [E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)'s
 table; the shape the chapter argues from is a split in who reads. The tables for
 the history screen are read by the escalated query below, which replaces
-§6.5's, and the two for `PlaceOrder` are read on the **write** path (§6.4).
+§6.5's, and the three for `PlaceOrder` are read on the **write** path (§6.4).
 
 Here, in the reference domain `ordering.ProductPrices` is the consequential one
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)). A read
@@ -1453,18 +1496,19 @@ graph LR
         PROJ --> PRD[(Products)]
         PP --> PDB[(ProductPrices)]
         PP --> PSD[(ProductSuspensions)]
+        PP --> PUD[(ProductUnits)]
         RDB --> QRY[Query handlers]
         PRD --> QRY
         PDB --> CMD
         PSD --> CMD
+        PUD --> CMD
     end
 ```
 
-Note the direction of the last two edges: `ProductPrices`, and the suspended
-mark beside it, feed the **command** side. They are the only read models in
-this design that a write path depends on,
-which is why §6.4 treats its staleness as a business question
-rather than a display one.
+Note the direction of the last three edges: `ProductPrices`, and the suspended
+mark and the units beside it, feed the **command** side. They are the only read
+models in this design that a write path depends on, which is why §6.4 treats its
+staleness as a business question rather than a display one.
 
 Here, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)) the
@@ -1574,6 +1618,17 @@ CREATE TABLE ordering.ProductSuspensions
     ProductId    UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
     IsSuspended  BIT              NOT NULL,
     ChangedAt    DATETIMEOFFSET   NOT NULL
+);
+
+-- The unit, step and tolerance a product was published with, at product
+-- level because a product has one of each in every currency, and written by
+-- ProductPublished alone (ADR-311).
+CREATE TABLE ordering.ProductUnits
+(
+    ProductId          UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    Unit               NVARCHAR(3)      NOT NULL,
+    QuantityStep       DECIMAL(19,3)    NOT NULL,
+    QuantityTolerance  DECIMAL(5,4)     NOT NULL
 );
 ```
 
@@ -1740,6 +1795,20 @@ no price touches the mark: a price for a suspended product is stored and
 does not make it orderable, where a later price does re-list a withdrawn
 one. The record says why the source's prices must not lift a person's
 suspension.
+
+Here, in the reference domain
+([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation),
+[ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md))
+a product's unit, step and tolerance are a fourth fact, and the simplest:
+they are fixed at publication, so `ProductPublished` inserts its row into
+`ordering.ProductUnits` before the price upsert runs and never updates it,
+and every copy of the event carries the same three. An absent member is
+[ADR-268](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md)'s
+default. The handler refuses a unit `UnitsOfMeasure` does not list, a step
+that is not positive or is finer than the unit, and a tolerance outside zero
+to one, writing nothing: an order judges its quantities by them, so a bad one
+would refuse every order for the product, and an unlisted unit means Catalog
+was released before this host.
 
 The currency is upper-cased in the projection, and in the reader (§6.4) as
 well. Nothing between the publisher's `Money` and this statement normalises

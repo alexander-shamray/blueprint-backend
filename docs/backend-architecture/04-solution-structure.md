@@ -913,7 +913,7 @@ nothing else. No behaviour, no validation, no domain types.
 > the quantities and line count an order accepts, which the BFF's quote must
 > refuse exactly as the order command does. It is still not validation: the
 > validators stay where they are, one per host, and what is shared is the
-> integers they read. The exception admits a value only when **both** sides are
+> numbers they read. The exception admits a value only when **both** sides are
 > bound by it and a second copy could therefore drift. A number one service
 > alone enforces — [E.2.7](appendix-e-reference-domain.md#e27-the-cases-the-chapter-compares-against) names the case to compare against — fails
 > that test and stays with the service that owns it, because a copy here would
