@@ -40,6 +40,14 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The packages ci.yml's `nuget-cache` last saved from main; the
+      # audit reads its advisories from the feed whatever the cache holds.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
       - name: Restore with the audit as an error
         id: restore
         shell: bash
