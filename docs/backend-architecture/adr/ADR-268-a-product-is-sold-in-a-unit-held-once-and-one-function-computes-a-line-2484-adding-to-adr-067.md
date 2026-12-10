@@ -41,6 +41,10 @@ reviewer does. The sum [§6.5](../06-cqrs.md) specifies in SQL agrees with it
 while a quantity is whole, and has to change when one is not. Catalog's `Money`
 keeps its own multiplication, which is not for a line.
 
+**Note, 2026-12-10.** [§6.5](../06-cqrs.md)'s query totals each line with
+`LineAmount` in its handler rather than in SQL, so it agrees with this record
+whatever the quantity.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
