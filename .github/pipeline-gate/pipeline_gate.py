@@ -2251,6 +2251,71 @@ def check_code(root: Path = ROOT, workflow_text: str | None = None) -> list[str]
 
 
 # --------------------------------------------------------------------------
+# lint
+# --------------------------------------------------------------------------
+
+LINT_JOB = "workflow-lint"
+LINT_FILTER = "workflows"
+LINT_GATE = "needs.changes.outputs.workflows != 'false'"
+# What actionlint reads, each a file no tree holds yet so a narrowed pattern cannot pass on today's names.
+LINT_READS = (
+    ".github/workflows/new.yml",
+    ".github/workflows/new.yaml",
+    ".github/actions/new/action.yml",
+    ".github/actions/new/action.yaml",
+    ".github/workflow-lint/broken-reference.yml",
+)
+
+
+def check_lint(workflow_text: str | None = None) -> list[str]:
+    """`workflow-lint` skips only for a change actionlint does not read, and its skip skips nothing else (ADR-302)."""
+    if workflow_text is None:
+        try:
+            workflow_text = WORKFLOW.read_text(encoding="utf-8")
+        except OSError as error:
+            return [f".github/workflows/ci.yml is not readable: {error}"]
+
+    problems: list[str] = []
+    patterns = read_filters_by_name(workflow_text).get(LINT_FILTER, [])
+    if not patterns:
+        problems.append(f"found no `{LINT_FILTER}` filter in the paths-filter block, so nothing says when to lint")
+    for path in LINT_READS:
+        if patterns and (
+            any(_glob(pattern[1:], path) for pattern in patterns if pattern.startswith("!"))
+            or not any(_glob(pattern, path) for pattern in patterns if not pattern.startswith("!"))
+        ):
+            problems.append(f"the `{LINT_FILTER}` filter does not select {path}, so a change to it skips the lint")
+
+    jobs = read_jobs(workflow_text)
+    export = next((line for line in jobs.get("changes", []) if re.match(rf"^\s{{6}}{LINT_FILTER}:", line)), "")
+    if _expression(re.sub(rf"^\s*{LINT_FILTER}:", "", export)) != f"steps.changes.outputs.{LINT_FILTER}":
+        problems.append(
+            f"the changes job does not export `{LINT_FILTER}` as the filter's own answer, so the lint's "
+            "condition reads something other than whether a workflow changed"
+        )
+
+    if LINT_JOB not in jobs:
+        return [*problems, f"found no `{LINT_JOB}:` job in ci.yml, so the check on it would pass vacuously"]
+    needs = _key(jobs[LINT_JOB], "needs", 4)
+    if needs is None or "changes" not in _list(*needs):
+        problems.append(f"the {LINT_JOB} job does not need `changes`, so its condition reads no answer")
+    condition = read_job_condition(workflow_text, LINT_JOB) or ""
+    if _expression(condition) != LINT_GATE:
+        problems.append(
+            f"the {LINT_JOB} job's `if:` is {condition!r}, not `{LINT_GATE}` alone, so it can skip for a "
+            "workflow change or for a lost answer"
+        )
+    for job, lines in jobs.items():
+        found = _key(lines, "needs", 4)
+        if found is not None and LINT_JOB in _list(*found):
+            problems.append(
+                f"the {job} job needs {LINT_JOB}, which skips for a change actionlint does not read, and a skip "
+                "skips every job down that chain"
+            )
+    return problems
+
+
+# --------------------------------------------------------------------------
 # runs
 # --------------------------------------------------------------------------
 
@@ -2495,6 +2560,7 @@ def main(argv: list[str]) -> int:
     sub.add_parser("grants", help="no job a pull request reaches holds a write grant beside a checkout")
     sub.add_parser("alerts", help="every workflow pushed on main is watched by the red-main alert")
     sub.add_parser("code", help="a pull request skips the stages only for a change none of them reads")
+    sub.add_parser("lint", help="a change to a workflow runs the workflow lint, and its skip skips nothing else")
     sub.add_parser("runs", help="a test run that ignores the no-tests exit is one `stages` counts")
 
     stages = sub.add_parser("stages", help="every stage ran, ran enough, and ran once")
@@ -2552,6 +2618,13 @@ def main(argv: list[str]) -> int:
         if code := fail(problems, "what skips the test stages in ci.yml"):
             return code
         print("pipeline-gate: a pull request skips the stages only for a change none of them reads.")
+        return 0
+
+    if args.command == "lint":
+        problems = check_lint()
+        if code := fail(problems, f"what skips {LINT_JOB} in ci.yml"):
+            return code
+        print(f"pipeline-gate: a change to a workflow runs {LINT_JOB}, and no job needs it.")
         return 0
 
     if args.command == "runs":
