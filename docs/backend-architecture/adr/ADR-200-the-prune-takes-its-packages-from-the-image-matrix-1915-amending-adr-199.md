@@ -26,6 +26,10 @@ delete.
 [ADR-199](ADR-199-a-scheduled-prune-keeps-what-a-rollout-named-1900-amending-adr-071-and-adr-134.md),
 whose packages are now the matrix's.
 
+**Amended by
+[ADR-307](ADR-307-the-compose-layer-cache-is-pruned-of-its-untagged-versions-2638-amending-adr-199-and-adr-200.md)**,
+which judges the compose layer cache too, deleting only its untagged versions.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -88,6 +88,8 @@ and shares its paging and retries. A sampled run costs one request, so
 does not keep, from the packages
 [ADR-200](../../docs/backend-architecture/adr/ADR-200-the-prune-takes-its-packages-from-the-image-matrix-1915-amending-adr-199.md)
 names, and those two ADRs own the rule and its limits, with
+[ADR-307](../../docs/backend-architecture/adr/ADR-307-the-compose-layer-cache-is-pruned-of-its-untagged-versions-2638-amending-adr-199-and-adr-200.md)'s
+for the compose layer cache and
 [ADR-201](../../docs/backend-architecture/adr/ADR-201-the-rollout-tags-the-digest-it-verified-so-the-prune-keeps-what-a-release-pins-1915-amending-adr-109-and-adr-199.md)'s
 tag on what a rollout verified. Without `--delete` it
 only reports, so this reads the registry and changes nothing:
@@ -101,7 +103,8 @@ the tagged ones it keeps.
 
 What ADR-200's *Consequences* say of an image dropped from the matrix is
 answered from a person's token by `--unmatrixed`, which lists the packages of
-this repository the matrix no longer names, reads nothing else, and exits 1
+this repository the matrix no longer names, the layer cache aside, reads
+nothing else, and exits 1
 when it finds one:
 
 ```bash
