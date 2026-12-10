@@ -93,7 +93,9 @@ green on their own can be red together, and the push run on `main` is the first
 run that tests them together. `.github/workflows/main-red.yml` watches every
 workflow a push to `main` runs, files a tracker issue when a push run goes red
 or comments on the open one, and `pipeline-gate alerts` holds its list to those
-workflows. A red `main` is reverted before it is fixed forward
+workflows, and to one a harness sync has yet to bring
+([ADR-310](adr/ADR-310-the-managed-gates-job-posts-commit-statuses-and-the-alert-watches-a-workflow-ahead-of-its-sync-2647-2648.md)).
+A red `main` is reverted before it is fixed forward
 ([ADR-155](adr/ADR-155-a-red-push-run-on-main-files-a-tracker-issue-and-is-reverted-before-it-is-fixed-1450.md),
 which names the pull-request checks a push does not run again). A cancelled
 push run is red too unless a newer run replaced it or it has no job, and one
