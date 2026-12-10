@@ -294,13 +294,11 @@ vocabulary, which `.github/issue-form-gate/` reads from this section:
   or comments on the open one, unless one rerun of its failed jobs passes
   or a newer run of it is the one heard
   ([ADR-210](backend-architecture/adr/ADR-210-a-red-first-attempt-of-a-push-run-on-main-is-rerun-once-and-files-only-when-the-second-attempt-is-red-too-2018-amending-adr-155.md)).
-- **The commit gate stands down for a Dependabot pull request only when
-  every commit's author and committer are Dependabot's**
-  ([`commit-gate`](../.github/commit-gate/README.md)), and the locality gate
-  skips one by its author alone
-  ([`locality-gate`](../.github/locality-gate/README.md));
-  [`.github/dependabot.yml`](../.github/dependabot.yml) configures its
-  updates.
+- **When a gate stands down for a Dependabot pull request is that gate's
+  README's**: [`commit-gate`](../.github/commit-gate/README.md) and
+  [`locality-gate`](../.github/locality-gate/README.md).
+  [`.github/dependabot.yml`](../.github/dependabot.yml) configures
+  Dependabot's updates.
 - **The issue vocabulary is wider than the label helper**: kind is
   `security`, `bug`, `test-gap`, `enhancement` or `documentation`.
   `gh-issue-create.sh` files no `documentation`, and an `enhancement`, a
