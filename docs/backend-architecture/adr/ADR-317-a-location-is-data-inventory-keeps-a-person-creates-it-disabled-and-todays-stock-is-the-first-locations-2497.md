@@ -1,4 +1,4 @@
-# ADR-316 — A location is data Inventory keeps, a person creates it disabled, and today's stock is the first location's (#2497)
+# ADR-317 — A location is data Inventory keeps, a person creates it disabled, and today's stock is the first location's (#2497)
 
 **Decision.** Inventory keeps `Location`, a place stock is kept: a code up to
 `Location.MaxCodeLength` of visible characters with no space at either end,

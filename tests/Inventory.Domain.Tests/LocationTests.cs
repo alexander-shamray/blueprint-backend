@@ -15,7 +15,7 @@ public class LocationTests
         location.Code.ShouldBe("WH-NORTH");
         location.Name.ShouldBe("North");
         location.Rank.ShouldBe(3);
-        location.Enabled.ShouldBeFalse("stock is still one pool, so a new location must count for nothing (ADR-316)");
+        location.Enabled.ShouldBeFalse("stock is still one pool, so a new location must count for nothing (ADR-317)");
         location.DomainEvents.ShouldBeEmpty();
     }
 

@@ -12,7 +12,7 @@ public static class LocationErrors
     public static readonly Error CodeTaken =
         Error.Rule("location.code_taken", "Another location has that code.");
 
-    /// <summary>The list is read whole, so its size is a bound rather than a page (ADR-316).</summary>
+    /// <summary>The list is read whole, so its size is a bound rather than a page (ADR-317).</summary>
     public static readonly Error Full =
         Error.Rule("location.full", $"There are already {Location.MaxLocations} locations.");
 }
