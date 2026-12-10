@@ -38,7 +38,7 @@ public sealed class ConfirmOrderHandler(
             return Result.Failure(OrderErrors.NotAwaitingPayment);
         }
 
-        // TransactionBehavior owns the commit and stages both events, hence a command (§6.3, §7.5).
+        // TransactionBehavior owns the commit and stages what the order raised, hence a command (§6.3, §7.5).
         return Result.Success();
     }
 }
