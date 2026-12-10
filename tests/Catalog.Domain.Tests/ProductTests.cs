@@ -796,4 +796,94 @@ public class ProductTests
         Should.Throw<DomainException>(() => new GalleryImage(" ", "https://images.test/a.jpg"));
         Should.Throw<DomainException>(() => new GalleryImage("products/s/a.jpg", ""));
     }
+
+    private static ProductLocalisation German(string name, string? description = null) =>
+        new("de-DE", name, description);
+
+    [Fact]
+    public void A_published_products_rename_carries_its_names_whole_at_the_next_stamp_and_drops_the_cache()
+    {
+        Product product = Sold();
+        product.ClearDomainEvents();
+
+        product.SetText("Walnut writing desk", "Oiled.", [German("Schreibtisch")], Now.AddMinutes(1));
+        product.SetText("Walnut writing desk", "Oiled.", [German("Schreibtisch")], Now.AddMinutes(2));
+
+        product.Name.ShouldBe("Walnut writing desk");
+        product.Description.ShouldBe("Oiled.");
+        product.Localisations.ShouldHaveSingleItem().Name.ShouldBe("Schreibtisch");
+        product.DomainEvents.Count.ShouldBe(2, "the same text again changes nothing");
+        ProductRenamedDomainEvent renamed = product.DomainEvents.OfType<ProductRenamedDomainEvent>().Single();
+        renamed.Name.ShouldBe("Walnut writing desk");
+        renamed.Names.ShouldBe(new Dictionary<string, string> { ["de-DE"] = "Schreibtisch" });
+        renamed.OccurredAt.ShouldBe(Now.AddMinutes(1));
+        product.LastEventAt.ShouldBe(Now.AddMinutes(1), "a rename is one of the events ADR-075 orders");
+        product.DomainEvents.OfType<ProductTextChangedDomainEvent>().ShouldHaveSingleItem()
+            .ShouldBe(new ProductTextChangedDomainEvent(product.Id, Now.AddMinutes(1)));
+    }
+
+    [Fact]
+    public void A_localised_name_alone_is_a_rename_and_a_description_alone_is_not()
+    {
+        Product product = Sold();
+        product.SetText("Walnut desk", null, [German("Schreibtisch")], Now);
+        product.ClearDomainEvents();
+
+        product.SetText("Walnut desk", null, [German("Schreibtisch", "Geölt.")], Now.AddMinutes(1));
+
+        product.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProductTextChangedDomainEvent>();
+        product.Localisations.Single().Description.ShouldBe("Geölt.");
+
+        product.ClearDomainEvents();
+        product.SetText("Walnut desk", null, [], Now.AddMinutes(2));
+
+        product.Localisations.ShouldBeEmpty();
+        product.DomainEvents.OfType<ProductRenamedDomainEvent>().ShouldHaveSingleItem().Names.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_held_locale_keeps_its_row_and_a_new_one_is_added()
+    {
+        Product product = Sold();
+        product.SetText("Walnut desk", null, [German("Schreibtisch")], Now);
+        ProductLocalisation held = product.Localisations.Single();
+
+        product.SetText("Walnut desk", null, [new("fr-FR", "Bureau", null), German("Sekretär")], Now);
+
+        product.Localisations.ShouldContain(held, "a held locale is rewritten, not replaced, so its row is updated");
+        held.Name.ShouldBe("Sekretär");
+        product.Localisations.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void A_drafts_text_raises_nothing_and_a_withdrawn_products_is_refused()
+    {
+        Product draft = Drafted();
+
+        draft.SetText("Walnut writing desk", "Oiled.", [German("Schreibtisch")], Now);
+
+        draft.Name.ShouldBe("Walnut writing desk");
+        draft.DomainEvents.ShouldBeEmpty();
+
+        Product withdrawn = Sold();
+        withdrawn.Withdraw(Now);
+        Should.Throw<DomainException>(() => withdrawn.SetText("Walnut desk", null, [], Now));
+    }
+
+    [Fact]
+    public void A_text_out_of_its_bounds_is_a_bug_the_aggregate_refuses()
+    {
+        ProductLocalisation[] tooMany =
+        [
+            .. Enumerable.Range(0, Product.MaxLocalisations + 1)
+                .Select(i => new ProductLocalisation($"l{i}", "N", null))
+        ];
+
+        Should.Throw<DomainException>(() => Sold().SetText(" ", null, [], Now));
+        Should.Throw<DomainException>(
+            () => Sold().SetText("Walnut desk", new string('d', Product.MaxDescriptionLength + 1), [], Now));
+        Should.Throw<DomainException>(() => Sold().SetText("Walnut desk", null, tooMany, Now));
+        Should.Throw<DomainException>(
+            () => Sold().SetText("Walnut desk", null, [German("A"), new("de-de", "B", null)], Now));
+    }
 }

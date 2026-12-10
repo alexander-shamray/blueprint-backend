@@ -124,7 +124,13 @@ public class OutboxSerialisationTests
             [typeof(ProductAttributesChangedDomainEvent)] =
                 new ProductAttributesChangedDomainEvent(ProductId.New(), Raised),
             [typeof(ProductCategorisedDomainEvent)] = new ProductCategorisedDomainEvent(ProductId.New(), Raised),
-            [typeof(ProductGalleryChangedDomainEvent)] = new ProductGalleryChangedDomainEvent(ProductId.New(), Raised)
+            [typeof(ProductGalleryChangedDomainEvent)] = new ProductGalleryChangedDomainEvent(ProductId.New(), Raised),
+            [typeof(ProductRenamedDomainEvent)] = new ProductRenamedDomainEvent(
+                ProductId.New(),
+                "Walnut desk",
+                new Dictionary<string, string> { ["de-DE"] = "Schreibtisch aus Nussbaum" },
+                Raised),
+            [typeof(ProductTextChangedDomainEvent)] = new ProductTextChangedDomainEvent(ProductId.New(), Raised)
         };
 
         public static object Create(Type type) =>
