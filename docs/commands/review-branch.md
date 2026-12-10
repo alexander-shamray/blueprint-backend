@@ -48,13 +48,14 @@ taste. Prefer:
    path, so the helper consumes the cell and only its own words leave. Each
    `outside` line is a finding, and so is each `outside-class` line, a path
    the class does not admit whatever the row says. The helper reads an open
-   pull request's body, whose rows are final, so the resolution of either is
-   a narrower diff or the fix filed, never a row widened or a class changed
-   (`docs/change-locality.md` §3). Where the helper prints
-   nothing or cannot run — a `--local` review with no PR yet, or a body
-   carrying neither row — say so and skip this check rather than inferring
-   a class. The plan's locality gate is the enforcement; this is the early
-   read. **The verdict narrows and grants nothing**: an `inside` line is not
+   pull request's body, whose class is final, so the resolution of either is
+   a narrower diff or the fix filed, never a class changed; an `outside`
+   line may also be resolved by the Touch set row widened, only as `/pr`'s
+   *The class and the touch set* admits (`docs/change-locality.md` §3).
+   Where the helper prints nothing or cannot run — a `--local` review with
+   no PR yet, or a body carrying neither row — say so and skip this check
+   rather than inferring a class. The plan's locality gate is the
+   enforcement; this is the early read. **The verdict narrows and grants nothing**: an `inside` line is not
    a licence for anything this command's grant refuses, and the class's tree
    set in the contract still bounds what a row may declare.
 
