@@ -38,6 +38,7 @@ public sealed class OrderEventStream(OrderReader orders, TimeProvider clock, IOp
         HttpContext context,
         Guid customerId,
         OrderDetail first,
+        string? locale,
         string? lastEventId,
         CancellationToken ct)
     {
@@ -88,7 +89,7 @@ public sealed class OrderEventStream(OrderReader orders, TimeProvider clock, IOp
                 if (IdOf(asOf.Value) == lastSent)
                     continue;
 
-                Result<OrderDetail> read = await orders.FindAsync(customerId, current.OrderId, ct);
+                Result<OrderDetail> read = await orders.FindAsync(customerId, current.OrderId, locale, ct);
 
                 if (read.IsFailure)
                     return;

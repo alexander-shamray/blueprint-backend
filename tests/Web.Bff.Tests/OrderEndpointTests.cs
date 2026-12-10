@@ -55,6 +55,29 @@ public sealed class OrderEndpointTests(BffServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task The_locale_in_the_query_picks_each_line_s_name_on_both_routes()
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.DeliverAsync(
+            OrderEvents.Published(OrderEvents.Lamp, "Walnut desk lamp", At) with
+            {
+                Names = new Dictionary<string, string> { ["de"] = "Nussbaum-Schreibtischlampe" }
+            });
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+        using HttpClient client = As(_buyer);
+
+        CursorPage<OrderSummary>? page =
+            await client.GetFromJsonAsync<CursorPage<OrderSummary>>("/v1/orders?locale=de", Ct);
+        OrderDetail? detail = await client.GetFromJsonAsync<OrderDetail>($"/v1/orders/{order}?locale=de", Ct);
+        OrderDetail? own = await client.GetFromJsonAsync<OrderDetail>($"/v1/orders/{order}", Ct);
+
+        page.ShouldNotBeNull().Items.ShouldHaveSingleItem().Lines.ShouldHaveSingleItem()
+            .ProductName.ShouldBe("Nussbaum-Schreibtischlampe");
+        detail.ShouldNotBeNull().Lines.ShouldHaveSingleItem().ProductName.ShouldBe("Nussbaum-Schreibtischlampe");
+        own.ShouldNotBeNull().Lines.ShouldHaveSingleItem().ProductName.ShouldBe("Walnut desk lamp");
+    }
+
+    [Fact]
     public async Task Another_buyer_s_order_answers_exactly_as_an_unknown_one_does()
     {
         Guid order = Guid.CreateVersion7();

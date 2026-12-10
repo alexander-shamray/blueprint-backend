@@ -46,15 +46,26 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         """ +
         Newest;
 
+    /// <summary>The caller's locale's name, else its language's; none reads the product's own (ADR-305).</summary>
+    private const string LocalisedName =
+        """
+        SELECT TOP (1) pn.Name
+        FROM bff.ProductNames pn
+        WHERE pn.ProductId = l.ProductId
+            AND pn.Locale IN (@Locale, @Language)
+        ORDER BY LEN(pn.Locale) DESC
+        """;
+
     /// <summary>Every line and name on the page in one statement, the ids as one JSON parameter (§6.6).</summary>
     private const string PageLinesSql =
-        """
-        SELECT l.OrderId, l.LineNumber, l.ProductId, l.Quantity, l.UnitPrice, ProductName = p.Name
+        $"""
+        SELECT l.OrderId, l.LineNumber, l.ProductId, l.Quantity, l.UnitPrice, ProductName = COALESCE(n.Name, p.Name)
         FROM bff.OrderLines l
         INNER JOIN OPENJSON(@OrderIds) j
             ON l.OrderId = CAST(j.value AS uniqueidentifier)
         LEFT JOIN bff.Products p
-            ON p.ProductId = l.ProductId;
+            ON p.ProductId = l.ProductId
+        OUTER APPLY ({LocalisedName}) n;
         """;
 
     /// <summary>The row and its lines, each filtered on id and customer, so another's order reads as none.</summary>
@@ -66,13 +77,14 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         WHERE o.OrderId = @OrderId
             AND o.CustomerId = @CustomerId;
 
-        SELECT l.OrderId, l.LineNumber, l.ProductId, l.Quantity, l.UnitPrice, ProductName = p.Name
+        SELECT l.OrderId, l.LineNumber, l.ProductId, l.Quantity, l.UnitPrice, ProductName = COALESCE(n.Name, p.Name)
         FROM bff.OrderLines l
         INNER JOIN bff.Orders o
             ON o.OrderId = l.OrderId
             AND o.CustomerId = @CustomerId
         LEFT JOIN bff.Products p
             ON p.ProductId = l.ProductId
+        OUTER APPLY ({LocalisedName}) n
         WHERE l.OrderId = @OrderId;
         """;
 
@@ -90,6 +102,7 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         Guid customerId,
         string? cursor,
         int limit,
+        string? locale,
         CancellationToken ct)
     {
         int take = OrderPage.Clamp(limit);
@@ -113,7 +126,7 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         bool hasMore = rows.Count > take;
         List<OrderReadRow> page = hasMore ? rows.GetRange(0, take) : rows;
 
-        ILookup<Guid, OrderLineReadRow> lines = await PageLinesAsync(connection, page, ct);
+        ILookup<Guid, OrderLineReadRow> lines = await PageLinesAsync(connection, page, locale, ct);
 
         OrderSummary[] items = [.. page.Select(row => OrderView.Summary(row, [.. lines[row.OrderId]]))];
 
@@ -122,14 +135,18 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         return new CursorPage<OrderSummary>(items, next);
     }
 
-    public async Task<Result<OrderDetail>> FindAsync(Guid customerId, Guid orderId, CancellationToken ct)
+    public async Task<Result<OrderDetail>> FindAsync(
+        Guid customerId,
+        Guid orderId,
+        string? locale,
+        CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
 
         using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
             new CommandDefinition(
                 DetailSql,
-                new { OrderId = orderId, CustomerId = customerId },
+                new { OrderId = orderId, CustomerId = customerId, Locale = locale, Language = LanguageOf(locale) },
                 cancellationToken: ct));
 
         OrderReadRow? row = await grid.ReadSingleOrDefaultAsync<OrderReadRow>();
@@ -156,6 +173,7 @@ public sealed class OrderReader(IDbConnectionFactory connections)
     private static async Task<ILookup<Guid, OrderLineReadRow>> PageLinesAsync(
         IDbConnection connection,
         List<OrderReadRow> page,
+        string? locale,
         CancellationToken ct)
     {
         // A first request from a buyer with no orders is ordinary, and its lines can only be none.
@@ -165,9 +183,18 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         IEnumerable<OrderLineReadRow> lines = await connection.QueryAsync<OrderLineReadRow>(
             new CommandDefinition(
                 PageLinesSql,
-                new { OrderIds = JsonSerializer.Serialize(page.Select(row => row.OrderId)) },
+                new
+                {
+                    OrderIds = JsonSerializer.Serialize(page.Select(row => row.OrderId)),
+                    Locale = locale,
+                    Language = LanguageOf(locale)
+                },
                 cancellationToken: ct));
 
         return lines.ToLookup(line => line.OrderId);
     }
+
+    /// <summary>A tag's language subtag, so <c>de-AT</c> reads a name stored under <c>de</c>; null for none.</summary>
+    private static string? LanguageOf(string? locale) =>
+        locale?.Split('-', 2)[0] is { Length: > 0 } language ? language : null;
 }

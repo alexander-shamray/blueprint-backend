@@ -101,7 +101,8 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
         {
             return name switch
             {
-                ListOrders => Found(await orders.ListAsync(customer, cursor: null, ListLimit, cancellationToken)),
+                ListOrders => Found(
+                    await orders.ListAsync(customer, cursor: null, ListLimit, locale: null, cancellationToken)),
                 GetOrder => await OrderAsync(customer, input, cancellationToken),
                 GetProduct => await ProductAsync(input, cancellationToken),
                 GetStock => await StockAsync(input, cancellationToken),
@@ -154,7 +155,7 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
         if (!TryGuid(input, "order_id", out Guid order))
             return Refused("order_id_not_a_uuid");
 
-        Result<OrderDetail> detail = await orders.FindAsync(customer, order, cancellationToken);
+        Result<OrderDetail> detail = await orders.FindAsync(customer, order, locale: null, cancellationToken);
 
         // Another customer's order answers as an unknown one does, as GetOrder's 404 (§10.7).
         return detail.IsSuccess ? Found(detail.Value) : Refused("order_not_found");
