@@ -1,5 +1,6 @@
 using Common.Contracts;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Shipping.Application.Carrier;
@@ -64,7 +65,7 @@ internal sealed class FulfilmentSteps(ServiceFixture fixture)
 
     public static OrderConfirmed Confirmed(Guid order, IReadOnlyList<Guid>? erasedUnder = null) => new()
     {
-        ErasedUnder = erasedUnder,
+        ErasedUnder = erasedUnder ?? [],
         MessageId = Guid.CreateVersion7(),
         CorrelationId = order,
         OccurredAt = DateTimeOffset.UtcNow,
@@ -72,7 +73,7 @@ internal sealed class FulfilmentSteps(ServiceFixture fixture)
         CustomerId = Guid.CreateVersion7(),
         TotalAmount = 10m,
         Currency = "KZT",
-        Lines = [new ConfirmedLine(Guid.CreateVersion7(), 1, 10m)]
+        Lines = [new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 10m)]
     };
 
     public static OrderCancelled Cancelled(Guid order) => new()

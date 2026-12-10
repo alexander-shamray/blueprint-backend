@@ -1,12 +1,12 @@
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Payments.Application.Orders.EndErasedOrder;
 using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Orders.RecordOrderPlaced;
 using Payments.Application.Privacy;
 using Shouldly;
 using Xunit;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Payments.Application.Tests;
 
@@ -44,8 +44,10 @@ public class OrderEventHandlerTests
                 OrderId = order,
                 CustomerId = customer,
                 TotalAmount = 42.10m,
+                AuthorisationAmount = 42.10m,
                 Currency = "EUR",
-                Lines = [new PlacedLine(Guid.CreateVersion7(), 1, 42.10m)]
+                Lines = [new PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 42.10m)],
+                ErasedUnder = []
             },
             TestContext.Current.CancellationToken);
 
@@ -55,7 +57,7 @@ public class OrderEventHandlerTests
     }
 
     [Fact]
-    public async Task Version_2_records_the_total_and_not_the_larger_authorisation_amount()
+    public async Task OrderPlaced_records_the_total_and_not_the_larger_authorisation_amount()
     {
         RecordingDispatcher dispatcher = new();
         Erased erased = new(true);
@@ -64,7 +66,7 @@ public class OrderEventHandlerTests
         Guid request = Guid.CreateVersion7();
 
         await new OrderPlacedHandler(dispatcher, erased).HandleAsync(
-            PlacedV2(order, customer, [request]),
+            PlacedWithTolerance(order, customer, [request]),
             TestContext.Current.CancellationToken);
 
         RecordOrderPlacedCommand recorded = dispatcher.Sent[0].ShouldBeOfType<RecordOrderPlacedCommand>();
@@ -141,12 +143,13 @@ public class OrderEventHandlerTests
         OrderId = order,
         CustomerId = customer ?? Guid.CreateVersion7(),
         TotalAmount = 42.10m,
+        AuthorisationAmount = 42.10m,
         Currency = "EUR",
-        Lines = [new PlacedLine(Guid.CreateVersion7(), 1, 42.10m)],
+        Lines = [new PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 42.10m)],
         ErasedUnder = erasedUnder
     };
 
-    private static V2.OrderPlaced PlacedV2(Guid order, Guid customer, IReadOnlyList<Guid> erasedUnder) => new()
+    private static OrderPlaced PlacedWithTolerance(Guid order, Guid customer, IReadOnlyList<Guid> erasedUnder) => new()
     {
         MessageId = Guid.CreateVersion7(),
         CorrelationId = order,
@@ -156,7 +159,7 @@ public class OrderEventHandlerTests
         TotalAmount = 42.10m,
         AuthorisationAmount = 46.31m,
         Currency = "EUR",
-        Lines = [new V2.PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 1.25m, 33.68m)],
+        Lines = [new PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 1.25m, 33.68m)],
         ErasedUnder = erasedUnder
     };
 

@@ -1,6 +1,6 @@
 using System.Data.Common;
 using Common.Application;
-using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -167,9 +167,10 @@ public sealed class PaymentsErasureFenceTests(ServiceFixture fixture) : IAsyncLi
         OrderId = order,
         CustomerId = customer,
         TotalAmount = 42.10m,
+        AuthorisationAmount = 42.10m,
         Currency = "EUR",
-        Lines = [new PlacedLine(Guid.CreateVersion7(), 1, 42.10m)],
-        ErasedUnder = erasedUnder
+        Lines = [new PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 42.10m)],
+        ErasedUnder = erasedUnder ?? []
     };
 
     private Task SeedAsync(Guid order, string erasedUnder) =>

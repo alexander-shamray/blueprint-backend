@@ -1,10 +1,9 @@
 using Catalog.TestSupport;
 using Common.Application;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
-using V2 = Common.Contracts.Inventory.V2;
 
 namespace Catalog.Api.Tests;
 
@@ -18,30 +17,13 @@ public sealed class StockLevelProjectionTests(ServiceFixture fixture) : IAsyncLi
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private async Task Apply(Guid product, int level, DateTimeOffset at)
+    private async Task Apply(Guid product, decimal level, DateTimeOffset at)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         IIntegrationEventHandler<StockLevelChanged> projection =
             scope.ServiceProvider.GetRequiredService<IIntegrationEventHandler<StockLevelChanged>>();
         await projection.HandleAsync(
             new StockLevelChanged
-            {
-                MessageId = Guid.CreateVersion7(),
-                CorrelationId = product,
-                OccurredAt = at,
-                ProductId = product,
-                QuantityAvailable = level
-            },
-            TestContext.Current.CancellationToken);
-    }
-
-    private async Task ApplyV2(Guid product, decimal level, DateTimeOffset at)
-    {
-        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
-        IIntegrationEventHandler<V2.StockLevelChanged> projection =
-            scope.ServiceProvider.GetRequiredService<IIntegrationEventHandler<V2.StockLevelChanged>>();
-        await projection.HandleAsync(
-            new V2.StockLevelChanged
             {
                 MessageId = Guid.CreateVersion7(),
                 CorrelationId = product,
@@ -83,25 +65,12 @@ public sealed class StockLevelProjectionTests(ServiceFixture fixture) : IAsyncLi
     }
 
     [Fact]
-    public async Task The_two_versions_share_the_row_and_its_watermark()
-    {
-        var product = Guid.CreateVersion7();
-        await Apply(product, 5, T0);
-
-        await ApplyV2(product, 3.000m, T0.AddSeconds(10));
-        await Apply(product, 9, T0.AddSeconds(5));
-
-        (await Level(product)).ShouldBe(3, "a version 1 level still queued at the switch is the older one (ADR-282)");
-        (await Rows(product)).ShouldBe(1);
-    }
-
-    [Fact]
     public async Task A_fractional_level_is_stored_as_it_was_sent()
     {
         var product = Guid.CreateVersion7();
         await Apply(product, 5, T0);
 
-        await ApplyV2(product, 3.125m, T0.AddSeconds(10));
+        await Apply(product, 3.125m, T0.AddSeconds(10));
 
         (await Level(product)).ShouldBe(3.125m, "the column holds the thousandth a unit may have (ADR-282)");
     }

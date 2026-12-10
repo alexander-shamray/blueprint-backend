@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Notifications.Application.Rendering;
 using Notifications.TestSupport;
 using Ordering.Application.Tests;

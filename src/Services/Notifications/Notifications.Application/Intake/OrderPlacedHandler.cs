@@ -1,56 +1,25 @@
 using Common.Application;
-using Common.Contracts;
-using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Notifications.Application.Rendering;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Notifications.Application.Intake;
 
 /// <summary>§3.2's subscription; the order record it may create names the customer four events wait on.</summary>
-public sealed class OrderPlacedHandler(ErasedIntake intake)
-    : IIntegrationEventHandler<OrderPlaced>,
-      IIntegrationEventHandler<V2.OrderPlaced>
+public sealed class OrderPlacedHandler(ErasedIntake intake) : IIntegrationEventHandler<OrderPlaced>
 {
-    public Task HandleAsync(OrderPlaced integrationEvent, CancellationToken ct) =>
-        RecordAsync(
-            integrationEvent,
-            integrationEvent.OrderId,
-            integrationEvent.CustomerId,
-            integrationEvent.TotalAmount,
-            integrationEvent.Currency,
-            integrationEvent.ErasedUnder,
-            ct);
-
-    public Task HandleAsync(V2.OrderPlaced integrationEvent, CancellationToken ct) =>
-        RecordAsync(
-            integrationEvent,
-            integrationEvent.OrderId,
-            integrationEvent.CustomerId,
-            integrationEvent.TotalAmount,
-            integrationEvent.Currency,
-            integrationEvent.ErasedUnder,
-            ct);
-
-    private async Task RecordAsync(
-        IIntegrationEvent envelope,
-        Guid orderId,
-        Guid customerId,
-        decimal totalAmount,
-        string currency,
-        IReadOnlyList<Guid>? erasedUnder,
-        CancellationToken ct) =>
+    public async Task HandleAsync(OrderPlaced integrationEvent, CancellationToken ct) =>
         await intake.RecordAsync(
             new RecordNotificationCommand(
-                envelope.MessageId,
-                envelope.CorrelationId,
+                integrationEvent.MessageId,
+                integrationEvent.CorrelationId,
                 TemplateKeys.OrderPlaced,
                 new NotificationParameters
                 {
-                    OrderId = orderId,
-                    OccurredAt = envelope.OccurredAt,
-                    Amount = totalAmount,
-                    Currency = currency
+                    OrderId = integrationEvent.OrderId,
+                    OccurredAt = integrationEvent.OccurredAt,
+                    Amount = integrationEvent.TotalAmount,
+                    Currency = integrationEvent.Currency
                 },
-                new OrderFact(customerId, Cancellation: null, erasedUnder)),
+                new OrderFact(integrationEvent.CustomerId, Cancellation: null, integrationEvent.ErasedUnder)),
             ct);
 }

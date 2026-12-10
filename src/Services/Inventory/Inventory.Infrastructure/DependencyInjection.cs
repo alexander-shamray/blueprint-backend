@@ -6,7 +6,7 @@ using Inventory.Infrastructure.Messaging;
 using Inventory.Infrastructure.Observability;
 using Inventory.Infrastructure.Persistence;
 using Common.Application;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;

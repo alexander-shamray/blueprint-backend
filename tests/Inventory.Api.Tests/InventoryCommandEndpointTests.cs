@@ -1,10 +1,10 @@
 using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Contracts.Ordering.V1;
 using Common.TestSupport;
 using Inventory.TestSupport;
 using Shouldly;
 using Xunit;
-using V2 = Common.Contracts.Inventory.V2;
 // Aliased because Common.Application has a DependencyInjection too.
 using MessagingRegistration = Inventory.Infrastructure.Messaging.DependencyInjection;
 
@@ -199,23 +199,6 @@ public sealed class InventoryCommandEndpointTests(ServiceFixture fixture) : IAsy
 
         (await Available(product)).ShouldBe(1, "the lines were taken once");
         (await StagedAsync("StockLevelChanged")).ShouldBe(1, "the repeat moved no stock, so staged no level");
-        (await StagedAsync("StockReserved")).ShouldBe(2, "section 4's table: a Reserved row answers again");
-    }
-
-    [Fact]
-    [UnrecordedRedelivery(typeof(V2.ReserveStock))]
-    public async Task A_version_2_reserve_takes_the_stock_once_however_often_it_is_delivered()
-    {
-        var product = Guid.CreateVersion7();
-        await SeedStock(product, 3);
-        var order = Guid.CreateVersion7();
-        V2.ReserveStock reserve = new(order, [new V2.StockLine(product, 2.000m)]);
-        Guid messageId = await SendAsync(reserve);
-        await EventuallyStatus(order, "Reserved");
-
-        await RedeliverUnrecordedAsync(reserve, messageId);
-
-        (await Available(product)).ShouldBe(1, "the lines were taken once");
         (await StagedAsync("StockReserved")).ShouldBe(2, "section 4's table: a Reserved row answers again");
     }
 

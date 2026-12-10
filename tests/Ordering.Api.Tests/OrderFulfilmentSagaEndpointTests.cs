@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Infrastructure.Inbox;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
@@ -549,8 +550,10 @@ public sealed class OrderFulfilmentSagaEndpointTests(ServiceFixture fixture) : I
             OrderId = orderId,
             CustomerId = Customer,
             TotalAmount = 19.99m,
+            AuthorisationAmount = 19.99m,
             Currency = "EUR",
-            Lines = [new PlacedLine(Guid.CreateVersion7(), 1, 19.99m)]
+            Lines = [new PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 19.99m)],
+            ErasedUnder = []
         };
 
         // Added once even when the same id is published twice, since the filter's replay writes no second row.

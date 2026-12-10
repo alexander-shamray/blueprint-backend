@@ -1,14 +1,13 @@
 using System.Diagnostics.Metrics;
 using Catalog.Infrastructure.Messaging;
 using Catalog.TestSupport;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Infrastructure.Inbox;
 using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
-using V2 = Common.Contracts.Inventory.V2;
 
 namespace Catalog.Api.Tests;
 
@@ -70,10 +69,10 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
     }
 
     [Fact]
-    public async Task A_fractional_version_2_level_reaches_the_projection_over_the_broker()
+    public async Task A_fractional_level_reaches_the_projection_over_the_broker()
     {
         var product = Guid.CreateVersion7();
-        V2.StockLevelChanged message = new()
+        StockLevelChanged message = new()
         {
             MessageId = Guid.CreateVersion7(),
             CorrelationId = product,
@@ -99,7 +98,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
                 "SELECT Value = COUNT(*) FROM catalog.StockLevels WHERE ProductId = {0} AND QuantityAvailable = 7.125",
                 product),
             expected: 1,
-            because: "version 2 has an exchange of its own, which the endpoint binds beside version 1's (ADR-282)");
+            because: "the column holds the thousandth a unit may have, and the endpoint binds version 2 (ADR-282)");
     }
 
     [Fact]
@@ -112,7 +111,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
         var messageId = Guid.CreateVersion7();
         var product = Guid.CreateVersion7();
         await bus.Publish(
-            new V2.StockLevelChanged
+            new StockLevelChanged
             {
                 MessageId = messageId,
                 CorrelationId = product,

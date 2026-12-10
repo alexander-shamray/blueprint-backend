@@ -6,7 +6,7 @@ using Catalog.Domain.Products;
 using Catalog.Infrastructure.Persistence;
 using Catalog.TestSupport;
 using Common.Application;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;

@@ -1,6 +1,6 @@
 namespace Common.Contracts.Inventory.V2;
 
-/// <summary>Sent by the saga to <c>inventory-commands</c> (§9.6), for an order placed in version 2 (ADR-282).</summary>
+/// <summary>Sent by the saga to <c>inventory-commands</c> (§9.6), with a decimal quantity (ADR-282).</summary>
 public sealed record ReserveStock(Guid OrderId, IReadOnlyList<StockLine> Lines);
 
 /// <summary>No unit: Inventory counts what it is told to, and Ordering will judge the quantity (ADR-268).</summary>

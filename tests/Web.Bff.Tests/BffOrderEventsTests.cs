@@ -140,7 +140,7 @@ public sealed class BffOrderEventsTests(BffServiceFixture fixture) : IAsyncLifet
             .ConnectConsumeObserver(observer);
 
         Common.Contracts.Ordering.V2.OrderPlaced placed =
-            OrderEvents.PlacedV2(Guid.CreateVersion7(), Guid.CreateVersion7(), At, quantity: 1.2345m);
+            OrderEvents.Placed(Guid.CreateVersion7(), Guid.CreateVersion7(), At, quantity: 1.2345m);
         await fixture.SendAsync(placed);
 
         await observer

@@ -1,7 +1,7 @@
 using System.Net;
 using Common.Application;
 using Common.Contracts;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Shipping.V1;
 using Inventory.TestSupport;

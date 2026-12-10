@@ -53,7 +53,7 @@ public sealed class BffErasureFenceTests(BffServiceFixture fixture) : IAsyncLife
 
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         Task projected = scope.ServiceProvider
-            .GetServices<IIntegrationEventHandler<Common.Contracts.Ordering.V1.OrderPlaced>>()
+            .GetServices<IIntegrationEventHandler<Common.Contracts.Ordering.V2.OrderPlaced>>()
             .Single(h => h is OrderProjection)
             .HandleAsync(OrderEvents.Placed(order, Subject, At), ct);
 
@@ -197,8 +197,8 @@ public sealed class BffErasureFenceTests(BffServiceFixture fixture) : IAsyncLife
         Guid bystandersOrder = Guid.CreateVersion7();
 
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
-        IIntegrationEventHandler<Common.Contracts.Ordering.V1.OrderPlaced> projection = scope.ServiceProvider
-            .GetServices<IIntegrationEventHandler<Common.Contracts.Ordering.V1.OrderPlaced>>()
+        IIntegrationEventHandler<Common.Contracts.Ordering.V2.OrderPlaced> projection = scope.ServiceProvider
+            .GetServices<IIntegrationEventHandler<Common.Contracts.Ordering.V2.OrderPlaced>>()
             .Single(h => h is OrderProjection);
 
         CancellationToken ct = TestContext.Current.CancellationToken;

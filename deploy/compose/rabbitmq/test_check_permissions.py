@@ -269,9 +269,9 @@ class AForbiddenGrantNamedExactly(unittest.TestCase):
         return run_against(definitions)
 
     def test_one_peer_event_exchange(self):
-        failures = self.catalog_write_with(r"Common\.Contracts\.Ordering\.V1:OrderPlaced")
+        failures = self.catalog_write_with(r"Common\.Contracts\.Ordering\.V2:OrderPlaced")
         self.assertTrue(
-            any("write COVERS `Common.Contracts.Ordering.V1:OrderPlaced`" in f for f in failures), failures)
+            any("write COVERS `Common.Contracts.Ordering.V2:OrderPlaced`" in f for f in failures), failures)
 
     def test_one_peer_saga_timeout(self):
         failures = self.catalog_write_with(r"Ordering\.Infrastructure\.Messaging:PaymentAuthorisationExpired")
@@ -337,10 +337,10 @@ class AForbiddenGrantNamedExactly(unittest.TestCase):
     def test_the_operator_on_one_peer_event_exchange(self):
         definitions = real()
         entry = permission(definitions, gate.OPERATOR)
-        entry["write"] = entry["write"] + r"|^Common\.Contracts\.Ordering\.V1:OrderPlaced$"
+        entry["write"] = entry["write"] + r"|^Common\.Contracts\.Ordering\.V2:OrderPlaced$"
         failures = run_against(definitions)
         self.assertTrue(
-            any(f"{gate.OPERATOR}: write COVERS `Common.Contracts.Ordering.V1:OrderPlaced`" in f
+            any(f"{gate.OPERATOR}: write COVERS `Common.Contracts.Ordering.V2:OrderPlaced`" in f
                 for f in failures), failures)
 
     def test_the_probes_are_the_names_the_source_declares(self):
@@ -348,7 +348,7 @@ class AForbiddenGrantNamedExactly(unittest.TestCase):
         directories = gate.messaging_dirs()
         names = gate.declared_names([*gate.CONTRACTS.rglob("*.cs"), *(
             path for directory in directories.values() for path in directory.glob("*.cs"))])
-        self.assertIn("OrderPlaced", names["Common.Contracts.Ordering.V1:"])
+        self.assertIn("OrderPlaced", names["Common.Contracts.Ordering.V2:"])
         self.assertIn("PaymentAuthorisationExpired", names["Ordering.Infrastructure.Messaging:"])
 
     def test_a_nested_message_is_probed_by_the_name_masstransit_gives_it(self):
@@ -672,10 +672,10 @@ class TheFaultExchangesAreReadOnlyAsSources(unittest.TestCase):
     def test_a_consumed_type_s_fault_left_out(self):
         definitions = real()
         entry = permission(definitions, "catalog-svc")
-        cut = r"Common\.Contracts\.Inventory\.V1:StockLevelChanged--$|"
+        cut = r"Common\.Contracts\.Inventory\.V2:StockLevelChanged--$|"
         self.assertEqual(1, entry["read"].count(cut), "the case, not the gate")
         entry["read"] = entry["read"].replace(cut, "")
-        self.assertIn("catalog-svc: read does not cover `MassTransit:Fault--Common.Contracts.Inventory.V1:"
+        self.assertIn("catalog-svc: read does not cover `MassTransit:Fault--Common.Contracts.Inventory.V2:"
                       "StockLevelChanged--`, the source of the binding a fault's publish declares, so the fault is "
                       "refused (§13.6)", run_against(definitions))
 
@@ -979,7 +979,7 @@ class CheckThreeFollowsTheSelector(unittest.TestCase):
 
     INTERFACE = "Common.Contracts:IIntegrationEvent"
     UNPUBLISHED_WRITE = "^(catalog-|MassTransit:)"
-    UNPUBLISHED_CONFIGURE = r"^(catalog-|Common\.Contracts\.Inventory\.(V1|V2):|MassTransit:)"
+    UNPUBLISHED_CONFIGURE = r"^(catalog-|Common\.Contracts\.Inventory\.V2:|MassTransit:)"
 
     def run_with_catalog(self, publishes: bool, write: str | None = None, configure: str | None = None) -> list[str]:
         definitions = real()
@@ -1533,7 +1533,7 @@ class AResponderOutsideThePlatform(OutsideThePlatform):
             ("configure", "^ordering-commands$", "ordering-commands"),
             ("write", r"^Common\.Contracts\.Privacy\.V1:PersonalDataDeleteRequested$",
              "Common.Contracts.Privacy.V1:PersonalDataDeleteRequested"),
-            ("write", r"^Common\.Contracts\.Ordering\.V1:OrderPlaced$", "Common.Contracts.Ordering.V1:OrderPlaced"),
+            ("write", r"^Common\.Contracts\.Ordering\.V2:OrderPlaced$", "Common.Contracts.Ordering.V2:OrderPlaced"),
             ("read", r"V1:PersonalDataDeleteCompleted--$",
              "MassTransit:Fault--Common.Contracts.Privacy.V1:PersonalDataDeleteCompleted--"),
             ("read", "^MassTransit:Fault$", "MassTransit:Fault"),
@@ -1630,7 +1630,8 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
 
     EXAMPLE = "outside-service.json"
     ORDERING = r"Common\.Contracts\.Ordering\.V1:"
-    CONFIRMED = "Common.Contracts.Ordering.V1:OrderConfirmed"
+    EVENTS = r"Common\.Contracts\.Ordering\.V2:"
+    CONFIRMED = "Common.Contracts.Ordering.V2:OrderConfirmed"
 
     def grant(self, configure: str, write: str, read: str) -> dict:
         """The example under a grant of its own, each verb the alternatives beside the queues and the faults."""
@@ -1660,7 +1661,7 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
         own = r"|Loyalty\."
         interface = "|Common\\.Contracts:IIntegrationEvent$"
         cases = {
-            "consumes one event": self.consumer(f"{self.ORDERING}OrderPlaced"),
+            "consumes one event": self.consumer(f"{self.EVENTS}OrderPlaced"),
             "publishes its own": self.grant(own + interface, own + interface, own + r"|MassTransit:Fault--Loyalty\."),
             "only its queues": self.grant("", "", ""),
         }
@@ -1670,19 +1671,16 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
 
     def test_a_part_granted_by_halves(self):
         own, publishing = "Loyalty.Anything:Anything", "publishing events of its own"
-        # Both versions, which the example names so that a copy of it outlives the change of version (ADR-282).
-        consumed = [case for version in ("V1", "V2")
-                    for event in [self.CONFIRMED.replace("V1", version)]
-                    for name in [f"|{self.ORDERING.replace('V1', version)}OrderConfirmed"]
-                    for case in [("configure", f"{name}$", event, f"consuming `{event}`"),
-                                 ("read", f"{name}$", event, f"consuming `{event}`"),
-                                 ("read", f"{name}--$", f"MassTransit:Fault--{event}--", f"consuming `{event}`")]]
+        event, name = self.CONFIRMED, f"|{self.EVENTS}OrderConfirmed"
+        consumed = [("configure", f"{name}$", event, f"consuming `{event}`"),
+                    ("read", f"{name}$", event, f"consuming `{event}`"),
+                    ("read", f"{name}--$", f"MassTransit:Fault--{event}--", f"consuming `{event}`")]
         cases = [
             *consumed,
             ("configure", r"|Loyalty\.", own, publishing),
             ("write", r"|Loyalty\.", own, publishing),
             ("read", r"|Loyalty\.", own, publishing),
-            ("read", r"Loyalty\.|Common\.Contracts\.Ordering\.V1:OrderConfirmed--",
+            ("read", r"Loyalty\.|Common\.Contracts\.Ordering\.V2:OrderConfirmed--",
              f"MassTransit:Fault--{own}--", publishing),
             ("configure", r"|Common\.Contracts:IIntegrationEvent$", "Common.Contracts:IIntegrationEvent", publishing),
             ("write", r"|Common\.Contracts:IIntegrationEvent$", "Common.Contracts:IIntegrationEvent", publishing),
@@ -1698,7 +1696,7 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
                                  self.judge(definitions))
 
     def test_no_platform_event_is_its_to_publish(self):
-        for event in (self.CONFIRMED, "Common.Contracts.Ordering.V1:OrderPlaced"):
+        for event in (self.CONFIRMED, "Common.Contracts.Ordering.V2:OrderPlaced"):
             with self.subTest(event):
                 self.assertEqual([f"{self.USER}: write COVERS `{event}`, which nothing the grant is for takes"],
                                  self.widened("write", f"^{re.escape(event)}$"))
@@ -1706,7 +1704,7 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
     def test_a_grant_past_its_parts(self):
         cases = [
             ("read", f"^{self.ORDERING}", "Common.Contracts.Ordering.V1:"),
-            ("read", f"^{self.ORDERING}OrderConfirmed", f"{self.CONFIRMED}Anything"),
+            ("read", r"^Common\.Contracts\.Ordering\.V2:OrderConfirmed", f"{self.CONFIRMED}Anything"),
             ("read", f"^{self.ORDERING}CancelOrder$", "Common.Contracts.Ordering.V1:CancelOrder"),
             ("configure", f"^{self.ORDERING}CancelOrder$", "Common.Contracts.Ordering.V1:CancelOrder"),
             ("read", "^Common.Contracts:IIntegrationEvent$", "Common.Contracts:IIntegrationEvent"),
@@ -1768,7 +1766,7 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
     def test_a_consumer_is_judged_without_privacy(self):
         with (mock.patch.object(gate, "COMPLETIONS", "no-such-completions"),
               mock.patch.object(gate, "OUTSIDE_EXAMPLES", [])):
-            self.assertEqual([], self.judge(self.consumer(f"{self.ORDERING}OrderPlaced")))
+            self.assertEqual([], self.judge(self.consumer(f"{self.EVENTS}OrderPlaced")))
 
     def test_events_that_could_not_be_read_are_refused(self):
         with mock.patch.object(gate, "INTERFACE_EXCHANGE", "Common.Contracts:INothingImplementsThis"):

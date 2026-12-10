@@ -3,6 +3,7 @@ using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Refunds.RefundPayment;
 using Payments.Infrastructure.Messaging;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
 using Common.Contracts.Shipping.V1;
@@ -15,7 +16,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Payments.Api.Tests;
 
@@ -122,7 +122,6 @@ public class MessagingRegistrationTests
         Type[] consumers =
         [
             typeof(IntegrationEventConsumer<OrderPlaced>),
-            typeof(IntegrationEventConsumer<V2.OrderPlaced>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
             typeof(IntegrationEventConsumer<ShipmentDispatched>),
             typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),

@@ -2,12 +2,12 @@ using System.Data;
 using System.Text.Json;
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Shipping.V1;
 using Dapper;
 using Web.Bff.Persistence;
 using Web.Bff.Privacy;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Web.Bff.Orders;
 
@@ -22,9 +22,7 @@ public sealed class OrderProjection(
     TimeProvider clock,
     ILogger<OrderProjection> log)
     : IIntegrationEventHandler<OrderPlaced>,
-      IIntegrationEventHandler<V2.OrderPlaced>,
       IIntegrationEventHandler<OrderConfirmed>,
-      IIntegrationEventHandler<V2.OrderConfirmed>,
       IIntegrationEventHandler<OrderCancelled>,
       IIntegrationEventHandler<PaymentAuthorised>,
       IIntegrationEventHandler<PaymentActionRequired>,
@@ -320,20 +318,8 @@ public sealed class OrderProjection(
             integrationEvent.CustomerId,
             integrationEvent.TotalAmount,
             integrationEvent.Currency,
-            integrationEvent.Lines.Select(l => (l.ProductId, (decimal)l.Quantity, l.UnitPrice)),
-            integrationEvent.ErasedUnder,
-            integrationEvent.OccurredAt,
-            ct);
-
-    public Task HandleAsync(V2.OrderPlaced integrationEvent, CancellationToken ct) =>
-        LinedAsync(
-            PlacedSql,
-            integrationEvent.OrderId,
-            integrationEvent.CustomerId,
-            integrationEvent.TotalAmount,
-            integrationEvent.Currency,
             integrationEvent.Lines.Select(l =>
-                (l.ProductId, ExactQuantity.Of(l.Quantity, nameof(V2.OrderPlaced)), l.UnitPrice)),
+                (l.ProductId, ExactQuantity.Of(l.Quantity, nameof(OrderPlaced)), l.UnitPrice)),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
             ct);
@@ -345,20 +331,8 @@ public sealed class OrderProjection(
             integrationEvent.CustomerId,
             integrationEvent.TotalAmount,
             integrationEvent.Currency,
-            integrationEvent.Lines.Select(l => (l.ProductId, (decimal)l.Quantity, l.UnitPrice)),
-            integrationEvent.ErasedUnder,
-            integrationEvent.OccurredAt,
-            ct);
-
-    public Task HandleAsync(V2.OrderConfirmed integrationEvent, CancellationToken ct) =>
-        LinedAsync(
-            ConfirmedSql,
-            integrationEvent.OrderId,
-            integrationEvent.CustomerId,
-            integrationEvent.TotalAmount,
-            integrationEvent.Currency,
             integrationEvent.Lines.Select(l =>
-                (l.ProductId, ExactQuantity.Of(l.Quantity, nameof(V2.OrderConfirmed)), l.UnitPrice)),
+                (l.ProductId, ExactQuantity.Of(l.Quantity, nameof(OrderConfirmed)), l.UnitPrice)),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
             ct);
