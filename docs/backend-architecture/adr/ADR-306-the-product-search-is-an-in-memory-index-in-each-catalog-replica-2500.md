@@ -69,8 +69,11 @@ failed, or a search took the read first — a search makes that read of the
 whole catalogue itself, under its own deadline. This amends ADR-073, whose
 `q` was a contains-match by `LIKE`, and
 [ADR-220](ADR-220-the-anonymous-product-searchs-whole-table-read-is-bounded-by-the-gateways-anonymous-rate-limit-2215-amending-adr-073.md),
-whose whole-table read a search makes now only as a replica's first read;
-the anonymous budget and the deadline still bound it.
+whose cheap search is now the costly one: a short or common `q` seeks and
+sorts every row it matched, as much as the whole table, which the anonymous
+budget and the deadline bound until
+[#2637](https://github.com/alexander-shamray/blueprint-backend/issues/2637)
+does.
 
 ---
 

@@ -38,10 +38,14 @@ bound on `q`.
 
 **Amended by
 [ADR-306](ADR-306-the-product-search-is-an-in-memory-index-in-each-catalog-replica-2500.md)**:
-`q` is matched in each replica's memory and a page reads only the rows it
-found, so a search reads the whole table only as a replica's first read of its
-index, where the warm-up has not made it; the deadline and the `anonymous`
-policy still bound that, and `q` still has no minimum.
+`q` is matched in each replica's memory and a page seeks and sorts every row
+it found, so the short or common search this record calls the cheap one is now
+the costly one, as much as the whole table, and a search also reads the whole
+table as a replica's first read where the warm-up has not made it. The
+deadline and the `anonymous` policy still bound both, and `q` still has no
+minimum, until
+[#2637](https://github.com/alexander-shamray/blueprint-backend/issues/2637)
+bounds the first.
 
 ---
 
