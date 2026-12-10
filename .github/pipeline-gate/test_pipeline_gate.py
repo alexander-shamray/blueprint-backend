@@ -2949,6 +2949,10 @@ class LintTests(unittest.TestCase):
         problems = self.problems("              - '.github/actions/**'\n", "")
         self.assertIn("does not select .github/actions/new/action.yml", problems)
 
+    def test_a_filter_missing_the_linters_configuration_is_caught(self) -> None:
+        problems = self.problems("              - '.github/actionlint.yml'\n", "")
+        self.assertIn("does not select .github/actionlint.yml", problems)
+
     def test_a_filter_narrowed_to_one_workflow_is_caught(self) -> None:
         old = "              - '.github/workflows/**'\n"
         problems = self.problems(old, old.replace("**", "ci.yml"))
