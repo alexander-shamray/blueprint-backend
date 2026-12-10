@@ -18,6 +18,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pipeline_gate
 
@@ -2292,6 +2293,8 @@ class AlertTests(unittest.TestCase):
         self.assertIn("'Compose', so a red run of it alerts nobody", problems[0])
 
     def watch_cache_cleanup(self) -> None:
+        awaited = {"Cache cleanup": "cache-cleanup.yml"}
+        self.enterContext(mock.patch.dict(pipeline_gate.AWAITED_WORKFLOWS, awaited))
         self.write(pipeline_gate.ALERT_WORKFLOW, ALERT.replace("[CI, 'Helm']", "[CI, 'Helm', Cache cleanup]"))
 
     def test_a_watched_name_a_sync_has_yet_to_bring_is_admitted(self) -> None:
