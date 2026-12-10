@@ -12,10 +12,10 @@ what is due. `PlaceOrder` judges the checkout ceiling on the authorisation
 amount. `OrderPlaced` carries it, §9.6's saga keeps it and sends it on
 `AuthorisePayment`, and Payments records it beside the total and compares
 `AuthorisePayment`'s amount with it exactly. A new intent on a channel whose
-provider states `HoldBeforeCapture` is opened for the authorisation amount, and
-on one that does not for the total; the first unit reads no provider, so an
-order whose authorisation amount differs from its total is handed back unopened
-and opened again with the channel's answer, which amends
+provider states both `HoldBeforeCapture` and `PartialCapture` is opened for the
+authorisation amount, and on any other for the total; the first unit reads no
+provider, so an order whose authorisation amount differs from its total is
+handed back unopened and opened again with the channel's answer, which amends
 [ADR-235](ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)'s
 one opening unit for such an order. A resend on an existing intent is answered
 when it asks for the record's authorisation amount or the intent's own amount,

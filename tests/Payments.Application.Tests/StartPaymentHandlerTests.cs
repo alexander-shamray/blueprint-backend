@@ -32,13 +32,16 @@ public class StartPaymentHandlerTests
             TestContext.Current.CancellationToken);
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task An_order_with_a_margin_is_opened_again_with_its_channels_answer_on_holding(bool holds)
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public async Task An_order_with_a_margin_is_opened_again_with_its_channels_answer_on_holding(
+        bool holdBeforeCapture, bool partialCapture, bool holds)
     {
         // ADR-315: the first unit cannot read the provider, so it hands the question back and the second open
-        // carries the answer.
-        _provider.HoldBeforeCapture = holds;
+        // carries the answer; a channel that captures only in full could not take the total from a margin.
+        _provider.HoldBeforeCapture = holdBeforeCapture;
+        _provider.PartialCapture = partialCapture;
         _dispatcher.OpenedInTurn.Enqueue(Result.Success(new OpenedPayment("second", null, false, HoldUnknown: true)));
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, false));
         _provider.Answer = new StartResult.Authorised("psp_1");
