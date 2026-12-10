@@ -170,6 +170,23 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
         page.Html.ShouldContain("second factor");
     }
 
+    [Fact]
+    public async Task A_reload_of_the_step_does_not_restart_the_interval_between_two_codes()
+    {
+        const string number = "+99970000108";
+        using Browser browser = keycloak.NewBrowser();
+        Browser.Page page = await AskForCodeAsync(browser, number);
+        page.Has(CodeForm).ShouldBeTrue(page.Html);
+
+        // A GET of the step's own address runs it again, as a browser's reload does.
+        page = await browser.GetAsync(page.Action(CodeForm));
+        page.Has(NumberForm).ShouldBeTrue(page.Html);
+        page = await browser.PostAsync(page.Action(NumberForm), Form("phoneNumber", number));
+
+        page.Html.ShouldContain("Wait a minute");
+        (await keycloak.CodesSentToAsync(number)).Count.ShouldBe(1);
+    }
+
     /// <summary>A whole sign-in by number: the code, the profile check a new account meets, the token.</summary>
     private async Task<JsonElement> SignInAsync(string number)
     {
