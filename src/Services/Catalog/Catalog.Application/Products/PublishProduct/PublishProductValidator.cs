@@ -12,9 +12,6 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
     /// <summary>The <c>Name</c> column's width, which the listing's search shares (ADR-073).</summary>
     public const int MaxNameLength = 200;
 
-    private const string NoToleranceYet =
-        "'{PropertyName}' must be {ComparisonValue}: an order cannot hold a margin for a weighed quantity yet.";
-
     public PublishProductValidator()
     {
         // Guid.Empty would be one key for all of a caller's requests (§8.5); validation runs before a claim (§6.3).
@@ -48,10 +45,11 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
             .WithMessage("'{PropertyName}' must have no more decimal places than its unit allows.")
             .When(x => x.QuantityStep is not null);
 
-        // The default alone, until an order holds each line's upper bound (ADR-311).
+        // Product.Publish's rule too, now that an order holds each line's upper bound (ADR-316).
         RuleFor(x => x.QuantityTolerance)
-            .Equal(Product.DefaultQuantityTolerance)
-            .WithMessage(NoToleranceYet)
+            .InclusiveBetween(0m, 1m)
+            .Must(tolerance => decimal.Round(tolerance!.Value, Product.ToleranceDecimalPlaces) == tolerance)
+            .WithMessage($"'{{PropertyName}}' must have no more than {Product.ToleranceDecimalPlaces} decimal places.")
             .When(x => x.QuantityTolerance is not null);
 
         IdentifierRules.Barcodes(this, x => x.Barcodes);
