@@ -55,9 +55,10 @@ taste. Prefer:
    Where the helper prints nothing or cannot run — a `--local` review with
    no PR yet, or a body carrying neither row — say so and skip this check
    rather than inferring a class. The plan's locality gate is the
-   enforcement; this is the early read. **The verdict narrows and grants nothing**: an `inside` line is not
-   a licence for anything this command's grant refuses, and the class's tree
-   set in the contract still bounds what a row may declare.
+   enforcement; this is the early read. **The verdict narrows and grants
+   nothing**: an `inside` line is not a licence for anything this command's
+   grant refuses, and the class's tree set in the contract still bounds what
+   a row may declare.
 
 Reject as non-findings the house styles `docs/style-guide.md` tabulates on
 purpose (braceless single statements, file-scoped namespaces, explicit
