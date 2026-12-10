@@ -4,7 +4,7 @@ namespace Notifications.Infrastructure.Persistence;
 internal sealed class ContactRecordRow
 {
     public Guid CustomerId { get; set; }
-    public string Email { get; set; } = "";
+    public string? Email { get; set; }
     public string? Locale { get; set; }
     public string? Number { get; set; }
     public DateTimeOffset FetchedAt { get; set; }
