@@ -1,7 +1,7 @@
 # bff-replay
 
 ADR-051's rebuild for the BFF's order projection. It sends the ten events
-the projection reads to the BFF's queue, from the only place a delivered
+`bff-order-events` binds to that queue, from the only place a delivered
 event still exists: its publisher's outbox.
 
 ## What it can restore, and what it cannot
@@ -43,10 +43,15 @@ erasure is dropped too, and so are the shipment and payment events that name
 only its id, which the second table answers
 ([ADR-098](../../docs/backend-architecture/adr/ADR-098-the-bff-remembers-the-id-of-an-order-it-erased.md)).
 
-**`--reset` keeps `bff.Products`.** A product's name is published once,
-usually long before any outbox window, so deleting the names would blank
-every product Catalog's window no longer holds. When the names themselves are
-wrong, delete from `bff.Products` by hand before the run, knowing that only
+**`--reset` keeps `bff.Products` and `bff.ProductNames`.** A product's
+names arrive with its publication and its renames, usually long before any
+outbox window, so deleting them would blank every product Catalog's window no
+longer holds. The tool replays `ProductPublished` and never `ProductRenamed`,
+which binds a queue of its own; a rename the BFF missed comes back from
+Catalog's republish
+([ADR-305](../../docs/backend-architecture/adr/ADR-305-the-bff-stores-a-products-name-per-locale-and-the-buyers-order-read-takes-the-callers-locale-2626-amending-adr-284.md)).
+When the names themselves are wrong, delete from `bff.Products` by hand
+before the run, which takes each product's locales with it, knowing that only
 products Catalog has published within its window come back.
 
 ## What it needs
@@ -97,7 +102,7 @@ The BFF must be running for a repair: the tool only sends, and the BFF's own
 consumers apply what it sends, through the same handlers and the same inbox as
 live traffic. Live events arriving during a repair are harmless — the
 projection never overwrites an order's fact, and a product's name only
-with a later publish
+with a later publication or rename
 ([E.6.10](../../docs/backend-architecture/appendix-e-reference-domain.md#e610-the-buyers-order-read)) — so a repair
 needs no maintenance window.
 

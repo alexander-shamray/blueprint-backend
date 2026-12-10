@@ -17,7 +17,7 @@ using V2 = Common.Contracts.Ordering.V2;
 
 namespace Web.Bff.Messaging;
 
-/// <summary>The bus: the projection's queue and erasure's; it publishes nothing and sends one completion.</summary>
+/// <summary>The bus: the projection's queues and erasure's; it publishes nothing and sends one completion.</summary>
 public static class DependencyInjection
 {
     /// <summary>§3.2's BFF row: the projection's events, each of which writes rows here and calls nothing.</summary>
@@ -25,6 +25,9 @@ public static class DependencyInjection
 
     /// <summary>§11.7's erasure request, on its own endpoint so no projection failure holds it.</summary>
     public const string PrivacyQueue = "bff-privacy";
+
+    /// <summary>ADR-305's renames, on an endpoint no earlier release listens on, so none skips one (ADR-283).</summary>
+    public const string ProductNamesQueue = "bff-product-names";
 
     /// <summary>ADR-177's partitions, well past the endpoint's concurrency, so two orders seldom share one.</summary>
     public const int OrderPartitions = 256;
@@ -65,6 +68,7 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<ShipmentDispatched>>();
             x.AddConsumer<IntegrationEventConsumer<ShipmentDelivered>>();
             x.AddConsumer<IntegrationEventConsumer<ProductPublished>>();
+            x.AddConsumer<IntegrationEventConsumer<ProductRenamed>>();
 
             // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
             x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>();
@@ -133,6 +137,17 @@ public static class DependencyInjection
                             context,
                             ByOrder<ShipmentDelivered>(byOrder, m => m.OrderId));
                         e.ConfigureConsumer<IntegrationEventConsumer<ProductPublished>>(context);
+                    });
+
+                cfg.ReceiveEndpoint(
+                    ProductNamesQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(RetryPolicy.Standard);
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<ProductRenamed>>(context);
                     });
 
                 cfg.ReceiveEndpoint(

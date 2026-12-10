@@ -9,6 +9,9 @@ public static class ProjectionLimits
     /// <summary>Catalog's product-name column width, copied because §4.2 lets the BFF reach no Catalog type.</summary>
     public const int ProductNameMaxLength = 200;
 
+    /// <summary><c>ProductLocalisation.MaxLocaleLength</c>'s value, copied for the same reason.</summary>
+    public const int LocaleMaxLength = 35;
+
     /// <summary><c>ShipmentLimits.MaxTrackingNumberLength</c>'s value, copied for the same reason.</summary>
     public const int TrackingNumberMaxLength = 64;
 

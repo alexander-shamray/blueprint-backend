@@ -7,5 +7,6 @@ public sealed class ProductRow
 
     public string Name { get; private set; } = null!;
 
+    /// <summary>The stamp of the newest event written here, a rename's included (ADR-305).</summary>
     public DateTimeOffset PublishedAt { get; private set; }
 }
