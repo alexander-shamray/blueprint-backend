@@ -7,14 +7,20 @@ namespace Catalog.Application.Products.GetProducts;
 
 /// <summary>
 /// §6.5's read side over the write tables with Inventory's projected level (§6.1, §3.2), a keyset seek per ordering
-/// tied on <c>Id</c>, narrowed by ADR-306's search and ADR-298's category, with no withdrawn product or draft
-/// (ADR-074, ADR-292); each row carries its price per kilogram or litre (ADR-295, ADR-298).
+/// tied on <c>Id</c>, narrowed by ADR-306's search, cut in memory (ADR-308), and by ADR-298's category, with no
+/// withdrawn product or draft (ADR-074, ADR-292); each row carries its price per kilogram or litre (ADR-295).
 /// </summary>
 public sealed class GetProductsHandler(IDbConnectionFactory connections, IProductSearch products)
     : IQueryHandler<GetProductsQuery, CursorPage<ProductSummaryDto>>
 {
     /// <summary>The list's ceiling (§6.5): a larger <c>limit</c> is clamped to it, never refused.</summary>
     public const int MaxLimit = 100;
+
+    /// <summary>The rows of a batch of the search's matches (ADR-308), which the handler puts in its order.</summary>
+    internal const string SearchedSql = Columns + Matched + Filters + Seeks + ";";
+
+    /// <summary>The ids of a category and every one under it, which a searched page narrows its matches to.</summary>
+    internal const string SubtreeSql = Subtree + SubtreeIds + ";";
 
     private const string Columns =
         """
@@ -38,7 +44,6 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
 
         """;
 
-    // The ids the search found drive the read (ADR-306), in the order Seeks fixes.
     private const string Matched =
         """
         FROM OPENJSON(@Matches) j
@@ -47,8 +52,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
 
         """;
 
-    // Each id one seek on the key and only the rows found sorted, where TOP's row goal would walk an ordering's index
-    // for a page of them, the whole table for a rare word.
+    // Each id of the batch one seek on the key, where TOP's row goal could walk the table for them instead.
     private const string Seeks =
         """
 
@@ -78,6 +82,12 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
                 ON c.ParentId = t.Id
         )
 
+        """;
+
+    private const string SubtreeIds =
+        """
+        SELECT t.Id
+        FROM Subtree t
         """;
 
     private const string InSubtree =
@@ -113,6 +123,16 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         ORDER BY p.Name ASC, p.Id ASC
         """;
 
+    // A searched page's orderings, run in memory and each tied on the id as the statements' are (ADR-308); the name's
+    // ignores case ordinally, so every replica orders alike whatever its culture data, and a cursor reads alike on all.
+    private static readonly Comparer<ProductMatch> NewestFirst = Comparer<ProductMatch>.Create(
+        (x, y) => y.PublishedAt.CompareTo(x.PublishedAt) is var at and not 0 ? at : y.Id.CompareTo(x.Id));
+
+    private static readonly Comparer<ProductMatch> ByName = Comparer<ProductMatch>.Create(
+        (x, y) => StringComparer.OrdinalIgnoreCase.Compare(x.Name, y.Name) is var name and not 0
+            ? name
+            : x.Id.CompareTo(y.Id));
+
     public async Task<CursorPage<ProductSummaryDto>> HandleAsync(GetProductsQuery query, CancellationToken ct)
     {
         int limit = Math.Clamp(query.Limit, 1, MaxLimit);
@@ -122,42 +142,25 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         // GetProductsValidator has refused a readable cursor minted under another query, so one read here is ours.
         ProductCursor? after = ProductCursor.Decode(query.Cursor);
 
-        IReadOnlyCollection<Guid>? matches = search is null ? null : await products.FindAsync(search, ct);
-        if (matches is { Count: 0 })
-            return new CursorPage<ProductSummaryDto>([], null);
-
-        using IDbConnection connection = connections.Create();
-
         // One extra row says whether a next page exists, without a COUNT(*).
-        List<ProductSummaryDto> rows = (await connection.QueryAsync<ProductSummaryDto>(
-            new CommandDefinition(
-                Sql(sort, after is not null, query.Category is not null, matches is not null),
-                new
-                {
-                    Take = limit + 1,
-                    Matches = matches is null ? null : Json(matches),
-                    query.Category,
-                    AfterPublishedAt = after?.PublishedAt,
-                    AfterName = after?.Name,
-                    AfterId = after?.Id
-                },
-                cancellationToken: ct))).AsList();
+        List<(ProductMatch Key, ProductSummaryDto Row)> rows = search is null
+            ? await ListedAsync(sort, query.Category, after, limit + 1, ct)
+            : await SearchedAsync(search, sort, query.Category, after, limit + 1, ct);
 
         bool hasMore = rows.Count > limit;
-        List<ProductSummaryDto> items = hasMore ? rows.GetRange(0, limit) : rows;
-        string? next = hasMore && items.Count > 0 ? Next(sort, search, query.Category, items[^1]).Encode() : null;
+        string? next = hasMore ? Next(sort, search, query.Category, rows[limit - 1].Key).Encode() : null;
 
         // Computed on every read, as the page's is, and never stored (ADR-295).
         List<ProductSummaryDto> priced =
         [
-            .. items.Select(row => row with
+            .. rows.Take(limit).Select(r => r.Row with
             {
                 PricePerKilogramOrLitre = PricePerMeasureDto.Of(
-                    row.Amount,
-                    row.Currency,
-                    row.Unit,
-                    row.NetContentAmount,
-                    row.NetContentUnit)
+                    r.Row.Amount,
+                    r.Row.Currency,
+                    r.Row.Unit,
+                    r.Row.NetContentAmount,
+                    r.Row.NetContentUnit)
             })
         ];
 
@@ -166,23 +169,115 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
 
     // Each page has a statement of its own: an "@After IS NULL OR" predicate cannot seek, so a cursor's page
     // would walk the index from its end rather than from the cursor (ADR-179).
-    internal static string Sql(string sort, bool afterCursor, bool inCategory, bool searched)
+    internal static string Sql(string sort, bool afterCursor, bool inCategory)
     {
         bool byName = sort == ProductSort.Name;
         string seek = afterCursor ? byName ? NameSeek : NewestSeek : "";
         string order = byName ? NameOrder : NewestOrder;
-        string read = Columns + (searched ? Matched : Listed) + Filters;
-        string hint = searched ? Seeks : "";
+        string read = Columns + Listed + Filters;
 
-        return (inCategory ? Subtree + read + InSubtree : read) + seek + order + hint + ";";
+        return (inCategory ? Subtree + read + InSubtree : read) + seek + order + ";";
+    }
+
+    /// <summary>
+    /// The first <paramref name="size"/> matches after <paramref name="after"/> in the page's ordering: one pass and
+    /// a partial sort over the matches, however many a common word finds, and only these go to SQL Server (ADR-308).
+    /// </summary>
+    internal static List<ProductMatch> Batch(
+        IEnumerable<ProductMatch> matches,
+        string sort,
+        ProductMatch? after,
+        int size)
+    {
+        Comparer<ProductMatch> order = sort == ProductSort.Name ? ByName : NewestFirst;
+        return [.. matches.Where(m => after is null || order.Compare(m, after) > 0).Order(order).Take(size)];
+    }
+
+    private async Task<List<(ProductMatch Key, ProductSummaryDto Row)>> ListedAsync(
+        string sort,
+        Guid? category,
+        ProductCursor? after,
+        int take,
+        CancellationToken ct)
+    {
+        using IDbConnection connection = connections.Create();
+        IEnumerable<ProductSummaryDto> rows = await connection.QueryAsync<ProductSummaryDto>(
+            new CommandDefinition(
+                Sql(sort, after is not null, category is not null),
+                new
+                {
+                    Take = take,
+                    Category = category,
+                    AfterPublishedAt = after?.PublishedAt,
+                    AfterName = after?.Name,
+                    AfterId = after?.Id
+                },
+                cancellationToken: ct));
+
+        return [.. rows.Select(r => (new ProductMatch(r.ProductId, r.Name, r.PublishedAt, null), r))];
+    }
+
+    // A batch may hold a product the listing stopped showing after the index read it, or one deleted by hand
+    // (ADR-306), which the statement's predicates drop, so the next batch continues past it until the page is full.
+    private async Task<List<(ProductMatch Key, ProductSummaryDto Row)>> SearchedAsync(
+        string search,
+        string sort,
+        Guid? category,
+        ProductCursor? after,
+        int take,
+        CancellationToken ct)
+    {
+        List<(ProductMatch Key, ProductSummaryDto Row)> rows = [];
+        IReadOnlyCollection<ProductMatch> matches = await products.FindAsync(search, ct);
+        if (matches.Count == 0)
+            return rows;
+
+        using IDbConnection connection = connections.Create();
+        if (category is not null)
+        {
+            HashSet<Guid> subtree =
+            [
+                .. await connection.QueryAsync<Guid>(
+                    new CommandDefinition(SubtreeSql, new { Category = category }, cancellationToken: ct))
+            ];
+            matches = [.. matches.Where(m => m.CategoryId is { } id && subtree.Contains(id))];
+        }
+
+        ProductMatch? position = after is null
+            ? null
+            : new ProductMatch(after.Id, after.Name ?? "", after.PublishedAt ?? default, null);
+        while (rows.Count < take)
+        {
+            // Each batch's pass over the matches runs in memory, so the deadline is read here as well (ADR-308).
+            ct.ThrowIfCancellationRequested();
+            List<ProductMatch> batch = Batch(matches, sort, position, take - rows.Count);
+            if (batch.Count == 0)
+                break;
+
+            Dictionary<Guid, ProductSummaryDto> read = (await connection.QueryAsync<ProductSummaryDto>(
+                new CommandDefinition(
+                    SearchedSql,
+                    new { Take = batch.Count, Matches = Json(batch) },
+                    cancellationToken: ct))).ToDictionary(r => r.ProductId);
+            foreach (ProductMatch match in batch)
+            {
+                if (read.TryGetValue(match.Id, out ProductSummaryDto? row))
+                    rows.Add((match, row));
+            }
+
+            position = batch[^1];
+        }
+
+        return rows;
     }
 
     // OPENJSON's array of the ids, spelled here since §4.2 keeps a serialiser out of this layer; a Guid needs no
-    // escaping, and the caller has answered an empty match without this statement.
-    private static string Json(IReadOnlyCollection<Guid> ids) => "[\"" + string.Join("\",\"", ids) + "\"]";
+    // escaping, and the caller reads no batch that is empty.
+    private static string Json(List<ProductMatch> batch) =>
+        "[\"" + string.Join("\",\"", batch.Select(m => m.Id)) + "\"]";
 
-    private static ProductCursor Next(string sort, string? search, Guid? category, ProductSummaryDto last) =>
+    private static ProductCursor Next(string sort, string? search, Guid? category, ProductMatch last) =>
         sort == ProductSort.Name
-            ? ProductCursor.ForName(search, category, last.Name, last.ProductId)
-            : ProductCursor.ForNewest(search, category, last.PublishedAt, last.ProductId);
+            ? ProductCursor.ForName(search, category, last.Name, last.Id)
+            : ProductCursor.ForNewest(search, category, last.PublishedAt, last.Id);
 }

@@ -1,19 +1,21 @@
+using Catalog.Application.Products.GetProducts;
+
 namespace Catalog.Infrastructure.Search;
 
 /// <summary>
 /// ADR-306's index: each word of every listed product's names, in <see cref="SearchText"/>'s spelling, with the
-/// products that hold it. A search matches a product when each of its words begins one of the product's words, to
-/// within <see cref="Typos"/> edits, in any of the search's readings.
+/// products that hold it and each product's listing keys (ADR-308). A search matches a product when each of its words
+/// begins one of the product's words, to within <see cref="Typos"/> edits, in any of the search's readings.
 /// </summary>
 public sealed class ProductSearchIndex : IDisposable
 {
     private readonly Dictionary<string, HashSet<Guid>> _products = new(StringComparer.Ordinal);
-    private readonly Dictionary<Guid, string[]> _words = [];
+    private readonly Dictionary<Guid, (string[] Words, ProductMatch Product)> _held = [];
     private readonly ReaderWriterLockSlim _lock = new();
 
     /// <summary>
     /// The words of a reading a search matches, the rest left unread: each word scans every word the index holds,
-    /// so an anonymous caller's long search would otherwise cost that scan once per word (ADR-220).
+    /// so an anonymous caller's long search would otherwise cost that scan once per word (ADR-306).
     /// </summary>
     public const int MaxWords = 8;
 
@@ -25,7 +27,7 @@ public sealed class ProductSearchIndex : IDisposable
             _lock.EnterReadLock();
             try
             {
-                return _words.Count;
+                return _held.Count;
             }
             finally
             {
@@ -41,30 +43,35 @@ public sealed class ProductSearchIndex : IDisposable
     public static int Typos(string word) =>
         word.Any(char.IsDigit) ? 0 : word.Length switch { < 4 => 0, < 8 => 1, _ => 2 };
 
-    /// <summary>Replaces each product's words with its names' words, or removes a product the listing hides.</summary>
+    /// <summary>
+    /// Replaces each product's words and keys with its names' words and its own, or removes a product the listing
+    /// hides.
+    /// </summary>
     public void Apply(IEnumerable<ProductNames> changes)
     {
         // Spelled before the lock is taken, so a search waits only for the dictionaries' own writes.
-        List<(Guid Id, string[]? Words)> spelled =
+        List<(ProductMatch Product, string[]? Words)> spelled =
         [
-            .. changes.Select(c => (c.Id, c.Listed ? c.Names.SelectMany(SearchText.Words).Distinct().ToArray() : null))
+            .. changes.Select(c =>
+                (c.Product, c.Listed ? c.Names.SelectMany(SearchText.Words).Distinct().ToArray() : null))
         ];
 
         _lock.EnterWriteLock();
         try
         {
-            foreach ((Guid id, string[]? words) in spelled)
+            foreach ((ProductMatch product, string[]? words) in spelled)
             {
-                if (_words.Remove(id, out string[]? held))
+                Guid id = product.Id;
+                if (_held.Remove(id, out (string[] Words, ProductMatch Product) held))
                 {
-                    foreach (string word in held)
+                    foreach (string word in held.Words)
                         Unlink(word, id);
                 }
 
                 if (words is null)
                     continue;
 
-                _words[id] = words;
+                _held[id] = (words, product);
                 foreach (string word in words)
                 {
                     if (!_products.TryGetValue(word, out HashSet<Guid>? ids))
@@ -80,7 +87,8 @@ public sealed class ProductSearchIndex : IDisposable
     }
 
     /// <summary>The products the search matches in any of its readings; empty where it has no word.</summary>
-    public IReadOnlyCollection<Guid> Find(string search)
+    /// <remarks>The token is read before each word's scan, so the request's deadline stops it (ADR-308).</remarks>
+    public IReadOnlyCollection<ProductMatch> Find(string search, CancellationToken ct = default)
     {
         IReadOnlyList<IReadOnlyList<string>> readings = SearchText.Readings(search);
         HashSet<Guid> found = [];
@@ -93,6 +101,7 @@ public sealed class ProductSearchIndex : IDisposable
                 HashSet<Guid>? matched = null;
                 foreach (string word in reading.Distinct().Take(MaxWords))
                 {
+                    ct.ThrowIfCancellationRequested();
                     HashSet<Guid> any = [];
                     foreach ((string held, HashSet<Guid> ids) in _products)
                     {
@@ -111,13 +120,13 @@ public sealed class ProductSearchIndex : IDisposable
 
                 found.UnionWith(matched ?? []);
             }
+
+            return [.. found.Select(id => _held[id].Product)];
         }
         finally
         {
             _lock.ExitReadLock();
         }
-
-        return found;
     }
 
     public void Dispose() => _lock.Dispose();

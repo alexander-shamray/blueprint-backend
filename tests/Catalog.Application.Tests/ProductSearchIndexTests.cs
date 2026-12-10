@@ -1,3 +1,4 @@
+using Catalog.Application.Products.GetProducts;
 using Catalog.Infrastructure.Search;
 using Shouldly;
 using Xunit;
@@ -14,9 +15,14 @@ public sealed class ProductSearchIndexTests : IDisposable
     private Guid Add(params string[] names)
     {
         Guid id = Guid.CreateVersion7();
-        _index.Apply([new ProductNames(id, true, names)]);
+        _index.Apply([new ProductNames(Keys(id, names[0]), true, names)]);
         return id;
     }
+
+    private static ProductMatch Keys(Guid id, string name) => new(id, name, DateTimeOffset.UnixEpoch, null);
+
+    private Guid[] Find(string search) =>
+        [.. _index.Find(search, TestContext.Current.CancellationToken).Select(p => p.Id)];
 
     [Theory]
     [InlineData("Walnut desk lamp", "DESK")]
@@ -39,7 +45,7 @@ public sealed class ProductSearchIndexTests : IDisposable
     {
         Guid id = Add(name);
 
-        _index.Find(search).ShouldBe([id]);
+        Find(search).ShouldBe([id]);
     }
 
     [Theory]
@@ -52,7 +58,7 @@ public sealed class ProductSearchIndexTests : IDisposable
     {
         Add(name);
 
-        _index.Find(search).ShouldBeEmpty();
+        Find(search).ShouldBeEmpty();
     }
 
     [Fact]
@@ -60,8 +66,8 @@ public sealed class ProductSearchIndexTests : IDisposable
     {
         Guid id = Add("Milk", "Молоко", "Lait");
 
-        _index.Find("молоко").ShouldBe([id]);
-        _index.Find("lait").ShouldBe([id]);
+        Find("молоко").ShouldBe([id]);
+        Find("lait").ShouldBe([id]);
     }
 
     [Fact]
@@ -69,13 +75,40 @@ public sealed class ProductSearchIndexTests : IDisposable
     {
         Guid id = Add("Walnut lamp");
 
-        _index.Apply([new ProductNames(id, true, ["Brass lamp"])]);
-        _index.Find("walnut").ShouldBeEmpty();
-        _index.Find("brass").ShouldBe([id]);
+        _index.Apply([new ProductNames(Keys(id, "Brass lamp"), true, ["Brass lamp"])]);
+        Find("walnut").ShouldBeEmpty();
+        Find("brass").ShouldBe([id]);
 
-        _index.Apply([new ProductNames(id, false, ["Brass lamp"])]);
-        _index.Find("lamp").ShouldBeEmpty();
+        _index.Apply([new ProductNames(Keys(id, "Brass lamp"), false, ["Brass lamp"])]);
+        Find("lamp").ShouldBeEmpty();
         _index.Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_match_carries_the_listing_keys_the_latest_change_gave_it()
+    {
+        Guid id = Guid.CreateVersion7();
+        DateTimeOffset published = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        ProductMatch first = new(id, "Walnut lamp", published, Guid.CreateVersion7());
+        ProductMatch moved = first with { Name = "Walnut desk lamp", CategoryId = Guid.CreateVersion7() };
+
+        _index.Apply([new ProductNames(first, true, [first.Name])]);
+        _index.Apply([new ProductNames(moved, true, [moved.Name])]);
+
+        // ADR-308: a searched page is ordered and narrowed by these, so a stale key would misplace the product.
+        _index.Find("walnut", TestContext.Current.CancellationToken).ShouldBe([moved]);
+    }
+
+    [Fact]
+    public void A_search_past_its_deadline_stops_before_scanning_a_word()
+    {
+        Add("Walnut desk lamp");
+        using CancellationTokenSource deadline =
+            CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.Cancel();
+
+        // ADR-308: the scan runs in memory, so only the token the request passes in stops it.
+        Should.Throw<OperationCanceledException>(() => _index.Find("walnut", deadline.Token));
     }
 
     [Fact]
@@ -84,7 +117,7 @@ public sealed class ProductSearchIndexTests : IDisposable
         Guid id = Add("Walnut desk lamp");
 
         // Eight distinct words that each begin one of the name's, then one that begins none.
-        _index.Find("w wa wal waln walnu walnut d de sofa").ShouldBe([id]);
+        Find("w wa wal waln walnu walnut d de sofa").ShouldBe([id]);
         ProductSearchIndex.MaxWords.ShouldBe(8);
     }
 

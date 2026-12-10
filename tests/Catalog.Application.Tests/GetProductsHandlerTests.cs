@@ -231,6 +231,26 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task A_searched_page_reads_past_a_match_the_listing_no_longer_has_and_still_fills()
+    {
+        // ADR-308: the index still holds a row deleted by hand, so its batch comes back a row short.
+        List<Product> seeded = await SeedAsync(
+            ("Pendant 1", Base),
+            ("Pendant 2", Base.AddMinutes(1)),
+            ("Pendant 3", Base.AddMinutes(2)));
+        (await QueryAsync(null, 20, q: "pendant")).Items.Count.ShouldBe(3);
+        await fixture.ExecuteAsync("DELETE FROM catalog.Products WHERE Id = {0}", seeded[2].Id.Value);
+
+        CursorPage<ProductSummaryDto> first = await QueryAsync(null, 1, q: "pendant");
+
+        first.Items.Select(i => i.Name).ShouldBe(["Pendant 2"]);
+        first.NextCursor.ShouldNotBeNull("the next batch found the row that says a next page exists");
+        CursorPage<ProductSummaryDto> second = await QueryAsync(first.NextCursor, 1, q: "pendant");
+        second.Items.Select(i => i.Name).ShouldBe(["Pendant 1"]);
+        second.NextCursor.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task A_search_with_no_word_in_it_finds_nothing()
     {
         await SeedAsync(("100% wool", Base));
