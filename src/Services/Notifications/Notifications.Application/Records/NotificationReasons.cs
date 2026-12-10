@@ -12,6 +12,9 @@ public static class NotificationReasons
     /// <summary>An SMS notice whose customer holds no number the owner has proved (ADR-270).</summary>
     public const string NoNumber = "no_number";
 
+    /// <summary>A mail notice whose customer was found by a proved number alone (ADR-313).</summary>
+    public const string NoMailbox = "no_mailbox";
+
     /// <summary>An accepted text its provider reported will never reach the handset (ADR-294).</summary>
     public const string NotDelivered = "not_delivered";
 
@@ -34,7 +37,7 @@ public static class NotificationReasons
     public static IReadOnlySet<string> All { get; } =
         new HashSet<string>(StringComparer.Ordinal)
         {
-            NoSuchCustomer, RecipientRefused, NotAMailbox, NoNumber, NotDelivered, GaveUp, Erased, NoDevice
+            NoSuchCustomer, RecipientRefused, NotAMailbox, NoNumber, NoMailbox, NotDelivered, GaveUp, Erased, NoDevice
         };
 
     /// <summary>Every reason an undeliverable push delivery may carry (the push design's section 3).</summary>

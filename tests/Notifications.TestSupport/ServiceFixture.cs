@@ -218,7 +218,7 @@ public sealed class ServiceFixture()
     /// <summary>Keycloak answering one user, with a name the adapter must never bind.</summary>
     public void ContactAnswers(
         Guid customer,
-        string email,
+        string? email,
         string? locale = null,
         TimeSpan? delay = null,
         string? number = null)

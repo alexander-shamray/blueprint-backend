@@ -86,6 +86,24 @@ public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simula
     }
 
     [Fact]
+    public async Task A_customer_found_by_a_proved_number_alone_is_texted_and_their_mail_ends_with_no_mailbox()
+    {
+        (Guid customer, Notification text) = await OwedAsync();
+        Notification mail = await fixture.PendingAsync(TemplateKeys.OrderPlaced, text.OrderId);
+        fixture.ContactAnswers(customer, email: null, "en", number: SmsSettings.Number);
+
+        (await PassAsync()).ShouldBe(new SendPass(2, 2));
+
+        (await fixture.NotificationAsync(text.NotificationId)).Status.ShouldBe(NotificationStatus.Accepted);
+        Notification ended = await fixture.NotificationAsync(mail.NotificationId);
+        ended.Status.ShouldBe(NotificationStatus.Undeliverable);
+        ended.Reason.ShouldBe(NotificationReasons.NoMailbox);
+        ended.SendStartedAt.ShouldBeNull("nothing was asked of the relay");
+        (await fixture.Relay.MessagesAsync(Ct)).ShouldBeEmpty();
+        (await fixture.ContactAsync(customer)).ShouldNotBeNull().Email.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task A_refused_number_ends_the_notice()
     {
         (_, Notification notice) = await OwedAsync(SmsSettings.RefusedNumber);

@@ -307,6 +307,53 @@ public sealed class ContactSourceTests : IClassFixture<ContactSourceTests.Keyclo
         (await ReadAsync(Answer(user))).ShouldBeOfType<ContactLookup.NoSuchCustomer>();
     }
 
+    /// <summary>A telephone sign-up holds no mailbox, and a proved number is a contact alone (ADR-313).</summary>
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData(Mailbox, false)]
+    [InlineData(null, true)]
+    public async Task A_proved_number_without_a_proved_mailbox_is_found_by_the_number_alone(
+        string? email,
+        bool verified)
+    {
+        JsonObject user = Numbered(User(email, verified: verified), "true");
+
+        (await ReadAsync(_texting, Answer(user))).ShouldBe(new ContactLookup.Found(null, null, "+77010000000"));
+    }
+
+    [Fact]
+    public async Task Without_a_proved_mailbox_a_number_nobody_proved_is_no_such_customer()
+    {
+        JsonObject user = Numbered(User(email: null), "false");
+
+        (await ReadAsync(_texting, Answer(user))).ShouldBeOfType<ContactLookup.NoSuchCustomer>();
+    }
+
+    [Fact]
+    public async Task A_host_that_names_no_sms_provider_finds_nobody_by_a_number_alone()
+    {
+        JsonObject user = Numbered(User(email: null), "true");
+
+        (await ReadAsync(Answer(user))).ShouldBeOfType<ContactLookup.NoSuchCustomer>();
+    }
+
+    [Fact]
+    public async Task A_disabled_user_with_a_proved_number_is_no_such_customer()
+    {
+        JsonObject user = Numbered(User(email: null, enabled: false), "true");
+
+        (await ReadAsync(_texting, Answer(user))).ShouldBeOfType<ContactLookup.NoSuchCustomer>();
+    }
+
+    private static JsonObject Numbered(JsonObject user, string verified)
+    {
+        user["attributes"]!["phoneNumber"] = new JsonArray("+77010000000");
+        user["attributes"]!["phoneNumberVerified"] = new JsonArray(verified);
+
+        return user;
+    }
+
     [Fact]
     public async Task A_mailbox_carrying_a_line_break_arrives_as_it_is_stored_for_the_mail_channel_to_refuse()
     {
