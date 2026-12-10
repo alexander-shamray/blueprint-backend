@@ -60,6 +60,12 @@ set.
 which limits how long a commit's set and a pinned digest last once its prune is
 opted in. This record is otherwise unchanged.
 
+**Note, 2026-12-10.** Since
+[ADR-303](ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md),
+Compose builds Keycloak from `deploy/keycloak/phone-sign-in/` as well, so a
+consumer builds two images, not the broker alone;
+[§14.1](../14-local-development.md) owns the procedure.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

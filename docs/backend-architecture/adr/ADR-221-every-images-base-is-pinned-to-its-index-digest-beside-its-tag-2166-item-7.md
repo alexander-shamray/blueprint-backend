@@ -54,6 +54,12 @@ Dockerfile under `tests/` is pinned and checked as one under `src/` is, and
 Dependabot's docker entry names its directory. This record is otherwise
 unchanged.
 
+**Note, 2026-12-10.** Since
+[ADR-303](ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md),
+`deploy/keycloak/phone-sign-in/Dockerfile` is a third Dockerfile outside
+`src/` that builds nothing that ships: its build stage is pinned to its
+digest, and its Keycloak stage keeps its tag, as the broker's does.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
