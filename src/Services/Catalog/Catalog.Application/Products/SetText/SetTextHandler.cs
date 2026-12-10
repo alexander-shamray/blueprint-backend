@@ -9,7 +9,7 @@ public sealed class SetTextHandler(IProductRepository products, ICurrentUser cur
 {
     public async Task<Result> HandleAsync(SetTextCommand command, CancellationToken ct)
     {
-        // Before the load, as the gallery's set takes it: a change of a localisation alone touches only its own
+        // Before the load, as the gallery's set takes it: a change of a localisation alone can touch only its own
         // rows, which the product's row version never checks (ADR-300, ADR-304).
         await products.LockAsync(new ProductId(command.ProductId), ct);
 
