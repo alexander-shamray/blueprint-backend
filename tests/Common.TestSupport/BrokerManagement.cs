@@ -11,8 +11,8 @@ namespace Common.TestSupport;
 
 /// <summary>A test broker's state, read over its management HTTP API (§12.4).</summary>
 /// <remarks>
-/// A <c>rabbitmqctl</c> call boots an Erlang VM, so a polled read goes over HTTP instead. No service account holds a
-/// management tag (ADR-036), so one import adds a reader of the harness's own.
+/// A <c>rabbitmqctl</c> call boots an Erlang VM, so a polled read goes over HTTP instead. <c>check_permissions.py</c>
+/// lets no service account hold a management tag (ADR-036), so one import adds a reader of the harness's own.
 /// </remarks>
 public sealed class BrokerManagement : IDisposable
 {
