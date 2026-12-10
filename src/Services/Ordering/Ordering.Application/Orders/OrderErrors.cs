@@ -48,4 +48,10 @@ public static class OrderErrors
         Error.Rule(
             "order.quantity_off_step",
             $"{offStep.Count} product(s) ordered in a quantity that is not a multiple of the product's step.");
+
+    // 422 again: the quantity is on the step, but too small to cost one minor unit of the currency (ADR-311).
+    public static Error QuantitiesBelowMinorUnit(IReadOnlyList<ProductId> costless) =>
+        Error.Rule(
+            "order.quantity_below_minor_unit",
+            $"{costless.Count} product(s) ordered in a quantity too small to cost anything.");
 }

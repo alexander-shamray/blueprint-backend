@@ -37,12 +37,22 @@ public sealed class PlaceOrderHandler(
         if (offStep.Length > 0)
             return Result.Failure<Guid>(OrderErrors.QuantitiesOffStep(offStep));
 
+        // One line a product, as Order.AddLine keeps them, so both checks below judge the amounts stored.
+        (ProductId Product, Money UnitPrice, Money Amount)[] lines =
+        [
+            .. command.Items
+                .GroupBy(i => new ProductId(i.ProductId))
+                .Select(g => (g.Key, priceList[g.Key].UnitPrice, priceList[g.Key].UnitPrice * g.Sum(i => i.Quantity)))
+        ];
+
+        // A priced fraction that rounds to nothing would be sold for nothing; a free product stays free (ADR-311).
+        ProductId[] costless =
+            [.. lines.Where(l => l.UnitPrice.Amount > 0 && l.Amount.Amount == 0).Select(l => l.Product)];
+        if (costless.Length > 0)
+            return Result.Failure<Guid>(OrderErrors.QuantitiesBelowMinorUnit(costless));
+
         // The last point before the order exists: past the ceiling, consumers recording the total would fail later.
-        // Summed over one line a product, as Order.AddLine keeps them, so it judges the amounts stored.
-        decimal total = command.Items
-            .GroupBy(i => new ProductId(i.ProductId))
-            .Sum(g => (priceList[g.Key].UnitPrice * g.Sum(i => i.Quantity)).Amount);
-        if (total >= OrderAmounts.Ceiling)
+        if (lines.Sum(l => l.Amount.Amount) >= OrderAmounts.Ceiling)
             return Result.Failure<Guid>(OrderErrors.TotalBeyondCeiling);
 
         IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice)> items =
