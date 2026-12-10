@@ -311,6 +311,7 @@ decision looks wrong.
 | **ADR-302** | [The workflow lint runs only for a change actionlint reads, and no job needs it (#2623), amending ADR-202 and ADR-203](adr/ADR-302-the-workflow-lint-runs-only-for-a-change-actionlint-reads-and-no-job-needs-it-2623-amending-adr-202-and-adr-203.md) |
 | **ADR-304** | [A product's text is set whole after publication, and a change of a name raises ProductRenamed (#2498), amending ADR-026, ADR-075, ADR-090, ADR-284, ADR-293, ADR-298 and ADR-300](adr/ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md) |
 | **ADR-305** | [The BFF stores a product's name per locale, and the buyer's order read takes the caller's locale (#2626), amending ADR-284](adr/ADR-305-the-bff-stores-a-products-name-per-locale-and-the-buyers-order-read-takes-the-callers-locale-2626-amending-adr-284.md) |
+| **ADR-306** | [The product listing's search is an in-memory index in each Catalog replica, tolerant of typos, keyboard layout and transliteration (#2500), amending ADR-073 and ADR-220](adr/ADR-306-the-product-search-is-an-in-memory-index-in-each-catalog-replica-2500.md) |
 
 ---
 
