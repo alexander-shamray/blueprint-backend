@@ -3051,6 +3051,10 @@ public sealed class OrderFulfilmentState : SagaStateMachineInstance
     // as ctx.Saga.OrderId. Assigned once in Initially; never written again.
     public Guid OrderId { get; set; }
     public decimal Total { get; set; }
+
+    // What AuthorisePayment asks for (ADR-315); NULL on an instance a release
+    // without the column wrote, which asks for Total.
+    public decimal? AuthorisationAmount { get; set; }
     public string Currency { get; set; } = null!;
     public DateTimeOffset StartedAt { get; set; }
 
