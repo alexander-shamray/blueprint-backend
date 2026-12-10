@@ -120,7 +120,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Ignore(o => o.Total);
 
         // Stored, unlike the total, and nullable: a row older than them, or one the release beside this inserts,
-        // reads as the total and the bound it then was (ADR-315).
+        // reads as the total, which was then the amount to authorise (ADR-315).
         builder
             .Property<decimal?>("_authorisationAmount")
             .HasColumnName("AuthorisationAmount")

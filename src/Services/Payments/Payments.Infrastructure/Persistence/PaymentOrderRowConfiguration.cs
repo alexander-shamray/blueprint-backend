@@ -16,7 +16,7 @@ internal sealed class PaymentOrderRowConfiguration : IEntityTypeConfiguration<Pa
 
         builder.Property(r => r.TotalAmount).HasPrecision(PaymentAmounts.Precision, PaymentAmounts.Scale);
 
-        // No backfill: a row without it was placed when the bound was the total, which its reader takes (ADR-315).
+        // No backfill: a row without it was placed when the amount was the total, which its reader takes (ADR-315).
         builder.Property(r => r.AuthorisationAmount).HasPrecision(PaymentAmounts.Precision, PaymentAmounts.Scale);
 
         // char(3), not nvarchar(3): three ASCII letters by contract.
