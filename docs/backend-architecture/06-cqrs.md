@@ -1369,11 +1369,14 @@ A sort key that is not one instant does not fit `Cursor.Encode`, so
 `Cursor.Wrap`; it holds the ordering and the search beside the seek, and
 `GetProductsValidator` refuses a cursor minted under another pair rather than
 reading it as a position in this one. The cursor stays opaque, as the
-decision above says. What it does not imply is a single ordering: there is
-one per sort, each with its keyset index, and none by price, since each
-product keeps its own currency. A page seeks and sorts every row the search
-found, so a short or common `Q` is the costly search; `Q` has no minimum, and
-the request deadline and the gateway's anonymous budget are what bound it
+decision above says. What it does not imply is a single ordering: without a
+search there is one per sort, each with its keyset index, and none by price,
+since each product keeps its own currency; a searched page is ordered and cut
+in the index's memory, and its statement reads only that page's rows, however
+many the search found
+([ADR-308](adr/ADR-308-a-searched-listing-page-is-cut-in-the-search-indexs-memory-2637.md));
+`Q` has no minimum, and what a common `Q` still costs the replica, the request
+deadline and the gateway's anonymous budget bound
 ([ADR-220](adr/ADR-220-the-anonymous-product-searchs-whole-table-read-is-bounded-by-the-gateways-anonymous-rate-limit-2215-amending-adr-073.md)).
 `Category` narrows the list to a category and every one under it, and the
 cursor carries it too; a category's page with no search seeks a
