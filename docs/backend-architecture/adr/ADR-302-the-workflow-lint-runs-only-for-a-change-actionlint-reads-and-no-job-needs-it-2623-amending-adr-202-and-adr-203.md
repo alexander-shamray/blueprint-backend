@@ -2,7 +2,8 @@
 
 **Decision.** In `ci.yml`, `workflow-lint` needs `changes` and runs only where
 its `workflows` output is not `false`: that filter selects
-`.github/workflows/**`, `.github/actions/**` and `.github/workflow-lint/**`, so
+`.github/workflows/**`, `.github/actions/**`, actionlint's configuration at
+`.github/actionlint.yaml` or `.yml` and `.github/workflow-lint/**`, so
 a pull request or a push to `main` changing none of them skips the job, and a
 dispatch, whose filter never runs, lints. No job needs `workflow-lint`, so
 `stage-gate` needs the two stages and the other three sub-minute gates.
@@ -15,7 +16,7 @@ says the four carry no `if:`, need nothing and never skip, read:
 `workflow-lint` needs `changes` and skips, and is still required; and where it
 says an outage of the actionlint download holds every merge, read: every
 merge of a change the filter selects.
-**Why.** actionlint reads the workflows and nothing else, yet the job ran on
+**Why.** actionlint reads only those paths, yet the job ran on
 every pull request and every push, a billed minute each on a private
 repository and a runner slot on any. A required check whose job its own `if:`
 skips reports as skipped, which the ruleset reads as passing and `/ship`'s

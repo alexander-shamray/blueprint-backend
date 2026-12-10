@@ -792,10 +792,12 @@ jobs:
               - '.claude/**'
               - '.github/workflows/ci.yml'
             # What actionlint reads: the workflows, the local actions they
-            # use, and the fixture its job proves it on.
+            # use, its configuration, and the fixture its job proves it on.
             workflows:
               - '.github/workflows/**'
               - '.github/actions/**'
+              - '.github/actionlint.yaml'
+              - '.github/actionlint.yml'
               - '.github/workflow-lint/**'
             # What can add or move a package, or change what NuGet's audit
             # does with an advisory: a change here is audited as an error by
