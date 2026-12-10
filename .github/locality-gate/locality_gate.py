@@ -602,12 +602,13 @@ def check(payload: dict, class_map: dict[str, list[str]]) -> list[str]:
             problems.append(
                 f"`{path}` is outside class {label}'s tree set in .github/locality-gate/classes.yml; "
                 f"docs/change-locality.md section 3: the class is wrong, and once the pull request is open "
-                f"the rows are final, so narrow the diff or file the fix"
+                f"the class is final, so narrow the diff or file the fix"
             )
         if not any(match(path) for match in own):
             problems.append(
                 f"`{path}` is outside the declared touch set; docs/change-locality.md section 3: "
-                f"once the pull request is open the rows are final, so narrow the diff or file the fix"
+                f"once the pull request is open narrow the diff, file the fix, or widen the row "
+                f"only as .claude/commands/pr.md admits"
             )
     return problems
 

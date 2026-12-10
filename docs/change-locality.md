@@ -84,11 +84,12 @@ request is one of two things: inside the class's tree set, in which case it
 is **added to the row with its reason beside it** — a test needed it — and
 the widening is on the record rather than rewritten out; or outside the
 class's tree set, in which case the class is wrong, so change the class, not
-the set. Once the pull request is open both rows are final, since no helper
-or grant edits its body, and a file outside them, a review's finding
-included, is answered by a narrower diff or its fix filed. A change
-that genuinely needs two classes names both — `C+E` for a rule that brings
-a package — and its touch set is the union.
+the set. Once the pull request is open the class is final, since
+`gh-pr-body.sh` refuses a description that changes it, and the touch set
+grows only as `/pr`'s *The class and the touch set* admits; a file neither
+admits, a review's finding included, is answered by a narrower diff or its
+fix filed. A change that genuinely needs two classes names both — `C+E`
+for a rule that brings a package — and its touch set is the union.
 
 **`A+D+E` is the one three-member class**, for a service's own work that
 reaches its deployment or harness tree: its arrival from the scaffold, and a

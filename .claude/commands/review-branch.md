@@ -30,8 +30,9 @@ The bar and its never-raise list are `docs/harness/working-rules.md`,
 touch set is each `outside <path>` or `outside-class <path>` line of
 `bash .claude/scripts/pr-locality.sh <n>` (`<n>` from
 `bash .claude/scripts/pr-for-branch.sh`), resolved per
-`docs/change-locality.md` §3, whose rows are final once the pull request
-is open — by a narrower diff or the fix filed, never a row widened; if it
+`docs/change-locality.md` §3, whose class is final once the pull request
+is open — by a narrower diff or the fix filed, never a class changed, and
+an `outside` line also by a row widened where `/pr` admits it; if it
 prints nothing or cannot run, say so and skip, never infer a class; an
 `inside` line grants nothing (why: docs/commands/review-branch.md, *What
 counts as a finding*). A diff
