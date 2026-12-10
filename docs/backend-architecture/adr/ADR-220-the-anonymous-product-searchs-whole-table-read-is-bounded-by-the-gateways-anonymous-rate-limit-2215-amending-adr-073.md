@@ -47,6 +47,13 @@ minimum, until
 [#2637](https://github.com/alexander-shamray/blueprint-backend/issues/2637)
 bounds the first.
 
+**Amended by
+[ADR-308](ADR-308-a-searched-listing-page-is-cut-in-the-search-indexs-memory-2637.md)**:
+a searched page is ordered and cut in the replica's memory and its statement
+reads only that page's rows, so the common search costs the database a page,
+not every row it matched; what it still costs the replica in memory, the
+deadline and the `anonymous` policy bound, and `q` still has no minimum.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
