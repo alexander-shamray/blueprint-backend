@@ -65,6 +65,15 @@ internal sealed class CatalogContracts : ContractContext
             CorrelationId = Correlation,
             OccurredAt = Occurred,
             ProductId = Product
+        },
+        [typeof(ProductRenamed)] = () => new ProductRenamed
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            ProductId = Product,
+            Name = "Espresso machine",
+            Names = new Dictionary<string, string> { ["de-DE"] = "Espressomaschine" }
         }
     };
 

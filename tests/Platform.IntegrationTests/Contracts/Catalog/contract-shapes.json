@@ -37,6 +37,14 @@
     "ThumbnailUrl": "required System.String?",
     "Unit": "System.String?"
   },
+  "Common.Contracts.Catalog.V1.ProductRenamed": {
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "Name": "required System.String",
+    "Names": "required System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>",
+    "OccurredAt": "required System.DateTimeOffset",
+    "ProductId": "required System.Guid"
+  },
   "Common.Contracts.Catalog.V1.ProductResumed": {
     "CorrelationId": "required System.Guid",
     "MessageId": "required System.Guid",
