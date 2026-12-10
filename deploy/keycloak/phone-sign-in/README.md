@@ -2,7 +2,7 @@
 
 A Keycloak authenticator of the platform's own: a customer types a number,
 receives a code by SMS and is signed in, with an account made the first time.
-[ADR-302](../../../docs/backend-architecture/adr/ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)
+[ADR-303](../../../docs/backend-architecture/adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)
 is the decision and owns every figure, option and refusal; this file is what
 a person building or running it needs.
 

@@ -29,7 +29,7 @@ import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.theme.Theme;
 
 /**
- * Sign-in by telephone number and one-time code (ADR-302): an alternative ahead of the forms in the browser flow,
+ * Sign-in by telephone number and one-time code (ADR-303): an alternative ahead of the forms in the browser flow,
  * shown only to a request carrying sign_in=phone and otherwise reported attempted, so the password sign-in is
  * reached exactly as before. It holds no password, issues no token and keeps no session: each is Keycloak's.
  */
@@ -99,7 +99,7 @@ final class PhoneSignInAuthenticator implements Authenticator {
         }
     }
 
-    /** The send of ADR-302's flow: the interval, the three counters, the draw, one PUT and the page it decides. */
+    /** The send of ADR-303's flow: the interval, the three counters, the draw, one PUT and the page it decides. */
     private void send(AuthenticationFlowContext context, String number) {
         AuthenticationSessionModel auth = context.getAuthenticationSession();
         Instant now = Instant.now();
@@ -207,7 +207,7 @@ final class PhoneSignInAuthenticator implements Authenticator {
         signIn(context, number);
     }
 
-    /** ADR-302's table of who holds the number, asked only once the code has proved the number is the caller's. */
+    /** ADR-303's table of who holds the number, asked only once the code has proved the number is the caller's. */
     private void signIn(AuthenticationFlowContext context, String number) {
         KeycloakSession session = context.getSession();
         RealmModel realm = context.getRealm();
@@ -232,7 +232,7 @@ final class PhoneSignInAuthenticator implements Authenticator {
                 return;
             }
 
-            // A code by SMS must not stand in for a factor the holder chose beside their password (ADR-302).
+            // A code by SMS must not stand in for a factor the holder chose beside their password (ADR-303).
             if (user.credentialManager().getStoredCredentialsStream()
                     .anyMatch(credential -> !PasswordCredentialModel.TYPE.equals(credential.getType()))) {
                 context.getEvent().user(user).error("phone_sign_in_second_factor");

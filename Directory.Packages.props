@@ -196,7 +196,7 @@
     <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
-    <!-- §11.5's suite, ADR-052's contact read and ADR-302's telephone sign-in,
+    <!-- §11.5's suite, ADR-052's contact read and ADR-303's telephone sign-in,
          the places the solution runs a real Keycloak; §12.4's fixture points at an unreachable authority on
          purpose. Same version line as the three above: the Testcontainers
          modules ship as one release. -->

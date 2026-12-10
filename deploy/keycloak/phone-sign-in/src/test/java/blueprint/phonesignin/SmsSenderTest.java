@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Each answer of ADR-302's table against the JDK's own HTTP server, scripted one answer per request. */
+/** Each answer of ADR-303's table against the JDK's own HTTP server, scripted one answer per request. */
 class SmsSenderTest {
 
     /** A request as the provider saw it. */

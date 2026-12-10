@@ -882,7 +882,7 @@ class TheUserProfile(Fixture):
 
 
 class ThePhoneStep(Fixture):
-    """ADR-302's step is an alternative of the browser flow ahead of its forms, where a realm holds its flows."""
+    """ADR-303's step is an alternative of the browser flow ahead of its forms, where a realm holds its flows."""
 
     def shipped(self) -> dict:
         return realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
@@ -911,7 +911,7 @@ class ThePhoneStep(Fixture):
                 self.step(document)["requirement"] = requirement
                 found = self.one(document, realm_check.LOCAL)
                 self.assertIn("not ALTERNATIVE", found)
-                self.assertIn("ADR-302", found)
+                self.assertIn("ADR-303", found)
 
     def test_a_step_after_the_forms_or_with_no_order_is_refused(self):
         for priority in (30, 31, "28", None):

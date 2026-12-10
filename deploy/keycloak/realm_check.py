@@ -244,7 +244,7 @@ ADMIN_ROLE = "admin"
 UNMANAGED_SAFE = ("DISABLED", "ADMIN_VIEW", "ADMIN_EDIT")
 NOT_A_STRING = "<not a string>"
 
-# ADR-302's phone sign-in: its step, the browser flow it belongs to when the
+# ADR-303's phone sign-in: its step, the browser flow it belongs to when the
 # realm names none, and the subflow every password customer passes through. A
 # required step would put each of them through the telephone, and one after the
 # forms is never reached. Only the fields the check reads are held.
@@ -1375,7 +1375,7 @@ def check_user_profile(realm: dict, kind: str) -> list[str]:
 
 
 def check_phone_step(realm: dict, kind: str) -> list[str]:
-    """ADR-302's step is an alternative of the browser flow, ahead of its forms, wherever a realm holds it.
+    """ADR-303's step is an alternative of the browser flow, ahead of its forms, wherever a realm holds it.
 
     A realm as `read_admin.py` writes it carries no flows, so only a document that does is judged; a local one
     that does must hold the step, as the Compose stack ships it."""
@@ -1387,7 +1387,7 @@ def check_phone_step(realm: dict, kind: str) -> list[str]:
             or any(not isinstance(e, dict) for e in flow.get("authenticationExecutions", []))
             for flow in flows):
         return [f"the realm's {FLOWS_KEY} are not a list of flows of executions, which Keycloak never serialises, "
-                f"so where the {PHONE_STEP} step sits would go unjudged (ADR-302)"]
+                f"so where the {PHONE_STEP} step sits would go unjudged (ADR-303)"]
 
     browser_alias = realm.get(BROWSER_FLOW_KEY, DEFAULT_BROWSER_FLOW)
     problems: list[str] = []
@@ -1398,25 +1398,25 @@ def check_phone_step(realm: dict, kind: str) -> list[str]:
             if flow.get("alias") != browser_alias:
                 problems.append(
                     f"the {PHONE_STEP} step sits in the flow {flow.get('alias')!r} and not in the browser flow "
-                    f"{browser_alias!r}, the one flow it may ask for a telephone in (ADR-302)")
+                    f"{browser_alias!r}, the one flow it may ask for a telephone in (ADR-303)")
                 continue
             held = True
             if step.get("requirement") != "ALTERNATIVE":
                 problems.append(
                     f"the browser flow's {PHONE_STEP} step is {step.get('requirement')!r} and not ALTERNATIVE, "
-                    "which puts every customer who signs in with a password through the telephone (ADR-302)")
+                    "which puts every customer who signs in with a password through the telephone (ADR-303)")
             forms = [e for e in executions if e.get("flowAlias") == FORMS_FLOW]
             if (len(forms) != 1 or not isinstance(step.get("priority"), int)
                     or not isinstance(forms[0].get("priority"), int)
                     or step["priority"] >= forms[0]["priority"]):
                 problems.append(
                     f"the browser flow's {PHONE_STEP} step is not ordered ahead of its one {FORMS_FLOW!r} "
-                    "subflow, so a request for it would reach the password form first (ADR-302)")
+                    "subflow, so a request for it would reach the password form first (ADR-303)")
 
     if kind == LOCAL and not held:
         problems.append(
             f"the realm's browser flow {browser_alias!r} holds no {PHONE_STEP} step, so a request carrying "
-            "sign_in=phone reaches the password form on the stack that ships the extension (ADR-302)")
+            "sign_in=phone reaches the password form on the stack that ships the extension (ADR-303)")
     return problems
 
 

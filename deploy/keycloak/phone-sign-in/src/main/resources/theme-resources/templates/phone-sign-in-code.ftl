@@ -1,4 +1,4 @@
-<#-- The code page of ADR-302: the code, a new one, and the way back to the password sign-in. -->
+<#-- The code page of ADR-303: the code, a new one, and the way back to the password sign-in. -->
 <#import "template.ftl" as layout>
 <@layout.registrationLayout displayMessage=true; section>
   <#if section = "header">

@@ -9,7 +9,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
- * The authenticator's provider options (ADR-302), read once at startup. A half-named provider, or a plain HTTP
+ * The authenticator's provider options (ADR-303), read once at startup. A half-named provider, or a plain HTTP
  * address outside start-dev, is refused here, so it is found when Keycloak starts rather than at a first code.
  */
 record Settings(

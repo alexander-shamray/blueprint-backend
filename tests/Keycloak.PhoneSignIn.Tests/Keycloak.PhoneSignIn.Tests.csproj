@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- ADR-302's phone sign-in against a real Keycloak: the image deploy/keycloak/phone-sign-in builds, the realm
+  <!-- ADR-303's phone sign-in against a real Keycloak: the image deploy/keycloak/phone-sign-in builds, the realm
        Compose imports and the SMS simulator Compose runs. It references nothing of the extension, which is Java
        and is tested where it is built; what it asserts is the pages' and the token's. -->
 
