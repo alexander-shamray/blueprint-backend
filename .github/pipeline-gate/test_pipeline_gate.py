@@ -2291,6 +2291,49 @@ class AlertTests(unittest.TestCase):
         self.assertIn("compose.yml runs on a push to main", problems[0])
         self.assertIn("'Compose', so a red run of it alerts nobody", problems[0])
 
+    def watch_cache_cleanup(self) -> None:
+        self.write(pipeline_gate.ALERT_WORKFLOW, ALERT.replace("[CI, 'Helm']", "[CI, 'Helm', Cache cleanup]"))
+
+    def test_a_watched_name_a_sync_has_yet_to_bring_is_admitted(self) -> None:
+        """ADR-310: before the sync, no workflow carries the name and the manifest lists no such file."""
+        self.watch_cache_cleanup()
+
+        self.assertEqual(pipeline_gate.check_alerts(self.root), [])
+
+    def test_the_awaited_name_is_held_both_ways_once_its_file_is_there(self) -> None:
+        """After the sync the file carries the name, or a renamed or missing file is caught as any other."""
+        self.watch_cache_cleanup()
+        cleanup = "on:\n  push:\n    branches: [main]\n"
+        manifest = self.root / ".harness" / "manifest.json"
+        cases = {
+            "the sync landed": ("name: Cache cleanup\n" + cleanup, False, None),
+            "renamed": ("name: Caches\n" + cleanup, False, "'Caches', so a red run of it alerts nobody"),
+            "managed and missing": (None, True, "watches 'Cache cleanup', which no workflow is named"),
+        }
+        for case, (text, managed, expected) in cases.items():
+            with self.subTest(case=case):
+                (self.workflows / "cache-cleanup.yml").unlink(missing_ok=True)
+                manifest.unlink(missing_ok=True)
+                if text is not None:
+                    self.write("cache-cleanup.yml", text)
+                if managed:
+                    manifest.parent.mkdir(exist_ok=True)
+                    manifest.write_text('{"files": {".github/workflows/cache-cleanup.yml": "0"}}', encoding="utf-8")
+
+                problems = pipeline_gate.check_alerts(self.root)
+
+                if expected is None:
+                    self.assertEqual(problems, [])
+                else:
+                    self.assertTrue(any(expected in problem for problem in problems), problems)
+
+    def test_an_unknown_watched_name_is_still_caught(self) -> None:
+        self.write(pipeline_gate.ALERT_WORKFLOW, ALERT.replace("[CI, 'Helm']", "[CI, 'Helm', Cache]"))
+
+        problems = pipeline_gate.check_alerts(self.root)
+
+        self.assertEqual(problems, [f"{pipeline_gate.ALERT_WORKFLOW} watches 'Cache', which no workflow is named"])
+
     def test_an_on_written_as_a_flow_mapping_is_refused_rather_than_read_as_no_push(self) -> None:
         self.write("compose.yml", "name: Compose\non: {push: {branches: [main]}}\n")
 
@@ -2536,7 +2579,10 @@ class AlertTests(unittest.TestCase):
         # Every push trigger here is filtered to main, so each one found is a name the alert must list.
         self.assertGreater(pushed, 0)
         alert = pipeline_gate.ROOT / ".github" / "workflows" / pipeline_gate.ALERT_WORKFLOW
-        self.assertEqual(len(pipeline_gate.read_watched(alert.read_text(encoding="utf-8"))), pushed)
+        watched = pipeline_gate.read_watched(alert.read_text(encoding="utf-8"))
+        # A name a sync has yet to bring is watched ahead of any push trigger (ADR-310).
+        awaited = [name for name in watched if pipeline_gate.is_awaited(pipeline_gate.ROOT, name)]
+        self.assertEqual(len(watched) - len(awaited), pushed)
 
 
 # The integration matrix at ci.yml's indentation, one value in the folded form.

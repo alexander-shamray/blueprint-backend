@@ -1723,6 +1723,18 @@ def check_alert_rerun(alert_text: str) -> list[str]:
     return problems
 
 
+# A managed workflow a harness sync has yet to bring, by its name and the file it arrives as: watched ahead,
+# so `main` is watched whole before that sync lands and after it (ADR-310).
+AWAITED_WORKFLOWS = {"Cache cleanup": "cache-cleanup.yml"}
+
+
+def is_awaited(root: Path, name: str) -> bool:
+    """Whether a watched name is one a sync has yet to bring: its file neither present nor in the manifest."""
+    file = AWAITED_WORKFLOWS.get(name)
+    return (file is not None and not (root / ".github" / "workflows" / file).exists()
+            and file not in managed_workflows(root))
+
+
 def check_alerts(root: Path = ROOT) -> list[str]:
     """Every workflow a push to `main` runs is one the red-main alert watches (ADR-155).
 
@@ -1778,6 +1790,8 @@ def check_alerts(root: Path = ROOT) -> list[str]:
             "vacuously, so the parser or the directory is what is broken"
         )
     for name in watched:
+        if name not in pushed_by_name and is_awaited(root, name):
+            continue
         if name not in pushed_by_name:
             problems.append(f"{ALERT_WORKFLOW} watches {name!r}, which no workflow is named")
         elif not pushed_by_name[name]:
