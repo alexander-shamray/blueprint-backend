@@ -1173,12 +1173,13 @@ a list.
 Here, in the reference domain the query below is specified and not built, as
 §6.6's callout says of its escalation; the queries Ordering does have are
 [E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)'s.
-Its `Total` sums in SQL, which agrees with `LineAmount` only while every
-quantity is whole ([ADR-268](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md)); a measured
-quantity
+Its `Total` is the sum of each line's `LineAmount`
+([ADR-268](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md)),
+taken in the handler: a sum of price times quantity in SQL agrees with it only
+while every quantity is whole, and a measured quantity
 ([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md))
-makes it wrong at the last minor unit, so the query that is built totals each
-line with `LineAmount` first.
+makes it wrong at the last minor unit, which T-SQL's `ROUND`, not half to
+even, does not mend.
 
 ```csharp
 namespace Ordering.Application.Orders.GetOrderSummaries;
@@ -1202,43 +1203,53 @@ public sealed record OrderSummaryDto(
     int LineCount,
     DateTimeOffset PlacedAt);
 
+// One line of an order on the page, which the handler totals and counts.
+internal sealed record OrderLineRow(
+    Guid OrderId,
+    string Status,
+    string Currency,
+    DateTimeOffset PlacedAt,
+    decimal UnitPriceAmount,
+    decimal Quantity);
+
 public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, ICurrentUser currentUser)
     : IQueryHandler<GetOrderSummariesQuery, CursorPage<OrderSummaryDto>>
 {
-    private const string Columns =
+    // The page's orders, then every line of each, since the total is
+    // LineAmount's sum and a sum in SQL does not reproduce it (ADR-268).
+    private const string Orders =
         """
-        SELECT TOP (@Take)
-            OrderId   = o.Id,
-            Status    = o.Status,
-            Total     = SUM(l.UnitPriceAmount * l.Quantity),
-            Currency  = o.Currency,
-            LineCount = COUNT(l.Id),
-            PlacedAt  = o.PlacedAt
-        FROM ordering.Orders o
-        INNER JOIN ordering.OrderLines l
-            ON l.OrderId = o.Id
-        WHERE o.CustomerId = @CustomerId
+        WITH Page AS
+        (
+            SELECT TOP (@Take) o.Id, o.Status, o.Currency, o.PlacedAt
+            FROM ordering.Orders o
+            WHERE o.CustomerId = @CustomerId
         """;
 
-    private const string Newest =
+    private const string Lines =
         """
 
-        GROUP BY o.Id, o.Status, o.Currency, o.PlacedAt
-        ORDER BY o.PlacedAt DESC, o.Id DESC;
+            ORDER BY o.PlacedAt DESC, o.Id DESC
+        )
+        SELECT OrderId = p.Id, p.Status, p.Currency, p.PlacedAt, l.UnitPriceAmount, l.Quantity
+        FROM Page p
+        INNER JOIN ordering.OrderLines l
+            ON l.OrderId = p.Id
+        ORDER BY p.PlacedAt DESC, p.Id DESC;
         """;
 
     // A cursor's page has a statement of its own: the keyset predicate
     // behind "@AfterPlacedAt IS NULL OR" cannot seek (ADR-179).
-    private const string FirstSql = Columns + Newest;
+    private const string FirstSql = Orders + Lines;
 
     private const string AfterSql =
-        Columns +
+        Orders +
         """
 
-            AND (o.PlacedAt < @AfterPlacedAt
-                OR (o.PlacedAt = @AfterPlacedAt AND o.Id < @AfterId))
+                AND (o.PlacedAt < @AfterPlacedAt
+                    OR (o.PlacedAt = @AfterPlacedAt AND o.Id < @AfterId))
         """ +
-        Newest;
+        Lines;
 
     public async Task<CursorPage<OrderSummaryDto>> HandleAsync(GetOrderSummariesQuery query, CancellationToken ct)
     {
@@ -1250,9 +1261,9 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
         (DateTimeOffset PlacedAt, Guid Id)? after = Cursor.Decode(query.Cursor);
         using IDbConnection connection = connections.Create();
 
-        // Fetch one extra row to determine whether a next page exists,
+        // Fetch one extra order to determine whether a next page exists,
         // without a second COUNT(*) over the whole table.
-        List<OrderSummaryDto> rows = (await connection.QueryAsync<OrderSummaryDto>(
+        IEnumerable<OrderLineRow> lines = await connection.QueryAsync<OrderLineRow>(
             new CommandDefinition(
                 after is null ? FirstSql : AfterSql,
                 new
@@ -1263,7 +1274,24 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
                     AfterPlacedAt = after?.PlacedAt,
                     AfterId = after?.Id
                 },
-                cancellationToken: ct))).AsList();
+                cancellationToken: ct));
+
+        // GroupBy keeps the statement's order, each order where its first
+        // line is; every line is rounded at the currency's exponent first.
+        List<OrderSummaryDto> rows =
+        [
+            .. lines.GroupBy(l => l.OrderId).Select(order =>
+            {
+                OrderLineRow first = order.First();
+                return new OrderSummaryDto(
+                    first.OrderId,
+                    first.Status,
+                    order.Sum(l => LineAmount.Of(l.UnitPriceAmount, l.Quantity, first.Currency)),
+                    first.Currency,
+                    order.Count(),
+                    first.PlacedAt);
+            })
+        ];
 
         bool hasMore = rows.Count > limit;
         List<OrderSummaryDto> items = hasMore ? rows.GetRange(0, limit) : rows;
@@ -1280,9 +1308,9 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
 > `Order.Total` is derived — `builder.Ignore(o => o.Total); // Computed, not
 > stored.` in [§7.2](07-persistence.md) — so `ordering.Orders` has no
 > `TotalAmount` column and selecting one is `Invalid column name`, not a slow
-> query. The `GROUP BY` that `LineCount` already requires is what supplies it,
-> which is the level-1 bargain in one line: every read re-derives what the
-> write side chose not to keep.
+> query. The lines the page reads for `LineCount` are what supply it, which
+> is the level-1 bargain in one line: every read re-derives what the write
+> side chose not to keep.
 >
 > **A `TotalAmount` column does exist, one section down and on a different
 > table.** §6.6's `OrderSummaries` stores it, written once at projection time,
@@ -2254,9 +2282,9 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
     : IQueryHandler<GetOrderSummariesQuery, CursorPage<OrderSummaryDto>>
 {
     // One table and no aggregation — the projection did that work once at
-    // write time. Compare the level-1 query in §6.5, which groups over
-    // OrderLines on every read. The names are a second statement below,
-    // keyed and bounded; they are not a join across this one.
+    // write time. Compare the level-1 query in §6.5, which reads and totals
+    // every line of the page on every read. The names are a second statement
+    // below, keyed and bounded; they are not a join across this one.
     private const string Columns =
         """
         SELECT TOP (@Take) OrderId, Status, Total = TotalAmount, Currency, LineCount, PlacedAt, Products
