@@ -36,6 +36,13 @@ An adopter whose catalogue grows takes the exposure on with the route's
 anonymity, and removes it by the replacement ADR-073 already names, not by a
 bound on `q`.
 
+**Amended by
+[ADR-306](ADR-306-the-product-search-is-an-in-memory-index-in-each-catalog-replica-2500.md)**:
+`q` is matched in each replica's memory and a page reads only the rows it
+found, so a search reads the whole table only as a replica's first read of its
+index, where the warm-up has not made it; the deadline and the `anonymous`
+policy still bound that, and `q` still has no minimum.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -48,6 +48,14 @@ This record is otherwise unchanged.
 the listing takes `category` as well, and `ProductCursor` carries it beside
 the pair, so "its cursor carries both" above reads as all three.
 
+**Amended by
+[ADR-306](ADR-306-the-product-search-is-an-in-memory-index-in-each-catalog-replica-2500.md)**:
+`q` is matched by an index in each Catalog replica's memory, tolerant of a
+typo, the other keyboard layout and the other script, and no longer by
+`LIKE`, so nothing is escaped and no searched page walks an ordering's index,
+as the consequences above say it did; `q`'s bound, the sort and the cursor
+rule stand.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
