@@ -1173,6 +1173,12 @@ a list.
 Here, in the reference domain the query below is specified and not built, as
 §6.6's callout says of its escalation; the queries Ordering does have are
 [E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)'s.
+Its `Total` sums in SQL, which agrees with `LineAmount` only while every
+quantity is whole ([ADR-268](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md)); a measured
+quantity
+([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md))
+makes it wrong at the last minor unit, so the query that is built totals each
+line with `LineAmount` first.
 
 ```csharp
 namespace Ordering.Application.Orders.GetOrderSummaries;
