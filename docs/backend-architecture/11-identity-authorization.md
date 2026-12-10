@@ -1082,9 +1082,8 @@ vocabulary either way.
 > what closes it, and
 > [ADR-036](adr/ADR-036-the-broker-has-a-per-service-identity.md)
 > is that**: forging the seeding `OrderPlaced` needs `write` on
-> `Common.Contracts.Ordering.V2:OrderPlaced`, or on version 1's while the saga
-> still takes it, which only Ordering's account holds. This rule does not close
-> it, and does not have to.
+> `Common.Contracts.Ordering.V2:OrderPlaced`, which only Ordering's account
+> holds. This rule does not close it, and does not have to.
 
 This is one rule with three consequences, and the worked slices show all three:
 `PlaceOrderCommand` ([§6.4](06-cqrs.md)) carries no `CustomerId` and its handler

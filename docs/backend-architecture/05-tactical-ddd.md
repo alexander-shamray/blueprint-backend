@@ -261,7 +261,7 @@ public sealed class Order : AggregateRoot<OrderId>
     {
         EnsureStatus(OrderStatus.AwaitingPayment);
         Status = OrderStatus.Confirmed;
-        // Total and Lines are required by the V1.OrderConfirmed contract (§9.1);
+        // Total and Lines are required by the V2.OrderConfirmed contract (§9.1);
         // the mapper has only the event to work from.
         Raise(
             new OrderConfirmedDomainEvent(
@@ -448,7 +448,7 @@ call site hides completely.
 Two rules these illustrate:
 
 **Carry everything the contract needs.** `OrderConfirmedDomainEvent` holds
-`Total` and `Lines` it makes no domain use of, because `V1.OrderConfirmed`
+`Total` and `Lines` it makes no domain use of, because `V2.OrderConfirmed`
 requires them and the mapper ([§9.3](09-messaging.md)) sees only the event. An event missing a
 field its contract declares is a mapper that cannot be written. **The rule
 reaches those two fields and stops there** — `ShippingAddress` on the same
@@ -464,7 +464,7 @@ when it was raised.
 event (§9.1) — the mapper is where they are flattened to primitives.
 
 > **`ShippingAddress` is on this record and on no contract, and the asymmetry
-> is the point rather than an omission.** `V1.OrderConfirmed` carries no
+> is the point rather than an omission.** `V2.OrderConfirmed` carries no
 > address at all
 > ([ADR-035](adr/ADR-035-an-integration-event-carries-identifiers-not-personal-data.md)),
 > so §9.3's mapper no longer reads this field — and the mapper was its only
@@ -503,14 +503,14 @@ them is one of the most consequential mistakes in this architecture:
 | Content | Rich domain types | Primitives and simple DTOs only |
 | Delivery | In-process after commit, via the outbox's `Local` lane (§7.5) | Message broker, via the outbox's `Broker` lane |
 | Naming | `*DomainEvent` suffix | Bare name, in a versioned namespace (§9.2) |
-| Example | `OrderConfirmedDomainEvent` | `Common.Contracts.Service.V1.OrderConfirmed` |
+| Example | `OrderConfirmedDomainEvent` | `Common.Contracts.Service.V2.OrderConfirmed` |
 
 A domain event may be translated into an integration event. Never publish a
 domain event directly onto the bus — it exposes your internal model as a public
 contract and you will not be able to refactor afterwards.
 
 **They must not share a type name.** `OrderPlacedDomainEvent` and
-`Common.Contracts.Service.V1.OrderPlaced` describe the same business fact in
+`Common.Contracts.Service.V2.OrderPlaced` describe the same business fact in
 two shapes — one carries `Money`, the other a `decimal` and a currency code —
 and a single name for both makes the mapper in §9.3 read as an identity
 function. Namespace versioning (ADR-012) distinguishes contract *versions*, not
