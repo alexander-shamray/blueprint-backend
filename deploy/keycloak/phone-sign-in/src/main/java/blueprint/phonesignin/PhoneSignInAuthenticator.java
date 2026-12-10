@@ -124,9 +124,8 @@ final class PhoneSignInAuthenticator implements Authenticator {
         }
 
         if (!limits.admit(number, address(context), settings, now)) {
-            clear(auth);
             context.getEvent().error("phone_sign_in_limited");
-            context.challenge(numberPage(context, number, "phoneSignInLimited"));
+            failed(context, number, "phoneSignInLimited", now);
             return;
         }
 
@@ -145,20 +144,31 @@ final class PhoneSignInAuthenticator implements Authenticator {
                 auth.setAuthNote(NOTE_SENT, Long.toString(now.getEpochSecond()));
                 context.challenge(codePage(context, number, false, null));
             }
-            case REFUSED -> {
-                clear(auth);
-                context.challenge(numberPage(context, number, "phoneSignInUndeliverable"));
-            }
+            case REFUSED -> failed(context, number, "phoneSignInUndeliverable", now);
             case KEY_REFUSED -> {
-                clear(auth);
                 context.getEvent().detail("reason", "sms-api-key refused").error("phone_sign_in_unavailable");
-                context.challenge(numberPage(context, number, "phoneSignInUnavailable"));
+                failed(context, number, "phoneSignInUnavailable", now);
             }
-            case UNAVAILABLE -> {
-                clear(auth);
-                context.challenge(numberPage(context, number, "phoneSignInUnavailable"));
-            }
+            case UNAVAILABLE -> failed(context, number, "phoneSignInUnavailable", now);
         }
+    }
+
+    /** A failed resend keeps a code still inside its lifespan, on its page (ADR-303's note of 2026-12-10). */
+    private static void failed(AuthenticationFlowContext context, String number, String error, Instant now) {
+        AuthenticationSessionModel auth = context.getAuthenticationSession();
+        if (holdsLiveCode(auth.getAuthNote(NOTE_NUMBER), auth.getAuthNote(NOTE_HASH), auth.getAuthNote(NOTE_EXPIRES),
+                number, now)) {
+            context.challenge(codePage(context, number, false, error));
+            return;
+        }
+
+        clear(auth);
+        context.challenge(numberPage(context, number, error));
+    }
+
+    /** True while the session holds an unvoided code for this number whose expiry, as verify reads it, is ahead. */
+    static boolean holdsLiveCode(String held, String hash, String expires, String number, Instant now) {
+        return number.equals(held) && hash != null && expires != null && now.getEpochSecond() < Long.parseLong(expires);
     }
 
     private void verify(AuthenticationFlowContext context, String typed) {
