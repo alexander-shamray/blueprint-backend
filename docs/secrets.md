@@ -126,7 +126,7 @@ same, `Mail__Password`, for Notifications' relay, `Sms__ApiKey` and
 ([§15.4](backend-architecture/15-cicd-deployment.md)). The push keys are the
 worker's alone, and never the BFF's. Keycloak holds one of the same kind, the
 telephone sign-in's `sms-api-key` provider option
-([ADR-301](backend-architecture/adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)), which no
+([ADR-302](backend-architecture/adr/ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)), which no
 chart here sets because none deploys Keycloak: the deployment that runs the
 realm passes it from its own store, and rotates it as the SMS provider's key
 below, whose party issues both.
