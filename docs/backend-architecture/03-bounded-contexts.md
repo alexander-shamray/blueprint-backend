@@ -79,9 +79,9 @@ its `outside.txt` lists as consumed by an adopter's service and no row
 Concretely, in the reference domain ([E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)), every command
 Ordering's `OrderFulfilmentSaga` sends lands on the queue of the service that
 owns the decision; the column also holds commands others send, such as
-`MarkOrderPacked`, which whoever packs an order sends
-([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)),
-and [E.5](appendix-e-reference-domain.md#e5-9-messaging-and-the-sagas) names each sender.
+`MarkOrderPacked`, which whoever packs an order sends, as
+[E.5](appendix-e-reference-domain.md#e5-9-messaging-and-the-sagas) says
+([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)).
 `CancelOrder` and `ConfirmOrder` route back to Ordering itself — the saga
 coordinates, the aggregate decides (§9.6).
 
