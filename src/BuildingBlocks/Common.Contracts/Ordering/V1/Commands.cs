@@ -7,7 +7,7 @@ public sealed record CancelOrder(Guid OrderId, string Reason);
 /// <summary>Sent by the saga on <c>PaymentAuthorised</c>, whose amount it carries as what was held.</summary>
 public sealed record ConfirmOrder(Guid OrderId, string PaymentReference)
 {
-    /// <summary>Additive in version 1, so a body without it is read: a saga older than it sent none (ADR-315).</summary>
+    /// <summary>Additive in version 1, so a body without it is read: an older saga sent none (ADR-315).</summary>
     public decimal? HeldAmount { get; init; }
 }
 

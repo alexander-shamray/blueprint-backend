@@ -32,7 +32,7 @@ public sealed class Order : AggregateRoot<OrderId>
     private decimal? _heldAmount;
 
     /// <summary>What Payments authorised for the order, which an amendment is judged against (ADR-315).</summary>
-    /// <remarks>Null until confirmed. A confirmation older than the column held the bound, which was the total.</remarks>
+    /// <remarks>Null until confirmed; a confirmation older than the column held the bound (ADR-311).</remarks>
     public Money? HeldAmount =>
         _heldAmount is { } held ? Money.Of(held, _currency)
         : Status is OrderStatus.Confirmed or OrderStatus.Packed or OrderStatus.Shipped or OrderStatus.Delivered
