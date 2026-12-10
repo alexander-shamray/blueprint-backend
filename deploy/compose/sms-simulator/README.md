@@ -27,7 +27,7 @@ Keycloak, and only while `phoneNumberVerified` is `true`. The realm export
 gives its demo customer one.
 
 Keycloak sends the telephone sign-in's codes here too
-([ADR-302](../../../docs/backend-architecture/adr/ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)),
+([ADR-303](../../../docs/backend-architecture/adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)),
 and accepts only `+999` numbers, so a code is read from `/__admin/requests`
 below. A `+9992…` number is refused there as the worker's is, and a `+9995…`
 one is asked twice and then told to try later.

@@ -320,6 +320,7 @@ decision looks wrong.
 | **ADR-301** | [A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-009 and ADR-270](adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md) |
 | **ADR-301** | [A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-270](adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md) |
 | **ADR-302** | [A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-270](adr/ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md) |
+| **ADR-303** | [A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-270](adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md) |
 
 ---
 

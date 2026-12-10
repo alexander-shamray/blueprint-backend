@@ -222,7 +222,7 @@ import.
 
 **Keycloak is built rather than pulled, so that it carries the telephone
 sign-in.** `deploy/keycloak/phone-sign-in/Dockerfile` builds
-[ADR-302](adr/ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)'s
+[ADR-303](adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)'s
 authenticator in a Maven image pinned by digest, running its unit tests on the
 way, and copies the JAR into the Keycloak image its last `FROM` names: that
 line is Keycloak's pin, which the suites read through
@@ -311,7 +311,7 @@ name. A consumer that wants the platform running and not rebuilt sets
 `docker compose pull`, `docker compose build rabbitmq keycloak` and
 `up --no-build`; the broker and Keycloak are the images it still builds, since
 no pipeline publishes the second
-([ADR-302](adr/ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)) ([ADR-134](adr/ADR-134-each-image-has-a-main-tag-that-names-its-newest-signed-build-and-compose-names-the-image-beside-its-build-1111-adding-to-adr-109.md)).
+([ADR-303](adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)) ([ADR-134](adr/ADR-134-each-image-has-a-main-tag-that-names-its-newest-signed-build-and-compose-names-the-image-beside-its-build-1111-adding-to-adr-109.md)).
 
 The migrator reads §7.1's migrator key, which may issue DDL, and the API reads
 the runtime key and never the migrator's. Locally both resolve to the one `sa`
@@ -759,7 +759,7 @@ var serviceDb = sql.AddDatabase("<Service>");
 var bffDb = sql.AddDatabase("Bff");
 
 // The stock image, a STATED GAP like the broker's: the realm's browser flow
-// holds ADR-302's telephone step, which only the image
+// holds ADR-303's telephone step, which only the image
 // deploy/keycloak/phone-sign-in/Dockerfile builds carries, so a browser
 // sign-in fails here until the resource points at that Dockerfile.
 var keycloak = builder

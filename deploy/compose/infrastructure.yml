@@ -71,7 +71,7 @@ services:
       start_interval: 2s
       retries: 3
 
-  # Built rather than pulled: the image §14.1 pins, with ADR-302's phone
+  # Built rather than pulled: the image §14.1 pins, with ADR-303's phone
   # sign-in authenticator in its providers, from the Dockerfile beside it.
   keycloak:
     build:
@@ -94,7 +94,7 @@ services:
       # Turns on /health/ready, on the management port, which is what the
       # healthcheck below reads. Off by default.
       KC_HEALTH_ENABLED: "true"
-      # ADR-302's provider options: the simulator below and its local key,
+      # ADR-303's provider options: the simulator below and its local key,
       # and +999, the calling code its scripted numbers use and E.164 gives
       # nobody. Plain HTTP is accepted only because this is start-dev.
       KC_SPI_AUTHENTICATOR__PHONE_SIGN_IN__SMS_BASE_URL: "http://sms-simulator/"
@@ -118,7 +118,7 @@ services:
 
   # The SMS provider's neutral protocol, scripted by the number's prefix
   # (sms-simulator/README.md). Here rather than in Notifications' unit since
-  # Keycloak sends sign-in codes through it too (ADR-302). The mappings are the
+  # Keycloak sends sign-in codes through it too (ADR-303). The mappings are the
   # ones the adapters' tests load, the tag is Directory.Packages.props'
   # WireMock.Net pin, which a test holds, and it publishes on loopback alone.
   sms-simulator:

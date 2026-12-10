@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The Keycloak this is compiled against is the Keycloak it is loaded into: an extension built against one and run
- * in another fails only at its first sign-in (ADR-302).
+ * in another fails only at its first sign-in (ADR-303).
  */
 class PinTest {
 

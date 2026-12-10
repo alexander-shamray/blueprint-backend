@@ -5,10 +5,10 @@ using Xunit;
 
 namespace Keycloak.PhoneSignIn.Tests;
 
-/// <summary>ADR-302's two pages, driven as a browser drives them, against the shipped realm.</summary>
+/// <summary>ADR-303's two pages, driven as a browser drives them, against the shipped realm.</summary>
 /// <remarks>
 /// Every test holds a number of its own under +9997, which the simulator accepts and E.164 gives nobody, and the
-/// class sends fewer codes than ADR-302's address limit, since every request here comes from one address.
+/// class sends fewer codes than ADR-303's address limit, since every request here comes from one address.
 /// </remarks>
 [Collection(nameof(PhoneSignInCollection))]
 public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
@@ -197,7 +197,7 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
         page = await browser.PostAsync(page.Action(CodeForm), Form("code", code));
         page.Status.ShouldBe(HttpStatusCode.Found, page.Html);
 
-        // Keycloak's own profile check: a telephone sign-up is asked its names once, and no mailbox (ADR-302).
+        // Keycloak's own profile check: a telephone sign-up is asked its names once, and no mailbox (ADR-303).
         if (page.Location!.AbsolutePath.Contains("required-action", StringComparison.Ordinal))
         {
             page = await browser.GetAsync(page.Location);

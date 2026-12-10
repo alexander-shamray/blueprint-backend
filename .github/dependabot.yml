@@ -100,7 +100,7 @@ updates:
       # Nothing here holds back the collector's -386 tag, read as a build number newer than its release: an
       # ignore's versions take Ruby requirement syntax, which has no wildcard. The mirror's test refuses the bump.
 
-  # ADR-302's Keycloak extension. Its Keycloak modules are provided at the version of the image its Dockerfile's
+  # ADR-303's Keycloak extension. Its Keycloak modules are provided at the version of the image its Dockerfile's
   # last stage pins, which PinTest holds them to, so they move with the docker entry's bump of that image and not
   # on their own. The types are named so that a security update still opens; the rest are build and test tools.
   - package-ecosystem: maven
