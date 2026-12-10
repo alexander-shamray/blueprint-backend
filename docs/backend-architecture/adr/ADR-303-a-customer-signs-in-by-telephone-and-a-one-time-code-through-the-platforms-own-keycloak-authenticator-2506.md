@@ -95,6 +95,12 @@ while an SMS provider is named, a customer signed up by telephone is a contact
 by their proved number, and receives texts and push notices; their mail ends
 `no_mailbox`.
 
+**Note, 2026-12-10.** A send to the number whose code is still inside its
+lifespan, refused by the limits or not accepted by the provider, no longer
+clears that code: the code page returns with the error, and the earlier code
+can still be typed. Any other failed send ends on the number page as before.
+The owner decided it on #2617.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
