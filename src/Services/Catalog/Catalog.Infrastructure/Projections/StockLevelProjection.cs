@@ -2,7 +2,6 @@ using System.Data;
 using Catalog.Application.Products.GetProduct;
 using Common.Application;
 using Common.Contracts.Inventory.V1;
-using Common.Domain;
 using Dapper;
 using V2 = Common.Contracts.Inventory.V2;
 
