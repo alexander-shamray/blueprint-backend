@@ -210,7 +210,7 @@ public sealed class PricingServiceTests(ServiceFixture fixture) : IAsyncLifetime
             + $"ALTER TABLE catalog.Products ADD CONSTRAINT {ProductConfiguration.PublishedHasPrice} "
             + $"CHECK ({ProductConfiguration.PublishedHasPriceSql});"
             + AddProductDraftsAndSuspensions.Covered
-            + AddCategories.Covered);
+            + IncludeQuantityStepInListingIndexes.Covered);
 
     [Fact]
     public async Task A_product_priced_in_another_currency_is_absent_rather_than_zero()

@@ -33,6 +33,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
             PublishedAt       = p.PublishedAt,
             QuantityAvailable = s.QuantityAvailable,
             Unit              = p.Unit,
+            QuantityStep      = p.QuantityStep,
             NetContentAmount  = p.NetContentAmount,
             NetContentUnit    = p.NetContentUnit
 

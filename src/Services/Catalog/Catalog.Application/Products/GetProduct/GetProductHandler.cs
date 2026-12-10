@@ -23,6 +23,7 @@ public sealed class GetProductHandler(IDbConnectionFactory connections, IProduct
             PublishedAt       = p.PublishedAt,
             QuantityAvailable = s.QuantityAvailable,
             Unit              = p.Unit,
+            QuantityStep      = p.QuantityStep,
             NetContentAmount  = p.NetContentAmount,
             NetContentUnit    = p.NetContentUnit,
             Description       = p.Description,

@@ -75,6 +75,11 @@ a searched page applies its cursor and its order in memory and reads its rows
 by one statement whatever its sort and cursor, so a statement per ordering
 and per cursor holds for `GetProductsHandler`'s page with no `q` alone.
 
+**Note, 2026-12-10.** The listing's row reads `QuantityStep` beside `Unit`
+([ADR-311](ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)),
+so the public pair and the category pair include it, and the include lists in
+force for those four are `IncludeQuantityStepInListingIndexes`'.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

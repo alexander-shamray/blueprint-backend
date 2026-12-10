@@ -848,7 +848,10 @@ values) and `Category`, and `ProductCursor` carries all three through
 ([ADR-073](adr/ADR-073-the-product-listing-takes-a-search-and-a-closed-sort-and-its-cursor-carries-both.md),
 [ADR-074](adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md),
 [ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)),
-and its row carries `PricePerKilogramOrLitre` as the page's does. Its page is
+and its row carries `PricePerKilogramOrLitre` and the `Unit` as the page's
+does ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)),
+and the `QuantityStep` a quantity is ordered in
+([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)). Its page is
 `ProductListPage`, which names the query a searched page answered where it
 corrected `Q`, and `GetProductSuggestionsQuery` suggests names for a prefix,
 cut at `GetProductSuggestionsHandler.MaxLimit`

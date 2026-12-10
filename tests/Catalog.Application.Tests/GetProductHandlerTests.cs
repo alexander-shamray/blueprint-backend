@@ -26,7 +26,8 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
         string name,
         IReadOnlyCollection<ProductLocalisation>? localisations = null,
         NetContent? netContent = null,
-        string unit = UnitsOfMeasure.Piece)
+        string unit = UnitsOfMeasure.Piece,
+        decimal step = Product.DefaultQuantityStep)
     {
         Product product = Product.Publish(
             name,
@@ -34,6 +35,7 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
             Money.Of(10m, "EUR"),
             DateTimeOffset.UtcNow,
             unit: unit,
+            quantityStep: step,
             description: localisations is null ? null : "Solid walnut.\nOiled.",
             localisations: localisations);
         if (netContent is not null)
@@ -166,18 +168,20 @@ public sealed class GetProductHandlerTests(ServiceFixture fixture) : IAsyncLifet
     public async Task The_row_carries_the_attributes_and_a_price_per_kilogram_its_cached_price_gives()
     {
         Guid id = await SeedAsync("Walnut oil", netContent: NetContent.Of(250m, NetContent.Gram));
-        Guid byTheKilogram = await SeedAsync("Walnuts", unit: "KGM");
+        Guid byTheKilogram = await SeedAsync("Walnuts", unit: "KGM", step: 0.25m);
         Guid plain = await SeedAsync("Plain");
 
         ProductPageDto product = (await QueryAsync(id)).Value;
 
         product.Unit.ShouldBe(UnitsOfMeasure.Piece);
+        product.QuantityStep.ShouldBe(Product.DefaultQuantityStep);
         product.Brand.ShouldBe("Hollow Oak");
         product.Composition.ShouldBe("Walnut.\nBrass.");
         product.NetContentAmount.ShouldBe(250m);
         product.NetContentUnit.ShouldBe(NetContent.Gram);
         product.ShelfLifeDays.ShouldBe(365);
         product.PricePerKilogramOrLitre.ShouldBe(new PricePerMeasureDto(40m, "EUR", NetContent.Kilogram));
+        (await QueryAsync(byTheKilogram)).Value.QuantityStep.ShouldBe(0.25m);
         (await QueryAsync(byTheKilogram))
             .Value.PricePerKilogramOrLitre.ShouldBe(new PricePerMeasureDto(10m, "EUR", NetContent.Kilogram));
         (await QueryAsync(plain))

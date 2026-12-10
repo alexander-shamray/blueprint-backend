@@ -142,8 +142,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         // The exact seek §6.5's keyset predicate performs, once per ordering ADR-073 admits, in the catalogue and in
         // a category (ADR-298), and once for a seller's own list (ADR-074). Each includes every column its read
-        // takes, written by hand, AddCategories' four and the seller's in AddProductDraftsAndSuspensions:
-        // IncludeProperties cannot name the price's columns (ADR-179).
+        // takes, written by hand, IncludeQuantityStepInListingIndexes' four and the seller's in
+        // AddProductDraftsAndSuspensions: IncludeProperties cannot name the price's columns (ADR-179).
         builder.HasIndex(p => new { p.PublishedAt, p.Id });
         builder.HasIndex(p => new { p.Name, p.Id });
         builder.HasIndex(p => new { p.Category, p.PublishedAt, p.Id });
