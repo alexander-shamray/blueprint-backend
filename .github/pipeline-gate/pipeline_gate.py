@@ -1419,7 +1419,7 @@ def _false_on_a_pull_request(expression: str, ref_decides: bool) -> bool:
 
 
 # The one grant admitted beside a checkout (ADR-310): the managed `gates` job posts each gate's verdict as a
-# commit status, and runs none of the branch's code but the bootstrap judge the harness already accepts.
+# commit status, and runs none of the branch's code but the bootstrap judge a gate's README states.
 POSTED_VERDICTS = ("gates.yml", "gates", ["statuses: write"])
 
 
