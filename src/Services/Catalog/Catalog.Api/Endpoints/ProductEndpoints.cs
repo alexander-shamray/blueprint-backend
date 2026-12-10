@@ -4,6 +4,7 @@ using Catalog.Application.Products.DraftProduct;
 using Catalog.Application.Products.GetOwnProduct;
 using Catalog.Application.Products.GetOwnProducts;
 using Catalog.Application.Products.GetProduct;
+using Catalog.Application.Products.GetProductSuggestions;
 using Catalog.Application.Products.GetProducts;
 using Catalog.Application.Products.IdentifyProduct;
 using Catalog.Application.Products.PublishDraft;
@@ -332,7 +333,7 @@ public static class ProductEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetOwnProduct");
 
-        // CursorPage, not Result (§6.2), so ToHttpResult has no part here; GetProductsValidator's 400 is thrown.
+        // ProductListPage, not Result (§6.2), so ToHttpResult has no part here; GetProductsValidator's 400 is thrown.
         group
             .MapGet(
                 "/",
@@ -345,7 +346,7 @@ public static class ProductEndpoints
                     CancellationToken ct,
                     int limit = 20) =>
                 {
-                    CursorPage<ProductSummaryDto> page =
+                    ProductListPage page =
                         await dispatcher.QueryAsync(new GetProductsQuery(cursor, limit, q, sort, category), ct);
 
                     return Results.Ok(page);
@@ -353,6 +354,23 @@ public static class ProductEndpoints
             // Anonymous, as §10.2's catalog-public route specifies, and stated because the group fails closed.
             .AllowAnonymous()
             .WithName("GetProducts");
+
+        // ADR-312's names for what a shopper has typed so far, anonymous on the listing's own route (§10.2). An
+        // omitted limit arrives null rather than as a default, which would compile a delegate type into the global
+        // namespace, past what §4.2's exemption for the composition root covers.
+        group
+            .MapGet(
+                "/suggestions",
+                async (string? q, int? limit, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    ProductSuggestionsDto suggestions =
+                        await dispatcher.QueryAsync(new GetProductSuggestionsQuery(q, limit), ct);
+
+                    return Results.Ok(suggestions);
+                })
+            .AllowAnonymous()
+            .Produces<ProductSuggestionsDto>()
+            .WithName("GetProductSuggestions");
 
         // The listing's row with the product's text (ADR-284), and its anonymity (§6.5, §10.2); the metadata is what
         // puts the 404 in the document.
