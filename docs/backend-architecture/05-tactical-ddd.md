@@ -272,9 +272,21 @@ public sealed class Order : AggregateRoot<OrderId>
                 Id, CustomerId, reference, ShippingAddress, Total, SnapshotLines(), ErasedUnder, now));
     }
 
+    // Ends the time the order's content may change, and despatch waits on it (ADR-314).
+    // Convergent, so a repeated command, or one behind the despatch, changes nothing.
+    public void MarkPacked(DateTimeOffset now)
+    {
+        if (Status is OrderStatus.Packed or OrderStatus.Shipped or OrderStatus.Delivered)
+            return;
+
+        EnsureStatus(OrderStatus.Confirmed);
+        Status = OrderStatus.Packed;
+        Raise(new OrderPackedDomainEvent(Id, Total, SnapshotLines(), ErasedUnder, now));
+    }
+
     public void MarkShipped(TrackingNumber tracking, DateTimeOffset now)
     {
-        EnsureStatus(OrderStatus.Confirmed);
+        EnsureStatus(OrderStatus.Packed);
         Status = OrderStatus.Shipped;
         Raise(new OrderShippedDomainEvent(Id, CustomerId, tracking, now));
     }
@@ -430,6 +442,13 @@ public sealed record OrderConfirmedDomainEvent(
     IReadOnlyList<Guid> ErasedUnder,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
+public sealed record OrderPackedDomainEvent(
+    OrderId OrderId,
+    Money Total,
+    IReadOnlyList<OrderLineSnapshot> Lines,
+    IReadOnlyList<Guid> ErasedUnder,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
 public sealed record OrderStockConfirmedDomainEvent(
     OrderId OrderId,
     Money Total,
@@ -450,7 +469,7 @@ public sealed record OrderCancelledDomainEvent(
     DateTimeOffset OccurredAt) : IDomainEvent;
 ```
 
-All five name the identifier `OrderId`, not `Id`. The projection in §6.6 reads
+Every one names the identifier `OrderId`, not `Id`. The projection in §6.6 reads
 `e.OrderId` across every handler, so one record calling it something else would
 break only that handler — the kind of divergence a positional `Raise(Id, …)`
 call site hides completely.

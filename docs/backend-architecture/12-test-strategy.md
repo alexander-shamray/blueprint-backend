@@ -315,6 +315,7 @@ internal static class OrderBuilder
     {
         Order order = AwaitingPayment();
         order.ConfirmPayment(PaymentReference.Of("test-ref"), DefaultNow);
+        order.MarkPacked(DefaultNow);
         order.MarkShipped(TrackingNumber.Of("TRK1"), DefaultNow);
         return order;
     }

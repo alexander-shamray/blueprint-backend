@@ -39,6 +39,19 @@ internal sealed class OrderingContracts : ContractContext
             ErasedUnder = [Request]
         },
         [typeof(ConfirmedLine)] = () => new ConfirmedLine(Line, Product, "KGM", 1.25m, 499.99m),
+        [typeof(OrderPacked)] = () => new OrderPacked
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Revision = 0,
+            TotalAmount = 624.99m,
+            Currency = "EUR",
+            Lines = [new PackedLine(Line, Product, "KGM", 1.25m, 1.25m, 499.99m)],
+            ErasedUnder = [Request]
+        },
+        [typeof(PackedLine)] = () => new PackedLine(Line, Product, "KGM", 1.25m, 1.25m, 499.99m),
         [typeof(OrderCancelled)] = () => new OrderCancelled
         {
             MessageId = Message,
@@ -53,6 +66,7 @@ internal sealed class OrderingContracts : ContractContext
         [typeof(CancelOrder)] = () => new CancelOrder(Order, CancelReasons.OutOfStock),
         [typeof(ConfirmOrder)] = () => new ConfirmOrder(Order, "psp_ref_9f21"),
         [typeof(MarkOrderShipped)] = () => new MarkOrderShipped(Order, "TRK-99182"),
+        [typeof(MarkOrderPacked)] = () => new MarkOrderPacked(Order),
         [typeof(FlagOrderForReview)] = () =>
             new FlagOrderForReview(Order, ReviewReasons.NotDespatched)
     };
@@ -71,13 +85,15 @@ internal sealed class OrderingContracts : ContractContext
         typeof(CancelOrder),
         typeof(ConfirmOrder),
         typeof(MarkOrderShipped),
+        typeof(MarkOrderPacked),
         typeof(FlagOrderForReview)
     ];
 
     public override Type[] EventPayloads =>
     [
         typeof(PlacedLine),         // OrderPlaced — exempt, only an event reaches it
-        typeof(ConfirmedLine)       // OrderConfirmed — the same
+        typeof(ConfirmedLine),      // OrderConfirmed — the same
+        typeof(PackedLine)          // OrderPacked — the same
     ];
 
     public override (Type Contract, string Member)[] ApprovedCommandMembers =>
@@ -88,6 +104,7 @@ internal sealed class OrderingContracts : ContractContext
         (typeof(ConfirmOrder), "PaymentReference"),
         (typeof(MarkOrderShipped), "OrderId"),
         (typeof(MarkOrderShipped), "TrackingNumber"),
+        (typeof(MarkOrderPacked), "OrderId"),
         (typeof(FlagOrderForReview), "OrderId"),
         (typeof(FlagOrderForReview), "Reason")
     ];

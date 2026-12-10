@@ -42,7 +42,7 @@ public class OutboxSerialisationTests
     }
 
     [Fact]
-    public void All_five_domain_events_are_stageable()
+    public void Every_domain_event_is_stageable()
     {
         // The loop above is vacuous on an empty map, and naming each makes an added event fail until named here.
         using ServiceProvider provider = Registered();
@@ -52,6 +52,7 @@ public class OutboxSerialisationTests
                 typeof(OrderPlacedDomainEvent),
                 typeof(OrderStockConfirmedDomainEvent),
                 typeof(OrderConfirmedDomainEvent),
+                typeof(OrderPackedDomainEvent),
                 typeof(OrderShippedDomainEvent),
                 typeof(OrderCancelledDomainEvent)
             ],
@@ -187,6 +188,8 @@ public class OutboxSerialisationTests
                 Lines,
                 [],
                 Raised),
+            [typeof(OrderPackedDomainEvent)] =
+                new OrderPackedDomainEvent(Order, Total, Lines, [Guid.CreateVersion7()], Raised),
             [typeof(OrderShippedDomainEvent)] =
                 new OrderShippedDomainEvent(Order, Customer, TrackingNumber.Of("TRK-1"), Raised),
             [typeof(OrderCancelledDomainEvent)] =

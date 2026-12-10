@@ -89,6 +89,30 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
         (await StatusAsync(order)).ShouldBe(nameof(OrderStatus.Shipped), "an older event never moves the status back");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_packing_in_its_confirmations_own_instant_is_the_status_in_either_order(bool packedFirst)
+    {
+        // With the step off both come from one unit of work and one clock read (ADR-314), and the lane is unordered.
+        OrderId order = new(Guid.CreateVersion7());
+        DateTimeOffset at = Placed.AddMinutes(3);
+        OrderPackedDomainEvent packed = new(
+            order,
+            Money.Of(19.99m, "EUR"),
+            [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 1, Money.Of(19.99m, "EUR"))],
+            [],
+            at);
+
+        await ProjectAsync(order, PlacedEvent(order));
+        object[] pair = packedFirst ? [packed, ConfirmedEvent(order, at)] : [ConfirmedEvent(order, at), packed];
+        await ProjectAsync(order, pair[0]);
+        await ProjectAsync(order, pair[1]);
+
+        (await StatusAsync(order)).ShouldBe(nameof(OrderStatus.Packed));
+        Recorded("orders.fulfilment.duration").ShouldBe([(180d, null)], "the confirmation's instant is still recorded");
+    }
+
     [Fact]
     public async Task A_placement_projected_after_its_orders_erasure_does_not_bring_the_buyer_back()
     {
@@ -136,6 +160,30 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
 
     private (double Value, string? Tag)[] Recorded(string instrument) =>
         [.. _recorded.Where(r => r.Instrument == instrument).Select(r => (r.Value, r.Tag))];
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_despatch_in_its_packings_own_instant_is_the_status_in_either_order(bool packedFirst)
+    {
+        // A despatch packs a Confirmed order in one unit of work and one clock read (ADR-314).
+        OrderId order = new(Guid.CreateVersion7());
+        DateTimeOffset at = Placed.AddHours(2);
+        OrderPackedDomainEvent packed = new(
+            order,
+            Money.Of(19.99m, "EUR"),
+            [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 1, Money.Of(19.99m, "EUR"))],
+            [],
+            at);
+        OrderShippedDomainEvent shipped = new(order, Customer(order), TrackingNumber.Of("TRK-1"), at);
+
+        await ProjectAsync(order, PlacedEvent(order));
+        await ProjectAsync(order, ConfirmedEvent(order, Placed.AddMinutes(3)));
+        await ProjectAsync(order, packedFirst ? packed : shipped);
+        await ProjectAsync(order, packedFirst ? shipped : packed);
+
+        (await StatusAsync(order)).ShouldBe(nameof(OrderStatus.Shipped));
+    }
 
     private async Task ProjectAsync(OrderId order, params object[] events)
     {

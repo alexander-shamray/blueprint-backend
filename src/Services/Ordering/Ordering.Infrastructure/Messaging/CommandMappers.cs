@@ -6,8 +6,10 @@ using Ordering.Application.Orders;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.ConfirmOrder;
 using Ordering.Application.Orders.FlagOrderForReview;
+using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.MarkOrderShipped;
 using Ordering.Domain.Orders;
+using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
 
 namespace Ordering.Infrastructure.Messaging;
 
@@ -68,6 +70,13 @@ public sealed class MarkOrderShippedMapper : ICommandMessageMapper<MarkOrderShip
             throw new ContractMappingException($"Unusable tracking number on {nameof(MarkOrderShipped)}.", e);
         }
     }
+}
+
+/// <inheritdoc cref="CancelOrderMapper"/>
+public sealed class MarkOrderPackedMapper
+    : ICommandMessageMapper<MarkOrderPacked, MarkOrderPackedCommand>
+{
+    public MarkOrderPackedCommand Map(MarkOrderPacked message) => new(message.OrderId);
 }
 
 /// <inheritdoc cref="CancelOrderMapper"/>

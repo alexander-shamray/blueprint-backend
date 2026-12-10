@@ -119,6 +119,13 @@ public static class DependencyInjection
         // §8's two connections, read eagerly, so a missing key stops the host.
         services.AddRedisConnections(configuration);
 
+        // Whether a confirmed order waits for MarkOrderPacked, unset being off (ADR-314); handed over as the value,
+        // since §4.2's list keeps Microsoft.Extensions.Options out of Application.
+        services
+            .AddOptions<OrderFulfilmentOptions>()
+            .Bind(configuration.GetSection(OrderFulfilmentOptions.SectionName));
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderFulfilmentOptions>>().Value);
+
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 
