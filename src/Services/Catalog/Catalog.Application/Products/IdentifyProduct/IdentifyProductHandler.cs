@@ -12,6 +12,10 @@ public sealed class IdentifyProductHandler(IProductRepository products, ICurrent
 {
     public async Task<Result> HandleAsync(IdentifyProductCommand command, CancellationToken ct)
     {
+        // Before the load, as a gallery set (ADR-300): a draft's barcodes can change with its row version unchecked,
+        // and two such writes would merge their sets (ADR-283).
+        await products.LockAsync(new ProductId(command.ProductId), ct);
+
         Result<Product> loaded = await ProductOwnership.WritableAsync(products, currentUser, command.ProductId, ct);
         if (loaded.IsFailure)
             return Result.Failure(loaded.Error);
