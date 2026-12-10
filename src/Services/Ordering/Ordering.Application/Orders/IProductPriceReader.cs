@@ -10,8 +10,11 @@ namespace Ordering.Application.Orders;
 /// </remarks>
 public interface IProductPriceReader
 {
-    Task<IReadOnlyDictionary<ProductId, Money>> GetAsync(
+    Task<IReadOnlyDictionary<ProductId, PricedProduct>> GetAsync(
         IReadOnlyCollection<ProductId> productIds,
         string currency,
         CancellationToken ct);
 }
+
+/// <summary>A product's price, and the unit and step a quantity of it is judged in (ADR-268, ADR-311).</summary>
+public sealed record PricedProduct(Money UnitPrice, string Unit, decimal QuantityStep);

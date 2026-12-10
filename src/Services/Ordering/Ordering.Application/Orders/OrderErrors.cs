@@ -42,4 +42,10 @@ public static class OrderErrors
     // and not something the caller phrased wrongly.
     public static Error ProductsUnavailable(IReadOnlyList<ProductId> missing) =>
         Error.Rule("order.products_unavailable", $"No price for {missing.Count} product(s).");
+
+    // 422 for the same reason: the step is the product's, which the validator cannot see (ADR-311).
+    public static Error QuantitiesOffStep(IReadOnlyList<ProductId> offStep) =>
+        Error.Rule(
+            "order.quantity_off_step",
+            $"{offStep.Count} product(s) ordered in a quantity that is not a multiple of the product's step.");
 }

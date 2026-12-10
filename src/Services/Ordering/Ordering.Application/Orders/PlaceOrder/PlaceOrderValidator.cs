@@ -27,21 +27,22 @@ public sealed class PlaceOrderValidator : AbstractValidator<PlaceOrderCommand>
         {
             item.RuleFor(i => i.ProductId).NotEmpty();
 
-            // GreaterThanOrEqualTo, since MinQuantity is the smallest quantity a line may carry (ADR-045).
+            // Above zero, not one: the smallest quantity is the product's step, which the handler judges (ADR-311).
             item
                 .RuleFor(i => i.Quantity)
-                .GreaterThanOrEqualTo(OrderLimits.MinQuantity)
+                .GreaterThan(0m)
                 .LessThanOrEqualTo(OrderLimits.MaxQuantity);
         });
 
-        // Again over the merged quantity, since Order.AddLine merges a repeated product (ADR-045). Summed as long,
-        // as Enumerable.Sum over int is checked and would throw before RuleForEach reports (§6.4).
+        // Again over the merged quantity, since Order.AddLine merges a repeated product (ADR-045). Only over lines
+        // in bounds, as a decimal Sum throws past its range before RuleForEach reports (§6.4).
         RuleFor(x => x.Items)
             .Must(items => items
                 .GroupBy(i => i.ProductId)
-                .All(product => product.Sum(i => (long)i.Quantity) <= OrderLimits.MaxQuantity))
+                .All(product => product.Sum(i => i.Quantity) <= OrderLimits.MaxQuantity))
             .WithMessage($"An order cannot contain more than {OrderLimits.MaxQuantity} of one product.")
-            .When(x => x.Items is not null && x.Items.All(i => i is not null));
+            .When(x => x.Items is not null
+                && x.Items.All(i => i is not null && i.Quantity > 0 && i.Quantity <= OrderLimits.MaxQuantity));
 
         // The address as a whole first, or a null member would produce a failure for each of its parts.
         RuleFor(x => x.ShippingAddress).NotNull();

@@ -18,9 +18,10 @@ public sealed class ReserveStockValidator : AbstractValidator<ReserveStockComman
             .WithMessage("A product appears at most once.");
         RuleForEach(c => c.Lines).ChildRules(line =>
         {
+            // Above zero rather than one: a measured product's step is a fraction (ADR-311).
             line
                 .RuleFor(l => l.Quantity)
-                .GreaterThanOrEqualTo(OrderLimits.MinQuantity)
+                .GreaterThan(0m)
                 .LessThanOrEqualTo(OrderLimits.MaxQuantity);
         });
     }

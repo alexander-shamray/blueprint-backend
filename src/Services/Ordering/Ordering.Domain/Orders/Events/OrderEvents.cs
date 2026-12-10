@@ -4,7 +4,13 @@ using Ordering.Domain.Common;
 namespace Ordering.Domain.Orders.Events;
 
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
-public sealed record OrderLineSnapshot(OrderLineId LineId, ProductId ProductId, decimal Quantity, Money UnitPrice);
+/// <remarks><paramref name="Unit"/> last and defaulted: an outbox row older than it held a piece (ADR-311).</remarks>
+public sealed record OrderLineSnapshot(
+    OrderLineId LineId,
+    ProductId ProductId,
+    decimal Quantity,
+    Money UnitPrice,
+    string Unit = UnitsOfMeasure.Piece);
 
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,

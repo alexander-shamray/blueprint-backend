@@ -9,6 +9,9 @@ namespace Web.Bff.Endpoints;
 /// <summary>The checkout screen, and the only thing in this host that spends §9.7's hop budget.</summary>
 public static class CheckoutEndpoints
 {
+    /// <summary>The 422's code: a line's quantity is not a multiple of its product's step (ADR-311).</summary>
+    public const string QuantityOffStepCode = "quote.quantity_off_step";
+
     public static void MapCheckoutEndpoints(this IEndpointRouteBuilder app)
     {
         RouteGroupBuilder group = app
@@ -31,7 +34,7 @@ public static class CheckoutEndpoints
                     await validator.ValidateAndThrowAsync(request, ct);
 
                     // Merged by product, as the order merges the same basket (ADR-045); the reply shows the sum.
-                    Dictionary<Guid, int> quantities = [];
+                    Dictionary<Guid, decimal> quantities = [];
                     foreach (QuoteRequestLine line in request.Lines)
                         quantities[line.ProductId] = quantities.GetValueOrDefault(line.ProductId) + line.Quantity;
 
@@ -44,6 +47,7 @@ public static class CheckoutEndpoints
                     GetPricesReply reply = await pricing.GetPricesAsync(pricesRequest, cancellationToken: ct);
 
                     List<QuoteLine> lines = new(reply.Price.Count);
+                    List<OffStepLine> offStep = [];
 
                     // The reply is checked against the question rather than trusted to have answered it (§9.7).
                     HashSet<Guid> outstanding = [.. requested];
@@ -93,8 +97,16 @@ public static class CheckoutEndpoints
                                 "in a way only the arithmetic shows.");
                         }
 
+                        // Absent is a Catalog older than the fields, whose every product is a piece (pricing.proto).
+                        string unit = price.HasUnit ? price.Unit : UnitsOfMeasure.Piece;
+                        decimal step = price.HasQuantityStep ? StepOf(price) : 1m;
+
+                        // Each requested line, as PlaceOrder judges them, so the quote refuses what the order will.
+                        if (request.Lines.Any(line => line.ProductId == pricedProduct && line.Quantity % step != 0))
+                            offStep.Add(new OffStepLine(pricedProduct, unit, step));
+
                         // Keyed by the id the reply named, never by position: Catalog may answer in any order.
-                        int quantity = quantities[pricedProduct];
+                        decimal quantity = quantities[pricedProduct];
 
                         lines.Add(
                             new QuoteLine(
@@ -102,7 +114,23 @@ public static class CheckoutEndpoints
                                 price.Name,
                                 amount,
                                 quantity,
-                                LineAmount.Of(amount, quantity, request.Currency)));
+                                LineAmount.Of(amount, quantity, request.Currency),
+                                unit,
+                                step));
+                    }
+
+                    // 422, not 400: the request was well-formed, and only Catalog's reply holds the step.
+                    if (offStep.Count > 0)
+                    {
+                        return Results.Problem(
+                            detail: "A quantity is not a multiple of its product's step. Send each product's " +
+                                    "quantity in the steps this reply names.",
+                            statusCode: StatusCodes.Status422UnprocessableEntity,
+                            extensions: new Dictionary<string, object?>
+                            {
+                                ["code"] = QuantityOffStepCode,
+                                ["offStep"] = offStep
+                            });
                     }
 
                     HashSet<Guid> priced = [.. lines.Select(line => line.ProductId)];
@@ -120,4 +148,25 @@ public static class CheckoutEndpoints
             .RetrySafe(RetrySafety.ReadOnly)
             .WithName("Quote");
     }
+
+    /// <summary>The step as pricing.proto writes it; one that is no positive decimal is a contract violation.</summary>
+    private static decimal StepOf(ProductPrice price)
+    {
+        if (!decimal.TryParse(
+                price.QuantityStep,
+                NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture,
+                out decimal step)
+            || step <= 0)
+        {
+            throw new InvalidOperationException(
+                $"Catalog answered '{price.QuantityStep}' as the quantity step of product {price.ProductId}, " +
+                "which is not the positive decimal pricing.proto specifies.");
+        }
+
+        return step;
+    }
+
+    /// <summary>A product the request asked for in a quantity off its step, and the step it is sold in.</summary>
+    private sealed record OffStepLine(Guid ProductId, string Unit, decimal QuantityStep);
 }

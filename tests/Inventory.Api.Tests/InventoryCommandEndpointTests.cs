@@ -223,7 +223,7 @@ public sealed class InventoryCommandEndpointTests(ServiceFixture fixture) : IAsy
 
     [Theory]
     [InlineData(0, false, 1)]
-    [InlineData(OrderLimits.MaxQuantity + 1, false, 1)]
+    [InlineData((int)OrderLimits.MaxQuantity + 1, false, 1)]
     [InlineData(1, true, 1)]
     [InlineData(1, false, OrderLimits.MaxLines + 1)]
     public async Task A_malformed_reserve_is_a_contract_fault_and_is_not_retried(

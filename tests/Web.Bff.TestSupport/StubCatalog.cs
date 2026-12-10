@@ -32,6 +32,9 @@ public sealed class StubCatalog : IAsyncLifetime
     /// <summary>Prices by product id, each in its own currency as Catalog stores them.</summary>
     public ConcurrentDictionary<Guid, (string Name, decimal Amount, string Currency)> Prices { get; } = new();
 
+    /// <summary>A unit and step to answer a product with; one absent here gets neither, as a piece.</summary>
+    public ConcurrentDictionary<Guid, (string Unit, string Step)> Units { get; } = new();
+
     /// <summary>Statuses to fail the next calls with, one per call, before answering normally.</summary>
     public ConcurrentQueue<StatusCode> FailNextWith { get; } = new();
 
@@ -166,7 +169,7 @@ public sealed class StubCatalog : IAsyncLifetime
                 if (!string.Equals(price.Currency, request.Currency, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                reply.Price.Add(new ProductPrice
+                ProductPrice answer = new()
                 {
                     ProductId = stub.BracedIds ? productId.ToString("B") : id,
                     Name = price.Name,
@@ -174,7 +177,15 @@ public sealed class StubCatalog : IAsyncLifetime
                     Amount = stub.RawAmount ?? price.Amount.ToString("F4", CultureInfo.InvariantCulture),
                     // The stored spelling, as Catalog answers a "gbp" request "GBP".
                     Currency = stub.RawCurrency ?? price.Currency
-                });
+                };
+
+                if (stub.Units.TryGetValue(productId, out (string Unit, string Step) measure))
+                {
+                    answer.Unit = measure.Unit;
+                    answer.QuantityStep = measure.Step;
+                }
+
+                reply.Price.Add(answer);
             }
 
             stub._replies.Enqueue(reply);

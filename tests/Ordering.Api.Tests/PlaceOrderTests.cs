@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -160,6 +161,62 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
 
         using JsonDocument payload = JsonDocument.Parse(placed.Payload);
         payload.RootElement.GetProperty(nameof(OrderPlaced.TotalAmount)).GetDecimal().ShouldBe(total);
+    }
+
+    [Fact]
+    public async Task A_measured_product_is_ordered_in_its_steps_and_its_unit_reaches_the_line_and_the_wire()
+    {
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 12.40m, "EUR");
+        await SeedUnitAsync(product, "KGM", 0.25m);
+
+        HttpResponseMessage response = await PlaceAsync(product, quantity: 1.75m);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        Guid id = await IdOfAsync(response);
+        (await fixture.ScalarAsync<string>("SELECT Value = Unit FROM ordering.OrderLines WHERE OrderId = {0}", id))
+            .ShouldBe("KGM");
+
+        OutboxMessage placed = (await fixture.OutboxAsync())
+            .Where(r => r.Lane == OutboxLane.Broker)
+            .ShouldHaveSingleItem();
+        using JsonDocument payload = JsonDocument.Parse(placed.Payload);
+        JsonElement line = payload.RootElement.GetProperty(nameof(OrderPlaced.Lines))[0];
+        line.GetProperty(nameof(PlacedLine.Unit)).GetString().ShouldBe("KGM");
+        line.GetProperty(nameof(PlacedLine.Quantity)).GetDecimal().ShouldBe(1.75m);
+        // 12.40 times 1.75 is 21.70 exactly, so the total is LineAmount's and not a rounding accident.
+        payload.RootElement.GetProperty(nameof(OrderPlaced.TotalAmount)).GetDecimal().ShouldBe(21.70m);
+    }
+
+    [Theory]
+    [InlineData("1.1")]
+    [InlineData("0.3")]
+    public async Task A_quantity_off_the_products_step_is_refused_as_a_rule(string quantity)
+    {
+        // 422, not 400: the request is well-formed, and only the projection holds the step (ADR-311).
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 12.40m, "EUR");
+        await SeedUnitAsync(product, "KGM", 0.25m);
+
+        HttpResponseMessage response =
+            await PlaceAsync(product, quantity: decimal.Parse(quantity, CultureInfo.InvariantCulture));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .ShouldContain("order.quantity_off_step");
+        (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM ordering.Orders")).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_product_with_no_unit_row_is_a_piece_and_refuses_a_fraction()
+    {
+        // Every product published before the unit table was, whose publication wrote no row (ADR-311).
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 5m, "EUR");
+
+        HttpResponseMessage response = await PlaceAsync(product, quantity: 1.5m);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
     }
 
     [Fact]
@@ -458,7 +515,7 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
     /// <summary>A fresh <c>CommandId</c> unless the test pins one, since a repeated id is a retry (§8.5).</summary>
     private Task<HttpResponseMessage> PlaceAsync(
         Guid product,
-        int quantity = 1,
+        decimal quantity = 1,
         string currency = "EUR",
         Guid? commandId = null,
         Guid? caller = null,
@@ -490,6 +547,16 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
 
     private static async Task<Guid> IdOfAsync(HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+
+    private Task SeedUnitAsync(Guid product, string unit, decimal step) =>
+        fixture.ExecuteAsync(
+            """
+            INSERT INTO ordering.ProductUnits (ProductId, Unit, QuantityStep, QuantityTolerance)
+            VALUES ({0}, {1}, {2}, 0);
+            """,
+            product,
+            unit,
+            step);
 
     private Task SeedPriceAsync(Guid product, decimal amount, string currency, bool available = true) =>
         fixture.ExecuteAsync(

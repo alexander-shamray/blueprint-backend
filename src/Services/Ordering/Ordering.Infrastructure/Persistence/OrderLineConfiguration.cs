@@ -1,3 +1,4 @@
+using Common.Domain;
 using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -25,6 +26,12 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
             .HasConversion(id => id.Value, value => new ProductId(value));
 
         builder.Property(l => l.Quantity).HasQuantityPrecision();
+
+        // The piece every line older than the column is, as Catalog's own column defaults (ADR-268, ADR-311).
+        builder
+            .Property(l => l.Unit)
+            .HasMaxLength(3)
+            .HasDefaultValue(UnitsOfMeasure.Piece);
 
         // Value object mapped as a complex type — columns on the same table,
         // no identity, exactly matching the domain semantics (§7.2).

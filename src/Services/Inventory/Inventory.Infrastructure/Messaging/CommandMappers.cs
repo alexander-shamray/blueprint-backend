@@ -23,7 +23,7 @@ public sealed class ReserveStockMapper : ICommandMessageMapper<ReserveStock, Res
             throw new ContractMappingException($"A null line on {nameof(ReserveStock)}.");
 
         // Finer than the column holds is refused too: SQL Server would round it and say nothing (ADR-268, ADR-282).
-        if (message.Lines.Any(l => l.Quantity < OrderLimits.MinQuantity
+        if (message.Lines.Any(l => l.Quantity <= 0m
                 || l.Quantity > OrderLimits.MaxQuantity
                 || decimal.Round(l.Quantity, UnitsOfMeasure.MaxDecimalPlaces) != l.Quantity))
         {
