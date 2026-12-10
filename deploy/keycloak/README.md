@@ -174,9 +174,10 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   `ALTERNATIVE`, at a priority below its one `forms` subflow's
   (`check_phone_step`). A required step would put every password customer
   through the telephone, and one after the forms would never be asked for.
-  The local realm must hold it, since the stack ships the extension; a
-  deployed realm need not, and `read_admin.py` fetches no flows, so the check
-  judges an exported realm alone.
+  The local realm must carry its flows and hold the step, since the stack
+  ships the extension; a deployed realm need not, and `read_admin.py` fetches
+  no flows, so the check judges a deployed realm's flows only where an export
+  carries them.
 
 ## What it does not check
 
