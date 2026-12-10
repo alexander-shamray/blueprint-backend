@@ -234,7 +234,7 @@ final class PhoneSignInAuthenticator implements Authenticator {
 
             // A code by SMS must not stand in for a factor the holder chose beside their password (ADR-303).
             if (user.credentialManager().getStoredCredentialsStream()
-                    .anyMatch(credential -> !PasswordCredentialModel.TYPE.equals(credential.getType()))) {
+                    .anyMatch(credential -> isSecondFactor(credential.getType()))) {
                 context.getEvent().user(user).error("phone_sign_in_second_factor");
                 context.challenge(numberPage(context, number, "phoneSignInSecondFactor"));
                 return;
@@ -358,5 +358,10 @@ final class PhoneSignInAuthenticator implements Authenticator {
 
     @Override
     public void close() {
+    }
+
+    /** A credential the holder chose beside the password, which a history policy also stores as credentials. */
+    static boolean isSecondFactor(String type) {
+        return !PasswordCredentialModel.TYPE.equals(type) && !PasswordCredentialModel.PASSWORD_HISTORY.equals(type);
     }
 }
