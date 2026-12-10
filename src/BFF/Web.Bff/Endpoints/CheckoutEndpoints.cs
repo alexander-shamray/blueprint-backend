@@ -12,6 +12,9 @@ public static class CheckoutEndpoints
     /// <summary>The 422's code: a line's quantity is not a multiple of its product's step (ADR-311).</summary>
     public const string QuantityOffStepCode = "quote.quantity_off_step";
 
+    /// <summary>The 422's code: a priced line's amount rounds to nothing, which the order refuses (ADR-311).</summary>
+    public const string QuantityBelowMinorUnitCode = "quote.quantity_below_minor_unit";
+
     public static void MapCheckoutEndpoints(this IEndpointRouteBuilder app)
     {
         RouteGroupBuilder group = app
@@ -48,6 +51,7 @@ public static class CheckoutEndpoints
 
                     List<QuoteLine> lines = new(reply.Price.Count);
                     List<OffStepLine> offStep = [];
+                    List<Guid> costless = [];
 
                     // The reply is checked against the question rather than trusted to have answered it (§9.7).
                     HashSet<Guid> outstanding = [.. requested];
@@ -107,6 +111,10 @@ public static class CheckoutEndpoints
 
                         // Keyed by the id the reply named, never by position: Catalog may answer in any order.
                         decimal quantity = quantities[pricedProduct];
+                        decimal lineTotal = LineAmount.Of(amount, quantity, request.Currency);
+
+                        if (amount > 0 && lineTotal == 0)
+                            costless.Add(pricedProduct);
 
                         lines.Add(
                             new QuoteLine(
@@ -114,7 +122,7 @@ public static class CheckoutEndpoints
                                 price.Name,
                                 amount,
                                 quantity,
-                                LineAmount.Of(amount, quantity, request.Currency),
+                                lineTotal,
                                 unit,
                                 step));
                     }
@@ -130,6 +138,18 @@ public static class CheckoutEndpoints
                             {
                                 ["code"] = QuantityOffStepCode,
                                 ["offStep"] = offStep
+                            });
+                    }
+
+                    if (costless.Count > 0)
+                    {
+                        return Results.Problem(
+                            detail: "A quantity is too small to cost anything at its product's price.",
+                            statusCode: StatusCodes.Status422UnprocessableEntity,
+                            extensions: new Dictionary<string, object?>
+                            {
+                                ["code"] = QuantityBelowMinorUnitCode,
+                                ["products"] = costless
                             });
                     }
 
