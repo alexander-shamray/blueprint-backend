@@ -246,6 +246,9 @@ jobs:
       - name: A pull request skips the stages only for a change none of them reads
         run: python .github/pipeline-gate/pipeline_gate.py code
 
+      - name: A change to a workflow runs the workflow lint
+        run: python .github/pipeline-gate/pipeline_gate.py lint
+
       - name: A test run that ignores the no-tests exit is one the stage gate counts
         run: python .github/pipeline-gate/pipeline_gate.py runs
 
