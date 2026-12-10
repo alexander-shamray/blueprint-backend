@@ -183,7 +183,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_search_finds_a_name_through_a_typo_the_other_layout_and_the_other_script()
     {
-        // ADR-306: each of the three is a reading of one word, and the listing's sort still orders what they find.
+        // ADR-306: each of the three is a reading of one word.
         await SeedAsync(
             ("Walnut desk lamp", Base),
             ("Молоко 3,2%", Base.AddMinutes(1)),
