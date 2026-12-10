@@ -1359,8 +1359,11 @@ set it after publication
 closed sort, and its cursor carries both**
 ([ADR-073](adr/ADR-073-the-product-listing-takes-a-search-and-a-closed-sort-and-its-cursor-carries-both.md);
 [E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)).
-`GetProductsQuery` adds `Q`, a contains-match on the name in which the
-caller's text is never a pattern, and `Sort`, one of `ProductSort`'s values.
+`GetProductsQuery` adds `Q`, matched against the names of the listed
+products by an index in each replica's memory that a typo, the other keyboard
+layout and the other script do not defeat, and brought up to date by each
+search ([ADR-306](adr/ADR-306-the-product-search-is-an-in-memory-index-in-each-catalog-replica-2500.md)),
+and `Sort`, one of `ProductSort`'s values.
 A sort key that is not one instant does not fit `Cursor.Encode`, so
 `ProductCursor` lays out its own payload and makes it opaque through
 `Cursor.Wrap`; it holds the ordering and the search beside the seek, and
@@ -1368,13 +1371,14 @@ A sort key that is not one instant does not fit `Cursor.Encode`, so
 reading it as a position in this one. The cursor stays opaque, as the
 decision above says. What it does not imply is a single ordering: there is
 one per sort, each with its keyset index, and none by price, since each
-product keeps its own currency. A search that matches nothing reads every
-row, whatever its length, so `Q` has no minimum, and the gateway's anonymous
-budget is what bounds how often a caller asks
+product keeps its own currency. A page reads only the rows the search found,
+so `Q` has no minimum, and the gateway's anonymous budget is what bounds how
+often a caller asks
 ([ADR-220](adr/ADR-220-the-anonymous-product-searchs-whole-table-read-is-bounded-by-the-gateways-anonymous-rate-limit-2215-amending-adr-073.md)).
 `Category` narrows the list to a category and every one under it, and the
-cursor carries it too; a category's page seeks a `(CategoryId, …, Id)` index
-once per category under it and sorts what those seeks return, and each row
+cursor carries it too; a category's page with no search seeks a
+`(CategoryId, …, Id)` index once per category under it and sorts what those
+seeks return, and each row
 carries the price per kilogram or litre the page computes
 ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
 
