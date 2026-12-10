@@ -1436,7 +1436,7 @@ detail's event stream, follows the fields):
 
 | | Path |
 |---|---|
-| Client calls | `/bff/v1/orders?cursor=&limit=` |
+| Client calls | `/bff/v1/orders?cursor=&limit=&locale=` |
 | Gateway matches | `/bff/v1/{**catch-all}` |
 | Gateway strips | `/bff` |
 | Service receives | `/v1/orders` |
@@ -1584,6 +1584,13 @@ and that `PriceChanged` is no back door because it carries no name. Here the
 consequence is softer than the order service's 422 and quieter for it:
 a blank line in order history with no error anywhere, which is why the
 contract names it rather than leaving a client to meet it.
+
+**`productName` is in the caller's locale where the product has one.** Each
+route, the stream included, takes an optional `locale`, a tag as the product
+service spells it, and a line reads the name stored under that tag, else
+under its language subtag, else the product's own; a rename reaches the
+projection on a queue of its own and replaces every locale's name at once
+([ADR-305](adr/ADR-305-the-bff-stores-a-products-name-per-locale-and-the-buyers-order-read-takes-the-callers-locale-2626-amending-adr-284.md)).
 
 #### An order the projection cannot yet attribute
 
