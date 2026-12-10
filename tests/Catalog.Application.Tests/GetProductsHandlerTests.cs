@@ -433,4 +433,31 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
         coffee.PricePerKilogramOrLitre.ShouldBe(new PricePerMeasureDto(40m, "EUR", NetContent.Kilogram));
         page.Items.Single(i => i.Name == "Lamp").PricePerKilogramOrLitre.ShouldBeNull();
     }
+
+    [Fact]
+    public async Task A_row_carries_the_unit_and_step_a_quantity_is_ordered_in_listed_or_searched()
+    {
+        Product cheese = Product.Publish(
+            "Cheddar",
+            null,
+            Money.Of(18m, "EUR"),
+            Base,
+            unit: "KGM",
+            quantityStep: 0.25m);
+        await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            CatalogDbContext db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            db.Add(cheese);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        ProductSummaryDto listed = (await QueryAsync(null, 20)).Items.ShouldHaveSingleItem();
+        ProductSummaryDto searched = (await QueryAsync(null, 20, q: "cheddar")).Items.ShouldHaveSingleItem();
+
+        foreach (ProductSummaryDto row in new[] { listed, searched })
+        {
+            row.Unit.ShouldBe("KGM");
+            row.QuantityStep.ShouldBe(0.25m);
+        }
+    }
 }
