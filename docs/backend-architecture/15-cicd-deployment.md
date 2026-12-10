@@ -66,8 +66,8 @@ so holds back no job, only the merge
 > ([ADR-109](adr/ADR-109-images-are-pushed-to-ghcr-signed-and-attested-by-digest-on-main-and-the-rollout-verifies-them-before-helm-438.md),
 > which amends
 > [ADR-071](adr/ADR-071-every-image-carries-an-sbom-and-signing-waits-on-a-registry.md)):
-> a pull request builds and inventories and pushes nothing, holding no write
-> grant while its branch's code runs
+> a pull request builds and inventories and pushes nothing, its image jobs
+> holding no write grant while its branch's code runs
 > ([ADR-197](adr/ADR-197-write-grants-leave-the-jobs-that-run-a-pull-requests-code-1789-amending-adr-109-and-adr-149.md)),
 > and the rollout verifies the signature before Helm runs. The only other thing
 > `main` publishes is packages, a node the diagram does not draw: the
