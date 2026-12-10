@@ -122,7 +122,10 @@ aggregated nothing: it has moved the arithmetic one hop and left the client to
 redo it. So a BFF request carries what the screen has rather than the subset a
 resource would need: the checkout quote takes the basket's quantities, not a
 set of products
-([ADR-045](adr/ADR-045-the-checkout-quote-takes-quantities.md)).
+([ADR-045](adr/ADR-045-the-checkout-quote-takes-quantities.md)), and returns
+the order's authorisation amount beside its total, so the client says "up to"
+without knowing a tolerance
+([ADR-316](adr/ADR-316-the-bffs-quote-returns-the-authorisation-amount-and-a-product-may-be-published-with-a-quantity-tolerance-2487.md)).
 
 ## 10.2 YARP configuration
 
