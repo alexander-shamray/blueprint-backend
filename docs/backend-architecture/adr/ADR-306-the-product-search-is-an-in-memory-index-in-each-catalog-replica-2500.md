@@ -20,8 +20,8 @@ products whose row version moved since the replica's last read, the window
 closed by `MIN_ACTIVE_ROWVERSION()` and sought on `IX_Products_Version`;
 searches arriving together share one read, and
 `ProductSearchWarmUp` reads the whole catalogue at start. The page's
-statement then reads from the ids found, through `OPENJSON`, a join hint
-fixing the order so each is one seek on the key and only those rows are
+statement then reads from the ids found, through `OPENJSON`, a query hint
+fixing the join order so each is one seek on the key and only those rows are
 sorted, and an empty match answers without reading the table. `q`'s bound,
 the sort, the category and the cursor stay as
 [ADR-073](ADR-073-the-product-listing-takes-a-search-and-a-closed-sort-and-its-cursor-carries-both.md)
