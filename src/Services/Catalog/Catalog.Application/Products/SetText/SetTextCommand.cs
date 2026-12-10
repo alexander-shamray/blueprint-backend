@@ -5,8 +5,8 @@ namespace Catalog.Application.Products.SetText;
 
 /// <summary>Set the name, description and localisations of a caller's own product, each whole (ADR-304).</summary>
 /// <remarks>
-/// A null description clears it, and the localisations replace those held, so a caller starts from the own read.
-/// Keyed rather than convergent, as the attributes are: a stale repeat would put an older text back (ADR-058).
+/// A null description clears it and the localisations replace those held, so a caller starts from its own read. Keyed,
+/// not convergent, as the attributes are: a stale repeat would put an older text back (ADR-058).
 /// </remarks>
 public sealed record SetTextCommand(
     Guid CommandId,
