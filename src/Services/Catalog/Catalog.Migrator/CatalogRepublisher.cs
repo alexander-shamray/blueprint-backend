@@ -258,7 +258,8 @@ public sealed class CatalogRepublisher(
             """,
             ct);
 
-    // On the same terms again, with the names the product has now (ADR-304).
+    // On the same terms again, with the names this run's publication row carries, so the two cannot disagree and
+    // the names are aggregated once (ADR-304). The run's own stamp on a row is what names it as this run's.
     private Task<int> StageRenamedAsync(bool all, Guid id, DateTimeOffset now, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(
             $"""
@@ -282,27 +283,12 @@ public sealed class CatalogRepublisher(
                 {now},
                 0
             FROM (
-                SELECT MessageId = NEWID(), q.Id, q.LastEventAt, q.Name, n.Names
+                SELECT MessageId = NEWID(), q.Id, q.LastEventAt, q.Name, Names = JSON_QUERY(o.Payload, '$.Names')
                 FROM catalog.Products q
-                CROSS APPLY (
-                    -- NCHAR, as the publication's statement has it; no localisation gives an empty object.
-                    SELECT Names = CONCAT(
-                        NCHAR(123),
-                        STRING_AGG(
-                            CONVERT(
-                                nvarchar(max),
-                                CONCAT(
-                                    N'"',
-                                    STRING_ESCAPE(l.Locale, 'json'),
-                                    N'":"',
-                                    STRING_ESCAPE(l.Name, 'json'),
-                                    N'"')),
-                            N',')
-                            WITHIN GROUP (ORDER BY l.Locale),
-                        NCHAR(125))
-                    FROM catalog.ProductLocalisations l
-                    WHERE l.ProductId = q.Id
-                ) AS n
+                INNER JOIN catalog.OutboxMessages o
+                    ON o.CorrelationId = q.Id
+                    AND o.MessageType = {ProductPublished}
+                    AND o.OccurredAt = {now}
                 WHERE ({all} = 1 OR q.Id = {id})
                     AND q.Status = {Published}
                     AND q.WithdrawnAt IS NULL
