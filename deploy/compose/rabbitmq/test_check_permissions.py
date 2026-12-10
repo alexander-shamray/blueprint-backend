@@ -651,9 +651,9 @@ class TheFaultExchangesAreReadOnlyAsSources(unittest.TestCase):
 
     def test_a_consumed_namespace_read_whole_is_refused(self):
         # ADR-192's narrowing: Catalog consumes one Inventory type, and the namespace holds others' messages.
-        failures = self.with_catalog_faults(r"Common\.Contracts\.Inventory\.V1:")
+        failures = self.with_catalog_faults(r"Common\.Contracts\.Inventory\.V2:")
         self.assertTrue(
-            any("catalog-svc: read COVERS `MassTransit:Fault--Common.Contracts.Inventory.V1:Anything--`" in f
+            any("catalog-svc: read COVERS `MassTransit:Fault--Common.Contracts.Inventory.V2:Anything--`" in f
                 for f in failures), failures)
 
     def test_a_holder_reading_privacys_completions_fault_is_refused(self):
