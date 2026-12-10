@@ -409,6 +409,13 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The packages `nuget-cache` last saved from main.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -883,6 +890,14 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The packages `nuget-cache` last saved from main.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: needs.changes.outputs.code != 'false'
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
       # The output gate below is stdlib Python, so it takes the same pin
       # every other Python job here does. The runner ships a
       # Python, and relying on it would make this the one job whose interpreter
@@ -1026,6 +1041,13 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The packages `nuget-cache` last saved from main.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -1084,6 +1106,41 @@ jobs:
             echo "::endgroup::"
           done
 
+  # Saves the NuGet packages each .NET job here restores, from main alone, so a
+  # pull request writes no copy of its own. A key main already saved is left as
+  # it is, and a new one is restored from nothing so it holds no package dropped
+  # since.
+  nuget-cache:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Ask whether main saved this key already
+        id: saved
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          lookup-only: true
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.saved.outputs.cache-hit != 'true'
+        with:
+          global-json-file: global.json
+
+      - run: dotnet restore Platform.slnx
+        if: steps.saved.outputs.cache-hit != 'true'
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.saved.outputs.cache-hit != 'true'
+        with:
+          path: ~/.nuget/packages
+          key: ${{ steps.saved.outputs.cache-primary-key }}
+
   # The integration stage, one shard per runner. The filters are a cascade:
   # each shard excludes every shard above it and `rest` excludes them all, so
   # the shards are disjoint and exhaustive whatever a namespace contains, and
@@ -1127,6 +1184,14 @@ jobs:
         if: needs.changes.outputs.code != 'false'
         with:
           global-json-file: global.json
+
+      # The packages `nuget-cache` last saved from main.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: needs.changes.outputs.code != 'false'
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
 
       - run: dotnet restore Platform.slnx
         if: needs.changes.outputs.code != 'false'
@@ -1914,6 +1979,13 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+
+      # The packages `nuget-cache` last saved from main.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
 
       # RepositoryUrl links each package to this repository on GitHub
       # Packages, which is what lets publish-packages' own token push it.
