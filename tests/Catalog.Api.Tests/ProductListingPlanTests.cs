@@ -10,10 +10,9 @@ using Xunit;
 namespace Catalog.Api.Tests;
 
 /// <summary>
-/// ADR-073's walk: each ordering reads its own index from the cursor and stops after <c>limit + 1</c> rows, so a
-/// page never scans and sorts the table; a category's page seeks a category index per node of its subtree and
-/// sorts only those rows (ADR-298); a searched page seeks the rows the search found (ADR-306); and a seller's own
-/// list seeks to its cursor.
+/// ADR-073's walk: each ordering reads its own index from the cursor and stops after <c>limit + 1</c> rows; a
+/// category's page seeks a category index per node of its subtree and sorts only those rows (ADR-298); a searched
+/// page seeks the rows the search found (ADR-306); and a seller's own list seeks to its cursor.
 /// </summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class ProductListingPlanTests(ServiceFixture fixture)
@@ -38,7 +37,9 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
         string index,
         bool afterCursor)
     {
-        XElement[] plan = await PlanAsync(GetProductsHandler.Sql(sort, afterCursor, inCategory: false, searched: false), afterCursor);
+        XElement[] plan = await PlanAsync(
+            GetProductsHandler.Sql(sort, afterCursor, inCategory: false, searched: false),
+            afterCursor);
 
         XElement read = Reads(plan).ShouldHaveSingleItem();
         IndexOf(read).ShouldBe(index);
@@ -56,7 +57,9 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
     [InlineData(ProductSort.Name, true)]
     public async Task A_category_s_page_seeks_a_category_index_with_no_lookup(string sort, bool afterCursor)
     {
-        XElement[] plan = await PlanAsync(GetProductsHandler.Sql(sort, afterCursor, inCategory: true, searched: false), afterCursor);
+        XElement[] plan = await PlanAsync(
+            GetProductsHandler.Sql(sort, afterCursor, inCategory: true, searched: false),
+            afterCursor);
 
         // One read of the table, covered, so no lookup; the sort is of the subtree's rows, not the catalogue's. Across
         // more than one category neither index is in the page's order, so either covered one is the optimiser's.
