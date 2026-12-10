@@ -84,6 +84,7 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
     };
 
     private RabbitMqContainer? _broker;
+    private BrokerManagement? _brokerState;
 
     private string _sqlConnection = null!;
 
@@ -137,6 +138,7 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
         _broker = new RabbitMqBuilder(image)
             .WithUsername("ordering-svc")
             .WithPassword("local-dev-ordering")
+            .WithPortBinding(BrokerManagement.Port, true)
             .Build();
 
         await DaemonRetry.CreateAsync(image, ct);
@@ -147,6 +149,7 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
             DaemonRetry.StartAsync(_coordination, ct),
             Relay.StartAsync(ct));
 
+        _brokerState = await BrokerManagement.ConnectAsync(_broker, ct);
         _sqlConnection = _sql.GetConnectionString();
 
         Provider = Simulator(PaymentsMappings.Directory());
@@ -242,6 +245,8 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
         await Relay.DisposeAsync();
         await _coordination.DisposeAsync();
         await _cache.DisposeAsync();
+
+        _brokerState?.Dispose();
 
         if (_broker is not null)
             await _broker.DisposeAsync();
@@ -342,23 +347,13 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
     /// </remarks>
     public async Task<IReadOnlyList<string>> DeadLettersAsync()
     {
-        ExecResult listing = await _broker!.ExecAsync(
-            ["rabbitmqctl", "list_queues", "--quiet", "--no-table-headers", "name", "messages"],
-            TestContext.Current.CancellationToken);
-
-        if (listing.ExitCode != 0)
-            throw new InvalidOperationException($"Could not list the broker's queues: {listing.Stderr}");
-
         return
         [
-            .. listing.Stdout
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Select(line => line.Split('\t', StringSplitOptions.TrimEntries))
-                .Where(columns => columns.Length == 2 &&
-                    (columns[0].EndsWith("_error", StringComparison.Ordinal) ||
-                        columns[0].EndsWith("_skipped", StringComparison.Ordinal)) &&
-                    columns[1] != "0")
-                .Select(columns => $"{columns[0]}: {columns[1]}")
+            .. (await _brokerState!.QueuesAsync(TestContext.Current.CancellationToken))
+                .Where(queue => (queue.Name.EndsWith("_error", StringComparison.Ordinal) ||
+                    queue.Name.EndsWith("_skipped", StringComparison.Ordinal)) &&
+                    queue.Messages != 0)
+                .Select(queue => $"{queue.Name}: {queue.Messages}")
         ];
     }
 

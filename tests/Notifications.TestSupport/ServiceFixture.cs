@@ -112,30 +112,6 @@ public sealed class ServiceFixture()
             .SingleOrDefaultAsync(r => r.OrderId == orderId, TestContext.Current.CancellationToken);
     }
 
-    /// <summary>How many consumers the broker holds on one queue, none before it is declared.</summary>
-    public async Task<int> ConsumersAsync(string queue) =>
-        (await BrokerRowsAsync(["list_queues", "name", "consumers"]))
-            .Where(columns => columns.Length == 2 && columns[0] == queue)
-            .Select(columns => int.Parse(columns[1], CultureInfo.InvariantCulture))
-            .SingleOrDefault();
-
-    /// <summary>The exchanges bound to one queue, read from the broker itself.</summary>
-    public async Task<string[]> BindingsAsync(string queue) =>
-    [
-        .. (await BrokerRowsAsync(["list_bindings", "source_name", "destination_name"]))
-            .Where(columns => columns.Length == 2 && columns[1] == queue)
-            .Select(columns => columns[0])
-    ];
-
-    /// <summary>One account's grant on the default vhost, as the broker holds it rather than as a file says.</summary>
-    public async Task<(string Configure, string Write, string Read)> BrokerPermissionsAsync(string user)
-    {
-        string[] row = (await BrokerRowsAsync(["list_permissions"]))
-            .Single(columns => columns.Length == 4 && columns[0] == user);
-
-        return (row[1], row[2], row[3]);
-    }
-
     /// <summary>Polls to <see cref="StepDeadline"/> and throws when it lapses.</summary>
     public static async Task WaitUntilAsync(Func<Task<bool>> predicate)
     {
@@ -233,18 +209,6 @@ public sealed class ServiceFixture()
     {
         await ResetAsync();
         await Relay.ResetAsync(TestContext.Current.CancellationToken);
-    }
-
-    /// <summary>Messages a queue holds, read from the broker, or zero when the queue does not exist yet.</summary>
-    public async Task<int> QueueDepthAsync(string queue)
-    {
-        foreach (string[] columns in await BrokerRowsAsync(["list_queues", "name", "messages"]))
-        {
-            if (columns.Length == 2 && columns[0] == queue)
-                return int.Parse(columns[1], System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        return 0;
     }
 
     /// <summary>The admin API's path for one user of the realm the host reads.</summary>
