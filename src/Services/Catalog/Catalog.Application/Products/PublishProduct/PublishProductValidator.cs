@@ -35,7 +35,7 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
         PriceRules.Price(this, x => x.Amount, x => x.Currency);
 
         // The defaults alone. ADR-268 lets these give way to the rules Product.Publish guards once version 2 is
-        // published, which ADR-282's release 2 did; the lift, with a bound on the step, is a change of its own.
+        // published, which ADR-282's release 2 did; the lift is a change of its own.
         RuleFor(x => x.Unit)
             .Equal(UnitsOfMeasure.Piece)
             .WithMessage(OnlyThePiece)
