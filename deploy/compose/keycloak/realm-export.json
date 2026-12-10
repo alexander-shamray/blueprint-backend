@@ -417,7 +417,7 @@
         {
           "id": "c93b0845-23a6-4602-aae2-171c41992e02",
           "name": "catalog:admin",
-          "description": "Keep the catalogue's category tree, which every seller places products in (ADR-298). The operator's, and granted to demo locally, since the tree exists only through this API (§14.1).",
+          "description": "Keep the category tree every seller places products in (ADR-298), and suspend any seller's product with no ownership check (ADR-301). The operator's, and granted to demo locally, since the tree exists only through this API (§14.1).",
           "composite": false,
           "clientRole": true,
           "containerId": "e55a8854-8088-495c-8db4-331d4b5eb68e",
