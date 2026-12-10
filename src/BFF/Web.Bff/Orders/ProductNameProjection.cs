@@ -14,8 +14,8 @@ public sealed class ProductNameProjection(IDbConnectionFactory connections, ILog
     : IIntegrationEventHandler<ProductPublished>, IIntegrationEventHandler<ProductRenamed>
 {
     /// <summary>Guarded on <c>OccurredAt</c>, sound here alone: Catalog's one clock mints them in its writes'
-    /// order (§10.7, ADR-075). An equal stamp rewrites, so a republish fills the locales an older release left out,
-    /// and the locales are replaced only with the row, in one transaction, so no failure splits the two.</summary>
+    /// order (§10.7, ADR-075). An equal stamp rewrites: a republished publication carries the current names, so it
+    /// fills the locales an older release left out. The locales change only with the row, in one transaction.</summary>
     private const string UpsertSql =
         """
         SET XACT_ABORT ON;

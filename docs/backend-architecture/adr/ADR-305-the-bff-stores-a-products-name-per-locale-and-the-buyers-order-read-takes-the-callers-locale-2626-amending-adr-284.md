@@ -5,7 +5,8 @@
 and the names per locale, whole, to `bff.ProductNames`, keyed on
 `(ProductId, Locale)`, in one transaction under the `OccurredAt` guard the
 upsert already takes, so an older event of either type changes nothing; one
-at the row's own stamp writes again, since it carries the same facts.
+at the row's own stamp writes again, since a republished publication carries
+the names a product has now.
 `ProductRenamed` binds `bff-product-names`, an endpoint no earlier release
 listens on, as
 [ADR-283](ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)
