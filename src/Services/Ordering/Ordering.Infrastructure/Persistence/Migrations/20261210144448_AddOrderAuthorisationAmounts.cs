@@ -4,10 +4,8 @@ namespace Ordering.Infrastructure.Persistence.Migrations;
 
 /// <summary>An order's amount to authorise and amount held, each line's upper bound, and the saga's ask (ADR-315).
 /// </summary>
-/// <remarks>
-/// Nullable, with no backfill: every row before them was placed when each tolerance was zero (ADR-311), so the
-/// readers take the total, the quantity and the saga's total for a null, and the release beside this inserts one.
-/// </remarks>
+/// <remarks>Nullable, no backfill: every row before them was placed with no tolerance (ADR-311), so a null reads as
+/// the total or the quantity, and the release beside this inserts one.</remarks>
 public partial class AddOrderAuthorisationAmounts : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

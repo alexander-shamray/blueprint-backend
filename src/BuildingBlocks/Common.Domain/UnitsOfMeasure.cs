@@ -18,11 +18,9 @@ public static class UnitsOfMeasure
         _ => null
     };
 
-    /// <summary>The most a quantity may be packed as: raised by the tolerance and cut to the unit's places
-    /// (ADR-315).</summary>
-    /// <remarks>Cut, never rounded, so the bound a payment holds is never above what the tolerance allows.</remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The unit is unlisted, or the tolerance is outside zero to
-    /// one.</exception>
+    /// <summary>The most a quantity may be packed as: raised by the tolerance and cut to the unit's places.</summary>
+    /// <remarks>Cut, never rounded, so a payment never holds more than the tolerance allows (ADR-315).</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An unlisted unit, or a tolerance outside zero to one.</exception>
     public static decimal UpperBound(decimal quantity, decimal tolerance, string unit)
     {
         if (DecimalPlacesOf(unit) is not { } places)
