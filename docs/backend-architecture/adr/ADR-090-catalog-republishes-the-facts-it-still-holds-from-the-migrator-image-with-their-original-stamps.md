@@ -90,6 +90,11 @@ event, so the statements read as five and the events as six, and the stamps
 Catalog keeps include `SuspensionChangedAt`. A suspension's stamp advances
 `LastEventAt` too, at which the price and identifiers rows are stamped.
 
+**Amended by
+[ADR-304](ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)**:
+the run also stages `ProductRenamed`, with the names a product has now, on the
+price change's terms, so the statements read as six and the events as seven.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
