@@ -163,7 +163,7 @@ public class DependencyInjectionTests
         services.ShouldContain(d =>
             d.ServiceType == typeof(ICommandHandler<PublishProductCommand, Result<Guid>>));
         services.ShouldContain(d =>
-            d.ServiceType == typeof(IQueryHandler<GetProductsQuery, CursorPage<ProductSummaryDto>>));
+            d.ServiceType == typeof(IQueryHandler<GetProductsQuery, ProductListPage>));
 
         services.ShouldContain(d =>
             d.ServiceType == typeof(IQueryHandler<GetPricesQuery, IReadOnlyList<ProductPriceDto>>));
