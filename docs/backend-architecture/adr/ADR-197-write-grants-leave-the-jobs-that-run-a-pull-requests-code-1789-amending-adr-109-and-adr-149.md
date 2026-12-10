@@ -58,6 +58,12 @@ the `gates` job of the managed `gates.yml` may hold `statuses: write`, and no
 other write grant, beside its checkout, to post each gate's verdict as a commit
 status. This record is otherwise unchanged.
 
+**Note, 2026-12-10.** Since
+[ADR-303](ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md),
+the integration shards hold `packages: read`, to read the phone sign-in
+image's layers from Compose's registry cache; it is a read grant, so this
+record's rule on write grants is unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
