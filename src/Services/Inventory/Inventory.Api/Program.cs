@@ -59,6 +59,7 @@ public partial class Program
 
         app.MapStockEndpoints();          // §11.4 — the group fails closed
         app.MapReservationEndpoints();    // §11.4 — the runbook's admin routes, failing closed
+        app.MapLocationEndpoints();       // §11.4 — the group fails closed
 
         // ADR-154. Reachable only on the Http2 endpoint appsettings.json declares; [Authorize] is on the service class.
         // GetAvailability reads, and writes nothing.
