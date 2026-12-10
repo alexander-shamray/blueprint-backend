@@ -30,6 +30,13 @@ public sealed record OrderConfirmedDomainEvent(
     IReadOnlyList<Guid> ErasedUnder,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
+public sealed record OrderPackedDomainEvent(
+    OrderId OrderId,
+    Money Total,
+    IReadOnlyList<OrderLineSnapshot> Lines,
+    IReadOnlyList<Guid> ErasedUnder,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
 public sealed record OrderStockConfirmedDomainEvent(
     OrderId OrderId,
     Money Total,

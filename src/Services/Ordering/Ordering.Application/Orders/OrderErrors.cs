@@ -30,6 +30,9 @@ public static class OrderErrors
     public static readonly Error NotShippable =
         Error.Rule("order.not_shippable", "The order is not in a state that can be shipped.");
 
+    public static readonly Error NotPackable =
+        Error.Rule("order.not_packable", "The order is not in a state that can be packed.");
+
     public static readonly Error NotAwaitingStock =
         Error.Rule("order.not_awaiting_stock", "The order is not awaiting stock.");
 

@@ -390,7 +390,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         }
 
         await trace.UntilAsync(
-            s => s is { SagaState: "Confirmed", OrderStatus: "Confirmed", PaymentStatus: "Authorised" },
+            s => s is { SagaState: "Confirmed", OrderStatus: "Packed", PaymentStatus: "Authorised" },
             Deadlines.Confirmed + Deadlines.Dispatched,
             "the order confirmed off the verdict the notification gave");
 
@@ -466,7 +466,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         // OrderPlaced is out; everything Ordering says from here is held, the acknowledgement among it.
         using IDisposable orderingHeld = await world.OutboxOf(JourneyWorld.Ordering).HoldAsync(Ct);
         await trace.UntilAsync(
-            s => s is { SagaState: "AwaitingConfirmation", OrderStatus: "Confirmed" },
+            s => s is { SagaState: "AwaitingConfirmation", OrderStatus: "Packed" },
             Deadlines.Confirmed,
             "the order confirmed and Ordering silent");
 
@@ -474,7 +474,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         await trace.UntilAsync(s => s.SagaState == OrderSnapshot.None, Deadlines.Compensated, "the saga finished");
 
         await ReviewsRaisedAsync(order, ReviewReasons.NotConfirmed);
-        trace.Latest!.OrderStatus.ShouldBe("Confirmed", "§3.2 gives Ordering no refund command, so it is not unwound");
+        trace.Latest!.OrderStatus.ShouldBe("Packed", "§3.2 gives Ordering no refund command, so it is not unwound");
         trace.Latest.PaymentStatus.ShouldBe("Authorised");
         (await world.RefundsAsync(order)).ShouldBe(0);
         trace.ShouldHaveBeenLegal();
@@ -500,7 +500,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         await trace.UntilAsync(s => s.SagaState == OrderSnapshot.None, Deadlines.Compensated, "the saga finished");
 
         await ReviewsRaisedAsync(order, ReviewReasons.NotDespatched);
-        trace.Latest!.OrderStatus.ShouldBe("Confirmed", "a human now owns the order; nothing compensates it (§9.6)");
+        trace.Latest!.OrderStatus.ShouldBe("Packed", "a human now owns the order; nothing compensates it (§9.6)");
         trace.Latest.Reserved.ShouldBe(Quantity, "a despatch may be moving, so the stock is not released");
         (await world.RefundsAsync(order)).ShouldBe(0);
         trace.ShouldHaveBeenLegal();

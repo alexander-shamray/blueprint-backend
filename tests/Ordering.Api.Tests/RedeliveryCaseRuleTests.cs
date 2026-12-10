@@ -26,7 +26,8 @@ public class RedeliveryCaseRuleTests(ConsumerCallRuleTests.ComposedFactory facto
         IReadOnlyList<Type> commands = RedeliveryCaseRule.Commands(factory.Composition, Host);
 
         // Named, so a command this host gains is seen here before its case is missed above.
-        Names(commands).ShouldBe(["CancelOrder", "ConfirmOrder", "FlagOrderForReview", "MarkOrderShipped"]);
+        Names(commands).ShouldBe(
+            ["CancelOrder", "ConfirmOrder", "FlagOrderForReview", "MarkOrderPacked", "MarkOrderShipped"]);
 
         // And the rule can fail: with no cases, every command is an offender.
         RedeliveryCaseRule.Offenders(commands, []).Count.ShouldBe(commands.Count);

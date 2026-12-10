@@ -20,7 +20,14 @@ public sealed class MarkOrderShippedHandler(IOrderRepository orders, TimeProvide
 
         try
         {
-            order.MarkShipped(command.Tracking, clock.GetUtcNow());
+            DateTimeOffset now = clock.GetUtcNow();
+
+            // A despatch is Shipping's fact, so it proves the packing of an order confirmed before the step existed,
+            // whose shipment was booked on confirmation (ADR-314).
+            if (order.Status is OrderStatus.Confirmed)
+                order.MarkPacked(now);
+
+            order.MarkShipped(command.Tracking, now);
         }
         catch (DomainException)
         {

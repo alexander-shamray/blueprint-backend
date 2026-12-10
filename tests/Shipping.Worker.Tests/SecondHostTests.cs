@@ -9,7 +9,8 @@ namespace Shipping.Worker.Tests;
 [Collection(nameof(IntegrationCollection))]
 public sealed class SecondHostTests(ServiceFixture fixture) : IAsyncLifetime
 {
-    private static readonly string[] Queues = [MessagingRegistration.EventsQueue, MessagingRegistration.PrivacyQueue];
+    private static readonly string[] Queues =
+        [MessagingRegistration.EventsQueue, MessagingRegistration.PackingQueue, MessagingRegistration.PrivacyQueue];
 
     public ValueTask InitializeAsync() => new(fixture.ResetAsync());
 

@@ -125,9 +125,21 @@ public sealed class Order : AggregateRoot<OrderId>
                 Id, CustomerId, reference, ShippingAddress, Total, SnapshotLines(), ErasedUnder, now));
     }
 
+    /// <summary>Ends the time the order's content may change, and despatch waits on it (ADR-314).</summary>
+    /// <remarks>Convergent, so a repeated command, or one behind the despatch, changes nothing (ADR-314).</remarks>
+    public void MarkPacked(DateTimeOffset now)
+    {
+        if (Status is OrderStatus.Packed or OrderStatus.Shipped or OrderStatus.Delivered)
+            return;
+
+        EnsureStatus(OrderStatus.Confirmed);
+        Status = OrderStatus.Packed;
+        Raise(new OrderPackedDomainEvent(Id, Total, SnapshotLines(), ErasedUnder, now));
+    }
+
     public void MarkShipped(TrackingNumber tracking, DateTimeOffset now)
     {
-        EnsureStatus(OrderStatus.Confirmed);
+        EnsureStatus(OrderStatus.Packed);
         Status = OrderStatus.Shipped;
         Raise(new OrderShippedDomainEvent(Id, CustomerId, tracking, now));
     }

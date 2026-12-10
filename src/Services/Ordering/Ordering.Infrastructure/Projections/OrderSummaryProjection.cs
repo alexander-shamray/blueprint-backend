@@ -9,7 +9,7 @@ using Ordering.Domain.Orders.Events;
 
 namespace Ordering.Infrastructure.Projections;
 
-/// <summary>§6.6's order summary, kept from the five lifecycle events, and §13.3's only metrics call site.</summary>
+/// <summary>§6.6's order summary, kept from the order's lifecycle events, and §13.3's only metrics call site.</summary>
 /// <remarks>
 /// Every write ends in <see cref="RecordPendingFactsAsync"/>, since the local lane is unordered (§9.4) and any write
 /// may complete a pair. Public, because §6.2's scan is public-only.
@@ -18,6 +18,7 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
     : IProjectionHandler<OrderPlacedDomainEvent>,
       IProjectionHandler<OrderStockConfirmedDomainEvent>,
       IProjectionHandler<OrderConfirmedDomainEvent>,
+      IProjectionHandler<OrderPackedDomainEvent>,
       IProjectionHandler<OrderShippedDomainEvent>,
       IProjectionHandler<OrderCancelledDomainEvent>
 {
@@ -69,11 +70,17 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
         WHEN NOT MATCHED THEN
             INSERT (OrderId, Status, UpdatedAt, ConfirmedAt, CancelReason)
             VALUES (@OrderId, @Status, @OccurredAt, @ConfirmedAt, @CancelReason)
-        -- Status only moves forward. ConfirmedAt and CancelReason happen once, so an older event still fills them:
+        -- Status only moves forward; at one instant, @Supersedes names the status this one follows (ADR-314).
+        -- ConfirmedAt and CancelReason happen once, so an older event still fills them:
         -- a Confirmed applied after its Shipped would otherwise never record the fulfilment duration.
         WHEN MATCHED THEN
             UPDATE SET
-                Status       = CASE WHEN target.UpdatedAt < @OccurredAt THEN @Status ELSE target.Status END,
+                Status       = CASE
+                    WHEN target.UpdatedAt < @OccurredAt
+                        OR (target.UpdatedAt = @OccurredAt AND target.Status = @Supersedes)
+                    THEN @Status
+                    ELSE target.Status
+                END,
                 UpdatedAt    = CASE WHEN target.UpdatedAt < @OccurredAt THEN @OccurredAt ELSE target.UpdatedAt END,
                 ConfirmedAt  = COALESCE(target.ConfirmedAt, @ConfirmedAt),
                 CancelReason = COALESCE(target.CancelReason, @CancelReason);
@@ -159,8 +166,22 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
             ct,
             confirmedAt: domainEvent.OccurredAt);
 
+    public Task HandleAsync(OrderPackedDomainEvent domainEvent, CancellationToken ct) =>
+        SetStatusAsync(
+            domainEvent.OrderId,
+            OrderStatus.Packed,
+            domainEvent.OccurredAt,
+            ct,
+            supersedes: OrderStatus.Confirmed);
+
+    // A despatch packs a Confirmed order in its own unit of work and instant (ADR-314).
     public Task HandleAsync(OrderShippedDomainEvent domainEvent, CancellationToken ct) =>
-        SetStatusAsync(domainEvent.OrderId, OrderStatus.Shipped, domainEvent.OccurredAt, ct);
+        SetStatusAsync(
+            domainEvent.OrderId,
+            OrderStatus.Shipped,
+            domainEvent.OccurredAt,
+            ct,
+            supersedes: OrderStatus.Packed);
 
     // The wire code, not the enum's name, so renaming a member cannot split the series (§13.3).
     public Task HandleAsync(OrderCancelledDomainEvent domainEvent, CancellationToken ct) =>
@@ -177,7 +198,8 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
         DateTimeOffset occurredAt,
         CancellationToken ct,
         DateTimeOffset? confirmedAt = null,
-        string? cancelReason = null)
+        string? cancelReason = null,
+        OrderStatus? supersedes = null)
     {
         using IDbConnection connection = connections.Create();
         using SqlMapper.GridReader claims = await connection.QueryMultipleAsync(
@@ -189,7 +211,8 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
                     Status = status.ToString(),
                     OccurredAt = occurredAt,
                     ConfirmedAt = confirmedAt,
-                    CancelReason = cancelReason
+                    CancelReason = cancelReason,
+                    Supersedes = supersedes?.ToString()
                 },
                 cancellationToken: ct));
 

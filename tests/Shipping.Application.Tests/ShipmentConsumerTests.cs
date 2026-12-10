@@ -215,6 +215,31 @@ public class ShipmentConsumerTests
     }
 
     [Fact]
+    public async Task A_packed_order_creates_its_shipment_with_the_requests_it_was_placed_under()
+    {
+        Guid request = Guid.CreateVersion7();
+        OrderPacked packed = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = Guid.CreateVersion7(),
+            OccurredAt = Now,
+            OrderId = Order(),
+            Revision = 0,
+            TotalAmount = 42.10m,
+            Currency = "EUR",
+            Lines = [new PackedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 1.25m, 1.25m, 33.68m)],
+            ErasedUnder = [request]
+        };
+        RecordingDispatcher dispatcher = new();
+
+        await new OrderPackedHandler(dispatcher).HandleAsync(packed, TestContext.Current.CancellationToken);
+
+        CreateShipmentCommand created = dispatcher.Sent.ShouldHaveSingleItem().ShouldBeOfType<CreateShipmentCommand>();
+        created.OrderId.ShouldBe(packed.OrderId);
+        created.ErasedUnder.ShouldBe([request]);
+    }
+
+    [Fact]
     public async Task A_confirmation_with_a_fractional_line_creates_the_same_shipment()
     {
         Guid request = Guid.CreateVersion7();

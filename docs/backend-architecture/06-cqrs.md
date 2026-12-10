@@ -1495,7 +1495,7 @@ the network.
 > **Here, in the reference domain the escalation below is Ordering's, and its
 > lifecycle half is built**
 > ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)).
-> `OrderSummaryProjection` keeps `ordering.OrderSummaries` from the five
+> `OrderSummaryProjection` keeps `ordering.OrderSummaries` from the order's
 > lifecycle events, is §13.3's `OrderMetrics`' only call site, and gives
 > Ordering's `projection.lag` its first writer. `ordering.Products`, its
 > `ProductPublished` handler and the history query at either level, §6.5's
@@ -2013,7 +2013,12 @@ WHEN NOT MATCHED THEN
     VALUES (@OrderId, @Status, @OccurredAt, @ConfirmedAt, @CancelReason)
 WHEN MATCHED THEN
     UPDATE SET
-        Status       = CASE WHEN target.UpdatedAt < @OccurredAt THEN @Status ELSE target.Status END,
+        Status       = CASE
+            WHEN target.UpdatedAt < @OccurredAt
+                OR (target.UpdatedAt = @OccurredAt AND target.Status = @Supersedes)
+            THEN @Status
+            ELSE target.Status
+        END,
         UpdatedAt    = CASE WHEN target.UpdatedAt < @OccurredAt THEN @OccurredAt ELSE target.UpdatedAt END,
         ConfirmedAt  = COALESCE(target.ConfirmedAt, @ConfirmedAt),
         CancelReason = COALESCE(target.CancelReason, @CancelReason);
@@ -2027,10 +2032,17 @@ column, not on the branch: a redelivered `Confirmed` must not undo a `Shipped`
 that followed, but it must still write `ConfirmedAt`. Guarded on the branch, a
 `Confirmed` claimed after its `Shipped` would change nothing, and the
 fulfilment claim below would never fire for that order. `ConfirmedAt` and
-`CancelReason` each happen once, so the first value written stands. The
-cancellation's reason is its wire code, not the enum: a metric tag is a string
-either way, and `ToString()` on an enum makes its member names the dimension
-values — renaming a member would silently split the series in two (§13.3).
+`CancelReason` each happen once, so the first value written stands. An equal
+instant moves nothing, but for two pairs that share one unit of work and one
+instant: a confirmation that packs the order, with the packing step off, and a
+despatch that packs a `Confirmed` one. `@Supersedes` names `Confirmed` for the
+packing and `Packed` for the despatch, so the later of each pair stands in
+either arrival order
+([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)).
+The cancellation's reason is its wire code, not the enum: a metric tag is a
+string either way, and `ToString()` on an enum makes its member names the
+dimension values — renaming a member would silently split the series in two
+(§13.3).
 
 Every write then calls `RecordPendingFactsAsync`, which records every business
 fact the row now supports and has not yet been counted for — after each write,
@@ -2134,7 +2146,7 @@ public async Task HandleAsync(ProductPublished e, CancellationToken ct)
 > table split is really for.** Here, in the reference domain
 > ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)),
 > `UpdatedAt` on `OrderSummaries` is a position in
-> Ordering's own lifecycle sequence, stamped by the five domain events above
+> Ordering's own lifecycle sequence, stamped by the lifecycle events above
 > from Ordering's clock. `ProductPublished` is Catalog's, stamped from
 > Catalog's, and holds no position in that sequence at all. Advancing one
 > column from both loses data in both directions, and needs no fault to do it —
@@ -2167,7 +2179,7 @@ Three details that are easy to miss and expensive to discover later:
   Messages can and do
   arrive out of sequence, especially after a retry. Without this check a
   redelivered `AwaitingPayment` overwrites a `Confirmed` that already followed
-  it — and because all five lifecycle events feed this table (above), that
+  it — and because every lifecycle event feeds this table (above), that
   is a sequence the projection genuinely sees rather than a hypothetical.
   Catalog's `ProductPublished` is a different sequence, does not touch this
   table at all, and is guarded by its own row's watermark in

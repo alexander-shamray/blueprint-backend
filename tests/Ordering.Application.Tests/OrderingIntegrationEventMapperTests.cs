@@ -122,6 +122,34 @@ public class OrderingIntegrationEventMapperTests
     }
 
     [Fact]
+    public void A_packed_order_becomes_its_version_2_contract_with_the_lines_as_packed()
+    {
+        Guid[] requests = [Guid.CreateVersion7()];
+
+        IReadOnlyList<object> mapped = Mapper().Map(
+            [new OrderPackedDomainEvent(Order, Money.Of(162.48m, "EUR"), Lines(), requests, Raised)]);
+
+        OrderPacked packed = mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderPacked>();
+
+        packed.OrderId.ShouldBe(Order.Value);
+        packed.CorrelationId.ShouldBe(Order.Value);
+        packed.MessageId.ShouldNotBe(Guid.Empty);
+        packed.OccurredAt.ShouldBe(Raised);
+        packed.Revision.ShouldBe(0, "nothing amends an order yet (ADR-314)");
+        packed.TotalAmount.ShouldBe(162.48m);
+        packed.Currency.ShouldBe("EUR");
+        packed.ErasedUnder.ShouldBe(requests, "Shipping's shipment carries them as the confirmation's did (ADR-099)");
+
+        PackedLine line = packed.Lines.ShouldHaveSingleItem();
+        line.LineId.ShouldBe(Line.Value);
+        line.ProductId.ShouldBe(Product.Value);
+        line.Unit.ShouldBe(UnitsOfMeasure.Piece);
+        line.OrderedQuantity.ShouldBe(2.5m);
+        line.Quantity.ShouldBe(2.5m);
+        line.UnitPrice.ShouldBe(64.99m);
+    }
+
+    [Fact]
     public void Each_of_the_three_events_carries_the_requests_the_order_was_placed_under()
     {
         Guid[] requests = [Guid.CreateVersion7(), Guid.CreateVersion7()];
