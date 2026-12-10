@@ -82,6 +82,12 @@ page is ordered and cut in memory, so the statement reads a batch of
 `limit + 1` matches rather than every id found, and SQL Server sorts
 nothing; a page's statements are no longer two, and ADR-309 counts them.
 
+**Amended by
+[ADR-312](ADR-312-the-listing-names-the-query-it-corrected-and-suggests-names-for-a-prefix-2500.md)**:
+the page names the query it answered where it corrected `q`, and
+`GET /v1/catalog/products/suggestions` suggests names for a prefix from the
+index alone; this record's two later parts are that record's.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

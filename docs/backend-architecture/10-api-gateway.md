@@ -1214,8 +1214,10 @@ The one exception is the assistant's `/bff/v1/assistant` paths, which §10.2's
 §11.4's rule, which §6.5 states for a read in the words that matter here: a
 customer a caller could name returns a page of somebody else's history. A row
 another subject owns answers **404 rather than 403**, because 403 confirms that
-the row exists. A list returns `CursorPage<T>`; pagination is mandatory and
-cursor-based by default (§6.5, ADR-016), and `limit` is clamped server-side.
+the row exists. A list returns `CursorPage<T>`, save §6.5's exceptions, or
+a page that opens with its two members ([ADR-312](adr/ADR-312-the-listing-names-the-query-it-corrected-and-suggests-names-for-a-prefix-2500.md));
+pagination is mandatory and cursor-based by default (§6.5, ADR-016), and
+`limit` is clamped server-side.
 
 **A status a client switches on is a closed vocabulary**, for the reason §10.5
 gives for `Error`'s: the set must be enumerable and stable, and an open set

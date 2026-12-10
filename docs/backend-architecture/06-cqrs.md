@@ -1341,13 +1341,13 @@ Rules for the read side:
   does not bound**, and cursor-based by
   default. There is no such thing as a small table in production.
 
-  There are two exceptions, both narrow. One is a collection its own write
+  There are three exceptions, each narrow. One is a collection its own write
   bounds: the save that would pass the bound is refused, so the read is never
   larger than that bound, a page for a customer's addresses
   ([ADR-272](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md))
   and `Category.MaxCategories` for the catalogue's category tree
   ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
-  The other has exactly one instance: a query the caller
+  The second has exactly one instance: a query the caller
   bounds by *enumerating* what it wants — in the reference domain, Catalog's
   `GetPrices`
   ([E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)),
@@ -1361,7 +1361,10 @@ Rules for the read side:
   paginate a set the caller already holds. What such a query owes instead is
   a **ceiling on the list**, enforced by `GetPricesValidator.MaxProductIds`,
   because an unbounded `IN` list is the same unbounded read wearing a
-  different hat.
+  different hat. The third is a ranked answer read from memory and cut at
+  the read's own ceiling, whose rest no caller pages to: Catalog's
+  suggestions for a prefix, cut at `GetProductSuggestionsHandler.MaxLimit`
+  ([ADR-312](adr/ADR-312-the-listing-names-the-query-it-corrected-and-suggests-names-for-a-prefix-2500.md)).
 - `limit` is clamped server-side, to a ceiling each read owns. A client
   asking for 100000 rows gets that ceiling, not an error.
 - Avoid `COUNT(*)` alongside a page. Fetching `limit + 1` rows answers "is there
@@ -1432,6 +1435,10 @@ cursor carries it too; a category's page with no search seeks a
 seeks return, and each row
 carries the price per kilogram or litre the page computes
 ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
+The page is `ProductListPage`, which opens with `CursorPage<T>`'s two members
+and names the query a searched page answered where it corrected `Q`, and
+`GetProductSuggestionsQuery` suggests names for a prefix from the same index
+([ADR-312](adr/ADR-312-the-listing-names-the-query-it-corrected-and-suggests-names-for-a-prefix-2500.md)).
 
 ## 6.6 The progression — escalating to a physical split
 
