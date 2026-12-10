@@ -21,6 +21,24 @@ public sealed class Order : AggregateRoot<OrderId>
 
     public Money Total => _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + line.LineTotal);
 
+    // Null on an order older than the column, placed when every tolerance was zero (ADR-311), so its bound is its
+    // total; a stored copy, not a sum, since the bound is fixed at placement and lines may follow it (ADR-315).
+    private decimal? _authorisationAmount;
+
+    /// <summary>The most the customer was told they may be charged: each line at its upper bound (ADR-315).</summary>
+    public Money AuthorisationAmount =>
+        _authorisationAmount is { } amount ? Money.Of(amount, _currency) : Total;
+
+    private decimal? _heldAmount;
+
+    /// <summary>What Payments authorised for the order, which an amendment is judged against (ADR-315).</summary>
+    /// <remarks>Null until confirmed. A confirmation older than the column held the bound, which was the total.</remarks>
+    public Money? HeldAmount =>
+        _heldAmount is { } held ? Money.Of(held, _currency)
+        : Status is OrderStatus.Confirmed or OrderStatus.Packed or OrderStatus.Shipped or OrderStatus.Delivered
+            ? AuthorisationAmount
+            : null;
+
     /// <summary>An immutable copy of the lines for events, since <see cref="Lines"/> is a live view.</summary>
     private IReadOnlyList<OrderLineSnapshot> SnapshotLines() =>
         [.. _lines.Select(l => new OrderLineSnapshot(l.Id, l.ProductId, l.Quantity, l.UnitPrice, l.Unit))];
@@ -43,7 +61,7 @@ public sealed class Order : AggregateRoot<OrderId>
     public static Order Place(
         CustomerId customerId,
         Address shippingAddress,
-        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice)> items,
+        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice, decimal Tolerance)> items,
         string currency,
         IReadOnlyList<Guid> erasedUnder,
         DateTimeOffset now)
@@ -59,11 +77,25 @@ public sealed class Order : AggregateRoot<OrderId>
             ErasedUnder = [.. erasedUnder.Distinct()]
         };
 
-        foreach (var (product, unit, quantity, unitPrice) in items)
+        Dictionary<ProductId, decimal> tolerances = [];
+        foreach (var (product, unit, quantity, unitPrice, tolerance) in items)
+        {
+            if (tolerances.TryGetValue(product, out decimal held) && held != tolerance)
+                throw new DomainException("A product cannot appear twice with different tolerances.");
+
+            tolerances[product] = tolerance;
             order.AddLine(product, unit, quantity, unitPrice);
+        }
 
         if (order._lines.Count == 0)
             throw new DomainException("An order must contain at least one line.");
+
+        // From the merged quantity, as the checkout ceiling judges it, and fixed here (ADR-315).
+        foreach (OrderLine line in order._lines)
+            line.FixUpperBound(tolerances[line.ProductId]);
+
+        order._authorisationAmount =
+            order._lines.Aggregate(Money.Zero(normalised), (sum, line) => sum + line.UpperAmount).Amount;
 
         order.Status = OrderStatus.AwaitingStock;
         // Lines travel with the event: the integration contract needs them so
@@ -71,7 +103,13 @@ public sealed class Order : AggregateRoot<OrderId>
         // reload the aggregate to find out what was ordered.
         order.Raise(
             new OrderPlacedDomainEvent(
-                order.Id, customerId, order.Total, order.SnapshotLines(), order.ErasedUnder, now));
+                order.Id,
+                customerId,
+                order.Total,
+                order.SnapshotLines(),
+                order.ErasedUnder,
+                now,
+                order.AuthorisationAmount));
 
         return order;
     }
@@ -114,9 +152,14 @@ public sealed class Order : AggregateRoot<OrderId>
         Raise(new OrderStockConfirmedDomainEvent(Id, Total, now));
     }
 
-    public void ConfirmPayment(PaymentReference reference, DateTimeOffset now)
+    /// <param name="reference">The payment's reference at its provider.</param>
+    /// <param name="now">The instant of the confirmation.</param>
+    /// <param name="heldAmount">What Payments authorised; null from a saga older than the member, which asked for
+    /// the bound (ADR-315).</param>
+    public void ConfirmPayment(PaymentReference reference, DateTimeOffset now, decimal? heldAmount = null)
     {
         EnsureStatus(OrderStatus.AwaitingPayment);
+        _heldAmount = (heldAmount is { } held ? Money.Of(held, _currency) : AuthorisationAmount).Amount;
         Status = OrderStatus.Confirmed;
         // Total and Lines are required by the V2.OrderConfirmed contract (§9.1, ADR-282);
         // the mapper has only the event to work from.

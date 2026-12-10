@@ -64,7 +64,7 @@ internal sealed class OrderingContracts : ContractContext
             ErasedUnder = [Request]
         },
         [typeof(CancelOrder)] = () => new CancelOrder(Order, CancelReasons.OutOfStock),
-        [typeof(ConfirmOrder)] = () => new ConfirmOrder(Order, "psp_ref_9f21"),
+        [typeof(ConfirmOrder)] = () => new ConfirmOrder(Order, "psp_ref_9f21") { HeldAmount = 687.49m },
         [typeof(MarkOrderShipped)] = () => new MarkOrderShipped(Order, "TRK-99182"),
         [typeof(MarkOrderPacked)] = () => new MarkOrderPacked(Order),
         [typeof(FlagOrderForReview)] = () =>
@@ -77,7 +77,10 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V1.OrderCancelled.Origin",
 
         // Absent means published before the field existed, which a holder reads as erased under none (ADR-099).
-        "Common.Contracts.Ordering.V1.OrderCancelled.ErasedUnder"
+        "Common.Contracts.Ordering.V1.OrderCancelled.ErasedUnder",
+
+        // Absent means sent by a saga older than the field, which asked for the bound the order reads (ADR-315).
+        "Common.Contracts.Ordering.V1.ConfirmOrder.HeldAmount"
     ];
 
     public override Type[] CommandRoots =>
@@ -102,6 +105,7 @@ internal sealed class OrderingContracts : ContractContext
         (typeof(CancelOrder), "Reason"),
         (typeof(ConfirmOrder), "OrderId"),
         (typeof(ConfirmOrder), "PaymentReference"),
+        (typeof(ConfirmOrder), "HeldAmount"),
         (typeof(MarkOrderShipped), "OrderId"),
         (typeof(MarkOrderShipped), "TrackingNumber"),
         (typeof(MarkOrderPacked), "OrderId"),

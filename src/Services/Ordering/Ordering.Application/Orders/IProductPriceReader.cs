@@ -16,5 +16,6 @@ public interface IProductPriceReader
         CancellationToken ct);
 }
 
-/// <summary>A product's price, and the unit and step a quantity of it is judged in (ADR-268, ADR-311).</summary>
-public sealed record PricedProduct(Money UnitPrice, string Unit, decimal QuantityStep);
+/// <summary>A product's price, the unit and step a quantity of it is judged in, and how far above it a line may be
+/// packed (ADR-268, ADR-311, ADR-315).</summary>
+public sealed record PricedProduct(Money UnitPrice, string Unit, decimal QuantityStep, decimal QuantityTolerance);

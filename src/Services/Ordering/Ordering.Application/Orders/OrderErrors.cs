@@ -36,9 +36,12 @@ public static class OrderErrors
     public static readonly Error NotAwaitingStock =
         Error.Rule("order.not_awaiting_stock", "The order is not awaiting stock.");
 
-    // 422 like ProductsUnavailable: well-formed, but beyond what OrderAmounts.Ceiling can record.
+    // 422 like ProductsUnavailable: well-formed, but beyond what OrderAmounts.Ceiling can record. Judged on the
+    // amount to authorise, which is never below the total (ADR-315).
     public static readonly Error TotalBeyondCeiling =
-        Error.Rule("order.total_beyond_ceiling", "The order's total is beyond what this service can record.");
+        Error.Rule(
+            "order.total_beyond_ceiling",
+            "The most the order may be charged is beyond what this service can record.");
 
     // 422, not 400: the request was well-formed and the validator passed it.
     // The products are unpriceable, which is a fact about this service's state

@@ -191,13 +191,15 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         await PublishStockReservedAsync(orderId, Guid.CreateVersion7());
         await EventuallyStatus(orderId, "AwaitingPayment", because: "ConfirmOrder needs a paid-for order");
 
-        await SendAsync(new ConfirmOrder(orderId, "psp-endpoint-1"));
+        await SendAsync(new ConfirmOrder(orderId, "psp-endpoint-1") { HeldAmount = 19.99m });
 
         // Packed, as the packing step is off and the confirmation packs the order in its own unit of work (ADR-314).
         await EventuallyStatus(
             orderId,
             "Packed",
             because: "the mapper parses the reference into PaymentReference and the handler applies it");
+        (await fixture.ScalarAsync<decimal>("SELECT Value = HeldAmount FROM ordering.Orders WHERE Id = {0}", orderId))
+            .ShouldBe(19.99m, "what Payments held is what an amendment is judged against (ADR-315)");
 
         // The published confirmation is the part that can be asserted: one Broker row for §3.2's OrderConfirmed.
         (await fixture.OutboxAsync())

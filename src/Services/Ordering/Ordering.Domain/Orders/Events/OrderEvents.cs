@@ -12,13 +12,16 @@ public sealed record OrderLineSnapshot(
     Money UnitPrice,
     string Unit = UnitsOfMeasure.Piece);
 
+/// <remarks><paramref name="AuthorisationAmount"/> last and defaulted: an outbox row older than it was placed when
+/// every bound was its quantity, so its amount is <paramref name="Total"/> (ADR-315).</remarks>
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,
     CustomerId CustomerId,
     Money Total,
     IReadOnlyList<OrderLineSnapshot> Lines,
     IReadOnlyList<Guid> ErasedUnder,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    Money? AuthorisationAmount = null) : IDomainEvent;
 
 public sealed record OrderConfirmedDomainEvent(
     OrderId OrderId,

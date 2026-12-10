@@ -47,7 +47,10 @@ public sealed class ConfirmOrderMapper : ICommandMessageMapper<ConfirmOrder, Con
         // error queue on the first attempt.
         try
         {
-            return new ConfirmOrderCommand(message.OrderId, PaymentReference.Of(message.PaymentReference));
+            return new ConfirmOrderCommand(
+                message.OrderId,
+                PaymentReference.Of(message.PaymentReference),
+                message.HeldAmount);
         }
         catch (DomainException e)
         {

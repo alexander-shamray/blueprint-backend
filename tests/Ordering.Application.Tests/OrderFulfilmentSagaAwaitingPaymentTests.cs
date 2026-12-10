@@ -16,6 +16,28 @@ namespace Ordering.Application.Tests;
 public class OrderFulfilmentSagaAwaitingPaymentTests
 {
     [Fact]
+    public async Task The_payment_is_asked_for_the_bound_and_the_confirmation_carries_what_was_held()
+    {
+        // ADR-315: a line weighed after checkout may cost up to its bound, so that is what is held.
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync();
+        await using (provider)
+        {
+            var orderId = Guid.CreateVersion7();
+            const decimal bound = 142.98m;
+
+            await Publish(
+                harness,
+                SagaContracts.OrderPlaced(orderId, Customer) with { AuthorisationAmount = bound });
+            await Publish(harness, SagaContracts.StockReserved(orderId));
+            (await Sent<AuthorisePayment>(harness, m => m.OrderId == orderId && m.Amount == bound)).ShouldBeTrue();
+
+            await Publish(harness, SagaContracts.PaymentAuthorised(orderId, "psp_1") with { Amount = bound });
+
+            (await Sent<ConfirmOrder>(harness, m => m.OrderId == orderId && m.HeldAmount == bound)).ShouldBeTrue();
+        }
+    }
+
+    [Fact]
     public async Task Payment_declined_releases_stock_before_cancelling()
     {
         (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync();

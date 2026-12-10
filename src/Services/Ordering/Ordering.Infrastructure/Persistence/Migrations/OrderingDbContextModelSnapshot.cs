@@ -387,11 +387,21 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<decimal?>("_authorisationAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)")
+                        .HasColumnName("AuthorisationAmount");
+
                     b.Property<string>("_currency")
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("nvarchar(3)")
                         .HasColumnName("Currency");
+
+                    b.Property<decimal?>("_heldAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)")
+                        .HasColumnName("HeldAmount");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "ShippingAddress", "Ordering.Domain.Orders.Order.ShippingAddress#Address", b1 =>
                         {
@@ -505,6 +515,11 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(3)")
                         .HasDefaultValue("C62");
 
+                    b.Property<decimal?>("_upperBound")
+                        .HasPrecision(19, 3)
+                        .HasColumnType("decimal(19,3)")
+                        .HasColumnName("UpperBound");
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "UnitPrice", "Ordering.Domain.Orders.OrderLine.UnitPrice#Money", b1 =>
                         {
                             b1.IsRequired();
@@ -533,6 +548,10 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CorrelationId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("AuthorisationAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
 
                     b.Property<string>("CancelReason")
                         .HasMaxLength(32)

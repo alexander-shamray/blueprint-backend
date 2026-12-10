@@ -72,7 +72,8 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
             "_AddDeliveryDetailsToShippingAddress",
             "_AddProductSuspensions",
             "_WidenQuantitiesToDecimal",
-            "_AddProductUnitsAndOrderLineUnit"
+            "_AddProductUnitsAndOrderLineUnit",
+            "_AddOrderAuthorisationAmounts"
         ];
 
         string[] applied = await fixture.AppliedMigrationsAsync();

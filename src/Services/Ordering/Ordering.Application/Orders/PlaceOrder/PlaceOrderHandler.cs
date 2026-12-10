@@ -1,4 +1,5 @@
 using Common.Application;
+using Common.Domain;
 using Ordering.Domain.Common;
 using Ordering.Application.Privacy;
 using Ordering.Domain.Orders;
@@ -38,11 +39,17 @@ public sealed class PlaceOrderHandler(
             return Result.Failure<Guid>(OrderErrors.QuantitiesOffStep(offStep));
 
         // One line a product, as Order.AddLine keeps them, so both checks below judge the amounts stored.
-        (ProductId Product, Money UnitPrice, Money Amount)[] lines =
+        (ProductId Product, Money UnitPrice, Money Amount, Money Bound)[] lines =
         [
             .. command.Items
                 .GroupBy(i => new ProductId(i.ProductId))
-                .Select(g => (g.Key, priceList[g.Key].UnitPrice, priceList[g.Key].UnitPrice * g.Sum(i => i.Quantity)))
+                .Select(g =>
+                {
+                    PricedProduct priced = priceList[g.Key];
+                    decimal quantity = g.Sum(i => i.Quantity);
+                    decimal bound = UnitsOfMeasure.UpperBound(quantity, priced.QuantityTolerance, priced.Unit);
+                    return (g.Key, priced.UnitPrice, priced.UnitPrice * quantity, priced.UnitPrice * bound);
+                })
         ];
 
         // A priced fraction that rounds to nothing would be sold for nothing; a free product stays free (ADR-311).
@@ -51,16 +58,16 @@ public sealed class PlaceOrderHandler(
         if (costless.Length > 0)
             return Result.Failure<Guid>(OrderErrors.QuantitiesBelowMinorUnit(costless));
 
-        // The last point before the order exists: past the ceiling, consumers recording the total would fail later.
-        if (lines.Sum(l => l.Amount.Amount) >= OrderAmounts.Ceiling)
+        // The last point before the order exists, and on the bound, the larger amount consumers record (ADR-315).
+        if (lines.Sum(l => l.Bound.Amount) >= OrderAmounts.Ceiling)
             return Result.Failure<Guid>(OrderErrors.TotalBeyondCeiling);
 
-        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice)> items =
+        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice, decimal Tolerance)> items =
             command.Items.Select(i =>
             {
                 var id = new ProductId(i.ProductId);
                 PricedProduct priced = priceList[id];
-                return (id, priced.Unit, i.Quantity, priced.UnitPrice);
+                return (id, priced.Unit, i.Quantity, priced.UnitPrice, priced.QuantityTolerance);
             });
 
         // Read in the unit that inserts the order, so a holder can tell an order placed after an erasure from the

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Ordering.Application;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 
@@ -117,6 +118,19 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         // Computed from the lines, not stored.
         builder.Ignore(o => o.Total);
+
+        // Stored, unlike the total, and nullable: a row older than them, or one the release beside this inserts,
+        // reads as the total and the bound it then was (ADR-315).
+        builder
+            .Property<decimal?>("_authorisationAmount")
+            .HasColumnName("AuthorisationAmount")
+            .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale);
+        builder
+            .Property<decimal?>("_heldAmount")
+            .HasColumnName("HeldAmount")
+            .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale);
+        builder.Ignore(o => o.AuthorisationAmount);
+        builder.Ignore(o => o.HeldAmount);
         builder.Ignore(o => o.DomainEvents);
 
         // A related entity, not an owned collection, so Money maps one way; the boundary is kept by reachability,

@@ -188,6 +188,45 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
         payload.RootElement.GetProperty(nameof(OrderPlaced.TotalAmount)).GetDecimal().ShouldBe(21.70m);
     }
 
+    [Fact]
+    public async Task A_line_with_a_tolerance_stores_its_bound_and_the_order_publishes_the_amount_to_authorise()
+    {
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 12.40m, "EUR");
+        await SeedUnitAsync(product, "KGM", 0.25m, tolerance: 0.1m);
+
+        HttpResponseMessage response = await PlaceAsync(product, quantity: 1.75m);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        Guid id = await IdOfAsync(response);
+        // 1.75 raised by a tenth is 1.925, within the unit's three places; 12.40 times it is 23.87 half to even.
+        (await fixture.ScalarAsync<decimal>(
+            "SELECT Value = UpperBound FROM ordering.OrderLines WHERE OrderId = {0}", id))
+            .ShouldBe(1.925m);
+        (await fixture.ScalarAsync<decimal>(
+            "SELECT Value = AuthorisationAmount FROM ordering.Orders WHERE Id = {0}", id))
+            .ShouldBe(23.87m);
+
+        OutboxMessage placed = (await fixture.OutboxAsync())
+            .Where(r => r.Lane == OutboxLane.Broker)
+            .ShouldHaveSingleItem();
+        using JsonDocument payload = JsonDocument.Parse(placed.Payload);
+        payload.RootElement.GetProperty(nameof(OrderPlaced.TotalAmount)).GetDecimal().ShouldBe(21.70m);
+        payload.RootElement.GetProperty(nameof(OrderPlaced.AuthorisationAmount)).GetDecimal().ShouldBe(23.87m);
+    }
+
+    [Fact]
+    public async Task An_order_whose_bound_passes_the_ceiling_is_refused_though_its_total_would_not()
+    {
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, OrderAmounts.Ceiling / 2m, "EUR");
+        await SeedUnitAsync(product, "KGM", 0.5m, tolerance: 1m);
+
+        HttpResponseMessage response = await PlaceAsync(product, quantity: 1m);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity, "the bound is twice the total (ADR-315)");
+    }
+
     [Theory]
     [InlineData("1.1")]
     [InlineData("0.3")]
@@ -567,15 +606,16 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
     private static async Task<Guid> IdOfAsync(HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
 
-    private Task SeedUnitAsync(Guid product, string unit, decimal step) =>
+    private Task SeedUnitAsync(Guid product, string unit, decimal step, decimal tolerance = 0m) =>
         fixture.ExecuteAsync(
             """
             INSERT INTO ordering.ProductUnits (ProductId, Unit, QuantityStep, QuantityTolerance)
-            VALUES ({0}, {1}, {2}, 0);
+            VALUES ({0}, {1}, {2}, {3});
             """,
             product,
             unit,
-            step);
+            step,
+            tolerance);
 
     private Task SeedPriceAsync(Guid product, decimal amount, string currency, bool available = true) =>
         fixture.ExecuteAsync(

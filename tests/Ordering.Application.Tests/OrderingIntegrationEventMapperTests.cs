@@ -46,7 +46,10 @@ public class OrderingIntegrationEventMapperTests
     public void A_placed_order_becomes_its_version_2_contract()
     {
         IReadOnlyList<object> mapped = Mapper().Map(
-            [new OrderPlacedDomainEvent(Order, Customer, Money.Of(129.98m, "EUR"), Lines(), [], Raised)]);
+            [
+                new OrderPlacedDomainEvent(
+                    Order, Customer, Money.Of(129.98m, "EUR"), Lines(), [], Raised, Money.Of(142.98m, "EUR"))
+            ]);
 
         // Version 2 alone, as no message is published in both (ADR-282).
         OrderPlaced placed = mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderPlaced>();
@@ -54,8 +57,7 @@ public class OrderingIntegrationEventMapperTests
         placed.OrderId.ShouldBe(Order.Value);
         placed.CustomerId.ShouldBe(Customer.Value);
         placed.TotalAmount.ShouldBe(129.98m);
-        // No product carries a tolerance before its rule is lifted (ADR-282), so the bound is the total.
-        placed.AuthorisationAmount.ShouldBe(129.98m);
+        placed.AuthorisationAmount.ShouldBe(142.98m, "each line at its upper bound (ADR-315)");
         placed.Currency.ShouldBe("EUR");
         placed.OccurredAt.ShouldBe(Raised);
 
@@ -70,6 +72,16 @@ public class OrderingIntegrationEventMapperTests
         line.Unit.ShouldBe(UnitsOfMeasure.Piece);
         line.Quantity.ShouldBe(2.5m);
         line.UnitPrice.ShouldBe(64.99m);
+    }
+
+    [Fact]
+    public void A_placed_order_from_an_outbox_row_older_than_the_bound_authorises_its_total()
+    {
+        IReadOnlyList<object> mapped = Mapper().Map(
+            [new OrderPlacedDomainEvent(Order, Customer, Money.Of(129.98m, "EUR"), Lines(), [], Raised)]);
+
+        // Every bound was its quantity when that row was written (ADR-311), so the total is what was bound.
+        mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderPlaced>().AuthorisationAmount.ShouldBe(129.98m);
     }
 
     [Fact]
