@@ -8,7 +8,7 @@ using Inventory.Application.Locations.RerankLocation;
 namespace Inventory.Api.Endpoints;
 
 /// <summary>
-/// The places stock is kept (ADR-316), one static class per aggregate (ADR-015); the gateway's inventory-admin
+/// The places stock is kept (ADR-317), one static class per aggregate (ADR-015); the gateway's inventory-admin
 /// route already matches every one.
 /// </summary>
 public static class LocationEndpoints
@@ -65,7 +65,7 @@ public static class LocationEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("RerankLocation");
 
-        // Every location in one response: Location.MaxLocations bounds it, so it is not paged (ADR-316).
+        // Every location in one response: Location.MaxLocations bounds it, so it is not paged (ADR-317).
         group
             .MapGet(
                 "/",

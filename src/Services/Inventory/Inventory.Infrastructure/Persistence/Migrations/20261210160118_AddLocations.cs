@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Inventory.Infrastructure.Persistence.Migrations;
 
-/// <summary>Adds <c>Locations</c> with the one enabled location today's stock pool stands for (ADR-316).</summary>
+/// <summary>Adds <c>Locations</c> with the one enabled location today's stock pool stands for (ADR-317).</summary>
 public partial class AddLocations : Migration
 {
     // Fixed, so every deployment's first location has one id that the migrations moving stock onto it can name.
