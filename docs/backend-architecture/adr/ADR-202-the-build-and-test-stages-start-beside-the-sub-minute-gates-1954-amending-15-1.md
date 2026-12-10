@@ -35,6 +35,11 @@ reads before it merges.
 the four gates are required checks on `main`, so a red one holds the merge.
 This record is otherwise unchanged.
 
+**Amended by
+[ADR-302](ADR-302-the-workflow-lint-runs-only-for-a-change-actionlint-reads-and-no-job-needs-it-2623-amending-adr-202-and-adr-203.md)**:
+`stage-gate` no longer needs `workflow-lint`, which skips for a change
+actionlint does not read. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

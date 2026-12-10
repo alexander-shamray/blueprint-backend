@@ -52,7 +52,10 @@ run before the first push to `main`. What `actionlint` reads and claims is
 and test stages do not wait for any of the four sub-minute gates, which would
 queue them twice; a red gate fails the run and holds back `stage-gate` and
 every job that needs it
-([ADR-202](adr/ADR-202-the-build-and-test-stages-start-beside-the-sub-minute-gates-1954-amending-15-1.md)).
+([ADR-202](adr/ADR-202-the-build-and-test-stages-start-beside-the-sub-minute-gates-1954-amending-15-1.md)),
+but for the lint, which skips for a change none of whose paths it reads and
+so holds back no job, only the merge
+([ADR-302](adr/ADR-302-the-workflow-lint-runs-only-for-a-change-actionlint-reads-and-no-job-needs-it-2623-amending-adr-202-and-adr-203.md)).
 
 > **The diagram is the target pipeline, and this repository runs the left half
 > of it.** Everything up to and including the image build is live: both
