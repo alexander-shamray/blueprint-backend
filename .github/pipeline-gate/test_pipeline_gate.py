@@ -2932,6 +2932,67 @@ class CodeTests(unittest.TestCase):
                 self.assertEqual(pipeline_gate._glob(pattern, path), expected)
 
 
+class LintTests(unittest.TestCase):
+    """What skips `workflow-lint`, over the real workflow with one thing broken in it (ADR-302)."""
+
+    def setUp(self) -> None:
+        self.text = pipeline_gate.WORKFLOW.read_text(encoding="utf-8")
+
+    def problems(self, old: str, new: str) -> str:
+        self.assertIn(old, self.text)
+        return "\n".join(pipeline_gate.check_lint(self.text.replace(old, new, 1)))
+
+    def test_the_real_workflow_is_clean(self) -> None:
+        self.assertEqual(pipeline_gate.check_lint(), [])
+
+    def test_a_filter_missing_the_local_actions_is_caught(self) -> None:
+        problems = self.problems("              - '.github/actions/**'\n", "")
+        self.assertIn("does not select .github/actions/new/action.yml", problems)
+
+    def test_a_filter_narrowed_to_one_workflow_is_caught(self) -> None:
+        old = "              - '.github/workflows/**'\n"
+        problems = self.problems(old, old.replace("**", "ci.yml"))
+        self.assertIn("does not select .github/workflows/new.yml", problems)
+
+    def test_an_exclusion_inside_the_filter_is_caught(self) -> None:
+        old = "              - '.github/workflow-lint/**'\n"
+        problems = self.problems(old, f"{old}              - '!.github/workflows/*.yaml'\n")
+        self.assertIn("does not select .github/workflows/new.yaml", problems)
+
+    def test_a_missing_filter_is_caught(self) -> None:
+        problems = self.problems("            workflows:\n", "            unread-name:\n")
+        self.assertIn("found no `workflows` filter", problems)
+
+    def test_an_export_that_is_not_the_filters_answer_is_caught(self) -> None:
+        old = "      workflows: ${{ steps.changes.outputs.workflows }}\n"
+        problems = self.problems(old, "      workflows: 'false'\n")
+        self.assertIn("does not export `workflows`", problems)
+
+    def test_a_job_condition_narrowed_beside_the_answer_is_caught(self) -> None:
+        old = f"    if: {pipeline_gate.LINT_GATE}\n"
+        problems = self.problems(old, f"    if: {pipeline_gate.LINT_GATE} && github.event_name == 'push'\n")
+        self.assertIn("not `needs.changes.outputs.workflows != 'false'` alone", problems)
+
+    def test_a_job_reading_true_rather_than_not_false_is_caught(self) -> None:
+        old = f"    if: {pipeline_gate.LINT_GATE}\n"
+        problems = self.problems(old, "    if: needs.changes.outputs.workflows == 'true'\n")
+        self.assertIn("for a lost answer", problems)
+
+    def test_a_lint_that_does_not_need_changes_is_caught(self) -> None:
+        old = f"    needs: changes\n    if: {pipeline_gate.LINT_GATE}\n"
+        problems = self.problems(old, f"    if: {pipeline_gate.LINT_GATE}\n")
+        self.assertIn("does not need `changes`", problems)
+
+    def test_a_job_needing_the_lint_is_caught(self) -> None:
+        old = "    needs: [changes, build, integration, licence-gate, pipeline-gate, format]\n"
+        problems = self.problems(old, old.replace("format]", "format, workflow-lint]"))
+        self.assertIn("the stage-gate job needs workflow-lint", problems)
+
+    def test_a_missing_job_is_caught(self) -> None:
+        problems = self.problems("  workflow-lint:\n", "  workflow-lint-renamed:\n")
+        self.assertIn("found no `workflow-lint:` job", problems)
+
+
 def runs_workflow(command: str, folded: bool = False, header: str = ">") -> str:
     """One step running `command`, as a literal block or folded one word per line."""
     if folded:
