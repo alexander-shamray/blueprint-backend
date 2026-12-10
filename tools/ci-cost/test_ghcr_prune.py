@@ -310,9 +310,11 @@ class Main(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(ghcr_prune, "image_packages", return_value=["repo/pkg"]), \
                 contextlib.redirect_stdout(out):
-            ghcr_prune.main(["--repo", REPO], fetch=self.fetch, manifest=Registry("gone"), now=NOW)
-        self.assertIn("repo/pkg:", out.getvalue())
-        self.assertIn("repo/compose-cache:", out.getvalue())
+            code = ghcr_prune.main(["--repo", REPO], fetch=self.fetch, manifest=Registry("gone"), now=NOW)
+        # The refusal line names the package too, so only a count says it was judged.
+        self.assertEqual(code, 0)
+        self.assertRegex(out.getvalue(), r"repo/pkg: \d+ versions")
+        self.assertRegex(out.getvalue(), r"repo/compose-cache: \d+ versions")
 
     def test_unmatrixed_matches_the_repository_whatever_its_case(self):
         self.fetch = self.listing_fetch([{"name": "repo/pkg", "repository": {"full_name": REPO.upper()}},
