@@ -27,35 +27,22 @@ public class ServiceFixture()
             migratorConnectionString,
             runtimeConnectionString);
 
-    /// <summary>Messages a queue holds, read from the broker, or zero when the queue does not exist yet.</summary>
-    public async Task<int> QueueDepthAsync(string queue)
-    {
-        foreach (string[] columns in await BrokerRowsAsync(["list_queues", "name", "messages"]))
-        {
-            if (columns.Length == 2 && columns[0] == queue)
-                return int.Parse(columns[1], System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        return 0;
-    }
-
     /// <summary>The queues an exchange routes to, through each exchange bound below it, read from the broker.</summary>
     public async Task<string[]> QueuesReachedFromAsync(string exchange)
     {
-        IReadOnlyList<string[]> bindings =
-            await BrokerRowsAsync(["list_bindings", "source_name", "destination_name", "destination_kind"]);
+        IReadOnlyList<(string Source, string Destination, string Kind)> bindings = await BrokerBindingsAsync();
         HashSet<string> visited = new(StringComparer.Ordinal) { exchange };
         Queue<string> pending = new([exchange]);
         SortedSet<string> queues = new(StringComparer.Ordinal);
 
         while (pending.TryDequeue(out string? source))
         {
-            foreach (string[] binding in bindings.Where(columns => columns.Length == 3 && columns[0] == source))
+            foreach ((_, string destination, string kind) in bindings.Where(binding => binding.Source == source))
             {
-                if (binding[2] == "queue")
-                    queues.Add(binding[1]);
-                else if (visited.Add(binding[1]))
-                    pending.Enqueue(binding[1]);
+                if (kind == "queue")
+                    queues.Add(destination);
+                else if (visited.Add(destination))
+                    pending.Enqueue(destination);
             }
         }
 

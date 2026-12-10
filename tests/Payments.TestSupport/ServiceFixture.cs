@@ -52,18 +52,6 @@ public sealed class ServiceFixture()
                 d.ImplementationType == typeof(MassTransitHostedService))));
         });
 
-    /// <summary>Messages a queue holds, read from the broker, or zero when the queue does not exist yet.</summary>
-    public async Task<int> QueueDepthAsync(string queue)
-    {
-        foreach (string[] columns in await BrokerRowsAsync(["list_queues", "name", "messages"]))
-        {
-            if (columns.Length == 2 && columns[0] == queue)
-                return int.Parse(columns[1], System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        return 0;
-    }
-
     /// <summary>Runs the real §7.4 job host; a null argument leaves that key unset.</summary>
     public static Task<int> RunMigratorAsync(
         string? migratorConnectionString,

@@ -69,30 +69,6 @@ public sealed class BffServiceFixture()
     /// <summary>The container's broker, under the fixture's derived account, for a client outside the host.</summary>
     public string BrokerAddress => BrokerConnectionString;
 
-    /// <summary>The messages on one queue, or zero for a queue the broker has never declared.</summary>
-    public async Task<int> QueueDepthAsync(string queue) =>
-        (await BrokerRowsAsync(["list_queues", "name", "messages"]))
-            .Where(columns => columns.Length == 2 && columns[0] == queue)
-            .Select(columns => int.Parse(columns[1], CultureInfo.InvariantCulture))
-            .SingleOrDefault();
-
-    /// <summary>The exchanges bound to one queue, read from the broker itself.</summary>
-    public async Task<string[]> BindingsAsync(string queue) =>
-    [
-        .. (await BrokerRowsAsync(["list_bindings", "source_name", "destination_name"]))
-            .Where(columns => columns.Length == 2 && columns[1] == queue)
-            .Select(columns => columns[0])
-    ];
-
-    /// <summary>One account's grant on the default vhost, as the broker holds it rather than as a file says.</summary>
-    public async Task<(string Configure, string Write, string Read)> BrokerPermissionsAsync(string user)
-    {
-        string[] row = (await BrokerRowsAsync(["list_permissions"]))
-            .Single(columns => columns.Length == 4 && columns[0] == user);
-
-        return (row[1], row[2], row[3]);
-    }
-
     /// <summary>Polls to <see cref="StepDeadline"/> and throws when it lapses.</summary>
     public static async Task WaitUntilAsync(Func<Task<bool>> predicate)
     {

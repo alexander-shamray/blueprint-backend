@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -44,8 +43,7 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
     /// <summary>Attempts, not retries.</summary>
     private const int ResetAttempts = 3;
 
-    /// <summary>One attempt at a broker call, which takes a second or two; the test's own token never fires.</summary>
-    private static readonly TimeSpan BrokerCallBudget = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan BrokerCallBudget = BrokerManagement.CallBudget;
 
     private readonly string _service;
     private readonly string _schema;
@@ -62,6 +60,7 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
 
     // Built in InitializeAsync, because BrokerContextPath, which it needs, can throw.
     private RabbitMqContainer? _rabbit;
+    private BrokerManagement? _management;
 
     private Respawner? _respawner;
 
@@ -185,7 +184,9 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
 
     // The service's own account (ADR-036); the password is §14.1's local-development default.
     private RabbitMqBuilder Account(RabbitMqBuilder broker) =>
-        broker.WithUsername($"{_schema}-svc").WithPassword($"local-dev-{_schema}");
+        broker.WithUsername($"{_schema}-svc")
+            .WithPassword($"local-dev-{_schema}")
+            .WithPortBinding(BrokerManagement.Port, true);
 
     // ValueTask, not Task: xUnit v3 redefined IAsyncLifetime (§12.4).
     public async ValueTask InitializeAsync()
@@ -231,6 +232,7 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
         await Task.WhenAll(starting);
 
         await WidenWriteForTheHarnessAsync();
+        _management = await BrokerManagement.ConnectAsync(_rabbit, ct);
         await StartStubsAsync();
 
         // The container hands out master; the service owns a database of its own (§7.1), which MigrateAsync creates.
@@ -670,30 +672,29 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
     public Task<int> ProbeRowCountAsync(Guid id) =>
         ScalarAsync<int>($"SELECT Value = COUNT(*) FROM {_schema}.TransactionProbe WHERE Id = {{0}}", id);
 
-    /// <summary>One <c>rabbitmqctl</c> listing, split into its tab-separated columns.</summary>
-    protected async Task<IReadOnlyList<string[]>> BrokerRowsAsync(string[] listing)
-    {
-        ExecResult result = await DaemonRetry.RetryBoundedAsync(
-            ct => _rabbit!.ExecAsync(
-                ["rabbitmqctl", listing[0], "--quiet", "--no-table-headers", .. listing[1..]],
-                ct),
-            BrokerCallBudget,
-            DaemonRetry.Backoff,
-            TestContext.Current.CancellationToken);
+    /// <summary>Messages a queue holds, read from the broker, or zero when the queue does not exist yet.</summary>
+    public Task<int> QueueDepthAsync(string queue) =>
+        _management!.QueueDepthAsync(queue, TestContext.Current.CancellationToken);
 
-        if (result.ExitCode != 0)
-        {
-            throw new InvalidOperationException(
-                $"Could not run the broker's {listing[0]} (exit {result.ExitCode}). stderr: {result.Stderr}");
-        }
+    /// <summary>How many consumers the broker holds on one queue, none before it is declared.</summary>
+    public Task<int> ConsumersAsync(string queue) =>
+        _management!.ConsumersAsync(queue, TestContext.Current.CancellationToken);
 
-        return
-        [
-            .. result.Stdout
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Select(line => line.Split('\t', StringSplitOptions.TrimEntries))
-        ];
-    }
+    /// <summary>The exchanges bound to one queue, read from the broker itself.</summary>
+    public async Task<string[]> BindingsAsync(string queue) =>
+    [
+        .. (await BrokerBindingsAsync())
+            .Where(binding => binding.Destination == queue)
+            .Select(binding => binding.Source)
+    ];
+
+    /// <summary>Every binding on the default vhost.</summary>
+    protected Task<IReadOnlyList<(string Source, string Destination, string Kind)>> BrokerBindingsAsync() =>
+        _management!.BindingsAsync(TestContext.Current.CancellationToken);
+
+    /// <summary>One account's grant on the default vhost, as the broker holds it rather than as a file says.</summary>
+    public async Task<(string Configure, string Write, string Read)> BrokerPermissionsAsync(string user) =>
+        (await _management!.PermissionsAsync(user, TestContext.Current.CancellationToken)).Single();
 
     /// <summary>Privacy's receive side of <c>privacy-completions</c>: its queue and its same-name exchange.</summary>
     /// <remarks>
@@ -730,22 +731,24 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
         JsonNode user = definitions["users"]!.AsArray().Single()!;
         string account = user["name"]!.GetValue<string>();
 
-        // The shipped file logs nobody in, so the hash goes in as an adopter's does: RabbitMQ's salt, then its digest.
-        byte[] salt = [1, 2, 3, 4];
-        user["password_hash"] = Convert.ToBase64String(
-            [.. salt, .. SHA256.HashData([.. salt, .. Encoding.UTF8.GetBytes($"local-dev-{account}")])]);
+        // The shipped file logs nobody in, so the hash goes in as an adopter's does.
+        user["password_hash"] = BrokerManagement.HashOf($"local-dev-{account}");
 
         string target = $"/tmp/{file}";
         await _rabbit!.CopyAsync(Encoding.UTF8.GetBytes(definitions.ToJsonString()), target, ct: ct);
-        ExecResult import = await ControlBrokerAsync("import_definitions", target);
+        ExecResult import = await DaemonRetry.RetryBoundedAsync(
+            token => _rabbit!.ExecAsync(["rabbitmqctl", "import_definitions", target], token),
+            BrokerCallBudget,
+            DaemonRetry.Backoff,
+            ct);
         if (import.ExitCode != 0)
             throw new InvalidOperationException($"The broker refused {file}: {import.Stdout} {import.Stderr}");
 
         // The import returns before it is applied, and it applies a user before the user's grant.
         DateTimeOffset deadline = DateTimeOffset.UtcNow + BrokerCallBudget;
-        while (!(await ControlBrokerAsync("list_user_permissions", account, "--quiet")).Stdout.Contains(
-            $"{account[..account.LastIndexOf('-')]}-",
-            StringComparison.Ordinal))
+        string prefix = $"{account[..account.LastIndexOf('-')]}-";
+        while (!(await _management!.PermissionsAsync(account, ct)).Any(grant =>
+            $"{grant.Configure} {grant.Write} {grant.Read}".Contains(prefix, StringComparison.Ordinal)))
         {
             if (DateTimeOffset.UtcNow > deadline)
                 throw new TimeoutException($"{file} was not applied within {BrokerCallBudget}.");
@@ -755,13 +758,6 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
 
         return new UriBuilder(BrokerConnectionString) { UserName = account, Password = $"local-dev-{account}" }.Uri;
     }
-
-    private Task<ExecResult> ControlBrokerAsync(params string[] command) =>
-        DaemonRetry.RetryBoundedAsync(
-            ct => _rabbit!.ExecAsync(["rabbitmqctl", .. command], ct),
-            BrokerCallBudget,
-            DaemonRetry.Backoff,
-            TestContext.Current.CancellationToken);
 
     public async ValueTask DisposeAsync()
     {
@@ -788,6 +784,8 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
                 {
                     try
                     {
+                        _management?.Dispose();
+
                         // Null when BrokerContextPath() or the builder chain threw before the assignment.
                         if (_rabbit is not null)
                             await _rabbit.DisposeAsync();
