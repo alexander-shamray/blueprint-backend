@@ -1377,10 +1377,12 @@ def check_user_profile(realm: dict, kind: str) -> list[str]:
 def check_phone_step(realm: dict, kind: str) -> list[str]:
     """ADR-303's step is an alternative of the browser flow, ahead of its forms, wherever a realm holds it.
 
-    A realm as `read_admin.py` writes it carries no flows, so only a document that does is judged; a local one
-    that does must hold the step, as the Compose stack ships it."""
+    A realm as `read_admin.py` writes it carries no flows, so a deployed one is judged only where it does; a local
+    one must carry them and hold the step, as the Compose stack ships it."""
     if FLOWS_KEY not in realm:
-        return []
+        return [] if kind != LOCAL else [
+            f"the local realm carries no {FLOWS_KEY}, so Keycloak imports its built-in browser flow, which holds no "
+            f"{PHONE_STEP} step, on the stack that ships the extension (ADR-303)"]
     flows = realm[FLOWS_KEY]
     if not isinstance(flows, list) or any(
             not isinstance(flow, dict) or not isinstance(flow.get("authenticationExecutions", []), list)
