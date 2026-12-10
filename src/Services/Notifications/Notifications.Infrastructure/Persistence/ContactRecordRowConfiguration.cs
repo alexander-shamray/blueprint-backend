@@ -15,7 +15,7 @@ internal sealed class ContactRecordRowConfiguration : IEntityTypeConfiguration<C
         builder.Property(r => r.CustomerId).ValueGeneratedNever();
 
         // nvarchar at the owner's own width, so an internationalised mailbox survives whole.
-        builder.Property(r => r.Email).HasMaxLength(ContactLimits.MaxEmailLength).IsRequired();
+        builder.Property(r => r.Email).HasMaxLength(ContactLimits.MaxEmailLength);
 
         // varchar: a language tag is ASCII by the shape the adapter holds it to before a row is written.
         builder.Property(r => r.Locale).HasMaxLength(LanguageTag.MaxLength).IsUnicode(false);

@@ -29,8 +29,8 @@ internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metr
         using HttpRequestMessage message = new(HttpMethod.Get, $"users/{customerId:D}");
         using HttpResponseMessage response = await http.SendAsync(message, ct);
 
-        // No such user, which the disabled and the mailbox-less below join (ADR-052); a wrong realm or route is a 404
-        // too, and is thrown, as a deployment fault taken for an answer would end every customer's work.
+        // No such user, which the disabled and the contactless below join (ADR-052, ADR-313); a wrong realm or route
+        // is a 404 too, and is thrown, as a deployment fault taken for an answer would end every customer's work.
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return await IsNoSuchUserAsync(response, ct)
@@ -78,14 +78,15 @@ internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metr
         if (!enabled.GetBoolean())
             return new ContactLookup.NoSuchCustomer();
 
-        string? email = Email(user);
+        // An address nobody proved is anyone's to set, a stolen session's included, so it is no mailbox (ADR-086).
+        string? mailbox = Email(user) is { } email && !string.IsNullOrWhiteSpace(email) && Verified(user)
+            ? email
+            : null;
+        string? number = channels.Sms ? Number(user) : null;
 
-        if (string.IsNullOrWhiteSpace(email))
-            return new ContactLookup.NoSuchCustomer();
-
-        // An address nobody proved is anyone's to set, a stolen session's included, so it is no contact (ADR-086).
-        return Verified(user)
-            ? new ContactLookup.Found(email, Locale(user), channels.Sms ? Number(user) : null)
+        // A proved number is a contact alone while a provider is named: a telephone sign-up holds no mailbox (ADR-313).
+        return mailbox is not null || number is { Length: > 0 }
+            ? new ContactLookup.Found(mailbox, Locale(user), number)
             : new ContactLookup.NoSuchCustomer();
     }
 

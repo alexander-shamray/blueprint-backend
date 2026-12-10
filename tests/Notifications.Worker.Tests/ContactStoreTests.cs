@@ -42,6 +42,16 @@ public sealed class ContactStoreTests(ServiceFixture fixture) : IAsyncLifetime
         (await ReadAsync(customer)).ShouldBe(new ContactRecord(later.Email, null, null, Fetched.AddMinutes(20)));
     }
 
+    [Fact]
+    public async Task A_contact_found_by_a_number_alone_round_trips_with_no_mailbox()
+    {
+        Guid customer = Guid.CreateVersion7();
+
+        await SaveAsync(customer, new ContactLookup.Found(null, "kk", "+999000000000000"), Fetched);
+
+        (await ReadAsync(customer)).ShouldBe(new ContactRecord(null, "kk", "+999000000000000", Fetched));
+    }
+
     [Theory]
     [InlineData(ContactLimits.NoNumber)]
     [InlineData("+999000000000000")]

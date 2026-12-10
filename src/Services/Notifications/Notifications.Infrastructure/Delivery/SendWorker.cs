@@ -114,8 +114,8 @@ public sealed class SendWorker(
             LogLevel.Warning,
             new EventId(10, nameof(NoSuchCustomer)),
             "Notification {NotificationId} on order {OrderId} names customer {CustomerId}, for whom the owner gives " +
-            "no deliverable contact (unknown, disabled, no email or an unverified one); it is undeliverable and the " +
-            "contact row is deleted (ADR-052, ADR-086).");
+            "no deliverable contact (unknown, disabled, or neither a proved mailbox nor a proved number); it is " +
+            "undeliverable and the contact row is deleted (ADR-052, ADR-086, ADR-313).");
 
     private static readonly Action<ILogger, Guid, Guid, Guid, Exception?> ServedStale =
         LoggerMessage.Define<Guid, Guid, Guid>(
@@ -335,6 +335,9 @@ public sealed class SendWorker(
         if (work.Channel == ConsentVocabulary.Sms && contact.Number == ContactLimits.NoNumber)
             return await UndeliverableAsync(sp, work, NotificationReasons.NoNumber, ct);
 
+        if (work.Channel == ConsentVocabulary.Email && contact.Email is null)
+            return await UndeliverableAsync(sp, work, NotificationReasons.NoMailbox, ct);
+
         NotificationParameters parameters = ParametersFormat.Read(work.Parameters);
         TemplateRenderer renderer = sp.GetRequiredService<TemplateRenderer>();
         RenderedMessage message;
@@ -390,7 +393,7 @@ public sealed class SendWorker(
     {
         MailResult result = await sp.GetRequiredService<IMailChannel>().SendAsync(
             new OutboundMail(
-                contact.Email,
+                contact.Email!,
                 message.Subject,
                 message.Body,
                 new MailMessageId(work.EventId, work.TemplateKey),
