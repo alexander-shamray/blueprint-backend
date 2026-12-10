@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Catalog.Application.Products.GetProducts;
 using Catalog.Application.Products.SetSuspension;
 using Catalog.TestSupport;
 using Common.Application;
@@ -1227,6 +1228,43 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         page.ShouldNotBeNull();
         page.Items.Select(i => i.Name).ShouldBe(["Brass lamp", "Walnut lamp"]);
     }
+
+    [Fact]
+    public async Task The_listing_names_the_query_it_corrected_and_suggestions_complete_a_prefix_without_a_token()
+    {
+        foreach (string name in new[] { "Walnut lamp", "Walnut chair", "Brass lamp" })
+            (await PublishAsync(name)).EnsureSuccessStatusCode();
+
+        // ADR-312: the page's own member, and the suggestions' route beside the listing's, both on catalog-public.
+        CorrectedPageDto? page = await _client.GetFromJsonAsync<CorrectedPageDto>(
+            "/v1/catalog/products?q=wlanut",
+            TestContext.Current.CancellationToken);
+        SuggestionsDto? suggestions = await _client.GetFromJsonAsync<SuggestionsDto>(
+            "/v1/catalog/products/suggestions?q=WAL&limit=1",
+            TestContext.Current.CancellationToken);
+
+        page.ShouldNotBeNull();
+        page.CorrectedQuery.ShouldBe("walnut");
+        page.Items.Count.ShouldBe(2);
+        suggestions.ShouldNotBeNull();
+        suggestions.Names.ShouldBe(["Walnut chair"]);
+    }
+
+    [Fact]
+    public async Task A_suggestion_query_longer_than_a_name_is_a_field_keyed_400()
+    {
+        HttpResponseMessage response = await _client.GetAsync(
+            "/v1/catalog/products/suggestions?q=" + new string('a', GetProductsValidator.MaxSearchLength + 1),
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        string body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        body.ShouldContain("\"Q\"");
+    }
+
+    private sealed record CorrectedPageDto(List<ItemDto> Items, string? NextCursor, string? CorrectedQuery);
+
+    private sealed record SuggestionsDto(List<string> Names);
 
     [Fact]
     public async Task An_unknown_sort_is_a_field_keyed_400()

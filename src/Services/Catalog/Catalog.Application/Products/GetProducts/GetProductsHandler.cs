@@ -8,10 +8,11 @@ namespace Catalog.Application.Products.GetProducts;
 /// <summary>
 /// §6.5's read side over the write tables with Inventory's projected level (§6.1, §3.2), a keyset seek per ordering
 /// tied on <c>Id</c>, narrowed by ADR-306's search, cut in memory (ADR-309), and by ADR-298's category, with no
-/// withdrawn product or draft (ADR-074, ADR-292); each row carries its price per kilogram or litre (ADR-295).
+/// withdrawn product or draft (ADR-074, ADR-292); each row carries its price per kilogram or litre (ADR-295), and a
+/// searched page the query it answered where it corrected one (ADR-312).
 /// </summary>
 public sealed class GetProductsHandler(IDbConnectionFactory connections, IProductSearch products)
-    : IQueryHandler<GetProductsQuery, CursorPage<ProductSummaryDto>>
+    : IQueryHandler<GetProductsQuery, ProductListPage>
 {
     /// <summary>The list's ceiling (§6.5): a larger <c>limit</c> is clamped to it, never refused.</summary>
     public const int MaxLimit = 100;
@@ -133,7 +134,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
             ? name
             : x.Id.CompareTo(y.Id));
 
-    public async Task<CursorPage<ProductSummaryDto>> HandleAsync(GetProductsQuery query, CancellationToken ct)
+    public async Task<ProductListPage> HandleAsync(GetProductsQuery query, CancellationToken ct)
     {
         int limit = Math.Clamp(query.Limit, 1, MaxLimit);
         string sort = query.Ordering;
@@ -143,8 +144,8 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         ProductCursor? after = ProductCursor.Decode(query.Cursor);
 
         // One extra row says whether a next page exists, without a COUNT(*).
-        List<(ProductMatch Key, ProductSummaryDto Row)> rows = search is null
-            ? await ListedAsync(sort, query.Category, after, limit + 1, ct)
+        (List<(ProductMatch Key, ProductSummaryDto Row)> rows, string? corrected) = search is null
+            ? (await ListedAsync(sort, query.Category, after, limit + 1, ct), null)
             : await SearchedAsync(search, sort, query.Category, after, limit + 1, ct);
 
         bool hasMore = rows.Count > limit;
@@ -164,7 +165,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
             })
         ];
 
-        return new CursorPage<ProductSummaryDto>(priced, next);
+        return new ProductListPage(priced, next, corrected);
     }
 
     // Each page has a statement of its own: an "@After IS NULL OR" predicate cannot seek, so a cursor's page
@@ -219,7 +220,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
 
     // A batch may hold a product the listing stopped showing after the index read it, or one deleted by hand
     // (ADR-306), which the statement's predicates drop, so the next batch continues past it until the page is full.
-    private async Task<List<(ProductMatch Key, ProductSummaryDto Row)>> SearchedAsync(
+    private async Task<(List<(ProductMatch Key, ProductSummaryDto Row)> Rows, string? Corrected)> SearchedAsync(
         string search,
         string sort,
         Guid? category,
@@ -228,9 +229,10 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         CancellationToken ct)
     {
         List<(ProductMatch Key, ProductSummaryDto Row)> rows = [];
-        IReadOnlyCollection<ProductMatch> matches = await products.FindAsync(search, ct);
+        ProductSearchResult found = await products.FindAsync(search, ct);
+        IReadOnlyCollection<ProductMatch> matches = found.Matches;
         if (matches.Count == 0)
-            return rows;
+            return (rows, null);
 
         using IDbConnection connection = connections.Create();
         if (category is not null)
@@ -268,7 +270,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
             position = batch[^1];
         }
 
-        return rows;
+        return (rows, found.CorrectedQuery);
     }
 
     // OPENJSON's array of the ids, spelled here since §4.2 keeps a serialiser out of this layer; a Guid needs no

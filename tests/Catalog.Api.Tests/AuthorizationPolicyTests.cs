@@ -79,6 +79,13 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
         Single("GetProduct").Metadata.GetMetadata<IAllowAnonymous>().ShouldNotBeNull();
     }
 
+    [Fact]
+    public void The_suggestions_are_anonymous_like_the_listing()
+    {
+        // ADR-312's route is under the listing's path, so catalog-public serves it as it serves the listing (§10.2).
+        Single("GetProductSuggestions").Metadata.GetMetadata<IAllowAnonymous>().ShouldNotBeNull();
+    }
+
     private Endpoint Single(string name) =>
         Endpoints.Single(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == name);
 }

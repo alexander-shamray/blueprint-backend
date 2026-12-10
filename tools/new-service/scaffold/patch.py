@@ -559,7 +559,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        services.ShouldContain(d =>\n"
             "            d.ServiceType == typeof(ICommandHandler<PublishProductCommand, Result<Guid>>));\n"
             "        services.ShouldContain(d =>\n"
-            "            d.ServiceType == typeof(IQueryHandler<GetProductsQuery, CursorPage<ProductSummaryDto>>));\n"
+            "            d.ServiceType == typeof(IQueryHandler<GetProductsQuery, ProductListPage>));\n"
             "\n"
             "        services.ShouldContain(d =>\n"
             "            d.ServiceType == typeof(IQueryHandler<GetPricesQuery, IReadOnlyList<ProductPriceDto>>));\n"

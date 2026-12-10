@@ -44,10 +44,16 @@ public sealed class SqlProductSearch(IDbConnectionFactory connections) : IProduc
     /// <summary>How many products this replica's index holds.</summary>
     public int Count => _index.Count;
 
-    public async Task<IReadOnlyCollection<ProductMatch>> FindAsync(string search, CancellationToken ct)
+    public async Task<ProductSearchResult> FindAsync(string search, CancellationToken ct)
     {
         await RefreshAsync(ct);
         return _index.Find(search, ct);
+    }
+
+    public async Task<IReadOnlyList<string>> SuggestAsync(string prefix, int limit, CancellationToken ct)
+    {
+        await RefreshAsync(ct);
+        return _index.Suggest(prefix, limit, ct);
     }
 
     /// <summary>Reads what changed since the last read, unless one begun after this call has finished.</summary>

@@ -37,7 +37,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
         return products;
     }
 
-    private async Task<CursorPage<ProductSummaryDto>> QueryAsync(
+    private async Task<ProductListPage> QueryAsync(
         string? cursor,
         int limit,
         string? q = null,
@@ -63,7 +63,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
         string? cursor = null;
         do
         {
-            CursorPage<ProductSummaryDto> page = await QueryAsync(cursor, limit, q, sort, category);
+            ProductListPage page = await QueryAsync(cursor, limit, q, sort, category);
             seen.AddRange(page.Items);
             cursor = page.NextCursor;
         }
@@ -75,7 +75,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task An_empty_catalogue_is_an_empty_page_with_no_cursor()
     {
-        CursorPage<ProductSummaryDto> page = await QueryAsync(null, 20);
+        ProductListPage page = await QueryAsync(null, 20);
 
         page.Items.ShouldBeEmpty();
         page.NextCursor.ShouldBeNull();
@@ -89,7 +89,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
             ("Middle", Base.AddMinutes(1)),
             ("Newest", Base.AddMinutes(2)));
 
-        CursorPage<ProductSummaryDto> page = await QueryAsync(null, 20);
+        ProductListPage page = await QueryAsync(null, 20);
 
         string[] names = [.. page.Items.Select(i => i.Name)];
         names.ShouldBe(["Newest", "Middle", "Oldest"]);
@@ -104,12 +104,12 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
             ("Middle", Base.AddMinutes(1)),
             ("Newest", Base.AddMinutes(2)));
 
-        CursorPage<ProductSummaryDto> first = await QueryAsync(null, 2);
+        ProductListPage first = await QueryAsync(null, 2);
 
         first.Items.Select(i => i.Name).ShouldBe(["Newest", "Middle"]);
         first.NextCursor.ShouldNotBeNull("limit + 1 saw a third row");
 
-        CursorPage<ProductSummaryDto> second = await QueryAsync(first.NextCursor, 2);
+        ProductListPage second = await QueryAsync(first.NextCursor, 2);
 
         second.Items.Select(i => i.Name).ShouldBe(["Oldest"]);
         second.NextCursor.ShouldBeNull();
@@ -122,8 +122,8 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
         // orders uniqueidentifier by its own byte groups (§5.2).
         List<Product> seeded = await SeedAsync(("A", Base), ("B", Base), ("C", Base));
 
-        CursorPage<ProductSummaryDto> first = await QueryAsync(null, 2);
-        CursorPage<ProductSummaryDto> second = await QueryAsync(first.NextCursor, 2);
+        ProductListPage first = await QueryAsync(null, 2);
+        ProductListPage second = await QueryAsync(first.NextCursor, 2);
 
         first.Items.Count.ShouldBe(2);
         second.Items.ShouldHaveSingleItem();
@@ -141,12 +141,12 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
         await SeedAsync([.. Enumerable.Range(0, ceiling + 1).Select(i => ($"P{i}", Base.AddSeconds(i)))]);
 
         // A client asking for everything gets the ceiling (§6.5) …
-        CursorPage<ProductSummaryDto> greedy = await QueryAsync(null, 100_000);
+        ProductListPage greedy = await QueryAsync(null, 100_000);
         greedy.Items.Count.ShouldBe(ceiling);
         greedy.NextCursor.ShouldNotBeNull("the row past the ceiling is the next page");
 
         // … and one asking for nothing still gets a page of one.
-        CursorPage<ProductSummaryDto> stingy = await QueryAsync(null, 0);
+        ProductListPage stingy = await QueryAsync(null, 0);
         stingy.Items.ShouldHaveSingleItem();
     }
 
@@ -160,7 +160,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
             "INSERT INTO catalog.StockLevels (ProductId, QuantityAvailable, AsOf) VALUES ({0}, 4, SYSDATETIMEOFFSET())",
             reported);
 
-        CursorPage<ProductSummaryDto> page = await QueryAsync(null, 20);
+        ProductListPage page = await QueryAsync(null, 20);
 
         page.Items.Single(p => p.ProductId == reported).QuantityAvailable.ShouldBe(4);
         page.Items.Single(p => p.ProductId == unreported).QuantityAvailable.ShouldBeNull(
@@ -175,7 +175,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
             ("Oak DESK", Base.AddMinutes(1)),
             ("Floor lamp", Base.AddMinutes(2)));
 
-        CursorPage<ProductSummaryDto> page = await QueryAsync(null, 20, q: "desk");
+        ProductListPage page = await QueryAsync(null, 20, q: "desk");
 
         page.Items.Select(i => i.Name).ShouldBe(["Oak DESK", "Walnut desk lamp"]);
     }
@@ -195,6 +195,18 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task A_searched_page_names_the_query_it_answered_where_it_corrected_one()
+    {
+        // ADR-312: a typo and the other layout are named; a search answered as typed, and a page with none, are not.
+        await SeedAsync(("Walnut desk lamp", Base), ("Молоко 3,2%", Base.AddMinutes(1)));
+
+        (await QueryAsync(null, 20, q: "wlanut")).CorrectedQuery.ShouldBe("walnut");
+        (await QueryAsync(null, 20, q: "vjkjrj")).CorrectedQuery.ShouldBe("молоко");
+        (await QueryAsync(null, 20, q: "walnut")).CorrectedQuery.ShouldBeNull();
+        (await QueryAsync(null, 20)).CorrectedQuery.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task A_search_finds_a_product_by_a_localised_name()
     {
         Product milk = Product.Publish(
@@ -210,7 +222,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        CursorPage<ProductSummaryDto> page = await QueryAsync(null, 20, q: "молоко");
+        ProductListPage page = await QueryAsync(null, 20, q: "молоко");
 
         page.Items.ShouldHaveSingleItem().ProductId.ShouldBe(milk.Id.Value);
     }
@@ -241,11 +253,11 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
         (await QueryAsync(null, 20, q: "pendant")).Items.Count.ShouldBe(3);
         await fixture.ExecuteAsync("DELETE FROM catalog.Products WHERE Id = {0}", seeded[2].Id.Value);
 
-        CursorPage<ProductSummaryDto> first = await QueryAsync(null, 1, q: "pendant");
+        ProductListPage first = await QueryAsync(null, 1, q: "pendant");
 
         first.Items.Select(i => i.Name).ShouldBe(["Pendant 2"]);
         first.NextCursor.ShouldNotBeNull("the next batch found the row that says a next page exists");
-        CursorPage<ProductSummaryDto> second = await QueryAsync(first.NextCursor, 1, q: "pendant");
+        ProductListPage second = await QueryAsync(first.NextCursor, 1, q: "pendant");
         second.Items.Select(i => i.Name).ShouldBe(["Pendant 1"]);
         second.NextCursor.ShouldBeNull();
     }
@@ -255,7 +267,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
     {
         await SeedAsync(("100% wool", Base));
 
-        CursorPage<ProductSummaryDto> page = await QueryAsync(null, 20, q: "%");
+        ProductListPage page = await QueryAsync(null, 20, q: "%");
 
         page.Items.ShouldBeEmpty();
         page.NextCursor.ShouldBeNull();
@@ -266,7 +278,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
     {
         await SeedAsync(("Walnut desk lamp", Base));
 
-        CursorPage<ProductSummaryDto> page = await QueryAsync(null, 20, q: "sofa");
+        ProductListPage page = await QueryAsync(null, 20, q: "sofa");
 
         page.Items.ShouldBeEmpty();
         page.NextCursor.ShouldBeNull();
@@ -312,7 +324,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
     public async Task A_cursor_reused_under_another_query_is_refused_rather_than_misread()
     {
         await SeedAsync(("Lamp A", Base), ("Lamp B", Base.AddMinutes(1)), ("Lamp C", Base.AddMinutes(2)));
-        CursorPage<ProductSummaryDto> first = await QueryAsync(null, 1, q: "lamp", sort: ProductSort.Name);
+        ProductListPage first = await QueryAsync(null, 1, q: "lamp", sort: ProductSort.Name);
 
         // The pipeline's ValidationBehavior throws before the handler reads anything (§6.3).
         await Should.ThrowAsync<FluentValidation.ValidationException>(
@@ -396,7 +408,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
         List<Product> seeded = await SeedAsync(("Lamp A", Base), ("Lamp B", Base.AddMinutes(1)));
         await CategoriseAsync(seeded[0], child);
         await CategoriseAsync(seeded[1], child);
-        CursorPage<ProductSummaryDto> first = await QueryAsync(null, 1, category: root.Id.Value);
+        ProductListPage first = await QueryAsync(null, 1, category: root.Id.Value);
 
         await Should.ThrowAsync<FluentValidation.ValidationException>(
             () => QueryAsync(first.NextCursor, 1, category: child.Id.Value));
@@ -412,7 +424,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
             "UPDATE catalog.Products SET NetContentAmount = 250, NetContentUnit = 'GRM' WHERE Id = {0}",
             seeded[0].Id.Value);
 
-        CursorPage<ProductSummaryDto> page = await QueryAsync(null, 20);
+        ProductListPage page = await QueryAsync(null, 20);
 
         ProductSummaryDto coffee = page.Items.Single(i => i.Name == "Coffee");
         coffee.Unit.ShouldBe(UnitsOfMeasure.Piece);

@@ -5,7 +5,10 @@ using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>ADR-306's matching: a typo, the other keyboard layout and the other script each find a product.</summary>
+/// <summary>
+/// ADR-306's matching: a typo, the other keyboard layout and the other script each find a product; and ADR-312's
+/// corrected query and suggestions.
+/// </summary>
 public sealed class ProductSearchIndexTests : IDisposable
 {
     private readonly ProductSearchIndex _index = new();
@@ -22,7 +25,13 @@ public sealed class ProductSearchIndexTests : IDisposable
     private static ProductMatch Keys(Guid id, string name) => new(id, name, DateTimeOffset.UnixEpoch, null);
 
     private Guid[] Find(string search) =>
-        [.. _index.Find(search, TestContext.Current.CancellationToken).Select(p => p.Id)];
+        [.. _index.Find(search, TestContext.Current.CancellationToken).Matches.Select(p => p.Id)];
+
+    private string? Corrected(string search) =>
+        _index.Find(search, TestContext.Current.CancellationToken).CorrectedQuery;
+
+    private IReadOnlyList<string> Suggest(string prefix, int limit = 10) =>
+        _index.Suggest(prefix, limit, TestContext.Current.CancellationToken);
 
     [Theory]
     [InlineData("Walnut desk lamp", "DESK")]
@@ -96,7 +105,7 @@ public sealed class ProductSearchIndexTests : IDisposable
         _index.Apply([new ProductNames(moved, true, [moved.Name])]);
 
         // ADR-309: a searched page is ordered and narrowed by these, so a stale key would misplace the product.
-        _index.Find("walnut", TestContext.Current.CancellationToken).ShouldBe([moved]);
+        _index.Find("walnut", TestContext.Current.CancellationToken).Matches.ShouldBe([moved]);
     }
 
     [Fact]
@@ -136,5 +145,105 @@ public sealed class ProductSearchIndexTests : IDisposable
         bool begins)
     {
         ProductSearchIndex.Begins(word, held).ShouldBe(begins);
+    }
+
+    [Theory]
+    [InlineData("Milk", "mil")]
+    [InlineData("Walnut desk lamp", "DESK lamp")]
+    [InlineData("Молоко", "moloko")]
+    [InlineData("Milk", "tea")]
+    public void A_search_answered_as_typed_or_not_at_all_names_no_correction(string name, string search)
+    {
+        Add(name);
+
+        Corrected(search).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("Milk", "mlik", "milk")]
+    [InlineData("Молоко", "vjkjrj", "молоко")]
+    [InlineData("Coffee", "сщаауу", "coffee")]
+    [InlineData("Walnut desk lamp", "walnut dsek", "walnut desk")]
+    [InlineData("Walnut desk lamp", "Walnt, LAMP", "walnut lamp")]
+    [InlineData("Milk", "ь", "m")]
+    public void A_search_read_through_a_typo_or_the_other_layout_names_the_query_it_answered(
+        string name,
+        string search,
+        string corrected)
+    {
+        Add(name);
+
+        Corrected(search).ShouldBe(corrected);
+    }
+
+    [Fact]
+    public void A_correction_names_the_word_as_most_names_spell_it()
+    {
+        Add("Молоко");
+        Add("Молоко 3,2%");
+        Add("Moloko bar");
+
+        // Each folds to one word, and two of three names write it in Cyrillic.
+        Corrected("mloko").ShouldBe("молоко");
+    }
+
+    [Fact]
+    public void A_correction_prefers_the_reading_with_fewer_edits()
+    {
+        Add("Молоко");
+        Add("Vjkjrb");
+
+        // As typed it is one edit from the second; in the other layout, none from the first.
+        Corrected("vjkjrj").ShouldBe("молоко");
+    }
+
+    [Fact]
+    public void Suggestions_put_the_closest_first_then_the_name_ignoring_case_each_once()
+    {
+        Add("Milk chocolate");
+        Add("milk");
+        Add("Milk");
+        Add("Mild cheese");
+        Add("Silk scarf");
+
+        Suggest("mil").ShouldBe(["Mild cheese", "Milk", "Milk chocolate"]);
+    }
+
+    [Fact]
+    public void A_suggestion_through_a_typo_follows_every_exact_one()
+    {
+        Add("Clamp");
+        Add("Lamp shade");
+
+        Suggest("lamp").ShouldBe(["Lamp shade", "Clamp"]);
+    }
+
+    [Fact]
+    public void A_suggestion_is_the_name_a_search_matched_and_not_the_products_others()
+    {
+        Add("Milk", "Молоко");
+
+        Suggest("моло").ShouldBe(["Молоко"]);
+        Suggest("vjkj").ShouldBe(["Молоко"]);
+    }
+
+    [Fact]
+    public void Suggestions_stop_at_their_limit_and_a_search_with_no_word_suggests_nothing()
+    {
+        Add("Milk");
+        Add("Milk chocolate");
+        Add("Milkshake");
+
+        Suggest("milk", 2).ShouldBe(["Milk", "Milk chocolate"]);
+        Suggest("%").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_word_s_distance_is_its_fewest_edits_to_a_prefix_within_its_typos()
+    {
+        ProductSearchIndex.Distance("lamp", "lamps").ShouldBe(0);
+        ProductSearchIndex.Distance("lmap", "lamps").ShouldBe(1);
+        ProductSearchIndex.Distance("chocolatte", "chocolate").ShouldBe(1);
+        ProductSearchIndex.Distance("lamp", "stamp").ShouldBeNull();
     }
 }

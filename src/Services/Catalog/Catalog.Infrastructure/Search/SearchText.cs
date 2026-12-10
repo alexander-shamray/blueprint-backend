@@ -66,37 +66,64 @@ public static class SearchText
     };
 
     /// <summary>The words of a name, each in the one spelling, in the order the name has them.</summary>
-    public static IReadOnlyList<string> Words(string text)
+    public static IReadOnlyList<string> Words(string text) => [.. Spell(text).Select(w => w.Word)];
+
+    /// <summary>
+    /// The words of a text in the one spelling, in its order, each with the text's own letters it was folded from, in
+    /// lower case, which is how a corrected query is shown (ADR-312).
+    /// </summary>
+    public static IReadOnlyList<SpelledWord> Spell(string text)
     {
-        StringBuilder folded = new(text.Length);
+        List<SpelledWord> words = [];
+        StringBuilder shown = new();
+        StringBuilder folded = new();
         foreach (char c in text.ToLowerInvariant().Normalize(NormalizationForm.FormKD))
         {
             if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
-                continue;
-
-            if (Cyrillic.TryGetValue(c, out string? latin) || Ligatures.TryGetValue(c, out latin))
+            {
+                shown.Append(c);
+            }
+            else if (Cyrillic.TryGetValue(c, out string? latin) || Ligatures.TryGetValue(c, out latin))
+            {
+                shown.Append(c);
                 folded.Append(latin);
+            }
+            else if (char.IsLetterOrDigit(c))
+            {
+                shown.Append(c);
+                folded.Append(c);
+            }
             else
-                folded.Append(char.IsLetterOrDigit(c) ? c : ' ');
+            {
+                End();
+            }
         }
 
-        return
-        [
-            .. folded
-                .ToString()
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Select(Phonetic)
-        ];
+        End();
+        return words;
+
+        // A run holding only marks, ь or ъ folds to nothing, so it is no word.
+        void End()
+        {
+            if (folded.Length > 0)
+            {
+                words.Add(
+                    new SpelledWord(shown.ToString().Normalize(NormalizationForm.FormC), Phonetic(folded.ToString())));
+            }
+
+            shown.Clear();
+            folded.Clear();
+        }
     }
 
     /// <summary>
     /// The words of a search as typed, and as the same keys would have typed them in the other layout, each reading
     /// distinct; a reading with no word in it is left out.
     /// </summary>
-    public static IReadOnlyList<IReadOnlyList<string>> Readings(string search)
+    public static IReadOnlyList<IReadOnlyList<SpelledWord>> Readings(string search)
     {
         string typed = search.ToLowerInvariant();
-        List<IReadOnlyList<string>> readings = [];
+        List<IReadOnlyList<SpelledWord>> readings = [];
 
         Add(typed);
         if (typed.Any(c => c is >= 'a' and <= 'z'))
@@ -108,8 +135,8 @@ public static class SearchText
 
         void Add(string text)
         {
-            IReadOnlyList<string> words = Words(text);
-            if (words.Count > 0 && !readings.Any(r => r.SequenceEqual(words)))
+            IReadOnlyList<SpelledWord> words = Spell(text);
+            if (words.Count > 0 && !readings.Any(r => r.Select(w => w.Word).SequenceEqual(words.Select(w => w.Word))))
                 readings.Add(words);
         }
     }
