@@ -75,6 +75,13 @@ budget and the deadline bound until
 [#2637](https://github.com/alexander-shamray/blueprint-backend/issues/2637)
 does.
 
+**Amended by
+[ADR-308](ADR-308-a-searched-listing-page-is-cut-in-the-search-indexs-memory-2637.md)**:
+the index holds each listed product's listing keys too, and a searched
+page is ordered and cut in memory, so the statement reads a batch of
+`limit + 1` matches rather than every id found, and SQL Server sorts
+nothing; a page's statements are no longer two, and ADR-308 counts them.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
