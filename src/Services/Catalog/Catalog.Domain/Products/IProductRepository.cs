@@ -9,7 +9,7 @@ public interface IProductRepository
     void Add(Product product);
 
     /// <summary>Holds the product's row until the caller's transaction ends, so a second writer waits.</summary>
-    /// <remarks>For a write to the product's children alone, which its row version never sees (ADR-300).</remarks>
+    /// <remarks>For a write that may change only the product's children, which no row version sees (ADR-300).</remarks>
     Task LockAsync(ProductId id, CancellationToken ct);
 
     /// <summary>Whether one of the seller's products has the identifier, withdrawn ones included.</summary>

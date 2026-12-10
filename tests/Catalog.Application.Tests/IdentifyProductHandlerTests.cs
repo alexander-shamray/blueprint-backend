@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Catalog.Application.Products;
 using Catalog.Application.Products.ChangePrice;
+using Catalog.Application.Products.DraftProduct;
 using Catalog.Application.Products.IdentifyProduct;
 using Catalog.Application.Products.PublishProduct;
 using Catalog.Application.Products.SetShelfLifeMargin;
@@ -9,6 +10,7 @@ using Catalog.TestSupport;
 using Common.Application;
 using Common.Contracts.Catalog.V1;
 using Common.Infrastructure.Outbox;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
@@ -170,6 +172,59 @@ public sealed class IdentifyProductHandlerTests(ServiceFixture fixture) : IAsync
             results.Count(r => r.IsSuccess).ShouldBe(1);
             results.Single(r => r.IsFailure).Error.ShouldBe(ProductErrors.ExternalIdTaken);
         }
+    }
+
+    [Fact]
+    public async Task Two_concurrent_identifies_each_replace_the_barcodes_whole_rather_than_merging()
+    {
+        // A draft raises no event (ADR-293), and its accounting name is already set, so neither identify below
+        // touches the product's row or its version.
+        Guid productId = (await SendAsync(new DraftProductCommand(Guid.CreateVersion7(), "Oak desk"))).Value;
+        (await SendAsync(Identify(productId, null))).IsSuccess.ShouldBeTrue();
+        // Another product's barcode, between the two, bounds the range the gate holds.
+        await PublishedAsync(barcodes: ["3"]);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        await using SqlConnection gate = new(fixture.ConnectionString);
+        await gate.OpenAsync(ct);
+        await using SqlTransaction held = (SqlTransaction)await gate.BeginTransactionAsync(ct);
+        await using SqlCommand hold = new(
+            """
+            SELECT ProductId
+            FROM catalog.ProductBarcodes WITH (UPDLOCK, HOLDLOCK)
+            WHERE SellerId = @seller AND Barcode = N'1';
+            SELECT CAST(@@SPID AS int);
+            """,
+            gate,
+            held);
+        hold.Parameters.AddWithValue("@seller", Seller);
+        int session;
+        await using (SqlDataReader reader = await hold.ExecuteReaderAsync(ct))
+        {
+            (await reader.NextResultAsync(ct)).ShouldBeTrue();
+            (await reader.ReadAsync(ct)).ShouldBeTrue();
+            session = reader.GetInt32(0);
+        }
+
+        // The first identify is held at its barcode's range, inside its transaction, with the product loaded; the
+        // second, unlocked, would load the same empty set and commit before it.
+        Task<Result> earlier = SendAsync(Identify(productId, null, "1"));
+        while (!earlier.IsCompleted && await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = {0}",
+            session) == 0)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(50), ct);
+        }
+
+        earlier.IsCompleted.ShouldBeFalse("the first identify ended before it reached the gate");
+        Task<Result> later = SendAsync(Identify(productId, null, "5"));
+        await Task.WhenAny(later, Task.Delay(TimeSpan.FromSeconds(2), ct));
+        await held.RollbackAsync(ct);
+
+        (await earlier).IsSuccess.ShouldBeTrue();
+        (await later).IsSuccess.ShouldBeTrue();
+        // The later identify waited for the earlier one, read its barcodes and replaced them.
+        (await BarcodesAsync(productId)).ShouldBe(1);
     }
 
     [Fact]
