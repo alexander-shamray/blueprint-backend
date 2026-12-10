@@ -316,6 +316,7 @@ decision looks wrong.
 | **ADR-308** | [A text set's lock rests on a change that can touch only localisation rows (#2639), amending ADR-304](adr/ADR-308-a-text-sets-lock-rests-on-a-change-that-can-touch-only-localisation-rows-2639-amending-adr-304.md) |
 | **ADR-309** | [A searched listing page is ordered and cut in the search index's memory, and its statement reads only that page (#2637), amending ADR-179, ADR-220 and ADR-306](adr/ADR-309-a-searched-listing-page-is-cut-in-the-search-indexs-memory-2637.md) |
 | **ADR-310** | [The managed gates job posts its verdicts as commit statuses, and the red-main alert watches a workflow ahead of the sync that brings it (#2647, #2648), amending ADR-155 and ADR-197](adr/ADR-310-the-managed-gates-job-posts-commit-statuses-and-the-alert-watches-a-workflow-ahead-of-its-sync-2647-2648.md) |
+| **ADR-311** | [A quantity is a multiple of its product's step, and a product may be published in any listed unit (#2485), amending ADR-045 and ADR-268](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md) |
 
 ---
 
