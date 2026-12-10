@@ -205,9 +205,9 @@ Platform.slnx                the solution, and the only list of its projects
                              the reads is what keeps that list complete, not
                              a more careful list
 .github/workflows/gates.yml  the closure, commit, harness-drift, comment and
-                             locality gates as steps of one job, with a
-                             check per gate concluded by a job that checks
-                             nothing out, and the duplication gate as a job
+                             locality gates as steps of one job, each
+                             gate's verdict reported under a check of the
+                             gate's own name, and the duplication gate as a job
                              of its own, whose name is its check. It has no
                              path filter, since what each judges is a
                              property of every pull request and a filter
