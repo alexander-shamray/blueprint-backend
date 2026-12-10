@@ -22,22 +22,23 @@ public static class OrderEndpoints
                 "/",
                 async (
                     string? cursor,
+                    string? locale,
                     ICurrentUser user,
                     OrderReader orders,
                     CancellationToken ct,
                     int limit = OrderPage.DefaultLimit) =>
                     Results.Ok(
                         user.TryGetId(out Guid buyer)
-                            ? await orders.ListAsync(buyer, cursor, limit, ct)
+                            ? await orders.ListAsync(buyer, cursor, limit, locale, ct)
                             : new CursorPage<OrderSummary>([], null)))
             .WithName("ListOrders");
 
         group
             .MapGet(
                 "/{id:guid}",
-                async (Guid id, ICurrentUser user, OrderReader orders, CancellationToken ct) =>
+                async (Guid id, string? locale, ICurrentUser user, OrderReader orders, CancellationToken ct) =>
                     (user.TryGetId(out Guid buyer)
-                        ? await orders.FindAsync(buyer, id, ct)
+                        ? await orders.FindAsync(buyer, id, locale, ct)
                         : Result.Failure<OrderDetail>(OrderReadErrors.NotFound)).ToHttpResult())
             .WithName("GetOrder");
 
@@ -47,6 +48,7 @@ public static class OrderEndpoints
                 "/{id:guid}/events",
                 async (
                     Guid id,
+                    string? locale,
                     [FromHeader(Name = "Last-Event-ID")] string? lastEventId,
                     HttpContext context,
                     ICurrentUser user,
@@ -55,13 +57,13 @@ public static class OrderEndpoints
                     CancellationToken ct) =>
                 {
                     Result<OrderDetail> first = user.TryGetId(out Guid buyer)
-                        ? await orders.FindAsync(buyer, id, ct)
+                        ? await orders.FindAsync(buyer, id, locale, ct)
                         : Result.Failure<OrderDetail>(OrderReadErrors.NotFound);
 
                     if (first.IsFailure)
                         return first.ToHttpResult();
 
-                    await stream.RunAsync(context, buyer, first.Value, lastEventId, ct);
+                    await stream.RunAsync(context, buyer, first.Value, locale, lastEventId, ct);
 
                     return Results.Empty;
                 })
