@@ -210,8 +210,8 @@ public class OrderTests
             new CustomerId(Guid.CreateVersion7()),
             AddressBuilder.Valid(),
             [
-                (ProductId.New(), UnitsOfMeasure.Piece, 2, Money.Of(10.00m, "EUR")),
-                (ProductId.New(), UnitsOfMeasure.Piece, 1, Money.Of(5.50m, "EUR"))
+                (ProductId.New(), UnitsOfMeasure.Piece, 2m, Money.Of(10.00m, "EUR"), 0m),
+                (ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(5.50m, "EUR"), 0m)
             ],
             "EUR",
             [],
@@ -251,8 +251,8 @@ public class OrderTests
             new CustomerId(Guid.CreateVersion7()),
             AddressBuilder.Valid(),
             [
-                (product, UnitsOfMeasure.Piece, 2, Money.Of(10m, "EUR")),
-                (product, UnitsOfMeasure.Piece, 3, Money.Of(10m, "EUR"))
+                (product, UnitsOfMeasure.Piece, 2m, Money.Of(10m, "EUR"), 0m),
+                (product, UnitsOfMeasure.Piece, 3m, Money.Of(10m, "EUR"), 0m)
             ],
             "EUR",
             [],
@@ -269,7 +269,7 @@ public class OrderTests
             new CustomerId(Guid.CreateVersion7()),
             AddressBuilder.Valid(),
             [
-                (ProductId.New(), UnitsOfMeasure.Piece, 1, Money.Of(10m, "USD"))
+                (ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(10m, "USD"), 0m)
             ],
             "EUR",
             [],
@@ -299,7 +299,7 @@ internal static class OrderBuilder
             AddressBuilder.Valid(),
             Enumerable
                 .Range(0, lines)
-                .Select(_ => (ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(10m, currency))),
+                .Select(_ => (ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(10m, currency), 0m)),
             currency,
             [],
             DefaultNow);

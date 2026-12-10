@@ -161,8 +161,9 @@ public sealed class Order : AggregateRoot<OrderId>
 
     public Money Total => _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + line.LineTotal);
 
-    // Stored, unlike the total, since each line's bound is fixed at placement
-    // (ADR-315). Null on a row older than the column, whose bound was its total.
+    // Stored, unlike the total, since each line's upper bound is fixed at
+    // placement (ADR-315). Null on a row older than the column, which was placed
+    // with no tolerance, so the amount was its total.
     private decimal? _authorisationAmount;
     public Money AuthorisationAmount =>
         _authorisationAmount is { } amount ? Money.Of(amount, _currency) : Total;
@@ -296,7 +297,8 @@ public sealed class Order : AggregateRoot<OrderId>
         Raise(new OrderStockConfirmedDomainEvent(Id, Total, now));
     }
 
-    // The amount held is null from a saga older than it, which asked for the bound.
+    // The amount held is null from a saga older than it, which asked for the
+    // authorisation amount.
     public void ConfirmPayment(PaymentReference reference, DateTimeOffset now, decimal? heldAmount = null)
     {
         EnsureStatus(OrderStatus.AwaitingPayment);

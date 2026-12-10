@@ -1007,7 +1007,7 @@ covers another's command endpoint.
 `ReserveStock`, then `AuthorisePayment`, then `ConfirmOrder` to Ordering's own
 queue, and ends on `ShipmentDispatched` with `MarkOrderShipped`.
 `AuthorisePayment` asks for the order's authorisation amount, and
-`ConfirmOrder` carries the amount Payments held
+`ConfirmOrder` carries the amount Payments authorised
 ([ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)). Its waits are
 on Inventory (`StockTimeout`), Payments (`PaymentTimeout`), Ordering itself
 (`ConfirmationTimeout`), Shipping's despatch (`DespatchTimeout`) and a
