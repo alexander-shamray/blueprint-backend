@@ -956,7 +956,7 @@ class ThePhoneStep(Fixture):
     def test_only_the_keys_the_check_reads_are_held(self):
         document = json.loads((realm_check.ROOT / realm_check.COMPOSE_REALM).read_text(encoding="utf-8"))
         kept = realm_check.judged(document)[realm_check.FLOWS_KEY]
-        self.assertTrue(all(set(flow) <= {"alias", "topLevel", "authenticationExecutions"} for flow in kept))
+        self.assertTrue(all(set(flow) <= {"alias", "authenticationExecutions"} for flow in kept))
         self.assertTrue(all(set(e) <= set(realm_check.EXECUTION_FIELDS)
                             for flow in kept for e in flow["authenticationExecutions"]))
 

@@ -253,7 +253,7 @@ FLOWS_KEY = "authenticationFlows"
 BROWSER_FLOW_KEY = "browserFlow"
 DEFAULT_BROWSER_FLOW = "browser"
 FORMS_FLOW = "forms"
-FLOW_FIELDS = ("alias", "topLevel")
+FLOW_FIELDS = ("alias",)
 EXECUTION_FIELDS = ("authenticator", "flowAlias", "requirement", "priority")
 
 LOCAL = "local"
