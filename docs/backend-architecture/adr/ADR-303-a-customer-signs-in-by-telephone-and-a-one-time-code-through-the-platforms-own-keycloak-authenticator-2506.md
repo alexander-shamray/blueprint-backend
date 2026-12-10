@@ -74,7 +74,11 @@ changes. Compose builds Keycloak instead of pulling it, so
 consumer builds it beside the broker, and its Dockerfile keeps Keycloak's
 tag, as
 [ADR-221](ADR-221-every-images-base-is-pinned-to-its-index-digest-beside-its-tag-2166-item-7.md)'s
-two outside `src/` do, since nothing it builds is published. A suite or
+two outside `src/` do, since nothing it builds is published. CI builds it
+from the `keycloak` tag of Compose's registry layer cache, which
+`phone-sign-in.yml` writes from `main` alone, so a runner fetches Maven's
+artefacts only when a change to the POM or the Dockerfile misses it (#2629),
+and still needs no JDK. A suite or
 §14.2's AppHost that starts the stock image still imports the realm, and
 its browser flow fails on the missing step, which no suite drives and the
 AppHost states as a gap. No chart deploys Keycloak, so an

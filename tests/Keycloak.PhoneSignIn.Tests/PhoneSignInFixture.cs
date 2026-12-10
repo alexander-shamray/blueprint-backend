@@ -56,12 +56,17 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
 
         // A name of this suite's own, as Testcontainers writes the build context to a file named after the image,
         // and the tag of the Keycloak it is built on, which the module reads to choose the port it waits on.
-        _image = new ImageFromDockerfileBuilder()
-            .WithDockerfileDirectory(Path.Combine(root, "deploy", "keycloak", "phone-sign-in"))
-            .WithDockerfile("Dockerfile")
-            .WithName($"ashamray-test-keycloak-phone-sign-in:{ComposeImage.Keycloak().Split(':')[^1]}")
-            .WithCleanUp(false)
-            .Build();
+        string image = $"ashamray-test-keycloak-phone-sign-in:{ComposeImage.Keycloak().Split(':')[^1]}";
+
+        // CI's integration stage builds this checkout's image from the layer cache and names it here.
+        _image = Environment.GetEnvironmentVariable("PHONE_SIGN_IN_IMAGE") == image
+            ? null
+            : new ImageFromDockerfileBuilder()
+                .WithDockerfileDirectory(Path.Combine(root, "deploy", "keycloak", "phone-sign-in"))
+                .WithDockerfile("Dockerfile")
+                .WithName(image)
+                .WithCleanUp(false)
+                .Build();
 
         _simulator = new ContainerBuilder(ComposeImage.Of(SimulatorAlias))
             .WithNetwork(_network)
@@ -77,7 +82,7 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
                     .UntilHttpRequestIsSucceeded(r => r.ForPort(SimulatorPort).ForPath("/__admin/mappings")))
             .Build();
 
-        KeycloakBuilder keycloak = new KeycloakBuilder(_image)
+        KeycloakBuilder keycloak = (_image is null ? new KeycloakBuilder(image) : new KeycloakBuilder(_image))
             .WithUsername(AdminUser)
             .WithPassword(AdminPassword)
             .WithNetwork(_network)
@@ -92,7 +97,8 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
         _keycloak = keycloak.Build();
 
         await _network.CreateAsync(TestContext.Current.CancellationToken);
-        await DaemonRetry.CreateAsync(_image, TestContext.Current.CancellationToken);
+        if (_image is not null)
+            await DaemonRetry.CreateAsync(_image, TestContext.Current.CancellationToken);
         await DaemonRetry.StartAsync(_simulator, TestContext.Current.CancellationToken);
         await DaemonRetry.StartAsync(_keycloak, TestContext.Current.CancellationToken);
         await WaitForRealmAsync();
