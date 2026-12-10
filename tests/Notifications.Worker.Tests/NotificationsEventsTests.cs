@@ -52,8 +52,6 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
 
         string[] exchanges =
         [
-            "Common.Contracts.Ordering.V1:OrderPlaced",
-            "Common.Contracts.Ordering.V1:OrderConfirmed",
             "Common.Contracts.Ordering.V2:OrderPlaced",
             "Common.Contracts.Ordering.V2:OrderConfirmed",
             "Common.Contracts.Ordering.V1:OrderCancelled",

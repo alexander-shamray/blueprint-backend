@@ -1,4 +1,5 @@
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -98,8 +99,10 @@ public sealed class ScheduledStockTimeoutTests(ShortStockTimeoutFixture fixture)
             OrderId = orderId,
             CustomerId = Guid.CreateVersion7(),
             TotalAmount = 19.99m,
+            AuthorisationAmount = 19.99m,
             Currency = "EUR",
-            Lines = [new PlacedLine(Guid.CreateVersion7(), 1, 19.99m)]
+            Lines = [new PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 19.99m)],
+            ErasedUnder = []
         };
 
         await fixture.Factory.Services

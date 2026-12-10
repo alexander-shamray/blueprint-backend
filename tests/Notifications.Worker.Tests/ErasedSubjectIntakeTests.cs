@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Notifications.Application.Intake;

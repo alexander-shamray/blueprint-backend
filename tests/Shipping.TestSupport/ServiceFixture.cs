@@ -7,6 +7,7 @@ using Shipping.Infrastructure.Tracking;
 using Shipping.Migrator;
 using Shipping.OrderingStub;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.TestSupport;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -87,7 +88,7 @@ public sealed class ServiceFixture()
                 granted);
         }
 
-        return granted.Insert(anchor + contracts.Length, "\\.(Ordering|Privacy)\\.V1:|");
+        return granted.Insert(anchor + contracts.Length, "\\.(Ordering\\.V[12]|Privacy\\.V1):|");
     }
 
     protected override async Task StartStubsAsync()
@@ -154,7 +155,8 @@ public sealed class ServiceFixture()
             CustomerId = Guid.CreateVersion7(),
             TotalAmount = 10m,
             Currency = "KZT",
-            Lines = [new ConfirmedLine(Guid.CreateVersion7(), 1, 10m)]
+            Lines = [new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 10m)],
+            ErasedUnder = []
         };
 
         // Bounded, because a publish the broker refuses is retried rather than

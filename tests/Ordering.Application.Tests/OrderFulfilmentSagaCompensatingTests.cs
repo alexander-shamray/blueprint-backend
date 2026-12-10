@@ -1,5 +1,7 @@
 using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using MassTransit.Testing;
 using Microsoft.Extensions.DependencyInjection;

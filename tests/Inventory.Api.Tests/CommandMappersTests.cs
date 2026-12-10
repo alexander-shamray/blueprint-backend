@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Contracts.Ordering.V1;
 using Inventory.Application;
 using Inventory.Application.Reservations.ReleaseStock;
@@ -7,7 +8,6 @@ using Inventory.Application.Reservations.ReserveStock;
 using Inventory.Infrastructure.Messaging;
 using Shouldly;
 using Xunit;
-using V2 = Common.Contracts.Inventory.V2;
 
 namespace Inventory.Api.Tests;
 
@@ -116,36 +116,36 @@ public sealed class CommandMappersTests
     }
 
     [Fact]
-    public void A_fractional_version_2_reserve_maps_to_its_command()
+    public void A_fractional_reserve_maps_to_its_command()
     {
         ReserveStockCommand command =
-            new ReserveStockV2Mapper().Map(new V2.ReserveStock(Order, [new V2.StockLine(Product, 1.25m)]));
+            new ReserveStockMapper().Map(new ReserveStock(Order, [new StockLine(Product, 1.25m)]));
 
         command.OrderId.ShouldBe(Order);
         command.Lines.ShouldHaveSingleItem().ProductId.Value.ShouldBe(Product);
         command.Lines[0].Quantity.ShouldBe(1.25m);
     }
 
-    /// <summary>Each version 2 reserve refused, by name; the last for a place the column would round away.</summary>
-    private static readonly Dictionary<string, V2.ReserveStock> Refused = new()
+    /// <summary>Each reserve refused, by name; the last for a place the column would round away.</summary>
+    private static readonly Dictionary<string, ReserveStock> Refused = new()
     {
         ["null lines"] = new(Order, null!),
         ["no lines"] = new(Order, []),
         ["a null line"] = new(Order, [null!]),
-        ["an empty order"] = new(Guid.Empty, [new V2.StockLine(Product, 1m)]),
-        ["an empty product"] = new(Order, [new V2.StockLine(Guid.Empty, 1m)]),
-        ["below the floor"] = new(Order, [new V2.StockLine(Product, OrderLimits.MinQuantity - 1)]),
-        ["above the ceiling"] = new(Order, [new V2.StockLine(Product, OrderLimits.MaxQuantity + 1)]),
-        ["a repeated product"] = new(Order, [new V2.StockLine(Product, 1m), new V2.StockLine(Product, 1m)]),
-        ["a fourth decimal place"] = new(Order, [new V2.StockLine(Product, 1.2345m)])
+        ["an empty order"] = new(Guid.Empty, [new StockLine(Product, 1m)]),
+        ["an empty product"] = new(Order, [new StockLine(Guid.Empty, 1m)]),
+        ["below the floor"] = new(Order, [new StockLine(Product, OrderLimits.MinQuantity - 1)]),
+        ["above the ceiling"] = new(Order, [new StockLine(Product, OrderLimits.MaxQuantity + 1)]),
+        ["a repeated product"] = new(Order, [new StockLine(Product, 1m), new StockLine(Product, 1m)]),
+        ["a fourth decimal place"] = new(Order, [new StockLine(Product, 1.2345m)])
     };
 
     public static TheoryData<string> RefusedNames => new(Refused.Keys);
 
     [Theory]
     [MemberData(nameof(RefusedNames))]
-    public void A_version_2_reserve_is_refused_where_version_1_is_and_finer_than_its_column(string name) =>
-        Should.Throw<ContractMappingException>(() => new ReserveStockV2Mapper().Map(Refused[name]), name);
+    public void A_reserve_outside_the_contract_or_finer_than_its_column_is_refused(string name) =>
+        Should.Throw<ContractMappingException>(() => new ReserveStockMapper().Map(Refused[name]), name);
 
     [Fact]
     public void A_well_formed_release_maps_to_a_command_with_the_same_order_id()

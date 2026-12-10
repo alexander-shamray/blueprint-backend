@@ -1,5 +1,5 @@
 using Common.Application;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Infrastructure.Outbox;
 
 namespace Inventory.TestSupport.Outbox;

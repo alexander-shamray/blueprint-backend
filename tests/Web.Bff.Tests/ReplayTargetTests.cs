@@ -2,7 +2,7 @@ using BffReplay;
 using Catalog.Infrastructure.Persistence;
 using Common.Application;
 using Common.Contracts;
-using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;

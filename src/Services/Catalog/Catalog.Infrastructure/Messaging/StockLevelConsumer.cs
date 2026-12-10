@@ -1,9 +1,8 @@
 using Common.Application;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
 using MassTransit;
-using V2 = Common.Contracts.Inventory.V2;
 
 namespace Catalog.Infrastructure.Messaging;
 
@@ -16,7 +15,6 @@ public static class StockLevelConsumer
     public static void AddStockLevelConsumer(this IBusRegistrationConfigurator x)
     {
         x.AddConsumer<IntegrationEventConsumer<StockLevelChanged>>();
-        x.AddConsumer<IntegrationEventConsumer<V2.StockLevelChanged>>();
     }
 
     public static void ConfigureStockLevelEndpoint(
@@ -38,6 +36,5 @@ public static class StockLevelConsumer
                 e.UseInboxAndInMemoryOutbox(context);
 
                 e.ConfigureConsumer<IntegrationEventConsumer<StockLevelChanged>>(context);
-                e.ConfigureConsumer<IntegrationEventConsumer<V2.StockLevelChanged>>(context);
             });
 }

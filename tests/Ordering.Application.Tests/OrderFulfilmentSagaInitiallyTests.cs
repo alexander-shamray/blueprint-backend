@@ -1,4 +1,4 @@
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using MassTransit.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -45,7 +45,7 @@ public class OrderFulfilmentSagaInitiallyTests
                     m.OrderId == orderId &&
                     m.Lines.Count == 1 &&
                     m.Lines[0].ProductId == SagaContracts.Product &&
-                    m.Lines[0].Quantity == 2))
+                    m.Lines[0].Quantity == 1.25m))
                 .ShouldBeTrue();
         }
     }

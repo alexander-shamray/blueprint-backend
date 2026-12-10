@@ -45,7 +45,6 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
 
         string[] bound = await fixture.BindingsAsync(MessagingRegistration.EventsQueue);
 
-        bound.ShouldContain("Common.Contracts.Ordering.V1:OrderConfirmed");
         bound.ShouldContain("Common.Contracts.Ordering.V2:OrderConfirmed");
         bound.ShouldContain("Common.Contracts.Ordering.V1:OrderCancelled");
     }

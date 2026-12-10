@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Contracts;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Application;
@@ -10,7 +11,6 @@ using Ordering.Domain.Orders.Events;
 using Shouldly;
 using System.Text.Json;
 using Xunit;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Ordering.Application.Tests;
 
@@ -49,7 +49,7 @@ public class OrderingIntegrationEventMapperTests
             [new OrderPlacedDomainEvent(Order, Customer, Money.Of(129.98m, "EUR"), Lines(), [], Raised)]);
 
         // Version 2 alone, as no message is published in both (ADR-282).
-        V2.OrderPlaced placed = mapped.ShouldHaveSingleItem().ShouldBeOfType<V2.OrderPlaced>();
+        OrderPlaced placed = mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderPlaced>();
 
         placed.OrderId.ShouldBe(Order.Value);
         placed.CustomerId.ShouldBe(Customer.Value);
@@ -64,7 +64,7 @@ public class OrderingIntegrationEventMapperTests
         placed.MessageId.ShouldNotBe(Guid.Empty);
 
         // The lines are what ReserveStock is drawn from (§9.6).
-        V2.PlacedLine line = placed.Lines.ShouldHaveSingleItem();
+        PlacedLine line = placed.Lines.ShouldHaveSingleItem();
         line.LineId.ShouldBe(Line.Value);
         line.ProductId.ShouldBe(Product.Value);
         line.Unit.ShouldBe(UnitsOfMeasure.Piece);
@@ -91,7 +91,7 @@ public class OrderingIntegrationEventMapperTests
                     Raised)
             ]);
 
-        V2.OrderConfirmed confirmed = mapped.ShouldHaveSingleItem().ShouldBeOfType<V2.OrderConfirmed>();
+        OrderConfirmed confirmed = mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderConfirmed>();
 
         // The serialised payload, not the type, because the wire is what ADR-035 is about.
         string payload = JsonSerializer.Serialize(confirmed);
@@ -112,7 +112,7 @@ public class OrderingIntegrationEventMapperTests
             Case.Sensitive,
             "§11.7: no part of the delivery address may reach the wire, and the country did");
 
-        V2.ConfirmedLine line = confirmed.Lines.ShouldHaveSingleItem();
+        ConfirmedLine line = confirmed.Lines.ShouldHaveSingleItem();
         line.LineId.ShouldBe(Line.Value);
         line.ProductId.ShouldBe(Product.Value);
         line.Quantity.ShouldBe(2.5m);
@@ -147,8 +147,8 @@ public class OrderingIntegrationEventMapperTests
                 Raised)
         ]);
 
-        mapped.OfType<V2.OrderPlaced>().Single().ErasedUnder.ShouldBe(requests);
-        mapped.OfType<V2.OrderConfirmed>().Single().ErasedUnder.ShouldBe(requests);
+        mapped.OfType<OrderPlaced>().Single().ErasedUnder.ShouldBe(requests);
+        mapped.OfType<OrderConfirmed>().Single().ErasedUnder.ShouldBe(requests);
         mapped.OfType<OrderCancelled>().Single().ErasedUnder.ShouldBe(requests);
     }
 

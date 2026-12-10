@@ -1,6 +1,6 @@
 namespace Common.Contracts.Ordering.V2;
 
-/// <summary>Version 1 with a decimal quantity, so a measured product can be ordered (ADR-282).</summary>
+/// <summary>The fact the fulfilment saga starts on (§9.6), with a decimal quantity (ADR-282).</summary>
 public sealed record OrderPlaced : IIntegrationEvent
 {
     public required Guid MessageId { get; init; }

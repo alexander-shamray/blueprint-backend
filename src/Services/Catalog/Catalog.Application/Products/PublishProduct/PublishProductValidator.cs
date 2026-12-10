@@ -34,8 +34,8 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
 
         PriceRules.Price(this, x => x.Amount, x => x.Currency);
 
-        // The defaults alone, while the order contracts carry a quantity as an integer. Once version 2 is published
-        // these give way to the rules Product.Publish guards (ADR-268).
+        // The defaults alone, until an order refuses a quantity off the product's step; only then do these give way
+        // to the rules Product.Publish guards (ADR-268, ADR-282).
         RuleFor(x => x.Unit)
             .Equal(UnitsOfMeasure.Piece)
             .WithMessage(OnlyThePiece)

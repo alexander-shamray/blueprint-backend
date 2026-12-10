@@ -1,14 +1,14 @@
 using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Shipping.V1;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Ordering.Application.Tests;
 
 /// <summary>The events §9.6's saga reacts to, built for a test.</summary>
 /// <remarks>
-/// A builder, because every V1 member §12.6 does not list as additive is <c>required</c>; <c>OccurredAt</c> is
+/// A builder, because every member §12.6 does not list as additive is <c>required</c>; <c>OccurredAt</c> is
 /// fixed because the saga copies it onto <c>StartedAt</c>.
 /// </remarks>
 internal static class SagaContracts
@@ -21,20 +21,8 @@ internal static class SagaContracts
 
     internal const string Currency = "EUR";
 
+    /// <summary>At a quantity no integer could carry, so a line the saga maps keeps its fraction (ADR-282).</summary>
     internal static OrderPlaced OrderPlaced(Guid orderId, Guid customerId) => new()
-    {
-        MessageId = Guid.CreateVersion7(),
-        CorrelationId = orderId,
-        OccurredAt = Occurred,
-        OrderId = orderId,
-        CustomerId = customerId,
-        TotalAmount = Total,
-        Currency = Currency,
-        Lines = [new PlacedLine(Product, 2, 64.99m)]
-    };
-
-    /// <summary>Version 2 of the same placement, at a quantity no version 1 line could carry (ADR-282).</summary>
-    internal static V2.OrderPlaced OrderPlacedV2(Guid orderId, Guid customerId) => new()
     {
         MessageId = Guid.CreateVersion7(),
         CorrelationId = orderId,
@@ -44,7 +32,7 @@ internal static class SagaContracts
         TotalAmount = Total,
         AuthorisationAmount = Total,
         Currency = Currency,
-        Lines = [new V2.PlacedLine(Guid.CreateVersion7(), Product, "KGM", 1.25m, 103.98m)],
+        Lines = [new PlacedLine(Guid.CreateVersion7(), Product, "KGM", 1.25m, 103.98m)],
         ErasedUnder = []
     };
 
@@ -124,19 +112,7 @@ internal static class SagaContracts
         CustomerId = customerId,
         TotalAmount = Total,
         Currency = Currency,
-        Lines = [new ConfirmedLine(Product, 2, 64.99m)]
-    };
-
-    internal static V2.OrderConfirmed OrderConfirmedV2(Guid orderId, Guid customerId) => new()
-    {
-        MessageId = Guid.CreateVersion7(),
-        CorrelationId = orderId,
-        OccurredAt = Occurred,
-        OrderId = orderId,
-        CustomerId = customerId,
-        TotalAmount = Total,
-        Currency = Currency,
-        Lines = [new V2.ConfirmedLine(Guid.CreateVersion7(), Product, "KGM", 1.25m, 103.98m)],
+        Lines = [new ConfirmedLine(Guid.CreateVersion7(), Product, "KGM", 1.25m, 103.98m)],
         ErasedUnder = []
     };
 

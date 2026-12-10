@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shipping.Application.Orders.RecordOrderCancelled;
@@ -8,7 +9,6 @@ using Shipping.Application.Shipments;
 using Shipping.Domain.Shipments;
 using Shouldly;
 using Xunit;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Shipping.Application.Tests;
 
@@ -164,14 +164,16 @@ public class ShipmentConsumerTests
             CustomerId = Guid.CreateVersion7(),
             TotalAmount = 42.10m,
             Currency = "EUR",
-            Lines = []
+            Lines = [],
+            ErasedUnder = []
         };
 
         RecordingDispatcher confirmedDispatcher = new();
         await new OrderConfirmedHandler(confirmedDispatcher)
             .HandleAsync(confirmed, TestContext.Current.CancellationToken);
 
-        confirmedDispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new CreateShipmentCommand(confirmed.OrderId));
+        confirmedDispatcher.Sent.ShouldHaveSingleItem()
+            .ShouldBe(new CreateShipmentCommand(confirmed.OrderId, confirmed.ErasedUnder));
 
         Guid request = Guid.CreateVersion7();
         OrderConfirmed stamped = new()
@@ -213,10 +215,10 @@ public class ShipmentConsumerTests
     }
 
     [Fact]
-    public async Task Version_2_of_the_confirmation_creates_the_same_shipment()
+    public async Task A_confirmation_with_a_fractional_line_creates_the_same_shipment()
     {
         Guid request = Guid.CreateVersion7();
-        V2.OrderConfirmed confirmed = new()
+        OrderConfirmed confirmed = new()
         {
             MessageId = Guid.CreateVersion7(),
             CorrelationId = Guid.CreateVersion7(),
@@ -225,7 +227,7 @@ public class ShipmentConsumerTests
             CustomerId = Guid.CreateVersion7(),
             TotalAmount = 42.10m,
             Currency = "EUR",
-            Lines = [new V2.ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 1.25m, 33.68m)],
+            Lines = [new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 1.25m, 33.68m)],
             ErasedUnder = [request]
         };
         RecordingDispatcher dispatcher = new();

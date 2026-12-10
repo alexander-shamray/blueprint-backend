@@ -2197,7 +2197,7 @@ class RefusesToRun(unittest.TestCase):
             root = template_copy(Path(directory))
             definitions = root / "deploy/compose/rabbitmq/definitions.json"
             text = definitions.read_text(encoding="utf-8")
-            respelt = text.replace("\\\\.Inventory\\\\.V1:|", "\\\\.Inventory\\\\.V2:|", 1)
+            respelt = text.replace("\\\\.Inventory\\\\.V2:|", "\\\\.Inventory\\\\.V3:|", 1)
             self.assertNotEqual(text, respelt, "the case, not the render")
             definitions.write_text(respelt, encoding="utf-8")
 
