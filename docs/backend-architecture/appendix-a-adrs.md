@@ -308,6 +308,7 @@ decision looks wrong.
 | **ADR-299** | [A product's sale margin is shorter than its stated shelf life, and both writes refuse one that is not (#2604), amending ADR-295](adr/ADR-299-a-products-sale-margin-is-shorter-than-its-stated-shelf-life-and-both-writes-refuse-one-that-is-not-2604-amending-adr-295.md) |
 | **ADR-300** | [A product's gallery is images its seller sets whole and in order, each upload attached as the thumbnail is (#2498), amending ADR-106, ADR-295 and ADR-298](adr/ADR-300-a-products-gallery-is-set-whole-and-in-order-each-upload-attached-as-the-thumbnail-is-2498.md) |
 | **ADR-301** | [An operator's suspension is catalog:admin's and checks no owner (#2607), amending ADR-074, ADR-291, ADR-293 and ADR-298](adr/ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md) |
+| **ADR-302** | [The workflow lint runs only for a change actionlint reads, and no job needs it (#2623), amending ADR-202 and ADR-203](adr/ADR-302-the-workflow-lint-runs-only-for-a-change-actionlint-reads-and-no-job-needs-it-2623-amending-adr-202-and-adr-203.md) |
 
 ---
 
