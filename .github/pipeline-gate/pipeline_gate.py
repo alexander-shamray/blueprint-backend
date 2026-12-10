@@ -1424,7 +1424,7 @@ POSTED_VERDICTS = ("gates.yml", "gates", ["statuses: write"])
 
 
 def check_grants(root: Path = ROOT) -> list[str]:
-    """No job a pull request reaches holds a write grant beside the branch's code (ADR-197).
+    """No job a pull request reaches holds a write grant beside the branch's code (ADR-197), but `POSTED_VERDICTS`.
 
     A checkout, or a reusable workflow's call that may hold one, brings the branch in; a job with
     neither runs only the workflow's own text. It holds the shape on what lands, not on a branch's edit.
@@ -1739,7 +1739,8 @@ def check_alerts(root: Path = ROOT) -> list[str]:
     """Every workflow a push to `main` runs is one the red-main alert watches (ADR-155).
 
     `workflow_run` matches a workflow by its name, and a listed name nothing
-    carries matches nothing without an error, so the list is held both ways.
+    carries matches nothing without an error, so the list is held both ways,
+    but for a name a harness sync has yet to bring (ADR-310).
     """
     directory = root / ".github" / "workflows"
     alert = directory / ALERT_WORKFLOW
