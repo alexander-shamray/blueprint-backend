@@ -17,4 +17,19 @@ public static class UnitsOfMeasure
         "KGM" or "LTR" or "MTR" => MaxDecimalPlaces,
         _ => null
     };
+
+    /// <summary>The most a quantity may be packed as: raised by the tolerance and cut to the unit's places
+    /// (ADR-315).</summary>
+    /// <remarks>Cut, never rounded, so the bound a payment holds is never above what the tolerance allows.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The unit is unlisted, or the tolerance is outside zero to
+    /// one.</exception>
+    public static decimal UpperBound(decimal quantity, decimal tolerance, string unit)
+    {
+        if (DecimalPlacesOf(unit) is not { } places)
+            throw new ArgumentOutOfRangeException(nameof(unit), unit, "The unit is not one the platform lists.");
+        ArgumentOutOfRangeException.ThrowIfNegative(tolerance);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(tolerance, 1m);
+
+        return decimal.Round(quantity * (1m + tolerance), places, MidpointRounding.ToZero);
+    }
 }
