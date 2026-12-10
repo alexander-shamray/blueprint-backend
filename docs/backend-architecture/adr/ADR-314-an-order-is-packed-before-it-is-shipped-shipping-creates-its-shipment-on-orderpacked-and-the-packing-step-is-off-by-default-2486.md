@@ -41,8 +41,9 @@ back: on, an order waits to be packed while its parcel is already booked, and
 no amendment may be built on the step before then. An order confirmed with the
 step off reads `Packed` at once, in the summary and on the aggregate, so a
 reader that knew `Confirmed` as the last state before despatch sees one more.
-Every confirmed order publishes one event more. The saga takes no part: its
-despatch timeout still runs from confirmation
+Every packed order publishes one event more, and with the step off that is
+every confirmed one. The saga takes no part: its despatch timeout still runs
+from confirmation
 ([§9.6](../09-messaging.md)), so an adopter that turns the step on sizes that
 timeout to cover packing.
 
