@@ -14,8 +14,8 @@ public interface IProductSearch
     Task<ProductSearchResult> FindAsync(string search, CancellationToken ct);
 
     /// <summary>
-    /// The names of the products that match, as <see cref="FindAsync"/> matches them, the closest first and at most
-    /// <paramref name="limit"/> of them, each once whatever its case (ADR-312).
+    /// The names of the products that match, each where every word of a reading begins one of its own words, the
+    /// closest first and at most <paramref name="limit"/> of them, each once whatever its case (ADR-312).
     /// </summary>
     Task<IReadOnlyList<string>> SuggestAsync(string prefix, int limit, CancellationToken ct);
 }
