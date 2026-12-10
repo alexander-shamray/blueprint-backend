@@ -45,6 +45,12 @@ concurrency:
   group: compose-${{ github.ref }}
   cancel-in-progress: true
 
+# The layer cache, a tag per built service. A registry rather than the Actions
+# cache, whose 10 GB these layers filled until each run evicted the last
+# one's and left nothing for a dependency cache.
+env:
+  LAYER_CACHE: ghcr.io/${{ github.repository }}/compose-cache
+
 jobs:
   # One leg a form (ADR-226): the default model's host a service, and the
   # composite file's one service that runs them all. The steps are the same
@@ -64,11 +70,15 @@ jobs:
             model: deploy/compose/docker-compose.composite.yml
     env:
       MODEL: ${{ matrix.model }}
-    # Every .NET image builds with its own restore and publish, from the
-    # repository's Actions cache (type=gha) where a scope holds its layers and
-    # from nothing where it does not, and not from a pulled `main`: this job
-    # tests the change's own sources (ADR-134). 45 is headroom for a cold cache
-    # and registry, not a sum of the images, so a new service does not move it.
+    # Reads the layer cache and writes none: `layer-cache` below writes it.
+    permissions:
+      contents: read
+      packages: read
+    # Every .NET image builds with its own restore and publish, from the layer
+    # cache where a tag holds its layers and from nothing where it does not, and
+    # not from a pulled `main`: this job tests the change's own sources
+    # (ADR-134). 45 is headroom for a cold cache and registry, not a sum of the
+    # images, so a new service does not move it.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,24 +91,30 @@ jobs:
       # The build comes before `up` so a layer cache can serve it: `up` alone
       # builds with nothing restored, eight of the job's nine minutes. Bake
       # cannot follow the model's `include:`, so it reads the resolved file.
-      # One scope per service, since a shared scope keeps the last export. A
+      # One tag per service, since a shared tag keeps the last export. A
       # source change misses every layer from its COPY on (ADR-134).
-      - name: Resolve the model and name each built service's cache scope
-        id: scopes
+      - name: Resolve the model and name each built service's cache
+        id: caches
         run: |
           docker compose -f "$MODEL" config > "$RUNNER_TEMP/compose-resolved.yml"
           {
             echo 'set<<EOF'
             docker compose -f "$MODEL" config --format json |
-              jq -r '.name as $project | .services | to_entries[] | select(.value.build) |
-                .key as $svc |
+              jq -r --arg cache "$LAYER_CACHE" '.name as $project | .services | to_entries[] |
+                select(.value.build) | .key as $svc |
                 "\($svc).tags=\(.value.image // "\($project)-\($svc)")",
-                "\($svc).cache-from=type=gha,scope=compose-\($svc)",
-                "\($svc).cache-to=type=gha,scope=compose-\($svc),mode=max"'
+                "\($svc).cache-from=type=registry,ref=\($cache):\($svc)"'
             echo EOF
           } >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Sign in to the registry to read the layer cache
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build the images with the layer cache
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
@@ -106,7 +122,7 @@ jobs:
           source: .
           files: ${{ runner.temp }}/compose-resolved.yml
           load: true
-          set: ${{ steps.scopes.outputs.set }}
+          set: ${{ steps.caches.outputs.set }}
 
       # --wait exits non-zero if a healthcheck never passes, or if a container
       # exits before the wait completes, so every healthcheck the model
@@ -190,3 +206,61 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose -f "$MODEL" down -v
+
+  # The smoke's builds again, writing each service's layers to the cache. Its
+  # own job, on main alone: the smoke checks out a pull request's branch, so it
+  # may hold no write grant (ADR-197), and main's layers are what a pull
+  # request's build can share.
+  layer-cache:
+    name: layer cache (${{ matrix.name }})
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: default
+            model: deploy/compose/docker-compose.yml
+          - name: composite
+            model: deploy/compose/docker-compose.composite.yml
+    env:
+      MODEL: ${{ matrix.model }}
+    permissions:
+      contents: read
+      packages: write
+    # The smoke's budget, for the same cold build.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve the model and name each built service's cache
+        id: caches
+        run: |
+          docker compose -f "$MODEL" config > "$RUNNER_TEMP/compose-resolved.yml"
+          {
+            echo 'set<<EOF'
+            docker compose -f "$MODEL" config --format json |
+              jq -r --arg cache "$LAYER_CACHE" '.services | to_entries[] | select(.value.build) | .key as $svc |
+                "\($svc).cache-from=type=registry,ref=\($cache):\($svc)",
+                "\($svc).cache-to=type=registry,ref=\($cache):\($svc),mode=max"'
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Sign in to the registry to write the layer cache
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # No load and no push: the layers are the output.
+      - name: Build the images into the layer cache
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: ${{ runner.temp }}/compose-resolved.yml
+          set: ${{ steps.caches.outputs.set }}
