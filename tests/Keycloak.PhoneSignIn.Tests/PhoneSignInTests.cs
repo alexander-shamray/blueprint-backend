@@ -16,6 +16,10 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
     private const string NumberForm = "kc-phone-sign-in-number";
     private const string CodeForm = "kc-phone-sign-in-code";
     private const string BackToFormsLink = "kc-phone-sign-in-password";
+    private const string ResendForm = "kc-phone-sign-in-resend";
+
+    /// <summary>Compose sets none, so the authenticator's own default holds, plus a second's margin.</summary>
+    private static readonly TimeSpan PastResendInterval = TimeSpan.FromSeconds(61);
 
     /// <summary>Keycloak's own password form, which a request without the parameter reaches as before.</summary>
     private const string LoginForm = "kc-form-login";
@@ -187,6 +191,28 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
         (await keycloak.CodesSentToAsync(number)).Count.ShouldBe(1);
     }
 
+    [Fact]
+    public async Task A_refused_resend_keeps_the_first_code_which_then_signs_in()
+    {
+        const string number = "+99970000109";
+        using Browser browser = keycloak.NewBrowser();
+        Browser.Page page = await AskForCodeAsync(browser, number);
+        string code = (await keycloak.CodesSentToAsync(number))[0];
+
+        await keycloak.RefuseSendsToAsync(number);
+        await Task.Delay(PastResendInterval, TestContext.Current.CancellationToken);
+        page = await browser.PostAsync(page.Action(ResendForm), Form("resend", "x"));
+
+        page.Has(CodeForm).ShouldBeTrue(page.Html);
+        page.Html.ShouldContain("This number cannot receive a code");
+        (await keycloak.CodesSentToAsync(number)).Count.ShouldBe(2, "the resend never reached the simulator");
+
+        JsonElement token = await CompleteSignInAsync(browser, page, code);
+
+        JsonElement user = (await keycloak.UsersHoldingAsync(number)).ShouldHaveSingleItem();
+        token.GetProperty("sub").GetString().ShouldBe(user.GetProperty("id").GetString());
+    }
+
     /// <summary>A whole sign-in by number: the code, the profile check a new account meets, the token.</summary>
     private async Task<JsonElement> SignInAsync(string number)
     {
@@ -194,6 +220,12 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
         Browser.Page page = await AskForCodeAsync(browser, number);
         string code = (await keycloak.CodesSentToAsync(number))[0];
 
+        return await CompleteSignInAsync(browser, page, code);
+    }
+
+    /// <summary>The code typed on its page, and whatever follows it up to the token.</summary>
+    private async Task<JsonElement> CompleteSignInAsync(Browser browser, Browser.Page page, string code)
+    {
         page = await browser.PostAsync(page.Action(CodeForm), Form("code", code));
         page.Status.ShouldBe(HttpStatusCode.Found, page.Html);
 
