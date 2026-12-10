@@ -24,14 +24,15 @@ concurrency:
   cancel-in-progress: true
 
 # compose.yml's layer cache, under the tag of the Compose service this image
-# is, so the smoke and the integration stage read the same layers.
+# is, which its `layer-cache` job writes from main; the integration stage
+# reads it too.
 env:
   LAYER_CACHE: ghcr.io/${{ github.repository }}/compose-cache:keycloak
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    # Reads the layer cache and writes none: `layer-cache` below writes it.
+    # Reads the layer cache and writes none (ADR-197).
     permissions:
       contents: read
       packages: read
@@ -54,33 +55,3 @@ jobs:
         run: >-
           docker buildx build --progress plain --cache-from "type=registry,ref=$LAYER_CACHE"
           deploy/keycloak/phone-sign-in
-
-  # The build again, writing its layers to the cache. Its own job, on main
-  # alone: `build` checks out a pull request's branch, so it may hold no write
-  # grant (ADR-197), and main's layers are what a pull request's build shares.
-  layer-cache:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Sign in to the registry to write the layer cache
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # No load and no push: the layers are the output.
-      - name: Build the image into the layer cache
-        run: >-
-          docker buildx build --progress plain --cache-from "type=registry,ref=$LAYER_CACHE"
-          --cache-to "type=registry,ref=$LAYER_CACHE,mode=max" deploy/keycloak/phone-sign-in
