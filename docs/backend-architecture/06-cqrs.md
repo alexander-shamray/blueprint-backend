@@ -1972,8 +1972,10 @@ returns it unpadded.
 The escalation adds Catalog's `ProductPublished`, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)), to the
 same class, as an `IIntegrationEventHandler<ProductPublished>` writing
-`ordering.Products`, and `ProductRenamed` beside it, which moves the name on
-the same row under the same watermark
+`ordering.Products`. A name changed after publication arrives as
+`ProductRenamed` instead, which the sample below does not take: the escalation
+adds its handler with a watermark for the name apart from `UpdatedAt`, since a
+rename carries no thumbnail and may arrive before the publication
 ([ADR-304](adr/ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)):
 
 ```csharp
@@ -1981,8 +1983,8 @@ public async Task HandleAsync(ProductPublished e, CancellationToken ct)
 {
     // One row per product, guarded by that product's own watermark. There
     // is no summary to scan and no array element to find: a name lands
-    // once here, as a later ProductRenamed's does, and every order that
-    // ever referenced the product shows it on the next read.
+    // once here, and every order that ever referenced the product shows it
+    // on the next read.
     using IDbConnection connection = connections.Create();
     await connection.ExecuteAsync(
         """
