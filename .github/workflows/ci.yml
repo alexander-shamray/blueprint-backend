@@ -1151,6 +1151,10 @@ jobs:
     name: integration (${{ matrix.shard }})
     needs: changes
     runs-on: ubuntu-latest
+    # Reads the phone sign-in image's layer cache, which phone-sign-in.yml writes.
+    permissions:
+      contents: read
+      packages: read
     # Sized with the build job's, above.
     timeout-minutes: 30
     strategy:
@@ -1203,6 +1207,33 @@ jobs:
       - name: Raise the inotify instance limit
         if: needs.changes.outputs.code != 'false'
         run: sudo sysctl -w fs.inotify.max_user_instances=1024
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: needs.changes.outputs.code != 'false'
+
+      - name: Sign in to the registry to read the layer cache
+        if: needs.changes.outputs.code != 'false'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Keycloak.PhoneSignIn.Tests runs the image under this name rather than
+      # building it, so the shard fetches Maven's artefacts on a cache miss
+      # alone; the name ends in the Keycloak tag, as the fixture's does.
+      - name: Build the phone sign-in image from the layer cache
+        if: needs.changes.outputs.code != 'false'
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [ "$SHARD" != rest ]; then exit 0; fi
+          context=deploy/keycloak/phone-sign-in
+          base=$(grep '^FROM ' "$context/Dockerfile" | tail -n 1)
+          image="ashamray-test-keycloak-phone-sign-in:${base##*:}"
+          docker buildx build --progress plain --cache-from "type=registry,ref=$REGISTRY/compose-cache:keycloak" \
+            --load --tag "$image" "$context"
+          echo "PHONE_SIGN_IN_IMAGE=$image" >> "$GITHUB_ENV"
 
       # ADR-010 already made real infrastructure non-optional, and a category
       # is not a skip: selected out, a test is not reported as passing;

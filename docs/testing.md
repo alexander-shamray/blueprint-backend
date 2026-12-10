@@ -194,7 +194,10 @@ run reaches Maven Central.** It builds
 Keycloak image from `deploy/keycloak/phone-sign-in/` through the daemon, so
 the machine needs no JDK and no Maven, but the build stage downloads Maven's
 plugins and Keycloak's modules the first time, which takes minutes. A machine
-with no route there fails the suite rather than skipping it.
+with no route there fails the suite rather than skipping it. CI's integration
+stage builds the image from the layer cache first and names it in
+`PHONE_SIGN_IN_IMAGE`, and the fixture runs an image of exactly its own name
+instead of building one.
 
 ## A hung run ends by itself
 
