@@ -49,6 +49,7 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "SetOperatorSuspension",
                 "SetShelfLifeMargin",
                 "SetSourceSuspension",
+                "SetText",
                 "WithdrawProduct",
                 "gRPC - /catalog.pricing.v1.Pricing/GetPrices"
             ]);

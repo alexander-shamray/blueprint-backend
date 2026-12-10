@@ -170,6 +170,32 @@ public class CatalogIntegrationEventMapperTests
     }
 
     [Fact]
+    public void A_renaming_becomes_its_contract_with_the_names_whole_and_the_text_change_stays_local()
+    {
+        var productId = ProductId.New();
+
+        ProductRenamed contract = Mapper()
+            .Map(
+            [
+                new ProductRenamedDomainEvent(
+                    productId,
+                    "Walnut desk",
+                    new Dictionary<string, string> { ["de-DE"] = "Schreibtisch" },
+                    Raised),
+                new ProductTextChangedDomainEvent(productId, Raised)
+            ])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<ProductRenamed>();
+
+        contract.ProductId.ShouldBe(productId.Value);
+        contract.CorrelationId.ShouldBe(productId.Value);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.Name.ShouldBe("Walnut desk");
+        contract.Names.ShouldBe(new Dictionary<string, string> { ["de-DE"] = "Schreibtisch" });
+    }
+
+    [Fact]
     public void An_unregistered_domain_event_is_skipped_and_is_not_an_error()
     {
         // §9.3's first row: absence from the registry keeps a domain event off the bus, and is not an error.

@@ -43,6 +43,7 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
                 "SetOperatorSuspension",
                 "SetShelfLifeMargin",
                 "SetSourceSuspension",
+                "SetText",
                 "WithdrawProduct"
             ]);
     }

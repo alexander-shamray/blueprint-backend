@@ -2,7 +2,7 @@ using Common.Domain;
 
 namespace Catalog.Domain.Products;
 
-/// <summary>A <see cref="Product"/>'s name and description in one locale, set with it (ADR-284).</summary>
+/// <summary>A <see cref="Product"/>'s name and description in one locale (ADR-284).</summary>
 public sealed class ProductLocalisation
 {
     /// <summary>The longest tag RFC 5646 asks an implementation to hold.</summary>
@@ -34,5 +34,15 @@ public sealed class ProductLocalisation
         Locale = locale;
         Name = name;
         Description = description;
+    }
+
+    /// <summary>Takes <paramref name="given"/>'s text in place, keeping the row its locale keys (ADR-304).</summary>
+    /// <returns>True if the text changed.</returns>
+    internal bool Rewrite(ProductLocalisation given)
+    {
+        bool changed = given.Name != Name || given.Description != Description;
+        Name = given.Name;
+        Description = given.Description;
+        return changed;
     }
 }

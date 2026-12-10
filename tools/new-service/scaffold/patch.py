@@ -87,7 +87,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        [typeof(ProductIdentifiersChangedDomainEvent)] = "
             "e => ToContract((ProductIdentifiersChangedDomainEvent)e),\n"
             "        [typeof(ProductSuspendedDomainEvent)] = e => ToContract((ProductSuspendedDomainEvent)e),\n"
-            "        [typeof(ProductResumedDomainEvent)] = e => ToContract((ProductResumedDomainEvent)e)\n"
+            "        [typeof(ProductResumedDomainEvent)] = e => ToContract((ProductResumedDomainEvent)e),\n"
+            "        [typeof(ProductRenamedDomainEvent)] = e => ToContract((ProductRenamedDomainEvent)e)\n"
             "    };\n",
             "    // Empty until this service publishes a contract: translation is opt-in (§9.3).\n"            "    private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = [];\n",
         ),
@@ -165,6 +166,17 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        CorrelationId = e.ProductId.Value,\n"
             "        OccurredAt = e.OccurredAt,\n"
             "        ProductId = e.ProductId.Value\n"
+            "    };\n"
+            "\n"
+            "    // The names alone: a description rides no event (ADR-284, ADR-304).\n"
+            "    private static ProductRenamed ToContract(ProductRenamedDomainEvent e) => new()\n"
+            "    {\n"
+            "        MessageId = Guid.CreateVersion7(),\n"
+            "        CorrelationId = e.ProductId.Value,\n"
+            "        OccurredAt = e.OccurredAt,\n"
+            "        ProductId = e.ProductId.Value,\n"
+            "        Name = e.Name,\n"
+            "        Names = e.Names\n"
             "    };\n",
             "",
         ),
@@ -746,6 +758,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             '                "SetOperatorSuspension",\n'
             '                "SetShelfLifeMargin",\n'
             '                "SetSourceSuspension",\n'
+            '                "SetText",\n'
             '                "WithdrawProduct",\n'
             '                "gRPC - /catalog.pricing.v1.Pricing/GetPrices"\n'
             "            ]);\n",
@@ -791,6 +804,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             '                "SetOperatorSuspension",\n'
             '                "SetShelfLifeMargin",\n'
             '                "SetSourceSuspension",\n'
+            '                "SetText",\n'
             '                "WithdrawProduct"\n'
             "            ]);\n",
             "        Names(RequestExampleRule.Bodied(Endpoints)).ShouldBeEmpty(\n"
