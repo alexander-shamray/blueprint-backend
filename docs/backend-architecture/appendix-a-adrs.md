@@ -322,6 +322,7 @@ decision looks wrong.
 | **ADR-313** | [A proved number is a contact alone while an SMS provider is named (#2506), amending ADR-052, ADR-086 and ADR-270](adr/ADR-313-a-proved-number-is-a-contact-alone-while-an-sms-provider-is-named-2506-amending-adr-052-adr-086-and-adr-270.md) |
 | **ADR-314** | [An order is packed before it is shipped, Shipping creates its shipment on OrderPacked, and the packing step is off by default (#2486)](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md) |
 | **ADR-315** | [An order carries the amount to authorise and the amount held beside its total, and Payments holds the bound (#2487), amending ADR-282](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md) |
+| **ADR-316** | [The BFF's quote returns the authorisation amount, and a product may be published with a quantity tolerance (#2487), amending ADR-311 and ADR-315](adr/ADR-316-the-bffs-quote-returns-the-authorisation-amount-and-a-product-may-be-published-with-a-quantity-tolerance-2487.md) |
 
 ---
 
