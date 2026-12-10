@@ -65,6 +65,13 @@ jobs rerun once, and is filed unless the second attempt passes or a newer run
 replaced it; one whose newer runs cannot be read is filed at once. This record
 is otherwise unchanged.
 
+**Amended by
+[ADR-310](ADR-310-the-managed-gates-job-posts-commit-statuses-and-the-alert-watches-a-workflow-ahead-of-its-sync-2647-2648.md)**:
+a listed name no workflow carries is admitted where `AWAITED_WORKFLOWS` names
+it and its file is neither in the tree nor in `.harness/manifest.json`, so a
+workflow is watched ahead of the harness sync that brings it. This record is
+otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
