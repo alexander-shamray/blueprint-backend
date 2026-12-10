@@ -1,4 +1,4 @@
-# ADR-301 — A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-009 and ADR-270
+# ADR-301 — A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-270
 
 **Decision.** The realm's browser flow holds an authenticator of the
 platform's own, `phone-sign-in`, built from `deploy/keycloak/phone-sign-in/`
@@ -39,9 +39,9 @@ empty accepting none, and every figure above but the hour is an option of
 the same form. The user profile no longer requires `email`. This amends
 ADR-270, whose profile let an administrator alone write the two attributes:
 the authenticator writes them on the account it makes, after the code has
-proved the number, and the customer still edits neither. It amends
-[ADR-009](ADR-009-keycloak-not-a-hand-built-identity-service.md): the
-platform extends Keycloak in this one place.
+proved the number, and the customer still edits neither.
+[ADR-009](ADR-009-keycloak-not-a-hand-built-identity-service.md) stands: the
+platform extends Keycloak in this one place, and Keycloak stays the provider.
 **Why.** Keycloak 26.8.2 has no sign-in by SMS, and on 2026-12-08 the owner
 took neither published extension, one last released for Keycloak 21 and the
 other a second factor after a password. ADR-009's reason still holds, since
