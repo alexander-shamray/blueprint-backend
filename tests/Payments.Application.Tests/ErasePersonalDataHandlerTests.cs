@@ -86,6 +86,7 @@ public class ErasePersonalDataHandlerTests
             OrderId id,
             Guid customerId,
             decimal total,
+            decimal authorisationAmount,
             string currency,
             DateTimeOffset placedAt,
             IReadOnlyList<Guid> erasedUnder,

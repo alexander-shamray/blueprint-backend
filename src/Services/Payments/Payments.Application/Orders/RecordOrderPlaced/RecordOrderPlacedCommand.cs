@@ -6,6 +6,7 @@ public sealed record RecordOrderPlacedCommand(
     Guid OrderId,
     Guid CustomerId,
     decimal TotalAmount,
+    decimal AuthorisationAmount,
     string Currency,
     DateTimeOffset PlacedAt,
     IReadOnlyList<Guid> ErasedUnder) : ICommand<Result>;

@@ -28,9 +28,12 @@ public sealed class OpenPaymentHandler(
         PaymentIntent? existing = await intents.GetAsync(order, ct);
         if (existing is not null)
         {
-            // A resend is answered only when it asks for what was decided, so other money inherits nothing.
-            if (command.Amount != existing.Amount ||
-                !string.Equals(command.Currency, existing.Currency, StringComparison.Ordinal))
+            // A resend is answered only when it asks for what was decided, so other money inherits nothing: the
+            // saga asks for the bound again, a reconciliation for what the intent holds, the total on a channel that
+            // does not hold (ADR-315).
+            bool asked = command.Amount == existing.Amount ||
+                (record is { IsPlaced: true } && command.Amount == record.AmountToAuthorise);
+            if (!asked || !string.Equals(command.Currency, existing.Currency, StringComparison.Ordinal))
             {
                 throw new PaymentMismatchException(
                     Mismatch(order, command, existing.Amount, existing.Currency, "the recorded payment"));
@@ -46,7 +49,7 @@ public sealed class OpenPaymentHandler(
                 existing.Reference is null &&
                 existing.Status is PaymentIntentStatus.Pending or PaymentIntentStatus.Cancelled;
 
-            StartRequest? again = unanswered && record is { IsPlaced: true } ? Start(record) : null;
+            StartRequest? again = unanswered && record is { IsPlaced: true } ? Start(record, existing.Amount) : null;
 
             return Result.Success(
                 new OpenedPayment(
@@ -55,13 +58,13 @@ public sealed class OpenPaymentHandler(
                     again is not null && existing.Status == PaymentIntentStatus.Cancelled));
         }
 
-        // Money first: disagreeing with a placed order's total, even a cancelled one's, is a fault, not a decline.
+        // Money first: disagreeing with a placed order's bound, even a cancelled one's, is a fault, not a decline.
         if (record is { IsPlaced: true } &&
-            (command.Amount != record.TotalAmount ||
+            (command.Amount != record.AmountToAuthorise ||
                 !string.Equals(command.Currency, record.Currency, StringComparison.Ordinal)))
         {
             throw new PaymentMismatchException(
-                Mismatch(order, command, record.TotalAmount, record.Currency, "the placed order"));
+                Mismatch(order, command, record.AmountToAuthorise, record.Currency, "the placed order"));
         }
 
         // Chosen once: the intent keeps it, and every later call for this payment goes where the first went.
@@ -84,11 +87,22 @@ public sealed class OpenPaymentHandler(
         if (record is not { IsPlaced: true })
             throw new PaymentOrderNotYetKnownException($"No OrderPlaced has reached Payments for {order}.");
 
-        intents.Add(PaymentIntent.Open(order, command.Amount, command.Currency, channel, clock.GetUtcNow()));
-        return Result.Success(new OpenedPayment(channel, Start(record), false));
+        // ADR-315: a channel that holds is asked for the bound; one that does not for the total, since a margin
+        // charged would be refunded. With no margin the two are one amount, and no provider is read.
+        decimal amount = command.Amount;
+        if (record.TotalAmount is { } total && total != command.Amount)
+        {
+            if (command.Hold is not { } hold || hold.Channel != channel)
+                return Result.Success(new OpenedPayment(channel, null, false, HoldUnknown: true));
 
-        StartRequest Start(PaymentOrderRecord placed) =>
-            new(order.Value, placed.CustomerId!.Value, command.Amount, command.Currency);
+            amount = hold.Holds ? command.Amount : total;
+        }
+
+        intents.Add(PaymentIntent.Open(order, amount, command.Currency, channel, clock.GetUtcNow()));
+        return Result.Success(new OpenedPayment(channel, Start(record, amount), false));
+
+        StartRequest Start(PaymentOrderRecord placed, decimal asked) =>
+            new(order.Value, placed.CustomerId!.Value, asked, command.Currency);
     }
 
     // Both sides, for the person at the error queue deciding whether the sender or the record is wrong.

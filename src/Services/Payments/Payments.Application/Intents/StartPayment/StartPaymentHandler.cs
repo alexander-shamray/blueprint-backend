@@ -15,9 +15,19 @@ public sealed class StartPaymentHandler(IDispatcher dispatcher, IPaymentChannels
 {
     public async Task<Result<string>> HandleAsync(StartPaymentCommand command, CancellationToken ct)
     {
-        Result<OpenedPayment> opened = await dispatcher.SendAsync(
-            new OpenPaymentCommand(command.OrderId, command.Amount, command.Currency),
-            ct);
+        OpenPaymentCommand open = new(command.OrderId, command.Amount, command.Currency);
+        Result<OpenedPayment> opened = await dispatcher.SendAsync(open, ct);
+
+        // ADR-315: an order with a margin opens once its channel has said whether it holds, read here, with no unit
+        // open, as Start is. A default that moved meanwhile faults, and the redelivery reads the new one.
+        if (opened is { IsSuccess: true, Value: { HoldUnknown: true, Channel: var channel } })
+        {
+            bool holds = (await channels.For(channel).CapabilitiesAsync(ct)).HoldBeforeCapture;
+            opened = await dispatcher.SendAsync(open with { Hold = new ChannelHold(channel, holds) }, ct);
+
+            if (opened is { IsSuccess: true, Value.HoldUnknown: true })
+                throw new InvalidOperationException($"The default payment channel moved from {channel} while read.");
+        }
 
         if (opened.IsFailure)
             return Result.Failure<string>(opened.Error);

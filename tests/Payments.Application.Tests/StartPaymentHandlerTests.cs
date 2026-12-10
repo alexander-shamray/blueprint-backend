@@ -26,10 +26,44 @@ public class StartPaymentHandlerTests
         _channels = new OneChannel(new SteppedProvider(_provider, _steps));
     }
 
-    private Task<Result<string>> Authorise() =>
+    private Task<Result<string>> Authorise(decimal amount = 42.10m) =>
         new StartPaymentHandler(_dispatcher, _channels).HandleAsync(
-            new StartPaymentCommand(Order, 42.10m, "EUR"),
+            new StartPaymentCommand(Order, amount, "EUR"),
             TestContext.Current.CancellationToken);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_order_with_a_margin_is_opened_again_with_its_channels_answer_on_holding(bool holds)
+    {
+        // ADR-315: the first unit cannot read the provider, so it hands the question back and the second open
+        // carries the answer.
+        _provider.HoldBeforeCapture = holds;
+        _dispatcher.OpenedInTurn.Enqueue(Result.Success(new OpenedPayment("second", null, false, HoldUnknown: true)));
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, false));
+        _provider.Answer = new StartResult.Authorised("psp_1");
+
+        Result<string> result = await Authorise(46.31m);
+
+        result.Value.ShouldBe(StartOutcomes.Started);
+        _steps.ShouldBe(["open", "open", "start", "apply"]);
+        _dispatcher.Sent.OfType<OpenPaymentCommand>().ShouldBe(
+        [
+            new OpenPaymentCommand(Order, 46.31m, "EUR"),
+            new OpenPaymentCommand(Order, 46.31m, "EUR", new ChannelHold("second", holds))
+        ]);
+        _provider.CapabilityReads.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_default_that_moves_while_its_hold_is_read_faults_for_the_redelivery()
+    {
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", null, false, HoldUnknown: true));
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Authorise(46.31m));
+
+        _steps.ShouldBe(["open", "open"], "nothing was opened, so nothing is started");
+    }
 
     [Fact]
     public async Task The_provider_is_asked_between_the_two_units()
@@ -69,7 +103,7 @@ public class StartPaymentHandlerTests
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, false));
         _provider.StartFault = new PaymentProviderUnavailableException("down");
 
-        await Should.ThrowAsync<PaymentProviderUnavailableException>(Authorise);
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(() => Authorise());
 
         _steps.ShouldBe(["open", "start"], "the fault leaves the handler, and the redelivery asks again");
     }
@@ -107,7 +141,7 @@ public class StartPaymentHandlerTests
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, false));
         _dispatcher.Applied = Result.Success(new StartApplied("taken as psp_1, and its return is pending."));
 
-        PaymentMismatchException fault = await Should.ThrowAsync<PaymentMismatchException>(Authorise);
+        PaymentMismatchException fault = await Should.ThrowAsync<PaymentMismatchException>(() => Authorise());
 
         fault.Message.ShouldBe("taken as psp_1, and its return is pending.");
         _steps.ShouldBe(["open", "start", "apply"]);
@@ -179,7 +213,7 @@ public class StartPaymentHandlerTests
         _provider.ReadByKey = true;
         _provider.FindFault = new PaymentProviderUnavailableException("down");
 
-        await Should.ThrowAsync<PaymentProviderUnavailableException>(Authorise);
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(() => Authorise());
 
         _steps.ShouldBe(["open", "find"], "the redelivery or the next check asks again");
     }
@@ -187,6 +221,9 @@ public class StartPaymentHandlerTests
     private sealed class ScriptedDispatcher(List<string> steps) : IDispatcher
     {
         public Result<OpenedPayment> Opened { get; set; } = Result.Success(new OpenedPayment("second", null, false));
+
+        /// <summary>Answers to the first opens, in turn, before <see cref="Opened"/> answers the rest.</summary>
+        public Queue<Result<OpenedPayment>> OpenedInTurn { get; } = new();
 
         public Result<StartApplied> Applied { get; set; } = Result.Success(StartApplied.Recorded);
 
@@ -198,7 +235,7 @@ public class StartPaymentHandlerTests
 
             object answer = command switch
             {
-                OpenPaymentCommand => Step("open", Opened),
+                OpenPaymentCommand => Step("open", OpenedInTurn.TryDequeue(out var next) ? next : Opened),
                 ApplyStartResultCommand => Step("apply", Applied),
                 _ => throw new NotSupportedException($"{command.GetType().Name} is not this handler's to send.")
             };

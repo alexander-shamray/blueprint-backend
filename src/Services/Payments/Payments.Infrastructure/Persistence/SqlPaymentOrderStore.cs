@@ -14,13 +14,14 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
     private const string PlacedSql =
         """
         UPDATE payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
-        SET CustomerId = @CustomerId, TotalAmount = @TotalAmount, Currency = @Currency, PlacedAt = @PlacedAt,
-            ErasedUnder = @ErasedUnder
+        SET CustomerId = @CustomerId, TotalAmount = @TotalAmount, AuthorisationAmount = @AuthorisationAmount,
+            Currency = @Currency, PlacedAt = @PlacedAt, ErasedUnder = @ErasedUnder
         WHERE OrderId = @OrderId;
 
         IF @@ROWCOUNT = 0
-            INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt, ErasedUnder)
-            VALUES (@OrderId, @CustomerId, @TotalAmount, @Currency, @PlacedAt, @ErasedUnder);
+            INSERT INTO payments.PaymentOrders
+                (OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, ErasedUnder)
+            VALUES (@OrderId, @CustomerId, @TotalAmount, @AuthorisationAmount, @Currency, @PlacedAt, @ErasedUnder);
         """;
 
     // COALESCE keeps the first cancellation's instant, which a redelivery does not move.
@@ -38,7 +39,7 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
     // HOLDLOCK locks the key range when the row is absent, so a first insert waits behind this read.
     private const string LockSql =
         """
-        SELECT OrderId, CustomerId, TotalAmount, Currency, PlacedAt, CancelledAt
+        SELECT OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, CancelledAt
         FROM payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
         WHERE OrderId = @OrderId;
         """;
@@ -68,6 +69,7 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
         Guid OrderId,
         Guid? CustomerId,
         decimal? TotalAmount,
+        decimal? AuthorisationAmount,
         string? Currency,
         DateTimeOffset? PlacedAt,
         DateTimeOffset? CancelledAt);
@@ -76,6 +78,7 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
         OrderId id,
         Guid customerId,
         decimal total,
+        decimal authorisationAmount,
         string currency,
         DateTimeOffset placedAt,
         IReadOnlyList<Guid> erasedUnder,
@@ -91,6 +94,7 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
                     OrderId = id.Value,
                     CustomerId = customerId,
                     TotalAmount = total,
+                    AuthorisationAmount = authorisationAmount,
                     Currency = currency,
                     PlacedAt = placedAt,
                     ErasedUnder = JsonSerializer.Serialize(erasedUnder)
@@ -126,7 +130,8 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
                 row.TotalAmount,
                 row.Currency?.Trim(),
                 row.PlacedAt,
-                row.CancelledAt);
+                row.CancelledAt,
+                row.AuthorisationAmount);
     }
 
     public async Task<int> AnonymiseCustomerAsync(Guid subjectId, Guid requestId, CancellationToken ct)
