@@ -42,16 +42,16 @@ replica answer one query alike, as
 argues for the searched page's order.
 **Consequences.** Each replica holds every listed product's names and each
 name's words as written, beside the words it matched on before, so its
-memory grows with the catalogue's text. A correction is in lower case and
-in the names' spelling, not the shopper's, a word repeated or past
-`ProductSearchIndex.MaxWords` is left out of it, and a page of the union of
-readings can hold rows the named reading did not match; a category's page
-may name a correction and hold no row. A word typed in the other layout is
-named as that layout spells it, so a doubled letter the folding ignored
-stays doubled. A suggestion, like a search, may name a product deleted by
-hand until the replica restarts, and costs the replica a match on every
-request, which the request's deadline and the gateway's anonymous budget
-bound as they bound the listing's
+memory grows with the catalogue's text. A correction is in lower case, a
+word it changed is in the names' spelling, not the shopper's, a word
+repeated or past `ProductSearchIndex.MaxWords` is left out of it, and a page
+of the union of readings can hold rows the named reading did not match; a
+category's page may name a correction and hold no row. A word typed in the
+other layout is named as that layout spells it, so a doubled letter the
+folding ignored stays doubled. A suggestion, like a search, may name a
+product deleted by hand until the replica restarts, and costs the replica a
+match on every request, which the request's deadline and the gateway's
+anonymous budget bound as they bound the listing's
 ([ADR-220](ADR-220-the-anonymous-product-searchs-whole-table-read-is-bounded-by-the-gateways-anonymous-rate-limit-2215-amending-adr-073.md)).
 The listing's reply is no longer `CursorPage<T>` itself but opens with its
 two members, so a client reading those reads it unchanged. This amends
