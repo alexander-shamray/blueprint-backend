@@ -148,9 +148,10 @@ key that opens a payment from `authorise:{OrderId}` to `start:{OrderId}`.
 Shipping's two, `book:{ShipmentId}` and `cancel:{ShipmentId}`, are repeated
 from its table and not from a queue, so stopping the host drains nothing. A
 release that changes one is made with `shipping-events`, which records every
-shipment and cancellation, stopped (ADR-113) and `fulfilment-worker` left
+shipment and cancellation, and `shipping-packing-events`, which also records
+shipments (ADR-314), both stopped (ADR-113) and `fulfilment-worker` left
 running until no shipment is pending and no cancellation is unanswered; the
-endpoint starts again once no pod of the old version is left.
+endpoints start again once no pod of the old version is left.
 
 A key for an act the peer was never sent before is not a changed key. The
 void of a payment authorised after its order's cancellation has one of its
