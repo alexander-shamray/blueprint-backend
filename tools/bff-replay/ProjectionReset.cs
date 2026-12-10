@@ -7,8 +7,8 @@ namespace BffReplay;
 
 /// <summary>Step three of the rebuild: the order rows and the queue's inbox rows, deleted in one transaction.</summary>
 /// <remarks>
-/// <c>bff.Products</c> survives: a name is published once and usually predates every outbox window, and its upsert
-/// guards on <c>OccurredAt</c>, so a replayed <c>ProductPublished</c> over a kept row is harmless (ADR-051, §6.6).
+/// <c>bff.Products</c> and its locales survive: a name usually predates every outbox window, and its upsert guards on
+/// <c>OccurredAt</c>, so a replayed <c>ProductPublished</c> over a kept row is harmless (ADR-051, ADR-305).
 /// </remarks>
 public static class ProjectionReset
 {

@@ -76,6 +76,22 @@ public sealed class BffOrderEventsTests(BffServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task The_narrow_account_binds_the_renames_to_their_own_queue()
+    {
+        BusHealthStatus health = await fixture.Factory.Services
+            .GetRequiredService<IBusControl>()
+            .WaitForHealthStatus(BusHealthStatus.Healthy, BffServiceFixture.StepDeadline);
+        health.ShouldBe(BusHealthStatus.Healthy, "a refused exchange.bind closes the channel and the endpoint with it");
+
+        (await fixture.BindingsAsync(MessagingRegistration.ProductNamesQueue))
+            .ShouldContain("Common.Contracts.Catalog.V1:ProductRenamed");
+        (await fixture.BindingsAsync(MessagingRegistration.EventsQueue))
+            .ShouldNotContain(
+                "Common.Contracts.Catalog.V1:ProductRenamed",
+                "an earlier release's replicas read that queue and would skip it (ADR-283)");
+    }
+
+    [Fact]
     public async Task The_account_holds_exactly_the_grant_definitions_json_ships()
     {
         (string configure, string write, string read) = await fixture.BrokerPermissionsAsync(Account);

@@ -603,6 +603,124 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             .ShouldBe(0, "a line with no name reads productName null (E.6.10), which beats a stalled endpoint");
     }
 
+    [Fact]
+    public async Task A_rename_replaces_the_name_and_every_locale_s_and_an_earlier_publication_does_not()
+    {
+        Guid product = Guid.CreateVersion7();
+
+        await ApplyAsync(
+            OrderEvents.Published(product, "Walnut desk lamp", At) with
+            {
+                Names = new Dictionary<string, string> { ["de"] = "Nussbaum-Schreibtischlampe", ["fr"] = "Lampe" }
+            });
+        await ApplyAsync(
+            OrderEvents.Renamed(
+                product,
+                "Oak desk lamp",
+                At.AddDays(1),
+                new Dictionary<string, string> { ["de"] = "Eichen-Schreibtischlampe" }));
+        await ApplyAsync(OrderEvents.Published(product, "Pine desk lamp", At.AddHours(1)));
+
+        (await fixture.ScalarAsync<string>("SELECT Value = Name FROM bff.Products WHERE ProductId = {0}", product))
+            .ShouldBe("Oak desk lamp", "ADR-075's stamps order a product's events, whichever queue carried them");
+        (await NamesAsync(product)).ShouldBe(
+            ["de=Eichen-Schreibtischlampe"],
+            "the names arrive whole, so a locale the rename leaves out is gone");
+    }
+
+    [Fact]
+    public async Task A_rename_before_its_publication_writes_the_row_and_the_publication_changes_nothing()
+    {
+        Guid product = Guid.CreateVersion7();
+
+        await ApplyAsync(
+            OrderEvents.Renamed(
+                product,
+                "Oak desk lamp",
+                At.AddDays(1),
+                new Dictionary<string, string> { ["de"] = "Eichen-Schreibtischlampe" }));
+        await ApplyAsync(
+            OrderEvents.Published(product, "Walnut desk lamp", At) with
+            {
+                Names = new Dictionary<string, string> { ["fr"] = "Lampe" }
+            });
+
+        (await fixture.ScalarAsync<string>("SELECT Value = Name FROM bff.Products WHERE ProductId = {0}", product))
+            .ShouldBe("Oak desk lamp");
+        (await NamesAsync(product)).ShouldBe(["de=Eichen-Schreibtischlampe"]);
+    }
+
+    [Fact]
+    public async Task A_republished_publication_at_the_row_s_own_stamp_fills_the_locales_an_older_release_left_out()
+    {
+        Guid product = Guid.CreateVersion7();
+
+        // What a replica of the release before writes: the name and its stamp, and no locale.
+        await fixture.ExecuteAsync(
+            "INSERT INTO bff.Products (ProductId, Name, PublishedAt) VALUES ({0}, 'Walnut desk lamp', {1})",
+            product,
+            At);
+        await ApplyAsync(
+            OrderEvents.Published(product, "Walnut desk lamp", At) with
+            {
+                Names = new Dictionary<string, string> { ["de"] = "Nussbaum-Schreibtischlampe" }
+            });
+
+        (await NamesAsync(product)).ShouldBe(
+            ["de=Nussbaum-Schreibtischlampe"],
+            "ADR-090's republish stamps a publication as it was first stamped");
+    }
+
+    [Fact]
+    public async Task A_locale_or_a_localised_name_past_its_column_is_dropped_alone()
+    {
+        Guid product = Guid.CreateVersion7();
+
+        await ApplyAsync(
+            OrderEvents.Renamed(
+                product,
+                "Oak desk lamp",
+                At,
+                new Dictionary<string, string>
+                {
+                    ["de"] = "Eichen-Schreibtischlampe",
+                    [new string('x', ProjectionLimits.LocaleMaxLength + 1)] = "Lamp",
+                    ["fr"] = new string('n', ProjectionLimits.ProductNameMaxLength + 1),
+                    ["it"] = " "
+                }));
+
+        (await NamesAsync(product)).ShouldBe(
+            ["de=Eichen-Schreibtischlampe"],
+            "a locale that cannot be stored reads the product's own name, which beats a stalled endpoint");
+    }
+
+    [Fact]
+    public async Task A_rename_whose_name_cannot_be_stored_changes_nothing()
+    {
+        Guid product = Guid.CreateVersion7();
+
+        await ApplyAsync(OrderEvents.Published(product, "Walnut desk lamp", At));
+        await ApplyAsync(
+            OrderEvents.Renamed(
+                product,
+                new string('n', ProjectionLimits.ProductNameMaxLength + 1),
+                At.AddDays(1),
+                new Dictionary<string, string> { ["de"] = "Eichen-Schreibtischlampe" }));
+
+        (await fixture.ScalarAsync<string>("SELECT Value = Name FROM bff.Products WHERE ProductId = {0}", product))
+            .ShouldBe("Walnut desk lamp");
+        (await NamesAsync(product)).ShouldBeEmpty();
+    }
+
+    private async Task<string[]> NamesAsync(Guid product) =>
+        (await fixture.ScalarAsync<string>(
+            """
+            SELECT Value = COALESCE(STRING_AGG(Locale + '=' + Name, '|') WITHIN GROUP (ORDER BY Locale), '')
+            FROM bff.ProductNames
+            WHERE ProductId = {0}
+            """,
+            product)).Split('|', StringSplitOptions.RemoveEmptyEntries);
+
     /// <summary>SQL Server's deadlock-victim error, which the endpoint's retry absorbs.</summary>
     private const int DeadlockVictim = 1205;
 

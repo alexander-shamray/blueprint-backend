@@ -41,6 +41,9 @@ public sealed class MessagingRegistrationTests
     /// neither is a projection event.</summary>
     private static readonly Type[] Erasure = [typeof(PersonalDataDeleteRequested), typeof(PersonalDataDeleteClosed)];
 
+    /// <summary>ADR-305's renames, in the Consumes cell too, on a queue of their own that no replay sends to.</summary>
+    public static readonly Type[] Renames = [typeof(ProductRenamed)];
+
     private static readonly TimeSpan HarnessInactivityTimeout = TimeSpan.FromSeconds(30);
 
     private static readonly TimeSpan HarnessTestTimeout = TimeSpan.FromSeconds(60);
@@ -53,7 +56,7 @@ public sealed class MessagingRegistrationTests
             .Build();
 
     /// <summary>The events the production registration adds an <see cref="IntegrationEventConsumer{T}"/> for, less
-    /// the erasure pair: what the projection consumes, read from the registrations and not from a list.</summary>
+    /// the erasure pair and the renames: what the projection's queue consumes, read from the registrations.</summary>
     public static Type[] RegisteredProjectionEvents()
     {
         ServiceCollection services = new();
@@ -69,6 +72,7 @@ public sealed class MessagingRegistrationTests
                 .Select(t => t.GenericTypeArguments[0])
                 .Distinct()
                 .Except(Erasure)
+                .Except(Renames)
         ];
     }
 
@@ -124,6 +128,7 @@ public sealed class MessagingRegistrationTests
 
         IEnumerable<Type> consumers = Consumed
             .Concat(Erasure)
+            .Concat(Renames)
             .Select(e => typeof(IntegrationEventConsumer<>).MakeGenericType(e));
 
         foreach (Type consumer in consumers)

@@ -255,6 +255,25 @@ namespace Web.Bff.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Web.Bff.Persistence.ProductNameRow", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Locale")
+                        .HasMaxLength(35)
+                        .HasColumnType("nvarchar(35)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("ProductId", "Locale");
+
+                    b.ToTable("ProductNames", "bff");
+                });
+
             modelBuilder.Entity("Web.Bff.Persistence.ProductRow", b =>
                 {
                     b.Property<Guid>("ProductId")
@@ -372,6 +391,15 @@ namespace Web.Bff.Persistence.Migrations
                     b.HasOne("Web.Bff.Persistence.OrderRow", null)
                         .WithMany()
                         .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Web.Bff.Persistence.ProductNameRow", b =>
+                {
+                    b.HasOne("Web.Bff.Persistence.ProductRow", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
