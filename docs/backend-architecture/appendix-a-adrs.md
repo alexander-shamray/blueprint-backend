@@ -313,6 +313,7 @@ decision looks wrong.
 | **ADR-305** | [The BFF stores a product's name per locale, and the buyer's order read takes the caller's locale (#2626), amending ADR-284](adr/ADR-305-the-bff-stores-a-products-name-per-locale-and-the-buyers-order-read-takes-the-callers-locale-2626-amending-adr-284.md) |
 | **ADR-306** | [The product listing's search is an in-memory index in each Catalog replica, tolerant of typos, keyboard layout and transliteration (#2500), amending ADR-073 and ADR-220](adr/ADR-306-the-product-search-is-an-in-memory-index-in-each-catalog-replica-2500.md) |
 | **ADR-307** | [The compose layer cache is pruned of its untagged versions (#2638), amending ADR-199 and ADR-200](adr/ADR-307-the-compose-layer-cache-is-pruned-of-its-untagged-versions-2638-amending-adr-199-and-adr-200.md) |
+| **ADR-308** | [A text set's lock rests on a change that can touch only localisation rows (#2639), amending ADR-304](adr/ADR-308-a-text-sets-lock-rests-on-a-change-that-can-touch-only-localisation-rows-2639-amending-adr-304.md) |
 
 ---
 
