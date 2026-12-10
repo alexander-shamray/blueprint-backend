@@ -96,16 +96,20 @@ testable without a network. The live invocation is in
 ## How it runs
 
 The `gates` job in [`gates.yml`](../workflows/gates.yml), which runs every
-gate of that workflow but the duplication gate, while the `closure-gate`
-leg of its `report` job, which checks nothing out, concludes as this gate did
-and is the `closure-gate` check, on every pull request with no path filter,
-and on `edited` as well as pushes, because a description edit with no push
-behind it can break the claim. **The gate that judges is read out of the base
-commit**, while the suite runs the branch's copy, so a pull request cannot
-supply its own judge; a base carrying no gate fails rather than falling back.
-The suite runs only after every verdict is fixed, so head test code cannot
-alter the run ahead of it; a red suite fails the `gates` job rather than the
-`closure-gate` check. The workflow file itself is still the
-branch's copy, because `pull_request` runs the head definition, so a required
-check holds against accident only and the owner's review bounds an edit made
-on purpose (`docs/harness-boundaries.md`, *Managed files*).
+gate of that workflow but the duplication gate and posts this one's verdict
+on the head as the `closure-gate` commit status, the `closure-gate` check,
+on every pull request with no path filter, and on `edited` as well as
+pushes, because a description edit with no push behind it can break the
+claim; each run marks the check pending before it judges, so the verdict on
+the old description does not stand meanwhile. **The gate that judges is read
+out of the base commit**, while the suite runs the branch's copy, so a pull
+request cannot supply its own judge; a base carrying no gate fails rather
+than falling back.
+The suite runs in the `gate-suites` job, which holds no write grant and
+starts only once the `gates` job has ended, whatever it concluded, so head
+test code can neither alter the run ahead of it nor post a status of its
+own; a red suite fails the `gate-suites` job rather than the `closure-gate`
+check. The workflow file itself is still the branch's copy, because
+`pull_request` runs the head definition, so a required check holds against
+accident only and the owner's review bounds an edit made on purpose
+(`docs/harness-boundaries.md`, *Managed files*).
