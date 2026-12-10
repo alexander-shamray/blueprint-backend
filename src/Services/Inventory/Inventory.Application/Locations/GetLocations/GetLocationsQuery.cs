@@ -1,0 +1,8 @@
+using Common.Application;
+
+namespace Inventory.Application.Locations.GetLocations;
+
+/// <summary>Every location, bounded by <c>Location.MaxLocations</c> rather than paged (ADR-316).</summary>
+public sealed record GetLocationsQuery : IQuery<IReadOnlyList<LocationDto>>;
+
+public sealed record LocationDto(Guid LocationId, string Code, string Name, int Rank, bool Enabled);

@@ -37,8 +37,11 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
         // The floor: an offender list is as green over an empty selection.
         Names(WriteEndpointRule.Writes(Endpoints)).ShouldBe(
             [
+                "CreateLocation",
                 "ReinstateReservation",
                 "ReleaseReservation",
+                "RenameLocation",
+                "RerankLocation",
                 "SetOnHand",
                 "gRPC - /inventory.stock.v1.Stock/GetAvailability"
             ]);
