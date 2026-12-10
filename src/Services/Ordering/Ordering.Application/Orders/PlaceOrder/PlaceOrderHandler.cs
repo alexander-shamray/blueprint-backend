@@ -39,7 +39,7 @@ public sealed class PlaceOrderHandler(
             return Result.Failure<Guid>(OrderErrors.QuantitiesOffStep(offStep));
 
         // One line a product, as Order.AddLine keeps them, so both checks below judge the amounts stored.
-        (ProductId Product, Money UnitPrice, Money Amount, Money Bound)[] lines =
+        (ProductId Product, Money UnitPrice, Money Amount, Money UpperAmount)[] lines =
         [
             .. command.Items
                 .GroupBy(i => new ProductId(i.ProductId))
@@ -58,8 +58,9 @@ public sealed class PlaceOrderHandler(
         if (costless.Length > 0)
             return Result.Failure<Guid>(OrderErrors.QuantitiesBelowMinorUnit(costless));
 
-        // The last point before the order exists, and on the bound, the larger amount consumers record (ADR-315).
-        if (lines.Sum(l => l.Bound.Amount) >= OrderAmounts.Ceiling)
+        // The last point before the order exists, on the authorisation amount, the larger one consumers record
+        // (ADR-315).
+        if (lines.Sum(l => l.UpperAmount.Amount) >= OrderAmounts.Ceiling)
             return Result.Failure<Guid>(OrderErrors.TotalBeyondCeiling);
 
         IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice, decimal Tolerance)> items =

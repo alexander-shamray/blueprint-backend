@@ -29,8 +29,8 @@ public sealed class OpenPaymentHandler(
         if (existing is not null)
         {
             // A resend is answered only when it asks for what was decided, so other money inherits nothing: the
-            // saga asks for the bound again, a reconciliation for what the intent holds, the total on a channel that
-            // does not hold (ADR-315).
+            // saga asks for the authorisation amount again, a reconciliation for what the intent holds, the total
+            // on a channel that does not hold (ADR-315).
             bool asked = command.Amount == existing.Amount ||
                 (record is { IsPlaced: true } && command.Amount == record.AmountToAuthorise);
             if (!asked || !string.Equals(command.Currency, existing.Currency, StringComparison.Ordinal))
@@ -58,7 +58,7 @@ public sealed class OpenPaymentHandler(
                     again is not null && existing.Status == PaymentIntentStatus.Cancelled));
         }
 
-        // Money first: disagreeing with a placed order's bound, even a cancelled one's, is a fault, not a decline.
+        // Money first: disagreeing with a placed order's authorisation amount, even a cancelled one's, is a fault.
         if (record is { IsPlaced: true } &&
             (command.Amount != record.AmountToAuthorise ||
                 !string.Equals(command.Currency, record.Currency, StringComparison.Ordinal)))
@@ -87,8 +87,8 @@ public sealed class OpenPaymentHandler(
         if (record is not { IsPlaced: true })
             throw new PaymentOrderNotYetKnownException($"No OrderPlaced has reached Payments for {order}.");
 
-        // ADR-315: a channel that holds is asked for the bound; one that does not for the total, since a margin
-        // charged would be refunded. With no margin the two are one amount, and no provider is read.
+        // ADR-315: a channel that holds is asked for the authorisation amount; one that does not for the total,
+        // since a margin charged would be refunded. With no margin the two are one amount, and no provider is read.
         decimal amount = command.Amount;
         if (record.TotalAmount is { } total && total != command.Amount)
         {

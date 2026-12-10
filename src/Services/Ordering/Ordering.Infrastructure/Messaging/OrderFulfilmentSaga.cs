@@ -188,7 +188,8 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                         // Recorded where the obligation is incurred (ADR-025).
                         .Then(ctx => ctx.Saga.PaymentVerdictOutstanding = true)
                         // No subject travels (ADR-028): Payments derives the payer from its own record of the order.
-                        // The bound, not the total, so a line packed within its tolerance is held (ADR-315).
+                        // The authorisation amount, not the total, so a line packed within its tolerance is held
+                        // (ADR-315).
                         .Send(
                             PaymentsQueue,
                             ctx => new AuthorisePayment(
