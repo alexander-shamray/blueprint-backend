@@ -147,10 +147,11 @@ workflow file is still the branch's copy, as the closure gate's is.
 **The suite runs after the verdicts are fixed.** Test code can write to
 `$GITHUB_ENV` or `$GITHUB_PATH` or replace a tool on the runner, and every
 later step inherits that, so a suite ahead of the gate could choose its
-verdict with no workflow edit. A later step cannot turn a failure
-green, and `python -I` would leave a replaced `python`, `gh` or `jq` in place,
-so the order is the control. `gates.yml` fixes each verdict as a job output
-before its suites run; the suite's `TheShippedWorkflow` reads the narrower
-order, every suite after the gate step, and not where the verdicts step sits.
-A red suite fails the `gates` job rather than the `locality-gate` check.
+verdict with no workflow edit. A verdict once fixed is out of a later
+step's reach, and `python -I` would leave a replaced `python`, `gh` or `jq` in
+place, so the order is the control. `gates.yml` fixes each verdict before any
+head suite runs; the suite's `TheShippedWorkflow` reads the narrower order,
+every suite after the gate step in the file, and not where the verdict is
+fixed. A red suite fails a job no ruleset requires, never the `locality-gate`
+check.
 `docs/testing.md` has the live invocation.
