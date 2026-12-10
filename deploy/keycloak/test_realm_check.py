@@ -216,7 +216,7 @@ def realm(*clients, **overrides) -> dict:
         "clients": client_list,
         **scope_documents(),
         realm_check.PROFILE_KEY: profile(),
-        # The browser flow as the export ships it, so a local realm holds the phone step.
+        # The export's browser flow cut to its shape, the step an alternative ahead of the forms.
         realm_check.FLOWS_KEY: [{"alias": realm_check.DEFAULT_BROWSER_FLOW, "authenticationExecutions": [
             {"authenticator": realm_check.PHONE_STEP, "requirement": "ALTERNATIVE", "priority": 25},
             {"flowAlias": realm_check.FORMS_FLOW, "requirement": "ALTERNATIVE", "priority": 30}]}],
