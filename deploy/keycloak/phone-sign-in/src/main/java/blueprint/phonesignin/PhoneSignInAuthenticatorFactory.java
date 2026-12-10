@@ -13,7 +13,7 @@ import org.keycloak.provider.ProviderConfigProperty;
 /**
  * The authenticator's factory, whose id is the provider's name on Keycloak's command line
  * (--spi-authenticator--phone-sign-in--&lt;option&gt;). Its options are read once, at init, so a half-named
- * provider stops Keycloak at startup (ADR-301).
+ * provider stops Keycloak at startup (ADR-302).
  */
 public final class PhoneSignInAuthenticatorFactory implements AuthenticatorFactory {
 

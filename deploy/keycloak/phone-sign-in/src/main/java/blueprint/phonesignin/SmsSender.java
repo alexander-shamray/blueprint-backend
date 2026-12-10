@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /**
  * One text over sms-provider-v1 (ADR-270): a PUT under a new id, repeated once under the same id where the
- * protocol says the caller repeats, which the id makes safe. No status is read (ADR-301).
+ * protocol says the caller repeats, which the id makes safe. No status is read (ADR-302).
  */
 final class SmsSender {
 

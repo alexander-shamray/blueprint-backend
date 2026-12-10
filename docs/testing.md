@@ -190,7 +190,7 @@ and the image built from each is run by hand there, not by a test.
 
 **`tests/Keycloak.PhoneSignIn.Tests` builds the image it tests, and its first
 run reaches Maven Central.** It builds
-[ADR-301](backend-architecture/adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)'s
+[ADR-302](backend-architecture/adr/ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)'s
 Keycloak image from `deploy/keycloak/phone-sign-in/` through the daemon, so
 the machine needs no JDK and no Maven, but the build stage downloads Maven's
 plugins and Keycloak's modules the first time, which takes minutes. A machine

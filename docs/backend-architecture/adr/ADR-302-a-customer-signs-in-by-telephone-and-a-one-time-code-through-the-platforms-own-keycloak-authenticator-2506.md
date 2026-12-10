@@ -1,4 +1,4 @@
-# ADR-301 — A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-270
+# ADR-302 — A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-270
 
 **Decision.** The realm's browser flow holds an authenticator of the
 platform's own, `phone-sign-in`, built from `deploy/keycloak/phone-sign-in/`

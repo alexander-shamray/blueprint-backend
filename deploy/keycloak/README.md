@@ -169,7 +169,7 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   permission does not reach it.
 - **The telephone sign-in is an alternative of the browser flow, ahead of
   its forms**
-  ([ADR-301](../../docs/backend-architecture/adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)),
+  ([ADR-302](../../docs/backend-architecture/adr/ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)),
   wherever a realm holds the step: in the flow `browserFlow` names, as
   `ALTERNATIVE`, at a priority below its one `forms` subflow's
   (`check_phone_step`). A required step would put every password customer

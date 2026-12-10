@@ -15,7 +15,7 @@ namespace Keycloak.PhoneSignIn.Tests;
 
 /// <summary>
 /// The image deploy/keycloak/phone-sign-in builds, importing the realm Compose imports, configured as Compose
-/// configures it and sending through the SMS simulator Compose runs, from its own mappings (ADR-301).
+/// configures it and sending through the SMS simulator Compose runs, from its own mappings (ADR-302).
 /// </summary>
 public sealed partial class PhoneSignInFixture : IAsyncLifetime
 {

@@ -17,7 +17,7 @@ public sealed partial class ComposeOptionsTests
             PhoneSignInFixture.ComposeOptions(root).ToDictionary(option => option.Name, option => option.Value);
 
         options[Prefix + "SMS_BASE_URL"].ShouldBe("http://sms-simulator/");
-        options[Prefix + "SMS_API_KEY"].ShouldNotBeNullOrWhiteSpace("ADR-301 refuses a base address without a key");
+        options[Prefix + "SMS_API_KEY"].ShouldNotBeNullOrWhiteSpace("ADR-302 refuses a base address without a key");
         options[Prefix + "COUNTRY_CODES"].ShouldBe("999", "the simulator's scripted numbers, which E.164 gives nobody");
 
         string infrastructure = File.ReadAllText(Path.Combine(root, "deploy", "compose", "infrastructure.yml"));
