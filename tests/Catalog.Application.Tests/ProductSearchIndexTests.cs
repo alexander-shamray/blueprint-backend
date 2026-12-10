@@ -78,6 +78,16 @@ public sealed class ProductSearchIndexTests : IDisposable
         _index.Count.ShouldBe(0);
     }
 
+    [Fact]
+    public void A_search_reads_its_first_words_up_to_the_bound_and_leaves_the_rest()
+    {
+        Guid id = Add("Walnut desk lamp");
+
+        // Eight distinct words that each begin one of the name's, then one that begins none.
+        _index.Find("w wa wal waln walnu walnut d de sofa").ShouldBe([id]);
+        ProductSearchIndex.MaxWords.ShouldBe(8);
+    }
+
     [Theory]
     [InlineData("lamp", "lamps", true)]
     [InlineData("lmap", "lamps", true)]
