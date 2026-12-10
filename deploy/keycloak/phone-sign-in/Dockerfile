@@ -5,11 +5,12 @@ FROM maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b
 WORKDIR /build
 # PinTest reads this file beside the POM, to hold the provided modules to the last stage's tag.
 COPY pom.xml Dockerfile ./
-RUN mvn -B -q dependency:go-offline
+# Not quiet: each download's line and rate is what shows a slow repository.
+RUN mvn -B dependency:go-offline
 COPY src ./src
 # Testcontainers sends its build context with every file dated 1970, and Maven's resource copy then skips the
 # templates, the bundles and the service registration, so the JAR loads no factory: the touch dates them now.
-RUN find src -type f -exec touch {} + && mvn -B -q package
+RUN find src -type f -exec touch {} + && mvn -B package
 
 # The last stage is the image Compose runs and the version PinTest compares, so it stays last.
 FROM quay.io/keycloak/keycloak:26.8.2-4
