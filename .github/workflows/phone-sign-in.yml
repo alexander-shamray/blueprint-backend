@@ -1,6 +1,6 @@
 name: Phone sign-in
 
-# ADR-302's Keycloak extension, built on every change to it, in a workflow of
+# ADR-303's Keycloak extension, built on every change to it, in a workflow of
 # its own on broker-permissions.yml's reasoning: the solution build never reads
 # this Java tree. The image's build stage runs the Maven suite, so building the
 # Dockerfile is the test, with no JDK on the runner; the suite against Keycloak

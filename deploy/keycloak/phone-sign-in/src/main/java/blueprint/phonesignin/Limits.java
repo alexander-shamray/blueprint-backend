@@ -11,7 +11,7 @@ import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 
 /**
- * The three send counters of ADR-302, in a store the cluster shares, each under an HMAC of what it counts so no
+ * The three send counters of ADR-303, in a store the cluster shares, each under an HMAC of what it counts so no
  * number or address is a key. The store has no atomic increment, so sends in flight together can pass a limit by
  * their number: a cost and abuse bound, not a quota.
  */

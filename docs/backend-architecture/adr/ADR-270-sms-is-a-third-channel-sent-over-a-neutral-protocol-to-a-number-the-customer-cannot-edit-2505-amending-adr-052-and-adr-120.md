@@ -138,7 +138,7 @@ failed is handed to it under the same id; a refusal ends it and a fault
 still waits.
 
 **Amended by
-[ADR-302](ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)**:
+[ADR-303](ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)**:
 a customer may sign in by telephone, and the platform's authenticator,
 having proved the number with a code, writes both attributes on an account
 it makes; the profile still lets the customer edit neither.
