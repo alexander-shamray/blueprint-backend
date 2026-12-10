@@ -1,6 +1,7 @@
 using System.Data;
 using Common.Application;
 using Common.Contracts.Catalog.V1;
+using Common.Domain;
 using Dapper;
 
 namespace Ordering.Infrastructure.Projections;
@@ -110,6 +111,19 @@ public sealed class ProductPriceProjection(IDbConnectionFactory connections)
         COMMIT;
         """;
 
+    /// <summary>The product's unit, step and tolerance, written once, as publication fixes them (ADR-311).</summary>
+    private const string UnitSql =
+        """
+        -- Insert only: every copy of the event carries the same three, so a
+        -- redelivery or a republish has nothing to change.
+        MERGE ordering.ProductUnits WITH (HOLDLOCK) AS target
+        USING (SELECT ProductId = @ProductId) AS source
+            ON target.ProductId = source.ProductId
+        WHEN NOT MATCHED THEN
+            INSERT (ProductId, Unit, QuantityStep, QuantityTolerance)
+            VALUES (@ProductId, @Unit, @QuantityStep, @QuantityTolerance);
+        """;
+
     /// <summary>§6.6's suspended mark: the newest of the two events wins, and no price moves it (ADR-291).</summary>
     private const string SuspendSql =
         """
@@ -125,13 +139,45 @@ public sealed class ProductPriceProjection(IDbConnectionFactory connections)
             UPDATE SET IsSuspended = @IsSuspended, ChangedAt = @OccurredAt;
         """;
 
-    public Task HandleAsync(ProductPublished integrationEvent, CancellationToken ct) =>
-        UpsertAsync(
+    public async Task HandleAsync(ProductPublished integrationEvent, CancellationToken ct)
+    {
+        // Absent members are an older publisher and ADR-268's defaults: a piece, a step of one, no tolerance.
+        string unit = integrationEvent.Unit ?? UnitsOfMeasure.Piece;
+        decimal step = integrationEvent.QuantityStep ?? 1m;
+        decimal tolerance = integrationEvent.QuantityTolerance ?? 0m;
+
+        // Refused rather than stored: PlaceOrder divides by the step and judges a quantity in the unit, so a bad
+        // one would fail every order for the product. A unit this host does not list was released out of order
+        // (ADR-268), and the error queue is where that shows.
+        if (UnitsOfMeasure.DecimalPlacesOf(unit) is not { } places
+            || step <= 0
+            || decimal.Round(step, places) != step
+            || tolerance is < 0 or > 1)
+        {
+            throw new InvalidOperationException(
+                $"{nameof(ProductPublished)} for product {integrationEvent.ProductId} carries a unit, step or " +
+                "tolerance ADR-268 does not admit.");
+        }
+
+        // Before the price, so a product is never orderable here on the defaults while its own row is owed.
+        await ExecuteAsync(
+            UnitSql,
+            new
+            {
+                integrationEvent.ProductId,
+                Unit = unit,
+                QuantityStep = step,
+                QuantityTolerance = tolerance
+            },
+            ct);
+
+        await UpsertAsync(
             integrationEvent.ProductId,
             integrationEvent.Currency,
             integrationEvent.Amount,
             integrationEvent.OccurredAt,
             ct);
+    }
 
     public Task HandleAsync(PriceChanged integrationEvent, CancellationToken ct) =>
         UpsertAsync(

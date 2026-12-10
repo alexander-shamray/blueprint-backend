@@ -57,10 +57,10 @@ public sealed class CommandMappersTests
     }
 
     [Fact]
-    public void A_quantity_below_the_contract_floor_is_refused()
+    public void A_quantity_of_zero_is_refused()
     {
         ReserveStockMapper mapper = new();
-        StockLine[] wire = [new StockLine(Product, OrderLimits.MinQuantity - 1)];
+        StockLine[] wire = [new StockLine(Product, 0m)];
 
         Should.Throw<ContractMappingException>(() => mapper.Map(new ReserveStock(Order, wire)));
     }
@@ -134,7 +134,7 @@ public sealed class CommandMappersTests
         ["a null line"] = new(Order, [null!]),
         ["an empty order"] = new(Guid.Empty, [new StockLine(Product, 1m)]),
         ["an empty product"] = new(Order, [new StockLine(Guid.Empty, 1m)]),
-        ["below the floor"] = new(Order, [new StockLine(Product, OrderLimits.MinQuantity - 1)]),
+        ["zero"] = new(Order, [new StockLine(Product, 0m)]),
         ["above the ceiling"] = new(Order, [new StockLine(Product, OrderLimits.MaxQuantity + 1)]),
         ["a repeated product"] = new(Order, [new StockLine(Product, 1m), new StockLine(Product, 1m)]),
         ["a fourth decimal place"] = new(Order, [new StockLine(Product, 1.2345m)])

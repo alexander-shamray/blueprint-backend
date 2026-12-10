@@ -7,7 +7,8 @@ namespace Web.Bff.Endpoints;
 /// <remarks>A POST body of records rather than a query string or two parallel arrays (ADR-045).</remarks>
 public sealed record QuoteRequest(string Currency, IReadOnlyList<QuoteRequestLine> Lines);
 
-public sealed record QuoteRequestLine(Guid ProductId, int Quantity);
+/// <summary>A quantity in the product's unit; the endpoint judges the step, which only Catalog's reply holds.</summary>
+public sealed record QuoteRequestLine(Guid ProductId, decimal Quantity);
 
 /// <summary>§6.4's validator, which <c>CheckoutEndpoints</c> calls itself because this host has no pipeline.</summary>
 /// <remarks>The bounds are <see cref="OrderLimits"/>'s, so a quote refuses what the order will (§4.3).</remarks>
@@ -27,11 +28,12 @@ internal sealed class QuoteRequestValidator : AbstractValidator<QuoteRequest>
             // A JSON [null] binds as a null element, which the merged-quantity rule below would dereference.
             .Must(lines => lines.All(line => line is not null))
             .WithMessage("A quote line cannot be null.")
-            // Over the merged quantity, as the order merges a repeated product (ADR-045); summed as long, because
-            // Sum over int is checked and would throw a 500 before the per-line rules run.
+            // Over the merged quantity, as the order merges a repeated product (ADR-045); each line clamped first,
+            // because a decimal Sum past its range throws a 500 before the per-line rules run.
             .Must(lines => lines
                 .GroupBy(line => line.ProductId)
-                .All(product => product.Sum(line => (long)line.Quantity) <= OrderLimits.MaxQuantity))
+                .All(product => product.Sum(line => Math.Clamp(line.Quantity, 0m, OrderLimits.MaxQuantity + 1))
+                    <= OrderLimits.MaxQuantity))
             .WithMessage($"A quote cannot contain more than {OrderLimits.MaxQuantity} of one product.");
 
         // Guarded, because the class-level cascade still runs this rule on a null element refused above.
@@ -40,9 +42,10 @@ internal sealed class QuoteRequestValidator : AbstractValidator<QuoteRequest>
             .ChildRules(line =>
         {
             line.RuleFor(l => l.ProductId).NotEmpty();
+            // Above zero, not one: the smallest quantity is the product's step (ADR-311).
             line
                 .RuleFor(l => l.Quantity)
-                .GreaterThanOrEqualTo(OrderLimits.MinQuantity)
+                .GreaterThan(0m)
                 .LessThanOrEqualTo(OrderLimits.MaxQuantity);
         });
     }

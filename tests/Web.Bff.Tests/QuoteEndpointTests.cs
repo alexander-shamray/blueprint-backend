@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Common.Contracts.Ordering.V1;
 using System.Net.Http.Json;
@@ -65,6 +66,74 @@ public sealed class QuoteEndpointTests : IAsyncLifetime
         chair.Amount.ShouldBe(49.99m);
         chair.Quantity.ShouldBe(2);
         chair.LineTotal.ShouldBe(99.98m);
+    }
+
+    [Fact]
+    public async Task A_measured_product_is_quoted_in_its_unit_and_steps()
+    {
+        _catalog.Prices[Chair] = ("Cheese", 12.40m, "GBP");
+        _catalog.Units[Chair] = ("KGM", "0.250");
+        using HttpClient client = Caller();
+
+        QuoteResponse? quote = await client.Quote("GBP", TestContext.Current.CancellationToken, (Chair, 1.75m));
+
+        quote.ShouldNotBeNull();
+        QuoteLine line = quote.Lines.ShouldHaveSingleItem();
+        line.Unit.ShouldBe("KGM");
+        line.QuantityStep.ShouldBe(0.25m);
+        line.Quantity.ShouldBe(1.75m);
+        line.LineTotal.ShouldBe(21.70m);
+    }
+
+    [Fact]
+    public async Task A_product_Catalog_answers_without_a_unit_is_quoted_as_a_piece()
+    {
+        using HttpClient client = Caller();
+
+        QuoteResponse? quote = await client.Quote("GBP", TestContext.Current.CancellationToken, (Chair, 2));
+
+        QuoteLine line = quote.ShouldNotBeNull().Lines.ShouldHaveSingleItem();
+        line.Unit.ShouldBe("C62");
+        line.QuantityStep.ShouldBe(1m);
+    }
+
+    [Theory]
+    [InlineData("1.1")]
+    [InlineData("0.3")]
+    public async Task A_quantity_off_the_products_step_is_refused_as_the_order_would_refuse_it(string quantity)
+    {
+        // Each line is judged, so 0.5 and 0.5 merged into a whole piece is refused too, as PlaceOrder refuses it.
+        _catalog.Units[Desk] = ("KGM", "0.25");
+        using HttpClient client = Caller();
+
+        using HttpResponseMessage response = await client.PostQuote(
+            "GBP",
+            TestContext.Current.CancellationToken,
+            (Desk, decimal.Parse(quantity, CultureInfo.InvariantCulture)),
+            (Chair, 0.5m),
+            (Chair, 0.5m));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        string body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        body.ShouldContain(CheckoutEndpoints.QuantityOffStepCode);
+        body.ShouldContain(Chair.ToString());
+        body.ShouldContain(Desk.ToString());
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("one")]
+    public async Task A_step_Catalog_should_never_send_is_a_contract_violation_not_a_refusal(string step)
+    {
+        _catalog.Units[Chair] = ("C62", step);
+        using HttpClient client = Caller();
+
+        using HttpResponseMessage response =
+            await client.PostQuote("GBP", TestContext.Current.CancellationToken, (Chair, 1));
+
+        // The fault is Catalog's, so the reply is the host's 5xx and not a 422 blaming the basket.
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
     }
 
     [Fact]
@@ -288,7 +357,7 @@ public sealed class QuoteEndpointTests : IAsyncLifetime
     {
         using HttpClient client = Caller();
 
-        (Guid ProductId, int Quantity)[] lines =
+        (Guid ProductId, decimal Quantity)[] lines =
         [
             .. Enumerable
                 .Range(0, OrderLimits.MaxLines + 1)
@@ -304,7 +373,7 @@ public sealed class QuoteEndpointTests : IAsyncLifetime
     [Fact]
     public async Task A_quote_at_the_line_ceiling_is_priced_in_one_hop()
     {
-        (Guid ProductId, int Quantity)[] lines =
+        (Guid ProductId, decimal Quantity)[] lines =
         [
             .. Enumerable
                 .Range(0, OrderLimits.MaxLines)

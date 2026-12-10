@@ -51,7 +51,7 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         AuthorisationAmount = e.Total.Amount,
         Currency = e.Total.Currency,
         Lines = [.. e.Lines.Select(l => new V2.PlacedLine(
-            l.LineId.Value, l.ProductId.Value, UnitsOfMeasure.Piece, l.Quantity, l.UnitPrice.Amount))],
+            l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount))],
         ErasedUnder = e.ErasedUnder
     };
 
@@ -66,7 +66,7 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         Currency = e.Total.Currency,
         // No shipping address, which stays inside the service that owns it (§11.7, ADR-035).
         Lines = [.. e.Lines.Select(l => new V2.ConfirmedLine(
-            l.LineId.Value, l.ProductId.Value, UnitsOfMeasure.Piece, l.Quantity, l.UnitPrice.Amount))],
+            l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount))],
         ErasedUnder = e.ErasedUnder
     };
 

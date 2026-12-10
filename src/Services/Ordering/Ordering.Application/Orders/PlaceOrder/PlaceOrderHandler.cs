@@ -19,26 +19,38 @@ public sealed class PlaceOrderHandler(
     {
         // Distinct, since each id is a SQL parameter and Order.AddLine merges a repeated product anyway.
         ProductId[] productIds = [.. command.Items.Select(i => new ProductId(i.ProductId)).Distinct()];
-        IReadOnlyDictionary<ProductId, Money> priceList =
+        IReadOnlyDictionary<ProductId, PricedProduct> priceList =
             await prices.GetAsync(productIds, command.Currency, ct);
 
         ProductId[] missing = [.. productIds.Where(id => !priceList.ContainsKey(id))];
         if (missing.Length > 0)
             return Result.Failure<Guid>(OrderErrors.ProductsUnavailable(missing));
 
+        // Each line on its own, as the quote judges it, so a merged sum cannot pass two lines that are off the step.
+        ProductId[] offStep =
+        [
+            .. command.Items
+                .Where(i => i.Quantity % priceList[new ProductId(i.ProductId)].QuantityStep != 0)
+                .Select(i => new ProductId(i.ProductId))
+                .Distinct()
+        ];
+        if (offStep.Length > 0)
+            return Result.Failure<Guid>(OrderErrors.QuantitiesOffStep(offStep));
+
         // The last point before the order exists: past the ceiling, consumers recording the total would fail later.
         // Summed over one line a product, as Order.AddLine keeps them, so it judges the amounts stored.
         decimal total = command.Items
             .GroupBy(i => new ProductId(i.ProductId))
-            .Sum(g => (priceList[g.Key] * g.Sum(i => i.Quantity)).Amount);
+            .Sum(g => (priceList[g.Key].UnitPrice * g.Sum(i => i.Quantity)).Amount);
         if (total >= OrderAmounts.Ceiling)
             return Result.Failure<Guid>(OrderErrors.TotalBeyondCeiling);
 
-        IEnumerable<(ProductId Product, decimal Quantity, Money UnitPrice)> items =
+        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice)> items =
             command.Items.Select(i =>
             {
                 var id = new ProductId(i.ProductId);
-                return (id, (decimal)i.Quantity, priceList[id]);
+                PricedProduct priced = priceList[id];
+                return (id, priced.Unit, i.Quantity, priced.UnitPrice);
             });
 
         // Read in the unit that inserts the order, so a holder can tell an order placed after an erasure from the

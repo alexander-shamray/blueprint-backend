@@ -13,7 +13,7 @@ internal static class QuoteCalls
         this HttpClient client,
         string currency,
         CancellationToken ct,
-        params (Guid ProductId, int Quantity)[] lines) =>
+        params (Guid ProductId, decimal Quantity)[] lines) =>
         client.PostQuote(
             new QuoteRequest(currency, [.. lines.Select(line => new QuoteRequestLine(line.ProductId, line.Quantity))]),
             ct);
@@ -30,7 +30,7 @@ internal static class QuoteCalls
         this HttpClient client,
         string currency,
         CancellationToken ct,
-        params (Guid ProductId, int Quantity)[] lines)
+        params (Guid ProductId, decimal Quantity)[] lines)
     {
         using HttpResponseMessage response = await client.PostQuote(currency, ct, lines);
 

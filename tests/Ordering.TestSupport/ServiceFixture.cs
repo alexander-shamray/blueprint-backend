@@ -1,3 +1,4 @@
+using Common.Domain;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Persistence;
@@ -72,7 +73,7 @@ public class ServiceFixture()
         Order order = Order.Place(
             new CustomerId(customerId),
             Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
-            [(ProductId.New(), 1, Money.Of(19.99m, "EUR"))],
+            [(ProductId.New(), UnitsOfMeasure.Piece, 1, Money.Of(19.99m, "EUR"))],
             "EUR",
             [],
             DateTimeOffset.UtcNow);

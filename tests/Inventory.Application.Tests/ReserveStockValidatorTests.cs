@@ -37,6 +37,14 @@ public class ReserveStockValidatorTests
     }
 
     [Fact]
+    public void A_quantity_below_one_is_accepted()
+    {
+        _validator
+            .TestValidate(new ReserveStockCommand(Guid.CreateVersion7(), [new(ProductId.New(), 0.25m)]))
+            .ShouldNotHaveValidationErrorFor("Lines[0].Quantity");
+    }
+
+    [Fact]
     public void More_lines_than_an_order_can_carry_are_refused()
     {
         ReservationLine[] lines =

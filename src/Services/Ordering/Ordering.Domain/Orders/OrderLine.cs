@@ -8,6 +8,10 @@ namespace Ordering.Domain.Orders;
 public sealed class OrderLine : Entity<OrderLineId>
 {
     public ProductId ProductId { get; private set; }
+
+    /// <summary>The product's unit as the price projection held it, one <c>UnitsOfMeasure</c> lists (ADR-311).</summary>
+    public string Unit { get; private set; } = null!;
+
     public decimal Quantity { get; private set; }
     public Money UnitPrice { get; private set; }
 
@@ -16,17 +20,18 @@ public sealed class OrderLine : Entity<OrderLineId>
     // EF Core materialisation only (§5.4).
     private OrderLine() { }
 
-    private OrderLine(OrderLineId id, ProductId productId, decimal quantity, Money unitPrice)
+    private OrderLine(OrderLineId id, ProductId productId, string unit, decimal quantity, Money unitPrice)
     {
         Id = id;
         ProductId = productId;
+        Unit = unit;
         Quantity = quantity;
         UnitPrice = unitPrice;
     }
 
     /// <summary>Internal: only <see cref="Order"/> creates a line; the quantity guard is on <c>AddLine</c>.</summary>
-    internal static OrderLine For(ProductId productId, decimal quantity, Money unitPrice) =>
-        new(OrderLineId.New(), productId, quantity, unitPrice);
+    internal static OrderLine For(ProductId productId, string unit, decimal quantity, Money unitPrice) =>
+        new(OrderLineId.New(), productId, unit, quantity, unitPrice);
 
     internal void IncreaseQuantity(decimal by)
     {

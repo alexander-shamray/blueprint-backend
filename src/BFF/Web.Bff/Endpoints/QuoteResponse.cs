@@ -12,9 +12,13 @@ public sealed record QuoteResponse(
 
 /// <summary>One priced product on the order form, echoing the requested quantity so the reply stands alone.</summary>
 /// <param name="LineTotal">Computed here, so the client computes no money.</param>
+/// <param name="Unit">The unit <paramref name="Amount"/> is the price of one of, and the quantity's (ADR-268).</param>
+/// <param name="QuantityStep">What a quantity of the product is a multiple of, so a client steps it (ADR-311).</param>
 public sealed record QuoteLine(
     Guid ProductId,
     string Name,
     decimal Amount,
-    int Quantity,
-    decimal LineTotal);
+    decimal Quantity,
+    decimal LineTotal,
+    string Unit,
+    decimal QuantityStep);

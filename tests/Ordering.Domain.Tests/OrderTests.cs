@@ -15,16 +15,19 @@ public class OrderTests
     private static Address AnAddress() =>
         Address.Of("1 Test Street", null, "Almaty", "050000", "KZ");
 
-    private static (ProductId Product, decimal Quantity, Money UnitPrice) AnItem(
+    private static (ProductId Product, string Unit, decimal Quantity, Money UnitPrice) AnItem(
         decimal price = 10m,
         decimal quantity = 1) =>
-        (ProductId.New(), quantity, Money.Of(price, "EUR"));
+        (ProductId.New(), UnitsOfMeasure.Piece, quantity, Money.Of(price, "EUR"));
 
+    // Each line a piece, but for the tests whose subject is the unit and which call Order.Place themselves.
     private static Order AnOrder(params (ProductId Product, decimal Quantity, Money UnitPrice)[] items) =>
         Order.Place(
             new CustomerId(Guid.CreateVersion7()),
             AnAddress(),
-            items.Length == 0 ? [AnItem()] : items,
+            items.Length == 0
+                ? [AnItem()]
+                : items.Select(i => (i.Product, UnitsOfMeasure.Piece, i.Quantity, i.UnitPrice)),
             "EUR",
             [],
             Now);
@@ -85,7 +88,7 @@ public class OrderTests
             Order.Place(
                 new CustomerId(Guid.CreateVersion7()),
                 AnAddress(),
-                [(ProductId.New(), 1, Money.Of(1m, "USD"))],
+                [(ProductId.New(), UnitsOfMeasure.Piece, 1, Money.Of(1m, "USD"))],
                 "EUR",
                 [],
                 Now));
@@ -135,15 +138,56 @@ public class OrderTests
     [Fact]
     public void Place_keeps_a_fraction_to_the_thousandth_and_refuses_a_finer_one()
     {
-        Order order = AnOrder((ProductId.New(), 1.255m, Money.Of(19.99m, "EUR")));
+        Order order = Measured((ProductId.New(), "KGM", 1.255m, Money.Of(19.99m, "EUR")));
 
-        order.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(1.255m);
+        OrderLine line = order.Lines.ShouldHaveSingleItem();
+        line.Quantity.ShouldBe(1.255m);
+        line.Unit.ShouldBe("KGM");
         order.Total.Amount.ShouldBe(25.09m);
 
         // A fourth place would be rounded by the column without a word (ADR-282).
-        Should.Throw<DomainException>(() => AnOrder((ProductId.New(), 1.2555m, Money.Of(1m, "EUR"))))
-            .Message.ShouldBe("A quantity has no more decimal places than any unit allows.");
+        Should.Throw<DomainException>(() => Measured((ProductId.New(), "KGM", 1.2555m, Money.Of(1m, "EUR"))))
+            .Message.ShouldBe("A quantity has no more decimal places than its unit allows.");
     }
+
+    [Fact]
+    public void Place_refuses_a_fraction_of_a_piece()
+    {
+        // The unit's places, not the column's: half a chair is a quantity no unit row could step to (ADR-311).
+        Should.Throw<DomainException>(() => AnOrder((ProductId.New(), 1.5m, Money.Of(1m, "EUR"))))
+            .Message.ShouldBe("A quantity has no more decimal places than its unit allows.");
+    }
+
+    [Fact]
+    public void Place_refuses_a_unit_the_platform_does_not_list()
+    {
+        Should.Throw<DomainException>(() => Measured((ProductId.New(), "XYZ", 1m, Money.Of(1m, "EUR"))))
+            .Message.ShouldBe("A line's unit must be one the platform lists.");
+    }
+
+    [Fact]
+    public void Place_refuses_one_product_in_two_units()
+    {
+        ProductId product = ProductId.New();
+        Money price = Money.Of(1m, "EUR");
+
+        Should.Throw<DomainException>(() => Measured((product, "KGM", 1m, price), (product, "C62", 1m, price)))
+            .Message.ShouldBe("A product cannot appear twice in different units.");
+    }
+
+    [Fact]
+    public void Every_event_carries_each_lines_unit()
+    {
+        Order order = Measured((ProductId.New(), "KGM", 0.5m, Money.Of(10m, "EUR")));
+        order.ConfirmStock(Now);
+        order.ConfirmPayment(PaymentReference.Of("pay-1"), Now);
+
+        order.DomainEvents.OfType<OrderPlacedDomainEvent>().Single().Lines.Single().Unit.ShouldBe("KGM");
+        order.DomainEvents.OfType<OrderConfirmedDomainEvent>().Single().Lines.Single().Unit.ShouldBe("KGM");
+    }
+
+    private static Order Measured(params (ProductId Product, string Unit, decimal Quantity, Money UnitPrice)[] items) =>
+        Order.Place(new CustomerId(Guid.CreateVersion7()), AnAddress(), items, "EUR", [], Now);
 
     [Fact]
     public void The_lines_collection_is_a_read_only_view()
