@@ -112,6 +112,14 @@ message of the new type waits in the consumer's queue. Such a consumer counts as
 deployed once its pod has started and declared its topology, whether or not its
 switch is on.
 
+**Amended by
+[ADR-304](ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)**:
+a new message type no release binds may be published a release ahead of its
+first consumer, as ADR-283's and ADR-304's events are: the broker drops it, so
+nothing reaches `<queue>_skipped`; that consumer binds on an endpoint no earlier
+release listens on; and ADR-090's republish fills in what was dropped. A type
+bound to a queue an earlier release also reads keeps the order above.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

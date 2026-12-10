@@ -66,6 +66,11 @@ product's text after publication is #2498's still.
 `catalog:admin` covers the operator's suspension route too, so the
 consequence that it covers the category tree alone no longer holds.
 
+**Amended by
+[ADR-304](ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)**:
+editing a product's text after publication is built, so neither of the last
+consequence's two is #2498's still.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

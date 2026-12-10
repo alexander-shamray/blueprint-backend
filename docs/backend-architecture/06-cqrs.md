@@ -1349,7 +1349,9 @@ draft: both reads hide one, and only its seller's own reads still show it
 [ADR-292](adr/ADR-292-a-product-has-a-status-and-a-draft-is-in-no-public-read-no-price-quote-and-no-republish-2521-amending-adr-090-and-adr-179.md),
 [ADR-283](adr/ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)).
 It is cached, unlike the listing, because its row has invalidators for
-everything it carries that can change, its text being fixed at publication;
+everything it carries that can change, its text included since a seller may
+set it after publication
+([ADR-304](adr/ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md));
 [§8.2](08-caching-redis.md) gives the rule and
 [E.3.3](appendix-e-reference-domain.md#e33-8-caching) names them.
 
@@ -1970,15 +1972,17 @@ returns it unpadded.
 The escalation adds Catalog's `ProductPublished`, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)), to the
 same class, as an `IIntegrationEventHandler<ProductPublished>` writing
-`ordering.Products`:
+`ordering.Products`, and `ProductRenamed` beside it, which moves the name on
+the same row under the same watermark
+([ADR-304](adr/ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)):
 
 ```csharp
 public async Task HandleAsync(ProductPublished e, CancellationToken ct)
 {
     // One row per product, guarded by that product's own watermark. There
-    // is no summary to scan and no array element to find: a rename lands
-    // once here, and every order that ever referenced the product shows it
-    // on the next read.
+    // is no summary to scan and no array element to find: a name lands
+    // once here, as a later ProductRenamed's does, and every order that
+    // ever referenced the product shows it on the next read.
     using IDbConnection connection = connections.Create();
     await connection.ExecuteAsync(
         """
@@ -2024,7 +2028,9 @@ public async Task HandleAsync(ProductPublished e, CancellationToken ct)
 >
 > **A second watermark column on the summary would not separate them either:
 > it would be one watermark for as many sequences as the order has
-> products.** Every product is its own `ProductPublished` stream, so a rename
+> products.** Every product is its own stream of `ProductPublished` and
+> `ProductRenamed`
+> ([ADR-304](adr/ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)), so a rename
 > of product A at a later `OccurredAt` than one of product B would discard
 > B's. Keying the table the way the fact is keyed avoids that:
 > `ordering.Products` holds one row and one `UpdatedAt` per product, so each
