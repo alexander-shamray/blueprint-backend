@@ -112,8 +112,8 @@ rather than a claim: the collaboration is real, it is asynchronous like every
 one drawn here, and it obeys the same rule that the return leg is an event.
 
 **Concretely, in the reference domain ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)), Payments subscribes to
-`OrderPlaced` to build its own record of the order — the payer, the total and
-the currency.** The payer is the one it cannot do without, and [ADR-028](adr/ADR-028-a-money-movement-command-carries-no-subject.md)
+`OrderPlaced` to build its own record of the order — the payer, the total, the
+amount to authorise and the currency.** The payer is the one it cannot do without, and [ADR-028](adr/ADR-028-a-money-movement-command-carries-no-subject.md)
 forbids `AuthorisePayment` from carrying one: the subject of a money-movement
 decision is the deciding service's to derive, not the sender's to state, and a
 subject on that command would transport an authority the receiver already holds.
@@ -121,11 +121,17 @@ The subject reaches Payments through the event instead, where it was bound from
 a real principal at Ordering's endpoint (§11.4), and the command's arrival is
 what makes it look the payer up.
 
-**The other two fields are not incidental, which is why the record is of the
-order rather than of the payer.** `OrderPlaced` carries `TotalAmount` and
-`Currency` — §9.6's saga reads both off it — and holding them is what lets
-Payments, in the reference domain ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)), *disagree* with the
-`AuthorisePayment` it is handed rather than merely obey it.
+**The other fields are not incidental, which is why the record is of the
+order rather than of the payer.** `OrderPlaced` carries `TotalAmount`,
+`AuthorisationAmount` and `Currency` — §9.6's saga reads them off it — and
+holding them is what lets Payments, in the reference domain ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)),
+*disagree* with the `AuthorisePayment` it is handed rather than merely obey it.
+The amount it is checked against is the authorisation amount, each line at its
+upper bound, and not the total: a line weighed after checkout may cost more
+than it was ordered at
+([ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)).
+A channel that holds is asked for that bound, and one that charges in one step
+for the total.
 
 **That record also settles why the subject is omitted and the other two are
 not, and it is not because only they can be checked.** Once the payer is in

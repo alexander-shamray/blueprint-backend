@@ -161,6 +161,20 @@ public sealed class Order : AggregateRoot<OrderId>
 
     public Money Total => _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + line.LineTotal);
 
+    // Stored, unlike the total, since each line's bound is fixed at placement
+    // (ADR-315). Null on a row older than the column, whose bound was its total.
+    private decimal? _authorisationAmount;
+    public Money AuthorisationAmount =>
+        _authorisationAmount is { } amount ? Money.Of(amount, _currency) : Total;
+
+    // What the payment authorised, which an amendment is judged against (ADR-315).
+    private decimal? _heldAmount;
+    public Money? HeldAmount =>
+        _heldAmount is { } held ? Money.Of(held, _currency)
+        : Status is OrderStatus.Confirmed or OrderStatus.Packed or OrderStatus.Shipped or OrderStatus.Delivered
+            ? AuthorisationAmount
+            : null;
+
     /// <summary>
     /// An immutable copy of the lines, for events. `Lines` returns a read-only
     /// *view* over the live list, so an event holding it would keep changing
@@ -188,7 +202,7 @@ public sealed class Order : AggregateRoot<OrderId>
     public static Order Place(
         CustomerId customerId,
         Address shippingAddress,
-        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice)> items,
+        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice, decimal Tolerance)> items,
         string currency,
         IReadOnlyList<Guid> erasedUnder,
         DateTimeOffset now)
@@ -206,11 +220,26 @@ public sealed class Order : AggregateRoot<OrderId>
             ErasedUnder = [.. erasedUnder.Distinct()]
         };
 
-        foreach (var (product, unit, quantity, unitPrice) in items)
+        Dictionary<ProductId, decimal> tolerances = [];
+        foreach (var (product, unit, quantity, unitPrice, tolerance) in items)
+        {
+            if (tolerances.TryGetValue(product, out decimal held) && held != tolerance)
+                throw new DomainException("A product cannot appear twice with different tolerances.");
+
+            tolerances[product] = tolerance;
             order.AddLine(product, unit, quantity, unitPrice);
+        }
 
         if (order._lines.Count == 0)
             throw new DomainException("An order must contain at least one line.");
+
+        // From the merged quantity, as the checkout ceiling judges it, and
+        // fixed here: the amount the customer is told they may be charged.
+        foreach (OrderLine line in order._lines)
+            line.FixUpperBound(tolerances[line.ProductId]);
+
+        order._authorisationAmount =
+            order._lines.Aggregate(Money.Zero(normalised), (sum, line) => sum + line.UpperAmount).Amount;
 
         order.Status = OrderStatus.AwaitingStock;
         // Lines travel with the event: the integration contract needs them so
@@ -218,7 +247,13 @@ public sealed class Order : AggregateRoot<OrderId>
         // reload the aggregate to find out what was ordered.
         order.Raise(
             new OrderPlacedDomainEvent(
-                order.Id, customerId, order.Total, order.SnapshotLines(), order.ErasedUnder, now));
+                order.Id,
+                customerId,
+                order.Total,
+                order.SnapshotLines(),
+                order.ErasedUnder,
+                now,
+                order.AuthorisationAmount));
 
         return order;
     }
@@ -261,9 +296,11 @@ public sealed class Order : AggregateRoot<OrderId>
         Raise(new OrderStockConfirmedDomainEvent(Id, Total, now));
     }
 
-    public void ConfirmPayment(PaymentReference reference, DateTimeOffset now)
+    // The amount held is null from a saga older than it, which asked for the bound.
+    public void ConfirmPayment(PaymentReference reference, DateTimeOffset now, decimal? heldAmount = null)
     {
         EnsureStatus(OrderStatus.AwaitingPayment);
+        _heldAmount = (heldAmount is { } held ? Money.Of(held, _currency) : AuthorisationAmount).Amount;
         Status = OrderStatus.Confirmed;
         // Total and Lines are required by the V2.OrderConfirmed contract (§9.1);
         // the mapper has only the event to work from.
@@ -424,13 +461,16 @@ public sealed record OrderLineSnapshot(
     Money UnitPrice,
     string Unit = UnitsOfMeasure.Piece);
 
+// The amount to authorise last and defaulted: an outbox row older than it
+// was placed when every bound was its quantity, so its amount is the total.
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,
     CustomerId CustomerId,
     Money Total,
     IReadOnlyList<OrderLineSnapshot> Lines,
     IReadOnlyList<Guid> ErasedUnder,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    Money? AuthorisationAmount = null) : IDomainEvent;
 
 public sealed record OrderConfirmedDomainEvent(
     OrderId OrderId,

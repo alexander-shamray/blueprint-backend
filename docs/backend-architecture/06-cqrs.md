@@ -996,12 +996,12 @@ public sealed class PlaceOrderHandler(
         if (offStep.Length > 0)
             return Result.Failure<Guid>(OrderErrors.QuantitiesOffStep(offStep));
 
-        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice)> items =
+        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice, decimal Tolerance)> items =
             command.Items.Select(i =>
             {
                 var id = new ProductId(i.ProductId);
                 PricedProduct priced = priceList[id];
-                return (id, priced.Unit, i.Quantity, priced.UnitPrice);
+                return (id, priced.Unit, i.Quantity, priced.UnitPrice, priced.QuantityTolerance);
             });
 
         // Read in the unit that inserts the order, so a holder can tell an order placed after an erasure from the
@@ -1035,8 +1035,12 @@ piece merged into a whole one are still refused, as
 `order.quantity_off_step`, a 422 for the reason `order.products_unavailable`
 is one. Each product's line amount is then judged twice: a priced one that
 rounds to nothing is `order.quantity_below_minor_unit`, since it would be
-sold for nothing, and the order total against its ceiling
-([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)).
+sold for nothing, and the order's amount to authorise, each line at its
+upper bound, against its ceiling
+([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md),
+[ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)).
+The tolerance travels with each item, since the bound is the aggregate's to
+fix.
 If a handler grows past about forty lines, logic has usually leaked out of
 the aggregate.
 
