@@ -45,7 +45,7 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
             .WithMessage("'{PropertyName}' must have no more decimal places than its unit allows.")
             .When(x => x.QuantityStep is not null);
 
-        // Product.Publish's rule too, now that an order holds each line's upper bound (ADR-316).
+        // Product.Publish's rule, since an order holds each line's upper bound (ADR-316).
         RuleFor(x => x.QuantityTolerance)
             .InclusiveBetween(0m, 1m)
             .Must(tolerance => decimal.Round(tolerance!.Value, Product.ToleranceDecimalPlaces) == tolerance)
