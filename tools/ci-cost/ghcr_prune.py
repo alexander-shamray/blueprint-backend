@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Delete the GHCR versions ADR-199 does not keep. Without --delete it only reports them.
+"""Delete the GHCR versions ADR-199, and for the layer cache ADR-307, do not keep. Without --delete, only report.
 
     python tools/ci-cost/ghcr_prune.py [--repo owner/name] [--delete | --unmatrixed]
 """
@@ -27,6 +27,8 @@ ROLLOUT_TITLE = re.compile(r"Roll \S+ to (.*)")
 ROLLOUT_RUNS = "actions/workflows/deploy.yml/runs?event=workflow_dispatch"
 CI_WORKFLOW = Path(__file__).parents[2] / ".github" / "workflows" / "ci.yml"
 IMAGE_LEG = re.compile(r"^\s+image: ([a-z0-9-]+)\s*$", re.MULTILINE)
+# The package compose.yml's LAYER_CACHE names, under the repository's name as the matrix's are.
+LAYER_CACHE = "compose-cache"
 
 
 def image_packages(repo: str, workflow: Path = CI_WORKFLOW) -> list[str]:
@@ -37,9 +39,15 @@ def image_packages(repo: str, workflow: Path = CI_WORKFLOW) -> list[str]:
     return sorted({f"{repo.split('/')[1]}/{image}" for image in images})
 
 
+def cache_package(repo: str) -> str:
+    """The compose smoke's layer cache, which the prune judges beside the matrix's images (ADR-307)."""
+    return f"{repo.split('/')[1]}/{LAYER_CACHE}"
+
+
 def unmatrixed(fetch: Fetch, repo: str, root: str, matrix: list[str]) -> list[str]:
     """The repository's container packages the matrix no longer names, which the prune never judges again.
 
+    The layer cache is in no image leg and is judged all the same (ADR-307), so it is set aside by name.
     The owner's package listing answers a job's token with HTTP 400 (ADR-200), so only a person's token reads it.
     """
     listed = {package["name"] for package in paged(fetch, f"{root}?package_type=container")
@@ -47,7 +55,7 @@ def unmatrixed(fetch: Fetch, repo: str, root: str, matrix: list[str]) -> list[st
     if not listed & set(matrix):
         raise LookupError(f"the listing holds none of the matrix's packages for {repo}: it was refused, "
                           "emptied by a token without read:packages, or filtered by another spelling of the name")
-    return sorted(listed - set(matrix))
+    return sorted(listed - set(matrix) - {cache_package(repo)})
 
 
 def rolled_tags(fetch: Fetch, repo: str) -> set[str]:
@@ -125,6 +133,15 @@ def plan(manifest: Manifest, package: str, versions: list[dict], rolled: set[str
     return [v for v in versions if v["name"] not in needed]
 
 
+def cache_plan(versions: list[dict]) -> list[dict]:
+    """What may go from the layer cache (ADR-307): each version no tag names, whatever its age.
+
+    An export re-points its service's tag and leaves the one it replaced bare, and a cache manifest names blobs,
+    never another manifest, so a tag keeps all its version needs and no manifest is read.
+    """
+    return [v for v in versions if not tags_of(v)]
+
+
 def main(argv: list[str] | None = None, fetch: Fetch = gh, manifest: Manifest | None = None,
          now: datetime | None = None, delete: Fetch | None = None, packages: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -152,10 +169,11 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh, manifest: Manifest | 
 
     failed = 0
     doomed: list[tuple[str, dict]] = []
-    for package in packages or image_packages(repo):
+    for package in packages or [*image_packages(repo), cache_package(repo)]:
         try:
             versions = list(paged(fetch, versions_path(root, package)))
-            going = plan(manifest, package, versions, rolled, now)
+            going = (cache_plan(versions) if package == cache_package(repo)
+                     else plan(manifest, package, versions, rolled, now))
         except LookupError as error:
             print(f"{package}: nothing judged, a read was refused: {error}")
             failed += 1

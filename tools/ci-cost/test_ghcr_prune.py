@@ -193,6 +193,21 @@ class ImagePackages(unittest.TestCase):
             ghcr_prune.image_packages(REPO, mock.Mock(read_text=lambda encoding: "jobs: {}\n"))
 
 
+class LayerCache(unittest.TestCase):
+    def test_compose_yml_writes_the_cache_to_the_package_this_judges(self):
+        # A renamed cache would leave the new package unpruned and this one judged empty.
+        workflow = Path(__file__).parents[2] / ".github" / "workflows" / "compose.yml"
+        written = re.search(r"^\s+LAYER_CACHE: ghcr\.io/\$\{\{ github\.repository \}\}/(\S+)\s*$",
+                            workflow.read_text(encoding="utf-8"), re.MULTILINE)
+        self.assertIsNotNone(written, "compose.yml no longer names its layer cache under the repository")
+        self.assertEqual(f"repo/{written[1]}", ghcr_prune.cache_package(REPO))
+
+    def test_every_untagged_version_goes_however_recent_and_every_tagged_one_stays_however_old(self):
+        tagged = version("service", ["catalog-api"], OLD)
+        replaced = [version("replaced", when=RECENT), version("older", when=OLD)]
+        self.assertEqual(ghcr_prune.cache_plan([tagged, *replaced]), replaced)
+
+
 class Main(unittest.TestCase):
     def setUp(self):
         self.versions = image_family("gone") + newer_images()
@@ -275,6 +290,29 @@ class Main(unittest.TestCase):
         fetch = self.fetch
         return lambda path: (listing if "package_type=container" in path and "page=1" in path else []
                              if "package_type=container" in path else fetch(path))
+
+    def test_unmatrixed_sets_the_layer_cache_aside_since_a_run_judges_it(self):
+        self.fetch = self.listing_fetch([{"name": "repo/pkg", "repository": {"full_name": REPO}},
+                                         {"name": "repo/compose-cache", "repository": {"full_name": REPO}}])
+        code, out = self.run_main("--unmatrixed")
+        self.assertEqual(code, 0)
+        self.assertNotIn("compose-cache", out)
+
+    def test_the_layer_cache_loses_its_untagged_versions_and_no_manifest_is_read(self):
+        self.versions = [version("service", ["catalog-api"]), version("replaced", when=RECENT)]
+        code, _ = self.run_main("--delete", registry=Registry(refuse=[digest("service"), digest("replaced")]),
+                                packages=["repo/compose-cache"])
+        self.assertEqual((code, self.deleted),
+                         (0, [f"users/owner/packages/container/repo%2Fcompose-cache/versions/"
+                              f"{version('replaced')['id']}"]))
+
+    def test_a_run_given_no_packages_judges_the_matrix_and_the_layer_cache(self):
+        out = io.StringIO()
+        with mock.patch.object(ghcr_prune, "image_packages", return_value=["repo/pkg"]), \
+                contextlib.redirect_stdout(out):
+            ghcr_prune.main(["--repo", REPO], fetch=self.fetch, manifest=Registry("gone"), now=NOW)
+        self.assertIn("repo/pkg:", out.getvalue())
+        self.assertIn("repo/compose-cache:", out.getvalue())
 
     def test_unmatrixed_matches_the_repository_whatever_its_case(self):
         self.fetch = self.listing_fetch([{"name": "repo/pkg", "repository": {"full_name": REPO.upper()}},

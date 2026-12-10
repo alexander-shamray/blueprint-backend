@@ -746,6 +746,8 @@ the container versions outside what
 keeps, walking the manifests so that an image's untagged children, signature
 and attestations go only after it. Its packages are the image matrix's
 ([ADR-200](adr/ADR-200-the-prune-takes-its-packages-from-the-image-matrix-1915-amending-adr-199.md)),
+and the compose layer cache, of which only untagged versions go
+([ADR-307](adr/ADR-307-the-compose-layer-cache-is-pruned-of-its-untagged-versions-2638-amending-adr-199-and-adr-200.md)),
 and the rollout tags each digest it verified before Helm pins it, so a rebuilt
 commit tag does not leave the digest of a release `deploy.yml` makes to the
 prune
