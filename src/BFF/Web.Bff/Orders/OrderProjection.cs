@@ -333,7 +333,8 @@ public sealed class OrderProjection(
             integrationEvent.CustomerId,
             integrationEvent.TotalAmount,
             integrationEvent.Currency,
-            integrationEvent.Lines.Select(l => (l.ProductId, Exact(l.Quantity), l.UnitPrice)),
+            integrationEvent.Lines.Select(l =>
+                (l.ProductId, ExactQuantity.Of(l.Quantity, nameof(V2.OrderPlaced)), l.UnitPrice)),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
             ct);
@@ -357,7 +358,8 @@ public sealed class OrderProjection(
             integrationEvent.CustomerId,
             integrationEvent.TotalAmount,
             integrationEvent.Currency,
-            integrationEvent.Lines.Select(l => (l.ProductId, Exact(l.Quantity), l.UnitPrice)),
+            integrationEvent.Lines.Select(l =>
+                (l.ProductId, ExactQuantity.Of(l.Quantity, nameof(V2.OrderConfirmed)), l.UnitPrice)),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
             ct);
@@ -472,13 +474,6 @@ public sealed class OrderProjection(
                 Now = clock.GetUtcNow()
             },
             ct);
-
-    // The column holds this many places and would round a finer one without a word, so §9.8's error queue
-    // takes it, as ReserveStockV2Mapper's refusal does (ADR-282).
-    private static decimal Exact(decimal quantity) =>
-        decimal.Round(quantity, UnitsOfMeasure.MaxDecimalPlaces) == quantity
-            ? quantity
-            : throw new ContractMappingException($"A line's quantity of {quantity} is finer than any unit allows.");
 
     /// <summary>The write of the two events that carry the lines, whichever version each arrived in.</summary>
     private Task LinedAsync(
