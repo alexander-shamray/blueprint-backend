@@ -3130,7 +3130,7 @@ CREATE TABLE ordering.OrderFulfilmentStates
     Total                      DECIMAL(19,4)    NOT NULL,
     -- What AuthorisePayment asks for (ADR-315). NULL, as StateEnteredAt is,
     -- since the release beside this one starts instances that do not write
-    -- it; such an instance asks for Total, which was its bound.
+    -- it; such an instance asks for Total, which was its authorisation amount.
     AuthorisationAmount        DECIMAL(19,4)    NULL,
     Currency                   CHAR(3)          NOT NULL,
     StartedAt                  DATETIMEOFFSET   NOT NULL,

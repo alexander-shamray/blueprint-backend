@@ -131,8 +131,8 @@ The amount it is checked against is the authorisation amount, each line at its
 upper bound, and not the total: a line weighed after checkout may cost more
 than it was ordered at
 ([ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)).
-A channel that holds is asked for that bound, and one that charges in one step
-for the total.
+A channel that holds is asked for that amount, and one that does not for the
+total.
 
 **That record also settles why the subject is omitted and the other two are
 not, and it is not because only they can be checked.** Once the payer is in
