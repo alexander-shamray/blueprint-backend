@@ -11,6 +11,12 @@ public sealed class ProductSearchIndex : IDisposable
     private readonly Dictionary<Guid, string[]> _words = [];
     private readonly ReaderWriterLockSlim _lock = new();
 
+    /// <summary>
+    /// The words of a reading a search matches, the rest left unread: each word scans every word the index holds,
+    /// so an anonymous caller's long search would otherwise cost that scan once per word (ADR-220).
+    /// </summary>
+    public const int MaxWords = 8;
+
     /// <summary>How many products the index holds.</summary>
     public int Count
     {
@@ -85,7 +91,7 @@ public sealed class ProductSearchIndex : IDisposable
             foreach (IReadOnlyList<string> reading in readings)
             {
                 HashSet<Guid>? matched = null;
-                foreach (string word in reading.Distinct())
+                foreach (string word in reading.Distinct().Take(MaxWords))
                 {
                     HashSet<Guid> any = [];
                     foreach ((string held, HashSet<Guid> ids) in _products)
@@ -130,10 +136,12 @@ public sealed class ProductSearchIndex : IDisposable
 
         // The optimal-string-alignment distance from the word to each prefix of the held word no longer than the
         // word and its typos, by rows of the word; the last row's least is the closest prefix's.
+        // On the stack, since a search runs this once per word the index holds; a word is at most a name long.
         int columns = Math.Min(held.Length, word.Length + typos) + 1;
-        int[] before = new int[columns];
-        int[] previous = new int[columns];
-        int[] current = new int[columns];
+        Span<int> rows = stackalloc int[columns * 3];
+        Span<int> before = rows[..columns];
+        Span<int> previous = rows.Slice(columns, columns);
+        Span<int> current = rows[(columns * 2)..];
         for (int j = 0; j < columns; j++)
             previous[j] = j;
 
@@ -149,10 +157,19 @@ public sealed class ProductSearchIndex : IDisposable
                 current[j] = distance;
             }
 
-            (before, previous, current) = (previous, current, before);
+            Span<int> spent = before;
+            before = previous;
+            previous = current;
+            current = spent;
         }
 
-        return previous.Min() <= typos;
+        foreach (int distance in previous)
+        {
+            if (distance <= typos)
+                return true;
+        }
+
+        return false;
     }
 
     private void Unlink(string word, Guid id)

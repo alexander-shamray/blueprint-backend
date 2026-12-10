@@ -13,10 +13,12 @@ same keys type in the other; a product matches when every word of one
 reading begins one of its words within `ProductSearchIndex.Typos` edits —
 none for a word under four letters or with a digit in it, one under eight
 letters and two from there, a swap of neighbours counting as one.
-Punctuation separates words, and a search with no word in it finds nothing.
-Each search first reads the products whose row version moved since the
-replica's last read, the window closed by `MIN_ACTIVE_ROWVERSION()` and
-sought on `IX_Products_Version`; searches arriving together share one read, and
+Punctuation separates words, a search with no word in it finds nothing, and
+a reading's words past `ProductSearchIndex.MaxWords` are left unread, since
+each word scans every word the index holds. Each search first reads the
+products whose row version moved since the replica's last read, the window
+closed by `MIN_ACTIVE_ROWVERSION()` and sought on `IX_Products_Version`;
+searches arriving together share one read, and
 `ProductSearchWarmUp` reads the whole catalogue at start. The page's
 statement then reads from the ids found, through `OPENJSON`, a join hint
 fixing the order so each is one seek on the key and only those rows are
