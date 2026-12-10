@@ -17,9 +17,9 @@ one more row are read or the matches run out. In memory the newest sort is
 `PublishedAt` then `Id`, both descending, and the name sort is `Name`
 compared ordinally ignoring case, then `Id`, both ascending, each `Id` in
 .NET's `Guid` order; a searched page's cursor carries the matched product's
-sort key and id, in `ProductCursor`'s form unchanged. So a searched page has
-one statement whatever its sort and cursor, since its seek runs in memory,
-and a page with no `q` stays as
+sort key and id, in `ProductCursor`'s form unchanged. So a searched page
+reads its rows by one statement whatever its sort and cursor, since its seek
+runs in memory, and a page with no `q` stays as
 [ADR-073](ADR-073-the-product-listing-takes-a-search-and-a-closed-sort-and-its-cursor-carries-both.md),
 [ADR-179](ADR-179-a-listing-orders-index-covers-its-page-and-a-cursors-page-has-its-own-statement-1626.md)
 and
