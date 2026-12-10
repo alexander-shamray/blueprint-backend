@@ -120,6 +120,21 @@ public sealed class QuoteEndpointTests : IAsyncLifetime
         body.ShouldContain(Desk.ToString());
     }
 
+    [Fact]
+    public async Task A_quantity_too_small_to_cost_a_minor_unit_is_refused_as_the_order_would_refuse_it()
+    {
+        _catalog.Prices[Chair] = ("Saffron", 1m, "GBP");
+        _catalog.Units[Chair] = ("KGM", "0.001");
+        using HttpClient client = Caller();
+
+        using HttpResponseMessage response =
+            await client.PostQuote("GBP", TestContext.Current.CancellationToken, (Chair, 0.004m));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .ShouldContain(CheckoutEndpoints.QuantityBelowMinorUnitCode);
+    }
+
     [Theory]
     [InlineData("0")]
     [InlineData("-1")]

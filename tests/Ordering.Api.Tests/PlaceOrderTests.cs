@@ -208,6 +208,25 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_quantity_too_small_to_cost_a_minor_unit_is_refused_and_a_free_product_is_not()
+    {
+        // 0.004 kg at 1.00 is 0.004, which rounds to nothing: the gram would be sold for nothing (ADR-311).
+        Guid priced = Guid.CreateVersion7();
+        await SeedPriceAsync(priced, 1m, "EUR");
+        await SeedUnitAsync(priced, "KGM", 0.001m);
+        Guid free = Guid.CreateVersion7();
+        await SeedPriceAsync(free, 0m, "EUR");
+
+        HttpResponseMessage refused = await PlaceAsync(priced, quantity: 0.004m);
+        HttpResponseMessage placed = await PlaceAsync(free);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await refused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .ShouldContain("order.quantity_below_minor_unit");
+        placed.StatusCode.ShouldBe(HttpStatusCode.OK, "a product priced at nothing is free, not rounded away");
+    }
+
+    [Fact]
     public async Task A_product_with_no_unit_row_is_a_piece_and_refuses_a_fraction()
     {
         // Every product published before the unit table was, whose publication wrote no row (ADR-311).
