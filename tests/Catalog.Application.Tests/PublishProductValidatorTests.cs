@@ -110,6 +110,18 @@ public class PublishProductValidatorTests
     }
 
     [Theory]
+    [InlineData("0.1")]
+    [InlineData("0.1234")]
+    [InlineData("1")]
+    public void A_tolerance_Product_Publish_admits_is_valid(string tolerance)
+    {
+        // An order holds each line's upper bound now, so the margin is no longer refused (ADR-316).
+        decimal fraction = decimal.Parse(tolerance, CultureInfo.InvariantCulture);
+
+        Validator.Validate(Valid() with { Unit = "KGM", QuantityTolerance = fraction }).IsValid.ShouldBeTrue();
+    }
+
+    [Theory]
     [InlineData("KGM", "0.1")]
     [InlineData("KGM", "0.005")]
     [InlineData("C62", "6")]
@@ -172,8 +184,10 @@ public class PublishProductValidatorTests
         { nameof(PublishProductCommand.QuantityStep), Valid() with { Unit = "C62", QuantityStep = 1.5m } },
         // Past OrderLimits.MaxQuantity no order could carry one step of it (ADR-311).
         { nameof(PublishProductCommand.QuantityStep), Valid() with { QuantityStep = 1000m } },
-        // Until an order holds a line's upper bound (ADR-311).
-        { nameof(PublishProductCommand.QuantityTolerance), Valid() with { QuantityTolerance = 0.1m } },
+        // Product.Publish's fraction from zero to one, at its places (ADR-316).
+        { nameof(PublishProductCommand.QuantityTolerance), Valid() with { QuantityTolerance = -0.1m } },
+        { nameof(PublishProductCommand.QuantityTolerance), Valid() with { QuantityTolerance = 1.0001m } },
+        { nameof(PublishProductCommand.QuantityTolerance), Valid() with { QuantityTolerance = 0.12345m } },
         { nameof(PublishProductCommand.Description), Valid() with { Description = " " } },
         { nameof(PublishProductCommand.Description), Valid() with { Description = "Walnut\u200Bdesk" } },
         {
