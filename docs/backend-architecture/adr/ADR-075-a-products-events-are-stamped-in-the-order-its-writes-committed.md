@@ -61,6 +61,12 @@ Catalog raises them, so it reads as six.
 carries its write's clock and leaves `LastEventAt` alone, so "the newest event
 it raised" above reads as the newest one Catalog announces.
 
+**Amended by
+[ADR-304](ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)**:
+`ProductRenamed` advances `LastEventAt` as well, so it reads as seven;
+`ProductTextChangedDomainEvent`, which only Catalog's own cache reads, carries
+its write's clock as the attribute event does.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

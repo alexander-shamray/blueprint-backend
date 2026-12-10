@@ -48,6 +48,11 @@ expires it; after that, a second upload. The listing shows no gallery. An
 external system's sync cannot set one yet, and the seeder's products have none.
 Editing a product's text after publication is #2498's still.
 
+**Amended by
+[ADR-304](ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)**:
+editing a product's text after publication is built, so the last consequence's
+last sentence no longer holds.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

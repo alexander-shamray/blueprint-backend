@@ -55,6 +55,13 @@ the localised one on its page until `GetProductsQuery` takes a locale. The
 detail read is wider than the listing's row, and the cache holds a product's
 text in every locale at once.
 
+**Amended by
+[ADR-304](ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)**:
+a seller sets a product's name, description and localisations after
+publication, each whole, so "changed by nothing yet" above no longer holds, and
+a change of a name raises `ProductRenamed` carrying the names whole; a bound
+product's text is set by hand as an unbound one's is.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

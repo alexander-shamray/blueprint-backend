@@ -3,3 +3,4 @@
 # Only a name the table has and the code lacks can be owed; a line that stops
 # being a difference fails the gate until it is deleted.
 Ordering consumes ProductIdentifiersChanged #2523
+Web.Bff consumes ProductRenamed #2626

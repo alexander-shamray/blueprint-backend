@@ -56,6 +56,12 @@ operator's route takes it with no ownership check, so the first consequence
 above no longer holds: the seller of an unbound product holds the source's
 flag alone.
 
+**Amended by
+[ADR-304](ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)**:
+a draft's description and names per locale are set through the text route
+before publication as well as after it, so "all fixed at publication" above
+holds for the image alone.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
