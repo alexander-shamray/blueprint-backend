@@ -91,7 +91,7 @@ public sealed class ProductSearchIndex : IDisposable
 
     /// <summary>
     /// The products the search matches in any of its readings, empty where it has no word, and the reading it answered
-    /// where that is not the search as typed: the closest that matched, its words as a matched name spells them.
+    /// where that is not the search as typed: the closest that matched, a word as typed where it took no edit.
     /// </summary>
     /// <remarks>The token is read before each word's scan, so the request's deadline stops it (ADR-309).</remarks>
     public ProductSearchResult Find(string search, CancellationToken ct = default)
