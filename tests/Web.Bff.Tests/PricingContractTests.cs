@@ -104,7 +104,7 @@ public sealed class PricingContractTests : IAsyncLifetime
     }
 
     /// <summary>The interaction as a basket of one each, so the endpoint builds the request (§12.6).</summary>
-    private static (Guid ProductId, int Quantity)[] Basket(
+    private static (Guid ProductId, decimal Quantity)[] Basket(
         PricingInteraction interaction,
         IReadOnlyDictionary<string, Guid> published) =>
     [

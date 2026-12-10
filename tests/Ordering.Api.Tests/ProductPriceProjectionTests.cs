@@ -1,3 +1,4 @@
+using System.Globalization;
 using Common.Application;
 using Common.Contracts.Catalog.V1;
 using Ordering.Application.Orders;
@@ -335,6 +336,69 @@ public sealed class ProductPriceProjectionTests(ServiceFixture fixture) : IAsync
         (await ReadPriceAsync(product, "EUR")).ShouldBeNull("the two marks are independent, and each must be clear");
     }
 
+    [Fact]
+    public async Task A_published_unit_and_step_reach_the_reader_in_every_currency()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 12.40m, "EUR", Published) with { Unit = "KGM", QuantityStep = 0.25m });
+        await HandleAsync(PriceOf(product, 13m, "USD", Later));
+
+        PricedProduct? euro = await ReadPricedAsync(product, "EUR");
+        PricedProduct? dollar = await ReadPricedAsync(product, "USD");
+
+        euro.ShouldNotBeNull();
+        euro.Unit.ShouldBe("KGM");
+        euro.QuantityStep.ShouldBe(0.25m);
+        dollar.ShouldNotBeNull();
+        dollar.Unit.ShouldBe("KGM", "the unit is the product's, and a price event carries none");
+        dollar.QuantityStep.ShouldBe(0.25m);
+    }
+
+    [Fact]
+    public async Task A_product_whose_publication_has_not_arrived_is_read_as_a_piece()
+    {
+        // As every product published before the table was: no event wrote its unit row (ADR-311).
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(PriceOf(product, 13m, "EUR", Published));
+
+        PricedProduct? priced = await ReadPricedAsync(product, "EUR");
+
+        priced.ShouldNotBeNull();
+        priced.Unit.ShouldBe("C62");
+        priced.QuantityStep.ShouldBe(1m);
+    }
+
+    [Fact]
+    public async Task A_redelivered_publication_keeps_the_unit_it_first_wrote()
+    {
+        Guid product = Guid.CreateVersion7();
+        ProductPublished published =
+            Publish(product, 12.40m, "EUR", Published) with { Unit = "KGM", QuantityStep = 0.5m };
+
+        await HandleAsync(published);
+        await HandleAsync(published);
+
+        (await ReadPricedAsync(product, "EUR")).ShouldNotBeNull().QuantityStep.ShouldBe(0.5m);
+    }
+
+    [Theory]
+    [InlineData("XYZ", "1")]
+    [InlineData("KGM", "0")]
+    [InlineData("C62", "0.5")]
+    public async Task A_publication_with_a_unit_or_step_ADR_268_refuses_writes_nothing(string unit, string step)
+    {
+        Guid product = Guid.CreateVersion7();
+        ProductPublished published = Publish(product, 12.40m, "EUR", Published) with
+        {
+            Unit = unit,
+            QuantityStep = decimal.Parse(step, CultureInfo.InvariantCulture)
+        };
+
+        await Should.ThrowAsync<InvalidOperationException>(() => HandleAsync(published));
+
+        (await RowCountAsync(product)).ShouldBe(0, "an order for the product would otherwise judge the bad step");
+    }
+
     /// <summary>Concurrent deliveries for one key converge on one row with the newest event's amount.</summary>
     /// <remarks>It cannot catch <c>WITH (HOLDLOCK)</c> being removed, a failure §9.8's retry would repair.</remarks>
     [Fact]
@@ -416,15 +480,18 @@ public sealed class ProductPriceProjectionTests(ServiceFixture fixture) : IAsync
     }
 
     /// <summary>The real §6.4 port over the row the projection wrote, so the table's two halves meet.</summary>
-    private async Task<Money?> ReadPriceAsync(Guid product, string currency)
+    private async Task<Money?> ReadPriceAsync(Guid product, string currency) =>
+        (await ReadPricedAsync(product, currency))?.UnitPrice;
+
+    private async Task<PricedProduct?> ReadPricedAsync(Guid product, string currency)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
 
-        IReadOnlyDictionary<ProductId, Money> prices = await scope.ServiceProvider
+        IReadOnlyDictionary<ProductId, PricedProduct> prices = await scope.ServiceProvider
             .GetRequiredService<IProductPriceReader>()
             .GetAsync([new ProductId(product)], currency, TestContext.Current.CancellationToken);
 
-        return prices.TryGetValue(new ProductId(product), out Money price) ? price : null;
+        return prices.GetValueOrDefault(new ProductId(product));
     }
 
     private Task<int> RowCountAsync(Guid product) =>

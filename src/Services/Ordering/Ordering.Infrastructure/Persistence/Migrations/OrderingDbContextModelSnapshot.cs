@@ -498,6 +498,13 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 3)
                         .HasColumnType("decimal(19,3)");
 
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasDefaultValue("C62");
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "UnitPrice", "Ordering.Domain.Orders.OrderLine.UnitPrice#Money", b1 =>
                         {
                             b1.IsRequired();
@@ -737,6 +744,30 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.HasKey("ProductId");
 
                     b.ToTable("ProductSuspensions", "ordering");
+                });
+
+            modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductUnit", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("QuantityStep")
+                        .HasPrecision(19, 3)
+                        .HasColumnType("decimal(19,3)");
+
+                    b.Property<decimal>("QuantityTolerance")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.HasKey("ProductId");
+
+                    b.ToTable("ProductUnits", "ordering");
                 });
 
             modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductWithdrawal", b =>

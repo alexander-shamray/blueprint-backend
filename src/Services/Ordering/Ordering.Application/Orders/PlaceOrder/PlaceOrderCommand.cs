@@ -18,7 +18,8 @@ public sealed record PlaceOrderCommand(
     public static string OperationName => "ordering.order.place";
 }
 
-public sealed record PlaceOrderItem(Guid ProductId, int Quantity);
+/// <summary>A quantity in the product's unit, a multiple of its step the handler judges (ADR-311).</summary>
+public sealed record PlaceOrderItem(Guid ProductId, decimal Quantity);
 
 /// <summary>The wire shape of an address, since <see cref="Address"/>'s factory throws on bad input.</summary>
 /// <remarks>Member for member the BFF's saved address, so a client copies one across; the details are optional
