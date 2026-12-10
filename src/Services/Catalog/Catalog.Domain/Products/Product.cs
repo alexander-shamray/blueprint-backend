@@ -50,7 +50,7 @@ public sealed class Product : AggregateRoot<ProductId>
 
     public string? Description { get; private set; }
 
-    /// <summary>The product's name and description per locale, one each, fixed at publication (ADR-284).</summary>
+    /// <summary>The product's name and description per locale, one each (ADR-284).</summary>
     public IReadOnlyCollection<ProductLocalisation> Localisations => _localisations;
 
     public string? ThumbnailUrl { get; private set; }
@@ -196,10 +196,7 @@ public sealed class Product : AggregateRoot<ProductId>
         if (description is { Length: > MaxDescriptionLength })
             throw new DomainException("A product's description is too long.");
         localisations ??= [];
-        if (localisations.Count > MaxLocalisations)
-            throw new DomainException("A product has too many localisations.");
-        if (localisations.DistinctBy(l => l.Locale, StringComparer.OrdinalIgnoreCase).Count() != localisations.Count)
-            throw new DomainException("A product has two localisations for one locale.");
+        GuardLocalisations(localisations);
 
         var product = new Product(
             ProductId.New(),
@@ -436,6 +433,59 @@ public sealed class Product : AggregateRoot<ProductId>
             Raise(new ProductCategorisedDomainEvent(Id, now));
     }
 
+    /// <summary>Sets the name, description and localisations, each whole; a held locale keeps its row.</summary>
+    /// <remarks>
+    /// On a published product a change of any name raises what subscribers store, and any change the cache's event;
+    /// a draft raises neither, its publication carrying the names (ADR-304). A bound name is the seller's (ADR-283).
+    /// </remarks>
+    public void SetText(
+        string name,
+        string? description,
+        IReadOnlyCollection<ProductLocalisation> localisations,
+        DateTimeOffset now)
+    {
+        // Bug guards: the validator and the handler refuse each first (§5.7).
+        if (WithdrawnAt is not null)
+            throw new DomainException("A withdrawn product's text cannot change.");
+        if (string.IsNullOrWhiteSpace(name))
+            throw new DomainException("A product must have a name.");
+        if (description is { Length: > MaxDescriptionLength })
+            throw new DomainException("A product's description is too long.");
+        GuardLocalisations(localisations);
+
+        bool renamed = name != Name;
+        Dictionary<string, string> namesBefore = NamesByLocale();
+        bool changed = renamed || description != Description;
+        Name = name;
+        Description = description;
+
+        changed |= _localisations.RemoveAll(held => !localisations.Any(l => IsLocaleOf(l, held))) > 0;
+        foreach (ProductLocalisation given in localisations)
+        {
+            ProductLocalisation? held = _localisations.Find(l => IsLocaleOf(given, l));
+            if (held is null)
+            {
+                _localisations.Add(given);
+                changed = true;
+            }
+            else
+            {
+                changed |= held.Rewrite(given);
+            }
+        }
+
+        if (!changed || Status != ProductStatus.Published)
+            return;
+
+        Dictionary<string, string> names = NamesByLocale();
+        // Both in locale order, so equal sets compare equal pair by pair.
+        if (renamed || !names.SequenceEqual(namesBefore))
+            Raise(new ProductRenamedDomainEvent(Id, name, names, NextStamp(now)));
+
+        // The write's own clock, as the attributes' event has, for the same reason (ADR-295).
+        Raise(new ProductTextChangedDomainEvent(Id, now));
+    }
+
     /// <summary>Sets the gallery whole, in the order given; an image whose key it holds keeps its row.</summary>
     /// <remarks>Whether each key is the caller's is the handler's to judge, as for the thumbnail (ADR-300).</remarks>
     public void SetGallery(IReadOnlyList<GalleryImage> images, DateTimeOffset now)
@@ -489,6 +539,18 @@ public sealed class Product : AggregateRoot<ProductId>
         if (days is < 0 or > MaxShelfLifeMarginDays)
             throw new DomainException("A product's shelf life margin must be whole days within its bound.");
     }
+
+    private static void GuardLocalisations(IReadOnlyCollection<ProductLocalisation> localisations)
+    {
+        if (localisations.Count > MaxLocalisations)
+            throw new DomainException("A product has too many localisations.");
+        if (localisations.DistinctBy(l => l.Locale, StringComparer.OrdinalIgnoreCase).Count() != localisations.Count)
+            throw new DomainException("A product has two localisations for one locale.");
+    }
+
+    // One locale has one row, whatever case a tag arrives in, as the guard above counts them.
+    private static bool IsLocaleOf(ProductLocalisation given, ProductLocalisation held) =>
+        string.Equals(given.Locale, held.Locale, StringComparison.OrdinalIgnoreCase);
 
     // Neither bounds the other where no shelf life is stated (ADR-299).
     private static void GuardMarginWithinShelfLife(int marginDays, int? shelfLifeDays)

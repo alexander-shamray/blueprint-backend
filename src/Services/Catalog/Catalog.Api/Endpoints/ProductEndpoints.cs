@@ -11,6 +11,7 @@ using Catalog.Application.Products.PublishProduct;
 using Catalog.Application.Products.SetAttributes;
 using Catalog.Application.Products.SetGallery;
 using Catalog.Application.Products.SetShelfLifeMargin;
+using Catalog.Application.Products.SetText;
 using Catalog.Application.Products.SetSuspension;
 using Catalog.Application.Products.WithdrawProduct;
 using Catalog.Domain.Products;
@@ -212,6 +213,35 @@ public static class ProductEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("SetAttributes");
 
+        // ADR-304's text, each member whole; a draft's as well as a published one's, and a bound one's (ADR-283).
+        group
+            .MapPut(
+                "/{id:guid}/text",
+                async (Guid id, SetTextRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new SetTextCommand(
+                            request.CommandId,
+                            id,
+                            request.Name,
+                            request.Description,
+                            request.Localisations),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Write)
+            .Idempotent<SetTextCommand>()
+            .WithRequestExample(
+                new SetTextRequest(
+                    Guid.Parse("0199b0c4-2a3b-7c4d-8e5f-60718293a4b5"),
+                    "Walnut desk lamp",
+                    "Turned walnut on a brass stem.",
+                    SampleLocalisations))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("SetText");
+
         // ADR-300's gallery, whole and in order, each entry an upload's key or one the gallery already holds.
         group
             .MapPut(
@@ -387,6 +417,13 @@ public sealed record SetAttributesRequest(
     decimal? NetContentAmount,
     string? NetContentUnit,
     int? ShelfLifeDays);
+
+// Nullable for the reason SetTextCommand gives: an omitted list must be a 400, not every localisation removed.
+public sealed record SetTextRequest(
+    Guid CommandId,
+    string Name,
+    string? Description,
+    IReadOnlyList<LocalisationInput>? Localisations);
 
 // Nullable for the reason SetGalleryCommand gives: an omitted gallery must be a 400, not an empty one.
 public sealed record SetGalleryRequest(Guid CommandId, IReadOnlyList<string>? ImageKeys);

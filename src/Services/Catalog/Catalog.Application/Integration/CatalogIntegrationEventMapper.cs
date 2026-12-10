@@ -25,7 +25,8 @@ internal sealed class CatalogIntegrationEventMapper : IIntegrationEventMapper
         [typeof(ProductDiscontinuedDomainEvent)] = e => ToContract((ProductDiscontinuedDomainEvent)e),
         [typeof(ProductIdentifiersChangedDomainEvent)] = e => ToContract((ProductIdentifiersChangedDomainEvent)e),
         [typeof(ProductSuspendedDomainEvent)] = e => ToContract((ProductSuspendedDomainEvent)e),
-        [typeof(ProductResumedDomainEvent)] = e => ToContract((ProductResumedDomainEvent)e)
+        [typeof(ProductResumedDomainEvent)] = e => ToContract((ProductResumedDomainEvent)e),
+        [typeof(ProductRenamedDomainEvent)] = e => ToContract((ProductRenamedDomainEvent)e)
     };
 
     public IReadOnlyList<object> Map(IReadOnlyList<IDomainEvent> domainEvents)
@@ -115,5 +116,16 @@ internal sealed class CatalogIntegrationEventMapper : IIntegrationEventMapper
         CorrelationId = e.ProductId.Value,
         OccurredAt = e.OccurredAt,
         ProductId = e.ProductId.Value
+    };
+
+    // The names alone: a description rides no event (ADR-284, ADR-304).
+    private static ProductRenamed ToContract(ProductRenamedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.ProductId.Value,
+        OccurredAt = e.OccurredAt,
+        ProductId = e.ProductId.Value,
+        Name = e.Name,
+        Names = e.Names
     };
 }
