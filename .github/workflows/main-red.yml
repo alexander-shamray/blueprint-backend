@@ -10,6 +10,7 @@ on:
     # holds this list to every workflow a push to main runs, both ways.
     workflows:
       - Broker permissions
+      - Cache cleanup
       - CI
       - CodeQL
       - Compose
