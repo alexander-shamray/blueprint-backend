@@ -114,8 +114,9 @@ public sealed class SendWorker(
             LogLevel.Warning,
             new EventId(10, nameof(NoSuchCustomer)),
             "Notification {NotificationId} on order {OrderId} names customer {CustomerId}, for whom the owner gives " +
-            "no deliverable contact (unknown, disabled, or neither a proved mailbox nor a proved number); it is " +
-            "undeliverable and the contact row is deleted (ADR-052, ADR-086, ADR-313).");
+            "no deliverable contact (unknown, disabled, or neither a proved mailbox nor, while an SMS provider is " +
+            "named, a proved number); it is undeliverable and the contact row is deleted (ADR-052, ADR-086, " +
+            "ADR-313).");
 
     private static readonly Action<ILogger, Guid, Guid, Guid, Exception?> ServedStale =
         LoggerMessage.Define<Guid, Guid, Guid>(
