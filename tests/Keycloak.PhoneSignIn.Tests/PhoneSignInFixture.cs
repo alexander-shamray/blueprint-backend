@@ -150,8 +150,12 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
                     Methods = (string[])["PUT"],
                     Body = new
                     {
-                        // The number's digits only: the body may carry its plus sign escaped.
-                        Matcher = new { Name = "RegexMatcher", Pattern = number.TrimStart('+') }
+                        // Anchored as refused.json is, the plus sign escaped or not.
+                        Matcher = new
+                        {
+                            Name = "RegexMatcher",
+                            Pattern = $"\"to\"\\s*:\\s*\"(?:.u002B|[+]){number.TrimStart('+')}\""
+                        }
                     }
                 },
                 Response = new { StatusCode = 422 }
