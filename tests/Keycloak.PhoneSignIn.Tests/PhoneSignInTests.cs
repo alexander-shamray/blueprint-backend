@@ -7,8 +7,8 @@ namespace Keycloak.PhoneSignIn.Tests;
 
 /// <summary>ADR-303's two pages, driven as a browser drives them, against the shipped realm.</summary>
 /// <remarks>
-/// Every test holds a number of its own under +9997, which the simulator accepts and E.164 gives nobody, and the
-/// class sends fewer codes than ADR-303's address limit, since every request here comes from one address.
+/// Each test has a number of its own under +9997, accepted by the simulator unless the test refuses it and given to
+/// nobody by E.164, and the class sends fewer codes than ADR-303's address limit, as all come from one address.
 /// </remarks>
 [Collection(nameof(PhoneSignInCollection))]
 public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
