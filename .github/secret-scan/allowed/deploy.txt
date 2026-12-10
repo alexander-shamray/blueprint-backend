@@ -29,7 +29,7 @@
 deploy/compose/.env.example | env-assignment | 8a11e54d9d5b | Section 14.1's local database default, the override sample.
 deploy/compose/.env.example | connection-string-password | 8a11e54d9d5b | The same default inside the commented per-service overrides.
 deploy/compose/infrastructure.yml | credential-assignment | 8a11e54d9d5b | Section 14.1's local database default on the server container.
-deploy/compose/infrastructure.yml | credential-assignment | f3fd862ab18e | ADR-301's local key for the SMS simulator, which accepts any key; Notifications' unit passes the same value.
+deploy/compose/infrastructure.yml | credential-assignment | f3fd862ab18e | ADR-302's local key for the SMS simulator, which accepts any key; Notifications' unit passes the same value.
 deploy/compose/services/catalog.yml | connection-string-password | 8a11e54d9d5b | The same default, nested inside Catalog's two connection defaults.
 deploy/compose/services/catalog.yml | credential-assignment | 745769414f29 | Catalog's local connection default, in-cluster hostname.
 deploy/compose/services/catalog.yml | credential-assignment | 67c0aed2aa92 | Section 14.1's broker default for Catalog, the per-service account that replaced guest.

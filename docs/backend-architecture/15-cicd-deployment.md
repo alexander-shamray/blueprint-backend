@@ -372,7 +372,7 @@ deployed one — and a check that guessed would pass a production realm on the
 local realm's terms.
 
 > **The same subtree holds a second artefact, and it is not a seventh.**
-> [ADR-301](adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)'s
+> [ADR-302](adr/ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)'s
 > authenticator is a Maven project under `deploy/keycloak/phone-sign-in/`,
 > and `.github/workflows/phone-sign-in.yml`, path-filtered to it, builds its
 > image, whose build stage runs its unit tests. This section counts subtrees,
@@ -404,7 +404,7 @@ silence, and `provision.py` sets what the Environment needs
 oversight — each names an input its gate actually reads. Compose's names the
 files it mounts from `deploy/observability/`, the Keycloak build context it
 builds from `deploy/keycloak/phone-sign-in/`
-([ADR-301](adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)),
+([ADR-302](adr/ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)),
 and what a host's healthcheck reads: the probe, the endpoints it asks and the
 files that bind each host's port. The Helm one is below; the observability
 one names `src/**`, because deciding whether an alert's signal exists means

@@ -35,7 +35,7 @@ public static partial class ComposeImage
     }
 
     /// <summary>The stock Keycloak §14.1 pins, the last stage of the phone sign-in image Compose builds.</summary>
-    /// <remarks>For a fixture that drives no browser flow and so needs no extension (ADR-301).</remarks>
+    /// <remarks>For a fixture that drives no browser flow and so needs no extension (ADR-302).</remarks>
     public static string Keycloak() =>
         LastBaseOf(File.ReadAllLines(
             Path.Combine(RepositoryRoot(), "deploy", "keycloak", "phone-sign-in", "Dockerfile")));

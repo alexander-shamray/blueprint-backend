@@ -319,6 +319,7 @@ decision looks wrong.
 | **ADR-311** | [A quantity is a multiple of its product's step, and a product may be published in any listed unit (#2485), amending ADR-045 and ADR-268](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md) |
 | **ADR-301** | [A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-009 and ADR-270](adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md) |
 | **ADR-301** | [A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-270](adr/ADR-301-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md) |
+| **ADR-302** | [A customer signs in by telephone and a one-time code through the platform's own Keycloak authenticator (#2506), amending ADR-270](adr/ADR-302-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md) |
 
 ---
 
