@@ -71,9 +71,9 @@ The include lists in force are `AddCategories`' for those four and
 
 **Amended by
 [ADR-308](ADR-308-a-searched-listing-page-is-cut-in-the-search-indexs-memory-2637.md)**:
-a searched page applies its cursor and its order in memory and sends one
-statement whatever its sort and cursor, so a statement per ordering and per
-cursor holds for `GetProductsHandler`'s page with no `q` alone.
+a searched page applies its cursor and its order in memory and reads its rows
+by one statement whatever its sort and cursor, so a statement per ordering
+and per cursor holds for `GetProductsHandler`'s page with no `q` alone.
 
 ---
 
