@@ -216,6 +216,10 @@ def realm(*clients, **overrides) -> dict:
         "clients": client_list,
         **scope_documents(),
         realm_check.PROFILE_KEY: profile(),
+        # The browser flow as the export ships it, so a local realm holds the phone step.
+        realm_check.FLOWS_KEY: [{"alias": realm_check.DEFAULT_BROWSER_FLOW, "authenticationExecutions": [
+            {"authenticator": realm_check.PHONE_STEP, "requirement": "ALTERNATIVE", "priority": 25},
+            {"flowAlias": realm_check.FORMS_FLOW, "requirement": "ALTERNATIVE", "priority": 30}]}],
     }
     document.update(overrides)
     return document
@@ -943,8 +947,15 @@ class ThePhoneStep(Fixture):
         self.assertIn("holds no", self.one(document, realm_check.LOCAL))
         self.assertNotIn(realm_check.PHONE_STEP, " ".join(self.problems(document, realm_check.DEPLOYED)))
 
-    def test_a_document_without_flows_is_not_judged_on_them(self):
-        self.assertEqual(self.problems(realm(browser(directAccessGrantsEnabled=True)), realm_check.LOCAL), [])
+    def test_a_deployed_document_without_flows_is_not_judged_on_them(self):
+        document = realm()
+        del document[realm_check.FLOWS_KEY]
+        self.assertEqual(self.problems(document), [])
+
+    def test_a_local_document_without_flows_is_refused(self):
+        document = realm(browser(directAccessGrantsEnabled=True))
+        del document[realm_check.FLOWS_KEY]
+        self.assertIn("carries no authenticationFlows", self.one(document, realm_check.LOCAL))
 
     def test_flows_that_are_not_a_list_of_flows_are_refused_rather_than_skipped(self):
         for flows in ({}, "x", [None], [{"authenticationExecutions": {}}], [{"authenticationExecutions": [7]}]):
