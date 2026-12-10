@@ -76,9 +76,12 @@ what its host's code publishes, consumes and accepts, bar a name the gate's
 its `outside.txt` lists as consumed by an adopter's service and no row
 ([ADR-276](adr/ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md)).
 
-Concretely, in the reference domain ([E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)), the command column is entirely
-the saga's doing: Ordering's `OrderFulfilmentSaga` is the only thing that sends
-commands, and each one lands on the queue of the service that owns the decision.
+Concretely, in the reference domain ([E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)), every command
+Ordering's `OrderFulfilmentSaga` sends lands on the queue of the service that
+owns the decision; the column also holds commands others send, such as
+`MarkOrderPacked`, which whoever packs an order sends
+([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)),
+and [E.5](appendix-e-reference-domain.md#e5-9-messaging-and-the-sagas) names each sender.
 `CancelOrder` and `ConfirmOrder` route back to Ordering itself — the saga
 coordinates, the aggregate decides (§9.6).
 

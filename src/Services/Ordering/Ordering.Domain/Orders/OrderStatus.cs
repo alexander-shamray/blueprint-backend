@@ -11,6 +11,7 @@ public enum OrderStatus
     AwaitingStock,
     AwaitingPayment,
     Confirmed,
+    Packed,
     Shipped,
     Delivered,
     Cancelled

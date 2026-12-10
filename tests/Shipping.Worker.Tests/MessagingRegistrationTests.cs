@@ -118,6 +118,7 @@ public class MessagingRegistrationTests
         [
             typeof(IntegrationEventConsumer<OrderConfirmed>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
+            typeof(IntegrationEventConsumer<OrderPacked>),
 
             // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
             typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),

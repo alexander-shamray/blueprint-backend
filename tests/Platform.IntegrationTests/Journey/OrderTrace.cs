@@ -32,7 +32,8 @@ public sealed class OrderTrace : IAsyncDisposable
         [OrderSnapshot.None] = ["AwaitingStock"],
         ["AwaitingStock"] = ["AwaitingPayment", "Cancelled"],
         ["AwaitingPayment"] = ["Confirmed", "Cancelled"],
-        ["Confirmed"] = ["Shipped", "Cancelled"],
+        ["Confirmed"] = ["Packed", "Cancelled"],
+        ["Packed"] = ["Shipped", "Cancelled"],
         ["Shipped"] = ["Delivered"],
         ["Delivered"] = [],
         ["Cancelled"] = []

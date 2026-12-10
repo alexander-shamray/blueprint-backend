@@ -193,9 +193,10 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
 
         await SendAsync(new ConfirmOrder(orderId, "psp-endpoint-1"));
 
+        // Packed, as the packing step is off and the confirmation packs the order in its own unit of work (ADR-314).
         await EventuallyStatus(
             orderId,
-            "Confirmed",
+            "Packed",
             because: "the mapper parses the reference into PaymentReference and the handler applies it");
 
         // The published confirmation is the part that can be asserted: one Broker row for §3.2's OrderConfirmed.
@@ -203,6 +204,10 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
             .Count(r => r.Lane == OutboxLane.Broker &&
                 r.MessageType.Contains("OrderConfirmed", StringComparison.Ordinal))
             .ShouldBe(1, "confirming stages §9.3's allow-listed contract on the Broker lane");
+        (await fixture.OutboxAsync())
+            .Count(r => r.Lane == OutboxLane.Broker &&
+                r.MessageType.Contains("OrderPacked", StringComparison.Ordinal))
+            .ShouldBe(1, "and the packing's, which Shipping books on");
 
     }
 
@@ -217,7 +222,7 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         await EventuallyStatus(orderId, "AwaitingPayment", because: "ConfirmOrder needs a paid-for order");
 
         await SendAsync(new ConfirmOrder(orderId, "psp-endpoint-scale"));
-        await EventuallyStatus(orderId, "Confirmed", because: "the arrange half");
+        await EventuallyStatus(orderId, "Packed", because: "the arrange half");
 
         OutboxMessage confirmed = (await fixture.OutboxAsync())
             .Single(r => r.Lane == OutboxLane.Broker &&
@@ -243,11 +248,35 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         await EventuallyStatus(orderId, "AwaitingPayment", because: "the arrange half");
 
         await SendAsync(new ConfirmOrder(orderId, "psp-endpoint-2"));
-        await EventuallyStatus(orderId, "Confirmed", because: "MarkOrderShipped requires it");
+        await EventuallyStatus(orderId, "Packed", because: "MarkOrderShipped requires it");
 
         await SendAsync(new MarkOrderShipped(orderId, "TRACK-ENDPOINT-1"));
 
         await EventuallyStatus(orderId, "Shipped", because: "the last transition the saga asks for");
+    }
+
+    [Fact]
+    public async Task A_packing_reaches_the_aggregate_through_the_command_queue_and_repeats_nothing()
+    {
+        // ordering-commands, MarkOrderPackedMapper and MarkOrderPackedHandler; the step is off, so the confirmation
+        // packed the order and the command finds it so (ADR-314).
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+        await PublishStockReservedAsync(orderId, Guid.CreateVersion7());
+        await EventuallyStatus(orderId, "AwaitingPayment", because: "the arrange half");
+        await SendAsync(new ConfirmOrder(orderId, "psp-endpoint-packed"));
+        await EventuallyStatus(orderId, "Packed", because: "the arrange half");
+
+        Guid messageId = await SendAsync(new MarkOrderPacked(orderId));
+
+        await Eventually(
+            async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+            expected: 1,
+            because: "the queue binds the command, so it is consumed rather than skipped");
+        (await StatusAsync(orderId)).ShouldBe("Packed");
+        (await fixture.OutboxAsync())
+            .Count(r => r.Lane == OutboxLane.Broker &&
+                r.MessageType.Contains("OrderPacked", StringComparison.Ordinal))
+            .ShouldBe(1, "packing is convergent, so a repeat stages nothing");
     }
 
     [Fact]
@@ -382,12 +411,12 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
 
         ConfirmOrder confirm = new(orderId, "psp-unrecorded-1");
         Guid messageId = await SendAsync(confirm);
-        await EventuallyStatus(orderId, "Confirmed", because: "the first run must land");
+        await EventuallyStatus(orderId, "Packed", because: "the first run must land");
         int staged = await StagedAsync("OrderConfirmed");
 
         await RedeliverUnrecordedAsync(confirm, messageId);
 
-        (await StatusAsync(orderId)).ShouldBe("Confirmed");
+        (await StatusAsync(orderId)).ShouldBe("Packed");
         (await StagedAsync("OrderConfirmed")).ShouldBe(
             staged,
             "the aggregate refuses a second confirmation, which is acked, so nothing is staged twice");
@@ -401,7 +430,7 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         await PublishStockReservedAsync(orderId, Guid.CreateVersion7());
         await EventuallyStatus(orderId, "AwaitingPayment", because: "the arrange half");
         await SendAsync(new ConfirmOrder(orderId, "psp-unrecorded-2"));
-        await EventuallyStatus(orderId, "Confirmed", because: "MarkOrderShipped requires it");
+        await EventuallyStatus(orderId, "Packed", because: "MarkOrderShipped requires it");
 
         MarkOrderShipped shipped = new(orderId, "TRACK-UNRECORDED-1");
         Guid messageId = await SendAsync(shipped);
@@ -412,6 +441,26 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
 
         (await StatusAsync(orderId)).ShouldBe("Shipped");
         (await StagedAsync("OrderShipped")).ShouldBe(staged, "a Shipped order refuses the second despatch");
+    }
+
+    [Fact]
+    [UnrecordedRedelivery(typeof(MarkOrderPacked))]
+    public async Task A_packing_redelivered_without_its_inbox_row_changes_nothing_and_stages_nothing()
+    {
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+        await PublishStockReservedAsync(orderId, Guid.CreateVersion7());
+        await EventuallyStatus(orderId, "AwaitingPayment", because: "the arrange half");
+        await SendAsync(new ConfirmOrder(orderId, "psp-unrecorded-packed"));
+        await EventuallyStatus(orderId, "Packed", because: "the arrange half");
+
+        MarkOrderPacked packed = new(orderId);
+        Guid messageId = await SendAsync(packed);
+        int staged = await StagedAsync("OrderPacked");
+
+        await RedeliverUnrecordedAsync(packed, messageId);
+
+        (await StatusAsync(orderId)).ShouldBe("Packed");
+        (await StagedAsync("OrderPacked")).ShouldBe(staged, "a Packed order takes a second packing as done");
     }
 
     [Fact]

@@ -47,6 +47,30 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
 
         bound.ShouldContain("Common.Contracts.Ordering.V2:OrderConfirmed");
         bound.ShouldContain("Common.Contracts.Ordering.V1:OrderCancelled");
+
+        // On a queue of its own, which no release before ADR-314's reads (ADR-026).
+        string[] packing = await fixture.BindingsAsync(MessagingRegistration.PackingQueue);
+        packing.ShouldContain("Common.Contracts.Ordering.V2:OrderPacked");
+        bound.ShouldNotContain("Common.Contracts.Ordering.V2:OrderPacked");
+    }
+
+    [Fact]
+    public async Task A_packed_order_is_booked_once_whichever_of_its_two_events_arrives_first()
+    {
+        // Both create the shipment until the release after ADR-314's stops the confirmation's doing so (ADR-026).
+        Guid order = Guid.CreateVersion7();
+        fixture.Ordering.Addresses[order] = FulfilmentSteps.Stub(FulfilmentSteps.Kazakh);
+
+        await _steps.PublishAsync(FulfilmentSteps.Packed(order));
+        await _steps.PublishAsync(FulfilmentSteps.Confirmed(order));
+        await fixture.WaitUntilAttemptDueAsync(order);
+
+        (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
+
+        (await _steps.StatusAsync(order)).ShouldBe("Booked");
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM shipping.Shipments WHERE OrderId = {0}",
+            order)).ShouldBe(1);
     }
 
     [Fact]

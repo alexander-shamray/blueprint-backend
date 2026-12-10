@@ -32,6 +32,9 @@
     "Unit": "required System.String",
     "UnitPrice": "required System.Decimal"
   },
+  "Common.Contracts.Ordering.V2.MarkOrderPacked": {
+    "OrderId": "required System.Guid"
+  },
   "Common.Contracts.Ordering.V2.OrderConfirmed": {
     "CorrelationId": "required System.Guid",
     "Currency": "required System.String",
@@ -41,6 +44,17 @@
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
+    "TotalAmount": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.OrderPacked": {
+    "CorrelationId": "required System.Guid",
+    "Currency": "required System.String",
+    "ErasedUnder": "required System.Collections.Generic.IReadOnlyList<System.Guid>",
+    "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.PackedLine>",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "Revision": "required System.Int32",
     "TotalAmount": "required System.Decimal"
   },
   "Common.Contracts.Ordering.V2.OrderPlaced": {
@@ -54,6 +68,14 @@
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
     "TotalAmount": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.PackedLine": {
+    "LineId": "required System.Guid",
+    "OrderedQuantity": "required System.Decimal",
+    "ProductId": "required System.Guid",
+    "Quantity": "required System.Decimal",
+    "Unit": "required System.String",
+    "UnitPrice": "required System.Decimal"
   },
   "Common.Contracts.Ordering.V2.PlacedLine": {
     "LineId": "required System.Guid",

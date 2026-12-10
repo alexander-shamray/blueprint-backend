@@ -18,6 +18,11 @@ public static class DependencyInjection
     /// <summary>§3.2's Consumes column; one queue, as each event writes one row and makes no call.</summary>
     public const string EventsQueue = "shipping-events";
 
+    /// <summary>
+    /// <c>OrderPacked</c>, on a queue no earlier release reads, so its binding skips nothing while one runs (ADR-026).
+    /// </summary>
+    public const string PackingQueue = "shipping-packing-events";
+
     /// <summary>§11.7's erasure request, on its own endpoint so no other consumer's failure holds it.</summary>
     public const string PrivacyQueue = "shipping-privacy";
 
@@ -45,6 +50,7 @@ public static class DependencyInjection
             // are needed; a consumer registered and never bound receives nothing.
             x.AddConsumer<IntegrationEventConsumer<OrderConfirmed>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderPacked>>();
 
             // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
             x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>();
@@ -78,6 +84,18 @@ public static class DependencyInjection
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderConfirmed>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(context);
+                    });
+
+                cfg.SwitchedReceiveEndpoint(
+                    context,
+                    PackingQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(RetryPolicy.Standard);
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderPacked>>(context);
                     });
 
                 cfg.SwitchedReceiveEndpoint(

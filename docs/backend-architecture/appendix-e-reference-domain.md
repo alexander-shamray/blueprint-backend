@@ -41,7 +41,7 @@ graph LR
     INV -->|StockReserved / Failed<br/>StockReleased| ORD
     ORD -->|AuthorisePayment<br/>OrderPlaced| PAY
     PAY -->|PaymentAuthorised / Declined| ORD
-    ORD -->|OrderConfirmed<br/>OrderCancelled| SHP
+    ORD -->|OrderConfirmed<br/>OrderPacked<br/>OrderCancelled| SHP
     SHP -->|ShipmentDispatched| ORD
     ORD -->|order events| NOT
     PAY -->|payment events| NOT
@@ -210,10 +210,10 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `FlagOrderForReview` |
 | **Inventory** | StockItem, Reservation | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
-| **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
+| **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
 | **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -864,9 +864,10 @@ tree is `GetCategoriesQuery`, every `CategoryDto` in one response, which
 The trigger is the customer order history screen, which needs product names and
 images that live in Catalog. The escalation is Ordering's and its lifecycle
 half is built: `OrderSummaryProjection` keeps `ordering.OrderSummaries` from
-five lifecycle events, `OrderPlacedDomainEvent`,
+the lifecycle events, `OrderPlacedDomainEvent`,
 `OrderStockConfirmedDomainEvent`, `OrderConfirmedDomainEvent`,
-`OrderShippedDomainEvent` and `OrderCancelledDomainEvent`, is
+`OrderPackedDomainEvent`, `OrderShippedDomainEvent` and
+`OrderCancelledDomainEvent`, is
 `OrderMetrics`' only call site, and gives Ordering's `projection.lag` its first
 writer. Not built: `ordering.Products`, its `ProductPublished` and
 `ProductRenamed` handlers, and the
@@ -874,7 +875,7 @@ history query at either level.
 
 | Table | Fed by | Read by |
 |---|---|---|
-| `ordering.OrderSummaries` | The five lifecycle events above, on the local lane | `GetOrdersHandler`, the staff order list; and the escalated history query, which replaces the level 1 one |
+| `ordering.OrderSummaries` | The lifecycle events above, on the local lane | `GetOrdersHandler`, the staff order list; and the escalated history query, which replaces the level 1 one |
 | `ordering.Products` | Catalog's `ProductPublished` and `ProductRenamed`, from the broker | The same query, to resolve the ids a summary stores |
 | `ordering.ProductPrices` | Catalog's `PriceChanged`, `ProductPublished` and `ProductDiscontinued` | `IProductPriceReader`, on the write path |
 | `ordering.ProductWithdrawals` | Catalog's `ProductDiscontinued` | The price upsert, which consults it and nothing else reads |
@@ -922,7 +923,7 @@ namespace per owning service and version, and every event is an
 
 | Owner | Events it publishes | Commands it accepts |
 |---|---|---|
-| Ordering | `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `FlagOrderForReview` |
+| Ordering | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderCancelled` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `FlagOrderForReview` |
 | Inventory | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `ReserveStock`, `ReleaseStock` |
 | Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | Shipping | `ShipmentDispatched`, `ShipmentDelivered` | |
@@ -930,16 +931,17 @@ namespace per owning service and version, and every event is an
 | Privacy | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `PersonalDataDeleteCompleted` |
 
 [E.1.1](#e11-32-the-service-responsibilities-table)'s Accepts and Consumes columns are the owner of
-who binds what. `OrderPlaced`, `OrderConfirmed` and `OrderCancelled` each carry
-`ErasedUnder`
+who binds what. `OrderPlaced`, `OrderConfirmed`, `OrderPacked` and
+`OrderCancelled` each carry `ErasedUnder`
 ([ADR-099](adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md)),
 optional on `OrderCancelled`, which is in version 1, and required on the other
-two, which are in version 2 alone
-([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
-`PlacedLine` and `ConfirmedLine` are each their own record, and `StockLine` is
-the stock command's, so that versioning an order event does not version a
-command. `AuthorisePayment`, `CapturePayment` and `RefundPayment` each carry
-an amount and a currency and no subject
+three, which are in version 2 alone
+([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md);
+`OrderPacked`'s by [ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)).
+`PlacedLine`, `ConfirmedLine` and `PackedLine` are each their own record, and
+`StockLine` is the stock command's, so that versioning an order event does not
+version a command. `AuthorisePayment`, `CapturePayment` and `RefundPayment`
+each carry an amount and a currency and no subject
 ([ADR-028](adr/ADR-028-a-money-movement-command-carries-no-subject.md));
 Payments holds the order, payer included, and derives the subject from it.
 
@@ -968,7 +970,7 @@ addresses for them are `Endpoints` in `Ordering.Infrastructure/Messaging`.
 | Ordering | `ordering-commands` | `ordering-catalog-events`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-privacy` |
 | Inventory | `inventory-commands` | `inventory-events` |
 | Payments | `payments-commands` | `payments-events`, `payments-privacy` |
-| Shipping | | `shipping-events`, `shipping-privacy` |
+| Shipping | | `shipping-events`, `shipping-packing-events`, `shipping-privacy` |
 | Notifications | | `notifications-events`, `notifications-privacy` |
 | Catalog | | `catalog-inventory-events` |
 | Privacy | `privacy-completions` | |
@@ -976,13 +978,16 @@ addresses for them are `Endpoints` in `Ordering.Infrastructure/Messaging`.
 The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
 go to the first, `AuthorisePayment` to the second, and the four Ordering
-commands, which the saga sends to its own service, to the third. The
+commands the saga sends to its own service to the third, where
+`MarkOrderPacked` comes from whoever packs the order and never from the saga
+([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)). The
 projection endpoint carries five of Catalog's events, `ProductPublished`,
 `PriceChanged`, `ProductDiscontinued`, `ProductSuspended` and
 `ProductResumed`, into Ordering's price projection;
 the stock-events endpoint carries `StockReserved` to the consumer that records
 it on the aggregate, and the saga's queue carries it to the
-machine.
+machine. Shipping reads `OrderPacked` on `shipping-packing-events` alone, a
+queue no release before ADR-314's reads.
 
 Each service authenticates to the broker as `<service>-svc`, with `bff-svc`
 and `dead-letter-operator` beside them, in

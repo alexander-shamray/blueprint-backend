@@ -19,6 +19,7 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
     {
         [typeof(OrderPlacedDomainEvent)] = e => ToContract((OrderPlacedDomainEvent)e),
         [typeof(OrderConfirmedDomainEvent)] = e => ToContract((OrderConfirmedDomainEvent)e),
+        [typeof(OrderPackedDomainEvent)] = e => ToContract((OrderPackedDomainEvent)e),
         [typeof(OrderCancelledDomainEvent)] = e => ToContract((OrderCancelledDomainEvent)e)
     };
 
@@ -67,6 +68,21 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         // No shipping address, which stays inside the service that owns it (§11.7, ADR-035).
         Lines = [.. e.Lines.Select(l => new V2.ConfirmedLine(
             l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount))],
+        ErasedUnder = e.ErasedUnder
+    };
+
+    private static V2.OrderPacked ToContract(OrderPackedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        // Nothing amends an order yet, so its content is the one placed (ADR-314).
+        Revision = 0,
+        TotalAmount = e.Total.Amount,
+        Currency = e.Total.Currency,
+        Lines = [.. e.Lines.Select(l => new V2.PackedLine(
+            l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.Quantity, l.UnitPrice.Amount))],
         ErasedUnder = e.ErasedUnder
     };
 

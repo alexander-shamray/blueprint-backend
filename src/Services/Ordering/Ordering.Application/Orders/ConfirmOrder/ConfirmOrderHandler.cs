@@ -6,7 +6,10 @@ namespace Ordering.Application.Orders.ConfirmOrder;
 
 /// <summary>The transition §9.6's saga asks for on payment; <see cref="Order.ConfirmPayment"/> owns it.</summary>
 /// <remarks>No ownership check: no customer and no HTTP route, only <c>ordering-commands</c> (§9.4).</remarks>
-public sealed class ConfirmOrderHandler(IOrderRepository orders, TimeProvider clock)
+public sealed class ConfirmOrderHandler(
+    IOrderRepository orders,
+    TimeProvider clock,
+    OrderFulfilmentOptions fulfilment)
     : ICommandHandler<ConfirmOrderCommand, Result>
 {
     public async Task<Result> HandleAsync(ConfirmOrderCommand command, CancellationToken ct)
@@ -22,7 +25,12 @@ public sealed class ConfirmOrderHandler(IOrderRepository orders, TimeProvider cl
 
         try
         {
-            order.ConfirmPayment(command.Reference, clock.GetUtcNow());
+            DateTimeOffset now = clock.GetUtcNow();
+            order.ConfirmPayment(command.Reference, now);
+
+            // Off, nothing can change the content after confirmation, so it is final at once (ADR-314).
+            if (!fulfilment.PackingStep)
+                order.MarkPacked(now);
         }
         catch (DomainException)
         {
@@ -30,7 +38,7 @@ public sealed class ConfirmOrderHandler(IOrderRepository orders, TimeProvider cl
             return Result.Failure(OrderErrors.NotAwaitingPayment);
         }
 
-        // TransactionBehavior owns the commit and stages OrderConfirmedDomainEvent, hence a command (§6.3, §7.5).
+        // TransactionBehavior owns the commit and stages both events, hence a command (§6.3, §7.5).
         return Result.Success();
     }
 }

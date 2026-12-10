@@ -76,6 +76,19 @@ internal sealed class FulfilmentSteps(ServiceFixture fixture)
         Lines = [new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 10m)]
     };
 
+    public static OrderPacked Packed(Guid order) => new()
+    {
+        ErasedUnder = [],
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = order,
+        OccurredAt = DateTimeOffset.UtcNow,
+        OrderId = order,
+        Revision = 0,
+        TotalAmount = 10m,
+        Currency = "KZT",
+        Lines = [new PackedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 1, 10m)]
+    };
+
     public static OrderCancelled Cancelled(Guid order) => new()
     {
         MessageId = Guid.CreateVersion7(),

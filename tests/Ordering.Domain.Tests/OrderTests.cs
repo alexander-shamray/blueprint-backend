@@ -225,6 +225,9 @@ public class OrderTests
         order.ConfirmPayment(PaymentReference.Of("pay_123"), Now);
         order.Status.ShouldBe(OrderStatus.Confirmed);
 
+        order.MarkPacked(Now);
+        order.Status.ShouldBe(OrderStatus.Packed);
+
         order.MarkShipped(TrackingNumber.Of("TRK-1"), Now);
         order.Status.ShouldBe(OrderStatus.Shipped);
 
@@ -233,6 +236,7 @@ public class OrderTests
                 typeof(OrderPlacedDomainEvent),
                 typeof(OrderStockConfirmedDomainEvent),
                 typeof(OrderConfirmedDomainEvent),
+                typeof(OrderPackedDomainEvent),
                 typeof(OrderShippedDomainEvent)
             ],
             "one event per transition, in the order they happened");
@@ -246,6 +250,62 @@ public class OrderTests
         // AwaitingStock, so payment has nothing to confirm yet.
         Should.Throw<DomainException>(() => order.ConfirmPayment(PaymentReference.Of("pay_1"), Now));
         Should.Throw<DomainException>(() => order.MarkShipped(TrackingNumber.Of("TRK-1"), Now));
+        Should.Throw<DomainException>(() => order.MarkPacked(Now));
+    }
+
+    [Fact]
+    public void A_confirmed_order_is_not_shipped_before_it_is_packed()
+    {
+        Order order = AnOrder();
+        order.ConfirmStock(Now);
+        order.ConfirmPayment(PaymentReference.Of("pay_1"), Now);
+
+        Should.Throw<DomainException>(() => order.MarkShipped(TrackingNumber.Of("TRK-1"), Now));
+        order.Status.ShouldBe(OrderStatus.Confirmed);
+    }
+
+    [Fact]
+    public void Packing_carries_the_final_lines_and_total_and_its_repetition_changes_nothing()
+    {
+        Order order = AnOrder((ProductId.New(), 2, Money.Of(10m, "EUR")), (ProductId.New(), 1, Money.Of(5m, "EUR")));
+        order.ConfirmStock(Now);
+        order.ConfirmPayment(PaymentReference.Of("pay_1"), Now);
+
+        order.MarkPacked(Now);
+        order.MarkPacked(Now.AddMinutes(1));
+        order.MarkShipped(TrackingNumber.Of("TRK-1"), Now.AddMinutes(2));
+        order.MarkPacked(Now.AddMinutes(3));
+
+        order.Status.ShouldBe(OrderStatus.Shipped);
+        OrderPackedDomainEvent packed = order.DomainEvents.OfType<OrderPackedDomainEvent>().ShouldHaveSingleItem();
+        packed.Total.ShouldBe(Money.Of(25m, "EUR"));
+        packed.Lines.Select(l => l.Quantity).ShouldBe([2m, 1m]);
+        packed.ErasedUnder.ShouldBe(order.ErasedUnder);
+        packed.OccurredAt.ShouldBe(Now);
+    }
+
+    [Fact]
+    public void A_cancelled_order_is_not_packed()
+    {
+        Order order = AnOrder();
+        order.ConfirmStock(Now);
+        order.ConfirmPayment(PaymentReference.Of("pay_1"), Now);
+        order.Cancel(CancellationReason.CustomerRequest, CancellationOrigin.User, Now);
+
+        Should.Throw<DomainException>(() => order.MarkPacked(Now));
+    }
+
+    [Fact]
+    public void A_packed_order_can_still_be_cancelled()
+    {
+        Order order = AnOrder();
+        order.ConfirmStock(Now);
+        order.ConfirmPayment(PaymentReference.Of("pay_1"), Now);
+        order.MarkPacked(Now);
+
+        order.Cancel(CancellationReason.CustomerRequest, CancellationOrigin.User, Now);
+
+        order.Status.ShouldBe(OrderStatus.Cancelled);
     }
 
     [Fact]
@@ -306,6 +366,7 @@ public class OrderTests
         Order order = AnOrder();
         order.ConfirmStock(Now);
         order.ConfirmPayment(PaymentReference.Of("pay_1"), Now);
+        order.MarkPacked(Now);
         order.MarkShipped(TrackingNumber.Of("TRK-1"), Now);
 
         Should.Throw<DomainException>(
