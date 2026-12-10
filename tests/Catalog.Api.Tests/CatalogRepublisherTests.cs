@@ -43,7 +43,7 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
 
         IReadOnlyList<(OutboxMessage Row, object Event)> rows = await StagedAsync(database);
 
-        rows.Count.ShouldBe(6, "three publications, a price change, its identifiers and a withdrawal");
+        rows.Count.ShouldBe(7, "three publications, a price change, its identifiers, its names and a withdrawal");
 
         ProductPublished[] published = [.. rows.Select(r => r.Event).OfType<ProductPublished>()];
         published.Single(e => e.ProductId == Untouched).OccurredAt.ShouldBe(Published);
@@ -77,6 +77,13 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
         published.Single(e => e.ProductId == Untouched).Names.ShouldBeEmpty();
         published.Single(e => e.ProductId == PriceMoved).Names.ShouldBe(
             new Dictionary<string, string> { ["de-DE"] = "Preis \"neu\"", ["fr-FR"] = "Prix bougé" });
+
+        // On the price change's terms, with the names alone (ADR-304).
+        ProductRenamed renamed = rows.Select(r => r.Event).OfType<ProductRenamed>().Single();
+        renamed.ProductId.ShouldBe(PriceMoved);
+        renamed.OccurredAt.ShouldBe(Repriced);
+        renamed.Name.ShouldBe("Price moved");
+        renamed.Names.ShouldBe(published.Single(e => e.ProductId == PriceMoved).Names!);
 
         ProductDiscontinued gone = rows.Select(r => r.Event).OfType<ProductDiscontinued>().Single();
         gone.ProductId.ShouldBe(Pulled);
@@ -118,8 +125,8 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
 
         IReadOnlyList<(OutboxMessage Row, object Event)> rows = await StagedAsync(database);
 
-        rows.Count.ShouldBe(12);
-        rows.Select(r => r.Row.MessageId).Distinct().Count().ShouldBe(12);
+        rows.Count.ShouldBe(14);
+        rows.Select(r => r.Row.MessageId).Distinct().Count().ShouldBe(14);
     }
 
     [Fact]
@@ -131,7 +138,7 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
 
         IReadOnlyList<(OutboxMessage Row, object Event)> rows = await StagedAsync(database);
 
-        rows.Count.ShouldBe(3);
+        rows.Count.ShouldBe(4);
         rows.ShouldAllBe(r => r.Row.CorrelationId == PriceMoved);
     }
 
@@ -178,11 +185,11 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
         (await RunAsync(database)).ShouldBe(0);
 
         IReadOnlyList<(OutboxMessage Row, object Event)> rows = await StagedAsync(database);
-        rows.Count.ShouldBe(6, "the catalogue's three published products' rows and no other");
+        rows.Count.ShouldBe(7, "the catalogue's three published products' rows and no other");
         rows.ShouldAllBe(r => r.Row.CorrelationId != draft && r.Row.CorrelationId != pulledDraft);
 
         (await RunAsync(database, draft)).ShouldBe(1, "a draft named alone is no published product");
-        (await StagedAsync(database)).Count.ShouldBe(6);
+        (await StagedAsync(database)).Count.ShouldBe(7);
     }
 
     [Fact]
@@ -223,7 +230,7 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
         ProductResumed resumed = events.OfType<ProductResumed>().ShouldHaveSingleItem();
         resumed.ProductId.ShouldBe(PriceMoved);
         resumed.OccurredAt.ShouldBe(Withdrawn);
-        events.Length.ShouldBe(8, "the catalogue's six rows and the two marks");
+        events.Length.ShouldBe(9, "the catalogue's seven rows and the two marks");
     }
 
     [Fact]
