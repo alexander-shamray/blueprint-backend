@@ -276,7 +276,7 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         (await fixture.OutboxAsync())
             .Count(r => r.Lane == OutboxLane.Broker &&
                 r.MessageType.Contains("OrderPacked", StringComparison.Ordinal))
-            .ShouldBe(1, "packing is convergent, so a repeat stages nothing");
+            .ShouldBe(1, "the confirmation staged the one OrderPacked, and the command stages no second");
     }
 
     [Fact]
@@ -460,7 +460,7 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         await RedeliverUnrecordedAsync(packed, messageId);
 
         (await StatusAsync(orderId)).ShouldBe("Packed");
-        (await StagedAsync("OrderPacked")).ShouldBe(staged, "a Packed order takes a second packing as done");
+        (await StagedAsync("OrderPacked")).ShouldBe(staged, "a redelivered packing stages no second OrderPacked");
     }
 
     [Fact]
