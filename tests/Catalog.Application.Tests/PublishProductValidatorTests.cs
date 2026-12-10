@@ -115,7 +115,7 @@ public class PublishProductValidatorTests
     [InlineData("1")]
     public void A_tolerance_Product_Publish_admits_is_valid(string tolerance)
     {
-        // An order holds each line's upper bound now, so the margin is no longer refused (ADR-316).
+        // Product.Publish admits any fraction from zero to one at its places (ADR-316).
         decimal fraction = decimal.Parse(tolerance, CultureInfo.InvariantCulture);
 
         Validator.Validate(Valid() with { Unit = "KGM", QuantityTolerance = fraction }).IsValid.ShouldBeTrue();
