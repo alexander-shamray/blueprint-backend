@@ -316,12 +316,14 @@ jobs:
       - name: Appendix A indexes each ADR file once, in number order
         run: python .github/adr-index-gate/adr_index_gate.py
 
-  # The other gates read the workflows as text for coverage and order; none
-  # checks expression syntax, step-output references, action input names or the
-  # shell in a `run:` block, and the signing steps cannot run before the first
-  # push to main. The binary is pinned by version and checked against its
-  # release's published digest, so the download is the one that was read.
+  # The other gates read workflows as text; this checks expressions, step
+  # outputs, action inputs and `run:` shells, as signing steps run only on main.
+  # The binary is pinned and checked against its release's published digest. It
+  # skips only when `changes` says nothing it reads changed, and no job needs
+  # it, since a skip passes down `needs:` (ADR-302; `pipeline-gate lint`).
   workflow-lint:
+    needs: changes
+    if: needs.changes.outputs.workflows != 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -592,6 +594,8 @@ jobs:
       set-version: ${{ steps.set.outputs.version }}
       # Empty on a dispatch, which builds images and has no guard to test.
       guard: ${{ steps.changes.outputs.guard }}
+      # Empty on a dispatch too, and `workflow-lint` runs on anything but false.
+      workflows: ${{ steps.changes.outputs.workflows }}
       # Empty on a dispatch, which moves no package: the build's restore then
       # leaves an advisory to the scheduled audit (ADR-209).
       restore-audit: ${{ steps.changes.outputs.restore-audit }}
@@ -784,6 +788,12 @@ jobs:
             guard:
               - '.claude/**'
               - '.github/workflows/ci.yml'
+            # What actionlint reads: the workflows, the local actions they
+            # use, and the fixture its job proves it on.
+            workflows:
+              - '.github/workflows/**'
+              - '.github/actions/**'
+              - '.github/workflow-lint/**'
             # What can add or move a package, or change what NuGet's audit
             # does with an advisory: a change here is audited as an error by
             # the build's restore, and any other hears an advisory from
@@ -842,8 +852,8 @@ jobs:
 
   # The four checks that answer in under a minute run beside `build`,
   # `integration` and `scaffold-build` rather than ahead of them, and
-  # `stage-gate` needs all four, so a red one still holds back every job that
-  # needs it (ADR-202).
+  # `stage-gate` needs all but `workflow-lint`, so a red one still holds back
+  # every job that needs it (ADR-202, ADR-302).
 
   # Each step of `build`, `integration` and `stage-gate` asks `changes` whether a
   # stage reads this change, but for those on `failure()`, or `always()` beside a
@@ -1299,7 +1309,7 @@ jobs:
   # nothing to count, and a second red job would say the gate broke when the
   # suite did.
   stage-gate:
-    needs: [changes, build, integration, licence-gate, pipeline-gate, format, workflow-lint]
+    needs: [changes, build, integration, licence-gate, pipeline-gate, format]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -29,6 +29,13 @@ so every pull request is held as missing that check, and step 6's wait fails,
 until both lists name the new one; the harness's `rulesets` check compares the
 live ruleset with that file, not with `ci.yml`.
 
+**Amended by
+[ADR-302](ADR-302-the-workflow-lint-runs-only-for-a-change-actionlint-reads-and-no-job-needs-it-2623-amending-adr-202-and-adr-203.md)**:
+`workflow-lint` needs `changes` and skips for a change actionlint does not
+read, and is still required, so an outage of its download holds only the merge
+of a change the filter selects.
+This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
