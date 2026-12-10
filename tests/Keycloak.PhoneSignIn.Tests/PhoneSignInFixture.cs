@@ -137,6 +137,29 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
         return new Uri(Base, $"realms/{Realm}/protocol/openid-connect/auth?{query}");
     }
 
+    /// <summary>From here on the simulator answers 422 for this number alone, ahead of its own mappings.</summary>
+    public async Task RefuseSendsToAsync(string number)
+    {
+        using HttpResponseMessage response = await _http.PostAsJsonAsync(
+            new Uri(Simulator, "__admin/mappings"),
+            new
+            {
+                Priority = 1,
+                Request = new
+                {
+                    Methods = (string[])["PUT"],
+                    Body = new
+                    {
+                        // The number's digits only: the body may carry its plus sign escaped.
+                        Matcher = new { Name = "RegexMatcher", Pattern = number.TrimStart('+') }
+                    }
+                },
+                Response = new { StatusCode = 422 }
+            },
+            TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
     /// <summary>The codes the simulator was sent for a number, newest first, read from its request journal.</summary>
     public async Task<IReadOnlyList<string>> CodesSentToAsync(string number)
     {
