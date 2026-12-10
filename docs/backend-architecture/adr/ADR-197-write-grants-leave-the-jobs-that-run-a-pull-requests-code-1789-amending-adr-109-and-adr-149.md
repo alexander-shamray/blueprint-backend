@@ -52,6 +52,12 @@ is where a wrong path shows. The comment steps run on one but post only what a
 shard left, so the first sighting is where theirs shows, and a comment that
 fails leaves its artefact and fails no run. A cancelled run posts nothing.
 
+**Amended by
+[ADR-310](ADR-310-the-managed-gates-job-posts-commit-statuses-and-the-alert-watches-a-workflow-ahead-of-its-sync-2647-2648.md)**:
+the `gates` job of the managed `gates.yml` may hold `statuses: write`, and no
+other write grant, beside its checkout, to post each gate's verdict as a commit
+status. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

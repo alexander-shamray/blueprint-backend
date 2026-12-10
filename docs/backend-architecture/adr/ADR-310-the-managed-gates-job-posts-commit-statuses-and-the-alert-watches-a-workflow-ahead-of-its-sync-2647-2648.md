@@ -20,9 +20,9 @@ in place of a concluding job whose legs checked nothing out, and adds
 `cache-cleanup.yml`, which runs on a push to `main`. Both files are managed, so
 this repository changes neither but by a sync, and the sync's own
 `pipeline-gate` was red on both. The grant writes a commit status and nothing
-else. The job runs the base commit's judges, and the head's code only as a
-bootstrap judge, a risk `docs/harness-boundaries.md` *Managed files* already
-accepts; the head's suites run in `gate-suites`, which holds no write grant.
+else. The job runs the base commit's judges, and the head's code only as the
+bootstrap judge each gate's README states, for a base that carries no copy of
+that gate; the head's suites run in `gate-suites`, which holds no write grant.
 Keeping ADR-197 whole would mean refusing the payload's design for every target
 rather than this one's, where the payload's own suite reads every step of the
 job for head code. A red cleanup run is a red `main`, since eviction then takes
@@ -31,9 +31,9 @@ the name matches nothing before the sync, harmlessly, and is watched from the
 sync's first push on; with neither change, `main` is red either before the sync
 or after it.
 **Consequences.** A branch's code that reached the job's token could mark a
-required gate green on its own head. Reaching it takes a workflow edit or a
-base with no gate, as ADR-197's consequences say of every grant, and the real
-control is still who may write a branch; ADR-197's revisit trigger holds for
+required gate green on its own head. Reaching it takes a workflow edit, as
+ADR-197's consequences say of every grant, or a base with no copy of a gate,
+which `main` is not, and the real control is still who may write a branch; ADR-197's revisit trigger holds for
 this grant too. The drift gate, not this check, keeps the job what the payload
 says: the check reads the file's name, the job's key and its grants, not its
 steps. Once the sync lands, the `Cache cleanup` entry is inert and is owed a
