@@ -2,7 +2,7 @@ using Common.Application;
 
 namespace Inventory.Application.Locations.CreateLocation;
 
-/// <summary>Add a location, disabled, under the code another system knows it by (ADR-316).</summary>
+/// <summary>Add a location, disabled, under the code another system knows it by (ADR-317).</summary>
 /// <remarks><c>Rank</c> is nullable, so an omitted one is a field-keyed 400 (§10.5) rather than binding as 0.</remarks>
 public sealed record CreateLocationCommand(Guid CommandId, string Code, string Name, int? Rank)
     : ICommand<Result<Guid>>, IIdempotentCommand

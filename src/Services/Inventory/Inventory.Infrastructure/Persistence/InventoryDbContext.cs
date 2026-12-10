@@ -16,7 +16,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     /// <summary>One row per order (§3.2).</summary>
     public DbSet<Reservation> Reservations => Set<Reservation>();
 
-    /// <summary>The places stock is kept (ADR-316).</summary>
+    /// <summary>The places stock is kept (ADR-317).</summary>
     public DbSet<Location> Locations => Set<Location>();
 
     /// <summary>§9.4's outbox, on this context so the row enlists in the aggregate's transaction.</summary>

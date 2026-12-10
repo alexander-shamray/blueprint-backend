@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Inventory.Api.Tests;
 
-/// <summary>ADR-316's routes over HTTP, the registered pipeline and SQL Server.</summary>
+/// <summary>ADR-317's routes over HTTP, the registered pipeline and SQL Server.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class LocationEndpointsTests(ServiceFixture fixture) : IAsyncLifetime
 {

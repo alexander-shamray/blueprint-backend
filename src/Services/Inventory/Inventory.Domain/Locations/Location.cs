@@ -5,14 +5,14 @@ namespace Inventory.Domain.Locations;
 /// <summary>A place stock is kept, which an operator creates and gives the code another system knows it by.</summary>
 /// <remarks>
 /// Never removed. Created disabled, and nothing enables one yet: stock is still one pool per product, which the
-/// migration's one enabled location stands for (ADR-316). It raises nothing, since no other context reads it.
+/// migration's one enabled location stands for (ADR-317). It raises nothing, since no other context reads it.
 /// </remarks>
 public sealed class Location : AggregateRoot<LocationId>
 {
     public const int MaxCodeLength = 64;
     public const int MaxNameLength = 100;
 
-    /// <summary>The list is read in one response, so its size is bounded rather than paged (ADR-316).</summary>
+    /// <summary>The list is read in one response, so its size is bounded rather than paged (ADR-317).</summary>
     public const int MaxLocations = 1000;
 
     /// <summary>Unique and never changed, since another system finds the location by it.</summary>

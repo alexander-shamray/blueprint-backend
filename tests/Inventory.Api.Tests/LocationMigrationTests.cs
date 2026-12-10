@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Inventory.Api.Tests;
 
-/// <summary>ADR-316's first location, on a database of its own, since every reset truncates the collection's.</summary>
+/// <summary>ADR-317's first location, on a database of its own, since every reset truncates the collection's.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class LocationMigrationTests(ServiceFixture fixture)
 {

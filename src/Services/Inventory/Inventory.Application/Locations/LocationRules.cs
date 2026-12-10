@@ -9,7 +9,7 @@ namespace Inventory.Application.Locations;
 internal static class LocationRules
 {
     // No space at an end: another system finds the location by its code and may compare it exactly, where SQL
-    // Server's comparison takes 'A' and 'A ' as one code (ADR-316).
+    // Server's comparison takes 'A' and 'A ' as one code (ADR-317).
     public static void Code<T>(AbstractValidator<T> validator, Expression<Func<T, string?>> code) =>
         validator
             .RuleFor(code)

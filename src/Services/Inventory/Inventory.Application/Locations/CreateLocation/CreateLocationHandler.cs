@@ -3,7 +3,7 @@ using Inventory.Domain.Locations;
 
 namespace Inventory.Application.Locations.CreateLocation;
 
-/// <summary>Checks the bound and the code, and adds the location (ADR-316).</summary>
+/// <summary>Checks the bound and the code, and adds the location (ADR-317).</summary>
 public sealed class CreateLocationHandler(ILocationRepository locations)
     : ICommandHandler<CreateLocationCommand, Result<Guid>>
 {
