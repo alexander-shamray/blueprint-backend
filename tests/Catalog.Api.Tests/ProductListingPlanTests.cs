@@ -84,7 +84,7 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
     [InlineData(ProductSort.Name)]
     public void A_searched_page_s_batch_is_a_page_of_its_matches_however_many_a_common_word_finds(string sort)
     {
-        // ADR-308: every match once went to SQL Server; the batch is all that goes now, from the cursor on.
+        // ADR-308: only the batch goes to SQL Server, however many match, from the cursor on.
         DateTimeOffset at = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
         List<ProductMatch> matches =
         [
