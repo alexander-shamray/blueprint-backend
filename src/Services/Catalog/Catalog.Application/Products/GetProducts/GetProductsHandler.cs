@@ -38,15 +38,21 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
 
         """;
 
-    // The ids the search found drive the read (ADR-306): the hint fixes the join order, so each id is one seek on the
-    // key and only the rows found are sorted, where TOP's row goal would walk an ordering's index for a page of them,
-    // the whole table for a rare word.
+    // The ids the search found drive the read (ADR-306), in the order Seeks fixes.
     private const string Matched =
         """
         FROM OPENJSON(@Matches) j
-        INNER LOOP JOIN catalog.Products p
+        INNER JOIN catalog.Products p
             ON p.Id = CAST(j.value AS uniqueidentifier)
 
+        """;
+
+    // Each id one seek on the key and only the rows found sorted, where TOP's row goal would walk an ordering's index
+    // for a page of them, the whole table for a rare word.
+    private const string Seeks =
+        """
+
+        OPTION (FORCE ORDER, LOOP JOIN)
         """;
 
     private const string Filters =
@@ -98,13 +104,13 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
     private const string NewestOrder =
         """
 
-        ORDER BY p.PublishedAt DESC, p.Id DESC;
+        ORDER BY p.PublishedAt DESC, p.Id DESC
         """;
 
     private const string NameOrder =
         """
 
-        ORDER BY p.Name ASC, p.Id ASC;
+        ORDER BY p.Name ASC, p.Id ASC
         """;
 
     public async Task<CursorPage<ProductSummaryDto>> HandleAsync(GetProductsQuery query, CancellationToken ct)
@@ -166,8 +172,9 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         string seek = afterCursor ? byName ? NameSeek : NewestSeek : "";
         string order = byName ? NameOrder : NewestOrder;
         string read = Columns + (searched ? Matched : Listed) + Filters;
+        string hint = searched ? Seeks : "";
 
-        return inCategory ? Subtree + read + InSubtree + seek + order : read + seek + order;
+        return (inCategory ? Subtree + read + InSubtree : read) + seek + order + hint + ";";
     }
 
     // OPENJSON's array of the ids, spelled here since §4.2 keeps a serialiser out of this layer; a Guid needs no
