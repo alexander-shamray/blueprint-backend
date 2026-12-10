@@ -21,8 +21,8 @@ public sealed class Order : AggregateRoot<OrderId>
 
     public Money Total => _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + line.LineTotal);
 
-    // Null on an order older than the column, placed when every tolerance was zero (ADR-311), so its bound is its
-    // total; a stored copy, not a sum, since the bound is fixed at placement and lines may follow it (ADR-315).
+    // Null on an order older than the column, placed when every tolerance was zero (ADR-311), so the amount is its
+    // total; a stored copy, not a sum, since it is fixed at placement and lines may follow it (ADR-315).
     private decimal? _authorisationAmount;
 
     /// <summary>The most the customer was told they may be charged: each line at its upper bound (ADR-315).</summary>
@@ -32,7 +32,8 @@ public sealed class Order : AggregateRoot<OrderId>
     private decimal? _heldAmount;
 
     /// <summary>What Payments authorised for the order, which an amendment is judged against (ADR-315).</summary>
-    /// <remarks>Null until confirmed; a confirmation older than the column held the bound (ADR-311).</remarks>
+    /// <remarks>Null until confirmed; a confirmation older than the column was for the authorisation amount (ADR-311).
+    /// </remarks>
     public Money? HeldAmount =>
         _heldAmount is { } held ? Money.Of(held, _currency)
         : Status is OrderStatus.Confirmed or OrderStatus.Packed or OrderStatus.Shipped or OrderStatus.Delivered
@@ -155,7 +156,7 @@ public sealed class Order : AggregateRoot<OrderId>
     /// <param name="reference">The payment's reference at its provider.</param>
     /// <param name="now">The instant of the confirmation.</param>
     /// <param name="heldAmount">What Payments authorised; null from a saga older than the member, which asked for
-    /// the bound (ADR-315).</param>
+    /// the authorisation amount (ADR-315).</param>
     public void ConfirmPayment(PaymentReference reference, DateTimeOffset now, decimal? heldAmount = null)
     {
         EnsureStatus(OrderStatus.AwaitingPayment);

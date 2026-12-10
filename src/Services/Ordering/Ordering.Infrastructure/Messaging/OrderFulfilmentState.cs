@@ -17,7 +17,7 @@ public sealed class OrderFulfilmentState : SagaStateMachineInstance
     public decimal Total { get; set; }
 
     /// <summary>What <c>AuthorisePayment</c> asks for, each line at its upper bound (ADR-315).</summary>
-    /// <remarks>Null on an instance an older release started, which asks for <see cref="Total"/>, its bound then.
+    /// <remarks>Null on an instance an older release started, which asks for <see cref="Total"/>, its amount then.
     /// </remarks>
     public decimal? AuthorisationAmount { get; set; }
 
