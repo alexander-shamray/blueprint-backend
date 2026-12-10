@@ -150,6 +150,9 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasIndex(p => new { p.Category, p.Name, p.Id });
         builder.HasIndex(p => new { p.Seller, p.PublishedAt, p.Id });
 
+        // The seek of the search index's delta, which reads the rows whose version moved since its last read (ADR-306).
+        builder.HasIndex(p => p.Version);
+
         // ADR-283's rule, and the seek that finds a product by its external identifier.
         builder
             .HasIndex(p => new { p.Seller, p.ExternalId })

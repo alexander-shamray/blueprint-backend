@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Catalog.Application.Products.GetProduct;
+using Catalog.Application.Products.GetProducts;
 using Catalog.Domain.Categories;
 using Catalog.Domain.Products;
 using Catalog.Infrastructure.Caching;
@@ -7,6 +8,7 @@ using Catalog.Infrastructure.Messaging;
 using Catalog.Infrastructure.Observability;
 using Catalog.Infrastructure.Persistence;
 using Catalog.Infrastructure.ProductImages;
+using Catalog.Infrastructure.Search;
 using Common.Application;
 using Common.Contracts.Catalog.V1;
 using Common.Infrastructure.Idempotency;
@@ -110,6 +112,12 @@ public static class DependencyInjection
 
         // The one-product read's cache (§8.2), over the HybridCache the call above registers.
         services.AddSingleton<IProductReadCache, HybridProductReadCache>();
+
+        // The listing's search, one index per replica (ADR-306), read whole at start and brought up to date by each
+        // search.
+        services.AddSingleton<SqlProductSearch>();
+        services.AddSingleton<IProductSearch>(sp => sp.GetRequiredService<SqlProductSearch>());
+        services.AddHostedService<ProductSearchWarmUp>();
 
         // ADR-106's object store, left out of readiness: a store outage fails an image publish, or a gallery set
         // naming an upload (ADR-300), and nothing else.

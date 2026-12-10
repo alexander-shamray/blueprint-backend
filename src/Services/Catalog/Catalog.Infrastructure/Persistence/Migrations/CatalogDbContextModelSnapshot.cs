@@ -215,6 +215,8 @@ namespace Catalog.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Version");
+
                     b.HasIndex("Name", "Id");
 
                     b.HasIndex("PublishedAt", "Id");

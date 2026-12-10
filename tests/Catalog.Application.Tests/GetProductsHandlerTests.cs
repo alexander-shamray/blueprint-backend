@@ -168,7 +168,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
-    public async Task A_search_matches_anywhere_in_the_name_whatever_its_case()
+    public async Task A_search_matches_the_start_of_any_word_in_the_name_whatever_its_case()
     {
         await SeedAsync(
             ("Walnut desk lamp", Base),
@@ -181,20 +181,64 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
-    public async Task A_search_reads_the_like_wildcards_as_the_characters_they_are()
+    public async Task A_search_finds_a_name_through_a_typo_the_other_layout_and_the_other_script()
     {
-        // ADR-073: q is text to find, never a pattern, so % and _ and [ match only themselves.
+        // ADR-306: each of the three is a reading of one word, and the listing's sort still orders what they find.
         await SeedAsync(
-            ("100% wool", Base),
-            ("1000 wool", Base.AddMinutes(1)),
-            ("a_b", Base.AddMinutes(2)),
-            ("axb", Base.AddMinutes(3)),
-            ("[x]", Base.AddMinutes(4)),
-            ("x", Base.AddMinutes(5)));
+            ("Walnut desk lamp", Base),
+            ("Молоко 3,2%", Base.AddMinutes(1)),
+            ("Chair", Base.AddMinutes(2)));
 
-        (await QueryAsync(null, 20, q: "0%")).Items.Select(i => i.Name).ShouldBe(["100% wool"]);
-        (await QueryAsync(null, 20, q: "a_b")).Items.Select(i => i.Name).ShouldBe(["a_b"]);
-        (await QueryAsync(null, 20, q: "[x]")).Items.Select(i => i.Name).ShouldBe(["[x]"]);
+        (await QueryAsync(null, 20, q: "wlanut")).Items.Select(i => i.Name).ShouldBe(["Walnut desk lamp"]);
+        (await QueryAsync(null, 20, q: "vjkjrj")).Items.Select(i => i.Name).ShouldBe(["Молоко 3,2%"]);
+        (await QueryAsync(null, 20, q: "moloko")).Items.Select(i => i.Name).ShouldBe(["Молоко 3,2%"]);
+    }
+
+    [Fact]
+    public async Task A_search_finds_a_product_by_a_localised_name()
+    {
+        Product milk = Product.Publish(
+            "Milk",
+            null,
+            Money.Of(1m, "EUR"),
+            Base,
+            localisations: [new ProductLocalisation("ru", "Молоко", null)]);
+        await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            CatalogDbContext db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            db.Add(milk);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        CursorPage<ProductSummaryDto> page = await QueryAsync(null, 20, q: "молоко");
+
+        page.Items.ShouldHaveSingleItem().ProductId.ShouldBe(milk.Id.Value);
+    }
+
+    [Fact]
+    public async Task A_search_reads_a_rename_committed_before_it()
+    {
+        // The index is this replica's own and outlives each test, so a stale word would show here.
+        List<Product> seeded = await SeedAsync(("Walnut lamp", Base));
+        (await QueryAsync(null, 20, q: "walnut")).Items.ShouldHaveSingleItem();
+
+        await fixture.ExecuteAsync(
+            "UPDATE catalog.Products SET Name = N'Brass lamp' WHERE Id = {0}",
+            seeded[0].Id.Value);
+
+        (await QueryAsync(null, 20, q: "walnut")).Items.ShouldBeEmpty();
+        (await QueryAsync(null, 20, q: "brass")).Items.ShouldHaveSingleItem().Name.ShouldBe("Brass lamp");
+    }
+
+    [Fact]
+    public async Task A_search_with_no_word_in_it_finds_nothing()
+    {
+        await SeedAsync(("100% wool", Base));
+
+        CursorPage<ProductSummaryDto> page = await QueryAsync(null, 20, q: "%");
+
+        page.Items.ShouldBeEmpty();
+        page.NextCursor.ShouldBeNull();
     }
 
     [Fact]

@@ -12,7 +12,8 @@ namespace Catalog.Api.Tests;
 /// <summary>
 /// ADR-073's walk: each ordering reads its own index from the cursor and stops after <c>limit + 1</c> rows, so a
 /// page never scans and sorts the table; a category's page seeks a category index per node of its subtree and
-/// sorts only those rows (ADR-298); and a seller's own list seeks to its cursor.
+/// sorts only those rows (ADR-298); a searched page seeks the rows the search found (ADR-306); and a seller's own
+/// list seeks to its cursor.
 /// </summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class ProductListingPlanTests(ServiceFixture fixture)
@@ -37,7 +38,7 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
         string index,
         bool afterCursor)
     {
-        XElement[] plan = await PlanAsync(GetProductsHandler.Sql(sort, afterCursor, inCategory: false), afterCursor);
+        XElement[] plan = await PlanAsync(GetProductsHandler.Sql(sort, afterCursor, inCategory: false, searched: false), afterCursor);
 
         XElement read = Reads(plan).ShouldHaveSingleItem();
         IndexOf(read).ShouldBe(index);
@@ -55,13 +56,35 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
     [InlineData(ProductSort.Name, true)]
     public async Task A_category_s_page_seeks_a_category_index_with_no_lookup(string sort, bool afterCursor)
     {
-        XElement[] plan = await PlanAsync(GetProductsHandler.Sql(sort, afterCursor, inCategory: true), afterCursor);
+        XElement[] plan = await PlanAsync(GetProductsHandler.Sql(sort, afterCursor, inCategory: true, searched: false), afterCursor);
 
         // One read of the table, covered, so no lookup; the sort is of the subtree's rows, not the catalogue's. Across
         // more than one category neither index is in the page's order, so either covered one is the optimiser's.
         XElement read = Reads(plan).ShouldHaveSingleItem();
         IndexOf(read).ShouldBeOneOf("[IX_Products_CategoryId_PublishedAt_Id]", "[IX_Products_CategoryId_Name_Id]");
         ((string)read.Attribute("PhysicalOp")!).ShouldBe("Index Seek");
+    }
+
+    [Theory]
+    [InlineData(ProductSort.Newest, false, false)]
+    [InlineData(ProductSort.Newest, true, false)]
+    [InlineData(ProductSort.Name, false, false)]
+    [InlineData(ProductSort.Name, true, false)]
+    [InlineData(ProductSort.Newest, true, true)]
+    [InlineData(ProductSort.Name, true, true)]
+    public async Task A_searched_page_seeks_the_rows_the_search_found_and_walks_no_ordering(
+        string sort,
+        bool afterCursor,
+        bool inCategory)
+    {
+        XElement[] plan = await PlanAsync(
+            GetProductsHandler.Sql(sort, afterCursor, inCategory, searched: true),
+            afterCursor);
+
+        // A walk of an ordering's index would read until a page of matches, the whole table for a rare word.
+        XElement read = Reads(plan).ShouldHaveSingleItem();
+        IndexOf(read).ShouldStartWith("[PK_Products");
+        ((string)read.Attribute("PhysicalOp")!).ShouldBe("Clustered Index Seek");
     }
 
     [Theory]
@@ -158,6 +181,20 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
             after = (reader.GetDateTimeOffset(0), reader.GetString(1), reader.GetGuid(2));
         }
 
+        // Three of the seeded rows, as the search's ids arrive: one JSON array of them.
+        string matches;
+        await using (SqlCommand found = new(
+            """
+            SELECT N'[' + STRING_AGG(N'"' + CAST(Id AS nvarchar(36)) + N'"', N',') + N']'
+            FROM (SELECT TOP (3) Id FROM catalog.Products WHERE SellerId = @Seller ORDER BY Id) s;
+            """,
+            connection,
+            transaction))
+        {
+            found.Parameters.Add(new SqlParameter("@Seller", SqlDbType.UniqueIdentifier) { Value = seller });
+            matches = (string)(await found.ExecuteScalarAsync(ct))!;
+        }
+
         await using (SqlCommand on = new("SET STATISTICS XML ON;", connection, transaction))
             await on.ExecuteNonQueryAsync(ct);
 
@@ -169,7 +206,7 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
         SqlParameter[] parameters =
         [
             new("@Take", SqlDbType.Int) { Value = 21 },
-            new("@Pattern", SqlDbType.NVarChar, 4000) { Value = DBNull.Value },
+            new("@Matches", SqlDbType.NVarChar, 4000) { Value = matches },
             new("@SellerId", SqlDbType.UniqueIdentifier) { Value = seller },
             new("@Category", SqlDbType.UniqueIdentifier) { Value = parent },
             new("@AfterId", SqlDbType.UniqueIdentifier) { Value = (object?)after?.Id ?? DBNull.Value },

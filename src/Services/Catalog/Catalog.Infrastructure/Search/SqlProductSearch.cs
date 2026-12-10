@@ -1,0 +1,92 @@
+using System.Data;
+using Catalog.Application.Products.GetProducts;
+using Common.Application;
+using Dapper;
+
+namespace Catalog.Infrastructure.Search;
+
+/// <summary>
+/// ADR-306's search over this replica's <see cref="ProductSearchIndex"/>, which each search first brings up to date
+/// with the products whose row version moved since the last read, below any transaction still open.
+/// </summary>
+public sealed class SqlProductSearch(IDbConnectionFactory connections) : IProductSearch, IDisposable
+{
+    // The window is [Since, Upper): MIN_ACTIVE_ROWVERSION is the least an open transaction may yet commit, so a row
+    // below it is final and one at or above it is the next read's. A listed product's rename moves its row through
+    // ADR-075's stamp (ADR-304), a draft's at its publication, and a product is withdrawn, never deleted (ADR-074).
+    internal const string Delta =
+        """
+        DECLARE @Upper bigint = CAST(MIN_ACTIVE_ROWVERSION() AS bigint);
+
+        SELECT
+            Id            = p.Id,
+            Listed        = CAST(CASE WHEN p.WithdrawnAt IS NULL AND p.Status = 'Published' THEN 1 ELSE 0 END AS bit),
+            Name          = p.Name,
+            LocalisedName = l.Name
+        FROM catalog.Products p
+        LEFT JOIN catalog.ProductLocalisations l
+            ON l.ProductId = p.Id
+        WHERE p.Version >= CAST(@Since AS binary(8))
+            AND p.Version < CAST(@Upper AS binary(8));
+
+        SELECT @Upper;
+        """;
+
+    private readonly ProductSearchIndex _index = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private long _begun;
+    private long _finished;
+    private long _since;
+
+    /// <summary>How many products this replica's index holds.</summary>
+    public int Count => _index.Count;
+
+    public async Task<IReadOnlyCollection<Guid>> FindAsync(string search, CancellationToken ct)
+    {
+        await RefreshAsync(ct);
+        return _index.Find(search);
+    }
+
+    /// <summary>Reads what changed since the last read, unless one begun after this call has finished.</summary>
+    /// <remarks>The first read is the whole catalogue, which <see cref="ProductSearchWarmUp"/> takes.</remarks>
+    public async Task RefreshAsync(CancellationToken ct)
+    {
+        long arrived = Volatile.Read(ref _begun);
+        await _gate.WaitAsync(ct);
+        try
+        {
+            if (_finished > arrived)
+                return;
+
+            long read = Interlocked.Increment(ref _begun);
+            using IDbConnection connection = connections.Create();
+            using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
+                new CommandDefinition(Delta, new { Since = _since }, cancellationToken: ct));
+            List<Row> rows = [.. await grid.ReadAsync<Row>()];
+            long upper = await grid.ReadSingleAsync<long>();
+
+            _index.Apply(
+                rows
+                    .GroupBy(r => r.Id)
+                    .Select(g => new ProductNames(
+                        g.Key,
+                        g.First().Listed,
+                        [g.First().Name, .. g.Select(r => r.LocalisedName).OfType<string>()])));
+            _since = upper;
+            _finished = read;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _gate.Dispose();
+    }
+
+    // In the statement's column order, for Dapper's positional mapping.
+    private sealed record Row(Guid Id, bool Listed, string Name, string? LocalisedName);
+}

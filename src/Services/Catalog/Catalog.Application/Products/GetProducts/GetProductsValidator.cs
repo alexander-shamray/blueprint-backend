@@ -6,7 +6,7 @@ namespace Catalog.Application.Products.GetProducts;
 /// <summary>ADR-073's and ADR-298's bounds on the listing, §10.5's field-keyed 400 before the handler reads.</summary>
 public sealed class GetProductsValidator : AbstractValidator<GetProductsQuery>
 {
-    /// <summary>A published name's own ceiling, since a longer search can match no product.</summary>
+    /// <summary>A published name's own ceiling, which bounds what one search spells (ADR-306).</summary>
     public const int MaxSearchLength = PublishProductValidator.MaxNameLength;
 
     public GetProductsValidator()

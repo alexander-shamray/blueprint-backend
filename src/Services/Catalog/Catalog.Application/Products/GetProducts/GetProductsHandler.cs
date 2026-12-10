@@ -7,10 +7,10 @@ namespace Catalog.Application.Products.GetProducts;
 
 /// <summary>
 /// §6.5's read side over the write tables with Inventory's projected level (§6.1, §3.2), a keyset seek per ordering
-/// tied on <c>Id</c>, narrowed by ADR-073's search and ADR-298's category, with no withdrawn product or draft
+/// tied on <c>Id</c>, narrowed by ADR-306's search and ADR-298's category, with no withdrawn product or draft
 /// (ADR-074, ADR-292); each row carries its price per kilogram or litre (ADR-295, ADR-298).
 /// </summary>
-public sealed class GetProductsHandler(IDbConnectionFactory connections)
+public sealed class GetProductsHandler(IDbConnectionFactory connections, IProductSearch products)
     : IQueryHandler<GetProductsQuery, CursorPage<ProductSummaryDto>>
 {
     /// <summary>The list's ceiling (§6.5): a larger <c>limit</c> is clamped to it, never refused.</summary>
@@ -29,12 +29,32 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections)
             Unit              = p.Unit,
             NetContentAmount  = p.NetContentAmount,
             NetContentUnit    = p.NetContentUnit
+
+        """;
+
+    private const string Listed =
+        """
         FROM catalog.Products p
+
+        """;
+
+    // The ids the search found drive the read (ADR-306): the hint fixes the join order, so each id is one seek on the
+    // key and only the rows found are sorted, where TOP's row goal would walk an ordering's index for a page of them,
+    // the whole table for a rare word.
+    private const string Matched =
+        """
+        FROM OPENJSON(@Matches) j
+        INNER LOOP JOIN catalog.Products p
+            ON p.Id = CAST(j.value AS uniqueidentifier)
+
+        """;
+
+    private const string Filters =
+        """
         LEFT JOIN catalog.StockLevels s
             ON s.ProductId = p.Id
         WHERE p.WithdrawnAt IS NULL
             AND p.Status = 'Published'
-            AND (@Pattern IS NULL OR p.Name LIKE @Pattern ESCAPE '\')
         """;
 
     // The category and every one under it; Category.MaxLevels keeps the recursion inside SQL Server's default limit.
@@ -95,16 +115,21 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections)
 
         // GetProductsValidator has refused a readable cursor minted under another query, so one read here is ours.
         ProductCursor? after = ProductCursor.Decode(query.Cursor);
+
+        IReadOnlyCollection<Guid>? matches = search is null ? null : await products.FindAsync(search, ct);
+        if (matches is { Count: 0 })
+            return new CursorPage<ProductSummaryDto>([], null);
+
         using IDbConnection connection = connections.Create();
 
         // One extra row says whether a next page exists, without a COUNT(*).
         List<ProductSummaryDto> rows = (await connection.QueryAsync<ProductSummaryDto>(
             new CommandDefinition(
-                Sql(sort, after is not null, query.Category is not null),
+                Sql(sort, after is not null, query.Category is not null, matches is not null),
                 new
                 {
                     Take = limit + 1,
-                    Pattern = Pattern(search),
+                    Matches = matches is null ? null : Json(matches),
                     query.Category,
                     AfterPublishedAt = after?.PublishedAt,
                     AfterName = after?.Name,
@@ -135,24 +160,22 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections)
 
     // Each page has a statement of its own: an "@After IS NULL OR" predicate cannot seek, so a cursor's page
     // would walk the index from its end rather than from the cursor (ADR-179).
-    internal static string Sql(string sort, bool afterCursor, bool inCategory)
+    internal static string Sql(string sort, bool afterCursor, bool inCategory, bool searched)
     {
         bool byName = sort == ProductSort.Name;
         string seek = afterCursor ? byName ? NameSeek : NewestSeek : "";
         string order = byName ? NameOrder : NewestOrder;
+        string read = Columns + (searched ? Matched : Listed) + Filters;
 
-        return inCategory ? Subtree + Columns + InSubtree + seek + order : Columns + seek + order;
+        return inCategory ? Subtree + read + InSubtree + seek + order : read + seek + order;
     }
+
+    // OPENJSON's array of the ids, spelled here since §4.2 keeps a serialiser out of this layer; a Guid needs no
+    // escaping, and the caller has answered an empty match without this statement.
+    private static string Json(IReadOnlyCollection<Guid> ids) => "[\"" + string.Join("\",\"", ids) + "\"]";
 
     private static ProductCursor Next(string sort, string? search, Guid? category, ProductSummaryDto last) =>
         sort == ProductSort.Name
             ? ProductCursor.ForName(search, category, last.Name, last.ProductId)
             : ProductCursor.ForNewest(search, category, last.PublishedAt, last.ProductId);
-
-    // A contains-match on text the caller typed, never a pattern the caller wrote: each LIKE metacharacter is
-    // escaped, the escape character first so the ones added after it are not escaped twice.
-    private static string? Pattern(string? search) =>
-        search is null
-            ? null
-            : "%" + search.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_").Replace("[", @"\[") + "%";
 }
