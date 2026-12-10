@@ -1725,7 +1725,7 @@ def check_alert_rerun(alert_text: str) -> list[str]:
 
 # A managed workflow a harness sync has yet to bring, by its name and the file it arrives as: watched ahead,
 # so `main` is watched whole before that sync lands and after it (ADR-310).
-AWAITED_WORKFLOWS = {"Cache cleanup": "cache-cleanup.yml"}
+AWAITED_WORKFLOWS: dict[str, str] = {}
 
 
 def is_awaited(root: Path, name: str) -> bool:
