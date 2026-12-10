@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Web.Bff.Orders;
 using Xunit;
+using MessagingRegistration = Web.Bff.Messaging.DependencyInjection;
 
 namespace Web.Bff.Tests;
 
@@ -32,7 +33,7 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         await fixture.DeliverAsync(OrderEvents.Placed(second, _buyer, At.AddMinutes(1)));
         await fixture.DeliverAsync(OrderEvents.Placed(theirs, Guid.CreateVersion7(), At.AddMinutes(2)));
 
-        CursorPage<OrderSummary> page = await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, Ct);
+        CursorPage<OrderSummary> page = await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, locale: null, Ct);
 
         page.Items.Select(o => o.OrderId).ShouldBe([second, first], "newest first by FirstSeenAt (spec, section 1)");
         page.NextCursor.ShouldBeNull();
@@ -44,8 +45,8 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         Guid unowned = Guid.CreateVersion7();
         await fixture.DeliverAsync(OrderEvents.Authorised(unowned, At));
 
-        (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, Ct)).Items.ShouldBeEmpty();
-        (await Reader.FindAsync(_buyer, unowned, Ct)).Error.ShouldBe(OrderReadErrors.NotFound);
+        (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, locale: null, Ct)).Items.ShouldBeEmpty();
+        (await Reader.FindAsync(_buyer, unowned, locale: null, Ct)).Error.ShouldBe(OrderReadErrors.NotFound);
     }
 
     [Fact]
@@ -54,8 +55,8 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         Guid theirs = Guid.CreateVersion7();
         await fixture.DeliverAsync(OrderEvents.Placed(theirs, Guid.CreateVersion7(), At));
 
-        Result<OrderDetail> owned = await Reader.FindAsync(_buyer, theirs, Ct);
-        Result<OrderDetail> unknown = await Reader.FindAsync(_buyer, Guid.CreateVersion7(), Ct);
+        Result<OrderDetail> owned = await Reader.FindAsync(_buyer, theirs, locale: null, Ct);
+        Result<OrderDetail> unknown = await Reader.FindAsync(_buyer, Guid.CreateVersion7(), locale: null, Ct);
 
         owned.Error.ShouldBe(OrderReadErrors.NotFound, "403 would confirm the order exists (§10.7)");
         unknown.Error.ShouldBe(owned.Error);
@@ -72,8 +73,8 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         // The handlers stamp FirstSeenAt from the clock; forcing a tie is the case the id tiebreaker exists for.
         await fixture.ExecuteAsync("UPDATE bff.Orders SET FirstSeenAt = {0} WHERE OrderId IN ({1}, {2})", At, a, b);
 
-        CursorPage<OrderSummary> first = await Reader.ListAsync(_buyer, null, 1, Ct);
-        CursorPage<OrderSummary> second = await Reader.ListAsync(_buyer, first.NextCursor, 1, Ct);
+        CursorPage<OrderSummary> first = await Reader.ListAsync(_buyer, null, 1, locale: null, Ct);
+        CursorPage<OrderSummary> second = await Reader.ListAsync(_buyer, first.NextCursor, 1, locale: null, Ct);
 
         first.NextCursor.ShouldNotBeNull();
         second.NextCursor.ShouldBeNull();
@@ -87,7 +88,8 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         await fixture.DeliverAsync(OrderEvents.Published(OrderEvents.Lamp, "Walnut desk lamp", At));
         await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
 
-        OrderSummary listed = (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, Ct)).Items.Single();
+        OrderSummary listed =
+            (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, locale: null, Ct)).Items.Single();
 
         listed.Total.ShouldBe(new Money(OrderEvents.Total, OrderEvents.Currency));
         OrderLineSummary line = listed.Lines.ShouldHaveSingleItem();
@@ -111,7 +113,8 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
                 Lines = [new PlacedLine(newerProduct, 2, 7m), new PlacedLine(olderProduct, 4, 9m)]
             });
 
-        IReadOnlyList<OrderSummary> items = (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, Ct)).Items;
+        IReadOnlyList<OrderSummary> items =
+            (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, locale: null, Ct)).Items;
 
         items.Select(o => o.OrderId).ShouldBe([newer, older]);
         items[0].Lines.Select(l => l.ProductId).ShouldBe([newerProduct, olderProduct]);
@@ -124,7 +127,37 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         Guid order = Guid.CreateVersion7();
         await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
 
-        (await Reader.FindAsync(_buyer, order, Ct)).Value.Lines.ShouldHaveSingleItem().ProductName.ShouldBeNull();
+        (await Reader.FindAsync(_buyer, order, locale: null, Ct))
+            .Value.Lines.ShouldHaveSingleItem().ProductName.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("de-AT", "Eichen-Schreibtischlampe (AT)")]
+    [InlineData("de-CH", "Eichen-Schreibtischlampe")]
+    [InlineData("fr", "Oak desk lamp")]
+    [InlineData(null, "Oak desk lamp")]
+    public async Task A_line_reads_the_caller_s_locale_s_name_else_its_language_s_else_the_product_s_own(
+        string? locale,
+        string expected)
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.DeliverAsync(
+            OrderEvents.Renamed(
+                OrderEvents.Lamp,
+                "Oak desk lamp",
+                At,
+                new Dictionary<string, string>
+                {
+                    ["de"] = "Eichen-Schreibtischlampe",
+                    ["de-AT"] = "Eichen-Schreibtischlampe (AT)"
+                }),
+            MessagingRegistration.ProductNamesQueue);
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+
+        (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, locale, Ct))
+            .Items.Single().Lines.ShouldHaveSingleItem().ProductName.ShouldBe(expected);
+        (await Reader.FindAsync(_buyer, order, locale, Ct))
+            .Value.Lines.ShouldHaveSingleItem().ProductName.ShouldBe(expected);
     }
 
     [Fact]
@@ -133,7 +166,8 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         Guid order = Guid.CreateVersion7();
         await fixture.DeliverAsync(OrderEvents.Cancelled(order, _buyer, At));
 
-        OrderSummary listed = (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, Ct)).Items.Single();
+        OrderSummary listed =
+            (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, locale: null, Ct)).Items.Single();
 
         listed.Status.ShouldBe(BuyerStatuses.Cancelled);
         listed.Total.ShouldBeNull();
@@ -149,7 +183,7 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         await fixture.DeliverAsync(OrderEvents.Confirmed(order, _buyer, At.AddSeconds(6)));
         await fixture.DeliverAsync(OrderEvents.Dispatched(order, At.AddDays(1)));
 
-        OrderDetail detail = (await Reader.FindAsync(_buyer, order, Ct)).Value;
+        OrderDetail detail = (await Reader.FindAsync(_buyer, order, locale: null, Ct)).Value;
 
         detail.Status.ShouldBe(BuyerStatuses.Dispatched);
         detail.Payment.ShouldBe(
@@ -168,9 +202,10 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         Guid order = Guid.CreateVersion7();
         await fixture.DeliverAsync(OrderEvents.PlacedV2(order, _buyer, At, quantity: 1.25m));
 
-        (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, Ct))
+        (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, locale: null, Ct))
             .Items.ShouldHaveSingleItem().Lines.ShouldHaveSingleItem();
-        (await Reader.FindAsync(_buyer, order, Ct)).Value.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(1.25m);
+        (await Reader.FindAsync(_buyer, order, locale: null, Ct))
+            .Value.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(1.25m);
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
