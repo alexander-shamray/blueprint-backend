@@ -61,6 +61,9 @@ public sealed class QuoteEndpointTests : IAsyncLifetime
         quote.Total.ShouldBe(220.48m);
         quote.Unpriced.ShouldBeEmpty();
 
+        // No product here has a tolerance, so the most the order may be charged is its total (ADR-316).
+        quote.AuthorisationAmount.ShouldBe(quote.Total);
+
         // The unit price too, as a cart shows it beside the line total.
         QuoteLine chair = quote.Lines.Single(line => line.ProductId == Chair);
         chair.Amount.ShouldBe(49.99m);
@@ -83,6 +86,39 @@ public sealed class QuoteEndpointTests : IAsyncLifetime
         line.QuantityStep.ShouldBe(0.25m);
         line.Quantity.ShouldBe(1.75m);
         line.LineTotal.ShouldBe(21.70m);
+    }
+
+    [Fact]
+    public async Task A_product_with_a_tolerance_is_quoted_up_to_each_lines_upper_bound()
+    {
+        _catalog.Prices[Chair] = ("Cheese", 12.40m, "GBP");
+        _catalog.Units[Chair] = ("KGM", "0.250");
+        _catalog.Tolerances[Chair] = "0.1234";
+        using HttpClient client = Caller();
+
+        QuoteResponse? quote =
+            await client.Quote("GBP", TestContext.Current.CancellationToken, (Chair, 1.75m), (Desk, 1));
+
+        // 1.75 kg raised by 0.1234 is 1.96595, cut to 1.965 and not rounded to 1.966, whose 24.38 would be more
+        // than the tolerance allows; the desk, with none, is held at its line total (ADR-315).
+        quote.ShouldNotBeNull();
+        quote.Total.ShouldBe(21.70m + 120.50m);
+        quote.AuthorisationAmount.ShouldBe(24.37m + 120.50m);
+    }
+
+    [Theory]
+    [InlineData("-0.1")]
+    [InlineData("1.5")]
+    [InlineData("a little")]
+    public async Task A_tolerance_Catalog_should_never_send_is_a_contract_violation_not_a_refusal(string tolerance)
+    {
+        _catalog.Tolerances[Chair] = tolerance;
+        using HttpClient client = Caller();
+
+        using HttpResponseMessage response =
+            await client.PostQuote("GBP", TestContext.Current.CancellationToken, (Chair, 1));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
     }
 
     [Fact]

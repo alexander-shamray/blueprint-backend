@@ -52,6 +52,7 @@ public static class CheckoutEndpoints
                     List<QuoteLine> lines = new(reply.Price.Count);
                     List<OffStepLine> offStep = [];
                     List<Guid> costless = [];
+                    decimal authorisationAmount = 0m;
 
                     // The reply is checked against the question rather than trusted to have answered it (§9.7).
                     HashSet<Guid> outstanding = [.. requested];
@@ -104,6 +105,7 @@ public static class CheckoutEndpoints
                         // Absent is a Catalog older than the fields, whose every product is a piece (pricing.proto).
                         string unit = price.HasUnit ? price.Unit : UnitsOfMeasure.Piece;
                         decimal step = price.HasQuantityStep ? StepOf(price) : 1m;
+                        decimal tolerance = price.HasQuantityTolerance ? ToleranceOf(price) : 0m;
 
                         // Each requested line, as PlaceOrder judges them, so the quote refuses what the order will.
                         if (request.Lines.Any(line => line.ProductId == pricedProduct && line.Quantity % step != 0))
@@ -112,6 +114,12 @@ public static class CheckoutEndpoints
                         // Keyed by the id the reply named, never by position: Catalog may answer in any order.
                         decimal quantity = quantities[pricedProduct];
                         decimal lineTotal = LineAmount.Of(amount, quantity, request.Currency);
+
+                        // The merged quantity's bound, as PlaceOrder fixes it, so "up to" is the order's (ADR-316).
+                        authorisationAmount += LineAmount.Of(
+                            amount,
+                            UnitsOfMeasure.UpperBound(quantity, tolerance, unit),
+                            request.Currency);
 
                         if (amount > 0 && lineTotal == 0)
                             costless.Add(pricedProduct);
@@ -162,6 +170,7 @@ public static class CheckoutEndpoints
                             request.Currency.ToUpperInvariant(),
                             lines,
                             lines.Sum(line => line.LineTotal),
+                            authorisationAmount,
                             [.. requested.Where(id => !priced.Contains(id))]));
                 })
             // Prices a basket and writes nothing (§9.7).
@@ -185,6 +194,24 @@ public static class CheckoutEndpoints
         }
 
         return step;
+    }
+
+    /// <summary>The tolerance as pricing.proto writes it; one outside zero to one is a contract violation.</summary>
+    private static decimal ToleranceOf(ProductPrice price)
+    {
+        if (!decimal.TryParse(
+                price.QuantityTolerance,
+                NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture,
+                out decimal tolerance)
+            || tolerance > 1)
+        {
+            throw new InvalidOperationException(
+                $"Catalog answered '{price.QuantityTolerance}' as the quantity tolerance of product " +
+                $"{price.ProductId}, which is not the fraction from zero to one pricing.proto specifies.");
+        }
+
+        return tolerance;
     }
 
     /// <summary>A product the request asked for in a quantity off its step, and the step it is sold in.</summary>
