@@ -33,8 +33,7 @@ internal sealed partial class SmtpMailChannel(
 
     private static readonly ParserOptions StrictAddresses = new()
     {
-        AddressParserComplianceMode = RfcComplianceMode.Strict,
-        AllowAddressesWithoutDomain = false
+        AddressParserComplianceMode = RfcComplianceMode.Strict
     };
 
     /// <summary>The enhanced statuses of the recipient's address or mailbox, as subject.detail.</summary>
