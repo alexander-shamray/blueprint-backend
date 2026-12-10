@@ -1,3 +1,4 @@
+using System.Globalization;
 using Catalog.Application.Products.PublishProduct;
 using Catalog.Domain.Products;
 using Common.Application;
@@ -108,6 +109,26 @@ public class PublishProductValidatorTests
             .IsValid.ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData("KGM", "0.1")]
+    [InlineData("KGM", "0.005")]
+    [InlineData("C62", "6")]
+    [InlineData("GRM", "999")]
+    public void A_listed_unit_and_a_step_within_its_precision_are_valid(string unit, string step)
+    {
+        Validator
+            .Validate(Valid() with { Unit = unit, QuantityStep = decimal.Parse(step, CultureInfo.InvariantCulture) })
+            .IsValid.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_step_with_no_unit_is_judged_as_a_piece()
+    {
+        Validator
+            .Validate(Valid() with { QuantityStep = 0.5m })
+            .Errors.ShouldContain(e => e.PropertyName == nameof(PublishProductCommand.QuantityStep));
+    }
+
     public static TheoryData<string, PublishProductCommand> Invalid() => new()
     {
         // An omitted CommandId binds as Guid.Empty, one shared idempotency key rather than an absent one (§8.5).
@@ -142,11 +163,17 @@ public class PublishProductValidatorTests
         // Matches alone skips null — the rule needs NotEmpty for a JSON
         // "currency": null to stay a 400 rather than a DomainException.
         { nameof(PublishProductCommand.Currency), Valid() with { Currency = null! } },
-        // Product.Publish admits each of these, and no order contract can carry what would be ordered (ADR-268).
-        { nameof(PublishProductCommand.Unit), Valid() with { Unit = "KGM" } },
-        { nameof(PublishProductCommand.QuantityStep), Valid() with { QuantityStep = 2m } },
-        { nameof(PublishProductCommand.QuantityTolerance), Valid() with { QuantityTolerance = 0.1m } },
+        // Product.Publish refuses each as a bug, so each is a 400 here first (ADR-268).
         { nameof(PublishProductCommand.Unit), Valid() with { Unit = "" } },
+        { nameof(PublishProductCommand.Unit), Valid() with { Unit = "kgm" } },
+        { nameof(PublishProductCommand.QuantityStep), Valid() with { QuantityStep = 0m } },
+        { nameof(PublishProductCommand.QuantityStep), Valid() with { QuantityStep = -1m } },
+        { nameof(PublishProductCommand.QuantityStep), Valid() with { Unit = "KGM", QuantityStep = 0.0005m } },
+        { nameof(PublishProductCommand.QuantityStep), Valid() with { Unit = "C62", QuantityStep = 1.5m } },
+        // Past OrderLimits.MaxQuantity no order could carry one step of it (ADR-311).
+        { nameof(PublishProductCommand.QuantityStep), Valid() with { QuantityStep = 1000m } },
+        // Until an order holds a line's upper bound (ADR-311).
+        { nameof(PublishProductCommand.QuantityTolerance), Valid() with { QuantityTolerance = 0.1m } },
         { nameof(PublishProductCommand.Description), Valid() with { Description = " " } },
         { nameof(PublishProductCommand.Description), Valid() with { Description = "Walnut\u200Bdesk" } },
         {
