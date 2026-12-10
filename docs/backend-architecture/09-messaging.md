@@ -3398,7 +3398,10 @@ stock from Inventory inside a turn, which runs off the request that started it
 ADR-052 also has a Notifications worker read a
 mailbox from Keycloak's admin API on the same terms, which reaches no service
 of the platform at all, and only a verified one
-([ADR-086](adr/ADR-086-an-unverified-email-is-no-contact.md)). The fan-out
+([ADR-086](adr/ADR-086-an-unverified-email-is-no-contact.md)), or a verified
+number alone while an SMS provider is named
+([ADR-313](adr/ADR-313-a-proved-number-is-a-contact-alone-while-an-sms-provider-is-named-2506-amending-adr-052-adr-086-and-adr-270.md)).
+The fan-out
 allowance is stated because it is the rule a reviewer needs.
 
 That said, fan-out is not free — each additional call adds a failure mode and

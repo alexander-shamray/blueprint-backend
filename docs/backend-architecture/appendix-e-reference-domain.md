@@ -1098,7 +1098,10 @@ preferences carry the caller's own token and no client credentials
 [ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)). The two worker reads of the address and the contact are
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s,
 the contact only for a verified email
-([ADR-086](adr/ADR-086-an-unverified-email-is-no-contact.md)), and they spend
+([ADR-086](adr/ADR-086-an-unverified-email-is-no-contact.md)) or, while an
+SMS provider is named, a verified number
+([ADR-313](adr/ADR-313-a-proved-number-is-a-contact-alone-while-an-sms-provider-is-named-2506-amending-adr-052-adr-086-and-adr-270.md)),
+and they spend
 no hop of the budget. Shipping cannot function without a delivery address, and
 `OrderConfirmed` carries none
 ([ADR-035](adr/ADR-035-an-integration-event-carries-identifiers-not-personal-data.md)),
