@@ -70,6 +70,31 @@ public class EndpointSecurityTests(HostSmokeTests.UnreachableInfrastructureFacto
     }
 
     [Fact]
+    public async Task Forged_identity_headers_do_not_authenticate_on_any_location_route()
+    {
+        using HttpClient client = factory.CreateClient();
+        var location = Guid.CreateVersion7();
+
+        HttpRequestMessage[] requests =
+        [
+            new(HttpMethod.Get, "/v1/inventory/locations"),
+            new(HttpMethod.Post, "/v1/inventory/locations"),
+            new(HttpMethod.Put, $"/v1/inventory/locations/{location}/name"),
+            new(HttpMethod.Put, $"/v1/inventory/locations/{location}/rank")
+        ];
+
+        foreach (HttpRequestMessage request in requests)
+        {
+            request.Headers.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
+            request.Headers.Add(TestAuthHandler.PermissionsHeader, InventoryPermissions.Admin);
+
+            HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+            response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized, request.RequestUri!.ToString());
+        }
+    }
+
+    [Fact]
     public async Task The_liveness_probe_still_answers_without_a_token()
     {
         // Keeps the tests above from passing on a host that refuses everything.

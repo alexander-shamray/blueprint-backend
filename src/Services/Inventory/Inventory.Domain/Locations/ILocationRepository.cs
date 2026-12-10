@@ -1,0 +1,16 @@
+namespace Inventory.Domain.Locations;
+
+/// <summary>Collection-like access to the aggregate root, one per aggregate (§5.6).</summary>
+/// <remarks>Writes load through here; the list is read through Dapper, never here (§6.5).</remarks>
+public interface ILocationRepository
+{
+    Task<Location?> GetAsync(LocationId id, CancellationToken ct);
+
+    void Add(Location location);
+
+    /// <summary>How many locations there are, held against a second writer until the transaction ends.</summary>
+    Task<int> CountAsync(CancellationToken ct);
+
+    /// <summary>Whether a location has the code, in the column's collation, held as the count is.</summary>
+    Task<bool> IsCodeTakenAsync(string code, CancellationToken ct);
+}
