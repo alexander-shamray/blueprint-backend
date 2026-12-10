@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Shipping.V1;
 using Notifications.Application.Intake;
@@ -7,7 +8,6 @@ using Notifications.Application.Privacy;
 using Notifications.Application.Rendering;
 using Shouldly;
 using Xunit;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Notifications.Application.Tests;
 
@@ -25,70 +25,6 @@ public class IntakeMappingTests
     public async Task OrderPlaced_owes_order_placed_with_its_total_and_names_the_customer()
     {
         OrderPlaced placed = new()
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = Guid.CreateVersion7(),
-            OccurredAt = At,
-            OrderId = Guid.CreateVersion7(),
-            CustomerId = Guid.CreateVersion7(),
-            TotalAmount = 12345.60m,
-            Currency = "KZT",
-            Lines = []
-        };
-
-        await new OrderPlacedHandler(Intake()).HandleAsync(placed, TestContext.Current.CancellationToken);
-
-        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(
-            new RecordNotificationCommand(
-                placed.MessageId,
-                placed.CorrelationId,
-                TemplateKeys.OrderPlaced,
-                new NotificationParameters
-                {
-                    OrderId = placed.OrderId,
-                    OccurredAt = At,
-                    Amount = 12345.60m,
-                    Currency = "KZT"
-                },
-                new OrderFact(placed.CustomerId, Cancellation: null)));
-    }
-
-    [Fact]
-    public async Task OrderConfirmed_owes_order_confirmed_with_its_total_and_names_the_customer()
-    {
-        OrderConfirmed confirmed = new()
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = Guid.CreateVersion7(),
-            OccurredAt = At,
-            OrderId = Guid.CreateVersion7(),
-            CustomerId = Guid.CreateVersion7(),
-            TotalAmount = 99.5m,
-            Currency = "GBP",
-            Lines = []
-        };
-
-        await new OrderConfirmedHandler(Intake()).HandleAsync(confirmed, TestContext.Current.CancellationToken);
-
-        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(
-            new RecordNotificationCommand(
-                confirmed.MessageId,
-                confirmed.CorrelationId,
-                TemplateKeys.OrderConfirmed,
-                new NotificationParameters
-                {
-                    OrderId = confirmed.OrderId,
-                    OccurredAt = At,
-                    Amount = 99.5m,
-                    Currency = "GBP"
-                },
-                new OrderFact(confirmed.CustomerId, Cancellation: null)));
-    }
-
-    [Fact]
-    public async Task Version_2_of_OrderPlaced_owes_the_same_notice()
-    {
-        V2.OrderPlaced placed = new()
         {
             MessageId = Guid.CreateVersion7(),
             CorrelationId = Guid.CreateVersion7(),
@@ -120,9 +56,9 @@ public class IntakeMappingTests
     }
 
     [Fact]
-    public async Task Version_2_of_OrderConfirmed_owes_the_same_notice()
+    public async Task OrderConfirmed_owes_order_confirmed_with_its_total_and_names_the_customer()
     {
-        V2.OrderConfirmed confirmed = new()
+        OrderConfirmed confirmed = new()
         {
             MessageId = Guid.CreateVersion7(),
             CorrelationId = Guid.CreateVersion7(),

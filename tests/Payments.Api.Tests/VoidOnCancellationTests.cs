@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Common.Contracts;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Infrastructure.Outbox;
 using MassTransit;
@@ -310,8 +311,10 @@ public sealed class VoidOnCancellationTests(ServiceFixture fixture) : IAsyncLife
         OrderId = order,
         CustomerId = Guid.CreateVersion7(),
         TotalAmount = total,
+        AuthorisationAmount = total,
         Currency = "EUR",
-        Lines = [new PlacedLine(Guid.CreateVersion7(), 1, total)]
+        Lines = [new PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, total)],
+        ErasedUnder = []
     };
 
     private static OrderCancelled Cancelled(Guid order) => new()

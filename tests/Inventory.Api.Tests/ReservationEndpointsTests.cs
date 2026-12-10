@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Inventory.Application.Reservations.GetReservation;
 using Inventory.TestSupport;
 using Shouldly;

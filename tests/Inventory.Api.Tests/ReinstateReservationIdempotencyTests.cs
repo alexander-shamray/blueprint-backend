@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Inventory.TestSupport;
 using Shouldly;
 using Xunit;

@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Contracts.Ordering.V1;
 using Common.Domain;
 using Inventory.Application;
@@ -7,27 +8,12 @@ using Inventory.Application.Reservations.ReleaseStock;
 using Inventory.Application.Reservations.ReserveStock;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
-using V2 = Common.Contracts.Inventory.V2;
 
 namespace Inventory.Infrastructure.Messaging;
 
-/// <summary>Version 1's lines as version 2's, so both are refused by the one set of rules (ADR-282).</summary>
 public sealed class ReserveStockMapper : ICommandMessageMapper<ReserveStock, ReserveStockCommand>
 {
-    private readonly ReserveStockV2Mapper _decimal = new();
-
-    public ReserveStockCommand Map(ReserveStock message) =>
-        _decimal.Map(
-            new V2.ReserveStock(
-                message.OrderId,
-                message.Lines is null
-                    ? null!
-                    : [.. message.Lines.Select(l => l is null ? null! : new V2.StockLine(l.ProductId, l.Quantity))]));
-}
-
-public sealed class ReserveStockV2Mapper : ICommandMessageMapper<V2.ReserveStock, ReserveStockCommand>
-{
-    public ReserveStockCommand Map(V2.ReserveStock message)
+    public ReserveStockCommand Map(ReserveStock message)
     {
         if (message.Lines is null || message.Lines.Count == 0)
             throw new ContractMappingException($"No lines on {nameof(ReserveStock)}.");

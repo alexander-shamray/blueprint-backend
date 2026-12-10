@@ -1,8 +1,8 @@
 using Common.Contracts.Catalog.V1;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Shipping.V1;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Web.Bff.Tests;
 
@@ -21,22 +21,8 @@ internal static class OrderEvents
         Guid order,
         Guid customer,
         DateTimeOffset at,
-        IReadOnlyList<Guid>? erasedUnder = null) =>
-        new()
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = order,
-            OccurredAt = at,
-            OrderId = order,
-            CustomerId = customer,
-            TotalAmount = Total,
-            Currency = Currency,
-            Lines = [new PlacedLine(Lamp, 3, 19.99m)],
-            ErasedUnder = erasedUnder
-        };
-
-    /// <summary>Version 2 of the same placement (ADR-282), its quantity the caller's.</summary>
-    public static V2.OrderPlaced PlacedV2(Guid order, Guid customer, DateTimeOffset at, decimal quantity = 3.000m) =>
+        IReadOnlyList<Guid>? erasedUnder = null,
+        decimal quantity = 3) =>
         new()
         {
             MessageId = Guid.CreateVersion7(),
@@ -47,26 +33,8 @@ internal static class OrderEvents
             TotalAmount = Total,
             AuthorisationAmount = Total,
             Currency = Currency,
-            Lines = [new V2.PlacedLine(Guid.CreateVersion7(), Lamp, "C62", quantity, 19.99m)],
-            ErasedUnder = []
-        };
-
-    public static V2.OrderConfirmed ConfirmedV2(
-        Guid order,
-        Guid customer,
-        DateTimeOffset at,
-        decimal quantity = 3.000m) =>
-        new()
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = order,
-            OccurredAt = at,
-            OrderId = order,
-            CustomerId = customer,
-            TotalAmount = Total,
-            Currency = Currency,
-            Lines = [new V2.ConfirmedLine(Guid.CreateVersion7(), Lamp, "C62", quantity, 19.99m)],
-            ErasedUnder = []
+            Lines = [new PlacedLine(Guid.CreateVersion7(), Lamp, "C62", quantity, 19.99m)],
+            ErasedUnder = erasedUnder ?? []
         };
 
     public static OrderConfirmed Confirmed(
@@ -74,7 +42,8 @@ internal static class OrderEvents
         Guid customer,
         DateTimeOffset at,
         IReadOnlyList<ConfirmedLine>? lines = null,
-        IReadOnlyList<Guid>? erasedUnder = null) =>
+        IReadOnlyList<Guid>? erasedUnder = null,
+        decimal quantity = 3) =>
         new()
         {
             MessageId = Guid.CreateVersion7(),
@@ -84,8 +53,8 @@ internal static class OrderEvents
             CustomerId = customer,
             TotalAmount = Total,
             Currency = Currency,
-            Lines = lines ?? [new ConfirmedLine(Lamp, 3, 19.99m)],
-            ErasedUnder = erasedUnder
+            Lines = lines ?? [new ConfirmedLine(Guid.CreateVersion7(), Lamp, "C62", quantity, 19.99m)],
+            ErasedUnder = erasedUnder ?? []
         };
 
     public static OrderCancelled Cancelled(

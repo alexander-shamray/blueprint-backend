@@ -1,4 +1,5 @@
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Shipping.V1;
 
@@ -20,9 +21,10 @@ internal static class OrderEvents
             OrderId = order,
             CustomerId = customer,
             TotalAmount = 12345.60m,
+            AuthorisationAmount = 12345.60m,
             Currency = "KZT",
-            Lines = [new PlacedLine(Guid.CreateVersion7(), 1, 12345.60m)],
-            ErasedUnder = erasedUnder
+            Lines = [new PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 12345.60m)],
+            ErasedUnder = erasedUnder ?? []
         };
 
     public static OrderConfirmed Confirmed(
@@ -39,8 +41,8 @@ internal static class OrderEvents
             CustomerId = customer,
             TotalAmount = 12345.60m,
             Currency = "KZT",
-            Lines = [new ConfirmedLine(Guid.CreateVersion7(), 1, 12345.60m)],
-            ErasedUnder = erasedUnder
+            Lines = [new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 12345.60m)],
+            ErasedUnder = erasedUnder ?? []
         };
 
     public static OrderCancelled Cancelled(

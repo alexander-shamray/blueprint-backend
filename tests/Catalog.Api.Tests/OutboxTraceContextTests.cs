@@ -3,7 +3,7 @@ using System.Diagnostics;
 using Catalog.TestSupport;
 using Catalog.TestSupport.Outbox;
 using Common.Application;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Infrastructure.Outbox;
 using Shouldly;
 using Xunit;

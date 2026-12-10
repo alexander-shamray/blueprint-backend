@@ -1,5 +1,5 @@
 using Common.Application;
-using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Web.Bff.Orders;
@@ -106,11 +106,18 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         Guid newerProduct = Guid.CreateVersion7();
 
         await fixture.DeliverAsync(
-            OrderEvents.Placed(older, _buyer, At) with { Lines = [new PlacedLine(olderProduct, 1, 5m)] });
+            OrderEvents.Placed(older, _buyer, At) with
+            {
+                Lines = [new PlacedLine(Guid.CreateVersion7(), olderProduct, "C62", 1, 5m)]
+            });
         await fixture.DeliverAsync(
             OrderEvents.Placed(newer, _buyer, At.AddMinutes(1)) with
             {
-                Lines = [new PlacedLine(newerProduct, 2, 7m), new PlacedLine(olderProduct, 4, 9m)]
+                Lines =
+                [
+                    new PlacedLine(Guid.CreateVersion7(), newerProduct, "C62", 2, 7m),
+                    new PlacedLine(Guid.CreateVersion7(), olderProduct, "C62", 4, 9m)
+                ]
             });
 
         IReadOnlyList<OrderSummary> items =
@@ -200,7 +207,7 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
     {
         // ADR-282's column holds the thousandth a measured unit may have.
         Guid order = Guid.CreateVersion7();
-        await fixture.DeliverAsync(OrderEvents.PlacedV2(order, _buyer, At, quantity: 1.25m));
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At, quantity: 1.25m));
 
         (await Reader.ListAsync(_buyer, null, OrderPage.DefaultLimit, locale: null, Ct))
             .Items.ShouldHaveSingleItem().Lines.ShouldHaveSingleItem();

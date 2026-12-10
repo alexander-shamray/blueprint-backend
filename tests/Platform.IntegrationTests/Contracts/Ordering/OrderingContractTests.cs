@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Shouldly;
 using Xunit;
 

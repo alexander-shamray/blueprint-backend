@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Domain;
 using Common.Infrastructure.Outbox;
 using Ordering.Application;

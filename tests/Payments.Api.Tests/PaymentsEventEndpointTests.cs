@@ -1,12 +1,12 @@
 using System.Diagnostics.Metrics;
 using Common.Contracts;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Payments.TestSupport;
 using Shouldly;
 using Xunit;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Payments.Api.Tests;
 
@@ -33,28 +33,6 @@ public sealed class PaymentsEventEndpointTests(ServiceFixture fixture) : IAsyncL
             "SELECT Value = TotalAmount FROM payments.PaymentOrders WHERE OrderId = {0}",
             order))
             .ShouldBe(42.10m);
-    }
-
-    [Fact]
-    public async Task Version_2_of_OrderPlaced_over_the_queue_records_the_order()
-    {
-        Guid order = Guid.CreateVersion7();
-
-        await PublishAsync(new V2.OrderPlaced
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = order,
-            OccurredAt = DateTimeOffset.UtcNow,
-            OrderId = order,
-            CustomerId = Guid.CreateVersion7(),
-            TotalAmount = 42.10m,
-            AuthorisationAmount = 46.31m,
-            Currency = "EUR",
-            Lines = [new V2.PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 1.25m, 33.68m)],
-            ErasedUnder = []
-        });
-
-        (await PlacedCount(order)).ShouldBe(1);
     }
 
     [Fact]
@@ -162,8 +140,10 @@ public sealed class PaymentsEventEndpointTests(ServiceFixture fixture) : IAsyncL
         OrderId = order,
         CustomerId = Guid.CreateVersion7(),
         TotalAmount = total,
+        AuthorisationAmount = total,
         Currency = "EUR",
-        Lines = [new PlacedLine(Guid.CreateVersion7(), 1, total)]
+        Lines = [new PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, total)],
+        ErasedUnder = []
     };
 
     private static OrderCancelled Cancelled(Guid order) => new()

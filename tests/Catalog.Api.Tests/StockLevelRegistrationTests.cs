@@ -1,11 +1,10 @@
 using Catalog.Infrastructure.Messaging;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.Infrastructure.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
-using V2 = Common.Contracts.Inventory.V2;
 
 namespace Catalog.Api.Tests;
 
@@ -33,8 +32,7 @@ public class StockLevelRegistrationTests
             .Distinct()
             .ShouldBe(
                 [
-                    typeof(IntegrationEventConsumer<StockLevelChanged>),
-                    typeof(IntegrationEventConsumer<V2.StockLevelChanged>)
+                    typeof(IntegrationEventConsumer<StockLevelChanged>)
                 ],
                 ignoreOrder: true,
                 "§3.2 gives Catalog one Consumes cell, StockLevelChanged, and another event here is a " +

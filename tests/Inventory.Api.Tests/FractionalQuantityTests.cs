@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Common.Contracts.Inventory.V1;
-using V2 = Common.Contracts.Inventory.V2;
+using Common.Contracts.Inventory.V2;
 using Inventory.Application.Reservations.GetReservation;
 using Inventory.Application.Stock.GetStock;
 using Inventory.TestSupport;
@@ -30,7 +30,7 @@ public sealed class FractionalQuantityTests(ServiceFixture fixture) : IAsyncLife
         await SetOnHandAsync(client, product, 5);
         await SetOnHandAsync(client, product, 8);
 
-        await SendAsync(fixture, new V2.ReserveStock(order, [new V2.StockLine(product, 1.125m)]));
+        await SendAsync(fixture, new ReserveStock(order, [new StockLine(product, 1.125m)]));
         await EventuallyStatus(fixture, order, "Reserved");
 
         StockDto held = await StockAsync(client, product);

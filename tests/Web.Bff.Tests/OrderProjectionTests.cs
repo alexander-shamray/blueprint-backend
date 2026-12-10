@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
@@ -50,38 +51,13 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Version_2_of_either_lined_event_writes_the_row_version_1_writes(bool placed)
-    {
-        Guid first = Guid.CreateVersion7();
-        Guid second = Guid.CreateVersion7();
-
-        if (placed)
-        {
-            await ApplyAsync(OrderEvents.Placed(first, _customer, At));
-            await ApplyAsync(OrderEvents.PlacedV2(second, _customer, At));
-        }
-        else
-        {
-            await ApplyAsync(OrderEvents.Confirmed(first, _customer, At));
-            await ApplyAsync(OrderEvents.ConfirmedV2(second, _customer, At));
-        }
-
-        ProjectedOrder one = (await fixture.OrderAsync(first)).ShouldNotBeNull();
-        ProjectedOrder two = (await fixture.OrderAsync(second)).ShouldNotBeNull();
-        two.Facts().ShouldBe(one.Facts());
-        (await fixture.LinesAsync(second)).ShouldBe(await fixture.LinesAsync(first));
-    }
-
     [Fact]
-    public async Task A_fractional_version_2_line_is_stored_as_it_was_sent()
+    public async Task A_fractional_line_is_stored_as_it_was_sent()
     {
         Guid order = Guid.CreateVersion7();
 
-        await ApplyAsync(OrderEvents.PlacedV2(order, _customer, At, quantity: 1.25m));
-        await ApplyAsync(OrderEvents.ConfirmedV2(order, _customer, At, quantity: 1.25m));
+        await ApplyAsync(OrderEvents.Placed(order, _customer, At, quantity: 1.25m));
+        await ApplyAsync(OrderEvents.Confirmed(order, _customer, At, quantity: 1.25m));
 
         (await fixture.LinesAsync(order)).ShouldHaveSingleItem().Quantity.ShouldBe(1.25m, "ADR-282's column");
     }
@@ -336,7 +312,10 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
                 order,
                 _customer,
                 At.AddMinutes(1),
-                [new ConfirmedLine(Guid.CreateVersion7(), 1, 1m), new ConfirmedLine(Guid.CreateVersion7(), 2, 2m)]));
+                [
+                    new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 1m),
+                    new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 2, 2m)
+                ]));
 
         ProjectedLine line = (await fixture.LinesAsync(order)).ShouldHaveSingleItem();
         line.ProductId.ShouldBe(OrderEvents.Lamp);
@@ -349,7 +328,11 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         Guid order = Guid.CreateVersion7();
         OrderPlaced placed = OrderEvents.Placed(order, _customer, At) with
         {
-            Lines = [new PlacedLine(OrderEvents.Lamp, 1, 19.99m), new PlacedLine(OrderEvents.Lamp, 2, 19.99m)]
+            Lines =
+            [
+                new PlacedLine(Guid.CreateVersion7(), OrderEvents.Lamp, "C62", 1, 19.99m),
+                new PlacedLine(Guid.CreateVersion7(), OrderEvents.Lamp, "C62", 2, 19.99m)
+            ]
         };
 
         await ApplyAsync(placed);

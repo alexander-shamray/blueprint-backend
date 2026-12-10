@@ -1,5 +1,6 @@
 using Common.Contracts.Catalog.V1;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
 using Common.Contracts.Shipping.V1;
@@ -13,7 +14,6 @@ using Microsoft.Extensions.Options;
 using Shouldly;
 using Web.Bff.Messaging;
 using Xunit;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Web.Bff.Tests;
 
@@ -24,9 +24,7 @@ public sealed class MessagingRegistrationTests
     public static readonly Type[] Consumed =
     [
         typeof(OrderPlaced),
-        typeof(V2.OrderPlaced),
         typeof(OrderConfirmed),
-        typeof(V2.OrderConfirmed),
         typeof(OrderCancelled),
         typeof(PaymentAuthorised),
         typeof(PaymentActionRequired),

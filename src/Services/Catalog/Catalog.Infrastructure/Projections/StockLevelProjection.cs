@@ -1,9 +1,8 @@
 using System.Data;
 using Catalog.Application.Products.GetProduct;
 using Common.Application;
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Dapper;
-using V2 = Common.Contracts.Inventory.V2;
 
 namespace Catalog.Infrastructure.Projections;
 
@@ -13,8 +12,7 @@ namespace Catalog.Infrastructure.Projections;
 /// projection out of the write transaction.
 /// </remarks>
 public sealed class StockLevelProjection(IDbConnectionFactory connections, IProductReadCache cache)
-    : IIntegrationEventHandler<StockLevelChanged>,
-      IIntegrationEventHandler<V2.StockLevelChanged>
+    : IIntegrationEventHandler<StockLevelChanged>
 {
     // HOLDLOCK, or two first deliveries both take NOT MATCHED; the guard is strict, as §6.6's price upsert's is.
     private const string UpsertSql =
@@ -29,32 +27,17 @@ public sealed class StockLevelProjection(IDbConnectionFactory connections, IProd
             UPDATE SET QuantityAvailable = @QuantityAvailable, AsOf = @OccurredAt;
         """;
 
-    public Task HandleAsync(StockLevelChanged integrationEvent, CancellationToken ct) =>
-        UpsertAsync(
-            integrationEvent.ProductId,
-            integrationEvent.QuantityAvailable,
-            integrationEvent.OccurredAt,
-            ct);
-
-    public Task HandleAsync(V2.StockLevelChanged integrationEvent, CancellationToken ct) =>
-        UpsertAsync(
-            integrationEvent.ProductId,
-            ExactQuantity.Of(integrationEvent.QuantityAvailable, nameof(V2.StockLevelChanged)),
-            integrationEvent.OccurredAt,
-            ct);
-
-    private async Task UpsertAsync(
-        Guid productId,
-        decimal quantityAvailable,
-        DateTimeOffset occurredAt,
-        CancellationToken ct)
+    public async Task HandleAsync(StockLevelChanged integrationEvent, CancellationToken ct)
     {
+        Guid productId = integrationEvent.ProductId;
+        decimal quantityAvailable = ExactQuantity.Of(integrationEvent.QuantityAvailable, nameof(StockLevelChanged));
+
         using IDbConnection connection = connections.Create();
 
         await connection.ExecuteAsync(
             new CommandDefinition(
                 UpsertSql,
-                new { ProductId = productId, QuantityAvailable = quantityAvailable, OccurredAt = occurredAt },
+                new { ProductId = productId, QuantityAvailable = quantityAvailable, integrationEvent.OccurredAt },
                 cancellationToken: ct));
 
         // After the upsert in this one handler, so no read refills the cache from the old row (§8.4's ordering

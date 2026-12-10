@@ -1,4 +1,4 @@
-using Common.Contracts.Inventory.V1;
+using Common.Contracts.Inventory.V2;
 using Common.TestSupport;
 using Inventory.Infrastructure.Messaging;
 using Inventory.TestSupport;

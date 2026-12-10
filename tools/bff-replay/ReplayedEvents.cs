@@ -1,8 +1,8 @@
 using Common.Contracts.Catalog.V1;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Shipping.V1;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace BffReplay;
 
@@ -12,9 +12,7 @@ public static class ReplayedEvents
     public static readonly IReadOnlyList<Type> Types =
     [
         typeof(OrderPlaced),
-        typeof(V2.OrderPlaced),
         typeof(OrderConfirmed),
-        typeof(V2.OrderConfirmed),
         typeof(OrderCancelled),
         typeof(PaymentAuthorised),
         typeof(PaymentActionRequired),

@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Infrastructure.Inbox;
 using Common.TestSupport;
 using Loyalty.Contracts.V1;
@@ -11,7 +11,6 @@ using RabbitMQ.Client.Events;
 using RabbitMQ.Client.Exceptions;
 using Shouldly;
 using Xunit;
-using V2 = Common.Contracts.Ordering.V2;
 
 namespace Privacy.Api.Tests;
 
@@ -20,7 +19,7 @@ namespace Privacy.Api.Tests;
 public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
 {
     private const string OwnExchange = "Loyalty.Contracts.V1:PointsEarned";
-    private const string PlatformExchange = "Common.Contracts.Ordering.V1:OrderConfirmed";
+    private const string PlatformExchange = "Common.Contracts.Ordering.V2:OrderConfirmed";
 
     private static readonly TimeSpan DeliveryBudget = TimeSpan.FromSeconds(30);
 
@@ -49,31 +48,6 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
 
             await EventuallyAsync(() => received.Earned.Contains(confirmed.OrderId), "its own event came back to it");
             received.Confirmed.ShouldContain(confirmed.OrderId);
-        });
-    }
-
-    [Fact]
-    public async Task It_hears_version_2_of_the_event_on_the_same_grant()
-    {
-        await RunAsync(new Received(), async (_, received) =>
-        {
-            OrderConfirmed shape = Confirmed();
-            await PublishAsOrderingAsync(new V2.OrderConfirmed
-            {
-                MessageId = shape.MessageId,
-                CorrelationId = shape.CorrelationId,
-                OccurredAt = shape.OccurredAt,
-                OrderId = shape.OrderId,
-                CustomerId = shape.CustomerId,
-                TotalAmount = shape.TotalAmount,
-                Currency = shape.Currency,
-                Lines = [],
-                ErasedUnder = []
-            });
-
-            await EventuallyAsync(
-                () => received.Confirmed.Contains(shape.OrderId),
-                "the example names both versions, so a copy of it outlives the change of version (ADR-282)");
         });
     }
 
@@ -136,7 +110,8 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
             CustomerId = Guid.CreateVersion7(),
             TotalAmount = 10m,
             Currency = "EUR",
-            Lines = []
+            Lines = [],
+            ErasedUnder = []
         };
     }
 
@@ -267,14 +242,8 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     public sealed class ConfirmedConsumer(Received received)
-        : IConsumer<OrderConfirmed>, IConsumer<V2.OrderConfirmed>
+        : IConsumer<OrderConfirmed>
     {
-        public Task Consume(ConsumeContext<V2.OrderConfirmed> context)
-        {
-            received.Confirmed.Add(context.Message.OrderId);
-            return Task.CompletedTask;
-        }
-
         public async Task Consume(ConsumeContext<OrderConfirmed> context)
         {
             received.Fail(nameof(OrderConfirmed));

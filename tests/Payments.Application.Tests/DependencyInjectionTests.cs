@@ -1,6 +1,7 @@
 using Payments.Application;
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Microsoft.Extensions.DependencyInjection;
 using Payments.Application.Admin.GetPayment;
 using Payments.Application.Intents.AuthorisePayment;
