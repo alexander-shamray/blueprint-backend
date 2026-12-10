@@ -2021,7 +2021,7 @@ public async Task HandleAsync(ProductPublished e, CancellationToken ct)
 > from Ordering's clock. `ProductPublished` is Catalog's, stamped from
 > Catalog's, and holds no position in that sequence at all. Advancing one
 > column from both loses data in both directions, and needs no fault to do it —
-> clock skew between two services is sufficient. A rename stamped ahead of
+> clock skew between two services is sufficient. A publication stamped ahead of
 > Ordering's clock would push `UpdatedAt` into the future; the next
 > `OrderConfirmed` then fails `target.UpdatedAt < @OccurredAt`, its status is
 > held, and it is marked processed. The order keeps the status it already
@@ -2030,9 +2030,7 @@ public async Task HandleAsync(ProductPublished e, CancellationToken ct)
 >
 > **A second watermark column on the summary would not separate them either:
 > it would be one watermark for as many sequences as the order has
-> products.** Every product is its own stream of `ProductPublished` and
-> `ProductRenamed`
-> ([ADR-304](adr/ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)), so a rename
+> products.** Every product is its own `ProductPublished` stream, so an update
 > of product A at a later `OccurredAt` than one of product B would discard
 > B's. Keying the table the way the fact is keyed avoids that:
 > `ordering.Products` holds one row and one `UpdatedAt` per product, so each
