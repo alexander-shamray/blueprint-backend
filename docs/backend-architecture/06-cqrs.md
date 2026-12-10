@@ -1204,7 +1204,7 @@ public sealed record OrderSummaryDto(
     DateTimeOffset PlacedAt);
 
 // One line of an order on the page, which the handler totals and counts.
-internal sealed record OrderLineRow(
+internal sealed record OrderSummaryLine(
     Guid OrderId,
     string Status,
     string Currency,
@@ -1263,7 +1263,7 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
 
         // Fetch one extra order to determine whether a next page exists,
         // without a second COUNT(*) over the whole table.
-        IEnumerable<OrderLineRow> lines = await connection.QueryAsync<OrderLineRow>(
+        IEnumerable<OrderSummaryLine> lines = await connection.QueryAsync<OrderSummaryLine>(
             new CommandDefinition(
                 after is null ? FirstSql : AfterSql,
                 new
@@ -1282,7 +1282,7 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
         [
             .. lines.GroupBy(l => l.OrderId).Select(order =>
             {
-                OrderLineRow first = order.First();
+                OrderSummaryLine first = order.First();
                 return new OrderSummaryDto(
                     first.OrderId,
                     first.Status,

@@ -21,7 +21,7 @@ this appendix cites and never restates them.
 
 | Name | Section | What it is |
 |---|---|---|
-| `GetOrderSummariesQuery`, `GetOrderSummariesHandler`, `OrderSummaryDto`, `SummaryProduct` | §6.5, §6.6 | The worked query slice, shown at level 1 and rewritten in place at level 2. The query carries `Cursor` and `Limit` only, the subject being bound from `ICurrentUser` (§11.4); `SummaryProduct` is composed on read from `ordering.Products` |
+| `GetOrderSummariesQuery`, `GetOrderSummariesHandler`, `OrderSummaryDto`, `OrderSummaryLine`, `SummaryProduct` | §6.5, §6.6 | The worked query slice, shown at level 1 and rewritten in place at level 2. The query carries `Cursor` and `Limit` only, the subject being bound from `ICurrentUser` (§11.4); `OrderSummaryLine` is a line level 1 totals with `LineAmount`, and `SummaryProduct` is composed on read from `ordering.Products` |
 | `SummaryRow` | §6.6 | The Dapper row shape behind the level-2 summaries query, `Products` read as JSON |
 | `GetProductDetailQuery`, `GetProductDetailHandler`, `ProductDetailDto`, `ProductSql` | [§8.2](08-caching-redis.md) | Catalog's cached read slice, the `HybridCache` worked example |
 | `PriceChangedCacheInvalidator` | §8.4 | The cache-only `PriceChanged` handler, which arrives with the first cached projection of Catalog data; §8.4 says so beside the sample |
