@@ -22,7 +22,9 @@ public sealed class StartPaymentHandler(IDispatcher dispatcher, IPaymentChannels
         // open, as Start is. A default that moved meanwhile faults, and the redelivery reads the new one.
         if (opened is { IsSuccess: true, Value: { HoldUnknown: true, Channel: var channel } })
         {
-            bool holds = (await channels.For(channel).CapabilitiesAsync(ct)).HoldBeforeCapture;
+            // A channel that holds but captures only in full would refuse the despatch's capture of the total.
+            ProviderCapabilities capabilities = await channels.For(channel).CapabilitiesAsync(ct);
+            bool holds = capabilities is { HoldBeforeCapture: true, PartialCapture: true };
             opened = await dispatcher.SendAsync(open with { Hold = new ChannelHold(channel, holds) }, ct);
 
             if (opened is { IsSuccess: true, Value.HoldUnknown: true })
