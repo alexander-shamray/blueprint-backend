@@ -62,6 +62,12 @@ publication, each whole, so "changed by nothing yet" above no longer holds, and
 a change of a name raises `ProductRenamed` carrying the names whole; a bound
 product's text is set by hand as an unbound one's is.
 
+**Amended by
+[ADR-305](ADR-305-the-bff-stores-a-products-name-per-locale-and-the-buyers-order-read-takes-the-callers-locale-2626-amending-adr-284.md)**:
+the BFF's projection stores `Names` from `ProductPublished` and
+`ProductRenamed` alike, and the buyer's order read takes the caller's locale,
+so the consequences' first sentence above no longer holds.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
