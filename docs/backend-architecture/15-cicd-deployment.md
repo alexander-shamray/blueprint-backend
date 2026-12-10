@@ -375,7 +375,10 @@ local realm's terms.
 > [ADR-303](adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)'s
 > authenticator is a Maven project under `deploy/keycloak/phone-sign-in/`,
 > and `.github/workflows/phone-sign-in.yml`, path-filtered to it, builds its
-> image, whose build stage runs its unit tests. This section counts subtrees,
+> image, whose build stage runs its unit tests, from the `keycloak` tag of
+> Compose's layer cache, which its own job writes from `main` alone
+> ([ADR-197](adr/ADR-197-write-grants-leave-the-jobs-that-run-a-pull-requests-code-1789-amending-adr-109-and-adr-149.md)).
+> This section counts subtrees,
 > as the broker gate's callout below says, so it is the realm subtree's
 > second workflow; Compose's smoke builds the same image, and
 > `Keycloak.PhoneSignIn.Tests` drives it in the solution's integration stage.
