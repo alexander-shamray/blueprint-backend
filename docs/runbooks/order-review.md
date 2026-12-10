@@ -262,10 +262,12 @@ sooner (ADR-257), and `intent.status` in the admin read says which.
    table settles here: it proves the command was consumed, which step 2
    reads from the order itself.
 2. **Check the order's own status.** It should still be `AwaitingPayment`. If it
-   is `Confirmed`, the command *did* commit and it is the `OrderConfirmed` that
-   was lost — the saga has already finalised on the timeout, so reconcile
-   forward: Shipping needs the confirmation, and the three-day despatch wait was
-   never armed.
+   is `Packed`, with the packing step off, the default
+   ([ADR-314](../backend-architecture/adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)),
+   or `Confirmed`, with it on, the command *did* commit and it is the
+   `OrderConfirmed` that was lost — the saga has already finalised on the
+   timeout, so reconcile forward: Shipping needs the confirmation, and the
+   three-day despatch wait was never armed.
 3. **Redeliver rather than invent.** Replay the `ConfirmOrder` and let the
    aggregate publish its own acknowledgement. Publishing an `OrderConfirmed` by
    hand states a fact the aggregate has not stated, and Shipping acts on it.
