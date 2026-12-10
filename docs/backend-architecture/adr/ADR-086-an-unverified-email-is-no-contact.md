@@ -33,6 +33,12 @@ address, by open registration with verification off, sends nobody anything,
 which is the failure to look for when every notice ends that way. Nothing
 checks a deployed realm's settings; the choice is stated here.
 
+**Amended by
+[ADR-313](ADR-313-a-proved-number-is-a-contact-alone-while-an-sms-provider-is-named-2506-amending-adr-052-adr-086-and-adr-270.md)**:
+while an SMS provider is named, an unverified email no longer hides a proved
+number beside it, so a customer with a proved number is a contact whose mail
+ends `no_mailbox`. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

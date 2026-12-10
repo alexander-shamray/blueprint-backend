@@ -89,6 +89,12 @@ AppHost states as a gap. No chart deploys Keycloak, so an
 adopter adds the JAR to their own image, and the realm gate requires the
 step of the Compose realm alone.
 
+**Amended by
+[ADR-313](ADR-313-a-proved-number-is-a-contact-alone-while-an-sms-provider-is-named-2506-amending-adr-052-adr-086-and-adr-270.md)**:
+while an SMS provider is named, a customer signed up by telephone is a contact
+by their proved number, and receives texts and push notices; their mail ends
+`no_mailbox`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
