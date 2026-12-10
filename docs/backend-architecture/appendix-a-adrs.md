@@ -319,6 +319,7 @@ decision looks wrong.
 | **ADR-310** | [The managed gates job posts its verdicts as commit statuses, and the red-main alert watches a workflow ahead of the sync that brings it (#2647, #2648), amending ADR-155 and ADR-197](adr/ADR-310-the-managed-gates-job-posts-commit-statuses-and-the-alert-watches-a-workflow-ahead-of-its-sync-2647-2648.md) |
 | **ADR-311** | [A quantity is a multiple of its product's step, and a product may be published in any listed unit (#2485), amending ADR-045 and ADR-268](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md) |
 | **ADR-312** | [The product listing's reply names the query it corrected, and a suggestions route completes a prefix from the search index (#2500), amending ADR-306](adr/ADR-312-the-listing-names-the-query-it-corrected-and-suggests-names-for-a-prefix-2500.md) |
+| **ADR-313** | [A proved number is a contact alone while an SMS provider is named (#2506), amending ADR-052, ADR-086 and ADR-270](adr/ADR-313-a-proved-number-is-a-contact-alone-while-an-sms-provider-is-named-2506-amending-adr-052-adr-086-and-adr-270.md) |
 
 ---
 

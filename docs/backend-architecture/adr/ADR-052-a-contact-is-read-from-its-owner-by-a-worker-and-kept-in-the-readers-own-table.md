@@ -312,6 +312,11 @@ ends it `Sent` once its status reads stop, never with the waiting reason.
 a text handed to a second SMS provider is pending again, and the give-up age
 ends it with the waiting reason like any other.
 
+**Amended by
+[ADR-313](ADR-313-a-proved-number-is-a-contact-alone-while-an-sms-provider-is-named-2506-amending-adr-052-adr-086-and-adr-270.md)**:
+while an SMS provider is named, a user with no email but a proved number is a
+contact, not one that does not exist; a disabled user still is.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

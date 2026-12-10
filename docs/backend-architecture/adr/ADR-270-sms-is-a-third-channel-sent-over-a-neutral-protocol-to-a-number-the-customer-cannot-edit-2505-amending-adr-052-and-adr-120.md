@@ -143,6 +143,12 @@ a customer may sign in by telephone, and the platform's authenticator,
 having proved the number with a code, writes both attributes on an account
 it makes; the profile still lets the customer edit neither.
 
+**Amended by
+[ADR-313](ADR-313-a-proved-number-is-a-contact-alone-while-an-sms-provider-is-named-2506-amending-adr-052-adr-086-and-adr-270.md)**:
+the number is no longer read only beside a proved mailbox; a proved number is
+a contact alone while a provider is named, and a mail notice for a contact
+with no mailbox ends `no_mailbox`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
