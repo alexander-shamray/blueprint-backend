@@ -21,8 +21,9 @@ in place of a concluding job whose legs checked nothing out, and adds
 this repository changes neither but by a sync, and the sync's own
 `pipeline-gate` was red on both. The grant writes a commit status and nothing
 else. The job runs the base commit's judges, and the head's code only as the
-bootstrap judge each gate's README states, for a base that carries no copy of
-that gate; the head's suites run in `gate-suites`, which holds no write grant.
+bootstrap judge a gate's README states, where it has one, for a base that
+carries no copy of that gate; the head's suites run in `gate-suites`, which
+holds no write grant.
 Keeping ADR-197 whole would mean refusing the payload's design for every target
 rather than this one's, where the payload's own suite reads every step of the
 job for head code. A red cleanup run is a red `main`, since eviction then takes
