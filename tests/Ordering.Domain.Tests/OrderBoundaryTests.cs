@@ -18,7 +18,7 @@ public class OrderBoundaryTests
         Order.Place(
             new CustomerId(Guid.CreateVersion7()),
             AnAddress(),
-            [(ProductId.New(), UnitsOfMeasure.Piece, 1, Money.Of(10m, "EUR"))],
+            [(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(10m, "EUR"), 0m)],
             "EUR",
             [],
             Now);
@@ -31,7 +31,7 @@ public class OrderBoundaryTests
             Order.Place(
                 new CustomerId(Guid.CreateVersion7()),
                 AnAddress(),
-                [(ProductId.New(), UnitsOfMeasure.Piece, 1, Money.Of(1m, "USD"))],
+                [(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(1m, "USD"), 0m)],
                 "EUR",
                 [],
                 Now));

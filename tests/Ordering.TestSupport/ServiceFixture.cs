@@ -73,7 +73,7 @@ public class ServiceFixture()
         Order order = Order.Place(
             new CustomerId(customerId),
             Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
-            [(ProductId.New(), UnitsOfMeasure.Piece, 1, Money.Of(19.99m, "EUR"))],
+            [(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(19.99m, "EUR"), 0m)],
             "EUR",
             [],
             DateTimeOffset.UtcNow);

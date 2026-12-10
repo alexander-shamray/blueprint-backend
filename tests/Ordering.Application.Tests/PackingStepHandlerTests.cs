@@ -124,7 +124,7 @@ public class PackingStepHandlerTests
             Order order = Order.Place(
                 new CustomerId(Guid.CreateVersion7()),
                 Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
-                [(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(10m, "EUR"))],
+                [(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(10m, "EUR"), 0m)],
                 "EUR",
                 [],
                 Now);

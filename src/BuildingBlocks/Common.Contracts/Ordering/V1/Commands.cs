@@ -4,7 +4,12 @@ namespace Common.Contracts.Ordering.V1;
 /// <remarks>A command carries no envelope and is deduplicated on the transport's id (§9.1, §9.5).</remarks>
 public sealed record CancelOrder(Guid OrderId, string Reason);
 
-public sealed record ConfirmOrder(Guid OrderId, string PaymentReference);
+/// <summary>Sent by the saga on <c>PaymentAuthorised</c>, whose amount it carries as what was held.</summary>
+public sealed record ConfirmOrder(Guid OrderId, string PaymentReference)
+{
+    /// <summary>Additive in version 1, so a body without it is read: a saga older than it sent none (ADR-315).</summary>
+    public decimal? HeldAmount { get; init; }
+}
 
 /// <summary>Sent by the saga: despatch is Shipping's fact, the order's record Ordering's (§9.6).</summary>
 public sealed record MarkOrderShipped(Guid OrderId, string TrackingNumber);

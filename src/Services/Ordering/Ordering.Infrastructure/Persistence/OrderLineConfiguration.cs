@@ -27,6 +27,13 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
 
         builder.Property(l => l.Quantity).HasQuantityPrecision();
 
+        // Nullable: a line older than the column, or one the release beside this inserts, is its quantity (ADR-315).
+        builder
+            .Property<decimal?>("_upperBound")
+            .HasColumnName("UpperBound")
+            .HasPrecision(QuantityColumn.Precision, UnitsOfMeasure.MaxDecimalPlaces);
+        builder.Ignore(l => l.UpperBound);
+
         // The piece every line older than the column is, as Catalog's own column defaults (ADR-268, ADR-311).
         builder
             .Property(l => l.Unit)
@@ -48,6 +55,7 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
 
         // Derived on read, not stored.
         builder.Ignore(l => l.LineTotal);
+        builder.Ignore(l => l.UpperAmount);
 
         // The repository's Include seeks by the order, so the foreign key is the index that matters.
         builder.HasIndex("OrderId");

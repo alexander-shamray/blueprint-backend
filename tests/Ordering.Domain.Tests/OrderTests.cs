@@ -15,10 +15,10 @@ public class OrderTests
     private static Address AnAddress() =>
         Address.Of("1 Test Street", null, "Almaty", "050000", "KZ");
 
-    private static (ProductId Product, string Unit, decimal Quantity, Money UnitPrice) AnItem(
+    private static (ProductId Product, string Unit, decimal Quantity, Money UnitPrice, decimal Tolerance) AnItem(
         decimal price = 10m,
         decimal quantity = 1) =>
-        (ProductId.New(), UnitsOfMeasure.Piece, quantity, Money.Of(price, "EUR"));
+        (ProductId.New(), UnitsOfMeasure.Piece, quantity, Money.Of(price, "EUR"), 0m);
 
     // Each line a piece, but for the tests whose subject is the unit and which call Order.Place themselves.
     private static Order AnOrder(params (ProductId Product, decimal Quantity, Money UnitPrice)[] items) =>
@@ -27,7 +27,7 @@ public class OrderTests
             AnAddress(),
             items.Length == 0
                 ? [AnItem()]
-                : items.Select(i => (i.Product, UnitsOfMeasure.Piece, i.Quantity, i.UnitPrice)),
+                : items.Select(i => (i.Product, UnitsOfMeasure.Piece, i.Quantity, i.UnitPrice, 0m)),
             "EUR",
             [],
             Now);
@@ -88,7 +88,7 @@ public class OrderTests
             Order.Place(
                 new CustomerId(Guid.CreateVersion7()),
                 AnAddress(),
-                [(ProductId.New(), UnitsOfMeasure.Piece, 1, Money.Of(1m, "USD"))],
+                [(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(1m, "USD"), 0m)],
                 "EUR",
                 [],
                 Now));
@@ -187,7 +187,89 @@ public class OrderTests
     }
 
     private static Order Measured(params (ProductId Product, string Unit, decimal Quantity, Money UnitPrice)[] items) =>
-        Order.Place(new CustomerId(Guid.CreateVersion7()), AnAddress(), items, "EUR", [], Now);
+        Toleranced(0m, items);
+
+    private static Order Toleranced(
+        decimal tolerance,
+        params (ProductId Product, string Unit, decimal Quantity, Money UnitPrice)[] items) =>
+        Order.Place(
+            new CustomerId(Guid.CreateVersion7()),
+            AnAddress(),
+            items.Select(i => (i.Product, i.Unit, i.Quantity, i.UnitPrice, tolerance)),
+            "EUR",
+            [],
+            Now);
+
+    [Fact]
+    public void Place_holds_each_line_at_its_upper_bound_and_the_event_carries_the_sum()
+    {
+        Order order = Toleranced(
+            0.1m,
+            (ProductId.New(), "KGM", 1.25m, Money.Of(10m, "EUR")),
+            (ProductId.New(), UnitsOfMeasure.Piece, 3m, Money.Of(2m, "EUR")));
+
+        order.Lines.Select(l => l.UpperBound).ShouldBe([1.375m, 3m], "a piece's bound is cut to whole pieces");
+        order.Total.ShouldBe(Money.Of(18.50m, "EUR"));
+        order.AuthorisationAmount.ShouldBe(Money.Of(19.75m, "EUR"));
+        order.DomainEvents.OfType<OrderPlacedDomainEvent>().Single().AuthorisationAmount
+            .ShouldBe(Money.Of(19.75m, "EUR"));
+    }
+
+    [Fact]
+    public void A_merged_line_is_bounded_on_its_merged_quantity()
+    {
+        ProductId product = ProductId.New();
+
+        Order order = Toleranced(
+            0.1m,
+            (product, "KGM", 0.005m, Money.Of(100m, "EUR")),
+            (product, "KGM", 0.005m, Money.Of(100m, "EUR")));
+
+        order.Lines.Single().UpperBound.ShouldBe(0.011m, "two bounds cut apart would be 0.010");
+    }
+
+    [Fact]
+    public void Place_refuses_a_product_given_twice_with_different_tolerances()
+    {
+        ProductId product = ProductId.New();
+
+        Should.Throw<DomainException>(() =>
+            Order.Place(
+                new CustomerId(Guid.CreateVersion7()),
+                AnAddress(),
+                [
+                    (product, "KGM", 1m, Money.Of(10m, "EUR"), 0.1m),
+                    (product, "KGM", 1m, Money.Of(10m, "EUR"), 0.2m)
+                ],
+                "EUR",
+                [],
+                Now));
+    }
+
+    [Fact]
+    public void With_no_tolerance_the_amount_to_authorise_is_the_total()
+    {
+        Order order = AnOrder((ProductId.New(), 3, Money.Of(2.50m, "EUR")));
+
+        order.AuthorisationAmount.ShouldBe(order.Total);
+    }
+
+    [Fact]
+    public void The_amount_held_is_what_the_confirmation_carried_or_the_bound_and_nothing_before_it()
+    {
+        Order carried = Toleranced(0.1m, (ProductId.New(), "KGM", 1m, Money.Of(10m, "EUR")));
+        Order older = Toleranced(0.1m, (ProductId.New(), "KGM", 1m, Money.Of(10m, "EUR")));
+        carried.ConfirmStock(Now);
+        older.ConfirmStock(Now);
+
+        carried.HeldAmount.ShouldBeNull("no payment was authorised yet");
+
+        carried.ConfirmPayment(PaymentReference.Of("pay-1"), Now, 10m);
+        older.ConfirmPayment(PaymentReference.Of("pay-2"), Now);
+
+        carried.HeldAmount.ShouldBe(Money.Of(10m, "EUR"), "a channel that does not hold took the total");
+        older.HeldAmount.ShouldBe(Money.Of(11m, "EUR"), "a saga older than the member asked for the bound");
+    }
 
     [Fact]
     public void The_lines_collection_is_a_read_only_view()
