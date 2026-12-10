@@ -9,7 +9,8 @@ namespace Payments.Application.Intents.OpenPayment;
 public sealed record OpenPaymentCommand(Guid OrderId, decimal Amount, string Currency, ChannelHold? Hold = null)
     : ICommand<Result<OpenedPayment>>;
 
-/// <summary>A channel's <see cref="ProviderCapabilities.HoldBeforeCapture"/>, as its provider last stated it.</summary>
+/// <summary>Whether a channel can hold a margin: its provider last stated both
+/// <see cref="ProviderCapabilities.HoldBeforeCapture"/> and <see cref="ProviderCapabilities.PartialCapture"/>.</summary>
 public sealed record ChannelHold(string Channel, bool Holds);
 
 /// <summary>What the first unit left to do: a <see cref="Start"/> on <see cref="Channel"/>, or nothing.</summary>
