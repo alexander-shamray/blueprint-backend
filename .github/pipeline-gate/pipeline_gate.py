@@ -1738,9 +1738,8 @@ def is_awaited(root: Path, name: str) -> bool:
 def check_alerts(root: Path = ROOT) -> list[str]:
     """Every workflow a push to `main` runs is one the red-main alert watches (ADR-155).
 
-    `workflow_run` matches a workflow by its name, and a listed name nothing
-    carries matches nothing without an error, so the list is held both ways,
-    but for a name a harness sync has yet to bring (ADR-310).
+    `workflow_run` matches by name, and a listed name nothing carries matches nothing without an error, so the
+    list is held both ways, but for a name a harness sync has yet to bring (ADR-310).
     """
     directory = root / ".github" / "workflows"
     alert = directory / ALERT_WORKFLOW

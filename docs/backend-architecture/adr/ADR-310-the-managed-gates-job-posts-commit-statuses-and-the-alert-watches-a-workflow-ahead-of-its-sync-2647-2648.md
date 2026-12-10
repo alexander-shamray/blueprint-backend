@@ -33,13 +33,13 @@ or after it.
 **Consequences.** A branch's code that reached the job's token could mark a
 required gate green on its own head. Reaching it takes a workflow edit, as
 ADR-197's consequences say of every grant, or a base with no copy of a gate,
-which `main` is not, and the real control is still who may write a branch; ADR-197's revisit trigger holds for
-this grant too. The drift gate, not this check, keeps the job what the payload
-says: the check reads the file's name, the job's key and its grants, not its
-steps. Once the sync lands, the `Cache cleanup` entry is inert and is owed a
-pull request that removes it; until then the alert's guard against a mistyped
-name is off for that one name, and a sync that never comes leaves a watched
-name with no workflow and no error.
+which `main` is not, and the real control is still who may write a branch;
+ADR-197's revisit trigger holds for this grant too. The drift gate, not this
+check, keeps the job what the payload says: the check reads the file's name, the
+job's key and its grants, not its steps. Once the sync lands, the `Cache
+cleanup` entry is inert and is owed a pull request that removes it; until then
+the alert's guard against a mistyped name is off for that one name, and a sync
+that never comes leaves a watched name with no workflow and no error.
 
 ---
 
