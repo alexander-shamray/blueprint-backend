@@ -349,7 +349,7 @@ private static V2.OrderPlaced ToContract(OrderPlacedDomainEvent e) => new()
     // PlacedLine, not ConfirmedLine — OrderPlaced owns its own line type
     // so the two contracts can version independently (§9.1).
     Lines = [.. e.Lines.Select(l => new V2.PlacedLine(
-        l.LineId.Value, l.ProductId.Value, UnitsOfMeasure.Piece, l.Quantity, l.UnitPrice.Amount))],
+        l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount))],
     ErasedUnder = e.ErasedUnder
 };
 ```
@@ -3502,9 +3502,9 @@ assert in a configuration-validation test at startup.
    in the contract carries and no deploy of Catalog is obliged to preserve.
    Where an invariant must hold on this side, the contract states it and this
    side checks it. The BFF's quote refuses an amount it did not ask for, a
-   duplicate, a currency other than the one requested, and a negative — each a
-   500, because a contract violation between two services is nobody's caller's
-   fault.
+   duplicate, a currency other than the one requested, a negative, and a
+   quantity step that is not a positive decimal — each a 500, because a
+   contract violation between two services is nobody's caller's fault.
 
 For a synchronous call under a grant of its own, the caller's own `Program.cs`
 (§4.1) registers it and §4.2's helper deliberately registers none of it, so a

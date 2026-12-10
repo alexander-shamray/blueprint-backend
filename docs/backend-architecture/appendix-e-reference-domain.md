@@ -800,14 +800,18 @@ slow Catalog would make Ordering look down.
 `Ordering.Application/Orders/PlaceOrder/`. Its operation name is
 `ordering.order.place`, and the bounds its validator shares with `Web.Bff` are
 `OrderLimits`. A product with no available price fails with
-`order.products_unavailable`, an `Error.Rule` answered as a 422.
+`order.products_unavailable`, an `Error.Rule` answered as a 422, and a
+quantity that is not a multiple of its product's step with
+`order.quantity_off_step`, another, and one too small to cost a minor unit
+with `order.quantity_below_minor_unit` ([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)).
 
 Prices are Catalog's. `IProductPriceReader` is implemented by
 `ProjectedPriceReader`, in `Ordering.Infrastructure/Persistence/`, over
 `ordering.ProductPrices`, which Catalog's `ProductPublished`, `PriceChanged`
 and `ProductDiscontinued` keep current, less each product whose row in
 `ordering.ProductSuspensions` says suspended, a mark only `ProductSuspended`
-and `ProductResumed` move ([ADR-291](adr/ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md)).
+and `ProductResumed` move ([ADR-291](adr/ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md)),
+each with the unit and step `ordering.ProductUnits` holds for it.
 The gRPC pricing client of
 [§9.7](09-messaging.md) is a different caller, the BFF's.
 `PublishProductValidator` and its rule for a name are
@@ -868,6 +872,7 @@ history query at either level.
 | `ordering.ProductPrices` | Catalog's `PriceChanged`, `ProductPublished` and `ProductDiscontinued` | `IProductPriceReader`, on the write path |
 | `ordering.ProductWithdrawals` | Catalog's `ProductDiscontinued` | The price upsert, which consults it and nothing else reads |
 | `ordering.ProductSuspensions` | Catalog's `ProductSuspended` and `ProductResumed` | `IProductPriceReader`, which leaves out a product it marks |
+| `ordering.ProductUnits` | Catalog's `ProductPublished` | `IProductPriceReader`, which reads a product it has no row for as a piece |
 
 `OrderSummaryProjection` implements `IProjectionHandler<T>`, for Ordering's own
 events, and `ProductPriceProjection` implements `IIntegrationEventHandler<T>`,
