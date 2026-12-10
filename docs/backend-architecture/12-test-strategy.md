@@ -656,7 +656,7 @@ a projection that never runs while every dashboard stays green.
 
 Contract messages come from a builder rather than inline object initialisers.
 `required` members make partial construction a compile error, so every test
-would otherwise repeat eight assignments to vary one. The saga suite's is
+would otherwise repeat ten assignments to vary one. The saga suite's is
 `SagaContracts.cs`
 ([E.7.2](appendix-e-reference-domain.md#e72-the-fixture-and-the-suites-it-serves)),
 and its instant is fixed,
@@ -673,8 +673,10 @@ internal static OrderPlaced OrderPlaced(Guid orderId, Guid customerId) => new()
     OrderId = orderId,
     CustomerId = customerId,
     TotalAmount = Total,
+    AuthorisationAmount = Total,
     Currency = Currency,
-    Lines = [new PlacedLine(Product, 2, 64.99m)]
+    Lines = [new PlacedLine(Guid.CreateVersion7(), Product, "KGM", 1.25m, 103.98m)],
+    ErasedUnder = []
 };
 ```
 

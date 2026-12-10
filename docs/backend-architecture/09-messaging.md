@@ -47,7 +47,7 @@ public interface IIntegrationEvent
 ([Appendix E.5.1](appendix-e-reference-domain.md#e51-the-contracts)):
 
 ```csharp
-namespace Common.Contracts.Ordering.V1;
+namespace Common.Contracts.Ordering.V2;
 
 public sealed record OrderConfirmed : IIntegrationEvent
 {
@@ -61,19 +61,23 @@ public sealed record OrderConfirmed : IIntegrationEvent
     public required string Currency { get; init; }
     public required IReadOnlyList<ConfirmedLine> Lines { get; init; }
 
-    // Optional, so absent means an older publisher and an empty list alike (ADR-099).
-    public IReadOnlyList<Guid>? ErasedUnder { get; init; }
+    // Required since version 2, so an empty list is the only absence (ADR-099, ADR-282).
+    public required IReadOnlyList<Guid> ErasedUnder { get; init; }
 }
 
-public sealed record ConfirmedLine(Guid ProductId, int Quantity, decimal UnitPrice);
+public sealed record ConfirmedLine(
+    Guid LineId, Guid ProductId, string Unit, decimal Quantity, decimal UnitPrice);
 ```
 
 `OrderPlaced` — the event the fulfilment saga starts on (§9.6) and what
 `ReserveStock` draws its lines from — has the same shape with its own
-`PlacedLine`, and every other contract of the reference domain
+`PlacedLine` and an `AuthorisationAmount`
+([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)),
+and every other contract of the reference domain
 ([Appendix E.5.1](appendix-e-reference-domain.md#e51-the-contracts)) repeats
 the three envelope members and adds its own.
-`OrderCancelled` carries the same `ErasedUnder` as the two order events above
+`OrderCancelled` carries the same `ErasedUnder` as the two order events above,
+optional there because it is still version 1
 ([ADR-099](adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md)).
 All of them live under `Common.Contracts`, one file per contract, where §6.6's
 projections read them and the compiler answers for every member a sample
@@ -330,9 +334,9 @@ private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = 
     // OrderStockConfirmedDomainEvent is deliberately absent — internal only.
 };
 
-// V1.OrderPlaced, not OrderPlacedDomainEvent: Money is decomposed into a
+// V2.OrderPlaced, not OrderPlacedDomainEvent: Money is decomposed into a
 // decimal and an ISO code, because a contract may not carry domain types.
-private static V1.OrderPlaced ToContract(OrderPlacedDomainEvent e) => new()
+private static V2.OrderPlaced ToContract(OrderPlacedDomainEvent e) => new()
 {
     MessageId = Guid.CreateVersion7(),
     CorrelationId = e.OrderId.Value,
@@ -340,10 +344,12 @@ private static V1.OrderPlaced ToContract(OrderPlacedDomainEvent e) => new()
     OrderId = e.OrderId.Value,
     CustomerId = e.CustomerId.Value,
     TotalAmount = e.Total.Amount,
+    AuthorisationAmount = e.Total.Amount,
     Currency = e.Total.Currency,
     // PlacedLine, not ConfirmedLine — OrderPlaced owns its own line type
     // so the two contracts can version independently (§9.1).
-    Lines = [.. e.Lines.Select(l => new V1.PlacedLine(l.ProductId.Value, l.Quantity, l.UnitPrice.Amount))],
+    Lines = [.. e.Lines.Select(l => new V2.PlacedLine(
+        l.LineId.Value, l.ProductId.Value, UnitsOfMeasure.Piece, l.Quantity, l.UnitPrice.Amount))],
     ErasedUnder = e.ErasedUnder
 };
 ```
@@ -691,7 +697,7 @@ rather than the first message.
 > // Release 1 — the type is now OrderPlacedDomainEvent; rows in flight say
 > // OrderPlaced. Resolve both, write the one every instance can read.
 > services.AddSingleton(
->     new MessageTypeSource(typeof(V1.OrderPlaced).Assembly, typeof(Order).Assembly)
+>     new MessageTypeSource(typeof(V2.OrderPlaced).Assembly, typeof(Order).Assembly)
 >         .Alias("Ordering.Domain.Orders.Events.OrderPlaced", typeof(OrderPlacedDomainEvent))
 >         .WriteAs(typeof(OrderPlacedDomainEvent), "Ordering.Domain.Orders.Events.OrderPlaced"));
 > ```
@@ -2188,14 +2194,19 @@ per owning service; these are, in the reference domain, the saga's two outbound
 commands to its peers ([E.5.1](appendix-e-reference-domain.md#e51-the-contracts)):
 
 ```csharp
-namespace Common.Contracts.Inventory.V1;
+namespace Common.Contracts.Inventory.V2;
 
 public sealed record ReserveStock(Guid OrderId, IReadOnlyList<StockLine> Lines);
-public sealed record ReleaseStock(Guid OrderId);
 
 // Not PlacedLine. Reserving stock needs no price, and Inventory's command must
 // not have to change because Ordering versioned an event (§9.1).
-public sealed record StockLine(Guid ProductId, int Quantity);
+public sealed record StockLine(Guid ProductId, decimal Quantity);
+```
+
+```csharp
+namespace Common.Contracts.Inventory.V1;
+
+public sealed record ReleaseStock(Guid OrderId);
 ```
 
 ```csharp

@@ -115,16 +115,14 @@ WHERE Lane = 'Broker'
     AND MessageType IN (
         'Common.Contracts.Ordering.V2.OrderPlaced',
         'Common.Contracts.Ordering.V2.OrderConfirmed',
-        'Common.Contracts.Ordering.V1.OrderPlaced',
-        'Common.Contracts.Ordering.V1.OrderConfirmed',
         'Common.Contracts.Ordering.V1.OrderCancelled')
     AND TRY_CONVERT(uniqueidentifier, JSON_VALUE(Payload, '$.OrderId')) = @OrderId
 ORDER BY OccurredAt;
 ```
 
 `MessageType` is the contract's full name and the payload keeps its property
-names as declared, which is why the filter reads `$.OrderId`. Ordering stages
-version 2 of the first two; a version 1 row is one staged before it did
+names as declared, which is why the filter reads `$.OrderId`. The first two
+are in version 2 alone
 ([ADR-282](../backend-architecture/adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
 
 - **`ProcessedAt` null**: the event is still in Ordering's outbox. Work
