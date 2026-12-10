@@ -67,6 +67,11 @@ which takes the packages from the image matrix.
 whose rollout tags the digest it verified, so a rebuilt commit tag no longer
 leaves the digest of a release `deploy.yml` makes from then on to the prune.
 
+**Amended by
+[ADR-307](ADR-307-the-compose-layer-cache-is-pruned-of-its-untagged-versions-2638-amending-adr-199-and-adr-200.md)**,
+which deletes every untagged version of the compose layer cache whatever its
+age, and keeps every tagged one.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
