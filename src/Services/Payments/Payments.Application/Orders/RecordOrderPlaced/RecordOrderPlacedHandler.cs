@@ -12,6 +12,7 @@ public sealed class RecordOrderPlacedHandler(IPaymentOrderStore orders)
             new OrderId(command.OrderId),
             command.CustomerId,
             command.TotalAmount,
+            command.AuthorisationAmount,
             command.Currency,
             command.PlacedAt,
             command.ErasedUnder,

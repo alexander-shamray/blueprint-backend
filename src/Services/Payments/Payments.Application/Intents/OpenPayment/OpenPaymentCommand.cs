@@ -4,9 +4,16 @@ using Payments.Application.Provider;
 namespace Payments.Application.Intents.OpenPayment;
 
 /// <summary>The first unit of an authorisation: commits the pending intent and says what to ask the provider.</summary>
-public sealed record OpenPaymentCommand(Guid OrderId, decimal Amount, string Currency)
+/// <param name="Hold">Whether a channel holds, read by the caller where <see cref="OpenedPayment.HoldUnknown"/>
+/// asked (ADR-315).</param>
+public sealed record OpenPaymentCommand(Guid OrderId, decimal Amount, string Currency, ChannelHold? Hold = null)
     : ICommand<Result<OpenedPayment>>;
+
+/// <summary>A channel's <see cref="ProviderCapabilities.HoldBeforeCapture"/>, as its provider last stated it.</summary>
+public sealed record ChannelHold(string Channel, bool Holds);
 
 /// <summary>What the first unit left to do: a <see cref="Start"/> on <see cref="Channel"/>, or nothing.</summary>
 /// <param name="Cancelled">The <see cref="Start"/> is for a cancelled intent, issued to be undone (ADR-253).</param>
-public sealed record OpenedPayment(string Channel, StartRequest? Start, bool Cancelled);
+/// <param name="HoldUnknown">Nothing was opened: the order has a margin, and the amount to ask turns on whether
+/// <see cref="Channel"/> holds, which only its provider says (ADR-315).</param>
+public sealed record OpenedPayment(string Channel, StartRequest? Start, bool Cancelled, bool HoldUnknown = false);

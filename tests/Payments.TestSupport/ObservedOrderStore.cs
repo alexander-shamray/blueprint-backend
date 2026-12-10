@@ -35,11 +35,12 @@ public sealed class ObservedOrderStore
             OrderId id,
             Guid customerId,
             decimal total,
+            decimal authorisationAmount,
             string currency,
             DateTimeOffset placedAt,
             IReadOnlyList<Guid> erasedUnder,
             CancellationToken ct) =>
-            inner.RecordPlacedAsync(id, customerId, total, currency, placedAt, erasedUnder, ct);
+            inner.RecordPlacedAsync(id, customerId, total, authorisationAmount, currency, placedAt, erasedUnder, ct);
 
         public Task RecordCancelledAsync(OrderId id, DateTimeOffset cancelledAt, CancellationToken ct)
         {

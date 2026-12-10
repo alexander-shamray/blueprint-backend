@@ -24,6 +24,7 @@ internal sealed class LockingOrderStore : IPaymentOrderStore
         OrderId id,
         Guid customerId,
         decimal total,
+        decimal authorisationAmount,
         string currency,
         DateTimeOffset placedAt,
         IReadOnlyList<Guid> erasedUnder,
@@ -171,6 +172,8 @@ internal sealed class RecordingProvider : IPaymentProvider
 
     public int CapabilityReads { get; private set; }
 
+    public bool HoldBeforeCapture { get; set; } = true;
+
     public CaptureResult CaptureAnswer { get; set; } = new CaptureResult.Captured();
 
     public Exception? CaptureFault { get; set; }
@@ -204,7 +207,7 @@ internal sealed class RecordingProvider : IPaymentProvider
     public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct)
     {
         CapabilityReads++;
-        return Task.FromResult(new ProviderCapabilities(true, PartialCapture, PartialRefund, true, ReadByKey));
+        return Task.FromResult(new ProviderCapabilities(HoldBeforeCapture, PartialCapture, PartialRefund, true, ReadByKey));
     }
 
     public Task<ProviderPayment?> FindAsync(string key, CancellationToken ct)

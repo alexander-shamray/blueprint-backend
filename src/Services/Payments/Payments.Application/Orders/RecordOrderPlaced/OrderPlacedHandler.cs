@@ -13,13 +13,14 @@ namespace Payments.Application.Orders.RecordOrderPlaced;
 public sealed class OrderPlacedHandler(IDispatcher dispatcher, IErasedSubjects erased)
     : IIntegrationEventHandler<OrderPlaced>
 {
-    // The total, as the saga asks for it still: the two change to the authorisation amount together (ADR-282).
+    // Both: the saga asks for the bound, and the despatch captures the total (ADR-315).
     public async Task HandleAsync(OrderPlaced integrationEvent, CancellationToken ct)
     {
         RecordOrderPlacedCommand placed = new(
             integrationEvent.OrderId,
             integrationEvent.CustomerId,
             integrationEvent.TotalAmount,
+            integrationEvent.AuthorisationAmount,
             integrationEvent.Currency,
             integrationEvent.OccurredAt,
             integrationEvent.ErasedUnder);

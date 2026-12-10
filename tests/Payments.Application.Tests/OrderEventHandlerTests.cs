@@ -53,11 +53,11 @@ public class OrderEventHandlerTests
 
         dispatcher.Sent
             .ShouldHaveSingleItem()
-            .ShouldBe(new RecordOrderPlacedCommand(order, customer, 42.10m, "EUR", Occurred, []));
+            .ShouldBe(new RecordOrderPlacedCommand(order, customer, 42.10m, 42.10m, "EUR", Occurred, []));
     }
 
     [Fact]
-    public async Task OrderPlaced_records_the_total_and_not_the_larger_authorisation_amount()
+    public async Task OrderPlaced_records_the_total_and_the_larger_authorisation_amount_beside_it()
     {
         RecordingDispatcher dispatcher = new();
         Erased erased = new(true);
@@ -72,7 +72,8 @@ public class OrderEventHandlerTests
         RecordOrderPlacedCommand recorded = dispatcher.Sent[0].ShouldBeOfType<RecordOrderPlacedCommand>();
         recorded.OrderId.ShouldBe(order);
         recorded.CustomerId.ShouldBe(customer);
-        recorded.TotalAmount.ShouldBe(42.10m, "the saga asks for the total (ADR-282)");
+        recorded.TotalAmount.ShouldBe(42.10m, "the despatch captures the total");
+        recorded.AuthorisationAmount.ShouldBe(46.31m, "the saga asks for the bound (ADR-315)");
         recorded.Currency.ShouldBe("EUR");
         recorded.PlacedAt.ShouldBe(Occurred);
         recorded.ErasedUnder.ShouldBe([request]);
