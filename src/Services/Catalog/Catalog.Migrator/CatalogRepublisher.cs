@@ -28,6 +28,8 @@ public sealed class CatalogRepublisher(
 
     private const string ProductResumed = "Common.Contracts.Catalog.V1.ProductResumed";
 
+    private const string ProductRenamed = "Common.Contracts.Catalog.V1.ProductRenamed";
+
     // ProductStatus's persisted name, on the same terms: a draft raised no event, so none is restaged (ADR-292).
     private const string Published = "Published";
 
@@ -70,11 +72,12 @@ public sealed class CatalogRepublisher(
                     int published = await StagePublishedAsync(all, id, now, token);
                     int repriced = await StagePriceChangedAsync(all, id, now, token);
                     int identified = await StageIdentifiersChangedAsync(all, id, now, token);
+                    int renamed = await StageRenamedAsync(all, id, now, token);
                     int withdrawn = await StageDiscontinuedAsync(all, id, now, token);
                     int marked = await StageSuspensionAsync(all, id, now, token);
 
                     await transaction.CommitAsync(token);
-                    return (published, published + repriced + identified + withdrawn + marked);
+                    return (published, published + repriced + identified + renamed + withdrawn + marked);
                 },
                 ct);
 
@@ -247,6 +250,59 @@ public sealed class CatalogRepublisher(
                     FROM catalog.ProductBarcodes c
                     WHERE c.ProductId = q.Id
                 ) AS b
+                WHERE ({all} = 1 OR q.Id = {id})
+                    AND q.Status = {Published}
+                    AND q.WithdrawnAt IS NULL
+                    AND q.LastEventAt > q.PublishedAt
+            ) AS p;
+            """,
+            ct);
+
+    // On the same terms again, with the names the product has now (ADR-304).
+    private Task<int> StageRenamedAsync(bool all, Guid id, DateTimeOffset now, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO catalog.OutboxMessages
+                (MessageId, CorrelationId, MessageType, Payload, Lane, OccurredAt, Attempts)
+            SELECT
+                p.MessageId,
+                p.Id,
+                {ProductRenamed},
+                (
+                    SELECT
+                        MessageId     = p.MessageId,
+                        CorrelationId = p.Id,
+                        OccurredAt    = p.LastEventAt,
+                        ProductId     = p.Id,
+                        Name          = p.Name,
+                        Names         = JSON_QUERY(p.Names)
+                    FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES
+                ),
+                'Broker',
+                {now},
+                0
+            FROM (
+                SELECT MessageId = NEWID(), q.Id, q.LastEventAt, q.Name, n.Names
+                FROM catalog.Products q
+                CROSS APPLY (
+                    -- NCHAR, as the publication's statement has it; no localisation gives an empty object.
+                    SELECT Names = CONCAT(
+                        NCHAR(123),
+                        STRING_AGG(
+                            CONVERT(
+                                nvarchar(max),
+                                CONCAT(
+                                    N'"',
+                                    STRING_ESCAPE(l.Locale, 'json'),
+                                    N'":"',
+                                    STRING_ESCAPE(l.Name, 'json'),
+                                    N'"')),
+                            N',')
+                            WITHIN GROUP (ORDER BY l.Locale),
+                        NCHAR(125))
+                    FROM catalog.ProductLocalisations l
+                    WHERE l.ProductId = q.Id
+                ) AS n
                 WHERE ({all} = 1 OR q.Id = {id})
                     AND q.Status = {Published}
                     AND q.WithdrawnAt IS NULL
