@@ -1151,7 +1151,7 @@ jobs:
     name: integration (${{ matrix.shard }})
     needs: changes
     runs-on: ubuntu-latest
-    # Reads the phone sign-in image's layer cache, which phone-sign-in.yml writes.
+    # Reads the phone sign-in image's layer cache, which compose.yml writes.
     permissions:
       contents: read
       packages: read

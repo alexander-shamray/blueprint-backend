@@ -376,8 +376,9 @@ local realm's terms.
 > authenticator is a Maven project under `deploy/keycloak/phone-sign-in/`,
 > and `.github/workflows/phone-sign-in.yml`, path-filtered to it, builds its
 > image, whose build stage runs its unit tests, from the `keycloak` tag of
-> Compose's layer cache, which its own job writes from `main` alone
-> ([ADR-197](adr/ADR-197-write-grants-leave-the-jobs-that-run-a-pull-requests-code-1789-amending-adr-109-and-adr-149.md)).
+> Compose's layer cache, which Compose's own `layer-cache` job writes from
+> `main` alone
+> ([ADR-307](adr/ADR-307-the-compose-layer-cache-is-pruned-of-its-untagged-versions-2638-amending-adr-199-and-adr-200.md)).
 > This section counts subtrees,
 > as the broker gate's callout below says, so it is the realm subtree's
 > second workflow; Compose's smoke builds the same image, and

@@ -76,9 +76,13 @@ tag, as
 [ADR-221](ADR-221-every-images-base-is-pinned-to-its-index-digest-beside-its-tag-2166-item-7.md)'s
 two outside `src/` do, since nothing it builds is published. CI builds it
 from the `keycloak` tag of Compose's registry layer cache, which
-`phone-sign-in.yml` writes from `main` alone, so a runner fetches Maven's
-artefacts only when a change to the POM or the Dockerfile misses it (#2629),
-and still needs no JDK. A suite or
+`compose.yml`'s `layer-cache` job writes from `main` alone
+([ADR-307](ADR-307-the-compose-layer-cache-is-pruned-of-its-untagged-versions-2638-amending-adr-199-and-adr-200.md)),
+so a runner fetches Maven's artefacts only when a change to the POM or the
+Dockerfile misses it (#2629), and still needs no JDK. The integration shards
+hold `packages: read` to read it, a read grant
+[ADR-197](ADR-197-write-grants-leave-the-jobs-that-run-a-pull-requests-code-1789-amending-adr-109-and-adr-149.md)'s
+rule on write grants does not refuse. A suite or
 §14.2's AppHost that starts the stock image still imports the realm, and
 its browser flow fails on the missing step, which no suite drives and the
 AppHost states as a gap. No chart deploys Keycloak, so an
