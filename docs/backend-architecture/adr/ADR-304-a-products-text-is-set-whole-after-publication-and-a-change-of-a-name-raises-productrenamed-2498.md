@@ -54,6 +54,12 @@ own. The listing, which is uncached, shows a new name at once, and the cached
 page once its `Local` row is delivered. The lock is held for the set's short
 transaction, so another write to that product waits on it.
 
+**Amended by
+[ADR-308](ADR-308-a-text-sets-lock-rests-on-a-change-that-can-touch-only-localisation-rows-2639-amending-adr-304.md)**:
+a change of a localisation alone *can* touch only its own rows, so the
+decision's sentence on the lock above reads that way; a published product's
+change of a localised name moves the product's row too.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
