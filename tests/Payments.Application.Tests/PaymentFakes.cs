@@ -207,7 +207,8 @@ internal sealed class RecordingProvider : IPaymentProvider
     public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct)
     {
         CapabilityReads++;
-        return Task.FromResult(new ProviderCapabilities(HoldBeforeCapture, PartialCapture, PartialRefund, true, ReadByKey));
+        return Task.FromResult(
+            new ProviderCapabilities(HoldBeforeCapture, PartialCapture, PartialRefund, true, ReadByKey));
     }
 
     public Task<ProviderPayment?> FindAsync(string key, CancellationToken ct)

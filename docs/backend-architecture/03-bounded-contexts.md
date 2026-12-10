@@ -113,7 +113,8 @@ one drawn here, and it obeys the same rule that the return leg is an event.
 
 **Concretely, in the reference domain ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)), Payments subscribes to
 `OrderPlaced` to build its own record of the order — the payer, the total, the
-amount to authorise and the currency.** The payer is the one it cannot do without, and [ADR-028](adr/ADR-028-a-money-movement-command-carries-no-subject.md)
+amount to authorise and the currency.** The payer is the one it cannot do
+without, and [ADR-028](adr/ADR-028-a-money-movement-command-carries-no-subject.md)
 forbids `AuthorisePayment` from carrying one: the subject of a money-movement
 decision is the deciding service's to derive, not the sender's to state, and a
 subject on that command would transport an authority the receiver already holds.
