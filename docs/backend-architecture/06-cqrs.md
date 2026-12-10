@@ -1374,7 +1374,7 @@ search there is one per sort, each with its keyset index, and none by price,
 since each product keeps its own currency; a searched page is ordered and cut
 in the index's memory, and its statement reads only that page's rows, however
 many the search found
-([ADR-308](adr/ADR-308-a-searched-listing-page-is-cut-in-the-search-indexs-memory-2637.md));
+([ADR-309](adr/ADR-309-a-searched-listing-page-is-cut-in-the-search-indexs-memory-2637.md));
 `Q` has no minimum, and what a common `Q` still costs the replica, the request
 deadline and the gateway's anonymous budget bound
 ([ADR-220](adr/ADR-220-the-anonymous-product-searchs-whole-table-read-is-bounded-by-the-gateways-anonymous-rate-limit-2215-amending-adr-073.md)).

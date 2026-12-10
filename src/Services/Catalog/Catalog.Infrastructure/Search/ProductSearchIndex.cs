@@ -4,7 +4,7 @@ namespace Catalog.Infrastructure.Search;
 
 /// <summary>
 /// ADR-306's index: each word of every listed product's names, in <see cref="SearchText"/>'s spelling, with the
-/// products that hold it and each product's listing keys (ADR-308). A search matches a product when each of its words
+/// products that hold it and each product's listing keys (ADR-309). A search matches a product when each of its words
 /// begins one of the product's words, to within <see cref="Typos"/> edits, in any of the search's readings.
 /// </summary>
 public sealed class ProductSearchIndex : IDisposable
@@ -87,7 +87,7 @@ public sealed class ProductSearchIndex : IDisposable
     }
 
     /// <summary>The products the search matches in any of its readings; empty where it has no word.</summary>
-    /// <remarks>The token is read before each word's scan, so the request's deadline stops it (ADR-308).</remarks>
+    /// <remarks>The token is read before each word's scan, so the request's deadline stops it (ADR-309).</remarks>
     public IReadOnlyCollection<ProductMatch> Find(string search, CancellationToken ct = default)
     {
         IReadOnlyList<IReadOnlyList<string>> readings = SearchText.Readings(search);

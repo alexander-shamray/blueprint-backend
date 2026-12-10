@@ -95,7 +95,7 @@ public sealed class ProductSearchIndexTests : IDisposable
         _index.Apply([new ProductNames(first, true, [first.Name])]);
         _index.Apply([new ProductNames(moved, true, [moved.Name])]);
 
-        // ADR-308: a searched page is ordered and narrowed by these, so a stale key would misplace the product.
+        // ADR-309: a searched page is ordered and narrowed by these, so a stale key would misplace the product.
         _index.Find("walnut", TestContext.Current.CancellationToken).ShouldBe([moved]);
     }
 
@@ -107,7 +107,7 @@ public sealed class ProductSearchIndexTests : IDisposable
             CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         deadline.Cancel();
 
-        // ADR-308: the scan runs in memory, so only the token the request passes in stops it.
+        // ADR-309: the scan runs in memory, so only the token the request passes in stops it.
         Should.Throw<OperationCanceledException>(() => _index.Find("walnut", deadline.Token));
     }
 

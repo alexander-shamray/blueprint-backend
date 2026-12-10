@@ -233,7 +233,7 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_searched_page_reads_past_a_match_the_listing_no_longer_has_and_still_fills()
     {
-        // ADR-308: the index still holds a row deleted by hand, so its batch comes back a row short.
+        // ADR-309: the index still holds a row deleted by hand, so its batch comes back a row short.
         List<Product> seeded = await SeedAsync(
             ("Pendant 1", Base),
             ("Pendant 2", Base.AddMinutes(1)),
