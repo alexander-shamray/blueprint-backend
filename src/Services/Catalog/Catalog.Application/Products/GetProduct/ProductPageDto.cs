@@ -16,6 +16,7 @@ public sealed record ProductPageDto(
     DateTimeOffset PublishedAt,
     decimal? QuantityAvailable,
     string Unit,
+    decimal QuantityStep,
     decimal? NetContentAmount,
     string? NetContentUnit,
     string? Description,
