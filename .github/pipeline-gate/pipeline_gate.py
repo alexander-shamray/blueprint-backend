@@ -2263,6 +2263,8 @@ LINT_READS = (
     ".github/workflows/new.yaml",
     ".github/actions/new/action.yml",
     ".github/actions/new/action.yaml",
+    ".github/actionlint.yaml",
+    ".github/actionlint.yml",
     ".github/workflow-lint/broken-reference.yml",
 )
 
