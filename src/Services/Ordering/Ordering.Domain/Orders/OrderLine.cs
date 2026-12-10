@@ -9,7 +9,7 @@ public sealed class OrderLine : Entity<OrderLineId>
 {
     public ProductId ProductId { get; private set; }
 
-    /// <summary>The product's unit as the price projection held it, one <c>UnitsOfMeasure</c> lists (ADR-311).</summary>
+    /// <summary>The product's unit as the price projection held it, a <c>UnitsOfMeasure</c> code (ADR-311).</summary>
     public string Unit { get; private set; } = null!;
 
     public decimal Quantity { get; private set; }
