@@ -10,7 +10,8 @@ public sealed record OpenPaymentCommand(Guid OrderId, decimal Amount, string Cur
     : ICommand<Result<OpenedPayment>>;
 
 /// <summary>Whether a channel can hold a margin: its provider last stated both
-/// <see cref="ProviderCapabilities.HoldBeforeCapture"/> and <see cref="ProviderCapabilities.PartialCapture"/>.</summary>
+/// <see cref="ProviderCapabilities.HoldBeforeCapture"/> and <see cref="ProviderCapabilities.PartialCapture"/>.
+/// </summary>
 public sealed record ChannelHold(string Channel, bool Holds);
 
 /// <summary>What the first unit left to do: a <see cref="Start"/> on <see cref="Channel"/>, or nothing.</summary>
