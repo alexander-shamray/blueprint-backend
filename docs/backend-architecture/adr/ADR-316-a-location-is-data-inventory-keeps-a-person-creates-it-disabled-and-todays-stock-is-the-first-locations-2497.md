@@ -15,10 +15,11 @@ every location, by rank and then code, in one response through `GET
 /v1/inventory/locations`: a collection its own write bounds, since a creation
 past `Location.MaxLocations` is refused, which is the first of
 [§6.5](../06-cqrs.md)'s exceptions to
-[ADR-016](ADR-016-cursor-pagination-by-default.md). The migration that adds the table adds one
-location, enabled, ranked first, under a fixed id, and that location is what
-today's stock, one pool per product, stands for. A location a person creates is
-disabled, and nothing enables one yet.
+[ADR-016](ADR-016-cursor-pagination-by-default.md).
+The migration that adds the table adds one location, enabled, ranked first,
+under a fixed id, and that location is what today's stock, one pool per
+product, stands for. A location a person creates is disabled, and nothing
+enables one yet.
 **Why.** A shop that keeps stock in several places, some of it counted by an
 external system, cannot be served by one pool per product, and #2497 moves the
 pool to a row per location; the location has to exist, with the code that
