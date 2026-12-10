@@ -202,6 +202,16 @@ class LayerCache(unittest.TestCase):
         self.assertIsNotNone(written, "compose.yml no longer names its layer cache under the repository")
         self.assertEqual(f"repo/{written[1]}", ghcr_prune.cache_package(REPO))
 
+    def test_the_phone_sign_in_builds_read_the_package_compose_yml_writes(self):
+        # A copy left behind by a rename would read a package nothing writes, and build cold unnoticed.
+        workflows = Path(__file__).parents[2] / ".github" / "workflows"
+        package = ghcr_prune.cache_package(REPO).split("/", 1)[1]
+        phone = (workflows / "phone-sign-in.yml").read_text(encoding="utf-8")
+        ci = (workflows / "ci.yml").read_text(encoding="utf-8")
+        repository = r"ghcr\.io/\$\{\{ github\.repository \}\}"
+        self.assertRegex(phone, rf"(?m)^\s+LAYER_CACHE: {repository}/{package}:keycloak\s*$")
+        self.assertIn(f'ref=$REGISTRY/{package}:keycloak"', ci)
+
     def test_every_untagged_version_goes_however_recent_and_every_tagged_one_stays_however_old(self):
         tagged = version("service", ["catalog-api"], OLD)
         replaced = [version("replaced", when=RECENT), version("older", when=OLD)]
