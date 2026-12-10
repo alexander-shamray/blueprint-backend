@@ -26,7 +26,7 @@ public sealed class ConfirmOrderHandler(
         try
         {
             DateTimeOffset now = clock.GetUtcNow();
-            order.ConfirmPayment(command.Reference, now);
+            order.ConfirmPayment(command.Reference, now, command.HeldAmount);
 
             // Off, nothing can change the content after confirmation, so it is final at once (ADR-314).
             if (!fulfilment.PackingStep)

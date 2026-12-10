@@ -22,7 +22,8 @@ internal sealed class ProjectedPriceReader(IDbConnectionFactory connections) : I
             p.Amount,
             p.Currency,
             Unit = COALESCE(u.Unit, @Piece),
-            QuantityStep = COALESCE(u.QuantityStep, 1)
+            QuantityStep = COALESCE(u.QuantityStep, 1),
+            QuantityTolerance = COALESCE(u.QuantityTolerance, 0)
         FROM ordering.ProductPrices AS p
             LEFT JOIN ordering.ProductUnits AS u
                 ON u.ProductId = p.ProductId
@@ -61,9 +62,15 @@ internal sealed class ProjectedPriceReader(IDbConnectionFactory connections) : I
 
         return rows.ToDictionary(
             r => new ProductId(r.ProductId),
-            r => new PricedProduct(Money.Of(r.Amount, r.Currency), r.Unit, r.QuantityStep));
+            r => new PricedProduct(Money.Of(r.Amount, r.Currency), r.Unit, r.QuantityStep, r.QuantityTolerance));
     }
 
     /// <summary>Dapper's target; <c>Money.Of</c> is where the row becomes a value object, or throws.</summary>
-    private sealed record PriceRow(Guid ProductId, decimal Amount, string Currency, string Unit, decimal QuantityStep);
+    private sealed record PriceRow(
+        Guid ProductId,
+        decimal Amount,
+        string Currency,
+        string Unit,
+        decimal QuantityStep,
+        decimal QuantityTolerance);
 }

@@ -33,6 +33,9 @@ internal sealed class OrderFulfilmentStateConfiguration : IEntityTypeConfigurati
 
         builder.Property(s => s.Total).HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale);
 
+        // Nullable, as StateEnteredAt is: the release beside this one starts instances that do not write it.
+        builder.Property(s => s.AuthorisationAmount).HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale);
+
         // A shadow property the machine cannot read, kept only for §7.4's expand/contract (ADR-028): §15.5's
         // canary runs a build that still writes it, and the empty-GUID default names nobody (§9.6).
         builder

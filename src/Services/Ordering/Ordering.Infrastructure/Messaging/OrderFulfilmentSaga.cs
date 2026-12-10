@@ -162,6 +162,7 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                 {
                     ctx.Saga.OrderId = ctx.Message.OrderId;
                     ctx.Saga.Total = ctx.Message.TotalAmount;
+                    ctx.Saga.AuthorisationAmount = ctx.Message.AuthorisationAmount;
                     ctx.Saga.Currency = ctx.Message.Currency;
                     ctx.Saga.StartedAt = ctx.Message.OccurredAt;
                 })
@@ -187,11 +188,12 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                         // Recorded where the obligation is incurred (ADR-025).
                         .Then(ctx => ctx.Saga.PaymentVerdictOutstanding = true)
                         // No subject travels (ADR-028): Payments derives the payer from its own record of the order.
+                        // The bound, not the total, so a line packed within its tolerance is held (ADR-315).
                         .Send(
                             PaymentsQueue,
                             ctx => new AuthorisePayment(
                                 ctx.Saga.OrderId,
-                                ctx.Saga.Total,
+                                ctx.Saga.AuthorisationAmount ?? ctx.Saga.Total,
                                 ctx.Saga.Currency))
                         .Schedule(PaymentTimeout, ctx => new PaymentAuthorisationExpired(ctx.Saga.OrderId))
                         .TransitionTo(AwaitingPayment)),
@@ -241,7 +243,10 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                         .Unschedule(PaymentTimeout)
                         .Send(
                             OrderingQueue,
-                            ctx => new ConfirmOrder(ctx.Saga.OrderId, ctx.Message.Reference))
+                            ctx => new ConfirmOrder(ctx.Saga.OrderId, ctx.Message.Reference)
+                            {
+                                HeldAmount = ctx.Message.Amount
+                            })
                         .Schedule(ConfirmationTimeout, ctx => new ConfirmationExpired(ctx.Saga.OrderId))
                         .TransitionTo(AwaitingConfirmation)),
 

@@ -4,6 +4,7 @@
     "Reason": "required System.String"
   },
   "Common.Contracts.Ordering.V1.ConfirmOrder": {
+    "HeldAmount": "System.Decimal?",
     "OrderId": "required System.Guid",
     "PaymentReference": "required System.String"
   },
