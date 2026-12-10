@@ -700,8 +700,8 @@ domain spells the name:
 | §5.4, `Order` | `namespace Service.Domain.Orders;` | `namespace Ordering.Domain.Orders;` |
 | §5.4, the comment above the `OrderPlacedDomainEvent` raise | "so the stock owner can reserve stock (§9.6)" | "so Inventory can reserve stock (§9.6)": Inventory is the stock owner |
 | §5.5, the events | `namespace Service.Domain.Orders.Events;` | `namespace Ordering.Domain.Orders.Events;` |
-| §5.5, the comparison table's Example row | `Common.Contracts.Service.V1.OrderConfirmed` | `Common.Contracts.Ordering.V1.OrderConfirmed` |
-| §5.5, the paragraph on shared type names | `Common.Contracts.Service.V1.OrderPlaced` | `Common.Contracts.Ordering.V1.OrderPlaced` |
+| §5.5, the comparison table's Example row | `Common.Contracts.Service.V2.OrderConfirmed` | `Common.Contracts.Ordering.V2.OrderConfirmed` |
+| §5.5, the paragraph on shared type names | `Common.Contracts.Service.V2.OrderPlaced` | `Common.Contracts.Ordering.V2.OrderPlaced` |
 | §5.6, `IOrderRepository` | `namespace Service.Domain.Orders;` | `namespace Ordering.Domain.Orders;` |
 
 ### E.3.2 §7: persistence
@@ -919,9 +919,10 @@ namespace per owning service and version, and every event is an
 
 [E.1.1](#e11-32-the-service-responsibilities-table)'s Accepts and Consumes columns are the owner of
 who binds what. `OrderPlaced`, `OrderConfirmed` and `OrderCancelled` each carry
-`ErasedUnder`, optional on all three in version 1
-([ADR-099](adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md))
-and required in version 2 of the first two
+`ErasedUnder`
+([ADR-099](adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md)),
+optional on `OrderCancelled`, which is in version 1, and required on the other
+two, which are in version 2 alone
 ([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)).
 `PlacedLine` and `ConfirmedLine` are each their own record, and `StockLine` is
 the stock command's, so that versioning an order event does not version a
@@ -1359,9 +1360,8 @@ reference domain:
   services whose own source addresses it
   ([ADR-036](adr/ADR-036-the-broker-has-a-per-service-identity.md)).
 - **Forging the seeding `OrderPlaced`** needs `write` on
-  `Common.Contracts.Ordering.V2:OrderPlaced`, or on version 1's while the saga
-  still takes it, which only Ordering's account holds. The event is one
-  Ordering's own saga and Notifications both consume.
+  `Common.Contracts.Ordering.V2:OrderPlaced`, which only Ordering's account
+  holds. The event is one Ordering's own saga and Notifications both consume.
 
 ### E.6.8 The worker clients
 
