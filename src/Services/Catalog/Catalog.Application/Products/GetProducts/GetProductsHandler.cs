@@ -7,7 +7,7 @@ namespace Catalog.Application.Products.GetProducts;
 
 /// <summary>
 /// §6.5's read side over the write tables with Inventory's projected level (§6.1, §3.2), a keyset seek per ordering
-/// tied on <c>Id</c>, narrowed by ADR-306's search, cut in memory (ADR-308), and by ADR-298's category, with no
+/// tied on <c>Id</c>, narrowed by ADR-306's search, cut in memory (ADR-309), and by ADR-298's category, with no
 /// withdrawn product or draft (ADR-074, ADR-292); each row carries its price per kilogram or litre (ADR-295).
 /// </summary>
 public sealed class GetProductsHandler(IDbConnectionFactory connections, IProductSearch products)
@@ -16,7 +16,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
     /// <summary>The list's ceiling (§6.5): a larger <c>limit</c> is clamped to it, never refused.</summary>
     public const int MaxLimit = 100;
 
-    /// <summary>The rows of a batch of the search's matches (ADR-308), which the handler puts in its order.</summary>
+    /// <summary>The rows of a batch of the search's matches (ADR-309), which the handler puts in its order.</summary>
     internal const string SearchedSql = Columns + Matched + Filters + Seeks + ";";
 
     /// <summary>The ids of a category and every one under it, which a searched page narrows its matches to.</summary>
@@ -123,7 +123,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         ORDER BY p.Name ASC, p.Id ASC
         """;
 
-    // A searched page's orderings, run in memory and each tied on the id as the statements' are (ADR-308); the name's
+    // A searched page's orderings, run in memory and each tied on the id as the statements' are (ADR-309); the name's
     // ignores case ordinally, so every replica orders alike whatever its culture data, and a cursor reads alike on all.
     private static readonly Comparer<ProductMatch> NewestFirst = Comparer<ProductMatch>.Create(
         (x, y) => y.PublishedAt.CompareTo(x.PublishedAt) is var at and not 0 ? at : y.Id.CompareTo(x.Id));
@@ -181,7 +181,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
 
     /// <summary>
     /// The first <paramref name="size"/> matches after <paramref name="after"/> in the page's ordering: one pass and
-    /// a partial sort over the matches, however many a common word finds, and only these go to SQL Server (ADR-308).
+    /// a partial sort over the matches, however many a common word finds, and only these go to SQL Server (ADR-309).
     /// </summary>
     internal static List<ProductMatch> Batch(
         IEnumerable<ProductMatch> matches,
@@ -248,7 +248,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
             : new ProductMatch(after.Id, after.Name ?? "", after.PublishedAt ?? default, null);
         while (rows.Count < take)
         {
-            // Each batch's pass over the matches runs in memory, so the deadline is read here as well (ADR-308).
+            // Each batch's pass over the matches runs in memory, so the deadline is read here as well (ADR-309).
             ct.ThrowIfCancellationRequested();
             List<ProductMatch> batch = Batch(matches, sort, position, take - rows.Count);
             if (batch.Count == 0)

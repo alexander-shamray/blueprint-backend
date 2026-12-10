@@ -48,7 +48,7 @@ minimum, until
 bounds the first.
 
 **Amended by
-[ADR-308](ADR-308-a-searched-listing-page-is-cut-in-the-search-indexs-memory-2637.md)**:
+[ADR-309](ADR-309-a-searched-listing-page-is-cut-in-the-search-indexs-memory-2637.md)**:
 a searched page is ordered and cut in the replica's memory and its statement
 reads only that page's rows, so the common search costs the database a page,
 not every row it matched; what it still costs the replica in memory, the

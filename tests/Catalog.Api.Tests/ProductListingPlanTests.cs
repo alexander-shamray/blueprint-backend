@@ -12,7 +12,7 @@ namespace Catalog.Api.Tests;
 /// <summary>
 /// ADR-073's walk: each ordering reads its own index from the cursor and stops after <c>limit + 1</c> rows; a
 /// category's page seeks a category index per node of its subtree and sorts only those rows (ADR-298); a searched
-/// page seeks only the batch of its matches the handler cut (ADR-308); and a seller's own list seeks to its cursor.
+/// page seeks only the batch of its matches the handler cut (ADR-309); and a seller's own list seeks to its cursor.
 /// </summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class ProductListingPlanTests(ServiceFixture fixture)
@@ -84,7 +84,7 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
     [InlineData(ProductSort.Name)]
     public void A_searched_page_s_batch_is_a_page_of_its_matches_however_many_a_common_word_finds(string sort)
     {
-        // ADR-308: only the batch goes to SQL Server, however many match, from the cursor on.
+        // ADR-309: only the batch goes to SQL Server, however many match, from the cursor on.
         DateTimeOffset at = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
         List<ProductMatch> matches =
         [
@@ -121,7 +121,7 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
         seeksPublishedAt.ShouldBe(afterCursor);
     }
 
-    // A searched page's orders (ADR-308), spelled out again, so the handler's own comparers are checked against them.
+    // A searched page's orders (ADR-309), spelled out again, so the handler's own comparers are checked against them.
     private static Comparer<ProductMatch> Ordering(string sort) =>
         sort == ProductSort.Name
             ? Comparer<ProductMatch>.Create((x, y) =>

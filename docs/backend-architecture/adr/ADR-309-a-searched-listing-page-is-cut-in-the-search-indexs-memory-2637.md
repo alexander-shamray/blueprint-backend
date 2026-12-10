@@ -1,4 +1,4 @@
-# ADR-308 — A searched listing page is ordered and cut in the search index's memory, and its statement reads only that page (#2637), amending ADR-179, ADR-220 and ADR-306
+# ADR-309 — A searched listing page is ordered and cut in the search index's memory, and its statement reads only that page (#2637), amending ADR-179, ADR-220 and ADR-306
 
 **Decision.** A page of `GET /v1/catalog/products` with a `q` is ordered and
 cut in the replica's memory, and SQL Server reads only that page's rows.
