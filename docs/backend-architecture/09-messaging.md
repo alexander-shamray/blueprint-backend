@@ -345,7 +345,7 @@ private static V2.OrderPlaced ToContract(OrderPlacedDomainEvent e) => new()
     OrderId = e.OrderId.Value,
     CustomerId = e.CustomerId.Value,
     TotalAmount = e.Total.Amount,
-    AuthorisationAmount = e.Total.Amount,
+    AuthorisationAmount = (e.AuthorisationAmount ?? e.Total).Amount,
     Currency = e.Total.Currency,
     // PlacedLine, not ConfirmedLine — OrderPlaced owns its own line type
     // so the two contracts can version independently (§9.1).
@@ -2292,7 +2292,12 @@ public static class CancelOrigins
 
 // A string: PaymentReference is Ordering's value object, and the
 // reference itself originates in Payments as an opaque provider token.
-public sealed record ConfirmOrder(Guid OrderId, string PaymentReference);
+public sealed record ConfirmOrder(Guid OrderId, string PaymentReference)
+{
+    // PaymentAuthorised's amount, which an amendment is judged against;
+    // additive, so a saga older than it sends none (ADR-315).
+    public decimal? HeldAmount { get; init; }
+}
 ```
 
 > **A contract may not name a domain type.** §9.1 states it of events, in the
@@ -2421,6 +2426,8 @@ Initially(
         {
             ctx.Saga.OrderId = ctx.Message.OrderId;
             ctx.Saga.Total = ctx.Message.TotalAmount;
+            // What AuthorisePayment asks for: each line at its upper bound (ADR-315).
+            ctx.Saga.AuthorisationAmount = ctx.Message.AuthorisationAmount;
             ctx.Saga.Currency = ctx.Message.Currency;
             ctx.Saga.StartedAt = ctx.Message.OccurredAt;
         })
@@ -3121,6 +3128,10 @@ CREATE TABLE ordering.OrderFulfilmentStates
     -- writing the old one" step.
     CustomerId                 UNIQUEIDENTIFIER NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
     Total                      DECIMAL(19,4)    NOT NULL,
+    -- What AuthorisePayment asks for (ADR-315). NULL, as StateEnteredAt is,
+    -- since the release beside this one starts instances that do not write
+    -- it; such an instance asks for Total, which was its bound.
+    AuthorisationAmount        DECIMAL(19,4)    NULL,
     Currency                   CHAR(3)          NOT NULL,
     StartedAt                  DATETIMEOFFSET   NOT NULL,
     -- When the instance entered CurrentState. NULL, with no default, which is
