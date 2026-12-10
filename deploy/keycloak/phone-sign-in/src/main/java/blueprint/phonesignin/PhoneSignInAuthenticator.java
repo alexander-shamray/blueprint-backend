@@ -108,7 +108,9 @@ final class PhoneSignInAuthenticator implements Authenticator {
         // Whatever number is typed: a session switching numbers would otherwise send again without waiting.
         if (sent != null && now.isBefore(Instant.ofEpochSecond(Long.parseLong(sent)).plus(settings.resendInterval()))) {
             String held = auth.getAuthNote(NOTE_NUMBER);
-            context.challenge(codePage(context, held, auth.getAuthNote(NOTE_HASH) == null, "phoneSignInWait"));
+            context.challenge(held == null
+                ? numberPage(context, number, "phoneSignInWait")
+                : codePage(context, held, auth.getAuthNote(NOTE_HASH) == null, "phoneSignInWait"));
             return;
         }
 
@@ -334,10 +336,10 @@ final class PhoneSignInAuthenticator implements Authenticator {
         auth.removeAuthNote(NOTE_ATTEMPTS);
     }
 
+    /** Leaves the last send's time, so neither a reload of the step nor the password link restarts the interval. */
     private static void clear(AuthenticationSessionModel auth) {
         voidCode(auth);
         auth.removeAuthNote(NOTE_NUMBER);
-        auth.removeAuthNote(NOTE_SENT);
     }
 
     @Override
