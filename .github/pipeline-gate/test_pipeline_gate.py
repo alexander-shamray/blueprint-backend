@@ -1389,6 +1389,48 @@ class GrantTests(unittest.TestCase):
         """Its subject is the repository's own: the fixture says nothing about ci.yml."""
         self.assertEqual(pipeline_gate.check_grants(), [])
 
+    # The managed `gates` job's shape from blueprint-harness 89c51c2, reduced to what the check reads.
+    POSTING = (
+        "name: Gates\non:\n  pull_request:\npermissions: {}\njobs:\n  gates:\n    permissions:\n"
+        "      contents: read\n      statuses: write\n      pull-requests: read\n    steps:\n"
+        "      - uses: actions/checkout@v7\n")
+
+    def manage(self, *names: str) -> None:
+        manifest = self.root / ".harness" / "manifest.json"
+        manifest.parent.mkdir(exist_ok=True)
+        files = ", ".join(f'".github/workflows/{name}": "0"' for name in names)
+        manifest.write_text(f'{{"files": {{{files}}}}}', encoding="utf-8")
+
+    def test_the_managed_gates_job_posting_its_verdicts_is_admitted(self) -> None:
+        """ADR-310: the one grant beside a checkout, in the one job of the one managed file."""
+        self.manage("gates.yml")
+        self.write(self.POSTING, "gates.yml")
+
+        self.assertEqual(pipeline_gate.check_grants(self.root), [])
+
+    def test_the_posting_shape_is_caught_anywhere_else(self) -> None:
+        """Unmanaged, another file, another job or a wider grant: each is ADR-197's shape again."""
+        wider = self.POSTING.replace("statuses: write\n", "statuses: write\n      contents: write\n")
+        cases = {
+            "unmanaged": ((), "gates.yml", self.POSTING, "gates.yml's job `gates`"),
+            "another file": (("gates.yml", "post.yml"), "post.yml", self.POSTING, "post.yml's job `gates`"),
+            "another job": (("gates.yml",), "gates.yml", self.POSTING.replace("  gates:", "  suites:"),
+                            "gates.yml's job `suites`"),
+            "a wider grant": (("gates.yml",), "gates.yml", wider, "statuses: write, contents: write"),
+        }
+        for case, (managed, name, text, expected) in cases.items():
+            with self.subTest(case=case):
+                for stale in self.folder.glob("*.yml"):
+                    if stale.name != "ci.yml":
+                        stale.unlink()
+                self.manage(*managed)
+                self.write(text, name)
+
+                problems = pipeline_gate.check_grants(self.root)
+
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(expected, problems[0])
+
 
 class JobReaderTests(unittest.TestCase):
     """A comment at a job key's indent sits inside the job, so no reader ends the job at it."""

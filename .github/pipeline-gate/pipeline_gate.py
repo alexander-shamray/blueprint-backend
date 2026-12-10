@@ -1418,6 +1418,11 @@ def _false_on_a_pull_request(expression: str, ref_decides: bool) -> bool:
     return _term_names_an_event_or_main(expression, ref_decides)
 
 
+# The one grant admitted beside a checkout (ADR-310): the managed `gates` job posts each gate's verdict as a
+# commit status, and runs none of the branch's code but the bootstrap judge the harness already accepts.
+POSTED_VERDICTS = ("gates.yml", "gates", ["statuses: write"])
+
+
 def check_grants(root: Path = ROOT) -> list[str]:
     """No job a pull request reaches holds a write grant beside the branch's code (ADR-197).
 
@@ -1433,6 +1438,7 @@ def check_grants(root: Path = ROOT) -> list[str]:
 
     held = 0
     problems: list[str] = []
+    managed = managed_workflows(root)
     for path in workflows:
         text = path.read_text(encoding="utf-8")
         events = read_events(text)
@@ -1457,6 +1463,8 @@ def check_grants(root: Path = ROOT) -> list[str]:
             brings = ("checks out the branch" if CHECKOUT.search(body)
                       else "calls a reusable workflow" if WORKFLOW_CALL.search(body) else None)
             if not reached or brings is None:
+                continue
+            if (path.name, job, grants) == POSTED_VERDICTS and path.name in managed:
                 continue
             condition = read_job_condition(text, job) or ""
             if not _keeps_pull_requests_out(condition, ref_decides="pull_request_target" not in text):
