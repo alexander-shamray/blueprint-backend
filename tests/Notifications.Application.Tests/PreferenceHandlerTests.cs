@@ -104,7 +104,7 @@ public class PreferenceHandlerTests
         states.Single(s => s is { Topic: "shipment-dispatched", Channel: "push" })
             .ShouldBe(new PreferenceState("shipment-dispatched", "push", false, PreferenceSource.Set, Now,
                 withdrawn.EntryId));
-        states.Count(s => s.Source == PreferenceSource.Default).ShouldBe(19);
+        states.Count(s => s.Source == PreferenceSource.Default).ShouldBe(22);
     }
 
     [Theory]

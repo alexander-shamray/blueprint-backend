@@ -53,7 +53,7 @@ public class ConsentRulesTests
     }
 
     [Fact]
-    public void The_vocabulary_is_the_seven_order_events_on_three_channels_each_a_service_topic()
+    public void The_vocabulary_is_the_eight_order_events_on_three_channels_each_a_service_topic()
     {
         ConsentVocabulary.Topics.ShouldBe(TemplateKeys.Placeholders.Keys, ignoreOrder: true);
         ConsentVocabulary.Channels.ShouldBe(["email", "push", "sms"]);
@@ -63,6 +63,7 @@ public class ConsentRulesTests
     [Theory]
     [InlineData("order-placed/email", true)]
     [InlineData("shipment-delivered/push", true)]
+    [InlineData("order-packed/email", true)]
     [InlineData("order-placed", false)]
     [InlineData("order-placed/sms", true)]
     [InlineData("order-placed/fax", false)]

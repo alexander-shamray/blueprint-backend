@@ -242,7 +242,7 @@ public class TemplateRendererTests
 
         refusals.Count.ShouldBe(
             (TemplateKeys.Placeholders.Count * 3) + 1,
-            "seven mail templates, seven pushes, seven SMS and the cancellation's map");
+            "eight mail templates, eight pushes, eight SMS and the cancellation's map");
         refusals.ShouldContain("Templates/order-placed.v1.de.txt is missing, and the language set requires it.");
         refusals.ShouldContain("Templates/order-placed.v1.de.push.txt is missing, and the language set requires it.");
         refusals.ShouldContain(
