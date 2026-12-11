@@ -64,6 +64,12 @@ its tolerance is still above what was authorised, which the amendment that
 follows has to handle as a supplement.
 
 **Amended by
+[ADR-316](ADR-316-the-bffs-quote-returns-the-authorisation-amount-and-a-product-may-be-published-with-a-quantity-tolerance-2487.md)**:
+"`PublishProductValidator` still refuses every tolerance but zero" above no
+longer holds. It admits a tolerance from zero to one, so the lift no longer
+waits.
+
+**Amended by
 [ADR-323](ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)**:
 "a payment on delivery collects what is due then" above holds only up to the
 total the payment was opened for. An order amended above it is due that total
