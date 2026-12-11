@@ -41,24 +41,24 @@ public sealed class FulfilmentTraceContextTests(ServiceFixture fixture) : IAsync
     }
 
     [Fact]
-    public async Task The_booking_pass_is_a_child_of_the_trace_that_confirmed_the_order()
+    public async Task The_booking_pass_is_a_child_of_the_trace_that_packed_the_order()
     {
-        (Guid order, ActivityTraceId confirming) =
-            await InTraceAsync(() => _steps.ConfirmAsync(FulfilmentSteps.Kazakh));
+        (Guid order, ActivityTraceId packing) =
+            await InTraceAsync(() => _steps.PackAsync(FulfilmentSteps.Kazakh));
 
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
         (await _steps.StatusAsync(order)).ShouldBe("Booked");
 
         Activity pass = PassOf("shipment fulfil", await _steps.ShipmentIdAsync(order));
-        pass.TraceId.ShouldBe(confirming);
+        pass.TraceId.ShouldBe(packing);
         pass.ParentSpanId.ShouldNotBe(default, "the pass is restored as a child, not started as a root");
     }
 
     [Fact]
     public async Task The_cancellation_pass_joins_the_trace_that_asked_for_it_and_not_the_booking_s()
     {
-        (Guid order, ActivityTraceId confirming) =
-            await InTraceAsync(() => _steps.ConfirmAsync(FulfilmentSteps.Kazakh));
+        (Guid order, ActivityTraceId packing) =
+            await InTraceAsync(() => _steps.PackAsync(FulfilmentSteps.Kazakh));
         await fixture.RunFulfilmentPassAsync();
 
         (_, ActivityTraceId cancelling) = await InTraceAsync(
@@ -67,7 +67,7 @@ public sealed class FulfilmentTraceContextTests(ServiceFixture fixture) : IAsync
                 await _steps.PublishAsync(FulfilmentSteps.Cancelled(order));
                 return order;
             });
-        cancelling.ShouldNotBe(confirming);
+        cancelling.ShouldNotBe(packing);
         _stopped.Clear();
 
         await fixture.RunFulfilmentPassAsync();
@@ -77,17 +77,17 @@ public sealed class FulfilmentTraceContextTests(ServiceFixture fixture) : IAsync
     }
 
     [Fact]
-    public async Task A_tracking_poll_links_to_the_confirming_trace_and_carries_the_despatch_onward()
+    public async Task A_tracking_poll_links_to_the_packing_trace_and_carries_the_despatch_onward()
     {
-        (Shipment shipment, ActivityTraceId confirming) = await InTraceAsync(() => fixture.BookedAsync("SIM-TRANSIT"));
+        (Shipment shipment, ActivityTraceId packing) = await InTraceAsync(() => fixture.BookedAsync("SIM-TRANSIT"));
 
         (await fixture.RunTrackingPassAsync()).ShouldBe(1);
         (await fixture.StatusAsync(shipment.Id)).ShouldBe("Dispatched");
 
         // A trace of its own, so a shipment polled for days does not stretch the order's, joined by its link.
         Activity poll = PassOf("shipment track", shipment.Id.Value);
-        poll.TraceId.ShouldNotBe(confirming);
-        poll.Links.ShouldContain(link => link.Context.TraceId == confirming);
+        poll.TraceId.ShouldNotBe(packing);
+        poll.Links.ShouldContain(link => link.Context.TraceId == packing);
 
         // The despatch is staged under the poll, so the outbox carries the poll's trace to Ordering and on (§9.4).
         (await fixture.OutboxAsync())
@@ -100,7 +100,7 @@ public sealed class FulfilmentTraceContextTests(ServiceFixture fixture) : IAsync
     public async Task A_row_written_with_no_trace_is_fulfilled_in_a_trace_of_its_own()
     {
         // A row the version without the columns recorded reads back null, and is fulfilled as it always was (§7.4).
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh);
         await fixture.ExecuteAsync(
             "UPDATE shipping.Shipments SET TraceParent = NULL, TraceState = NULL WHERE OrderId = {0};",
             order);

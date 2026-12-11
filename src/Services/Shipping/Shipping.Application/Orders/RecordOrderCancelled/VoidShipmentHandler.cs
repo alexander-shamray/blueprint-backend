@@ -27,7 +27,7 @@ public sealed class VoidShipmentHandler(
 
         if (shipment is null)
         {
-            // A tombstone, so a late confirmation finds a row rather than creating a shipment a worker would book.
+            // A tombstone, so a late packing finds a row rather than creating a shipment a worker would book.
             shipment = Shipment.For(ShipmentId.New(), order, now);
             shipment.Cancel(now);
             shipments.Add(shipment);

@@ -43,13 +43,13 @@ public sealed class TrackingWakeTests(ServiceFixture fixture) : IAsyncLifetime
     private TrackingWorker WorkerOn(HeldClock clock) =>
         ActivatorUtilities.CreateInstance<TrackingWorker>(fixture.Factory.Services, clock);
 
-    private Task<Guid> ConfirmAsync(string postalCode) =>
-        _steps.ConfirmAsync(new DeliveryAddress("1 Abay Avenue", null, "Almaty", postalCode, "KZ"));
+    private Task<Guid> PackAsync(string postalCode) =>
+        _steps.PackAsync(new DeliveryAddress("1 Abay Avenue", null, "Almaty", postalCode, "KZ"));
 
     /// <summary>Books through one driven fulfilment pass, whose commit is the one under test.</summary>
     private async Task<Guid> BookAsync(string postalCode)
     {
-        Guid order = await ConfirmAsync(postalCode);
+        Guid order = await PackAsync(postalCode);
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
 
         return order;
@@ -90,7 +90,7 @@ public sealed class TrackingWakeTests(ServiceFixture fixture) : IAsyncLifetime
     [Fact]
     public async Task The_commit_that_books_a_shipment_raises_the_signal_and_the_one_that_recorded_it_does_not()
     {
-        Guid order = await ConfirmAsync("SIM-TRANSIT");
+        Guid order = await PackAsync("SIM-TRANSIT");
 
         Raised.ShouldBeFalse();
 

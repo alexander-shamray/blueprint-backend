@@ -23,7 +23,7 @@ internal sealed class ShipmentConfiguration : IEntityTypeConfiguration<Shipment>
             .Property(s => s.OrderId)
             .HasConversion(id => id.Value, value => new OrderId(value));
 
-        // One shipment per confirmed order, held here: a redelivery past the inbox would book a second.
+        // One shipment per order, held here: a redelivery past the inbox would book a second.
         builder.HasIndex(s => s.OrderId).IsUnique();
 
         // §7.2: an enum a reader of the database should be able to name.

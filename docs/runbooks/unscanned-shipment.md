@@ -18,7 +18,8 @@ and `shipping.shipments.overdue` stay flat. `shipping.carrier.not_yet_known`
 counts every such 404, but a healthy backlog awaiting collection raises it
 too, so no threshold can be set on it alone. This alert counts the shipments
 still `Booked` with no scan at all `ShipmentStats.FirstScanAge` after their
-`Shipments.CreatedAt`, the order's confirmation. **For each of them no
+`Shipments.CreatedAt`, the order's packing, which is its confirmation while
+`Ordering:Fulfilment:PackingStep` is off. **For each of them no
 `ShipmentDispatched` has been published**, so no customer has been told the
 parcel left.
 

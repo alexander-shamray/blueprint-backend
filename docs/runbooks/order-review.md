@@ -266,11 +266,12 @@ sooner (ADR-257), and `intent.status` in the admin read says which.
    ([ADR-314](../backend-architecture/adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)),
    or `Confirmed`, with it on, the command *did* commit and it is the
    `OrderConfirmed` that was lost — the saga has already finalised on the
-   timeout, so reconcile forward: Shipping needs the confirmation, and the
-   three-day despatch wait was never armed.
+   timeout, so reconcile forward: the three-day despatch wait was never
+   armed, and Shipping books on the packing, not the confirmation.
 3. **Redeliver rather than invent.** Replay the `ConfirmOrder` and let the
    aggregate publish its own acknowledgement. Publishing an `OrderConfirmed` by
-   hand states a fact the aggregate has not stated, and Shipping acts on it.
+   hand states a fact the aggregate has not stated, and the customer is told
+   it.
 4. **If the order cannot be confirmed**, this is a cancellation and a
    customer conversation, exactly as `not_despatched` step 3.
 
@@ -505,7 +506,9 @@ it is now true by construction: §9.6 enters `Confirmed` on the aggregate's own
 `OrderConfirmed`, the `Compensating` branch raises this code only when that
 same event arrives there, and the despatch branches raise it only on a
 `ShipmentDispatched` — which Shipping can only send for an order it learnt
-about *from* `OrderConfirmed`.
+about *from* `OrderPacked`, which the aggregate raises only on a confirmed
+order
+([ADR-314](../backend-architecture/adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)).
 
 **Which state raised it decides whether a saga is still live and, since #143,
 whether a parcel has already left.** The row says neither, so read them off the

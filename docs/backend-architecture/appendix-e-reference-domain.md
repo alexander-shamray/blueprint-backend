@@ -1114,7 +1114,7 @@ SMS provider is named, a verified number
 ([ADR-313](adr/ADR-313-a-proved-number-is-a-contact-alone-while-an-sms-provider-is-named-2506-amending-adr-052-adr-086-and-adr-270.md)),
 and they spend
 no hop of the budget. Shipping cannot function without a delivery address, and
-`OrderConfirmed` carries none
+`OrderPacked`, the event its shipment is created on, carries none
 ([ADR-035](adr/ADR-035-an-integration-event-carries-identifiers-not-personal-data.md)),
 which is why the worker reads it from Ordering. The read answers the order's
 delivery details beside its five parts, Shipping keeps them in its row and
@@ -1167,8 +1167,11 @@ clear Ordering's ladder and no other.
 
 Shipping's `FulfilmentWorker` starts its pass as a child of the trace that
 stamped the shipment, when it is recorded and again when its cancellation is
-requested, so the booking or the carrier's cancellation sits in the confirming
-or cancelling trace; its `TrackingWorker` links instead of parenting, because
+requested, so the booking or the carrier's cancellation sits in the packing
+or cancelling trace, the packing's being the confirming one while the packing
+step is off
+([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md));
+its `TrackingWorker` links instead of parenting, because
 it repeats for the shipment's whole life, and the despatch a poll stages
 travels in the poll's trace, one link from the order's. Notifications'
 `SendWorker` runs a notice's send as a child of the trace that stamped it at
@@ -1438,8 +1441,9 @@ raised
 ([ADR-092](adr/ADR-092-privacy-is-a-seventh-service-and-its-responder-set-is-fixed-when-a-request-is-raised.md)),
 and moves after that only by an operator's recorded amendment
 ([ADR-136](adr/ADR-136-an-operator-may-amend-an-unclosed-erasure-requests-responder-set-recorded-with-who-when-and-why-1177-amending-adr-092.md));
-`OrderConfirmed` carries no postal address although Shipping cannot act without
-one, which Shipping reads from its owner instead (ADR-052).
+`OrderPacked`, on which Shipping creates its shipment, carries no postal address
+although Shipping cannot act without one, which Shipping reads from its owner
+instead (ADR-052).
 
 Those are a customer's holders. No service of the reference domain keeps a
 worker's data, so `Privacy:WorkerResponders` is empty, a request about a worker

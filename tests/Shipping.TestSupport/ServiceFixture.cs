@@ -146,16 +146,16 @@ public sealed class ServiceFixture()
             postalCode,
             country);
 
-        OrderConfirmed confirmed = new()
+        OrderPacked packed = new()
         {
             MessageId = Guid.CreateVersion7(),
             CorrelationId = order,
             OccurredAt = DateTimeOffset.UtcNow,
             OrderId = order,
-            CustomerId = Guid.CreateVersion7(),
+            Revision = 0,
             TotalAmount = 10m,
             Currency = "KZT",
-            Lines = [new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 10m)],
+            Lines = [new PackedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 1, 10m)],
             ErasedUnder = []
         };
 
@@ -166,17 +166,17 @@ public sealed class ServiceFixture()
         bounded.CancelAfter(StepDeadline);
 
         await Factory.Services.GetRequiredService<IBus>().Publish(
-            confirmed,
+            packed,
             c =>
             {
-                c.MessageId = confirmed.MessageId;
-                c.CorrelationId = confirmed.CorrelationId;
+                c.MessageId = packed.MessageId;
+                c.CorrelationId = packed.CorrelationId;
             },
             bounded.Token);
 
         // The inbox row is written after the consumer's command has committed
         // (§9.5), so a pass run before it would find no shipment to claim.
-        await WaitUntilAsync(async () => (await InboxAsync(confirmed.MessageId)).Count == 1);
+        await WaitUntilAsync(async () => (await InboxAsync(packed.MessageId)).Count == 1);
         await WaitUntilAttemptDueAsync(order);
 
         if (await RunFulfilmentPassAsync() != 1)
