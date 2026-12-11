@@ -637,4 +637,30 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
 
         second.ShouldBeNull("the lease is held to the first sweep's commit, and the second gives up at once");
     }
+
+    [Fact]
+    public async Task A_sweep_waits_while_a_locations_flag_is_being_set()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Guid shut = await LocationAsync("SHUT", rank: 1, enabled: false);
+        await SeedPassed(Guid.CreateVersion7(), 3, DateTimeOffset.UtcNow.AddMinutes(-1), shut);
+
+        await using AsyncServiceScope setting = fixture.Factory.Services.CreateAsyncScope();
+        await using IDbContextTransaction held = await setting.ServiceProvider
+            .GetRequiredService<InventoryDbContext>()
+            .Database.BeginTransactionAsync(ct);
+        (await setting.ServiceProvider
+                .GetRequiredService<IStockLedger>()
+                .SetEnabledAsync(new LocationId(shut), true, ct))
+            .ShouldBe(false);
+
+        await using AsyncServiceScope sweeping = fixture.Factory.Services.CreateAsyncScope();
+        InventoryDbContext db = sweeping.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        await using IDbContextTransaction tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SET LOCK_TIMEOUT 500;", ct);
+        SqlException refused = await Should.ThrowAsync<SqlException>(() =>
+            sweeping.ServiceProvider.GetRequiredService<IStockLedger>().SweepExpiredAsync(10, ct));
+
+        refused.Number.ShouldBe(1222, "a snapshot would read the location disabled and the mark would pass the batch");
+    }
 }
