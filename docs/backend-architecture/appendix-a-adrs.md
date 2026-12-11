@@ -330,7 +330,7 @@ decision looks wrong.
 | **ADR-321** | [A location is enabled and disabled on a running system, its stock source changes only while nothing there is open, and an external one counts only on recently confirmed figures (#2497, amending ADR-317 and ADR-318)](adr/ADR-321-a-location-is-enabled-and-disabled-its-stock-source-changes-only-while-nothing-there-is-open-2497.md) |
 | **ADR-322** | [Payments takes an amended order's total at its revision, and refunds what a capture keeps above it (#2488), amending ADR-258 and ADR-319](adr/ADR-322-payments-takes-an-amended-orders-total-at-its-revision-and-refunds-what-a-capture-keeps-above-it-2488.md) |
 | **ADR-323** | [A payment collected on delivery is short only of the order's amended total (#2691), amending ADR-271 and narrowing ADR-322's consequence](adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md) |
-| **ADR-323** | [The BFF's order view takes an amended order's total and lines at its revision (#2488), amending ADR-051 and ADR-319](adr/ADR-323-the-bffs-order-view-takes-an-amended-orders-total-and-lines-at-its-revision-2488.md) |
+| **ADR-324** | [The BFF's order view takes an amended order's total and lines at its revision (#2488), amending ADR-051 and ADR-319](adr/ADR-324-the-bffs-order-view-takes-an-amended-orders-total-and-lines-at-its-revision-2488.md) |
 
 ---
 

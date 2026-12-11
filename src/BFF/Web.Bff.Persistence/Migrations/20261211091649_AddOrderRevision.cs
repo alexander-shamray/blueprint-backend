@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Web.Bff.Persistence.Migrations;
 
-/// <summary>An order keeps the revision its total and lines were last taken at (ADR-323).</summary>
+/// <summary>An order keeps the revision its total and lines were last taken at (ADR-324).</summary>
 /// <remarks>Additive and nullable, so the version before reads and writes the table as it did (§7.4).</remarks>
 public partial class AddOrderRevision : Migration
 {
