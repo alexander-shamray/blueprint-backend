@@ -1376,9 +1376,11 @@ Rules for the read side:
   There are three exceptions, each narrow. One is a collection its own write
   bounds: the save that would pass the bound is refused, so the read is never
   larger than that bound, a page for a customer's addresses
-  ([ADR-272](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md))
-  and `Category.MaxCategories` for the catalogue's category tree
-  ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)).
+  ([ADR-272](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md)),
+  `Category.MaxCategories` for the catalogue's category tree
+  ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md))
+  and `Location.MaxLocations` for Inventory's locations
+  ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)).
   The second has exactly one instance: a query the caller
   bounds by *enumerating* what it wants — in the reference domain, Catalog's
   `GetPrices`
