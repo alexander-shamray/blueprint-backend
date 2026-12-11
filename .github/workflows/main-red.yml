@@ -23,6 +23,7 @@ on:
       - Observability
       - Phone sign-in
       - Realm
+      - Setup site
     types: [completed]
     branches: [main]
 
