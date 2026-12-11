@@ -223,6 +223,17 @@ def names_itself(match: re.Match[str]) -> bool:
     return bool(IDENTIFIER.match(value)) and value.lower() in name.lower()
 
 
+# GitHub Actions' `permissions:` levels. Under `id-token` the key says token, but the value grants the job an OIDC
+# token rather than being one, and a synced workflow cannot carry an allow-list entry ahead of the sync.
+ACTIONS_PERMISSION_LEVELS = frozenset({"read", "write", "none"})
+
+
+def names_exactly_or_grants(match: re.Match[str]) -> bool:
+    """`password: password`, or `id-token: write` — a placeholder, or a workflow permission level."""
+    return names_exactly(match) or (
+        match.group("name").lower() == "id-token" and match.group("value").lower() in ACTIONS_PERMISSION_LEVELS)
+
+
 RULES: list[Rule] = [
     # The key material itself, not a reference to one. The optional algorithm
     # word is what makes this one rule rather than five, and the words are
@@ -340,7 +351,7 @@ RULES: list[Rule] = [
         r"(?P<value>[^\s\"'()\[\]{}|>&*!%@`#,;][^\s\"'();,]*)(?:[ \t]+#.*)?[ \t]*$",
         group="value",
         flags=re.IGNORECASE,
-        reject=names_exactly),
+        reject=names_exactly_or_grants),
 ]
 
 
