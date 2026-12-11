@@ -37,8 +37,8 @@ message Preference {
     SET = 3;
   }
 
-  // One of the seven order events, by template key: order-placed, order-confirmed, order-cancelled,
-  // payment-declined, payment-refunded, shipment-dispatched or shipment-delivered.
+  // One of the eight order events, by template key: order-placed, order-confirmed, order-packed,
+  // order-cancelled, payment-declined, payment-refunded, shipment-dispatched or shipment-delivered.
   string topic = 1;
   // email, push or sms.
   string channel = 2;

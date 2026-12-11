@@ -1,0 +1,4 @@
+Title: Your order's final total
+
+Your order is packed and its final total is ready.
+Order: {OrderId}

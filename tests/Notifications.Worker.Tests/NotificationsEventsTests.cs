@@ -77,13 +77,14 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
     }
 
     [Fact]
-    public async Task Each_of_the_seven_events_owes_one_pending_notice_under_its_key()
+    public async Task Each_of_the_eight_events_owes_one_pending_notice_under_its_key()
     {
         Guid order = Guid.CreateVersion7();
         Guid customer = Guid.CreateVersion7();
 
         await fixture.DeliverAsync(OrderEvents.Placed(order, customer, At));
         await fixture.DeliverAsync(OrderEvents.Confirmed(order, customer, At));
+        await fixture.DeliverAsync(OrderEvents.Packed(order, At));
         await fixture.DeliverAsync(OrderEvents.Declined(order, At));
         await fixture.DeliverAsync(
             OrderEvents.Cancelled(order, customer, At, CancelReasons.PaymentDeclined, CancelOrigins.Workflow));

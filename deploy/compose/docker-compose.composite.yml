@@ -124,6 +124,7 @@ services:
       Hosts__notifications-api__Jurisdiction__Required__4: "payment-refunded/email"
       Hosts__notifications-api__Jurisdiction__Required__5: "shipment-dispatched/email"
       Hosts__notifications-api__Jurisdiction__Required__6: "shipment-delivered/email"
+      Hosts__notifications-api__Jurisdiction__Required__7: "order-packed/email"
       # Notifications' worker: the relay, the push and SMS simulators, ADR-052's contact read and its jurisdiction's answers (ADR-053).
       Hosts__notifications-worker__ConnectionStrings__Notifications: "${NOTIFICATIONS_CONNECTION:-Server=sql;Database=Notifications;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
       Hosts__notifications-worker__ConnectionStrings__RabbitMq: "amqp://notifications-svc:local-dev-notifications@rabbitmq:5672"
@@ -164,6 +165,7 @@ services:
       Hosts__notifications-worker__Jurisdiction__Required__4: "payment-refunded/email"
       Hosts__notifications-worker__Jurisdiction__Required__5: "shipment-dispatched/email"
       Hosts__notifications-worker__Jurisdiction__Required__6: "shipment-delivered/email"
+      Hosts__notifications-worker__Jurisdiction__Required__7: "order-packed/email"
       Hosts__notifications-worker__Delivery__GiveUpAge: "1.00:00:00"
       # Shipping: the carrier simulator, its client credentials and its jurisdiction's answers. ADR-052's address is composite.json's, a port and not a container.
       Hosts__shipping-worker__ConnectionStrings__Shipping: "${SHIPPING_CONNECTION:-Server=sql;Database=Shipping;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"

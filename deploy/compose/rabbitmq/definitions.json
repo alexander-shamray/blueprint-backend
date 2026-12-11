@@ -105,7 +105,7 @@
       "vhost": "/",
       "configure": "^(notifications-|privacy-completions$|Common\\.Contracts\\.(Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:)",
       "write": "^(notifications-|privacy-completions$|MassTransit:)",
-      "read": "^(notifications-|Common\\.Contracts\\.(Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Ordering\\.V1:OrderCancelled|Ordering\\.V2:(OrderConfirmed|OrderPlaced)|Payments\\.V1:(PaymentDeclined|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Shipping\\.V1:(ShipmentDelivered|ShipmentDispatched))--$|Notifications\\.Infrastructure\\.Messaging:)))"
+      "read": "^(notifications-|Common\\.Contracts\\.(Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Ordering\\.V1:OrderCancelled|Ordering\\.V2:(OrderConfirmed|OrderPacked|OrderPlaced)|Payments\\.V1:(PaymentDeclined|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Shipping\\.V1:(ShipmentDelivered|ShipmentDispatched))--$|Notifications\\.Infrastructure\\.Messaging:)))"
     },
     {
       "user": "bff-svc",

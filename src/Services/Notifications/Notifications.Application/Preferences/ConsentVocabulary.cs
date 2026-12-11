@@ -26,11 +26,12 @@ public static class ConsentVocabulary
 
     public static readonly IReadOnlyList<string> Channels = [Email, Push, Sms];
 
-    /// <summary>The seven order events, each a service message, named by its template key.</summary>
+    /// <summary>The eight order events, each a service message, named by its template key.</summary>
     public static readonly IReadOnlyList<string> ServiceTopics =
     [
         TemplateKeys.OrderPlaced,
         TemplateKeys.OrderConfirmed,
+        TemplateKeys.OrderPacked,
         TemplateKeys.OrderCancelled,
         TemplateKeys.PaymentDeclined,
         TemplateKeys.PaymentRefunded,

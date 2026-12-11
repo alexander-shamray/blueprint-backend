@@ -120,6 +120,7 @@ services:
       Jurisdiction__Required__4: "payment-refunded/email"
       Jurisdiction__Required__5: "shipment-dispatched/email"
       Jurisdiction__Required__6: "shipment-delivered/email"
+      Jurisdiction__Required__7: "order-packed/email"
       # ADR-052's give-up age: a notice a day late is worse than none, and an
       # operator lengthens it during an outage rather than a release.
       Delivery__GiveUpAge: "1.00:00:00"
@@ -167,6 +168,7 @@ services:
       Jurisdiction__Required__4: "payment-refunded/email"
       Jurisdiction__Required__5: "shipment-dispatched/email"
       Jurisdiction__Required__6: "shipment-delivered/email"
+      Jurisdiction__Required__7: "order-packed/email"
     # §13.5's readiness, asked by the host itself through HealthProbe, because
     # the image has no shell or HTTP client; the timeout outlasts the probe's.
     healthcheck:

@@ -5,7 +5,7 @@ using Common.Contracts.Shipping.V1;
 
 namespace Notifications.Worker.Tests;
 
-/// <summary>§3.2's seven events for one order, each with a fresh message id, as their publishers write them.</summary>
+/// <summary>§3.2's eight events for one order, each with a fresh message id, as their publishers write them.</summary>
 internal static class OrderEvents
 {
     public static OrderPlaced Placed(
@@ -44,6 +44,20 @@ internal static class OrderEvents
             Lines = [new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 12345.60m)],
             ErasedUnder = erasedUnder ?? []
         };
+
+    /// <summary>Packed at the first amendment's revision, so it owes the final total (ADR-327).</summary>
+    public static OrderPacked Packed(Guid order, DateTimeOffset at, int revision = 1) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = order,
+        OccurredAt = at,
+        OrderId = order,
+        Revision = revision,
+        TotalAmount = 11950.40m,
+        Currency = "KZT",
+        Lines = [new PackedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 1.2m, 1.1m, 10864m)],
+        ErasedUnder = []
+    };
 
     public static OrderCancelled Cancelled(
         Guid order,

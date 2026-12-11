@@ -2,12 +2,15 @@ using Common.Contracts.Ordering.V1;
 
 namespace Notifications.Application.Rendering;
 
-/// <summary>§3.2's seven subscriptions as template keys, each with the closed set of names it may use.</summary>
+/// <summary>§3.2's order, payment and shipment subscriptions as template keys, with the names each may use.</summary>
 public static class TemplateKeys
 {
     public const string OrderPlaced = "order-placed";
 
     public const string OrderConfirmed = "order-confirmed";
+
+    /// <summary>An amended order's final total, owed only above revision zero (ADR-327).</summary>
+    public const string OrderPacked = "order-packed";
 
     public const string OrderCancelled = "order-cancelled";
 
@@ -29,6 +32,11 @@ public static class TemplateKeys
                 PlaceholderNames.Amount,
                 PlaceholderNames.Currency),
             [OrderConfirmed] = Set(
+                PlaceholderNames.OrderId,
+                PlaceholderNames.Date,
+                PlaceholderNames.Amount,
+                PlaceholderNames.Currency),
+            [OrderPacked] = Set(
                 PlaceholderNames.OrderId,
                 PlaceholderNames.Date,
                 PlaceholderNames.Amount,

@@ -1,0 +1,11 @@
+Subject: Your order's final total
+
+Hello,
+
+Your order has been packed to the quantities we had, and the amount you pay is the final total below rather than the total we confirmed. We will write again when it has been despatched.
+
+Order: {OrderId}
+Packed: {Date}
+Final total: {Amount} {Currency}
+
+This is a service message about an order you placed with us.
