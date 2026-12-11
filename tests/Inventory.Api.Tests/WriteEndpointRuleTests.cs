@@ -42,7 +42,9 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "ReleaseReservation",
                 "RenameLocation",
                 "RerankLocation",
+                "SetLocationEnabled",
                 "SetOnHand",
+                "SetStockSource",
                 "gRPC - /inventory.stock.v1.Stock/GetAvailability"
             ]);
 

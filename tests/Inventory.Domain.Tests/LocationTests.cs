@@ -15,7 +15,9 @@ public class LocationTests
         location.Code.ShouldBe("WH-NORTH");
         location.Name.ShouldBe("North");
         location.Rank.ShouldBe(3);
-        location.Enabled.ShouldBeFalse("stock is still one pool, so a new location must count for nothing (ADR-317)");
+        location.Enabled.ShouldBeFalse("a new location holds nothing, so it counts for nothing (ADR-317)");
+        location.StockSource.ShouldBe(StockSource.Local);
+        location.StockAsOf.ShouldBeNull();
         location.DomainEvents.ShouldBeEmpty();
     }
 
@@ -30,6 +32,37 @@ public class LocationTests
         location.Name.ShouldBe("North warehouse");
         location.Rank.ShouldBe(0);
         location.Code.ShouldBe("WH-NORTH");
+    }
+
+    [Fact]
+    public void A_local_location_may_be_enabled_whatever_its_confirmation()
+    {
+        Location location = Location.Create("WH-NORTH", "North", 3);
+
+        location.MayEnable(DateTimeOffset.UtcNow).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void An_external_location_never_confirmed_may_not_be_enabled()
+    {
+        Location location = Location.Create("WH-NORTH", "North", 3);
+        location.ChangeStockSource(StockSource.External);
+
+        location.MayEnable(DateTimeOffset.UtcNow)
+            .ShouldBeFalse("its figures have not been confirmed by anybody (ADR-321)");
+    }
+
+    [Fact]
+    public void A_change_of_source_clears_the_confirmation_and_a_repeat_changes_nothing()
+    {
+        Location location = Location.Create("WH-NORTH", "North", 3);
+
+        location.ChangeStockSource(StockSource.External);
+        location.ChangeStockSource(StockSource.External);
+
+        location.StockSource.ShouldBe(StockSource.External);
+        location.StockAsOf.ShouldBeNull();
+        location.DomainEvents.ShouldBeEmpty();
     }
 
     [Theory]

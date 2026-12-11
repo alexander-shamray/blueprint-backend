@@ -17,7 +17,10 @@ public sealed record MoveOutcome(
     IReadOnlyList<ReservationLine> Shortfalls,
     IReadOnlyList<ReservedLevel> Levels);
 
-/// <summary>§7.3's statements, each under its product's <c>StockItems</c> row lock, taken in ProductId order.</summary>
+/// <summary>
+/// §7.3's statements, each under its product's <c>StockItems</c> row lock, taken in ProductId order; a location's hold
+/// or flag write comes before any of them (ADR-321).
+/// </summary>
 public interface IStockLedger
 {
     /// <summary>
@@ -47,4 +50,21 @@ public interface IStockLedger
     /// <summary>Sets the count of stock with no batch at the location, and the level after.</summary>
     /// <returns>Null, writing nothing, when the location would sell less than it has committed.</returns>
     Task<ReservedLevel?> SetOnHandAsync(LocationId location, ProductId product, decimal onHand, CancellationToken ct);
+
+    /// <summary>
+    /// Holds the location against a change of its flag or source until the transaction ends, and reads its source;
+    /// taken before any product's lock, as every statement that may add a row at a location takes it (ADR-321).
+    /// </summary>
+    /// <returns>Null when there is no such location.</returns>
+    Task<StockSource?> HoldAsync(LocationId location, CancellationToken ct);
+
+    /// <summary>
+    /// Sets whether the location counts, keeping it from every other writer until the transaction ends; taken before
+    /// any product's lock, so no statement can add a row there meanwhile (ADR-321).
+    /// </summary>
+    /// <returns>What the flag was, or null when there is no such location.</returns>
+    Task<bool?> SetEnabledAsync(LocationId location, bool enabled, CancellationToken ct);
+
+    /// <summary>Writes the level of every product the location holds, after <see cref="SetEnabledAsync"/>.</summary>
+    Task<IReadOnlyList<ReservedLevel>> RelevelAsync(LocationId location, CancellationToken ct);
 }

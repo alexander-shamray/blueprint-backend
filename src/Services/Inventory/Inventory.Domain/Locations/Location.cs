@@ -4,8 +4,8 @@ namespace Inventory.Domain.Locations;
 
 /// <summary>A place stock is kept, which an operator creates and gives the code another system knows it by.</summary>
 /// <remarks>
-/// Never removed. Created disabled, and nothing enables one yet: stock is still one pool per product, which the
-/// migration's one enabled location stands for (ADR-317). It raises nothing, since no other context reads it.
+/// Never removed, created disabled and raising nothing (ADR-317), and created <c>Local</c>, never confirmed. The ledger
+/// writes <see cref="Enabled"/>, since the levels it moves are recomputed in that statement's transaction (ADR-321).
 /// </remarks>
 public sealed class Location : AggregateRoot<LocationId>
 {
@@ -14,6 +14,12 @@ public sealed class Location : AggregateRoot<LocationId>
 
     /// <summary>The list is read in one response, so its size is bounded rather than paged (ADR-317).</summary>
     public const int MaxLocations = 1000;
+
+    /// <summary>
+    /// How recently an external location's stock must have been confirmed for it to be enabled; a constant until a
+    /// deployment has a reason to differ (§15.4, ADR-321).
+    /// </summary>
+    public static readonly TimeSpan EnableMaxAge = TimeSpan.FromMinutes(10);
 
     /// <summary>Unique and never changed, since another system finds the location by it.</summary>
     public string Code { get; private set; }
@@ -24,6 +30,12 @@ public sealed class Location : AggregateRoot<LocationId>
     public int Rank { get; private set; }
 
     public bool Enabled { get; private set; }
+
+    /// <summary>Who owns the quantity on hand; changed only while nothing there is open (ADR-321).</summary>
+    public StockSource StockSource { get; private set; }
+
+    /// <summary>When an import last confirmed the location's stock; absent until one has.</summary>
+    public DateTimeOffset? StockAsOf { get; private set; }
 
     // EF Core materialisation only, as Category's.
     private Location()
@@ -61,6 +73,26 @@ public sealed class Location : AggregateRoot<LocationId>
     {
         CheckRank(rank);
         Rank = rank;
+    }
+
+    /// <summary>
+    /// Whether the location may start counting: an external one only on figures confirmed within
+    /// <see cref="EnableMaxAge"/> of <paramref name="now"/> (ADR-321).
+    /// </summary>
+    public bool MayEnable(DateTimeOffset now) =>
+        StockSource == StockSource.Local || (StockAsOf is { } asOf && now - asOf <= EnableMaxAge);
+
+    /// <summary>Hands the quantity on hand to another owner, whose figures are then not yet confirmed.</summary>
+    public void ChangeStockSource(StockSource source)
+    {
+        // Bug guard: the handler refuses an enabled location first (ADR-321).
+        if (Enabled)
+            throw new DomainException("An enabled location's stock source cannot change.");
+        if (source == StockSource)
+            return;
+
+        StockSource = source;
+        StockAsOf = null;
     }
 
     private static void CheckName(string name)

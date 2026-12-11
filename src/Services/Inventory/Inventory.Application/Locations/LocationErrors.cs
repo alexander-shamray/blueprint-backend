@@ -15,4 +15,17 @@ public static class LocationErrors
     /// <summary>The list is read whole, so its size is a bound rather than a page (ADR-317).</summary>
     public static readonly Error Full =
         Error.Rule("location.full", $"There are already {Location.MaxLocations} locations.");
+
+    // ADR-321: a location never starts counting figures nobody has confirmed lately.
+    public static readonly Error Unconfirmed =
+        Error.Rule("location.unconfirmed", "The location's stock has not been confirmed recently enough to count.");
+
+    // ADR-321: the source moves only while the location counts nothing and holds nothing.
+    public static readonly Error Enabled =
+        Error.Rule("location.enabled", "A location's stock source changes only while it is disabled.");
+
+    public static readonly Error Committed =
+        Error.Rule(
+            "location.committed",
+            "A location's stock source changes only while nothing there is committed or held.");
 }

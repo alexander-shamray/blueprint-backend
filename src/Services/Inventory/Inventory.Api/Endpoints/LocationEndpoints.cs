@@ -4,6 +4,8 @@ using Inventory.Application.Locations.CreateLocation;
 using Inventory.Application.Locations.GetLocations;
 using Inventory.Application.Locations.RenameLocation;
 using Inventory.Application.Locations.RerankLocation;
+using Inventory.Application.Locations.SetLocationEnabled;
+using Inventory.Application.Locations.SetStockSource;
 
 namespace Inventory.Api.Endpoints;
 
@@ -65,6 +67,38 @@ public static class LocationEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("RerankLocation");
 
+        group
+            .MapPut(
+                "/{id:guid}/enabled",
+                async (Guid id, SetLocationEnabledRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(new SetLocationEnabledCommand(id, request.Enabled), ct);
+
+                    return result.ToHttpResult();
+                })
+            // An absolute flag, so a repeat sets what the first set and announces nothing (ADR-058, ADR-321).
+            .RetrySafe(RetrySafety.Convergent)
+            .WithRequestExample(new SetLocationEnabledRequest(true))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("SetLocationEnabled");
+
+        group
+            .MapPut(
+                "/{id:guid}/stock-source",
+                async (Guid id, SetStockSourceRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(new SetStockSourceCommand(id, request.StockSource), ct);
+
+                    return result.ToHttpResult();
+                })
+            // An absolute source, so a repeat sets what the first set (ADR-058, ADR-321).
+            .RetrySafe(RetrySafety.Convergent)
+            .WithRequestExample(new SetStockSourceRequest("External"))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("SetStockSource");
+
         // Every location in one response: Location.MaxLocations bounds it, so it is not paged (ADR-317).
         group
             .MapGet(
@@ -80,3 +114,8 @@ public sealed record RenameLocationRequest(string Name);
 
 // int? for the reason RerankLocationCommand gives: `{}` must be a 400, not a move to the front.
 public sealed record RerankLocationRequest(int? Rank);
+
+// bool? for the reason SetLocationEnabledCommand gives: `{}` must be a 400, not a disable.
+public sealed record SetLocationEnabledRequest(bool? Enabled);
+
+public sealed record SetStockSourceRequest(string? StockSource);

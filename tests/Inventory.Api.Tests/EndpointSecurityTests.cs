@@ -80,7 +80,9 @@ public class EndpointSecurityTests(HostSmokeTests.UnreachableInfrastructureFacto
             new(HttpMethod.Get, "/v1/inventory/locations"),
             new(HttpMethod.Post, "/v1/inventory/locations"),
             new(HttpMethod.Put, $"/v1/inventory/locations/{location}/name"),
-            new(HttpMethod.Put, $"/v1/inventory/locations/{location}/rank")
+            new(HttpMethod.Put, $"/v1/inventory/locations/{location}/rank"),
+            new(HttpMethod.Put, $"/v1/inventory/locations/{location}/enabled"),
+            new(HttpMethod.Put, $"/v1/inventory/locations/{location}/stock-source")
         ];
 
         foreach (HttpRequestMessage request in requests)

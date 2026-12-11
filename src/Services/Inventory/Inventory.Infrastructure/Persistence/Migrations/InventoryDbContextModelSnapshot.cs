@@ -165,6 +165,14 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.Property<int>("Rank")
                         .HasColumnType("int");
 
+                    b.Property<DateTimeOffset?>("StockAsOf")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("StockSource")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<byte[]>("Version")
                         .IsConcurrencyToken()
                         .IsRequired()
