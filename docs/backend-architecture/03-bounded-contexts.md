@@ -134,7 +134,8 @@ than it was ordered at
 ([ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)).
 A channel that holds and captures part of a hold is asked for that amount, and
 any other for the total. `OrderAmended` replaces the total at its revision, so
-despatch captures what was packed, and one after the capture refunds what the
+despatch captures what was packed, or the whole hold with the rest refunded
+where the channel takes no part, and one after the capture refunds what the
 capture still keeps above it
 ([ADR-322](adr/ADR-322-payments-takes-an-amended-orders-total-at-its-revision-and-refunds-what-a-capture-keeps-above-it-2488.md)).
 
