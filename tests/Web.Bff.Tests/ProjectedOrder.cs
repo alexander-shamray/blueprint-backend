@@ -11,6 +11,8 @@ public sealed record ProjectedOrder
 
     public decimal? TotalAmount { get; init; }
 
+    public int? Revision { get; init; }
+
     public DateTimeOffset? PlacedAt { get; init; }
 
     public DateTimeOffset? ConfirmedAt { get; init; }

@@ -94,7 +94,7 @@ public sealed class BffServiceFixture()
         return await db.Database
             .SqlQuery<ProjectedOrder>(
                 $"""
-                SELECT OrderId, CustomerId, Currency, TotalAmount, PlacedAt, ConfirmedAt, DispatchedAt,
+                SELECT OrderId, CustomerId, Currency, TotalAmount, Revision, PlacedAt, ConfirmedAt, DispatchedAt,
                     DeliveredAt, CancelledAt, CancelOutcome, AuthorisedAt, AuthorisedAmount, RefundedAt,
                     RefundedAmount, PaymentCurrency, TrackingNumber, PaymentActionKind, PaymentActionExpiresAt,
                     CapturedAt, CapturedAmount, FirstSeenAt, AsOf

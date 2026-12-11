@@ -1,9 +1,9 @@
 namespace Web.Bff.Persistence;
 
-/// <summary>One order as the projection knows it: a column per fact E.6.10 returns, each set once (ADR-051).</summary>
+/// <summary>One order as the projection knows it: a column per fact E.6.10 returns, or one it writes them by.</summary>
 /// <remarks>
 /// Written and read through SQL, never through this type, which exists to define the table (§7.2). Every column
-/// but the key and the two BFF instants is nullable, because any of the nine order events can create it.
+/// but the key and the two BFF instants is nullable, because any of the ten order events can create it.
 /// </remarks>
 public sealed class OrderRow
 {
@@ -14,6 +14,9 @@ public sealed class OrderRow
     public string? Currency { get; private set; }
 
     public decimal? TotalAmount { get; private set; }
+
+    /// <summary>The last amendment the total and the lines were taken at; null until one arrives (ADR-323).</summary>
+    public int? Revision { get; private set; }
 
     public DateTimeOffset? PlacedAt { get; private set; }
 

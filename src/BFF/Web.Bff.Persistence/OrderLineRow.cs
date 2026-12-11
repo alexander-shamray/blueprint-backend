@@ -1,6 +1,7 @@
 namespace Web.Bff.Persistence;
 
-/// <summary>One line an order was placed with, keyed by its position in the event's list (ADR-051).</summary>
+/// <summary>One line an order was placed with, or packed to at its last revision, keyed by its position in the
+/// event's list (ADR-051, ADR-323).</summary>
 public sealed class OrderLineRow
 {
     public Guid OrderId { get; private set; }
