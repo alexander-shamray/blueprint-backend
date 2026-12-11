@@ -9,7 +9,7 @@ namespace Inventory.Infrastructure.Stock;
 /// <summary>
 /// Moves the levels a clock moves: each pass republishes the level of each product a batch of which, at an enabled
 /// location, has passed its sellable-until instant, the ledger's application lock letting one replica's pass run at a
-/// time (ADR-326).
+/// time (ADR-328).
 /// </summary>
 public sealed class ExpirySweepService(
     IServiceScopeFactory scopes,
@@ -20,7 +20,7 @@ public sealed class ExpirySweepService(
     /// <summary>The name ADR-113's switches would read; Inventory registers none, so here nothing does.</summary>
     public const string Name = "expiry-sweep";
 
-    /// <summary>A constant, not an option, since no environment would set it otherwise (§15.4, ADR-326).</summary>
+    /// <summary>A constant, not an option, since no environment would set it otherwise (§15.4, ADR-328).</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
 
     // Compiled once, for CA1848 (ADR-019).
