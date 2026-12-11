@@ -69,6 +69,8 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
             "CreateLocation",
             "RenameLocation",
             "RerankLocation",
+            "SetLocationEnabled",
+            "SetStockSource",
             "GetLocations"
         ];
 
