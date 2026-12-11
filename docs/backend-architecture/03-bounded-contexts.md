@@ -256,6 +256,14 @@ absorptions is the only thing between a cancelled confirmed order and a fault:
   `StockLevelChanged` is owed; a later release for that order publishes
   `StockReleased` on the terms above and returns nothing to the level,
   because the stock has left.
+- **Consuming `OrderAmended` moves a held reservation to what was packed
+  and publishes `StockLevelChanged` for each product it moves.** A decrease
+  is returned to its location, and an increase takes what the location has
+  free; what it cannot take is recorded as a shortfall rather than refused,
+  because the goods are already packed
+  ([ADR-320](adr/ADR-320-a-held-reservation-follows-an-amended-orders-revisions-and-an-increase-the-ledger-cannot-cover-is-kept-as-a-shortfall-2488.md)).
+  A reservation not held, or a revision it has already passed, moves
+  nothing.
 
 > **The second producer is what the saga's absorption is for**, and citing this
 > section for it was a mis-citation until this bullet existed. Concretely, in
