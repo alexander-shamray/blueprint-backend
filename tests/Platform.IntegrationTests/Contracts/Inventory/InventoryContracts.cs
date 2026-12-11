@@ -53,7 +53,7 @@ internal sealed class InventoryContracts : ContractContext
 
     public override Type[] JudgedPayloads => [typeof(StockLine)];   // ReserveStock reaches it
 
-    public override Type[] EventPayloads => [typeof(ReservedLine)];   // StockReserved — exempt, only an event reaches it
+    public override Type[] EventPayloads => [typeof(ReservedLine)];   // StockReserved — exempt, only an event has it
 
     public override string[] AdditiveMembers =>
     [
