@@ -3,6 +3,7 @@ using Common.Application;
 using Common.Contracts;
 using Common.Contracts.Inventory.V2;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Shipping.V1;
 using Inventory.TestSupport;
 using MassTransit;
@@ -254,6 +255,123 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
             .ShouldBe(1, "whichever won, the cancellation published the postcondition exactly once");
     }
 
+    [Fact]
+    public async Task An_amendment_moves_the_held_reservation_and_the_despatch_takes_what_was_packed()
+    {
+        var lowered = Guid.CreateVersion7();
+        var raised = Guid.CreateVersion7();
+        await SeedStock(lowered, 3);
+        await SeedStock(raised, 3);
+        var order = Guid.CreateVersion7();
+        await SendAsync(new ReserveStock(order, [new StockLine(lowered, 2), new StockLine(raised, 1)]));
+        await EventuallyStatus(order, "Reserved");
+        int levels = await LevelEventsAsync();
+
+        await PublishAsync(OrderAmendedFor(order, 1, (lowered, 1.5m), (raised, 1.25m)));
+
+        (await RevisionAsync(order)).ShouldBe(1);
+        (await StockRows.CommittedAsync(fixture, lowered)).ShouldBe(1.5m);
+        (await StockRows.CommittedAsync(fixture, raised)).ShouldBe(1.25m);
+        (await Available(lowered)).ShouldBe(1.5m, "the stock a lowered line frees is sold again");
+        (await Available(raised)).ShouldBe(1.75m);
+        (await LevelEventsAsync()).ShouldBe(levels + 2, "each moved product publishes its level");
+
+        await PublishAsync(ShipmentDispatchedFor(order));
+
+        await EventuallyStatus(order, "Fulfilled");
+        (await StockRows.OnHandAsync(fixture, lowered)).ShouldBe(1.5m);
+        (await StockRows.OnHandAsync(fixture, raised)).ShouldBe(1.75m);
+    }
+
+    [Fact]
+    public async Task A_revision_already_passed_moves_nothing()
+    {
+        var product = Guid.CreateVersion7();
+        await SeedStock(product, 3);
+        var order = Guid.CreateVersion7();
+        await SendAsync(new ReserveStock(order, [new StockLine(product, 2)]));
+        await EventuallyStatus(order, "Reserved");
+
+        await PublishAsync(OrderAmendedFor(order, 2, (product, 1m)));
+        await PublishAsync(OrderAmendedFor(order, 1, (product, 0.5m)));
+
+        (await RevisionAsync(order)).ShouldBe(2);
+        (await StockRows.CommittedAsync(fixture, product)).ShouldBe(1, "a stale revision would undo the later one");
+    }
+
+    [Fact]
+    public async Task An_amendment_for_a_released_reservation_moves_nothing()
+    {
+        var product = Guid.CreateVersion7();
+        await SeedStock(product, 3);
+        var order = Guid.CreateVersion7();
+        await SendAsync(new ReserveStock(order, [new StockLine(product, 2)]));
+        await EventuallyStatus(order, "Reserved");
+        await PublishAsync(OrderCancelledFor(order));
+        await EventuallyStatus(order, "Released");
+
+        await PublishAsync(OrderAmendedFor(order, 1, (product, 1m)));
+
+        (await RevisionAsync(order)).ShouldBe(0);
+        (await Available(product)).ShouldBe(3);
+        (await StockRows.CommittedAsync(fixture, product)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task An_increase_the_ledger_cannot_cover_is_held_in_part_and_recorded_as_a_shortfall()
+    {
+        var product = Guid.CreateVersion7();
+        await SeedStock(product, 2);
+        var order = Guid.CreateVersion7();
+        await SendAsync(new ReserveStock(order, [new StockLine(product, 2)]));
+        await EventuallyStatus(order, "Reserved");
+
+        await PublishAsync(OrderAmendedFor(order, 1, (product, 2.5m)));
+
+        (await RevisionAsync(order)).ShouldBe(1, "a shortfall does not fail the amendment: the goods are packed");
+        (await StockRows.CommittedAsync(fixture, product)).ShouldBe(2);
+        (await fixture.ScalarAsync<decimal>(
+                """
+                SELECT Value = Quantity
+                FROM inventory.ReservationShortfalls
+                WHERE OrderId = {0}
+                    AND Revision = 1
+                    AND ProductId = {1}
+                """,
+                order,
+                product))
+            .ShouldBe(0.5m);
+        (await fixture.OutboxAsync()).ShouldContain(
+            r => r.MessageType.Contains("AmendmentShortfallDomainEvent", StringComparison.Ordinal) &&
+                r.Lane == OutboxLane.Local);
+    }
+
+    private static OrderAmended OrderAmendedFor(
+        Guid orderId,
+        int revision,
+        params (Guid Product, decimal Quantity)[] lines) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = orderId,
+            OccurredAt = DateTimeOffset.UtcNow,
+            OrderId = orderId,
+            Revision = revision,
+            TotalAmount = lines.Sum(l => l.Quantity),
+            Currency = "GBP",
+            Lines =
+            [
+                .. lines.Select(l => new AmendedLine(Guid.CreateVersion7(), l.Product, "kg", 2m, l.Quantity, 1m))
+            ]
+        };
+
+    private Task<int> RevisionAsync(Guid orderId) =>
+        fixture.ScalarAsync<int>("SELECT Value = Revision FROM inventory.Reservations WHERE OrderId = {0}", orderId);
+
+    private async Task<int> LevelEventsAsync() =>
+        (await fixture.OutboxAsync()).Count(r =>
+            r.MessageType.Contains("StockLevelChanged", StringComparison.Ordinal) && r.Lane == OutboxLane.Broker);
+
     private static OrderCancelled OrderCancelledFor(Guid orderId) => new()
     {
         MessageId = Guid.CreateVersion7(),
@@ -281,6 +399,11 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         IPublishEndpoint publisher = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
 
+        // Bounded: a broker refusing the exchange's declaration leaves the publish waiting with no answer.
+        using CancellationTokenSource budget =
+            CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        budget.CancelAfter(ReservationTestSupport.DeliveryBudget);
+
         await publisher.Publish(
             message,
             c =>
@@ -288,7 +411,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
                 c.MessageId = message.MessageId;
                 c.CorrelationId = message.CorrelationId;
             },
-            TestContext.Current.CancellationToken);
+            budget.Token);
 
         if (drain)
         {

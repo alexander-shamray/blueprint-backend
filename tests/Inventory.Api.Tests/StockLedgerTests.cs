@@ -34,7 +34,7 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
         return result;
     }
 
-    private Task Seed(Guid product, int available, int reserved = 0, int ageMinutes = 0) =>
+    private Task Seed(Guid product, decimal available, decimal reserved = 0, int ageMinutes = 0) =>
         StockRows.SeedAsync(
             fixture,
             product,
@@ -421,5 +421,99 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
                 "SELECT Value = COUNT(*) FROM inventory.StockBatches WHERE ProductId = {0}",
                 a))
             .ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_move_gives_back_a_decrease_takes_an_increase_and_leaves_an_unmoved_line_alone()
+    {
+        var a = Guid.CreateVersion7();
+        var b = Guid.CreateVersion7();
+        var c = Guid.CreateVersion7();
+        await Seed(a, 3, reserved: 2);
+        await Seed(b, 3, reserved: 1);
+        await Seed(c, 3, reserved: 1);
+
+        MoveOutcome outcome = await InTransaction(l =>
+            l.MoveAsync(
+                [Held(a, 2), Held(b, 1), Held(c, 1)],
+                [Held(a, 0.5m), Held(b, 2.25m), Held(c, 1)],
+                TestContext.Current.CancellationToken));
+
+        outcome.Lines.ShouldBe([Held(a, 0.5m), Held(b, 2.25m), Held(c, 1)]);
+        outcome.Shortfalls.ShouldBeEmpty();
+        outcome.Levels
+            .Select(l => (l.ProductId.Value, l.Available))
+            .ShouldBe([(a, 4.5m), (b, 1.75m)], ignoreOrder: true, "a line that did not move has no new level");
+        (await Committed(a)).ShouldBe(0.5m);
+        (await Committed(b)).ShouldBe(2.25m);
+        (await Committed(c)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task An_increase_the_location_cannot_cover_takes_what_is_free_and_reports_the_rest()
+    {
+        var a = Guid.CreateVersion7();
+        await Seed(a, 0.4m, reserved: 2);
+
+        MoveOutcome outcome = await InTransaction(l =>
+            l.MoveAsync([Held(a, 2)], [Held(a, 3)], TestContext.Current.CancellationToken));
+
+        outcome.Lines.ShouldBe([Held(a, 2.4m)], "the reservation holds what the ledger could commit");
+        outcome.Shortfalls.ShouldBe([Held(a, 0.6m)]);
+        outcome.Levels.ShouldHaveSingleItem().Available.ShouldBe(0);
+        (await Committed(a)).ShouldBe(2.4m, "never more than the location sells, which its counts rely on");
+    }
+
+    [Fact]
+    public async Task An_increase_at_a_location_already_short_takes_nothing_and_reports_all_of_it()
+    {
+        var a = Guid.CreateVersion7();
+        await Seed(a, 0, reserved: 2);
+        // A count behind the ledger's back leaves the location selling less than it has committed.
+        await StockRows.SetOnHandAsync(fixture, a, 1);
+
+        MoveOutcome outcome = await InTransaction(l =>
+            l.MoveAsync([Held(a, 1)], [Held(a, 1.5m)], TestContext.Current.CancellationToken));
+
+        outcome.Lines.ShouldBe([Held(a, 1)]);
+        outcome.Shortfalls.ShouldBe([Held(a, 0.5m)]);
+        (await Committed(a)).ShouldBe(2, "a negative free amount is not taken as a give-back");
+    }
+
+    [Fact]
+    public async Task A_product_new_to_the_reservation_is_taken_where_it_is_asked_even_at_a_shut_location()
+    {
+        var a = Guid.CreateVersion7();
+        var b = Guid.CreateVersion7();
+        Guid shut = await LocationAsync("SHUT-2", rank: 1, enabled: false);
+        await Seed(a, 3, reserved: 1);
+        await StockRows.SeedAsync(fixture, b, 1, location: shut);
+        var placed = new ReservationLine(new ProductId(b), 2, new LocationId(shut));
+
+        MoveOutcome outcome = await InTransaction(l =>
+            l.MoveAsync([Held(a, 1)], [Held(a, 1), placed], TestContext.Current.CancellationToken));
+
+        outcome.Lines.ShouldBe(
+            [Held(a, 1), placed with { Quantity = 1 }],
+            "the goods are packed, so a shut location does not stop the ledger following them");
+        outcome.Shortfalls.ShouldBe([placed with { Quantity = 1 }]);
+        (await CommittedAt(shut, b)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_product_the_location_has_never_held_gets_its_rows_and_is_short_by_all_of_it()
+    {
+        var a = Guid.CreateVersion7();
+        var b = Guid.CreateVersion7();
+        await Seed(a, 3, reserved: 1);
+
+        MoveOutcome outcome = await InTransaction(l =>
+            l.MoveAsync([Held(a, 1)], [Held(a, 1), Held(b, 0.5m)], TestContext.Current.CancellationToken));
+
+        outcome.Lines.ShouldBe([Held(a, 1), Held(b, 0)]);
+        outcome.Shortfalls.ShouldBe([Held(b, 0.5m)]);
+        outcome.Levels.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            l => l.ProductId.Value.ShouldBe(b),
+            l => l.Available.ShouldBe(0));
     }
 }

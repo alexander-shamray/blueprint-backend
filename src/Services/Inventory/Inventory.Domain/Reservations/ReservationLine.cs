@@ -11,3 +11,6 @@ public sealed record ReservationLine(ProductId ProductId, decimal Quantity, Loca
 /// level event's <c>OccurredAt</c>.
 /// </summary>
 public sealed record ReservedLevel(ProductId ProductId, decimal Available, DateTimeOffset UpdatedAt);
+
+/// <summary>What an amendment packed beyond what its line's location had free, by revision (ADR-320).</summary>
+public sealed record ReservationShortfall(int Revision, ProductId ProductId, decimal Quantity);

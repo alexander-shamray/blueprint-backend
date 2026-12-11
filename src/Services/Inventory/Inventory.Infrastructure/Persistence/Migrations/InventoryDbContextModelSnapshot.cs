@@ -192,6 +192,9 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("DespatchedUnreservedAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<int>("Revision")
+                        .HasColumnType("int");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -272,7 +275,37 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                                 .HasForeignKey("OrderId");
                         });
 
+                    b.OwnsMany("Inventory.Domain.Reservations.ReservationShortfall", "Shortfalls", b1 =>
+                        {
+                            b1.Property<Guid>("OrderId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<int>("Revision")
+                                .HasColumnType("int");
+
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<bool>("Counted")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("bit")
+                                .HasDefaultValue(false);
+
+                            b1.Property<decimal>("Quantity")
+                                .HasPrecision(19, 3)
+                                .HasColumnType("decimal(19,3)");
+
+                            b1.HasKey("OrderId", "Revision", "ProductId");
+
+                            b1.ToTable("ReservationShortfalls", "inventory");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrderId");
+                        });
+
                     b.Navigation("Lines");
+
+                    b.Navigation("Shortfalls");
                 });
 
             modelBuilder.Entity("Inventory.Domain.Stock.StockItem", b =>

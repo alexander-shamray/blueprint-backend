@@ -1,4 +1,5 @@
 using Inventory.Application.Reservations;
+using Inventory.Application.Reservations.Amend;
 using Inventory.Application.Reservations.Fulfil;
 using Inventory.Application.Reservations.ReleaseStock;
 using Inventory.Application.Reservations.ReserveStock;
@@ -87,6 +88,43 @@ public sealed class ReservationClockOrderingTests
         released.DespatchedUnreservedAt.ShouldBe(BeforeLock + WaitBehindLock);
     }
 
+    [Fact]
+    public async Task An_amendment_stamps_the_instant_taken_after_the_lock()
+    {
+        var clock = new LockAdvancingClock(BeforeLock, WaitBehindLock);
+        var order = OrderId.New();
+        ReservationLine[] lines = Held();
+        Reservation held = Reservation.Reserve(order, lines, [], BeforeLock);
+        var repository = new FakeReservationRepository(held, clock);
+        var handler = new AmendReservationHandler(repository, new FakeStockLedger(), clock);
+
+        await handler.HandleAsync(
+            new AmendReservationCommand(order.Value, 1, [lines[0] with { Quantity = 0.5m, LocationId = null }]),
+            CancellationToken.None);
+
+        held.UpdatedAt.ShouldBe(BeforeLock + WaitBehindLock);
+        held.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(0.5m);
+    }
+
+    [Fact]
+    public async Task An_amendment_at_a_passed_revision_never_reaches_the_ledger()
+    {
+        var clock = new LockAdvancingClock(BeforeLock, WaitBehindLock);
+        var order = OrderId.New();
+        ReservationLine[] lines = Held();
+        Reservation held = Reservation.Reserve(order, lines, [], BeforeLock);
+        held.Amend(2, lines, [], [], BeforeLock);
+        var ledger = new FakeStockLedger();
+        var handler = new AmendReservationHandler(new FakeReservationRepository(held, clock), ledger, clock);
+
+        await handler.HandleAsync(
+            new AmendReservationCommand(order.Value, 1, [lines[0] with { Quantity = 0.5m, LocationId = null }]),
+            CancellationToken.None);
+
+        ledger.Moves.ShouldBe(0, "a stale revision would undo the later one");
+        held.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(1);
+    }
+
     /// <summary>Advances by <c>wait</c> only when the lock read asks, standing in for a queued writer.</summary>
     private sealed class LockAdvancingClock(DateTimeOffset start, TimeSpan wait) : TimeProvider
     {
@@ -122,6 +160,17 @@ public sealed class ReservationClockOrderingTests
             IReadOnlyList<ReservationLine> lines,
             CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<ReservedLevel>>([]);
+
+        public int Moves { get; private set; }
+
+        public Task<MoveOutcome> MoveAsync(
+            IReadOnlyList<ReservationLine> held,
+            IReadOnlyList<ReservationLine> wanted,
+            CancellationToken ct)
+        {
+            Moves++;
+            return Task.FromResult(new MoveOutcome(wanted, [], []));
+        }
 
         public Task FulfilAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct) => Task.CompletedTask;
 

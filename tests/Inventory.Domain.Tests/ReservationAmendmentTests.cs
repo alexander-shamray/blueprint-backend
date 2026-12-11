@@ -1,0 +1,125 @@
+using Common.Domain;
+using Inventory.Domain.Locations;
+using Inventory.Domain.Reservations;
+using Inventory.Domain.Reservations.Events;
+using Inventory.Domain.Stock;
+using Inventory.Domain.Stock.Events;
+using Shouldly;
+using Xunit;
+
+namespace Inventory.Domain.Tests;
+
+/// <summary>ADR-320: a held reservation follows an amendment's revisions forward, and nothing else does.</summary>
+public class ReservationAmendmentTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+    private static readonly ProductId A = new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001"));
+    private static readonly ProductId B = new(Guid.Parse("bbbbbbbb-0000-0000-0000-000000000002"));
+    private static readonly ProductId C = new(Guid.Parse("cccccccc-0000-0000-0000-000000000004"));
+    private static readonly LocationId Here = new(Guid.Parse("dddddddd-0000-0000-0000-000000000003"));
+    private static readonly LocationId There = new(Guid.Parse("eeeeeeee-0000-0000-0000-000000000005"));
+
+    private static Reservation Held()
+    {
+        Reservation reservation = Reservation.Reserve(
+            OrderId.New(),
+            [new(B, 1, There), new(A, 2, Here)],
+            [new(A, 8, Now), new(B, 0, Now)],
+            Now);
+        reservation.ClearDomainEvents();
+        return reservation;
+    }
+
+    [Fact]
+    public void A_held_reservation_admits_only_a_revision_it_has_not_passed()
+    {
+        Reservation reservation = Held();
+
+        reservation.Admits(0).ShouldBeFalse("zero is the placement, which the reserve already holds");
+        reservation.Admits(1).ShouldBeTrue();
+
+        reservation.Amend(2, [new(A, 1.5m, Here), new(B, 1, There)], [], [], Now);
+
+        reservation.Revision.ShouldBe(2);
+        reservation.Admits(2).ShouldBeFalse();
+        reservation.Admits(1).ShouldBeFalse("a stale revision would undo a later one");
+        reservation.Admits(3).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(ReservationStatus.Failed)]
+    [InlineData(ReservationStatus.Released)]
+    [InlineData(ReservationStatus.Fulfilled)]
+    public void Nothing_but_a_held_reservation_admits_an_amendment(ReservationStatus status)
+    {
+        Reservation reservation = Reservation.Rehydrate(OrderId.New(), status, [new(A, 2, Here)]);
+
+        reservation.Admits(1).ShouldBeFalse();
+        Should.Throw<DomainException>(() => reservation.Amend(1, [new(A, 1, Here)], [], [], Now));
+        Should.Throw<DomainException>(() => reservation.Wanted([new(A, 1)]));
+    }
+
+    [Fact]
+    public void Wanted_moves_a_named_product_where_it_is_held_and_keeps_an_unnamed_one()
+    {
+        Reservation reservation = Held();
+
+        IReadOnlyList<ReservationLine> wanted = reservation.Wanted([new(B, 0)]);
+
+        wanted.ShouldBe([new(B, 0, There), new(A, 2, Here)], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void Wanted_puts_a_product_the_reservation_lacks_where_its_lowest_product_is_held()
+    {
+        Reservation reservation = Held();
+
+        IReadOnlyList<ReservationLine> wanted = reservation.Wanted([new(C, 0.25m)]);
+
+        wanted.ShouldContain(new ReservationLine(C, 0.25m, Here), "A sorts below B, and A is held here");
+        wanted.Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public void Amend_holds_the_moved_lines_raises_every_level_and_keeps_a_zeroed_line()
+    {
+        Reservation reservation = Held();
+
+        reservation.Amend(1, [new(A, 0, Here), new(B, 1, There)], [], [new(A, 10, Now.AddTicks(1))], Now);
+
+        reservation.Lines.ShouldBe([new(B, 1, There), new(A, 0, Here)], ignoreOrder: true);
+        reservation.Shortfalls.ShouldBeEmpty();
+        reservation.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<StockLevelChangedDomainEvent>()
+            .Available.ShouldBe(10);
+    }
+
+    [Fact]
+    public void A_line_the_ledger_could_not_cover_is_recorded_and_raised_once_for_the_revision()
+    {
+        Reservation reservation = Held();
+
+        reservation.Amend(
+            1,
+            [new(A, 2.5m, Here), new(B, 1, There)],
+            [new(A, 0.75m, Here)],
+            [new(A, 0, Now.AddTicks(1))],
+            Now);
+
+        reservation.Shortfalls.ShouldBe([new ReservationShortfall(1, A, 0.75m)]);
+        AmendmentShortfallDomainEvent raised =
+            reservation.DomainEvents.OfType<AmendmentShortfallDomainEvent>().ShouldHaveSingleItem();
+        raised.Revision.ShouldBe(1);
+        raised.OrderId.ShouldBe(reservation.Id);
+    }
+
+    [Fact]
+    public void Amend_refuses_a_negative_line_one_held_nowhere_and_a_shortfall_of_nothing()
+    {
+        Should.Throw<DomainException>(() => Held().Amend(1, [new(A, -1, Here)], [], [], Now));
+        Should.Throw<DomainException>(() => Held().Amend(1, [new(A, 1, null)], [], [], Now));
+        Should.Throw<DomainException>(() => Held().Amend(1, [new(A, 1.0001m, Here)], [], [], Now));
+        Should.Throw<DomainException>(() => Held().Amend(1, [new(A, 1, Here)], [new(A, 0, Here)], [], Now));
+    }
+}
