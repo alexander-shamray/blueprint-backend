@@ -80,8 +80,6 @@ D:
   - 'tools/**'
   - 'CLAUDE.md'
   - 'README.md'
-  - 'FEATURES.md'
-  - 'TECH-STACK.md'
   - '.editorconfig'
   - '.gitattributes'
   - '.gitignore'
