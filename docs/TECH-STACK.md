@@ -19,8 +19,8 @@ each Dockerfile, Compose file and workflow its own images and actions.
   ([`deploy/observability/`](../deploy/observability/README.md)).
 - **Java**, for the Keycloak telephone sign-in authenticator, built with
   Maven ([`deploy/keycloak/phone-sign-in/`](../deploy/keycloak/phone-sign-in/README.md)).
-- **SQL** (T-SQL) for migrations and Dapper reads, and **Bash** for smoke
-  scripts.
+- **SQL** (T-SQL) for Dapper reads and the SQL a migration carries, and
+  **Bash** for smoke scripts.
 
 ## Frameworks and libraries
 
@@ -48,8 +48,9 @@ each Dockerfile, Compose file and workflow its own images and actions.
 
 - **HTTP and REST**, versioned under `/v1/`, with problem-details error
   responses ([`Common.Web`](../src/BuildingBlocks/Common.Web/)).
-- **OpenAPI**, for each host's document and for the neutral protocols spoken
-  to a third party's stand-in ([`docs/protocols/`](protocols/README.md)).
+- **OpenAPI**, for the document each service's Api maps and for the neutral
+  protocols spoken to a third party's stand-in
+  ([`docs/protocols/`](protocols/README.md)).
 - **gRPC**, for the one synchronous hop between services
   ([ADR-017](backend-architecture/adr/ADR-017-one-synchronous-hop.md)).
 - **AMQP**, to RabbitMQ, with a broker identity per service
@@ -88,8 +89,9 @@ each Dockerfile, Compose file and workflow its own images and actions.
 
 ## Infrastructure and containers
 
-- **Docker**: multi-stage builds onto chiseled ASP.NET images pinned by
-  digest, one image per deployable.
+- **Docker**: multi-stage builds onto chiseled .NET images pinned by
+  digest — ASP.NET for a host that serves HTTP, the runtime for the rest —
+  one image per .NET deployable.
 - **Docker Compose** for the local stack, its overrides and the stress runs
   ([`deploy/compose/`](../deploy/compose/README.md)).
 - **Kubernetes and Helm**: a chart per deployable and an umbrella, with a
