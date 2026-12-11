@@ -1,5 +1,5 @@
 using Common.Application;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Payments.Application.Notifications.ApplyNotification;
 using Payments.Application.Orders;
 using Payments.Application.Provider;
@@ -28,6 +28,7 @@ public class ApplyNotificationHandlerTests
     private readonly RecordingIntents _intents;
     private readonly RecordingNotificationLog _log;
     private readonly RecordingRefunds _refunds;
+    private readonly ErrorLogger _errors = new();
 
     public ApplyNotificationHandlerTests()
     {
@@ -234,6 +235,23 @@ public class ApplyNotificationHandlerTests
         intent.CaptureFailedAt.ShouldBeNull();
         intent.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentCapturedDomainEvent>();
         Row().Outcome.ShouldBe(NotificationOutcomes.Applied);
+        _errors.Errors.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Money_collected_on_delivery_above_the_amended_total_is_kept_and_logged_for_a_person()
+    {
+        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        intent.ConfirmOnDelivery(Reference, Now.AddMinutes(-1)).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        _intents.Seed(intent);
+        _orders.Record = Placed(intent, cancelledAt: null) with { TotalAmount = 30m, Revision = 2 };
+
+        await Apply(Reported(ProviderNotification.Captured, amount: 42.10m));
+
+        intent.CapturedAmount.ShouldBe(42.10m);
+        Row().Outcome.ShouldBe(NotificationOutcomes.Applied);
+        _errors.Errors.ShouldHaveSingleItem().ShouldContain(intent.Id.Value.ToString());
     }
 
     [Fact]
@@ -374,7 +392,7 @@ public class ApplyNotificationHandlerTests
                 _log,
                 _refunds,
                 new FixedClock(Now),
-                NullLogger<ApplyNotificationHandler>.Instance)
+                _errors)
             .HandleAsync(new ApplyNotificationCommand(channel, reported), TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
@@ -431,5 +449,26 @@ public class ApplyNotificationHandlerTests
         intent.Cancel(Now.AddSeconds(-1));
         intent.ClearDomainEvents();
         return intent;
+    }
+
+    private sealed class ErrorLogger : ILogger<ApplyNotificationHandler>
+    {
+        public List<string> Errors { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Error)
+                Errors.Add(formatter(state, exception));
+        }
     }
 }

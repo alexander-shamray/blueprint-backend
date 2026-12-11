@@ -39,6 +39,13 @@ public sealed class ApplyNotificationHandler(
             new EventId(2, nameof(ForAPerson)),
             "A report for order {OrderId}, event {EventId} of channel {Channel}, needs a person: {Outcome}.");
 
+    // ADR-323: kept above what the order came to, and only a person refunds money collected on delivery (ADR-271).
+    private static readonly Action<ILogger, Guid, decimal, decimal, Exception?> CollectedAboveTotal =
+        LoggerMessage.Define<Guid, decimal, decimal>(
+            LogLevel.Error,
+            new EventId(3, nameof(CollectedAboveTotal)),
+            "Order {OrderId} was collected {Collected} on delivery, above its amended total {Total}.");
+
     public async Task<Result<NotificationVerdict>> HandleAsync(ApplyNotificationCommand command, CancellationToken ct)
     {
         ProviderNotification reported = command.Notification;
@@ -57,6 +64,7 @@ public sealed class ApplyNotificationHandler(
             ?? throw new InvariantViolationException($"A reference was found for {order}, which has no intent.");
 
         DateTimeOffset now = clock.GetUtcNow();
+        bool onDelivery = intent.Status == PaymentIntentStatus.OnDelivery;
         // ADR-258: a refund's event names the refund, and settles that row and never the intent's status.
         string outcome = reported.Kind is ProviderNotification.RefundSucceeded or ProviderNotification.RefundFailed
             ? RefundVerdict.Apply(
@@ -78,6 +86,13 @@ public sealed class ApplyNotificationHandler(
             Applied(log, order.Value, reported.Kind, reported.EventId, null);
         else if (outcome is NotificationOutcomes.Mismatch or NotificationOutcomes.Conflict or NotificationOutcomes.Late)
             ForAPerson(log, order.Value, reported.EventId, command.Channel, outcome, null);
+
+        if (onDelivery && outcome == NotificationOutcomes.Applied &&
+            record?.TotalAmount is { } total && intent.CapturedAmount is { } collected &&
+            collected > PaymentAmounts.AtExponent(total, intent.Currency))
+        {
+            CollectedAboveTotal(log, order.Value, collected, total, null);
+        }
 
         notifications.Add(
             new PaymentNotification(
