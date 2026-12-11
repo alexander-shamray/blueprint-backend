@@ -37,8 +37,11 @@ cancellation returned what was taken. This amends
 [ADR-319](ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)'s
 consequence for the payment: a despatch now captures the amended total, and
 `owed.txt` drops Payments' line. It amends ADR-258's reserved ids: the
-amendment's id is not among those `RefundRequest.OrdersReserving` refuses to
-a caller, since the revision cannot be read back from it.
+amendment's id is not among those `RefundRequest.OrdersReserving` gives,
+since the revision cannot be read back from it, so `RefundPayment` refuses
+an id `RefundRequest.IsAmendmentRefundOf` its own order, at any revision,
+and an amendment's refund whose id another order's refund already holds
+asks nobody and is logged as an error.
 **Why.** The packing step makes an amendment after capture exceptional, as
 `OrderAmended` would have to be delayed past booking and collection
 ([the measured-goods design](../../superpowers/specs/2026-12-04-measured-goods-and-order-amendment-design.md),
@@ -64,9 +67,10 @@ the customer owes collected; the refund returns the rest on the same unit.
 **Consequences.** A higher amended total after capture is money not
 collected until a person acts on the log line. A payment due on delivery is
 still compared with the amount it was opened for, so a lower amended total
-collected on delivery reads as collected short. An operator could take an
-amendment's refund id before the amendment does, which no caller has reason
-to do. The revision column is nullable, so a row older than it reads as
+collected on delivery reads as collected short. An operator refunding
+another order under an amendment's id, which no caller has reason to do,
+leaves that amendment's difference unreturned until a person acts on the
+log line. The revision column is nullable, so a row older than it reads as
 never amended.
 
 ---
