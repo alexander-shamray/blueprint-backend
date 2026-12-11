@@ -242,9 +242,11 @@ internal static class JourneyReads
         string[] stock = [.. (await world.ColumnAsync(
             JourneyWorld.Inventory,
             """
-            SELECT CAST(Available AS varchar(24)) + ',' + CAST(Reserved AS varchar(24))
-            FROM inventory.StockItems
-            WHERE ProductId = @p0
+            SELECT CAST(i.Available AS varchar(24)) + ',' + CAST(COALESCE((
+                SELECT SUM(s.Committed) FROM inventory.LocationStocks s WHERE s.ProductId = i.ProductId
+            ), 0) AS varchar(24))
+            FROM inventory.StockItems i
+            WHERE i.ProductId = @p0
             """,
             order.Product)).SelectMany(row => row.Split(','))];
 

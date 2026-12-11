@@ -6,7 +6,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations;
 public partial class AddLocations : Migration
 {
     // Fixed, so every deployment's first location has one id that the migrations moving stock onto it can name.
-    private static readonly Guid FirstLocationId = Guid.Parse("0199b0c4-0000-7000-8000-000000000001");
+    public static readonly Guid FirstLocationId = Guid.Parse("0199b0c4-0000-7000-8000-000000000001");
 
     protected override void Up(MigrationBuilder migrationBuilder)
     {

@@ -30,7 +30,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         // Named and ordered, since a count passes on a shorter prefix applied twice. The first seven
         // and the five from the trace context on are wiring every service has; the rest are this service's own.
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(17);
+        applied.Length.ShouldBe(18);
         applied[0].ShouldEndWith("_InitialCreate");
         applied[1].ShouldEndWith("_AddOutbox");
         applied[2].ShouldEndWith("_AddInbox");
@@ -48,6 +48,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[14].ShouldEndWith("_IncludeProcessedAtInClaimIndex");
         applied[15].ShouldEndWith("_WidenQuantitiesToDecimal");
         applied[16].ShouldEndWith("_AddLocations");
+        applied[17].ShouldEndWith("_KeepStockPerLocationAndBatch");
     }
 
     [Fact]
@@ -329,7 +330,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
                 AND name = 'RowVersion'
                 AND system_type_id = TYPE_ID('timestamp')
             """))
-            .ShouldBe(1, "§7.3's admin path is optimistic, and the column is what makes it so");
+            .ShouldBe(1, "every aggregate's row carries its version, though §7.3's statements alone write this one");
     }
 
     [Fact]
@@ -352,6 +353,35 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
                 AND system_type_id = TYPE_ID('timestamp')
             """))
             .ShouldBe(1, "a release and a fulfilment for one order can race on two endpoints");
+    }
+
+    [Fact]
+    public async Task The_migrator_keeps_stock_per_location_and_batch_with_its_expiry()
+    {
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(*)
+            FROM sys.columns
+            WHERE object_id = OBJECT_ID('inventory.StockBatches')
+                AND name IN ('LocationId', 'BatchCode', 'OnHand', 'Expiry', 'SellableUntil')
+            """))
+            .ShouldBe(5);
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(*)
+            FROM sys.columns
+            WHERE (object_id = OBJECT_ID('inventory.LocationStocks') AND name = 'Committed')
+                OR (object_id = OBJECT_ID('inventory.ReservationLines') AND name = 'LocationId')
+            """))
+            .ShouldBe(2);
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(*)
+            FROM sys.columns
+            WHERE object_id = OBJECT_ID('inventory.StockItems')
+                AND name = 'Reserved'
+            """))
+            .ShouldBe(0, "what was reserved is each location's committed now (ADR-318)");
     }
 }
 

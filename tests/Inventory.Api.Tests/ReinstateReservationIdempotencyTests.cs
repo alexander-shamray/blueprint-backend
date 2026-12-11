@@ -84,7 +84,7 @@ public sealed class ReinstateReservationIdempotencyTests(ServiceFixture fixture)
     public async Task A_refused_reinstatement_stores_nothing_so_the_same_id_carries_the_next_attempt()
     {
         (Guid product, Guid order) = await ReleasedAsync(available: 2);
-        await fixture.ExecuteAsync("UPDATE inventory.StockItems SET Available = 1 WHERE ProductId = {0}", product);
+        await StockRows.SetOnHandAsync(fixture, product, 1);
         var caller = Guid.CreateVersion7();
         var commandId = Guid.CreateVersion7();
         using HttpClient client = Admin(caller);
@@ -96,7 +96,7 @@ public sealed class ReinstateReservationIdempotencyTests(ServiceFixture fixture)
         (await fixture.IdempotencyClaims.GetAsync(Key(caller, commandId), TestContext.Current.CancellationToken))
             .ShouldBeNull("a refusal releases its claim (§8.5)");
 
-        await fixture.ExecuteAsync("UPDATE inventory.StockItems SET Available = 2 WHERE ProductId = {0}", product);
+        await StockRows.SetOnHandAsync(fixture, product, 2);
         HttpResponseMessage retried = await ReservationTestSupport.ReinstateAsync(client, order, commandId);
 
         retried.StatusCode.ShouldBe(HttpStatusCode.NoContent, "the id was never spent, so it is not replayed");

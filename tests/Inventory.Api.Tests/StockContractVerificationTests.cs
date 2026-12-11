@@ -66,13 +66,7 @@ public sealed class StockContractVerificationTests(ServiceFixture fixture) : IAs
             Guid id = Guid.CreateVersion7();
 
             // Reserved above zero on every row, so a flag read off the gross count would fail the contract.
-            await fixture.ExecuteAsync(
-                """
-                INSERT INTO inventory.StockItems (ProductId, Available, Reserved, UpdatedAt)
-                VALUES ({0}, {1}, 3, SYSDATETIMEOFFSET())
-                """,
-                id,
-                stock.Available);
+            await StockRows.SeedAsync(fixture, id, stock.Available, committed: 3);
 
             published.Add(stock.Alias, id);
         }

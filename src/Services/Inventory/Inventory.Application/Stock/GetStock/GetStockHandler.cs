@@ -4,19 +4,24 @@ using Dapper;
 
 namespace Inventory.Application.Stock.GetStock;
 
-/// <summary>§6.5's read side: Dapper over the write table.</summary>
+/// <summary>§6.5's read side: Dapper over the write tables, available as of now (ADR-318).</summary>
 public sealed class GetStockHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetStockQuery, Result<StockDto>>
 {
-    private const string Sql =
-        """
+    // Reserved is what every location has committed, enabled or not, since a disabled one's lines run their course.
+    private static readonly string Sql =
+        $"""
         SELECT
-            ProductId,
-            Available,
-            Reserved,
-            UpdatedAt
-        FROM inventory.StockItems
-        WHERE ProductId = @ProductId;
+            i.ProductId,
+            Available = {StockArithmetic.Available("i.ProductId")},
+            Reserved = (
+                SELECT COALESCE(SUM(c.Committed), 0)
+                FROM inventory.LocationStocks c
+                WHERE c.ProductId = i.ProductId
+            ),
+            i.UpdatedAt
+        FROM inventory.StockItems i
+        WHERE i.ProductId = @ProductId;
         """;
 
     public async Task<Result<StockDto>> HandleAsync(GetStockQuery query, CancellationToken ct)

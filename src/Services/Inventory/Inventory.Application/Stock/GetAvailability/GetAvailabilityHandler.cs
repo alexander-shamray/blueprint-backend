@@ -4,16 +4,18 @@ using Dapper;
 
 namespace Inventory.Application.Stock.GetAvailability;
 
-/// <summary>§6.5's read side, Dapper over the write table, answering ADR-154's hop with a flag and no count.</summary>
+/// <summary>§6.5's read side, Dapper over the write tables, answering ADR-154's hop with a flag and no count.</summary>
 public sealed class GetAvailabilityHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetAvailabilityQuery, IReadOnlyList<ProductAvailabilityDto>>
 {
-    // Available is already net of Reserved (StockItem.SetOnHand), so above zero is what can be bought.
-    private const string Sql =
-        """
-        SELECT ProductId, InStock = CAST(CASE WHEN Available > 0 THEN 1 ELSE 0 END AS bit)
-        FROM inventory.StockItems
-        WHERE ProductId IN @ProductIds;
+    // Worked out as of now rather than read from the row, so a batch past its sellable-until instant is out (ADR-318).
+    private static readonly string Sql =
+        $"""
+        SELECT
+            i.ProductId,
+            InStock = CAST(CASE WHEN {StockArithmetic.Available("i.ProductId")} > 0 THEN 1 ELSE 0 END AS bit)
+        FROM inventory.StockItems i
+        WHERE i.ProductId IN @ProductIds;
         """;
 
     public async Task<IReadOnlyList<ProductAvailabilityDto>> HandleAsync(

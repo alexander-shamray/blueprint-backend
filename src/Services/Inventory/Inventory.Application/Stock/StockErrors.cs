@@ -9,4 +9,8 @@ public static class StockErrors
 
     public static readonly Error BelowReserved =
         Error.Rule("stock.below_reserved", "On-hand stock cannot be below what is reserved.");
+
+    // A count left unplaced among several locations could land on any of them (ADR-318).
+    public static readonly Error LocationRequired =
+        Error.Rule("stock.location_required", "There is more than one location, so the count names one.");
 }

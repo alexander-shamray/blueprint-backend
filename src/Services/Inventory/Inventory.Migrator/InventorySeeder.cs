@@ -1,4 +1,5 @@
 using Inventory.Infrastructure.Persistence;
+using Inventory.Infrastructure.Persistence.Migrations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
@@ -79,12 +80,14 @@ public sealed class InventorySeeder(InventoryDbContext db, ILogger<InventorySeed
     {
         Guid productId = SeedId("5eed0000", item.Ordinal);
         Guid messageId = SeedId("5eed0002", item.Ordinal);
+        Guid location = AddLocations.FirstLocationId;
 
-        // Nothing reserved, so the whole count is available, which is what SetOnHand leaves on a new row.
+        // Nothing committed, so the whole count is available, which is what SetOnHand leaves on a new row: a count
+        // with no batch at the first location, the only one a deployment starts with (ADR-317).
         int inserted = await db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO inventory.StockItems (ProductId, Available, Reserved, UpdatedAt)
-            SELECT {productId}, {item.OnHand}, 0, {now}
+            INSERT INTO inventory.StockItems (ProductId, Available, UpdatedAt)
+            SELECT {productId}, {item.OnHand}, {now}
             WHERE NOT EXISTS (SELECT 1 FROM inventory.StockItems WHERE ProductId = {productId});
             """,
             ct);
@@ -92,6 +95,16 @@ public sealed class InventorySeeder(InventoryDbContext db, ILogger<InventorySeed
         // A row already there is kept as it is, and staging again would announce a level it may no longer hold.
         if (inserted == 0)
             return 0;
+
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO inventory.LocationStocks (ProductId, LocationId, Committed)
+            VALUES ({productId}, {location}, 0);
+
+            INSERT INTO inventory.StockBatches (ProductId, LocationId, BatchCode, OnHand)
+            VALUES ({productId}, {location}, N'', {item.OnHand});
+            """,
+            ct);
 
         // The payload InventoryIntegrationEventMapper maps and OutboxJson writes, serialised here by FOR JSON instead.
         await db.Database.ExecuteSqlAsync(

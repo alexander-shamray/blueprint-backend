@@ -1,35 +1,39 @@
 using Common.Application;
-using Common.Domain;
+using Inventory.Application.Locations;
+using Inventory.Application.Reservations;
+using Inventory.Domain.Locations;
+using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 
 namespace Inventory.Application.Stock.SetOnHand;
 
-public sealed class SetOnHandHandler(IStockItemRepository items, TimeProvider clock)
+/// <summary>The hand count, of stock with no batch, at a location the request names or the only one there is.</summary>
+public sealed class SetOnHandHandler(IStockLedger ledger, IStockItemRepository items, ILocationRepository locations)
     : ICommandHandler<SetOnHandCommand, Result>
 {
     public async Task<Result> HandleAsync(SetOnHandCommand command, CancellationToken ct)
     {
         var product = new ProductId(command.ProductId);
 
-        // Ensure, then load, then set: one path for a first write and a stock-take, and EnsureAsync's lock, held to
-        // the commit, serialises admin writes and ledger statements on the row.
-        DateTimeOffset now = clock.GetUtcNow();
-        await items.EnsureAsync(product, now, ct);
-        StockItem item = await items.GetAsync(product, ct) ??
-            throw new InvalidOperationException($"StockItems has no row for {product} after EnsureAsync.");
-
         int onHand = command.OnHand ??
             throw new InvalidOperationException(
                 "SetOnHandCommand reached the handler with no count; the validator refuses that (§6.4).");
 
-        try
-        {
-            item.SetOnHand(onHand, now);
-        }
-        catch (DomainException)
-        {
+        LocationId? location = command.LocationId is { } named
+            ? (await locations.GetAsync(new LocationId(named), ct))?.Id
+            : await locations.GetSoleAsync(ct);
+
+        if (location is null)
+            return Result.Failure(command.LocationId is null ? StockErrors.LocationRequired : LocationErrors.NotFound);
+
+        ReservedLevel? level = await ledger.SetOnHandAsync(location.Value, product, onHand, ct);
+        if (level is null)
             return Result.Failure(StockErrors.BelowReserved);
-        }
+
+        // Loaded after the statement, so the row it tracks is the one the statement left and nothing is saved twice.
+        StockItem item = await items.GetAsync(product, ct) ??
+            throw new InvalidOperationException($"StockItems has no row for {product} after the ledger set it.");
+        item.Announce(level);
 
         return Result.Success();
     }

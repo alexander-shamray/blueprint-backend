@@ -1,4 +1,5 @@
 using Inventory.Application.Reservations;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 using Inventory.Infrastructure.Persistence;
@@ -14,6 +15,8 @@ namespace Inventory.Api.Tests;
 [Collection(nameof(IntegrationCollection))]
 public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
 {
+    private static readonly LocationId First = new(StockRows.FirstLocation);
+
     public async ValueTask InitializeAsync() => await fixture.ResetAsync();
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -32,23 +35,45 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     private Task Seed(Guid product, int available, int reserved = 0, int ageMinutes = 0) =>
-        fixture.ExecuteAsync(
-            """
-            INSERT INTO inventory.StockItems (ProductId, Available, Reserved, UpdatedAt)
-            VALUES ({0}, {1}, {2}, DATEADD(minute, -{3}, SYSDATETIMEOFFSET()))
-            """,
+        StockRows.SeedAsync(
+            fixture,
             product,
             available,
             reserved,
-            ageMinutes);
+            updatedAt: DateTimeOffset.UtcNow.AddMinutes(-ageMinutes));
 
-    private Task<decimal> Available(Guid product) =>
+    private Task<decimal> Available(Guid product) => StockRows.AvailableAsync(fixture, product);
+
+    private Task<decimal> Committed(Guid product) => StockRows.CommittedAsync(fixture, product);
+
+    private Task<decimal> CommittedAt(Guid location, Guid product) =>
         fixture.ScalarAsync<decimal>(
-            "SELECT Value = Available FROM inventory.StockItems WHERE ProductId = {0}",
+            "SELECT Value = Committed FROM inventory.LocationStocks WHERE LocationId = {0} AND ProductId = {1}",
+            location,
             product);
 
+    private Task<decimal> OnHandOf(Guid product, string batch) =>
+        fixture.ScalarAsync<decimal>(
+            "SELECT Value = OnHand FROM inventory.StockBatches WHERE ProductId = {0} AND BatchCode = {1}",
+            product,
+            batch);
+
+    private async Task<Guid> LocationAsync(string code, int rank, bool enabled = true)
+    {
+        var id = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            "INSERT INTO inventory.Locations (Id, Code, Name, Rank, Enabled) VALUES ({0}, {1}, {1}, {2}, {3})",
+            id,
+            code,
+            rank,
+            enabled);
+        return id;
+    }
+
+    private static ReservationLine Held(Guid product, decimal quantity) => new(new ProductId(product), quantity, First);
+
     [Fact]
-    public async Task Taking_every_line_decrements_and_returns_the_levels_left()
+    public async Task Taking_every_line_commits_it_at_the_first_location_and_returns_the_levels_left()
     {
         var a = Guid.CreateVersion7();
         var b = Guid.CreateVersion7();
@@ -63,6 +88,7 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
                 TestContext.Current.CancellationToken));
 
         outcome.Unavailable.ShouldBeEmpty();
+        outcome.Lines.Select(l => (l.ProductId.Value, l.LocationId)).ShouldBe([(b, First), (a, First)]);
         outcome.Levels
             .Select(l => (l.ProductId, l.Available))
             .ShouldBe([(new ProductId(a), 3m), (new ProductId(b), 0m)], ignoreOrder: true);
@@ -77,6 +103,7 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
                 "in ProductId order, whatever order the lines came in");
         (await Available(a)).ShouldBe(3);
         (await Available(b)).ShouldBe(0);
+        (await Committed(a)).ShouldBe(2);
     }
 
     [Fact]
@@ -84,10 +111,7 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
     {
         var a = Guid.CreateVersion7();
         DateTimeOffset future = DateTimeOffset.UtcNow.AddHours(1);
-        await fixture.ExecuteAsync(
-            "INSERT INTO inventory.StockItems (ProductId, Available, Reserved, UpdatedAt) VALUES ({0}, 5, 0, {1})",
-            a,
-            future);
+        await StockRows.SeedAsync(fixture, a, 5, updatedAt: future);
 
         LedgerOutcome outcome = await InTransaction(l =>
             l.TryTakeAsync([new(new ProductId(a), 1)], TestContext.Current.CancellationToken));
@@ -99,7 +123,7 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_short_line_rolls_every_decrement_back_and_names_every_short_product()
+    public async Task A_short_line_rolls_every_take_back_and_names_every_short_product()
     {
         var a = Guid.CreateVersion7();
         var b = Guid.CreateVersion7();
@@ -114,7 +138,9 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
 
         outcome.Unavailable.Select(p => p.Value).ShouldBe(new[] { b, c }, ignoreOrder: true);
         outcome.Levels.ShouldBeEmpty();
-        (await Available(a)).ShouldBe(5, "the savepoint undid the first line's decrement");
+        outcome.Lines.ShouldBeEmpty();
+        (await Available(a)).ShouldBe(5, "the savepoint undid the first line's take");
+        (await Committed(a)).ShouldBe(0);
     }
 
     [Fact]
@@ -133,26 +159,129 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Giving_back_adds_to_available_with_no_guard_and_reports_the_levels()
+    public async Task Unnamed_lines_go_whole_to_the_first_enabled_location_by_rank_that_has_them_all()
+    {
+        var a = Guid.CreateVersion7();
+        var b = Guid.CreateVersion7();
+        Guid disabled = await LocationAsync("SHUT", rank: 0, enabled: false);
+        Guid second = await LocationAsync("SECOND", rank: 1);
+        Guid third = await LocationAsync("THIRD", rank: 2);
+        await StockRows.SeedAsync(fixture, a, 9, location: disabled);
+        await StockRows.SeedAsync(fixture, b, 9, location: disabled);
+        await Seed(a, 5);
+        await StockRows.SeedAsync(fixture, a, 5, location: second);
+        await StockRows.SeedAsync(fixture, b, 1, location: second);
+        await StockRows.SeedAsync(fixture, a, 2, location: third);
+        await StockRows.SeedAsync(fixture, b, 2, location: third);
+
+        LedgerOutcome outcome = await InTransaction(l =>
+            l.TryTakeAsync(
+                [new(new ProductId(a), 2), new(new ProductId(b), 2)],
+                TestContext.Current.CancellationToken));
+
+        outcome.Unavailable.ShouldBeEmpty();
+        outcome.Lines.ShouldAllBe(
+            l => l.LocationId == new LocationId(third),
+            "the first location has no b and the second too little, and nothing splits across them");
+        (await CommittedAt(second, a)).ShouldBe(0, "the second's take of a was rolled back with its attempt");
+        (await CommittedAt(third, a)).ShouldBe(2);
+        (await CommittedAt(third, b)).ShouldBe(2);
+        (await Available(a)).ShouldBe(10, "the disabled location's nine count towards nothing");
+        (await Available(b)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task With_no_location_holding_every_line_the_answer_is_the_first_locations_shortfall()
+    {
+        var a = Guid.CreateVersion7();
+        var b = Guid.CreateVersion7();
+        Guid second = await LocationAsync("SECOND", rank: 1);
+        await Seed(a, 1);
+        await Seed(b, 5);
+        await StockRows.SeedAsync(fixture, a, 5, location: second);
+
+        LedgerOutcome outcome = await InTransaction(l =>
+            l.TryTakeAsync(
+                [new(new ProductId(a), 2), new(new ProductId(b), 2)],
+                TestContext.Current.CancellationToken));
+
+        outcome.Unavailable.ShouldBe([new ProductId(a)], "a is what the first location lacks; b it has");
+        (await Committed(a)).ShouldBe(0);
+        (await Committed(b)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_line_naming_a_location_is_taken_there_or_not_at_all()
+    {
+        var a = Guid.CreateVersion7();
+        Guid second = await LocationAsync("SECOND", rank: 1);
+        await Seed(a, 5);
+        await StockRows.SeedAsync(fixture, a, 1, location: second);
+
+        LedgerOutcome refused = await InTransaction(l =>
+            l.TryTakeAsync(
+                [new(new ProductId(a), 2, new LocationId(second))],
+                TestContext.Current.CancellationToken));
+        LedgerOutcome taken = await InTransaction(l =>
+            l.TryTakeAsync(
+                [new(new ProductId(a), 1, new LocationId(second))],
+                TestContext.Current.CancellationToken));
+
+        refused.Unavailable.ShouldBe([new ProductId(a)], "the first location's five are not looked at");
+        taken.Lines.ShouldHaveSingleItem().LocationId.ShouldBe(new LocationId(second));
+        (await CommittedAt(second, a)).ShouldBe(1);
+        (await CommittedAt(StockRows.FirstLocation, a)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_disabled_location_takes_no_reservation_even_when_named()
+    {
+        var a = Guid.CreateVersion7();
+        Guid shut = await LocationAsync("SHUT", rank: 1, enabled: false);
+        await StockRows.SeedAsync(fixture, a, 5, location: shut);
+
+        LedgerOutcome outcome = await InTransaction(l =>
+            l.TryTakeAsync(
+                [new(new ProductId(a), 1, new LocationId(shut))],
+                TestContext.Current.CancellationToken));
+
+        outcome.Unavailable.ShouldBe([new ProductId(a)]);
+    }
+
+    [Fact]
+    public async Task A_batch_past_its_sellable_until_instant_is_neither_available_nor_taken()
+    {
+        var a = Guid.CreateVersion7();
+        await StockRows.SeedAsync(fixture, a, 3, batch: "B-OLD", sellableUntil: DateTimeOffset.UtcNow.AddDays(-1));
+        await StockRows.SeedAsync(fixture, a, 2, batch: "B-NEW", sellableUntil: DateTimeOffset.UtcNow.AddDays(30));
+
+        LedgerOutcome refused = await InTransaction(l =>
+            l.TryTakeAsync([new(new ProductId(a), 3)], TestContext.Current.CancellationToken));
+        LedgerOutcome taken = await InTransaction(l =>
+            l.TryTakeAsync([new(new ProductId(a), 2)], TestContext.Current.CancellationToken));
+
+        refused.Unavailable.ShouldBe([new ProductId(a)], "three are on the shelf, two of them sellable");
+        taken.Levels.ShouldHaveSingleItem().Available.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Giving_back_returns_the_commitment_at_the_lines_location_and_reports_the_levels()
     {
         var a = Guid.CreateVersion7();
         await Seed(a, 0, reserved: 2);
 
         IReadOnlyList<ReservedLevel> levels = await InTransaction(l =>
-            l.GiveBackAsync([new(new ProductId(a), 2)], TestContext.Current.CancellationToken));
+            l.GiveBackAsync([Held(a, 2)], TestContext.Current.CancellationToken));
 
         levels.ShouldHaveSingleItem().Available.ShouldBe(2);
-        (await fixture.ScalarAsync<decimal>(
-                "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
-                a))
-            .ShouldBe(0);
+        (await Committed(a)).ShouldBe(0);
     }
 
     [Fact]
     public async Task Giving_back_a_line_whose_row_is_gone_is_a_fault_not_a_release()
     {
         InvalidOperationException error = await Should.ThrowAsync<InvalidOperationException>(() => InTransaction(l =>
-            l.GiveBackAsync([new(ProductId.New(), 1)], TestContext.Current.CancellationToken)));
+            l.GiveBackAsync([Held(Guid.CreateVersion7(), 1)], TestContext.Current.CancellationToken)));
 
         // Pinned so an unrelated EF InvalidOperationException under
         // EnableRetryOnFailure cannot satisfy this by type alone.
@@ -173,33 +302,55 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Fulfilling_moves_reserved_down_and_available_not_at_all()
+    public async Task Fulfilling_ends_the_commitment_and_lowers_on_hand_leaving_available_alone()
     {
         var a = Guid.CreateVersion7();
         await Seed(a, 3, reserved: 2);
 
         await InTransaction(async l =>
         {
-            await l.FulfilAsync([new(new ProductId(a), 2)], TestContext.Current.CancellationToken);
+            await l.FulfilAsync([Held(a, 2)], TestContext.Current.CancellationToken);
             return 0;
         });
 
         (await Available(a)).ShouldBe(3);
-        (await fixture.ScalarAsync<decimal>(
-                "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
-                a))
-            .ShouldBe(0);
+        (await Committed(a)).ShouldBe(0);
+        (await StockRows.OnHandAsync(fixture, a)).ShouldBe(3);
     }
 
     [Fact]
-    public async Task Fulfilling_more_than_is_reserved_is_a_fault()
+    public async Task Fulfilling_draws_the_earliest_expiring_sellable_batch_first()
+    {
+        var a = Guid.CreateVersion7();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        await StockRows.SeedAsync(fixture, a, 4, batch: "LATE", sellableUntil: now.AddDays(60));
+        await StockRows.SeedAsync(fixture, a, 2, batch: "SOON", sellableUntil: now.AddDays(5));
+        await StockRows.SeedAsync(fixture, a, 7, batch: "GONE", sellableUntil: now.AddDays(-1));
+        await fixture.ExecuteAsync(
+            "UPDATE inventory.StockBatches SET Expiry = DATEADD(day, 1, SellableUntil) WHERE ProductId = {0}",
+            a);
+        await fixture.ExecuteAsync("UPDATE inventory.LocationStocks SET Committed = 3 WHERE ProductId = {0}", a);
+
+        await InTransaction(async l =>
+        {
+            await l.FulfilAsync([Held(a, 3)], TestContext.Current.CancellationToken);
+            return 0;
+        });
+
+        (await OnHandOf(a, "SOON")).ShouldBe(0);
+        (await OnHandOf(a, "LATE")).ShouldBe(3);
+        (await OnHandOf(a, "GONE")).ShouldBe(7, "a batch past its sellable-until instant is drawn last");
+    }
+
+    [Fact]
+    public async Task Fulfilling_more_than_is_committed_is_a_fault()
     {
         var a = Guid.CreateVersion7();
         await Seed(a, 3, reserved: 1);
 
         await Should.ThrowAsync<InvalidOperationException>(() => InTransaction(async l =>
         {
-            await l.FulfilAsync([new(new ProductId(a), 2)], TestContext.Current.CancellationToken);
+            await l.FulfilAsync([Held(a, 2)], TestContext.Current.CancellationToken);
             return 0;
         }));
     }
@@ -217,16 +368,58 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
         InvalidOperationException error = await Should.ThrowAsync<InvalidOperationException>(() =>
             InTransaction(async l =>
             {
-                await l.FulfilAsync(
-                    [new(new ProductId(a), 2), new(new ProductId(b), 1)],
-                    TestContext.Current.CancellationToken);
+                await l.FulfilAsync([Held(a, 2), Held(b, 1)], TestContext.Current.CancellationToken);
                 return 0;
             }));
 
         error.Message.ShouldContain(b.ToString());
-        (await fixture.ScalarAsync<decimal>(
-                "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
+        (await Committed(a)).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_count_below_what_the_location_has_committed_is_refused_and_writes_nothing()
+    {
+        var a = Guid.CreateVersion7();
+        await Seed(a, 1, reserved: 3);
+
+        ReservedLevel? level = await InTransaction(l =>
+            l.SetOnHandAsync(First, new ProductId(a), 2, TestContext.Current.CancellationToken));
+
+        level.ShouldBeNull();
+        (await StockRows.OnHandAsync(fixture, a)).ShouldBe(4);
+    }
+
+    [Fact]
+    public async Task A_count_at_a_second_location_adds_to_the_product_only_once_that_location_is_enabled()
+    {
+        var a = Guid.CreateVersion7();
+        Guid shut = await LocationAsync("SHUT", rank: 1, enabled: false);
+        await Seed(a, 2);
+
+        ReservedLevel? level = await InTransaction(l =>
+            l.SetOnHandAsync(new LocationId(shut), new ProductId(a), 5, TestContext.Current.CancellationToken));
+        await fixture.ExecuteAsync("UPDATE inventory.Locations SET Enabled = 1 WHERE Id = {0}", shut);
+        ReservedLevel? enabled = await InTransaction(l =>
+            l.SetOnHandAsync(new LocationId(shut), new ProductId(a), 6, TestContext.Current.CancellationToken));
+
+        level.ShouldNotBeNull().Available.ShouldBe(2);
+        enabled.ShouldNotBeNull().Available.ShouldBe(8);
+        enabled.UpdatedAt.ShouldBeGreaterThan(level.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task A_first_count_makes_the_products_rows_with_no_batch()
+    {
+        var a = Guid.CreateVersion7();
+
+        ReservedLevel? level = await InTransaction(l =>
+            l.SetOnHandAsync(First, new ProductId(a), 4, TestContext.Current.CancellationToken));
+
+        level.ShouldNotBeNull().Available.ShouldBe(4);
+        (await OnHandOf(a, "")).ShouldBe(4);
+        (await fixture.ScalarAsync<int>(
+                "SELECT Value = COUNT(*) FROM inventory.StockBatches WHERE ProductId = {0}",
                 a))
-            .ShouldBe(2);
+            .ShouldBe(1);
     }
 }

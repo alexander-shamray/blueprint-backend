@@ -44,12 +44,7 @@ public sealed class StockEndpointsTests(ServiceFixture fixture) : IAsyncLifetime
     {
         using HttpClient client = Admin();
         var product = Guid.CreateVersion7();
-        await fixture.ExecuteAsync(
-            """
-            INSERT INTO inventory.StockItems (ProductId, Available, Reserved, UpdatedAt)
-            VALUES ({0}, 1, 4, SYSDATETIMEOFFSET())
-            """,
-            product);
+        await StockRows.SeedAsync(fixture, product, 1, committed: 4);
 
         HttpResponseMessage put = await client.PutAsJsonAsync(
             $"/v1/inventory/stock/{product}",
@@ -133,5 +128,44 @@ public sealed class StockEndpointsTests(ServiceFixture fixture) : IAsyncLifetime
             new { onHand = 1 },
             TestContext.Current.CancellationToken))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task With_a_second_location_a_count_names_its_location_and_lands_there()
+    {
+        using HttpClient client = Admin();
+        var product = Guid.CreateVersion7();
+        var second = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            "INSERT INTO inventory.Locations (Id, Code, Name, Rank, Enabled) VALUES ({0}, N'SECOND', N'Second', 1, 1)",
+            second);
+
+        HttpResponseMessage unplaced = await client.PutAsJsonAsync(
+            $"/v1/inventory/stock/{product}",
+            new { onHand = 4 },
+            TestContext.Current.CancellationToken);
+        HttpResponseMessage unknown = await client.PutAsJsonAsync(
+            $"/v1/inventory/stock/{product}",
+            new { onHand = 4, locationId = Guid.CreateVersion7() },
+            TestContext.Current.CancellationToken);
+        HttpResponseMessage placed = await client.PutAsJsonAsync(
+            $"/v1/inventory/stock/{product}",
+            new { onHand = 4, locationId = second },
+            TestContext.Current.CancellationToken);
+
+        unplaced.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await unplaced.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .ShouldContain("stock.location_required");
+        unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        placed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await fixture.ScalarAsync<decimal>(
+                "SELECT Value = OnHand FROM inventory.StockBatches WHERE ProductId = {0} AND LocationId = {1}",
+                product,
+                second))
+            .ShouldBe(4);
+        StockDto? read = await client.GetFromJsonAsync<StockDto>(
+            $"/v1/inventory/stock/{product}",
+            TestContext.Current.CancellationToken);
+        read.ShouldNotBeNull().Available.ShouldBe(4);
     }
 }

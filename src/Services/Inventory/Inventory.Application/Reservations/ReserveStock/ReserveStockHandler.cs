@@ -27,7 +27,7 @@ public sealed class ReserveStockHandler(
         LedgerOutcome outcome = await ledger.TryTakeAsync(command.Lines, ct);
 
         reservations.Add(outcome.Unavailable.Count == 0
-            ? Reservation.Reserve(order, command.Lines, outcome.Levels, now)
+            ? Reservation.Reserve(order, outcome.Lines, outcome.Levels, now)
             : Reservation.Fail(order, command.Lines, outcome.Unavailable, now));
 
         return Result.Success();

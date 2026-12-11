@@ -6,6 +6,9 @@ public interface ILocationRepository
 {
     Task<Location?> GetAsync(LocationId id, CancellationToken ct);
 
+    /// <summary>The one location there is, or null when there are more, which a count must then name.</summary>
+    Task<LocationId?> GetSoleAsync(CancellationToken ct);
+
     void Add(Location location);
 
     /// <summary>How many locations there are, held against a second writer until the transaction ends.</summary>

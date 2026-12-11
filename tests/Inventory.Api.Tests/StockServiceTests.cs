@@ -52,12 +52,7 @@ public sealed class StockServiceTests(ServiceFixture fixture) : IAsyncLifetime
     public async Task A_product_with_nothing_unreserved_is_not_in_stock_though_it_has_a_row()
     {
         Guid product = Guid.CreateVersion7();
-        await fixture.ExecuteAsync(
-            """
-            INSERT INTO inventory.StockItems (ProductId, Available, Reserved, UpdatedAt)
-            VALUES ({0}, 0, 4, SYSDATETIMEOFFSET())
-            """,
-            product);
+        await StockRows.SeedAsync(fixture, product, 0, committed: 4);
 
         GetAvailabilityReply reply = await Ask(product);
 

@@ -37,6 +37,7 @@ public sealed class Reservation : AggregateRoot<OrderId>
         DateTimeOffset now)
     {
         CheckLines(lines);
+        CheckHeld(lines);
         var reservation = new Reservation(order, ReservationStatus.Reserved, lines, now);
         reservation.Raise(new StockReservedDomainEvent(order, now));
         reservation.RaiseLevels(levels);
@@ -151,6 +152,13 @@ public sealed class Reservation : AggregateRoot<OrderId>
         // No clock: a product's events are ordered against the row the ledger stamped (§7.3).
         foreach (ReservedLevel level in levels)
             Raise(new StockLevelChangedDomainEvent(level.ProductId, level.Available, level.UpdatedAt));
+    }
+
+    // A held line is given back and fulfilled at its location, so one with none could be neither (ADR-318).
+    private static void CheckHeld(IReadOnlyList<ReservationLine> lines)
+    {
+        if (lines.Any(l => l.LocationId is null))
+            throw new DomainException("A reserved line is held at a location.");
     }
 
     private static void CheckLines(IReadOnlyList<ReservationLine> lines)

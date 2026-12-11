@@ -109,6 +109,9 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
 
     protected virtual Task StartStubsAsync() => Task.CompletedTask;
 
+    /// <summary>Puts back the rows a migration inserts, which the reset truncates with every other row.</summary>
+    protected virtual Task RestoreMigratedRowsAsync(SqlConnection connection) => Task.CompletedTask;
+
     protected virtual void ResetStubs()
     {
     }
@@ -290,6 +293,7 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
             }
         }
 
+        await RestoreMigratedRowsAsync(connection);
         ResetStubs();
     }
 

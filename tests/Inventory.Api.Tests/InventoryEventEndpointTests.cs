@@ -69,9 +69,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
 
         await EventuallyStatus(order, "Fulfilled");
         (await Available(product)).ShouldBe(1);
-        (await fixture.ScalarAsync<decimal>(
-                "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
-                product))
+        (await StockRows.CommittedAsync(fixture, product))
             .ShouldBe(0);
         (await fixture.OutboxAsync()).Count.ShouldBe(staged, "no §3.2 event describes despatch");
     }
@@ -209,9 +207,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
         await PublishAsync(ShipmentDispatchedFor(order));
 
         (await fixture.OutboxAsync()).Count.ShouldBe(staged, "no §3.2 event describes a second despatch");
-        (await fixture.ScalarAsync<decimal>(
-                "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
-                product))
+        (await StockRows.CommittedAsync(fixture, product))
             .ShouldBe(0, "the second despatch found nothing held to move");
     }
 
@@ -248,9 +244,7 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
                 "read its commit");
         string status = await StatusAsync(order);
         decimal available = await Available(product);
-        decimal reserved = await fixture.ScalarAsync<decimal>(
-            "SELECT Value = Reserved FROM inventory.StockItems WHERE ProductId = {0}",
-            product);
+        decimal reserved = await StockRows.CommittedAsync(fixture, product);
         (status, available, reserved).ShouldBeOneOf(
             ("Released", 3m, 0m),
             ("Fulfilled", 1m, 0m));
