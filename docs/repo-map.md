@@ -292,9 +292,10 @@ Platform.slnx                the solution, and the only list of its projects
                              is required, so a skipped language blocks nothing
 .github/dependabot.yml       weekly version updates for NuGet, the Dockerfiles'
                              images and Actions, bar the managed
-                             gates.yml and setup-site.yml, whose pins move
-                             with a sync; the two gates it cannot satisfy
-                             skip its pull requests, and
+                             gates.yml, whose pins move with a sync, and
+                             setup-site.yml, excluded ahead of the sync that
+                             brings it (ADR-310); the two gates it cannot
+                             satisfy skip its pull requests, and
                              harness/working-rules.md, Pull requests,
                              says why
 .github/ISSUE_TEMPLATE/      the finding form the web UI's New issue page
