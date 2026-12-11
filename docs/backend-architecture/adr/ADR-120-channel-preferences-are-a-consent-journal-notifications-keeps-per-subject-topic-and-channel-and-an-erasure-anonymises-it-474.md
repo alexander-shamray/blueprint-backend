@@ -194,6 +194,10 @@ reissue.
 which adds `sms` to the closed set of channels. The rest of this record holds
 for it unchanged.
 
+**Amended by [ADR-327](ADR-327-an-amended-orders-final-total-is-an-eighth-notice-sent-on-orderpacked-above-revision-zero-2488.md)**,
+which adds `order-packed`, an amended order's final total, as an eighth
+service topic. The rest of this record holds for it unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -333,6 +333,7 @@ decision looks wrong.
 | **ADR-324** | [The BFF's order view takes an amended order's total and lines at its revision (#2488), amending ADR-051 and ADR-319](adr/ADR-324-the-bffs-order-view-takes-an-amended-orders-total-and-lines-at-its-revision-2488.md) |
 | **ADR-325** | [An amendment's refund id is an HMAC of its revision under a key each payment draws (#2693), amending ADR-322](adr/ADR-325-an-amendments-refund-id-is-an-hmac-of-its-revision-under-a-key-each-payment-draws-2693.md) |
 | **ADR-326** | [A payment on delivery is never due above the amount it was opened for, as an amendment is bounded by the amount held (#2695), amending ADR-315 and ADR-323](adr/ADR-326-a-payment-on-delivery-is-never-due-above-the-amount-it-was-opened-for-2695.md) |
+| **ADR-327** | [An amended order's final total is an eighth notice, sent on OrderPacked above revision zero (#2488), amending ADR-120 and ADR-270](adr/ADR-327-an-amended-orders-final-total-is-an-eighth-notice-sent-on-orderpacked-above-revision-zero-2488.md) |
 
 ---
 
