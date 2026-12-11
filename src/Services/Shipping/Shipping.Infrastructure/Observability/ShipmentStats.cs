@@ -13,10 +13,9 @@ namespace Shipping.Infrastructure.Observability;
 internal sealed class ShipmentStats(IDbConnectionFactory connections) : IShipmentStats, IDisposable
 {
     /// <summary>How long a booking may go unscanned: <c>OrderFulfilmentSaga.DespatchTimeoutDelay</c>.</summary>
-    /// <remarks>
-    /// From <c>CreatedAt</c>, as both waits start at the order's confirmation (§9.6), and held equal to it by
-    /// <c>DespatchBoundTests</c>. A shorter age is a collection time only the carrier could promise.
-    /// </remarks>
+    /// <remarks>From <c>CreatedAt</c>, the order's packing: its confirmation, where the saga's wait starts (§9.6),
+    /// unless the packing step is on (ADR-314). Held equal to it by <c>DespatchBoundTests</c>; a shorter age is a
+    /// collection time only the carrier could promise.</remarks>
     public static readonly TimeSpan FirstScanAge = TimeSpan.FromDays(3);
 
     /// <summary>Inside one export interval, so a repeat callback within it reuses the result.</summary>

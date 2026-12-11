@@ -48,8 +48,8 @@ public sealed class FulfilmentCommitInterceptorTests(ServiceFixture fixture) : I
         result.IsSuccess.ShouldBeTrue();
     }
 
-    private Task<Guid> ConfirmAsync() =>
-        _steps.ConfirmAsync(new DeliveryAddress("1 Abay Avenue", null, "Almaty", "SIM-TRANSIT", "KZ"));
+    private Task<Guid> PackAsync() =>
+        _steps.PackAsync(new DeliveryAddress("1 Abay Avenue", null, "Almaty", "SIM-TRANSIT", "KZ"));
 
     /// <summary>Saves a pending shipment in a transaction of the test's own and hands it over still open.</summary>
     private async Task SavedAsync(Func<IDbContextTransaction, Task> then)
@@ -106,7 +106,7 @@ public sealed class FulfilmentCommitInterceptorTests(ServiceFixture fixture) : I
     [Fact]
     public async Task A_confirmed_order_raises_the_signal_through_the_consumers_own_commit()
     {
-        await ConfirmAsync();
+        await PackAsync();
 
         Raised.ShouldBeTrue();
     }
@@ -146,7 +146,7 @@ public sealed class FulfilmentCommitInterceptorTests(ServiceFixture fixture) : I
     [Fact]
     public async Task A_shipment_found_already_recorded_raises_nothing()
     {
-        Guid order = await ConfirmAsync();
+        Guid order = await PackAsync();
         Signal.Take();
 
         await SendAsync(new CreateShipmentCommand(order));
@@ -157,7 +157,7 @@ public sealed class FulfilmentCommitInterceptorTests(ServiceFixture fixture) : I
     [Fact]
     public async Task Voiding_a_pending_shipment_raises_nothing()
     {
-        Guid order = await ConfirmAsync();
+        Guid order = await PackAsync();
         Signal.Take();
 
         await SendAsync(new VoidShipmentCommand(order));
@@ -169,7 +169,7 @@ public sealed class FulfilmentCommitInterceptorTests(ServiceFixture fixture) : I
     [Fact]
     public async Task Ending_a_pending_shipment_for_an_erasure_raises_nothing()
     {
-        Guid order = await ConfirmAsync();
+        Guid order = await PackAsync();
         Signal.Take();
 
         await SendAsync(new EndWaitingShipmentCommand(order));
@@ -181,7 +181,7 @@ public sealed class FulfilmentCommitInterceptorTests(ServiceFixture fixture) : I
     [Fact]
     public async Task The_workers_own_booking_and_the_trackers_page_raise_nothing()
     {
-        Guid order = await ConfirmAsync();
+        Guid order = await PackAsync();
         Signal.Take();
 
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
@@ -199,7 +199,7 @@ public sealed class FulfilmentCommitInterceptorTests(ServiceFixture fixture) : I
     [Fact]
     public async Task A_failed_pass_backing_its_row_off_raises_nothing()
     {
-        Guid order = await ConfirmAsync();
+        Guid order = await PackAsync();
         Signal.Take();
 
         // The owner's refusal throws before the carrier is asked, and the backoff is raw SQL (ADR-052).

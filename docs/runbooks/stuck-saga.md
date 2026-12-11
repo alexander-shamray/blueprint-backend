@@ -394,8 +394,9 @@ feature here.
 it literally there.** The event it waits for is `OrderConfirmed`, and
 publishing one by hand would be stating a fact the aggregate has not stated —
 the order would still be `AwaitingPayment`, the saga would move to `Confirmed`,
-and Shipping would be told to despatch an unconfirmed order. Redeliver the
-`ConfirmOrder` instead and let the aggregate publish its own acknowledgement.
+and the customer would be told of a confirmation the order never made.
+Redeliver the `ConfirmOrder` instead and let the aggregate publish its own
+acknowledgement.
 The distinction the table draws is between commands and events; the rule under
 it is that you may replay a message, never invent one.
 

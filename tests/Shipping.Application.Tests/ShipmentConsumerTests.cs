@@ -19,7 +19,7 @@ public class ShipmentConsumerTests
 
     private readonly FakeShipments _shipments = new();
 
-    private CreateShipmentHandler Confirm() => new(_shipments, new FixedClock(Now));
+    private CreateShipmentHandler Create() => new(_shipments, new FixedClock(Now));
 
     private VoidShipmentHandler Void(ILogger<VoidShipmentHandler>? log = null) =>
         new(_shipments, new FixedClock(Now.AddMinutes(1)), log ?? NullLogger<VoidShipmentHandler>.Instance);
@@ -27,11 +27,11 @@ public class ShipmentConsumerTests
     private static Guid Order() => Guid.CreateVersion7();
 
     [Fact]
-    public async Task A_confirmed_order_becomes_a_pending_shipment()
+    public async Task A_packed_order_becomes_a_pending_shipment()
     {
         Guid order = Order();
 
-        await Confirm().HandleAsync(new CreateShipmentCommand(order), TestContext.Current.CancellationToken);
+        await Create().HandleAsync(new CreateShipmentCommand(order), TestContext.Current.CancellationToken);
 
         Shipment shipment = _shipments.Added.ShouldHaveSingleItem();
         shipment.OrderId.ShouldBe(new OrderId(order));
@@ -40,11 +40,11 @@ public class ShipmentConsumerTests
     }
 
     [Fact]
-    public async Task A_confirmation_that_names_requests_keeps_them_once_on_the_shipment()
+    public async Task A_packing_that_names_requests_keeps_them_once_on_the_shipment()
     {
         Guid request = Guid.CreateVersion7();
 
-        await Confirm().HandleAsync(
+        await Create().HandleAsync(
             new CreateShipmentCommand(Order(), [request, request]),
             TestContext.Current.CancellationToken);
 
@@ -52,29 +52,29 @@ public class ShipmentConsumerTests
     }
 
     [Fact]
-    public async Task A_confirmation_from_a_publisher_older_than_the_field_names_no_request()
+    public async Task A_command_that_names_no_request_keeps_none()
     {
-        await Confirm().HandleAsync(new CreateShipmentCommand(Order()), TestContext.Current.CancellationToken);
+        await Create().HandleAsync(new CreateShipmentCommand(Order()), TestContext.Current.CancellationToken);
 
         _shipments.Added.ShouldHaveSingleItem().ErasedUnder.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task A_redelivered_confirmation_writes_no_second_shipment()
+    public async Task A_redelivered_packing_writes_no_second_shipment()
     {
         Guid order = Order();
-        await Confirm().HandleAsync(new CreateShipmentCommand(order), TestContext.Current.CancellationToken);
+        await Create().HandleAsync(new CreateShipmentCommand(order), TestContext.Current.CancellationToken);
 
-        await Confirm().HandleAsync(new CreateShipmentCommand(order), TestContext.Current.CancellationToken);
+        await Create().HandleAsync(new CreateShipmentCommand(order), TestContext.Current.CancellationToken);
 
-        _shipments.Added.Count.ShouldBe(1, "§3.2 gives one shipment per confirmed order");
+        _shipments.Added.Count.ShouldBe(1, "§3.2 gives one shipment per order");
     }
 
     [Fact]
-    public async Task A_cancellation_after_a_confirmation_voids_the_pending_shipment()
+    public async Task A_cancellation_after_a_packing_voids_the_pending_shipment()
     {
         Guid order = Order();
-        await Confirm().HandleAsync(new CreateShipmentCommand(order), TestContext.Current.CancellationToken);
+        await Create().HandleAsync(new CreateShipmentCommand(order), TestContext.Current.CancellationToken);
 
         await Void().HandleAsync(new VoidShipmentCommand(order), TestContext.Current.CancellationToken);
 
@@ -82,7 +82,7 @@ public class ShipmentConsumerTests
     }
 
     [Fact]
-    public async Task A_cancellation_before_a_confirmation_writes_a_voided_tombstone()
+    public async Task A_cancellation_before_a_packing_writes_a_voided_tombstone()
     {
         Guid order = Order();
 
@@ -90,16 +90,16 @@ public class ShipmentConsumerTests
 
         Shipment tombstone = _shipments.Added.ShouldHaveSingleItem();
         tombstone.OrderId.ShouldBe(new OrderId(order));
-        tombstone.Status.ShouldBe(ShipmentStatus.Voided, "§9.4 orders nothing, so the late confirmation finds this");
+        tombstone.Status.ShouldBe(ShipmentStatus.Voided, "§9.4 orders nothing, so the late packing finds this");
     }
 
     [Fact]
-    public async Task The_late_confirmation_finds_the_tombstone_and_does_nothing()
+    public async Task The_late_packing_finds_the_tombstone_and_does_nothing()
     {
         Guid order = Order();
         await Void().HandleAsync(new VoidShipmentCommand(order), TestContext.Current.CancellationToken);
 
-        await Confirm().HandleAsync(new CreateShipmentCommand(order), TestContext.Current.CancellationToken);
+        await Create().HandleAsync(new CreateShipmentCommand(order), TestContext.Current.CancellationToken);
 
         _shipments.Added.Count.ShouldBe(1);
         _shipments.Added[0].Status.ShouldBe(
@@ -155,47 +155,6 @@ public class ShipmentConsumerTests
     public async Task Each_handler_maps_the_contract_and_nothing_else()
     {
         // The contract half, since every assertion above builds the command by hand and both ids are a Guid.
-        OrderConfirmed confirmed = new()
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = Guid.CreateVersion7(),
-            OccurredAt = Now,
-            OrderId = Order(),
-            CustomerId = Guid.CreateVersion7(),
-            TotalAmount = 42.10m,
-            Currency = "EUR",
-            Lines = [],
-            ErasedUnder = []
-        };
-
-        RecordingDispatcher confirmedDispatcher = new();
-        await new OrderConfirmedHandler(confirmedDispatcher)
-            .HandleAsync(confirmed, TestContext.Current.CancellationToken);
-
-        confirmedDispatcher.Sent.ShouldHaveSingleItem()
-            .ShouldBe(new CreateShipmentCommand(confirmed.OrderId, confirmed.ErasedUnder));
-
-        Guid request = Guid.CreateVersion7();
-        OrderConfirmed stamped = new()
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = Guid.CreateVersion7(),
-            OccurredAt = Now,
-            OrderId = Order(),
-            CustomerId = Guid.CreateVersion7(),
-            TotalAmount = 42.10m,
-            Currency = "EUR",
-            Lines = [],
-            ErasedUnder = [request]
-        };
-
-        RecordingDispatcher stampedDispatcher = new();
-        await new OrderConfirmedHandler(stampedDispatcher)
-            .HandleAsync(stamped, TestContext.Current.CancellationToken);
-
-        stampedDispatcher.Sent.ShouldHaveSingleItem()
-            .ShouldBeOfType<CreateShipmentCommand>().ErasedUnder.ShouldBe([request]);
-
         OrderCancelled cancelled = new()
         {
             MessageId = Guid.CreateVersion7(),
@@ -240,9 +199,8 @@ public class ShipmentConsumerTests
     }
 
     [Fact]
-    public async Task A_confirmation_with_a_fractional_line_creates_the_same_shipment()
+    public async Task A_confirmation_creates_no_shipment()
     {
-        Guid request = Guid.CreateVersion7();
         OrderConfirmed confirmed = new()
         {
             MessageId = Guid.CreateVersion7(),
@@ -253,15 +211,12 @@ public class ShipmentConsumerTests
             TotalAmount = 42.10m,
             Currency = "EUR",
             Lines = [new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 1.25m, 33.68m)],
-            ErasedUnder = [request]
+            ErasedUnder = []
         };
-        RecordingDispatcher dispatcher = new();
 
-        await new OrderConfirmedHandler(dispatcher).HandleAsync(confirmed, TestContext.Current.CancellationToken);
+        await new OrderConfirmedHandler().HandleAsync(confirmed, TestContext.Current.CancellationToken);
 
-        CreateShipmentCommand created = dispatcher.Sent.ShouldHaveSingleItem().ShouldBeOfType<CreateShipmentCommand>();
-        created.OrderId.ShouldBe(confirmed.OrderId);
-        created.ErasedUnder.ShouldBe([request]);
+        _shipments.Added.ShouldBeEmpty("the shipment waits on the order's packing (ADR-314)");
     }
 
     private sealed class FakeShipments : IShipmentRepository

@@ -82,7 +82,7 @@ public sealed class WaitingGaugeTests(ServiceFixture fixture) : IAsyncLifetime
         // through the real consumer: Shipment.Cancel moves the state and
         // leaves Attempts where the failed pass put it.
         FulfilmentSteps steps = new(fixture);
-        Guid order = await steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await steps.PackAsync(FulfilmentSteps.Kazakh);
         ShipmentId pending = new(await steps.ShipmentIdAsync(order));
         await fixture.SetAttemptsAsync(pending, 1);
 
@@ -175,7 +175,7 @@ public sealed class WaitingGaugeTests(ServiceFixture fixture) : IAsyncLifetime
     {
         // Never attempted, and due.
         FulfilmentSteps steps = new(fixture);
-        Guid order = await steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await steps.PackAsync(FulfilmentSteps.Kazakh);
         ShipmentId pending = new(await steps.ShipmentIdAsync(order));
         await fixture.ExecuteAsync(
             "UPDATE shipping.Shipments SET NextAttemptAt = DATEADD(second, -120, SYSDATETIMEOFFSET()) WHERE Id = {0};",
