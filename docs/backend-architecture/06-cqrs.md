@@ -1317,11 +1317,11 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
 > side chose not to keep.
 >
 > **A `TotalAmount` column does exist, one section down and on a different
-> table.** §6.6's `OrderSummaries` stores it, written once at projection time,
-> and that near-miss is why the rule is stated here rather than left to be
-> inferred: the cheap-looking repair is to add the column to `ordering.Orders`,
-> which contradicts §7.2 and gives the aggregate a second, storable total to
-> disagree with its own.
+> table.** §6.6's `OrderSummaries` stores it, written at projection time and
+> again by each amendment, and that near-miss is why the rule is stated here
+> rather than left to be inferred: the cheap-looking repair is to add the
+> column to `ordering.Orders`, which contradicts §7.2 and gives the aggregate a
+> second, storable total to disagree with its own.
 
 > **Decision — cursor pagination is the default; `page`/`pageSize` is not.** See
 > [ADR-016](adr/ADR-016-cursor-pagination-by-default.md). `OFFSET @n ROWS` requires SQL Server to produce and discard
@@ -1564,7 +1564,8 @@ that are Catalog's:
 
 ```sql
 -- Only the three columns every event carries are NOT NULL. The rest arrive
--- with OrderPlaced, and §9.4 does not guarantee that OrderPlaced is claimed
+-- with OrderPlaced, but for Revision and an amended total, which arrive with
+-- OrderAmended, and §9.4 does not guarantee that OrderPlaced is claimed
 -- first: a status event that beats it inserts a row identified only by id,
 -- status and time. PlacedAt IS NULL is what marks such a row incomplete.
 CREATE TABLE ordering.OrderSummaries
@@ -1595,6 +1596,9 @@ CREATE TABLE ordering.OrderSummaries
     -- history screen should answer.
     ConfirmedAt       DATETIMEOFFSET   NULL,
     CancelReason      VARCHAR(32)      NULL,
+    -- The last amendment's revision, NULL until one (ADR-319): the guard that
+    -- keeps a stale revision, or a late placement, off TotalAmount.
+    Revision          INT              NULL,
 
     -- Counted-once flags (§13.3). A business counter is not idempotent, so the
     -- fact that it fired is state like any other.
@@ -1980,7 +1984,7 @@ WHEN NOT MATCHED THEN
 WHEN MATCHED AND target.PlacedAt IS NULL THEN
     UPDATE SET
         CustomerId  = source.CustomerId,
-        TotalAmount = @Total,
+        TotalAmount = CASE WHEN target.Revision IS NULL THEN @Total ELSE target.TotalAmount END,
         Currency    = @Currency,
         LineCount   = @LineCount,
         Products    = @Products,
@@ -1997,8 +2001,11 @@ row exists because a status event arrived first, and the descriptive columns
 have never been written. Matching on that condition fires exactly once — a
 redelivery finds `PlacedAt` set and does nothing, which is what keeps the
 counter below honest. The descriptive facts are immutable and always safe to
-write; `Status` is not, because something later already set it and this event
-is the older one. `Products` is written as a bare `Guid` array of the lines'
+write, but for the total, which yields to a revision an amendment already
+wrote
+([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md));
+`Status` is not, because something later already set it and this event is the
+older one. `Products` is written as a bare `Guid` array of the lines'
 product ids, and only ids: what the screen shows beside each one is the
 product owner's fact about the product, resolved on read from
 `ordering.Products`, so nothing is left blank for a later event to fill
@@ -2050,6 +2057,27 @@ string either way, and `ToString()` on an enum makes its member names the
 dimension values — renaming a member would silently split the series in two
 (§13.3).
 
+An amendment replaces the total, and only a later revision replaces it again
+([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)). One that outruns its placement inserts the row as the
+confirmation before it would, `Confirmed` at its own instant, and the
+placement then fills every column but the total:
+
+```sql
+MERGE ordering.OrderSummaries WITH (HOLDLOCK) AS target
+USING (SELECT OrderId = @OrderId) AS source
+    ON target.OrderId = source.OrderId
+WHEN NOT MATCHED THEN
+    INSERT (OrderId, Status, UpdatedAt, TotalAmount, Revision)
+    VALUES (@OrderId, @Status, @OccurredAt, @Total, @Revision)
+WHEN MATCHED AND (target.Revision IS NULL OR target.Revision < @Revision) THEN
+    UPDATE SET
+        TotalAmount = @Total,
+        Revision    = @Revision;
+```
+
+The guard is on the branch, unlike the status's: an amendment writes nothing
+but the total and its revision, so a stale one has nothing else to record.
+
 Every write then calls `RecordPendingFactsAsync`, which records every business
 fact the row now supports and has not yet been counted for — after each write,
 because any write can be the one that completes a pair. The placement does not
@@ -2092,17 +2120,20 @@ WHERE OrderId = @OrderId
 
 `PlacedAt` is the first claim's predicate, but `TotalAmount` and `Currency`
 are what come back — non-null only because the placement `MERGE` writes all
-three in one statement. They stay in one statement: a split that set
+three in one statement, or an amendment that outran it wrote the total first,
+which the placement then counts at the amended total
+([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)). They stay in one statement: a split that set
 `PlacedAt` earlier would hand the claim a NULL decimal, and `PlacedFact`'s
 non-nullable `TotalAmount` has nowhere to put it. The cancellation claim takes
 `PlacedCounted = 1` in its predicate, not merely `PlacedAt IS NOT NULL`: a
 cancellation must never be counted before the placement it belongs to.
 Delivery order is not guaranteed on the lane (§9.4), and `cancelled` exceeding
 `placed` is a state the write model cannot reach — a reconciliation that finds
-it should be finding a real defect. The placed total reaches the metric
-through `Money.Of`, not `new Money`, because the constructor is private
-(§5.3); the column only ever holds `Money`'s own three letters, so `CHAR(3)`
-returns it unpadded.
+it should be finding a real defect. The total the row holds, the amended one
+where an amendment outran the placement, reaches the metric through
+`Money.Of`, not `new Money`, because the constructor is private (§5.3); the
+column only ever holds `Money`'s own three letters, so `CHAR(3)` returns it
+unpadded.
 
 The escalation adds Catalog's `ProductPublished`, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)), to the
@@ -2138,7 +2169,7 @@ public async Task HandleAsync(ProductPublished e, CancellationToken ct)
         -- ProductPriceProjection's upserts carry it: this branch makes
         -- concurrent deliveries for one key able to both insert, and the
         -- endpoint's retry would absorb the violation rather than surface
-        -- it. The two OrderSummaries MERGEs carry it for the same reason:
+        -- it. Each OrderSummaries MERGE carries it for the same reason:
         -- §9.4's dispatcher claims with READPAST, so two lifecycle events
         -- for one order can be in flight together.
         WHEN MATCHED AND target.UpdatedAt < @OccurredAt THEN

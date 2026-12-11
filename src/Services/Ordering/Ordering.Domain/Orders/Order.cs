@@ -21,13 +21,15 @@ public sealed class Order : AggregateRoot<OrderId>
 
     public Money Total => _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + line.LineTotal);
 
-    // Null on an order older than the column, placed when every tolerance was zero (ADR-311), so the amount is its
-    // total; a stored copy, not a sum, since it is fixed at placement and lines may follow it (ADR-315).
+    // Null on an order older than the column, placed when every tolerance was zero (ADR-311), so the amount is the
+    // sum at each line's bound, which no amendment moves (ADR-319); stored, since lines may follow it (ADR-315).
     private decimal? _authorisationAmount;
 
     /// <summary>The most the customer was told they may be charged: each line at its upper bound (ADR-315).</summary>
     public Money AuthorisationAmount =>
-        _authorisationAmount is { } amount ? Money.Of(amount, _currency) : Total;
+        _authorisationAmount is { } amount
+            ? Money.Of(amount, _currency)
+            : _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + line.UpperAmount);
 
     private decimal? _heldAmount;
 
@@ -40,9 +42,16 @@ public sealed class Order : AggregateRoot<OrderId>
             ? AuthorisationAmount
             : null;
 
+    /// <summary>Zero until the first amendment that changes a quantity, then one above the last (ADR-319).</summary>
+    public int Revision { get; private set; }
+
+    /// <summary>Every amendment applied, by its id, so a repeat however late changes nothing (ADR-319).</summary>
+    public IReadOnlyList<Guid> Amendments { get; private set; } = [];
+
     /// <summary>An immutable copy of the lines for events, since <see cref="Lines"/> is a live view.</summary>
     private IReadOnlyList<OrderLineSnapshot> SnapshotLines() =>
-        [.. _lines.Select(l => new OrderLineSnapshot(l.Id, l.ProductId, l.Quantity, l.UnitPrice, l.Unit))];
+        [.. _lines.Select(l =>
+            new OrderLineSnapshot(l.Id, l.ProductId, l.Quantity, l.UnitPrice, l.Unit, l.OrderedQuantity))];
 
     private readonly string _currency = null!;
 
@@ -178,7 +187,61 @@ public sealed class Order : AggregateRoot<OrderId>
 
         EnsureStatus(OrderStatus.Confirmed);
         Status = OrderStatus.Packed;
-        Raise(new OrderPackedDomainEvent(Id, Total, SnapshotLines(), ErasedUnder, now));
+        Raise(new OrderPackedDomainEvent(Id, Total, SnapshotLines(), ErasedUnder, now, Revision));
+    }
+
+    /// <summary>Moves the named lines to what was packed, while the order is confirmed (ADR-319).</summary>
+    /// <remarks>A line it does not name keeps its quantity, and one that changes nothing raises nothing (ADR-319).
+    /// </remarks>
+    public void Amend(
+        Guid amendmentId,
+        IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
+        DateTimeOffset now)
+    {
+        // Before the status: a repeat behind a later amendment, or behind the packing, must not undo it.
+        if (Amendments.Contains(amendmentId))
+            return;
+
+        EnsureStatus(OrderStatus.Confirmed);
+
+        Dictionary<OrderLineId, decimal> next = _lines.ToDictionary(l => l.Id, l => l.Quantity);
+        HashSet<OrderLineId> named = [];
+        foreach (var (lineId, quantity) in quantities)
+        {
+            OrderLine line = _lines.SingleOrDefault(l => l.Id == lineId)
+                ?? throw new DomainException("An amendment names a line the order does not have.");
+            if (!named.Add(lineId))
+                throw new DomainException("An amendment names a line twice.");
+            if (quantity < 0)
+                throw new DomainException("An amended quantity is zero or more.");
+            if (UnitsOfMeasure.DecimalPlacesOf(line.Unit) is not { } places
+                || decimal.Round(quantity, places) != quantity)
+                throw new DomainException("A quantity has no more decimal places than its unit allows.");
+            // Above it the customer has to agree first, which this order cannot yet ask (ADR-319).
+            if (quantity > line.UpperBound)
+                throw new DomainException("An amended quantity is at most the line's upper bound.");
+
+            next[lineId] = quantity;
+        }
+
+        if (next.Values.All(q => q == 0))
+            throw new DomainException("An amendment that leaves every line at zero is a cancellation.");
+
+        Money total = _lines.Aggregate(Money.Zero(_currency), (sum, l) => sum + l.UnitPrice * next[l.Id]);
+        if (total.Amount > HeldAmount!.Value.Amount)
+            throw new DomainException("An amended total is at most the amount held.");
+
+        Amendments = [.. Amendments, amendmentId];
+
+        List<OrderLine> moved = [.. _lines.Where(l => next[l.Id] != l.Quantity)];
+        if (moved.Count == 0)
+            return;
+
+        foreach (OrderLine line in moved)
+            line.Amend(next[line.Id]);
+
+        Revision++;
+        Raise(new OrderAmendedDomainEvent(Id, Revision, Total, SnapshotLines(), now));
     }
 
     public void MarkShipped(TrackingNumber tracking, DateTimeOffset now)

@@ -3,12 +3,14 @@ using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Common.Domain;
 using Ordering.Application.Orders;
+using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.ConfirmOrder;
 using Ordering.Application.Orders.FlagOrderForReview;
 using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.MarkOrderShipped;
 using Ordering.Domain.Orders;
+using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
 using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
 
 namespace Ordering.Infrastructure.Messaging;
@@ -80,6 +82,22 @@ public sealed class MarkOrderPackedMapper
     : ICommandMessageMapper<MarkOrderPacked, MarkOrderPackedCommand>
 {
     public MarkOrderPackedCommand Map(MarkOrderPacked message) => new(message.OrderId);
+}
+
+/// <inheritdoc cref="CancelOrderMapper"/>
+public sealed class AmendOrderMapper : ICommandMessageMapper<AmendOrder, AmendOrderCommand>
+{
+    public AmendOrderCommand Map(AmendOrder message)
+    {
+        // A missing list is a malformed contract; an empty one is an amendment that changes nothing (ADR-319).
+        if (message.Lines is null)
+            throw new ContractMappingException($"No lines on {nameof(AmendOrder)}.");
+
+        return new AmendOrderCommand(
+            message.OrderId,
+            message.AmendmentId,
+            [.. message.Lines.Select(l => new AmendedQuantity(l.LineId, l.Quantity))]);
+    }
 }
 
 /// <inheritdoc cref="CancelOrderMapper"/>

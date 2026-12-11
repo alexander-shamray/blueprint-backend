@@ -331,6 +331,7 @@ private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = 
     [typeof(OrderPlacedDomainEvent)] = e => ToContract((OrderPlacedDomainEvent)e),
     [typeof(OrderConfirmedDomainEvent)] = e => ToContract((OrderConfirmedDomainEvent)e),
     [typeof(OrderPackedDomainEvent)] = e => ToContract((OrderPackedDomainEvent)e),
+    [typeof(OrderAmendedDomainEvent)] = e => ToContract((OrderAmendedDomainEvent)e),
     [typeof(OrderCancelledDomainEvent)] = e => ToContract((OrderCancelledDomainEvent)e),
     // OrderStockConfirmedDomainEvent is deliberately absent — internal only.
 };
@@ -1565,6 +1566,7 @@ cfg.ReceiveEndpoint(
         e.ConfigureConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>(context);
         e.ConfigureConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>(context);
         e.ConfigureConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>(context);
+        e.ConfigureConsumer<CommandConsumer<AmendOrder, AmendOrderCommand>>(context);
     });
 ```
 
@@ -3310,9 +3312,10 @@ cannot arrive. The ADR carries the measurement.
 
 The saga sends its own service four commands and the Accepts column of
 [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
-lists those four and `MarkOrderPacked`, which whoever packs the order sends and
-the saga never does
-([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md))
+lists those four, `MarkOrderPacked` and `AmendOrder`, which whoever packs the
+order sends and the saga never does
+([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md),
+[ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md))
 — none of which advances the order out of `AwaitingStock`.
 §5.4's
 `Order.ConfirmStock` is that transition: `ConfirmOrder` arrives after payment,

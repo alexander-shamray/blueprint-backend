@@ -19,6 +19,7 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
       IProjectionHandler<OrderStockConfirmedDomainEvent>,
       IProjectionHandler<OrderConfirmedDomainEvent>,
       IProjectionHandler<OrderPackedDomainEvent>,
+      IProjectionHandler<OrderAmendedDomainEvent>,
       IProjectionHandler<OrderShippedDomainEvent>,
       IProjectionHandler<OrderCancelledDomainEvent>
 {
@@ -52,7 +53,8 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
         WHEN MATCHED AND target.PlacedAt IS NULL THEN
             UPDATE SET
                 CustomerId  = source.CustomerId,
-                TotalAmount = @Total,
+                -- An amendment that outran its placement holds the later total (ADR-319).
+                TotalAmount = CASE WHEN target.Revision IS NULL THEN @Total ELSE target.TotalAmount END,
                 Currency    = @Currency,
                 LineCount   = @LineCount,
                 Products    = @Products,
@@ -84,6 +86,22 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
                 UpdatedAt    = CASE WHEN target.UpdatedAt < @OccurredAt THEN @OccurredAt ELSE target.UpdatedAt END,
                 ConfirmedAt  = COALESCE(target.ConfirmedAt, @ConfirmedAt),
                 CancelReason = COALESCE(target.CancelReason, @CancelReason);
+        """;
+
+    /// <summary>An amendment's total, which only a later revision replaces (ADR-319).</summary>
+    /// <remarks>One that outruns its placement inserts the row as the confirmation before it would (§6.6).</remarks>
+    private const string AmendedSql =
+        """
+        MERGE ordering.OrderSummaries WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId) AS source
+            ON target.OrderId = source.OrderId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, Status, UpdatedAt, TotalAmount, Revision)
+            VALUES (@OrderId, @Status, @OccurredAt, @Total, @Revision)
+        WHEN MATCHED AND (target.Revision IS NULL OR target.Revision < @Revision) THEN
+            UPDATE SET
+                TotalAmount = @Total,
+                Revision    = @Revision;
         """;
 
     /// <summary>Each claim flips its flag and returns the values in one statement, so it fires once (§13.3).</summary>
@@ -131,6 +149,8 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
 
     private const string StatusBatchSql = Begin + StatusSql + ClaimsThenCommit;
 
+    private const string AmendedBatchSql = Begin + AmendedSql + ClaimsThenCommit;
+
     public async Task HandleAsync(OrderPlacedDomainEvent domainEvent, CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
@@ -173,6 +193,25 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
             domainEvent.OccurredAt,
             ct,
             supersedes: OrderStatus.Confirmed);
+
+    public async Task HandleAsync(OrderAmendedDomainEvent domainEvent, CancellationToken ct)
+    {
+        using IDbConnection connection = connections.Create();
+        using SqlMapper.GridReader claims = await connection.QueryMultipleAsync(
+            new CommandDefinition(
+                AmendedBatchSql,
+                new
+                {
+                    OrderId = domainEvent.OrderId.Value,
+                    Status = nameof(OrderStatus.Confirmed),
+                    domainEvent.OccurredAt,
+                    Total = domainEvent.Total.Amount,
+                    domainEvent.Revision
+                },
+                cancellationToken: ct));
+
+        await RecordPendingFactsAsync(claims);
+    }
 
     // A despatch packs a Confirmed order in its own unit of work and instant (ADR-314).
     public Task HandleAsync(OrderShippedDomainEvent domainEvent, CancellationToken ct) =>
