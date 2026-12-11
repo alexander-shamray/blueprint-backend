@@ -43,7 +43,7 @@ from those above it, and `test_canary.py` holds the table's order to that.
 | `csharp_sources.py` | What the rollout reads out of `src/`: host assemblies, consumer and saga registrations, health routes. Under `analysis.py` because the `http` query excludes the probe routes it finds |
 | `analysis.py` | The weight arithmetic (`required`, `plan`), the signals and their PromQL templates, and the promote/rollback verdict (`analyse`) |
 | `workflow_reads.py` | How `deploy.yml` and `smoke.sh` read the descriptors (`smoke-cases`) |
-| `rollout_gate.py` | Checks 12 to 15: what the rollout's steps do with the facts the descriptors give them |
+| `rollout_gate.py` | Checks 12 to 16, and check 1's bound on the job's timeout: what the rollout's steps do with the facts the descriptors give them |
 | `repo_gate.py` | `check`: the plan and the descriptors held against the sources, the alerts, the charts, `smoke.sh` and the workflow, and `SOURCE_INPUTS` |
 | `canary.py` | The command line: arguments and exit codes |
 | `read_prometheus.py` | The one file that talks to anything. Runs `analysis.py`'s queries for the signals a workload declares and writes what came back |
