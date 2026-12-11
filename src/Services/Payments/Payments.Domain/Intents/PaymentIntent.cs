@@ -40,6 +40,9 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
 
     public string? CaptureFailureReason { get; private set; }
 
+    /// <summary>The key an amendment's refund id is derived from, which no caller is shown (ADR-324).</summary>
+    public Guid RefundIdKey { get; private set; }
+
     /// <summary>Money was reported after the cancellation and its return is not recorded.</summary>
     public bool OwesReturn =>
         Status == PaymentIntentStatus.Cancelled &&
@@ -75,6 +78,9 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         Currency = currency;
         CreatedAt = now;
         NextCheckAt = now;
+
+        // 122 bits from the platform's cryptographic generator, so no caller can work the key out.
+        RefundIdKey = Guid.NewGuid();
     }
 
     /// <summary>The intent as it is committed before its provider is asked.</summary>

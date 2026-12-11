@@ -122,7 +122,7 @@ public class TakeCaptureHandlerTests
 
         _provider.Captures.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
         intent.CapturedAmount.ShouldBe(42.10m);
-        Guid id = RefundRequest.AmendmentRefundId(_order.Value, 2);
+        Guid id = RefundRequest.AmendmentRefundId(intent.RefundIdKey, 2);
         _provider.Refunds.ShouldHaveSingleItem()
             .ShouldBe(new RefundRequest(id, "psp_1", 2.50m, "EUR", DeclineReasons.OrderAmended));
         Refund refund = _refunds.Added.ShouldHaveSingleItem();
@@ -155,7 +155,7 @@ public class TakeCaptureHandlerTests
         _provider.PartialCapture = false;
         _refunds.Seed(
             Refund.Requested(
-                new RefundId(RefundRequest.AmendmentRefundId(_order.Value, 1)),
+                new RefundId(RefundRequest.AmendmentRefundId(intent.RefundIdKey, 1)),
                 OrderId.New(),
                 "psp_9",
                 1m,
