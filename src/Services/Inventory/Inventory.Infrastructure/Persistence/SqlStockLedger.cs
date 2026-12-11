@@ -211,12 +211,14 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         """;
 
     // With ties, so every batch at the last instant taken is in this sweep and the next may start strictly after it.
-    // A disabled location's batch is left to the enable, which writes the level of every product held there.
+    // A disabled location's batch is left to the enable. The flag is read locked, as a snapshot would read a disabled
+    // location an enable in flight has already counted, and the mark would pass a batch neither wrote; no product lock
+    // is held yet, so the wait cannot close a cycle with the enable's (ADR-321).
     private const string PassedSql =
         """
         SELECT TOP (@Limit) WITH TIES b.ProductId, b.SellableUntil
         FROM inventory.StockBatches b
-            INNER JOIN inventory.Locations l
+            INNER JOIN inventory.Locations l WITH (READCOMMITTEDLOCK)
                 ON l.Id = b.LocationId
         WHERE l.Enabled = 1
             AND b.SellableUntil > @SweptThrough
