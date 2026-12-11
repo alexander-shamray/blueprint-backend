@@ -10,7 +10,7 @@ public sealed record LedgerOutcome(
     IReadOnlyList<ReservedLevel> Levels,
     IReadOnlyList<ProductId> Unavailable);
 
-/// <summary>§7.3's statements, each product's under its <c>StockItems</c> row's lock, taken in ProductId order.</summary>
+/// <summary>§7.3's statements, each under its product's <c>StockItems</c> row lock, taken in ProductId order.</summary>
 public interface IStockLedger
 {
     /// <summary>
