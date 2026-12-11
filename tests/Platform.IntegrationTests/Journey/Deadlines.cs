@@ -31,7 +31,7 @@ internal static class Deadlines
     /// ConfirmOrder and OrderConfirmed.</summary>
     public static TimeSpan Confirmed { get; } = Legs(7);
 
-    /// <summary>Confirmed to despatched: Shipping takes OrderConfirmed, a fulfilment tick books it, a tracking poll
+    /// <summary>Confirmed to despatched: Shipping takes OrderPacked, a fulfilment tick books it, a tracking poll
     /// finds it collected, and ShipmentDispatched reaches Ordering with MarkOrderShipped after it.</summary>
     public static TimeSpan Dispatched { get; } =
         Legs(3) + CarrierHop.FulfilmentTick + CarrierHop.TrackingPollInterval + CarrierHop.TrackingTick;
