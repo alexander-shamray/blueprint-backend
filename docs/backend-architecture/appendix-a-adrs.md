@@ -331,6 +331,7 @@ decision looks wrong.
 | **ADR-322** | [Payments takes an amended order's total at its revision, and refunds what a capture keeps above it (#2488), amending ADR-258 and ADR-319](adr/ADR-322-payments-takes-an-amended-orders-total-at-its-revision-and-refunds-what-a-capture-keeps-above-it-2488.md) |
 | **ADR-323** | [A payment collected on delivery is short only of the order's amended total (#2691), amending ADR-271 and narrowing ADR-322's consequence](adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md) |
 | **ADR-324** | [The BFF's order view takes an amended order's total and lines at its revision (#2488), amending ADR-051 and ADR-319](adr/ADR-324-the-bffs-order-view-takes-an-amended-orders-total-and-lines-at-its-revision-2488.md) |
+| **ADR-324** | [An amendment's refund id is an HMAC of its revision under a key each payment draws (#2693), amending ADR-322](adr/ADR-324-an-amendments-refund-id-is-an-hmac-of-its-revision-under-a-key-each-payment-draws-2693.md) |
 
 ---
 
