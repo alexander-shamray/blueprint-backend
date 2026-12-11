@@ -15,7 +15,7 @@ namespace Shipping.Infrastructure.Messaging;
 /// <summary>§9's bus registration, per-service because each service's consumers and endpoints are its own.</summary>
 public static class DependencyInjection
 {
-    /// <summary>§3.2's Consumes column; one queue, as each event writes at most one row and makes no call.</summary>
+    /// <summary>OrderConfirmed and OrderCancelled share it: each writes at most one row and makes no call.</summary>
     public const string EventsQueue = "shipping-events";
 
     /// <summary>
