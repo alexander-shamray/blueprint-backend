@@ -76,7 +76,8 @@ public partial class KeepStockPerLocationAndBatch : Migration
             UPDATE rl
             SET LocationId = '{AddLocations.FirstLocationId}'
             FROM inventory.ReservationLines rl
-                JOIN inventory.Reservations r ON r.OrderId = rl.OrderId
+                INNER JOIN inventory.Reservations r
+                    ON r.OrderId = rl.OrderId
             WHERE r.Status <> 'Failed';
             """);
 
