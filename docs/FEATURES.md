@@ -1,16 +1,13 @@
 # Features
 
-What this repository does for the people who use it — shoppers, sellers,
+What the solution does for the people who use it — shoppers, sellers,
 operators, the developer who adopts it and the agent that works on it.
-`blueprint-backend` is a reference architecture for ASP.NET Core
-microservices, written as a specification
-([the blueprint](backend-architecture/README.md)) and as the C# solution
-that honours it. Its e-commerce domain is a working example an adopter
-replaces, while the building blocks, gates, scaffold and operating contract
-are what they keep
-([ADR-062](backend-architecture/adr/ADR-062-the-domain-is-a-reference-implementation.md)).
-[`TECH-STACK.md`](TECH-STACK.md) is the technical profile; this file is what
-the product does, and each item links to where it lives.
+What the repository is, the [blueprint's index](backend-architecture/README.md)
+says; the e-commerce domain below is the reference implementation an
+adopter replaces
+([ADR-062](backend-architecture/adr/ADR-062-the-domain-is-a-reference-implementation.md)),
+and [`TECH-STACK.md`](TECH-STACK.md) is what it is built with. Each item
+links to the code, chapter or ADR that owns it.
 
 ## Shopping
 
@@ -50,17 +47,17 @@ the product does, and each item links to where it lives.
   ([`deploy/keycloak/phone-sign-in/`](../deploy/keycloak/phone-sign-in/README.md),
   [ADR-303](backend-architecture/adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)).
 - **An AI shopping assistant.** A signed-in customer holds a conversation
-  whose answers stream back and which can read products, stock and their own
-  orders through scoped tools, with personal data redacted
-  ([`src/BFF/Web.Bff/Assistant/`](../src/BFF/Web.Bff/Assistant/),
+  whose answers stream back, reading only through the tools
+  `CustomerReadTools` declares, with personal data redacted
+  ([`CustomerReadTools`](../src/BFF/Web.Bff/Assistant/CustomerReadTools.cs),
   [ADR-151](backend-architecture/adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)).
 
 ## Selling and catalogue management
 
 - **Draft, publish and withdraw a product.** A seller creates a draft, sets
-  its name, text, attributes, category, price, external identifiers and the
-  shortest shelf life a unit may ship with, publishes it, reads their own
-  list, and withdraws it for good
+  each detail `ProductEndpoints` maps a route for — the shortest shelf life
+  a unit may ship with among them — publishes it, reads their own list, and
+  withdraws it for good
   ([`ProductEndpoints`](../src/Services/Catalog/Catalog.Api/Endpoints/ProductEndpoints.cs),
   [ADR-074](backend-architecture/adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)).
 - **Product images by direct upload.** The BFF issues a pre-signed URL and
@@ -74,9 +71,9 @@ the product does, and each item links to where it lives.
 
 ## Fulfilment, stock and payments
 
-- **An order fulfilment process.** Placing an order reserves stock,
-  authorises payment, confirms the order, waits for despatch and marks it
-  shipped, compensating on failure and giving up on each wait at a timeout
+- **An order fulfilment process.** Placing an order starts a saga across
+  stock, payment and despatch that compensates on failure; the appendix owns
+  its steps and its timeouts
   ([Appendix E.5.3](backend-architecture/appendix-e-reference-domain.md#e53-the-fulfilment-saga)).
 - **Stock by location and batch.** Inventory administrators create and
   enable locations, rank them, set where stock comes from, and release or
@@ -157,25 +154,22 @@ the product does, and each item links to where it lives.
 
 ## Working on the repository with an AI agent
 
-- **From issue to merged pull request.** `/ship` branches, commits, opens the
-  pull request, runs review rounds and merges; `/dispatch` drains a backlog
-  overnight with headless executors
-  ([`.claude/commands/`](../.claude/commands/)).
-- **Automated audits.** Bug, security and mutation sweeps file an issue per
-  confirmed finding, and `/validate-blueprint` checks the specification
-  against itself and the code
-  ([`.claude/commands/`](../.claude/commands/), [`.claude/agents/`](../.claude/agents/)).
-- **Guard rails.** Hooks refuse unsafe git and edit forms, and a gate holds
-  every pull request to the change class and touch set it declares
-  ([`.claude/hooks/`](../.claude/hooks/),
-  [`docs/change-locality.md`](change-locality.md)).
+Each command says what it does in its own frontmatter
+([`.claude/commands/`](../.claude/commands/)), and each agent its scope in
+its profile ([`.claude/agents/`](../.claude/agents/)); these are the
+capabilities they add up to.
+
+- **From issue to merged pull request**, by `/ship`, and a backlog drained
+  the same way by `/dispatch`.
+- **Automated audits**: the bug, security and mutation sweeps, and
+  `/validate-blueprint` over the specification.
+- **Guard rails.** Hooks refuse unsafe git and edit forms
+  ([`.claude/hooks/`](../.claude/hooks/)), and a gate holds every pull
+  request to the change class and touch set it declares
+  ([`docs/change-locality.md`](change-locality.md)).
 
 ## Documentation
 
-- **The blueprint.** Chapters from bounded contexts to deployment, decision
-  records, a licence register, the delivery plan and the reference domain
-  ([`docs/backend-architecture/`](backend-architecture/README.md)).
-- **A map, a style guide and operational documents.** What every entry in
-  the tree is ([`docs/repo-map.md`](repo-map.md)), one dialect for prose
-  and code ([`docs/style-guide.md`](style-guide.md)), and how secrets
-  reach a pod and are rotated ([`docs/secrets.md`](secrets.md)).
+The [blueprint's index](backend-architecture/README.md) lists what the
+specification holds, and [`repo-map.md`](repo-map.md) what every other
+document and directory is.
