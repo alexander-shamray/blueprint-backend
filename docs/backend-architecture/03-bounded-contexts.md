@@ -248,10 +248,13 @@ absorptions is the only thing between a cancelled confirmed order and a fault:
   cancellation has **two** independent routes to the event, and §9.4 orders
   nothing between them.
 - **Consuming `ShipmentDispatched` fulfils the reservation and publishes
-  nothing.** Each line's reserved count falls by its quantity and the
-  available level stays where the reserve put it, so no `StockLevelChanged`
-  is owed; a later release for that order publishes `StockReleased` on the
-  terms above and returns nothing to the level, because the stock has left.
+  nothing.** Each line's quantity leaves what its location has committed,
+  and on hand there falls by as much
+  ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)),
+  so the available level stays where the reserve put it and no
+  `StockLevelChanged` is owed; a later release for that order publishes
+  `StockReleased` on the terms above and returns nothing to the level,
+  because the stock has left.
 
 > **The second producer is what the saga's absorption is for**, and citing this
 > section for it was a mis-citation until this bullet existed. Concretely, in
