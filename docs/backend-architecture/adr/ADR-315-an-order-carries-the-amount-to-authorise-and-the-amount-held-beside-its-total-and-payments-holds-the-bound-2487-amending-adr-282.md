@@ -63,6 +63,12 @@ delivery holds nothing and has the total due, so a line packed above it within
 its tolerance is still above what was authorised, which the amendment that
 follows has to handle as a supplement.
 
+**Amended by
+[ADR-323](ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)**:
+"a payment on delivery collects what is due then" above holds only up to the
+total the payment was opened for. An order amended above it is due that total
+on delivery, and a collection of the higher one is a mismatch for a person.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
