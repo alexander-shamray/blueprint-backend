@@ -9,7 +9,8 @@ and `AmendReservationCommand` moves the order's reservation to them. Only a
 other status, one that does not exist and a revision it has passed are
 acknowledged and change nothing. A product the amendment names moves at the
 location it is held; one it does not name keeps its quantity; one the
-reservation lacks is held where its lowest product, by id, is. The ledger's
+reservation lacks is held where its lowest product, by id, is, unless the
+amendment names it at zero, when it holds nothing and gets no line. The ledger's
 `MoveAsync`, under each moved product's row lock in product order, gives a
 decrease back with no guard and takes an increase from what the location has
 free, at most what it asks and never below nothing, whether the location is
