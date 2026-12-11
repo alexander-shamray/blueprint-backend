@@ -23,6 +23,10 @@ public sealed class ReserveStockValidator : AbstractValidator<ReserveStockComman
                 .RuleFor(l => l.Quantity)
                 .GreaterThan(0m)
                 .LessThanOrEqualTo(OrderLimits.MaxQuantity);
+            line
+                .RuleFor(l => l.LocationId)
+                .Must(location => location is null || location.Value.Value != Guid.Empty)
+                .WithMessage("A named location has an identifier.");
         });
     }
 }

@@ -16,8 +16,10 @@ internal sealed class InventoryContracts : ContractContext
             MessageId = Message,
             CorrelationId = Correlation,
             OccurredAt = Occurred,
-            OrderId = Order
+            OrderId = Order,
+            Lines = [new ReservedLine(Product, 1.25m, Location)]
         },
+        [typeof(ReservedLine)] = () => new ReservedLine(Product, 1.25m, Location),
         [typeof(StockReservationFailed)] = () => new StockReservationFailed
         {
             MessageId = Message,
@@ -42,13 +44,24 @@ internal sealed class InventoryContracts : ContractContext
             ProductId = Product,
             QuantityAvailable = 17.125m
         },
-        [typeof(ReserveStock)] = () => new ReserveStock(Order, [new StockLine(Product, 1.25m)]),
-        [typeof(StockLine)] = () => new StockLine(Product, 1.25m)
+        [typeof(ReserveStock)] = () =>
+            new ReserveStock(Order, [new StockLine(Product, 1.25m) { LocationId = Location }]),
+        [typeof(StockLine)] = () => new StockLine(Product, 1.25m) { LocationId = Location }
     };
 
     public override Type[] CommandRoots => [typeof(ReserveStock), typeof(ReleaseStock)];
 
     public override Type[] JudgedPayloads => [typeof(StockLine)];   // ReserveStock reaches it
+
+    public override Type[] EventPayloads => [typeof(ReservedLine)];   // StockReserved — exempt, only an event reaches it
+
+    public override string[] AdditiveMembers =>
+    [
+        // Absent means the line takes the default allocation, and on an event, published before lines were carried
+        // (ADR-325).
+        "Common.Contracts.Inventory.V2.StockLine.LocationId",
+        "Common.Contracts.Inventory.V1.StockReserved.Lines"
+    ];
 
     public override (Type Contract, string Member)[] ApprovedCommandMembers =>
     [
@@ -56,6 +69,7 @@ internal sealed class InventoryContracts : ContractContext
         (typeof(ReserveStock), "Lines"),
         (typeof(ReleaseStock), "OrderId"),
         (typeof(StockLine), "ProductId"),
-        (typeof(StockLine), "Quantity")
+        (typeof(StockLine), "Quantity"),
+        (typeof(StockLine), "LocationId")
     ];
 }

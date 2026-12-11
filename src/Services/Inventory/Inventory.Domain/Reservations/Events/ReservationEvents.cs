@@ -3,7 +3,11 @@ using Inventory.Domain.Stock;
 
 namespace Inventory.Domain.Reservations.Events;
 
-public sealed record StockReservedDomainEvent(OrderId OrderId, DateTimeOffset OccurredAt) : IDomainEvent;
+/// <param name="Lines">The reservation's lines, each at the location holding it (ADR-325).</param>
+public sealed record StockReservedDomainEvent(
+    OrderId OrderId,
+    IReadOnlyList<ReservationLine> Lines,
+    DateTimeOffset OccurredAt) : IDomainEvent;
 
 public sealed record StockReservationFailedDomainEvent(
     OrderId OrderId,

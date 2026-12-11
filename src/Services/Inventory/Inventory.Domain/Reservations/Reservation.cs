@@ -46,7 +46,7 @@ public sealed class Reservation : AggregateRoot<OrderId>
         CheckLines(lines);
         CheckHeld(lines);
         var reservation = new Reservation(order, ReservationStatus.Reserved, lines, now);
-        reservation.Raise(new StockReservedDomainEvent(order, now));
+        reservation.Raise(new StockReservedDomainEvent(order, [.. lines], now));
         reservation.RaiseLevels(levels);
         return reservation;
     }
@@ -207,7 +207,8 @@ public sealed class Reservation : AggregateRoot<OrderId>
         {
             case ReservationStatus.Reserved:
             case ReservationStatus.Fulfilled:
-                Raise(new StockReservedDomainEvent(Id, now));
+                // The lines as they are held now, an amendment's included: the answer is about this row (ADR-325).
+                Raise(new StockReservedDomainEvent(Id, [.. _lines], now));
                 break;
             case ReservationStatus.Failed:
                 Raise(new StockReservationFailedDomainEvent(Id, UnavailableProductIds, now));

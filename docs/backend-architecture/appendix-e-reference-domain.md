@@ -943,6 +943,10 @@ three, which are in version 2 alone
 `PlacedLine`, `ConfirmedLine`, `PackedLine` and `AmendedLine` are each their
 own record, and `StockLine` and `LineQuantity` are the stock command's and
 `AmendOrder`'s, so that versioning an order event does not version a command.
+A `StockLine` may name the location that holds it, and `StockReserved` answers
+with a `ReservedLine` for each line held, naming the location holding it; both
+members are optional, added to live contracts
+([ADR-325](adr/ADR-325-a-reservation-line-names-its-location-and-a-leased-sweep-republishes-a-level-as-a-batch-passes-2497.md)).
 `OrderAmended` carries no `ErasedUnder`, since it names no customer
 ([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)). `AuthorisePayment`, `CapturePayment` and `RefundPayment`
 each carry an amount and a currency and no subject
