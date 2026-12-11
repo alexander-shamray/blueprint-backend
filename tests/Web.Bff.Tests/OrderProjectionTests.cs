@@ -63,6 +63,44 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task An_amendment_replaces_the_total_and_the_lines_and_keeps_its_revision()
+    {
+        Guid order = Guid.CreateVersion7();
+        await ApplyAsync(OrderEvents.Placed(order, _customer, At));
+
+        await ApplyAsync(OrderEvents.Amended(order, At.AddHours(1), revision: 1, quantity: 2.5m));
+
+        ProjectedOrder row = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        row.TotalAmount.ShouldBe(2.5m * 19.99m, "ADR-323: the total packed, not the total placed");
+        row.Revision.ShouldBe(1);
+        row.CustomerId.ShouldBe(_customer);
+        row.AsOf.ShouldBeGreaterThan(row.FirstSeenAt);
+        (await fixture.LinesAsync(order)).ShouldHaveSingleItem().ShouldBe(new ProjectedLine
+        {
+            LineNumber = 1,
+            ProductId = OrderEvents.Lamp,
+            Quantity = 2.5m,
+            UnitPrice = 19.99m
+        });
+    }
+
+    [Fact]
+    public async Task A_revision_the_row_has_reached_or_passed_writes_nothing()
+    {
+        // Handled directly, as the inbox would skip a repeat; a stale revision is a different message it passes.
+        Guid order = Guid.CreateVersion7();
+        await ApplyAsync(OrderEvents.Placed(order, _customer, At));
+        await ApplyAsync(OrderEvents.Amended(order, At.AddHours(2), revision: 2, quantity: 1));
+        ProjectedOrder second = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+
+        await ApplyAsync(OrderEvents.Amended(order, At.AddHours(1), revision: 1, quantity: 2));
+        await ApplyAsync(OrderEvents.Amended(order, At.AddHours(3), revision: 2, quantity: 2));
+
+        (await fixture.OrderAsync(order)).ShouldBe(second, "a revision not above the row's writes nothing");
+        (await fixture.LinesAsync(order)).ShouldHaveSingleItem().Quantity.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Each_refund_of_an_order_is_counted_once_and_the_order_reads_their_sum()
     {
         // ADR-258: PaymentRefunded comes once for each refund, with that refund's amount.
@@ -140,6 +178,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
 
     [Theory]
     [InlineData("Confirmed")]
+    [InlineData("Amended")]
     [InlineData("Cancelled")]
     [InlineData("Authorised")]
     [InlineData("ActionRequired")]
@@ -169,7 +208,8 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             { "Confirmed", "Cancelled" }
         };
 
-        string[] others = ["Authorised", "ActionRequired", "Captured", "Refunded", "Dispatched", "Delivered"];
+        string[] others =
+            ["Amended", "Authorised", "ActionRequired", "Captured", "Refunded", "Dispatched", "Delivered"];
 
         foreach (string other in others)
         {
@@ -745,6 +785,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         {
             "Placed" => ApplyAsync(OrderEvents.Placed(order, _customer, at)),
             "Confirmed" => ApplyAsync(OrderEvents.Confirmed(order, _customer, at.AddMinutes(1))),
+            "Amended" => ApplyAsync(OrderEvents.Amended(order, at.AddMinutes(2))),
             "Cancelled" => ApplyAsync(
                 OrderEvents.Cancelled(
                     order,
@@ -758,7 +799,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             "Refunded" => ApplyAsync(OrderEvents.Refunded(order, at.AddMinutes(4))),
             "Dispatched" => ApplyAsync(OrderEvents.Dispatched(order, at.AddMinutes(5))),
             "Delivered" => ApplyAsync(OrderEvents.Delivered(order, at.AddMinutes(6))),
-            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "not one of the nine order events")
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "not one of the ten order events")
         };
     }
 

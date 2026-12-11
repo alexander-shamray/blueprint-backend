@@ -112,7 +112,7 @@
       "vhost": "/",
       "configure": "^(bff-|privacy-completions$|Common\\.Contracts\\.(Catalog|Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:)",
       "write": "^(bff-|privacy-completions$|MassTransit:)",
-      "read": "^(bff-|Common\\.Contracts\\.(Catalog|Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Catalog\\.V1:(ProductPublished|ProductRenamed)|Ordering\\.V1:OrderCancelled|Ordering\\.V2:(OrderConfirmed|OrderPlaced)|Payments\\.V1:(PaymentActionRequired|PaymentAuthorised|PaymentCaptured|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Shipping\\.V1:(ShipmentDelivered|ShipmentDispatched))--$|Web\\.Bff\\.Messaging:)))"
+      "read": "^(bff-|Common\\.Contracts\\.(Catalog|Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Catalog\\.V1:(ProductPublished|ProductRenamed)|Ordering\\.V1:OrderCancelled|Ordering\\.V2:(OrderAmended|OrderConfirmed|OrderPlaced)|Payments\\.V1:(PaymentActionRequired|PaymentAuthorised|PaymentCaptured|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Shipping\\.V1:(ShipmentDelivered|ShipmentDispatched))--$|Web\\.Bff\\.Messaging:)))"
     },
     {
       "user": "dead-letter-operator",

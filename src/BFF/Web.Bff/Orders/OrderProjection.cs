@@ -11,10 +11,10 @@ using Web.Bff.Privacy;
 
 namespace Web.Bff.Orders;
 
-/// <summary>ADR-051's order row, kept from nine events by set-once columns, so arrival order never matters.</summary>
+/// <summary>ADR-051's order row, kept from ten events by ranked columns, so arrival order never matters.</summary>
 /// <remarks>
 /// Public, because §6.2's scan is public-only. Each statement inserts a missing row (§10.7) and fills only null
-/// columns, which is what makes the inbox's later, separate commit safe to repeat (§9.5).
+/// columns, or replaces a lower revision's (ADR-323), so the inbox's later, separate commit is safe to repeat (§9.5).
 /// </remarks>
 public sealed class OrderProjection(
     IDbConnectionFactory connections,
@@ -23,6 +23,7 @@ public sealed class OrderProjection(
     ILogger<OrderProjection> log)
     : IIntegrationEventHandler<OrderPlaced>,
       IIntegrationEventHandler<OrderConfirmed>,
+      IIntegrationEventHandler<OrderAmended>,
       IIntegrationEventHandler<OrderCancelled>,
       IIntegrationEventHandler<PaymentAuthorised>,
       IIntegrationEventHandler<PaymentActionRequired>,
@@ -31,19 +32,27 @@ public sealed class OrderProjection(
       IIntegrationEventHandler<ShipmentDispatched>,
       IIntegrationEventHandler<ShipmentDelivered>
 {
-    /// <summary>The lines, inserted once by whichever line-carrying event arrives first.</summary>
-    private const string LinesSql =
+    /// <summary>The event's lines, numbered by their position in it.</summary>
+    private const string InsertLinesSql =
         """
-        -- UPDLOCK makes the two line-carrying events for one order wait for each other.
+        INSERT INTO bff.OrderLines (OrderId, LineNumber, ProductId, Quantity, UnitPrice)
+        SELECT @OrderId, l.LineNumber, l.ProductId, l.Quantity, l.UnitPrice
+        FROM OPENJSON(@Lines)
+            WITH (
+                LineNumber int '$.LineNumber',
+                ProductId uniqueidentifier '$.ProductId',
+                Quantity decimal(19, 3) '$.Quantity',
+                UnitPrice decimal(38, 10) '$.UnitPrice') AS l;
+        """;
+
+    /// <summary>A placement's or a confirmation's lines, inserted only where none are held yet.</summary>
+    private const string LinesSql =
+        $"""
+        -- UPDLOCK makes the line-carrying events for one order wait for each other.
         IF NOT EXISTS (SELECT 1 FROM bff.OrderLines WITH (UPDLOCK, HOLDLOCK) WHERE OrderId = @OrderId)
-            INSERT INTO bff.OrderLines (OrderId, LineNumber, ProductId, Quantity, UnitPrice)
-            SELECT @OrderId, l.LineNumber, l.ProductId, l.Quantity, l.UnitPrice
-            FROM OPENJSON(@Lines)
-                WITH (
-                    LineNumber int '$.LineNumber',
-                    ProductId uniqueidentifier '$.ProductId',
-                    Quantity decimal(19, 3) '$.Quantity',
-                    UnitPrice decimal(38, 10) '$.UnitPrice') AS l;
+        BEGIN
+            {InsertLinesSql}
+        END;
         """;
 
     /// <summary>The owner as the row now holds it, read after the commit for the mismatch check.</summary>
@@ -141,6 +150,40 @@ public sealed class OrderProjection(
         COMMIT;
 
         {OwnerSql}
+        """;
+
+    /// <summary>ADR-323: an amendment's total and lines, replacing those of a lower revision or of none.</summary>
+    private const string AmendedSql =
+        $"""
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+
+        MERGE bff.Orders WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId) AS source
+            ON target.OrderId = source.OrderId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, Currency, TotalAmount, Revision, FirstSeenAt, AsOf)
+            VALUES (@OrderId, @Currency, @TotalAmount, @Revision, @Now, @Now)
+        WHEN MATCHED AND (target.Revision IS NULL OR target.Revision < @Revision) THEN
+            -- The currency goes with the total: CK_Orders_Total holds the pair together.
+            UPDATE SET
+                Currency    = @Currency,
+                TotalAmount = @TotalAmount,
+                Revision    = @Revision,
+                AsOf        = @Now;
+
+        -- Only a revision the row has not reached replaces the lines; a placement after it finds them and adds none.
+        IF @@ROWCOUNT > 0
+        BEGIN
+            DELETE FROM bff.OrderLines
+            WHERE OrderId = @OrderId;
+
+            {InsertLinesSql}
+        END;
+
+        COMMIT;
+
+        {DeleteOwnerlessErasedSql}
         """;
 
     private const string CancelledSql =
@@ -337,6 +380,27 @@ public sealed class OrderProjection(
             integrationEvent.OccurredAt,
             ct);
 
+    public Task HandleAsync(OrderAmended integrationEvent, CancellationToken ct)
+    {
+        // As PaymentAsync refuses it: a total whose currency cannot be stored is a number nobody can render.
+        if (CurrencyOf(integrationEvent.Currency, integrationEvent.OrderId) is not { } currency)
+            return Task.CompletedTask;
+
+        return WriteAsync(
+            AmendedSql,
+            new
+            {
+                integrationEvent.OrderId,
+                Currency = currency,
+                integrationEvent.TotalAmount,
+                integrationEvent.Revision,
+                Now = clock.GetUtcNow(),
+                Lines = LinesJson(integrationEvent.Lines.Select(l =>
+                    (l.ProductId, ExactQuantity.Of(l.Quantity, nameof(OrderAmended)), l.UnitPrice)))
+            },
+            ct);
+    }
+
     public Task HandleAsync(OrderCancelled integrationEvent, CancellationToken ct) =>
         AttributeAsync(
             CancelledSql,
@@ -448,7 +512,7 @@ public sealed class OrderProjection(
             },
             ct);
 
-    /// <summary>The write of the two events that carry the lines, whichever version each arrived in.</summary>
+    /// <summary>The write of the two events that carry the customer and the lines.</summary>
     private Task LinedAsync(
         string sql,
         Guid orderId,
