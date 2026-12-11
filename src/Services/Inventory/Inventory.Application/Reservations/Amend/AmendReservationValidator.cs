@@ -1,0 +1,28 @@
+using Common.Contracts.Ordering.V1;
+using FluentValidation;
+
+namespace Inventory.Application.Reservations.Amend;
+
+/// <summary>Ordering's contract bounds, as for a reserve; zero takes a line out, so it passes (ADR-320).</summary>
+public sealed class AmendReservationValidator : AbstractValidator<AmendReservationCommand>
+{
+    public AmendReservationValidator()
+    {
+        RuleFor(c => c.OrderId).NotEmpty();
+        RuleFor(c => c.Revision).GreaterThan(0);
+        RuleFor(c => c.Lines).NotEmpty();
+        RuleFor(c => c.Lines)
+            .Must(lines => lines.Count <= OrderLimits.MaxLines)
+            .WithMessage("More lines than an order can carry.");
+        RuleFor(c => c.Lines)
+            .Must(lines => lines.Select(l => l.ProductId).Distinct().Count() == lines.Count)
+            .WithMessage("A product appears at most once.");
+        RuleForEach(c => c.Lines).ChildRules(line =>
+        {
+            line
+                .RuleFor(l => l.Quantity)
+                .GreaterThanOrEqualTo(0m)
+                .LessThanOrEqualTo(OrderLimits.MaxQuantity);
+        });
+    }
+}

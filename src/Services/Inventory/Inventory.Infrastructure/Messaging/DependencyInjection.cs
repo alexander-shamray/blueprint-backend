@@ -3,6 +3,7 @@ using Common.Application;
 using Common.Contracts.Inventory.V1;
 using Common.Contracts.Inventory.V2;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Shipping.V1;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
@@ -46,6 +47,7 @@ public static class DependencyInjection
             x.AddConsumer<CommandConsumer<ReleaseStock, ReleaseStockCommand>>();
 
             // §3.2's Consumes column.
+            x.AddConsumer<IntegrationEventConsumer<OrderAmended>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
             x.AddConsumer<IntegrationEventConsumer<ShipmentDispatched>>();
 
@@ -69,6 +71,7 @@ public static class DependencyInjection
                         // The inbox around the in-memory outbox, so its row commits after the flush (§9.8).
                         e.UseInboxAndInMemoryOutbox(context);
 
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderAmended>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<ShipmentDispatched>>(context);
                     });

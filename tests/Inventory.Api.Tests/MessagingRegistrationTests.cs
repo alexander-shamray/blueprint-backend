@@ -1,6 +1,7 @@
 using Common.Contracts.Inventory.V1;
 using Common.Contracts.Inventory.V2;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Shipping.V1;
 using Common.Infrastructure.Messaging;
 using Inventory.Application.Reservations.ReleaseStock;
@@ -140,6 +141,7 @@ public class MessagingRegistrationTests
 
         Type[] consumers =
         [
+            typeof(IntegrationEventConsumer<OrderAmended>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
             typeof(IntegrationEventConsumer<ShipmentDispatched>)
         ];

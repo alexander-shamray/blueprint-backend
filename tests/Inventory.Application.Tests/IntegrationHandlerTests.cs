@@ -1,9 +1,13 @@
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.Contracts.Shipping.V1;
+using Inventory.Application.Reservations.Amend;
 using Inventory.Application.Reservations.Fulfil;
 using Inventory.Application.Reservations.Integration;
 using Inventory.Application.Reservations.ReleaseStock;
+using Inventory.Domain.Reservations;
+using Inventory.Domain.Stock;
 using Shouldly;
 using Xunit;
 
@@ -55,6 +59,43 @@ public class IntegrationHandlerTests
         FulfilReservationCommand command =
             dispatcher.Commands.OfType<FulfilReservationCommand>().ShouldHaveSingleItem();
         command.OrderId.ShouldBe(order);
+    }
+
+    [Fact]
+    public async Task An_amendment_dispatches_one_line_per_product_at_its_revision()
+    {
+        var dispatcher = new RecordingDispatcher();
+        var order = Guid.CreateVersion7();
+        var replaced = Guid.CreateVersion7();
+        var kept = Guid.CreateVersion7();
+
+        await new OrderAmendedHandler(dispatcher).HandleAsync(
+            new OrderAmended
+            {
+                MessageId = Guid.CreateVersion7(),
+                CorrelationId = order,
+                OccurredAt = DateTimeOffset.UtcNow,
+                OrderId = order,
+                Revision = 3,
+                TotalAmount = 10m,
+                Currency = "GBP",
+                Lines =
+                [
+                    new AmendedLine(Guid.CreateVersion7(), replaced, "kg", 1m, 0m, 2m),
+                    new AmendedLine(Guid.CreateVersion7(), kept, "each", 2m, 1m, 3m),
+                    new AmendedLine(Guid.CreateVersion7(), replaced, "kg", 0.5m, 0.5m, 2m)
+                ]
+            },
+            CancellationToken.None);
+
+        AmendReservationCommand command =
+            dispatcher.Commands.OfType<AmendReservationCommand>().ShouldHaveSingleItem();
+        command.OrderId.ShouldBe(order);
+        command.Revision.ShouldBe(3);
+        command.Lines.ShouldBe(
+            [new ReservationLine(new ProductId(replaced), 0.5m), new ReservationLine(new ProductId(kept), 1m)],
+            ignoreOrder: true,
+            "a product on two lines is held once, at their sum");
     }
 
     private sealed class RecordingDispatcher : IDispatcher

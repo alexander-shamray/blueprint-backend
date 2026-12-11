@@ -1,4 +1,5 @@
 using Common.Domain;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations.Events;
 using Inventory.Domain.Stock;
 using Inventory.Domain.Stock.Events;
@@ -11,8 +12,14 @@ public sealed class Reservation : AggregateRoot<OrderId>
 {
     private readonly List<ReservationLine> _lines = [];
     private readonly List<ProductId> _unavailable = [];
+    private readonly List<ReservationShortfall> _shortfalls = [];
 
     public ReservationStatus Status { get; private set; }
+
+    /// <summary>The last order revision applied; zero until an amendment moves the lines (ADR-320).</summary>
+    public int Revision { get; private set; }
+
+    public IReadOnlyList<ReservationShortfall> Shortfalls => _shortfalls.AsReadOnly();
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public IReadOnlyList<ReservationLine> Lines => _lines.AsReadOnly();
@@ -127,6 +134,70 @@ public sealed class Reservation : AggregateRoot<OrderId>
         Raise(new DespatchedUnreservedDomainEvent(Id, now));
     }
 
+    /// <summary>Only a held reservation moves, and only to a revision it has not passed (ADR-320).</summary>
+    public bool Admits(int revision) => Status == ReservationStatus.Reserved && revision > Revision;
+
+    /// <summary>
+    /// What an amendment asks of the ledger: each product it names at its quantity, where that product is held, and a
+    /// product the reservation lacks where the lowest held product is; a line it does not name keeps its quantity.
+    /// </summary>
+    public IReadOnlyList<ReservationLine> Wanted(IReadOnlyList<ReservationLine> amended)
+    {
+        if (Status != ReservationStatus.Reserved)
+            throw new DomainException("Only a held reservation is amended.");
+
+        // A new product goes where the stock already picked for this order is, so one rule places it every time.
+        LocationId? home = _lines.OrderBy(l => l.ProductId.Value).First().LocationId;
+        Dictionary<ProductId, decimal> quantities = amended.ToDictionary(l => l.ProductId, l => l.Quantity);
+
+        List<ReservationLine> wanted =
+        [
+            .. _lines.Select(l => quantities.TryGetValue(l.ProductId, out decimal q) ? l with { Quantity = q } : l)
+        ];
+        wanted.AddRange(
+            amended
+                .Where(l => _lines.All(held => held.ProductId != l.ProductId))
+                .Select(l => new ReservationLine(l.ProductId, l.Quantity, home)));
+        return wanted;
+    }
+
+    /// <summary>
+    /// Holds what the ledger moved to; a line it could not cover in full is recorded as a shortfall and does not
+    /// refuse the amendment, since the goods have already been packed (ADR-320).
+    /// </summary>
+    public void Amend(
+        int revision,
+        IReadOnlyList<ReservationLine> held,
+        IReadOnlyList<ReservationLine> shortfalls,
+        IReadOnlyList<ReservedLevel> levels,
+        DateTimeOffset now)
+    {
+        if (!Admits(revision))
+            throw new DomainException("Only a held reservation moves, and only to a later revision.");
+
+        CheckAmended(held);
+        if (shortfalls.Any(l => l.Quantity <= 0))
+            throw new DomainException("A shortfall is above zero.");
+
+        // A line the move left as it was keeps its tracked instance, so only a changed line is written.
+        foreach (ReservationLine line in held)
+        {
+            int at = _lines.FindIndex(l => l.ProductId == line.ProductId);
+            if (at < 0)
+                _lines.Add(line);
+            else if (_lines[at] != line)
+                _lines[at] = line;
+        }
+
+        _shortfalls.AddRange(shortfalls.Select(l => new ReservationShortfall(revision, l.ProductId, l.Quantity)));
+        Revision = revision;
+        UpdatedAt = now;
+        RaiseLevels(levels);
+
+        if (shortfalls.Count > 0)
+            Raise(new AmendmentShortfallDomainEvent(Id, revision, now));
+    }
+
     /// <summary>A command that arrives again is answered again rather than ignored (ADR-024).</summary>
     public void AnswerAgain(DateTimeOffset now)
     {
@@ -163,12 +234,26 @@ public sealed class Reservation : AggregateRoot<OrderId>
 
     private static void CheckLines(IReadOnlyList<ReservationLine> lines)
     {
+        CheckShape(lines);
+        if (lines.Any(l => l.Quantity <= 0))
+            throw new DomainException("A line's quantity must be positive.");
+    }
+
+    // Zero is allowed here: the line stays on the order at nothing, and a later revision may raise it (ADR-320).
+    private static void CheckAmended(IReadOnlyList<ReservationLine> lines)
+    {
+        CheckShape(lines);
+        CheckHeld(lines);
+        if (lines.Any(l => l.Quantity < 0))
+            throw new DomainException("A line's quantity is zero or more.");
+    }
+
+    private static void CheckShape(IReadOnlyList<ReservationLine> lines)
+    {
         if (lines.Count == 0)
             throw new DomainException("A reservation needs at least one line.");
         if (lines.Select(l => l.ProductId).Distinct().Count() != lines.Count)
             throw new DomainException("A product appears at most once in a reservation.");
-        if (lines.Any(l => l.Quantity <= 0))
-            throw new DomainException("A line's quantity must be positive.");
         // The column holds this many places and would round a finer one without a word (ADR-268, ADR-282).
         if (lines.Any(l => decimal.Round(l.Quantity, UnitsOfMeasure.MaxDecimalPlaces) != l.Quantity))
             throw new DomainException("A line's quantity has no more decimal places than any unit allows.");
