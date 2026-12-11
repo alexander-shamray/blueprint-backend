@@ -232,6 +232,13 @@ Platform.slnx                the solution, and the only list of its projects
                              `workflow_run` names what it watches, so
                              `pipeline-gate alerts` holds that list to every
                              workflow a push to main runs
+.github/workflows/game-day.yml  the game-day suite, tools/game-day/README.md's,
+                             path-filtered, and one runbook run on a stack by
+                             `workflow_dispatch`
+.github/workflows/phone-sign-in.yml  the phone sign-in extension's build and
+                             tests on a change under
+                             deploy/keycloak/phone-sign-in/, whose README
+                             owns it
 .github/workflows/broker-permissions.yml  ADR-036's broker ACL, reaching
                              outside its own tree, over the paths
                              SOURCE_INPUTS declares in
