@@ -71,7 +71,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         await ApplyAsync(OrderEvents.Amended(order, At.AddHours(1), revision: 1, quantity: 2.5m));
 
         ProjectedOrder row = (await fixture.OrderAsync(order)).ShouldNotBeNull();
-        row.TotalAmount.ShouldBe(2.5m * 19.99m, "ADR-323: the total packed, not the total placed");
+        row.TotalAmount.ShouldBe(2.5m * 19.99m, "ADR-324: the total packed, not the total placed");
         row.Revision.ShouldBe(1);
         row.CustomerId.ShouldBe(_customer);
         row.AsOf.ShouldBeGreaterThan(row.FirstSeenAt);

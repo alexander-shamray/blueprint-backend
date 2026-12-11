@@ -1,4 +1,4 @@
-# ADR-323 — The BFF's order view takes an amended order's total and lines at its revision (#2488), amending ADR-051 and ADR-319
+# ADR-324 — The BFF's order view takes an amended order's total and lines at its revision (#2488), amending ADR-051 and ADR-319
 
 **Decision.** `Web.Bff` consumes `Ordering.V2.OrderAmended` on
 `bff-order-events`, one order at a time as the other order events are

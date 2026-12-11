@@ -14,7 +14,7 @@ namespace Web.Bff.Orders;
 /// <summary>ADR-051's order row, kept from ten events by ranked columns, so arrival order never matters.</summary>
 /// <remarks>
 /// Public, because §6.2's scan is public-only. Each statement inserts a missing row (§10.7) and fills only null
-/// columns, or replaces a lower revision's (ADR-323), so the inbox's later, separate commit is safe to repeat (§9.5).
+/// columns, or replaces a lower revision's (ADR-324), so the inbox's later, separate commit is safe to repeat (§9.5).
 /// </remarks>
 public sealed class OrderProjection(
     IDbConnectionFactory connections,
@@ -152,7 +152,7 @@ public sealed class OrderProjection(
         {OwnerSql}
         """;
 
-    /// <summary>ADR-323: an amendment's total and lines, replacing those of a lower revision or of none.</summary>
+    /// <summary>ADR-324: an amendment's total and lines, replacing those of a lower revision or of none.</summary>
     private const string AmendedSql =
         $"""
         SET XACT_ABORT ON;

@@ -6,7 +6,7 @@ using Common.Contracts.Shipping.V1;
 
 namespace BffReplay;
 
-/// <summary>ADR-051's events, eleven by ADR-323, each version <c>bff-order-events</c> binds, all it replays.</summary>
+/// <summary>ADR-051's events, eleven by ADR-324, each version <c>bff-order-events</c> binds, all it replays.</summary>
 public static class ReplayedEvents
 {
     public static readonly IReadOnlyList<Type> Types =
