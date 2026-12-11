@@ -189,10 +189,64 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         WHERE ProductId = @ProductId;
         """;
 
+    // The sweep's application lock, held to the commit: a second replica's sweep gives up at once rather than queue.
+    private const string SweepLeaseSql =
+        """
+        DECLARE @taken int;
+        EXEC @taken = sp_getapplock
+            @Resource = 'inventory.expiry-sweep', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+        SELECT Taken = CONVERT(bit, CASE WHEN @taken >= 0 THEN 1 ELSE 0 END);
+        """;
+
+    // Where the last sweep stopped, the beginning on the first, and the database's now, which sellable-until meets.
+    private const string SweepWindowSql =
+        """
+        INSERT INTO inventory.ExpirySweeps (Id, SweptThrough)
+        SELECT 1, '0001-01-01T00:00:00+00:00'
+        WHERE NOT EXISTS (SELECT 1 FROM inventory.ExpirySweeps WHERE Id = 1);
+
+        SELECT SweptThrough, SweptTo = SYSDATETIMEOFFSET()
+        FROM inventory.ExpirySweeps
+        WHERE Id = 1;
+        """;
+
+    // With ties, so every batch at the last instant taken is in this sweep and the next may start strictly after it.
+    // A disabled location's batch is left to the enable, which writes the level of every product held there.
+    private const string PassedSql =
+        """
+        SELECT TOP (@Limit) WITH TIES b.ProductId, b.SellableUntil
+        FROM inventory.StockBatches b
+            INNER JOIN inventory.Locations l
+                ON l.Id = b.LocationId
+        WHERE l.Enabled = 1
+            AND b.SellableUntil > @SweptThrough
+            AND b.SellableUntil <= @SweptTo
+        ORDER BY b.SellableUntil;
+        """;
+
+    private const string SweptSql =
+        """
+        UPDATE inventory.ExpirySweeps
+        SET SweptThrough = @SweptThrough
+        WHERE Id = 1;
+        """;
+
     private sealed record LevelRow
     {
         public decimal Available { get; init; }
         public DateTimeOffset UpdatedAt { get; init; }
+    }
+
+    private sealed record SweepWindow
+    {
+        public DateTimeOffset SweptThrough { get; init; }
+        public DateTimeOffset SweptTo { get; init; }
+    }
+
+    private sealed record PassedBatch
+    {
+        public Guid ProductId { get; init; }
+        public DateTimeOffset SellableUntil { get; init; }
     }
 
     public async Task<LedgerOutcome> TryTakeAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct)
@@ -424,6 +478,45 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
             levels.Add(await LevelAsync(connection, transaction, product, ct));
 
         return levels;
+    }
+
+    public async Task<SweepOutcome?> SweepExpiredAsync(int limit, CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        if (!await connection.QuerySingleAsync<bool>(
+                new CommandDefinition(SweepLeaseSql, transaction: transaction, cancellationToken: ct)))
+            return null;
+
+        SweepWindow window = await connection.QuerySingleAsync<SweepWindow>(
+            new CommandDefinition(SweepWindowSql, transaction: transaction, cancellationToken: ct));
+
+        PassedBatch[] passed =
+        [
+            .. await connection.QueryAsync<PassedBatch>(
+                new CommandDefinition(
+                    PassedSql,
+                    new { Limit = limit, window.SweptThrough, window.SweptTo },
+                    transaction,
+                    cancellationToken: ct))
+        ];
+
+        // At the bound the next sweep starts after the last instant taken, which the ties brought in whole.
+        bool filled = passed.Length >= limit;
+        DateTimeOffset through = filled ? passed.Max(b => b.SellableUntil) : window.SweptTo;
+        await ExecuteAsync(connection, transaction, SweptSql, new { SweptThrough = through }, ct);
+
+        // Ordered here, as RelevelAsync orders its products, so the locks are taken in the ledger's one order.
+        ProductId[] products = [.. passed.Select(b => b.ProductId).Distinct().Order().Select(id => new ProductId(id))];
+
+        foreach (ProductId product in products)
+            await ExecuteAsync(connection, transaction, LockSql, new { ProductId = product.Value }, ct);
+
+        List<ReservedLevel> levels = [];
+        foreach (ProductId product in products)
+            levels.Add(await LevelAsync(connection, transaction, product, ct));
+
+        return new SweepOutcome(levels, filled);
     }
 
     private static async Task<StockSource?> HoldLocationAsync(

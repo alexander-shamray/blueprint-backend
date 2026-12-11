@@ -17,6 +17,10 @@ public sealed record MoveOutcome(
     IReadOnlyList<ReservationLine> Shortfalls,
     IReadOnlyList<ReservedLevel> Levels);
 
+/// <param name="Levels">Each product's level, a batch of which at an enabled location stopped being sellable.</param>
+/// <param name="Filled">Whether the sweep stopped at its bound, so more may have passed than it wrote.</param>
+public sealed record SweepOutcome(IReadOnlyList<ReservedLevel> Levels, bool Filled);
+
 /// <summary>
 /// §7.3's statements, each under its product's <c>StockItems</c> row lock, taken in ProductId order; a location's hold
 /// or flag write comes before any of them (ADR-321).
@@ -67,4 +71,11 @@ public interface IStockLedger
 
     /// <summary>Writes the level of every product the location holds, after <see cref="SetEnabledAsync"/>.</summary>
     Task<IReadOnlyList<ReservedLevel>> RelevelAsync(LocationId location, CancellationToken ct);
+
+    /// <summary>
+    /// Writes the level of every product with a batch at an enabled location whose sellable-until instant has passed,
+    /// on the database's clock, since the last sweep, at most <paramref name="limit"/> batches' worth (ADR-325).
+    /// </summary>
+    /// <returns>Null, writing nothing, when another transaction is sweeping.</returns>
+    Task<SweepOutcome?> SweepExpiredAsync(int limit, CancellationToken ct);
 }

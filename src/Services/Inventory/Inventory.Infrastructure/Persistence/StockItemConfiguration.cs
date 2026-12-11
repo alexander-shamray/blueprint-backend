@@ -57,6 +57,9 @@ internal sealed class StockItemConfiguration : IEntityTypeConfiguration<StockIte
                 batches.Property(b => b.OnHand).IsRequired().HasQuantityPrecision();
                 batches.Property(b => b.Expiry);
                 batches.Property(b => b.SellableUntil);
+
+                // The expiry sweep's seek (ADR-325): only a batch that will stop being sellable is in it.
+                batches.HasIndex(b => b.SellableUntil).HasFilter("[SellableUntil] IS NOT NULL");
             });
         builder.Navigation(s => s.Batches).HasField("_batches").UsePropertyAccessMode(PropertyAccessMode.Field);
     }
