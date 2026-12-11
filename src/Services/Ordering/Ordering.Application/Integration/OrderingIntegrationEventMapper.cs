@@ -20,6 +20,7 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         [typeof(OrderPlacedDomainEvent)] = e => ToContract((OrderPlacedDomainEvent)e),
         [typeof(OrderConfirmedDomainEvent)] = e => ToContract((OrderConfirmedDomainEvent)e),
         [typeof(OrderPackedDomainEvent)] = e => ToContract((OrderPackedDomainEvent)e),
+        [typeof(OrderAmendedDomainEvent)] = e => ToContract((OrderAmendedDomainEvent)e),
         [typeof(OrderCancelledDomainEvent)] = e => ToContract((OrderCancelledDomainEvent)e)
     };
 
@@ -76,13 +77,35 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         CorrelationId = e.OrderId.Value,
         OccurredAt = e.OccurredAt,
         OrderId = e.OrderId.Value,
-        // Nothing amends an order yet, so its content is the one placed (ADR-314).
-        Revision = 0,
+        Revision = e.Revision,
         TotalAmount = e.Total.Amount,
         Currency = e.Total.Currency,
         Lines = [.. e.Lines.Select(l => new V2.PackedLine(
-            l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.Quantity, l.UnitPrice.Amount))],
+            l.LineId.Value,
+            l.ProductId.Value,
+            l.Unit,
+            l.OrderedQuantity ?? l.Quantity,
+            l.Quantity,
+            l.UnitPrice.Amount))],
         ErasedUnder = e.ErasedUnder
+    };
+
+    private static V2.OrderAmended ToContract(OrderAmendedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        Revision = e.Revision,
+        TotalAmount = e.Total.Amount,
+        Currency = e.Total.Currency,
+        Lines = [.. e.Lines.Select(l => new V2.AmendedLine(
+            l.LineId.Value,
+            l.ProductId.Value,
+            l.Unit,
+            l.OrderedQuantity ?? l.Quantity,
+            l.Quantity,
+            l.UnitPrice.Amount))]
     };
 
     private static OrderCancelled ToContract(OrderCancelledDomainEvent e) => new()

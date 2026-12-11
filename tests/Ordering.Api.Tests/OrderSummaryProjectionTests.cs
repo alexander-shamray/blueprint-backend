@@ -185,6 +185,29 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
         (await StatusAsync(order)).ShouldBe(nameof(OrderStatus.Shipped));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_summary_holds_the_latest_revisions_total_in_any_arrival_order(bool amendedFirst)
+    {
+        // The lane is unordered (§9.4), so a stale revision and the placement itself may each arrive last (ADR-319).
+        OrderId order = new(Guid.CreateVersion7());
+        object[] events = amendedFirst
+            ? [AmendedEvent(order, 2, 17.99m), AmendedEvent(order, 1, 18.99m), PlacedEvent(order)]
+            : [PlacedEvent(order), AmendedEvent(order, 1, 18.99m), AmendedEvent(order, 2, 17.99m)];
+
+        foreach (object domainEvent in events)
+            await ProjectAsync(order, domainEvent);
+        await ProjectAsync(order, AmendedEvent(order, 1, 18.99m));
+
+        (await fixture.ScalarAsync<decimal>(
+            "SELECT Value = TotalAmount FROM ordering.OrderSummaries WHERE OrderId = {0}",
+            order.Value)).ShouldBe(17.99m, "a placement or a revision already passed never writes its older total");
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = Revision FROM ordering.OrderSummaries WHERE OrderId = {0}",
+            order.Value)).ShouldBe(2);
+    }
+
     private async Task ProjectAsync(OrderId order, params object[] events)
     {
         await fixture.StageOutboxAsync(
@@ -211,6 +234,14 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
             [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 1, Money.Of(19.99m, "EUR"))],
             [],
             Placed);
+
+    private static OrderAmendedDomainEvent AmendedEvent(OrderId order, int revision, decimal total) =>
+        new(
+            order,
+            revision,
+            Money.Of(total, "EUR"),
+            [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 1, Money.Of(total, "EUR"))],
+            Placed.AddMinutes(10 + revision));
 
     private static OrderCancelledDomainEvent CancelledEvent(OrderId order, DateTimeOffset at) =>
         new(order, Customer(order), CancellationReason.PaymentTimeout, CancellationOrigin.Workflow, [], at);

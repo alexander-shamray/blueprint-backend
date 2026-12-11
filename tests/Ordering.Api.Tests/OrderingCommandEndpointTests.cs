@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Common.Application;
+using Common.Domain;
 using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
@@ -12,7 +13,10 @@ using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Application.Orders.FlagOrderForReview;
+using Ordering.Domain.Common;
+using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Messaging;
+using Ordering.Infrastructure.Persistence;
 using Ordering.TestSupport;
 using Shouldly;
 using Xunit;
@@ -282,6 +286,77 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
     }
 
     [Fact]
+    public async Task An_amendment_reaches_the_aggregate_through_the_command_queue_and_stages_one_OrderAmended()
+    {
+        // ordering-commands, AmendOrderMapper and AmendOrderHandler, and the columns the order keeps (ADR-319).
+        (Guid orderId, Guid lineId) = await SeedConfirmedOrderAsync();
+        Guid amendment = Guid.CreateVersion7();
+
+        Guid messageId = await SendAsync(new AmendOrder(orderId, amendment, [new LineQuantity(lineId, 1.95m)]));
+
+        await Eventually(
+            async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+            expected: 1,
+            because: "the queue binds the command, so it is consumed rather than skipped");
+        (await LineAsync<decimal>("Quantity", lineId)).ShouldBe(1.95m);
+        (await LineAsync<decimal>("OrderedQuantity", lineId)).ShouldBe(2m);
+        (await fixture.ScalarAsync<int>("SELECT Value = Revision FROM ordering.Orders WHERE Id = {0}", orderId))
+            .ShouldBe(1);
+        (await fixture.ScalarAsync<string>("SELECT Value = Amendments FROM ordering.Orders WHERE Id = {0}", orderId))
+            .ShouldContain(amendment.ToString());
+        (await PublishedAsync("OrderAmended")).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task An_order_older_than_its_bound_columns_is_amended_back_up_to_what_was_ordered()
+    {
+        // A row ADR-315's columns predate reads each from what was ordered, which no amendment moves (ADR-319).
+        (Guid orderId, Guid lineId) = await SeedConfirmedOrderAsync();
+        await fixture.ExecuteAsync("UPDATE ordering.OrderLines SET UpperBound = NULL WHERE Id = {0}", lineId);
+        await fixture.ExecuteAsync(
+            "UPDATE ordering.Orders SET AuthorisationAmount = NULL, HeldAmount = NULL WHERE Id = {0}",
+            orderId);
+
+        foreach (decimal quantity in new[] { 1.5m, 2m })
+        {
+            Guid messageId = await SendAsync(
+                new AmendOrder(orderId, Guid.CreateVersion7(), [new LineQuantity(lineId, quantity)]));
+            await Eventually(
+                async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+                expected: 1,
+                because: "each amendment lands before the next is sent");
+        }
+
+        (await LineAsync<decimal>("Quantity", lineId)).ShouldBe(2m, "the bound is not what the last amendment left");
+        (await PublishedAsync("OrderAmended")).ShouldBe(2);
+    }
+
+    [Fact]
+    [UnrecordedRedelivery(typeof(AmendOrder))]
+    public async Task An_amendment_redelivered_or_sent_again_under_a_new_id_changes_nothing_and_stages_nothing()
+    {
+        (Guid orderId, Guid lineId) = await SeedConfirmedOrderAsync();
+        AmendOrder first = new(orderId, Guid.CreateVersion7(), [new LineQuantity(lineId, 1.95m)]);
+        Guid messageId = await SendAsync(first);
+        await RedeliverUnrecordedAsync(first, messageId);
+
+        // A later amendment, then the first one again as a sender's retry would send it, under a new transport id.
+        Guid later = await SendAsync(new AmendOrder(orderId, Guid.CreateVersion7(), [new LineQuantity(lineId, 2.05m)]));
+        await Eventually(
+            async () => (await InboxRowsAsync(later, MessagingRegistration.CommandsQueue)).Count,
+            expected: 1,
+            because: "the later amendment must land first");
+        Guid resent = await SendAsync(first);
+        await Eventually(
+            async () => (await InboxRowsAsync(resent, MessagingRegistration.CommandsQueue)).Count,
+            expected: 1,
+            because: "the resend is consumed, and the order keeps the amendment's id");
+
+        (await LineAsync<decimal>("Quantity", lineId)).ShouldBe(2.05m, "a stale repeat would undo the later amendment");
+        (await PublishedAsync("OrderAmended")).ShouldBe(2, "one per amendment, none for either repeat");
+    }
+
+    [Fact]
     public async Task An_escalation_writes_a_review_row_and_touches_no_aggregate()
     {
         // §9.6's one command that changes no business state: the row appears, and the order does not move.
@@ -528,6 +603,38 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
             expected: 1,
             because: "the row comes back once the second run has returned, refused or not");
     }
+
+    /// <summary>An order walked to <c>Confirmed</c> in process, with the packing step's wait, which the host's
+    /// configuration leaves off: two kilograms with a tenth's tolerance, so a bound of 2.2 (ADR-315).</summary>
+    private async Task<(Guid OrderId, Guid LineId)> SeedConfirmedOrderAsync()
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        OrderingDbContext db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+
+        Order order = Order.Place(
+            new CustomerId(Customer),
+            Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
+            [(ProductId.New(), "KGM", 2m, Money.Of(4m, "EUR"), 0.1m)],
+            "EUR",
+            [],
+            DateTimeOffset.UtcNow);
+        order.ConfirmStock(DateTimeOffset.UtcNow);
+        order.ConfirmPayment(PaymentReference.Of("psp-endpoint-amended"), DateTimeOffset.UtcNow);
+        order.ClearDomainEvents();
+
+        db.Orders.Add(order);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        return (order.Id.Value, order.Lines.Single().Id.Value);
+    }
+
+    private Task<T> LineAsync<T>(string column, Guid lineId) =>
+        fixture.ScalarAsync<T>($"SELECT Value = {column} FROM ordering.OrderLines WHERE Id = {{0}}", lineId);
+
+    /// <summary>The broker lane alone, since the summary's projection stages the domain event beside it.</summary>
+    private async Task<int> PublishedAsync(string type) =>
+        (await fixture.OutboxAsync()).Count(r =>
+            r.Lane == OutboxLane.Broker && r.MessageType.Contains(type, StringComparison.Ordinal));
 
     private async Task<int> StagedAsync(string type) =>
         (await fixture.OutboxAsync()).Count(r => r.MessageType.Contains(type, StringComparison.Ordinal));

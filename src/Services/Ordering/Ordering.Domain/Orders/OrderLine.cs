@@ -12,18 +12,26 @@ public sealed class OrderLine : Entity<OrderLineId>
     /// <summary>The product's unit as the price projection held it, a <c>UnitsOfMeasure</c> code (ADR-311).</summary>
     public string Unit { get; private set; } = null!;
 
+    /// <summary>What the line holds now: <see cref="OrderedQuantity"/> until an amendment moves it (ADR-319).</summary>
     public decimal Quantity { get; private set; }
     public Money UnitPrice { get; private set; }
 
-    // Null on a line older than the column, placed when every tolerance was zero (ADR-311), so its bound is its own.
+    // Null until the first amendment, which writes it: until then the line holds what was ordered (ADR-319).
+    private decimal? _orderedQuantity;
+
+    /// <summary>What the customer asked for, merged at placement and never moved by an amendment (ADR-319).</summary>
+    public decimal OrderedQuantity => _orderedQuantity ?? Quantity;
+
+    // Null on a line older than the column, placed when every tolerance was zero (ADR-311), so its bound is what
+    // was ordered, which an amendment never moves (ADR-319).
     private decimal? _upperBound;
 
     /// <summary>The most this line may be packed as, fixed when it was placed (ADR-315).</summary>
-    public decimal UpperBound => _upperBound ?? Quantity;
+    public decimal UpperBound => _upperBound ?? OrderedQuantity;
 
     public Money LineTotal => UnitPrice * Quantity;
 
-    /// <summary>What the line costs at its <see cref="UpperBound"/>: its share of the amount authorised.</summary>
+    /// <summary>What the line costs at its <see cref="UpperBound"/>: its share of the amount to authorise.</summary>
     public Money UpperAmount => UnitPrice * UpperBound;
 
     // EF Core materialisation only (§5.4).
@@ -48,6 +56,13 @@ public sealed class OrderLine : Entity<OrderLineId>
             throw new DomainException("Quantity must be positive.");
 
         Quantity += by;
+    }
+
+    /// <summary>Internal: <see cref="Order.Amend"/> owns the bound, the places and the amount held.</summary>
+    internal void Amend(decimal quantity)
+    {
+        _orderedQuantity ??= Quantity;
+        Quantity = quantity;
     }
 
     /// <summary>Fixes the bound from the merged quantity at placement, so the line's later quantity cannot move it.

@@ -53,6 +53,7 @@ public class OutboxSerialisationTests
                 typeof(OrderStockConfirmedDomainEvent),
                 typeof(OrderConfirmedDomainEvent),
                 typeof(OrderPackedDomainEvent),
+                typeof(OrderAmendedDomainEvent),
                 typeof(OrderShippedDomainEvent),
                 typeof(OrderCancelledDomainEvent)
             ],
@@ -167,6 +168,10 @@ public class OutboxSerialisationTests
         private static readonly IReadOnlyList<OrderLineSnapshot> Lines =
             [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 2.5m, Money.Of(9.995m, "EUR"))];
 
+        // Every member set, so a lost ordered quantity fails the round trip rather than reading as the quantity.
+        private static readonly IReadOnlyList<OrderLineSnapshot> Amended =
+            [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 2.25m, Money.Of(9.995m, "EUR"), "KGM", 2.5m)];
+
         private static readonly Dictionary<Type, object> Samples = new()
         {
             [typeof(OrderPlacedDomainEvent)] =
@@ -189,7 +194,8 @@ public class OutboxSerialisationTests
                 [],
                 Raised),
             [typeof(OrderPackedDomainEvent)] =
-                new OrderPackedDomainEvent(Order, Total, Lines, [Guid.CreateVersion7()], Raised),
+                new OrderPackedDomainEvent(Order, Total, Amended, [Guid.CreateVersion7()], Raised, 2),
+            [typeof(OrderAmendedDomainEvent)] = new OrderAmendedDomainEvent(Order, 2, Total, Amended, Raised),
             [typeof(OrderShippedDomainEvent)] =
                 new OrderShippedDomainEvent(Order, Customer, TrackingNumber.Of("TRK-1"), Raised),
             [typeof(OrderCancelledDomainEvent)] =
