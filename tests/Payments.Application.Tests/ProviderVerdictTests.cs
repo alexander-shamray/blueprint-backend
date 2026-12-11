@@ -30,10 +30,10 @@ public class ProviderVerdictTests
     public void Money_reported_a_second_time_after_a_cancellation_is_a_repeat()
     {
         PaymentIntent intent = Cancelled();
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised), true, Now);
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised), true, null, Now);
         intent.ClearDomainEvents();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), true, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), true, null, Now)
             .ShouldBe(NotificationOutcomes.Repeat);
         intent.DomainEvents.ShouldBeEmpty();
     }
@@ -59,7 +59,7 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = Pending();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised), false, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised), false, null, Now)
             .ShouldBe(NotificationOutcomes.Applied);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
@@ -71,9 +71,9 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = Pending();
 
-        ProviderVerdict
-            .Apply(intent, new ReportedPayment(ProviderNotification.Declined, 0m, "EUR", "card_declined"), false, Now)
-            .ShouldBe(NotificationOutcomes.Applied);
+        ReportedPayment declined = new(ProviderNotification.Declined, 0m, "EUR", "card_declined");
+
+        ProviderVerdict.Apply(intent, declined, false, null, Now).ShouldBe(NotificationOutcomes.Applied);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Declined);
         intent.DeclineReason.ShouldBe("card_declined");
@@ -84,7 +84,7 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = Pending();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Declined), false, Now);
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Declined), false, null, Now);
 
         intent.DeclineReason.ShouldBe(DeclineReasons.DeclinedByProvider);
     }
@@ -96,7 +96,7 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = Pending();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised, amount, currency), false, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised, amount, currency), false, null, Now)
             .ShouldBe(NotificationOutcomes.Mismatch);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Pending);
@@ -106,9 +106,9 @@ public class ProviderVerdictTests
     [Fact]
     public void The_verdict_already_recorded_is_a_repeat()
     {
-        ProviderVerdict.Apply(Authorised(), Reported(ProviderNotification.Authorised), false, Now)
+        ProviderVerdict.Apply(Authorised(), Reported(ProviderNotification.Authorised), false, null, Now)
             .ShouldBe(NotificationOutcomes.Repeat);
-        ProviderVerdict.Apply(Cancelled(), Reported(ProviderNotification.Declined), false, Now)
+        ProviderVerdict.Apply(Cancelled(), Reported(ProviderNotification.Declined), false, null, Now)
             .ShouldBe(NotificationOutcomes.Repeat);
     }
 
@@ -119,7 +119,7 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = Cancelled();
 
-        ProviderVerdict.Apply(intent, Reported(kind), true, Now).ShouldBe(NotificationOutcomes.Late);
+        ProviderVerdict.Apply(intent, Reported(kind), true, null, Now).ShouldBe(NotificationOutcomes.Late);
 
         intent.DomainEvents.ShouldHaveSingleItem();
     }
@@ -127,7 +127,7 @@ public class ProviderVerdictTests
     [Fact]
     public void A_capture_of_an_authorisation_its_cancelled_order_voided_is_late()
     {
-        ProviderVerdict.Apply(Authorised(), Reported(ProviderNotification.Captured), true, Now)
+        ProviderVerdict.Apply(Authorised(), Reported(ProviderNotification.Captured), true, null, Now)
             .ShouldBe(NotificationOutcomes.Late);
     }
 
@@ -139,7 +139,7 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = Authorised();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, taken), false, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, taken), false, null, Now)
             .ShouldBe(NotificationOutcomes.Applied);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
@@ -157,7 +157,7 @@ public class ProviderVerdictTests
         intent.Authorise("psp_1", Now).ShouldBeTrue();
         intent.ClearDomainEvents();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, 0m), false, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, 0m), false, null, Now)
             .ShouldBe(NotificationOutcomes.Applied);
 
         intent.CapturedAmount.ShouldBe(0m);
@@ -171,7 +171,7 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = Authorised();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, amount, currency), false, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, amount, currency), false, null, Now)
             .ShouldBe(NotificationOutcomes.Mismatch);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
@@ -185,8 +185,8 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = Captured();
 
-        ProviderVerdict.Apply(intent, Reported(kind), false, Now).ShouldBe(NotificationOutcomes.Repeat);
-        ProviderVerdict.Apply(intent, Reported(kind), true, Now)
+        ProviderVerdict.Apply(intent, Reported(kind), false, null, Now).ShouldBe(NotificationOutcomes.Repeat);
+        ProviderVerdict.Apply(intent, Reported(kind), true, null, Now)
             .ShouldBe(NotificationOutcomes.Repeat, "a cancellation after the capture refunds it; the report is old");
 
         intent.DomainEvents.ShouldBeEmpty();
@@ -195,7 +195,7 @@ public class ProviderVerdictTests
     [Fact]
     public void A_decline_of_a_captured_payment_is_a_conflict()
     {
-        ProviderVerdict.Apply(Captured(), Reported(ProviderNotification.Declined), false, Now)
+        ProviderVerdict.Apply(Captured(), Reported(ProviderNotification.Declined), false, null, Now)
             .ShouldBe(NotificationOutcomes.Conflict);
     }
 
@@ -205,7 +205,7 @@ public class ProviderVerdictTests
         PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
         intent.HoldUnreturned("psp_1").ShouldBeTrue();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, null, Now)
             .ShouldBe(NotificationOutcomes.Unapplied, "ADR-246 stands");
     }
 
@@ -225,7 +225,7 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = Pending();
 
-        ProviderVerdict.Apply(intent, Reported(kind), false, Now).ShouldBe(NotificationOutcomes.Unapplied);
+        ProviderVerdict.Apply(intent, Reported(kind), false, null, Now).ShouldBe(NotificationOutcomes.Unapplied);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Pending);
     }
@@ -233,7 +233,7 @@ public class ProviderVerdictTests
     [Fact]
     public void A_verdict_that_contradicts_the_recorded_one_is_a_conflict()
     {
-        ProviderVerdict.Apply(Authorised(), Reported(ProviderNotification.Declined), false, Now)
+        ProviderVerdict.Apply(Authorised(), Reported(ProviderNotification.Declined), false, null, Now)
             .ShouldBe(NotificationOutcomes.Conflict);
     }
 
@@ -252,16 +252,36 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = DueOnDelivery();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, amount), false, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, amount), false, null, Now)
             .ShouldBe(NotificationOutcomes.Applied);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
         intent.CapturedAmount.ShouldBe(amount);
         intent.DomainEvents.Count.ShouldBe(raised);
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, 12.10m), false, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, 12.10m), false, null, Now)
             .ShouldBe(NotificationOutcomes.Repeat, "an order is collected once, whatever a second report says");
         intent.CapturedAmount.ShouldBe(amount);
+    }
+
+    [Theory]
+    [InlineData(30.00, 30.00, 1)]
+    [InlineData(29.99, 30.00, 2)]
+    [InlineData(42.10, 50.00, 1)]
+    [InlineData(0.00, 0.00, 1)]
+    public void A_collection_on_delivery_is_short_only_of_the_orders_amended_total(
+        decimal amount,
+        decimal total,
+        int raised)
+    {
+        PaymentIntent intent = DueOnDelivery();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, amount), false, total, Now)
+            .ShouldBe(NotificationOutcomes.Applied);
+
+        intent.CapturedAmount.ShouldBe(amount);
+        intent.DomainEvents.Count.ShouldBe(raised);
+        intent.CaptureFailureReason.ShouldBe(raised == 1 ? null : DeclineReasons.CollectedShort);
     }
 
     [Theory]
@@ -272,7 +292,7 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = DueOnDelivery();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, amount, currency), false, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, amount, currency), false, null, Now)
             .ShouldBe(NotificationOutcomes.Mismatch);
 
         intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
@@ -289,15 +309,15 @@ public class ProviderVerdictTests
         PaymentIntent intent = DueOnDelivery();
         ReportedPayment refused = new(ProviderNotification.Declined, 0m, "EUR", reason);
 
-        ProviderVerdict.Apply(intent, refused, false, Now).ShouldBe(NotificationOutcomes.Applied);
-        ProviderVerdict.Apply(intent, refused, false, Now).ShouldBe(NotificationOutcomes.Repeat);
+        ProviderVerdict.Apply(intent, refused, false, null, Now).ShouldBe(NotificationOutcomes.Applied);
+        ProviderVerdict.Apply(intent, refused, false, null, Now).ShouldBe(NotificationOutcomes.Repeat);
 
         intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
         intent.DomainEvents
             .ShouldHaveSingleItem()
             .ShouldBe(new PaymentCaptureFailedDomainEvent(intent.Id, kept, Now));
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, null, Now)
             .ShouldBe(NotificationOutcomes.Applied);
     }
 
@@ -306,7 +326,7 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = DueOnDelivery();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), true, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), true, null, Now)
             .ShouldBe(NotificationOutcomes.Late);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Captured, "a refund returns what is recorded as taken");
@@ -318,7 +338,7 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = DueOnDelivery();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Declined), true, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Declined), true, null, Now)
             .ShouldBe(NotificationOutcomes.Repeat);
 
         intent.DomainEvents.ShouldBeEmpty();
@@ -329,7 +349,7 @@ public class ProviderVerdictTests
     {
         PaymentIntent intent = DueOnDelivery();
 
-        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised), false, Now)
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Authorised), false, null, Now)
             .ShouldBe(NotificationOutcomes.Conflict);
 
         intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);

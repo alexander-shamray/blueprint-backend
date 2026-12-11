@@ -175,15 +175,18 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         return true;
     }
 
-    /// <summary>Money was collected on delivery: what was due, or less, which is for a person (ADR-271).</summary>
+    /// <summary>Money was collected on delivery: what was due, or less, for a person (ADR-271, ADR-323).</summary>
     /// <remarks>
-    /// ADR-271: the amount is the fact either way. A shortfall is the rest of the capture failing, and money taken
-    /// for a cancelled order is what ADR-241 reports; an earlier refusal stands in the way of neither.
+    /// The amount is the fact either way. A shortfall is the rest of the capture failing, and money taken for a
+    /// cancelled order is what ADR-241 reports; an earlier refusal stands in the way of neither.
     /// </remarks>
-    public bool Collect(decimal amount, bool orderCancelled, DateTimeOffset now)
+    public bool Collect(decimal amount, decimal due, bool orderCancelled, DateTimeOffset now)
     {
         if (amount < 0m || amount > Amount)
-            throw new DomainException("A collection takes no less than nothing and no more than was due.");
+            throw new DomainException("A collection takes no less than nothing and no more than was opened.");
+
+        if (due < 0m || due > Amount)
+            throw new DomainException("What is due on delivery is no less than nothing and no more than was opened.");
 
         if (Status != PaymentIntentStatus.OnDelivery)
             return false;
@@ -192,7 +195,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
 
         if (orderCancelled)
             Raise(new PaymentReportedAfterCancellationDomainEvent(Id, Reference!, now));
-        else if (amount < Amount)
+        else if (amount < due)
             FailCapture(DeclineReasons.CollectedShort, now);
 
         return true;

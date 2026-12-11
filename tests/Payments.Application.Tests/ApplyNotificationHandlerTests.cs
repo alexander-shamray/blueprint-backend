@@ -219,6 +219,24 @@ public class ApplyNotificationHandlerTests
     }
 
     [Fact]
+    public async Task The_amended_total_collected_on_delivery_is_no_shortfall()
+    {
+        // ADR-323: the order came to less after its payment was confirmed due, and the record holds what it came to.
+        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        intent.ConfirmOnDelivery(Reference, Now.AddMinutes(-1)).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        _intents.Seed(intent);
+        _orders.Record = Placed(intent, cancelledAt: null) with { TotalAmount = 30m, Revision = 2 };
+
+        await Apply(Reported(ProviderNotification.Captured, amount: 30m));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.CaptureFailedAt.ShouldBeNull();
+        intent.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentCapturedDomainEvent>();
+        Row().Outcome.ShouldBe(NotificationOutcomes.Applied);
+    }
+
+    [Fact]
     public async Task A_late_payment_delivered_twice_is_flagged_once()
     {
         PaymentIntent cancelled = Cancelled();

@@ -15,10 +15,12 @@ public readonly record struct ReportedPayment(string Kind, decimal Amount, strin
 /// </remarks>
 public static class ProviderVerdict
 {
+    /// <param name="orderTotal">The order record's total, as amended (ADR-322); none where nothing is recorded.</param>
     public static string Apply(
         PaymentIntent intent,
         ReportedPayment reported,
         bool orderCancelled,
+        decimal? orderTotal,
         DateTimeOffset now) =>
         (intent.Status, reported.Kind) switch
         {
@@ -49,12 +51,16 @@ public static class ProviderVerdict
                     ? NotificationOutcomes.Applied
                     : NotificationOutcomes.Conflict,
 
-            // ADR-271: the report is the only word on money collected on delivery, for no more than was due.
-            (PaymentIntentStatus.OnDelivery, ProviderNotification.Captured) when !Collectable(intent, reported) =>
-                NotificationOutcomes.Mismatch,
+            // ADR-271: the report is the only word on money collected on delivery, for no more than was opened.
+            (PaymentIntentStatus.OnDelivery, ProviderNotification.Captured)
+                when !Collectable(intent, reported, Due(intent, orderTotal)) => NotificationOutcomes.Mismatch,
 
             (PaymentIntentStatus.OnDelivery, ProviderNotification.Captured) =>
-                intent.Collect(PaymentAmounts.AtExponent(reported.Amount, intent.Currency), orderCancelled, now)
+                intent.Collect(
+                    PaymentAmounts.AtExponent(reported.Amount, intent.Currency),
+                    Due(intent, orderTotal),
+                    orderCancelled,
+                    now)
                     ? orderCancelled ? NotificationOutcomes.Late : NotificationOutcomes.Applied
                     : NotificationOutcomes.Conflict,
 
@@ -99,8 +105,14 @@ public static class ProviderVerdict
         taken <= PaymentAmounts.AtExponent(intent.Amount, intent.Currency);
 
     // A collection of nothing is a refusal, which is reported as a decline and leaves the payment collectable.
-    private static bool Collectable(PaymentIntent intent, ReportedPayment reported) =>
-        WithinHeld(intent, reported) && (reported.Amount > 0m || intent.Amount == 0m);
+    private static bool Collectable(PaymentIntent intent, ReportedPayment reported, decimal due) =>
+        WithinHeld(intent, reported) && (reported.Amount > 0m || due == 0m);
+
+    // ADR-323: the amended total, as a despatch capture takes it, within what the payment was opened for.
+    private static decimal Due(PaymentIntent intent, decimal? orderTotal) =>
+        orderTotal is { } total
+            ? Math.Min(Math.Max(PaymentAmounts.AtExponent(total, intent.Currency), 0m), intent.Amount)
+            : intent.Amount;
 
     // The currency first: an amount is rounded at its own currency's exponent, and the reported one may be unknown.
     private static bool SameMoney(PaymentIntent intent, ReportedPayment reported) =>

@@ -62,7 +62,7 @@ public sealed class ApplyProviderStatusHandler(
             return Result.Success(await SettleRefundsAsync(intent, command.Answer, ct));
 
         string outcome = command.Answer is { } answer
-            ? Apply(intent, answer, record is { IsCancelled: true }, clock.GetUtcNow())
+            ? Apply(intent, answer, record, clock.GetUtcNow())
             : ReconciliationOutcomes.Unknown;
 
         if (outcome == ReconciliationOutcomes.ReturnOwed && await ReturnFailedAsync(order, ct))
@@ -142,7 +142,11 @@ public sealed class ApplyProviderStatusHandler(
         return outcome;
     }
 
-    private static string Apply(PaymentIntent intent, ProviderPayment answer, bool orderCancelled, DateTimeOffset now)
+    private static string Apply(
+        PaymentIntent intent,
+        ProviderPayment answer,
+        PaymentOrderRecord? record,
+        DateTimeOffset now)
     {
         ReportedPayment? reported = answer.Status switch
         {
@@ -163,7 +167,7 @@ public sealed class ApplyProviderStatusHandler(
         if (reported is not { } report)
             return ReconciliationOutcomes.Conflict;
 
-        return ProviderVerdict.Apply(intent, report, orderCancelled, now) switch
+        return ProviderVerdict.Apply(intent, report, record is { IsCancelled: true }, record?.TotalAmount, now) switch
         {
             NotificationOutcomes.Applied => ReconciliationOutcomes.Settled,
             NotificationOutcomes.Late => ReconciliationOutcomes.Late,
