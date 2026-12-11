@@ -1,4 +1,4 @@
-# ADR-325 — A reservation line may name its location, StockReserved answers where each line is held, and a sweep on one replica republishes a product's level when a batch passes its sellable-until instant (#2497, amending ADR-318)
+# ADR-326 — A reservation line may name its location, StockReserved answers where each line is held, and a sweep on one replica republishes a product's level when a batch passes its sellable-until instant (#2497, amending ADR-318)
 
 **Decision.** `ReserveStock`'s `StockLine` gains an optional `LocationId`, an
 init-only member added under [§9.2](../09-messaging.md)'s additive rule: a line

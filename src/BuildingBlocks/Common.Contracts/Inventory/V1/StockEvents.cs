@@ -11,7 +11,7 @@ public sealed record StockReserved : IIntegrationEvent
 
     public required Guid OrderId { get; init; }
 
-    /// <summary>Each line where it is held; absent on one published before lines were carried (ADR-325).</summary>
+    /// <summary>Each line where it is held; absent on one published before lines were carried (ADR-326).</summary>
     public IReadOnlyList<ReservedLine>? Lines { get; init; }
 }
 

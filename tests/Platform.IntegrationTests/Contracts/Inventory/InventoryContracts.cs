@@ -58,7 +58,7 @@ internal sealed class InventoryContracts : ContractContext
     public override string[] AdditiveMembers =>
     [
         // Absent means the line takes the default allocation, and on an event, published before lines were carried
-        // (ADR-325).
+        // (ADR-326).
         "Common.Contracts.Inventory.V2.StockLine.LocationId",
         "Common.Contracts.Inventory.V1.StockReserved.Lines"
     ];
