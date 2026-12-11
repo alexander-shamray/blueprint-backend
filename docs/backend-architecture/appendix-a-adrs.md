@@ -327,6 +327,7 @@ decision looks wrong.
 | **ADR-318** | [Stock is kept per location and batch, and a line naming no location goes whole to the first enabled location that has every such line (#2497, amending ADR-317)](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md) |
 | **ADR-319** | [A confirmed order is amended to what was packed, within its bounds and the amount held (#2488), amending ADR-315](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md) |
 | **ADR-320** | [A held reservation follows an amended order's revisions, and an increase the ledger cannot cover is kept as a shortfall (#2488), amending ADR-317, ADR-318 and ADR-319](adr/ADR-320-a-held-reservation-follows-an-amended-orders-revisions-and-an-increase-the-ledger-cannot-cover-is-kept-as-a-shortfall-2488.md) |
+| **ADR-321** | [A location is enabled and disabled on a running system, its stock source changes only while nothing there is open, and an external one counts only on recently confirmed figures (#2497, amending ADR-317 and ADR-318)](adr/ADR-321-a-location-is-enabled-and-disabled-its-stock-source-changes-only-while-nothing-there-is-open-2497.md) |
 
 ---
 
