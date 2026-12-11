@@ -663,4 +663,32 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
 
         refused.Number.ShouldBe(1222, "a snapshot would read the location disabled and the mark would pass the batch");
     }
+
+    [Fact]
+    public async Task A_sweep_waits_while_a_passed_batch_is_being_written()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var product = Guid.CreateVersion7();
+        await Seed(product, 0);
+        DateTimeOffset passed = DateTimeOffset.UtcNow.AddMinutes(-1);
+
+        await using AsyncServiceScope writing = fixture.Factory.Services.CreateAsyncScope();
+        InventoryDbContext writer = writing.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        await using IDbContextTransaction held = await writer.Database.BeginTransactionAsync(ct);
+        await writer.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO inventory.StockBatches (ProductId, LocationId, BatchCode, OnHand, SellableUntil)
+            VALUES ({product}, {StockRows.FirstLocation}, N'B9', 3, {passed});
+            """,
+            ct);
+
+        await using AsyncServiceScope sweeping = fixture.Factory.Services.CreateAsyncScope();
+        InventoryDbContext db = sweeping.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        await using IDbContextTransaction tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SET LOCK_TIMEOUT 500;", ct);
+        SqlException refused = await Should.ThrowAsync<SqlException>(() =>
+            sweeping.ServiceProvider.GetRequiredService<IStockLedger>().SweepExpiredAsync(10, ct));
+
+        refused.Number.ShouldBe(1222, "a snapshot would not see the batch and the mark would pass it");
+    }
 }
