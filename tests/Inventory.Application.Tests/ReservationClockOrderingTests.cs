@@ -23,7 +23,7 @@ public sealed class ReservationClockOrderingTests
     {
         var clock = new LockAdvancingClock(BeforeLock, WaitBehindLock);
         var order = OrderId.New();
-        var reserved = Reservation.Reserve(order, [new ReservationLine(ProductId.New(), 1, LocationId.New())], [], BeforeLock);
+        var reserved = Reservation.Reserve(order, Held(), [], BeforeLock);
         var repository = new FakeReservationRepository(reserved, clock);
         var handler = new ReleaseStockHandler(repository, new FakeStockLedger(), clock);
 
@@ -38,7 +38,7 @@ public sealed class ReservationClockOrderingTests
     {
         var clock = new LockAdvancingClock(BeforeLock, WaitBehindLock);
         var order = OrderId.New();
-        var existing = Reservation.Reserve(order, [new ReservationLine(ProductId.New(), 1, LocationId.New())], [], BeforeLock);
+        var existing = Reservation.Reserve(order, Held(), [], BeforeLock);
         var repository = new FakeReservationRepository(existing, clock);
         var handler = new ReserveStockHandler(repository, new FakeStockLedger(), clock);
 
@@ -55,7 +55,7 @@ public sealed class ReservationClockOrderingTests
     {
         var clock = new LockAdvancingClock(BeforeLock, WaitBehindLock);
         var order = OrderId.New();
-        Reservation held = Reservation.Reserve(order, [new ReservationLine(ProductId.New(), 1, LocationId.New())], [], BeforeLock);
+        Reservation held = Reservation.Reserve(order, Held(), [], BeforeLock);
         var repository = new FakeReservationRepository(held, clock);
         var handler = new FulfilReservationHandler(
             repository,
@@ -73,7 +73,7 @@ public sealed class ReservationClockOrderingTests
     {
         var clock = new LockAdvancingClock(BeforeLock, WaitBehindLock);
         var order = OrderId.New();
-        Reservation released = Reservation.Reserve(order, [new ReservationLine(ProductId.New(), 1, LocationId.New())], [], BeforeLock);
+        Reservation released = Reservation.Reserve(order, Held(), [], BeforeLock);
         released.Release([], BeforeLock);
         var repository = new FakeReservationRepository(released, clock);
         var handler = new FulfilReservationHandler(
@@ -110,6 +110,8 @@ public sealed class ReservationClockOrderingTests
         {
         }
     }
+
+    private static ReservationLine[] Held() => [new ReservationLine(ProductId.New(), 1, LocationId.New())];
 
     private sealed class FakeStockLedger : IStockLedger
     {

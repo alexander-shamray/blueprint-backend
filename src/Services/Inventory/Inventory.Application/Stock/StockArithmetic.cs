@@ -9,7 +9,7 @@ public static class StockArithmetic
     /// <summary>Whether the <c>inventory.StockBatches</c> row <c>b</c> may still be sold.</summary>
     public const string Sellable = "(b.SellableUntil IS NULL OR b.SellableUntil > SYSDATETIMEOFFSET())";
 
-    /// <summary>Sellable on hand at the location and product of the <c>inventory.LocationStocks</c> row <c>s</c>.</summary>
+    /// <summary>Sellable on hand at the location and product of the <c>LocationStocks</c> row <c>s</c>.</summary>
     public const string SellableOnHand =
         $"""
         (
