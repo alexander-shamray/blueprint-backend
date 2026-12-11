@@ -330,7 +330,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
                 AND name = 'RowVersion'
                 AND system_type_id = TYPE_ID('timestamp')
             """))
-            .ShouldBe(1, "every aggregate's row carries its version, though §7.3's statements alone write this one");
+            .ShouldBe(1, "every aggregate's row carries its version, though §7.3's statements write this one");
     }
 
     [Fact]
