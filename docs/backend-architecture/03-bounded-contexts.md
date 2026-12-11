@@ -210,8 +210,10 @@ the reference domain
 Payments lets the order go ahead with the event an authorisation publishes,
 marked so that no reader shows an amount as held, and records the money when
 the channel reports it collected. A refusal or a shortfall at the door is a
-review for a person, and moves no order —
-[ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md).
+review for a person, and moves no order; a shortfall is of the order's total
+as amended, up to the amount the payment was opened for —
+[ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md),
+[ADR-323](adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md).
 
 **A cell names a message; it does not say what the message means when there is
 nothing to do.** `ReleaseStock` is where that gap was load-bearing, and it is
