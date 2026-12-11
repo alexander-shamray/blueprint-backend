@@ -124,6 +124,13 @@ a payment is counted once it is an age past its opening, unless a refusal was
 reported or its order was cancelled, and that is also when a silent channel is
 seen.
 
+**Amended by
+[ADR-323](ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)**:
+"the whole amount" in the table above is what is due: the order record's
+amended total, within the amount the payment was opened for. A collection
+below it is the one captured with `collected_short`, and one above it, within
+that amount, is captured, `applied` and logged for a person.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

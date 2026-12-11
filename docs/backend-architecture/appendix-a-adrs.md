@@ -329,6 +329,7 @@ decision looks wrong.
 | **ADR-320** | [A held reservation follows an amended order's revisions, and an increase the ledger cannot cover is kept as a shortfall (#2488), amending ADR-317, ADR-318 and ADR-319](adr/ADR-320-a-held-reservation-follows-an-amended-orders-revisions-and-an-increase-the-ledger-cannot-cover-is-kept-as-a-shortfall-2488.md) |
 | **ADR-321** | [A location is enabled and disabled on a running system, its stock source changes only while nothing there is open, and an external one counts only on recently confirmed figures (#2497, amending ADR-317 and ADR-318)](adr/ADR-321-a-location-is-enabled-and-disabled-its-stock-source-changes-only-while-nothing-there-is-open-2497.md) |
 | **ADR-322** | [Payments takes an amended order's total at its revision, and refunds what a capture keeps above it (#2488), amending ADR-258 and ADR-319](adr/ADR-322-payments-takes-an-amended-orders-total-at-its-revision-and-refunds-what-a-capture-keeps-above-it-2488.md) |
+| **ADR-323** | [A payment collected on delivery is short only of the order's amended total (#2691), amending ADR-271 and narrowing ADR-322's consequence](adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md) |
 
 ---
 
