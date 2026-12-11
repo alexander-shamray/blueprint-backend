@@ -1,6 +1,7 @@
 # Runbooks
 
-One per alert, both ways.
+Every alert has a runbook and every runbook an alert; two alerts share one
+only where `SHARED_RUNBOOKS` in `deploy/observability/check.py` declares it.
 
 [§13.9](../backend-architecture/13-observability.md) is the specification:
 *"Every alert links to a runbook. An alert that fires at 03:00 with no procedure
