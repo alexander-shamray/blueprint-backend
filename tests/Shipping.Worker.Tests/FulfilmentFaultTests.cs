@@ -53,7 +53,7 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
     [Fact]
     public async Task A_carrier_that_is_down_backs_the_row_off_and_keeps_it()
     {
-        Guid order = await ConfirmAsync("SIM-DOWN");
+        Guid order = await PackAsync("SIM-DOWN");
 
         // From the engine's clock and before the pass, since the failure stamps NextAttemptAt from SYSDATETIMEOFFSET().
         DateTimeOffset before = await _steps.DatabaseNowAsync();
@@ -72,7 +72,7 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
     [Fact]
     public async Task A_row_past_the_ladders_cap_waits_the_capped_step_and_no_longer()
     {
-        Guid order = await ConfirmAsync("SIM-DOWN");
+        Guid order = await PackAsync("SIM-DOWN");
         int attemptsBefore = OutboxDispatcher.BackoffAttemptCap + 3;
         await _fixture.SetAttemptsAsync(new ShipmentId(await _steps.ShipmentIdAsync(order)), attemptsBefore);
 
@@ -87,7 +87,7 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
     [Fact]
     public async Task A_backoff_the_database_refuses_is_logged_as_the_backoffs_and_the_pass_still_ends()
     {
-        Guid order = await ConfirmAsync("SIM-DOWN");
+        Guid order = await PackAsync("SIM-DOWN");
         await using IAsyncDisposable refused = await RefuseBackOffAsync("Attempts");
 
         // Unguarded, the backoff's fault escaped the row and ended the pass.
@@ -103,7 +103,7 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
     [Fact]
     public async Task Two_passes_overlapping_claim_one_row_once()
     {
-        Guid order = await ConfirmAsync("050000");
+        Guid order = await PackAsync("050000");
 
         // WireMock.Net journals a request once its response is produced, hence the stall short of the attempt timeout.
         using IDisposable stalled = ServiceFixture.CarrierAnswers(
@@ -131,11 +131,11 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
     public async Task No_log_line_holds_the_address()
     {
         // Two faults on one row, each logged with its exception: the owner's before the address, the carrier's after.
-        Guid faulted = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh with { PostalCode = "SIM-DOWN" });
+        Guid faulted = await _steps.PackAsync(FulfilmentSteps.Kazakh with { PostalCode = "SIM-DOWN" });
         _fixture.Ordering.Fail(StatusCode.Unavailable);
         (await PassAsync()).ShouldBe(0, "the owner's outage fails the row before its address is read");
 
-        await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        await _steps.PackAsync(FulfilmentSteps.Kazakh);
         (await PassAsync()).ShouldBe(1, "the row confirmed second is the one not backed off");
 
         await _steps.ClearBackoffAsync(faulted);
@@ -167,8 +167,8 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
             .RunOnceAsync(TestContext.Current.CancellationToken);
 
     // The postal code is the only part a case varies, and it is what the simulator scripts.
-    private Task<Guid> ConfirmAsync(string postalCode) =>
-        _steps.ConfirmAsync(new DeliveryAddress("1 Abay Avenue", null, "Almaty", postalCode, "KZ"));
+    private Task<Guid> PackAsync(string postalCode) =>
+        _steps.PackAsync(new DeliveryAddress("1 Abay Avenue", null, "Almaty", postalCode, "KZ"));
 
     // FulfilmentClaims.FailSql's wait, the dispatcher's ladder, held at both ends: a unit slipped to minutes or a
     // dropped cap moves the due time past the top, and a dropped step moves it under the bottom.

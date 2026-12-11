@@ -54,25 +54,20 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
         bound.ShouldNotContain("Common.Contracts.Ordering.V2:OrderPacked");
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_packed_order_is_booked_once_whichever_of_its_two_events_arrives_first(bool packedFirst)
+    [Fact]
+    public async Task A_confirmation_books_nothing_and_the_packing_books_the_order()
     {
-        // Both create the shipment until the release after ADR-314's stops the confirmation's doing so (ADR-026).
+        // The confirmation's binding stays and its handler creates nothing, so the step holds the booking (ADR-314).
         Guid order = Guid.CreateVersion7();
         fixture.Ordering.Addresses[order] = FulfilmentSteps.Stub(FulfilmentSteps.Kazakh);
 
-        if (packedFirst)
-        {
-            await _steps.PublishAsync(FulfilmentSteps.Packed(order));
-            await _steps.PublishAsync(FulfilmentSteps.Confirmed(order));
-        }
-        else
-        {
-            await _steps.PublishAsync(FulfilmentSteps.Confirmed(order));
-            await _steps.PublishAsync(FulfilmentSteps.Packed(order));
-        }
+        await _steps.PublishAsync(FulfilmentSteps.Confirmed(order));
+
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM shipping.Shipments WHERE OrderId = {0}",
+            order)).ShouldBe(0);
+
+        await _steps.PublishAsync(FulfilmentSteps.Packed(order));
         await fixture.WaitUntilAttemptDueAsync(order);
 
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
@@ -86,7 +81,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_confirmed_order_is_booked_and_the_address_round_trips_to_the_carrier()
     {
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh);
 
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
 
@@ -105,7 +100,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task An_owner_that_refuses_leaves_the_shipment_pending_until_it_answers()
     {
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh);
 
         // One refusal, not two: a gRPC status is asked once, and a second queued would fail the recovery pass below.
         fixture.Ordering.Fail(StatusCode.PermissionDenied);
@@ -124,7 +119,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task An_order_the_owner_does_not_know_is_unfulfillable_and_is_not_retried()
     {
-        Guid order = await _steps.ConfirmAsync(address: null);
+        Guid order = await _steps.PackAsync(address: null);
 
         await fixture.RunFulfilmentPassAsync();
 
@@ -140,7 +135,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     {
         // The owner has not anonymised the order yet, so it still answers with the subject's address (§11.7).
         Guid customer = Guid.CreateVersion7();
-        Guid order = await ConfirmForAsync(customer);
+        Guid order = await PackForAsync(customer);
         await RecordErasureAsync(customer);
 
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
@@ -156,7 +151,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     {
         // A crash after the save and before the delete leaves this row; the retry finds it and must not book it.
         Guid customer = Guid.CreateVersion7();
-        Guid order = await ConfirmForAsync(customer);
+        Guid order = await PackForAsync(customer);
         await fixture.ExecuteAsync(
             """
             INSERT INTO shipping.DeliveryAddresses (OrderId, CustomerId, Line1, City, PostalCode, Country, FetchedAt)
@@ -179,7 +174,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
         // Open, so the owner may still name the subject: the holder's own row bounds nothing (ADR-092).
         Guid customer = Guid.CreateVersion7();
         await RecordErasureAsync(customer);
-        Guid order = await ConfirmForAsync(customer);
+        Guid order = await PackForAsync(customer);
 
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
 
@@ -193,7 +188,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     {
         // Closed, so the owner had anonymised the subject before the shipment existed to read from it (ADR-139).
         Guid customer = Guid.CreateVersion7();
-        Guid order = await ConfirmAgedForAsync(customer);
+        Guid order = await PackAgedForAsync(customer);
         await RecordErasureAsync(
             customer,
             closedAgo: ShipmentAge + PersonalDataErasure.ClockMargin + TimeSpan.FromHours(1));
@@ -209,7 +204,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     {
         // The margin is what covers the owner's, Shipping's and Privacy's clocks disagreeing (ADR-139).
         Guid customer = Guid.CreateVersion7();
-        Guid order = await ConfirmAgedForAsync(customer);
+        Guid order = await PackAgedForAsync(customer);
         await RecordErasureAsync(
             customer,
             closedAgo: ShipmentAge + PersonalDataErasure.ClockMargin - TimeSpan.FromHours(1));
@@ -226,7 +221,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     {
         // Asked from the shipment's creation, not the pass: a row retried for days still reads the address (ADR-139).
         Guid customer = Guid.CreateVersion7();
-        Guid order = await ConfirmAgedForAsync(customer);
+        Guid order = await PackAgedForAsync(customer);
         await RecordErasureAsync(customer, closedAgo: ShipmentAge - TimeSpan.FromHours(1));
 
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
@@ -242,7 +237,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
         // The customer erased themselves, then ordered again: Ordering stamped the order with the request (ADR-099).
         Guid customer = Guid.CreateVersion7();
         Guid request = await RecordErasureAsync(customer);
-        Guid order = await ConfirmForAsync(customer, [request]);
+        Guid order = await PackForAsync(customer, [request]);
 
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
 
@@ -257,7 +252,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
         // The list skips only the requests it names: a later request for the same customer deletes the shipment.
         Guid customer = Guid.CreateVersion7();
         Guid earlier = await RecordErasureAsync(customer);
-        Guid order = await ConfirmForAsync(customer, [earlier]);
+        Guid order = await PackForAsync(customer, [earlier]);
         await RecordErasureAsync(customer);
 
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
@@ -271,7 +266,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     public async Task An_erasure_recorded_for_another_subject_leaves_the_address_to_be_saved_and_booked()
     {
         // The control for the case above: the same audit table holds a row, and it is not this customer's.
-        Guid order = await ConfirmForAsync(Guid.CreateVersion7());
+        Guid order = await PackForAsync(Guid.CreateVersion7());
         await RecordErasureAsync(Guid.CreateVersion7());
 
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
@@ -283,7 +278,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_shipment_pending_past_its_give_up_age_is_unfulfillable_and_leaves_the_claim_for_good()
     {
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh);
         await _steps.AgeAsync(order, GiveUpAge() + TimeSpan.FromMinutes(1));
 
         (await fixture.RunFulfilmentPassAsync()).ShouldBe(1);
@@ -302,7 +297,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     {
         // The control for the case above: a failing owner and a row a minute
         // short of the age, which backs off rather than ending.
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh);
         await _steps.AgeAsync(order, GiveUpAge() - TimeSpan.FromMinutes(1));
         fixture.Ordering.Fail(StatusCode.PermissionDenied);
 
@@ -315,7 +310,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_carrier_that_refuses_the_address_makes_the_shipment_unfulfillable()
     {
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh with { PostalCode = "SIM-REFUSED" });
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh with { PostalCode = "SIM-REFUSED" });
 
         await fixture.RunFulfilmentPassAsync();
 
@@ -326,7 +321,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_crash_between_the_carriers_answer_and_the_commit_books_once_at_the_carrier()
     {
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh);
         using CommitFault fault = fixture.FailNextCommit();
 
         // Zero rather than a throw: the fault is not transient, so the pass's per-row catch backs the row off.
@@ -350,7 +345,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_lapsed_lease_is_taken_by_another_pass()
     {
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh);
         await fixture.ExecuteAsync(
             "UPDATE shipping.Shipments SET LockedUntil = DATEADD(second, -1, SYSDATETIMEOFFSET()) WHERE OrderId = {0};",
             order);
@@ -385,7 +380,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task Cancel_then_despatch_voids_a_pending_shipment_and_never_books_it()
     {
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh);
 
         await _steps.PublishAsync(FulfilmentSteps.Cancelled(order));
 
@@ -397,13 +392,13 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
-    public async Task Cancel_before_confirm_leaves_a_tombstone_the_confirmation_finds()
+    public async Task Cancel_before_packing_leaves_a_tombstone_the_packing_finds()
     {
         Guid order = Guid.CreateVersion7();
         fixture.Ordering.Addresses[order] = FulfilmentSteps.Stub(FulfilmentSteps.Kazakh);
 
         await _steps.PublishAsync(FulfilmentSteps.Cancelled(order));
-        await _steps.PublishAsync(FulfilmentSteps.Confirmed(order));
+        await _steps.PublishAsync(FulfilmentSteps.Packed(order));
 
         (await _steps.StatusAsync(order)).ShouldBe("Voided");
         (await fixture.ScalarAsync<int>(
@@ -414,7 +409,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_cancellation_of_a_booked_shipment_asks_the_carrier_and_voids_it()
     {
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh);
         await fixture.RunFulfilmentPassAsync();
 
         await _steps.PublishAsync(FulfilmentSteps.Cancelled(order));
@@ -429,7 +424,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task A_carrier_that_says_it_is_too_late_stamps_the_refusal_and_leaves_it_booked()
     {
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh with { PostalCode = "SIM-LATE" });
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh with { PostalCode = "SIM-LATE" });
         await fixture.RunFulfilmentPassAsync();
         await _steps.PublishAsync(FulfilmentSteps.Cancelled(order));
 
@@ -451,7 +446,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     public async Task A_cancellation_unanswered_past_the_give_up_age_is_recorded_as_refused_without_asking_again()
     {
         // ADR-054: the silence is recorded as the refusal, and the age is checked before the carrier is asked.
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh);
         await fixture.RunFulfilmentPassAsync();
         await _steps.PublishAsync(FulfilmentSteps.Cancelled(order));
         ShipmentId id = new(await _steps.ShipmentIdAsync(order));
@@ -492,7 +487,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task Despatch_then_cancel_is_a_no_op_and_the_goods_move()
     {
-        Guid order = await _steps.ConfirmAsync(FulfilmentSteps.Kazakh);
+        Guid order = await _steps.PackAsync(FulfilmentSteps.Kazakh);
         await fixture.RunFulfilmentPassAsync();
         (await DespatchAsync(order)).ShouldBeTrue();
 
@@ -565,7 +560,7 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
             TestContext.Current.CancellationToken);
     }
 
-    private async Task<Guid> ConfirmForAsync(Guid customer, IReadOnlyList<Guid>? erasedUnder = null)
+    private async Task<Guid> PackForAsync(Guid customer, IReadOnlyList<Guid>? erasedUnder = null)
     {
         Guid order = Guid.CreateVersion7();
         DeliveryAddress address = FulfilmentSteps.Kazakh;
@@ -578,17 +573,17 @@ public sealed class ShipmentFulfilmentTests(ServiceFixture fixture) : IAsyncLife
             address.PostalCode,
             address.Country);
 
-        await _steps.PublishAsync(FulfilmentSteps.Confirmed(order, erasedUnder));
+        await _steps.PublishAsync(FulfilmentSteps.Packed(order, erasedUnder));
         await fixture.WaitUntilAttemptDueAsync(order);
 
         return order;
     }
 
-    /// <summary>Confirms an order and moves its shipment's <c>CreatedAt</c> back by <see cref="ShipmentAge"/>, so the
+    /// <summary>Packs an order and moves its shipment's <c>CreatedAt</c> back by <see cref="ShipmentAge"/>, so the
     /// creation and the pass fall more than <see cref="PersonalDataErasure.ClockMargin"/> apart (ADR-139).</summary>
-    private async Task<Guid> ConfirmAgedForAsync(Guid customer)
+    private async Task<Guid> PackAgedForAsync(Guid customer)
     {
-        Guid order = await ConfirmForAsync(customer);
+        Guid order = await PackForAsync(customer);
         await _steps.AgeAsync(order, ShipmentAge);
 
         return order;

@@ -24,15 +24,15 @@ internal sealed class FulfilmentSteps(ServiceFixture fixture)
     public static readonly DeliveryAddress Kazakh =
         new("Абай даңғылы 1, ә ғ қ ң ө ұ ү һ і", "пәтер 12", "Алматы", "050000", "KZ");
 
-    /// <summary>Seeds the stub's address, or none, publishes the confirmation and waits until it is due.</summary>
-    public async Task<Guid> ConfirmAsync(DeliveryAddress? address)
+    /// <summary>Seeds the stub's address, or none, publishes the packing and waits until it is due.</summary>
+    public async Task<Guid> PackAsync(DeliveryAddress? address)
     {
         Guid order = Guid.CreateVersion7();
 
         if (address is not null)
             fixture.Ordering.Addresses[order] = Stub(address);
 
-        await PublishAsync(Confirmed(order));
+        await PublishAsync(Packed(order));
         await fixture.WaitUntilAttemptDueAsync(order);
 
         return order;
@@ -76,9 +76,9 @@ internal sealed class FulfilmentSteps(ServiceFixture fixture)
         Lines = [new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 10m)]
     };
 
-    public static OrderPacked Packed(Guid order) => new()
+    public static OrderPacked Packed(Guid order, IReadOnlyList<Guid>? erasedUnder = null) => new()
     {
-        ErasedUnder = [],
+        ErasedUnder = erasedUnder ?? [],
         MessageId = Guid.CreateVersion7(),
         CorrelationId = order,
         OccurredAt = DateTimeOffset.UtcNow,
