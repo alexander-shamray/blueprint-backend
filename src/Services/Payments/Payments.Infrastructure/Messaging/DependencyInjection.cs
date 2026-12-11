@@ -61,6 +61,7 @@ public static class DependencyInjection
             // §3.2's Consumes column. Registering and binding are two statements and both
             // are needed; a consumer registered and never bound receives nothing.
             x.AddConsumer<IntegrationEventConsumer<OrderPlaced>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderAmended>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
 
             // ADR-257: a dispatched order's payment is captured, beside the saga that finalised on the same event.
@@ -97,8 +98,8 @@ public static class DependencyInjection
                     {
                         Limit(e, ProviderEndpointConcurrency);
 
-                        // A cancellation's void or refund and a dispatch's capture call the provider, so its
-                        // channel's outage holds the message back.
+                        // A cancellation's void or refund, an amendment's refund and a dispatch's capture call the
+                        // provider, so its channel's outage holds the message back.
                         e.UseDelayedRedelivery(ProviderChannelRedelivery.Configure);
 
                         e.UseMessageRetry(r =>
@@ -120,6 +121,7 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderPlaced>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderAmended>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<ShipmentDispatched>>(context);
                     });

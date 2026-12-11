@@ -91,7 +91,7 @@
       "vhost": "/",
       "configure": "^(payments-|privacy-completions$|Common\\.Contracts(\\.(Ordering|Payments|Privacy|Shipping)\\.V1:|\\.Ordering\\.V2:|:)|Payments\\.Infrastructure\\.Messaging:|MassTransit:)",
       "write": "^(payments-|privacy-completions$|Common\\.Contracts(\\.Payments\\.V1:|:)|Payments\\.Infrastructure\\.Messaging:|MassTransit:)",
-      "read": "^(payments-|Common\\.Contracts\\.(Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|Payments\\.Infrastructure\\.Messaging:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Ordering\\.V1:OrderCancelled|Ordering\\.V2:OrderPlaced|Payments\\.V1:(AuthorisePayment|CapturePayment|RefundPayment)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Shipping\\.V1:ShipmentDispatched)--$|Payments\\.Infrastructure\\.Messaging:)))"
+      "read": "^(payments-|Common\\.Contracts\\.(Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|Payments\\.Infrastructure\\.Messaging:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Ordering\\.V1:OrderCancelled|Ordering\\.V2:(OrderAmended|OrderPlaced)|Payments\\.V1:(AuthorisePayment|CapturePayment|RefundPayment)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Shipping\\.V1:ShipmentDispatched)--$|Payments\\.Infrastructure\\.Messaging:)))"
     },
     {
       "user": "shipping-svc",

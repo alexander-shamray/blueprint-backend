@@ -402,6 +402,14 @@ public class RecordOrderCancelledHandlerTests
         public Task<PaymentOrderRecord?> LockAsync(OrderId id, CancellationToken ct) =>
             throw new NotSupportedException("The stamp is this path's lock; it reads no record.");
 
+        public Task RecordAmendedAsync(
+            OrderId id,
+            int revision,
+            decimal total,
+            string currency,
+            CancellationToken ct) =>
+            throw new NotSupportedException("Not exercised on the cancellation path.");
+
         public Task<int> AnonymiseCustomerAsync(Guid subjectId, Guid requestId, CancellationToken ct) =>
             throw new NotSupportedException("Not exercised on the cancellation path.");
 

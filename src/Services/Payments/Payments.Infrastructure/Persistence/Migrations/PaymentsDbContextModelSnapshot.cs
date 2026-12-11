@@ -446,6 +446,9 @@ namespace Payments.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("PlacedAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<int?>("Revision")
+                        .HasColumnType("int");
+
                     b.Property<decimal?>("TotalAmount")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");

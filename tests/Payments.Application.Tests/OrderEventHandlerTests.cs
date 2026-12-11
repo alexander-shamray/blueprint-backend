@@ -2,6 +2,7 @@ using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Payments.Application.Orders.EndErasedOrder;
+using Payments.Application.Orders.RecordOrderAmended;
 using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Orders.RecordOrderPlaced;
 using Payments.Application.Privacy;
@@ -208,5 +209,28 @@ public class OrderEventHandlerTests
             TestContext.Current.CancellationToken);
 
         dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new RecordOrderCancelledCommand(order, Occurred));
+    }
+
+    [Fact]
+    public async Task OrderAmended_records_the_revision_the_total_and_the_currency()
+    {
+        RecordingDispatcher dispatcher = new();
+        Guid order = Guid.CreateVersion7();
+
+        await new OrderAmendedHandler(dispatcher).HandleAsync(
+            new OrderAmended
+            {
+                MessageId = Guid.CreateVersion7(),
+                CorrelationId = order,
+                OccurredAt = Occurred,
+                OrderId = order,
+                Revision = 2,
+                TotalAmount = 39.50m,
+                Currency = "EUR",
+                Lines = [new AmendedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "kg", 1.2m, 1.1m, 35.90m)]
+            },
+            TestContext.Current.CancellationToken);
+
+        dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new RecordOrderAmendedCommand(order, 2, 39.50m, "EUR"));
     }
 }
