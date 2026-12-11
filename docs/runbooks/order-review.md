@@ -1001,14 +1001,24 @@ parcel is now is something only whoever carried it knows. Ask them first.
   whatever the business does, since nothing here returns them to stock, and
   the intent stays `OnDelivery`.
 - **`Captured` with `collected_short`: the customer paid less.**
-  `capturedAmount` is what was collected and `intent.amount` what was due. No
-  sale receipt is due while the two differ. Either return what was collected,
-  as step 2 of `refund_failed` asks for it, and the sale does not stand; or
-  accept the lower sum, and have the receipt for it issued by hand at the
-  fiscal operator. **A balance paid later is not recorded here**: a second
-  collection of one order changes nothing, so keep its record outside.
+  `capturedAmount` is what was collected. What was due is the order's total on
+  Payments' record, `payments.PaymentOrders.TotalAmount`, up to
+  `intent.amount`, or `intent.amount` where there is no record
+  ([ADR-323](../backend-architecture/adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)).
+  No sale receipt is due for a collection below what was due. Either return what
+  was collected, as step 2 of `refund_failed` asks for it, and the sale does
+  not stand; or accept the lower sum, and have the receipt for it issued by
+  hand at the fiscal operator. **A balance paid later is not recorded here**: a
+  second collection of one order changes nothing, so keep its record outside.
 
 Then resolve the row with whichever was done.
+
+**Money collected above the amended total raises no row.** The intent reads
+`Captured`, and `Payments.Api` logs an error, *Order {OrderId} was collected
+{Collected} on delivery, above its amended total {Total}.* The difference
+is a refund a person makes, asked for as step 2 of `refund_failed` does
+([ADR-323](../backend-architecture/adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)),
+and no sale receipt is due until the refund settles.
 
 **More than one of these for a channel in a day is a fault in the
 integration**: authorisations are expiring before despatch, or the channel
