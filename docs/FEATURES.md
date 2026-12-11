@@ -25,8 +25,8 @@ the product does, and each item links to where it lives.
   [Appendix E.4.3](backend-architecture/appendix-e-reference-domain.md#e43-placeorder-and-where-its-prices-come-from)).
 - **Order history and live order status.** A buyer reads their orders from a
   projection the BFF keeps, and follows one order's progress as a server-sent
-  event stream until the goods have left
-  ([`src/BFF/Web.Bff/Orders/`](../src/BFF/Web.Bff/Orders/),
+  event stream that ends when the order is delivered
+  ([`OrderEventStream`](../src/BFF/Web.Bff/Orders/OrderEventStream.cs),
   [ADR-051](backend-architecture/adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)).
 - **Cancel an order**, with stock released and any payment refunded or
   declined as the order's state requires
