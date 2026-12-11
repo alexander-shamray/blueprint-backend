@@ -149,6 +149,10 @@ the number is no longer read only beside a proved mailbox; a proved number is
 a contact alone while a provider is named, and a mail notice for a contact
 with no mailbox ends `no_mailbox`.
 
+**Amended by [ADR-327](ADR-327-an-amended-orders-final-total-is-an-eighth-notice-sent-on-orderpacked-above-revision-zero-2488.md)**:
+an amended order's final total is an eighth order event sent by SMS, its
+text the order's reference alone.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
