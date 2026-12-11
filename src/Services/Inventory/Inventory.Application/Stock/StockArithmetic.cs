@@ -1,8 +1,8 @@
 namespace Inventory.Application.Stock;
 
 /// <summary>
-/// §7.3's arithmetic in SQL, shared by the ledger's statements and the reads so both count one way, and on the
-/// database's clock, which is the one a batch's sellable-until instant is compared with (ADR-318).
+/// ADR-318's arithmetic in SQL, shared by the ledger's statements and the reads so both count one way, and on the
+/// database's clock, which is the one a batch's sellable-until instant is compared with.
 /// </summary>
 public static class StockArithmetic
 {

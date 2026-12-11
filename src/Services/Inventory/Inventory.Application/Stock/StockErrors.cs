@@ -8,7 +8,7 @@ public static class StockErrors
         Error.NotFound("stock.not_found", "No stock record for that product.");
 
     public static readonly Error BelowReserved =
-        Error.Rule("stock.below_reserved", "On-hand stock cannot be below what is reserved.");
+        Error.Rule("stock.below_reserved", "A location cannot be counted to sell less than it has committed.");
 
     // A count left unplaced among several locations could land on any of them (ADR-318).
     public static readonly Error LocationRequired =
