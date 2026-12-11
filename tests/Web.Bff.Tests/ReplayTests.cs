@@ -96,7 +96,7 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
             kept,
             Guid.CreateVersion7());
 
-        // Three rows a replay must not send: two types outside the ten, and one the dispatcher still owns.
+        // Three rows a replay must not send: two types outside the eleven, and one the dispatcher still owns.
         PriceChanged repriced = new()
         {
             MessageId = Guid.CreateVersion7(),

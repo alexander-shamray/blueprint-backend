@@ -58,6 +58,7 @@ public static class DependencyInjection
             // Registering and binding are two statements and both are needed.
             x.AddConsumer<IntegrationEventConsumer<OrderPlaced>>();
             x.AddConsumer<IntegrationEventConsumer<OrderConfirmed>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderAmended>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentAuthorised>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentActionRequired>>();
@@ -107,6 +108,9 @@ public static class DependencyInjection
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderConfirmed>>(
                             context,
                             ByOrder<OrderConfirmed>(byOrder, m => m.OrderId));
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderAmended>>(
+                            context,
+                            ByOrder<OrderAmended>(byOrder, m => m.OrderId));
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(
                             context,
                             ByOrder<OrderCancelled>(byOrder, m => m.OrderId));

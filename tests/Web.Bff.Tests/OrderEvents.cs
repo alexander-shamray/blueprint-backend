@@ -6,7 +6,7 @@ using Common.Contracts.Shipping.V1;
 
 namespace Web.Bff.Tests;
 
-/// <summary>ADR-051's ten events, each with a fresh message id, as their publishers write them.</summary>
+/// <summary>ADR-051's eleven events, each with a fresh message id, as their publishers write them.</summary>
 internal static class OrderEvents
 {
     public const decimal Total = 59.97m;
@@ -55,6 +55,20 @@ internal static class OrderEvents
             Currency = Currency,
             Lines = lines ?? [new ConfirmedLine(Guid.CreateVersion7(), Lamp, "C62", quantity, 19.99m)],
             ErasedUnder = erasedUnder ?? []
+        };
+
+    /// <summary>The order's one line packed to <paramref name="quantity"/>, at the total that gives.</summary>
+    public static OrderAmended Amended(Guid order, DateTimeOffset at, int revision = 1, decimal quantity = 2) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = at,
+            OrderId = order,
+            Revision = revision,
+            TotalAmount = quantity * 19.99m,
+            Currency = Currency,
+            Lines = [new AmendedLine(Guid.CreateVersion7(), Lamp, "C62", 3, quantity, 19.99m)]
         };
 
     public static OrderCancelled Cancelled(

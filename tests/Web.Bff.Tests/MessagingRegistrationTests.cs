@@ -25,6 +25,7 @@ public sealed class MessagingRegistrationTests
     [
         typeof(OrderPlaced),
         typeof(OrderConfirmed),
+        typeof(OrderAmended),
         typeof(OrderCancelled),
         typeof(PaymentAuthorised),
         typeof(PaymentActionRequired),
