@@ -99,6 +99,12 @@ docs/personal-data-incident.md
                              opening on the reporting clock. Outside
                              docs/runbooks/ because no alert can point at
                              it, as ADR-053 places it
+docs/FEATURES.md             what the product does, for a reader outside the
+                             project; each item cites the file, chapter or
+                             ADR that owns it and restates no value
+docs/TECH-STACK.md           the technical profile beside it — languages,
+                             libraries, protocols and practices — citing the
+                             pins rather than repeating them
 docs/commands/               the argument for each long command under
                              .claude/commands/ — why a rule is shaped as it
                              is — read when a command is disputed or edited,
@@ -141,12 +147,6 @@ TODO.md                      optional and gitignored: a link to the user's
                              docs/harness/working-rules.md, Issues and the
                              task list, names the helper that reads and
                              writes it
-FEATURES.md                  what the product does, for a reader outside the
-                             project; each item cites the file, chapter or
-                             ADR that owns it and restates no value
-TECH-STACK.md                the technical profile beside it — languages,
-                             libraries, protocols and practices — citing the
-                             pins rather than repeating them
 global.json                  SDK pin and test runner (§4.4)
 .config/dotnet-tools.json    dotnet-ef, pinned to the EF Core version —
                              `dotnet tool restore` is the whole setup
