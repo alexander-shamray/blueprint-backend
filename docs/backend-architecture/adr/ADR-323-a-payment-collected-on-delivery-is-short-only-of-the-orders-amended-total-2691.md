@@ -36,6 +36,13 @@ compared with the payment's, as the despatch capture does not compare it
 either. ADR-322's consequence that a lower amended total collected on delivery
 reads as collected short no longer holds.
 
+**Amended by
+[ADR-326](ADR-326-a-payment-on-delivery-is-never-due-above-the-amount-it-was-opened-for-2695.md)**:
+"An order amended above the amount it was opened for ... is due only that
+amount on delivery" above names an order that does not occur. Ordering
+refuses an amended total above the amount held, which on such a channel is
+the amount opened for, so the bound and what is due stay as decided here.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -75,6 +75,13 @@ waits.
 total the payment was opened for. An order amended above it is due that total
 on delivery, and a collection of the higher one is a mismatch for a person.
 
+**Amended by
+[ADR-326](ADR-326-a-payment-on-delivery-is-never-due-above-the-amount-it-was-opened-for-2695.md)**:
+no order paid on delivery is amended above that total, since the amount held
+is the total and an amendment is bounded by it, so the note above describes
+a case that does not occur; an overweight line that takes the total above it
+is still the supplement's.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
