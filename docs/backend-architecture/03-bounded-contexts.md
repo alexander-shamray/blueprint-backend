@@ -326,7 +326,8 @@ host's rather than a service's — is built on them.
 **Notifications** is the
 simplest possible service and the last one built, and those two facts are not in
 tension. It contains almost no domain logic, which is what makes it cheap; it
-also publishes nothing and subscribes to eight events owned by other services,
+also publishes nothing and subscribes only to events other services own
+([E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)),
 which is what makes it impossible to exercise before they exist
 ([Appendix C.1](appendix-c-delivery-plan.md#c1-service-build-order)). Simple to write is not the same as ready to build.
 
