@@ -12,7 +12,7 @@ public class AmendReservationValidatorTests
     private readonly AmendReservationValidator _validator = new();
 
     [Fact]
-    public void A_zero_quantity_is_accepted_since_the_line_stays_at_nothing()
+    public void A_zero_quantity_is_accepted()
     {
         _validator
             .TestValidate(new AmendReservationCommand(Guid.CreateVersion7(), 1, [new(ProductId.New(), 0)]))
