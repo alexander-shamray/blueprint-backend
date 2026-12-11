@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Payments.Application.Orders;
 using Payments.Application.Provider;
 using Payments.Application.Refunds;
+using Payments.Application.Refunds.RefundPayment;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 using Payments.Domain.Refunds;
@@ -139,7 +140,7 @@ public sealed class TakeCaptureHandler(
     {
         if (!partialRefund)
         {
-            NotReturned(log, captured.Id.Value, captured.Reference!, "partial_refund_unsupported", null);
+            NotReturned(log, captured.Id.Value, captured.Reference!, RefundErrors.PartialUnsupported.Code, null);
             return;
         }
 
@@ -148,7 +149,7 @@ public sealed class TakeCaptureHandler(
         // Another order's operator refund could hold the id; replaying it here would return someone else's money.
         if (await refunds.GetAsync(id, ct) is not null)
         {
-            NotReturned(log, captured.Id.Value, captured.Reference!, "refund_id_in_use", null);
+            NotReturned(log, captured.Id.Value, captured.Reference!, RefundErrors.IdInUse.Code, null);
             return;
         }
 
