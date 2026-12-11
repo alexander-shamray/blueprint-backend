@@ -73,5 +73,27 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
                         new ValueConverter<LocationId, Guid>(id => id.Value, value => new LocationId(value)));
             });
         builder.Navigation(r => r.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // Kept as long as the row (ADR-048), and each one claimed once by its counter (§13.3, ADR-320).
+        builder.OwnsMany(
+            r => r.Shortfalls,
+            shortfalls =>
+            {
+                shortfalls.ToTable("ReservationShortfalls", "inventory");
+                shortfalls.WithOwner().HasForeignKey("OrderId");
+                shortfalls
+                    .Property(s => s.ProductId)
+                    .HasConversion(id => id.Value, value => new ProductId(value));
+                shortfalls.HasKey(
+                    "OrderId",
+                    nameof(ReservationShortfall.Revision),
+                    nameof(ReservationShortfall.ProductId));
+                shortfalls.Property(s => s.Quantity).IsRequired().HasQuantityPrecision();
+                shortfalls.Property<bool>("Counted").HasDefaultValue(false);
+            });
+        builder
+            .Navigation(r => r.Shortfalls)
+            .HasField("_shortfalls")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

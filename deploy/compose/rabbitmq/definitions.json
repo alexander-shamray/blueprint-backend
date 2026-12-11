@@ -82,9 +82,9 @@
     {
       "user": "inventory-svc",
       "vhost": "/",
-      "configure": "^(inventory-|Common\\.Contracts(\\.(Inventory|Ordering|Shipping)\\.V1:|\\.Inventory\\.V2:|:)|Inventory\\.Infrastructure\\.Messaging:|MassTransit:)",
+      "configure": "^(inventory-|Common\\.Contracts(\\.(Inventory|Ordering|Shipping)\\.V1:|\\.(Inventory|Ordering)\\.V2:|:)|Inventory\\.Infrastructure\\.Messaging:|MassTransit:)",
       "write": "^(inventory-|Common\\.Contracts(\\.Inventory\\.V1:|\\.Inventory\\.V2:|:)|Inventory\\.Infrastructure\\.Messaging:|MassTransit:)",
-      "read": "^(inventory-|Common\\.Contracts\\.(Inventory|Ordering|Shipping)\\.V1:|Common\\.Contracts\\.Inventory\\.V2:|Inventory\\.Infrastructure\\.Messaging:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Inventory\\.V1:ReleaseStock|Inventory\\.V2:ReserveStock|Ordering\\.V1:OrderCancelled|Shipping\\.V1:ShipmentDispatched)--$|Inventory\\.Infrastructure\\.Messaging:)))"
+      "read": "^(inventory-|Common\\.Contracts\\.(Inventory|Ordering|Shipping)\\.V1:|Common\\.Contracts\\.(Inventory|Ordering)\\.V2:|Inventory\\.Infrastructure\\.Messaging:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Inventory\\.V1:ReleaseStock|Inventory\\.V2:ReserveStock|Ordering\\.V1:OrderCancelled|Ordering\\.V2:OrderAmended|Shipping\\.V1:ShipmentDispatched)--$|Inventory\\.Infrastructure\\.Messaging:)))"
     },
     {
       "user": "payments-svc",

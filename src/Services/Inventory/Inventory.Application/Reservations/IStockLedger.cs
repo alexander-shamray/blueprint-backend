@@ -10,6 +10,13 @@ public sealed record LedgerOutcome(
     IReadOnlyList<ReservedLevel> Levels,
     IReadOnlyList<ProductId> Unavailable);
 
+/// <param name="Lines">Each line as the move left it held.</param>
+/// <param name="Shortfalls">Per short line, what it asked for beyond what its location had free.</param>
+public sealed record MoveOutcome(
+    IReadOnlyList<ReservationLine> Lines,
+    IReadOnlyList<ReservationLine> Shortfalls,
+    IReadOnlyList<ReservedLevel> Levels);
+
 /// <summary>§7.3's statements, each under its product's <c>StockItems</c> row lock, taken in ProductId order.</summary>
 public interface IStockLedger
 {
@@ -21,6 +28,15 @@ public interface IStockLedger
 
     /// <summary>Returns each held line to its location with no guard, and the levels after.</summary>
     Task<IReadOnlyList<ReservedLevel>> GiveBackAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct);
+
+    /// <summary>
+    /// Moves each held line to the quantity wanted at its location: a decrease is given back with no guard, and an
+    /// increase takes what is free there, at most what it asks, enabled or not, since the goods are packed (ADR-320).
+    /// </summary>
+    Task<MoveOutcome> MoveAsync(
+        IReadOnlyList<ReservationLine> held,
+        IReadOnlyList<ReservationLine> wanted,
+        CancellationToken ct);
 
     /// <summary>
     /// Ends each held line's commitment and lowers on hand at its location by as much, earliest-expiring sellable

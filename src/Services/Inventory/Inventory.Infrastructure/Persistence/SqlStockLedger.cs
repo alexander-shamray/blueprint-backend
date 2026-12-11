@@ -84,6 +84,25 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
             AND LocationId = @LocationId;
         """;
 
+    // An amendment's increase: what is free at the location, at most the quantity asked, and never below nothing.
+    private static readonly string TakeUpToSql =
+        $"""
+        UPDATE s
+        SET Committed = s.Committed + t.Taken
+        OUTPUT inserted.Committed - deleted.Committed
+        FROM inventory.LocationStocks s
+            CROSS APPLY (SELECT Free = {StockArithmetic.SellableOnHand} - s.Committed) f
+            CROSS APPLY (
+                SELECT Taken = CASE
+                    WHEN f.Free >= @Quantity THEN @Quantity
+                    WHEN f.Free > 0 THEN f.Free
+                    ELSE 0
+                END
+            ) t
+        WHERE s.ProductId = @ProductId
+            AND s.LocationId = @LocationId;
+        """;
+
     private const string FulfilSql =
         """
         UPDATE inventory.LocationStocks
@@ -221,6 +240,59 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         return levels;
     }
 
+    public async Task<MoveOutcome> MoveAsync(
+        IReadOnlyList<ReservationLine> held,
+        IReadOnlyList<ReservationLine> wanted,
+        CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+        Dictionary<ProductId, decimal> before = held.ToDictionary(l => l.ProductId, l => l.Quantity);
+        (ReservationLine Line, decimal Delta)[] moves =
+        [
+            .. wanted
+                .Select(l => (Line: l, Delta: l.Quantity - before.GetValueOrDefault(l.ProductId)))
+                .Where(m => m.Delta != 0)
+                .OrderBy(m => m.Line.ProductId.Value)
+        ];
+
+        foreach ((ReservationLine line, _) in moves)
+            await ExecuteAsync(connection, transaction, LockSql, new { ProductId = line.ProductId.Value }, ct);
+
+        Dictionary<ProductId, ReservationLine> after = wanted.ToDictionary(l => l.ProductId);
+        List<ReservationLine> shortfalls = [];
+        List<ReservedLevel> levels = [];
+        foreach ((ReservationLine line, decimal delta) in moves)
+        {
+            ReservationLine step = line with { Quantity = Math.Abs(delta) };
+            if (delta < 0)
+            {
+                // A held line implies its row, as GiveBackAsync argues.
+                if (await ExecuteAsync(connection, transaction, GiveBackSql, Parameters(step), ct) == 0)
+                {
+                    throw new InvalidOperationException(
+                        $"Product {line.ProductId} has a held line and no stock row at {line.LocationId}.");
+                }
+            }
+            else
+            {
+                // A product new to the order may have no row at the location yet.
+                await ExecuteAsync(connection, transaction, EnsureSql, Parameters(step), ct);
+                decimal taken = await connection.QuerySingleAsync<decimal>(
+                    new CommandDefinition(TakeUpToSql, Parameters(step), transaction, cancellationToken: ct));
+
+                if (taken < delta)
+                {
+                    after[line.ProductId] = line with { Quantity = before.GetValueOrDefault(line.ProductId) + taken };
+                    shortfalls.Add(line with { Quantity = delta - taken });
+                }
+            }
+
+            levels.Add(await LevelAsync(connection, transaction, line.ProductId, ct));
+        }
+
+        return new MoveOutcome([.. wanted.Select(l => after[l.ProductId])], shortfalls, levels);
+    }
+
     public async Task FulfilAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct)
     {
         (DbConnection connection, DbTransaction transaction) = Current();
@@ -282,7 +354,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         IEnumerable<Guid> candidates = await connection.QueryAsync<Guid>(
             new CommandDefinition(EnabledLocationsSql, transaction: transaction, cancellationToken: ct));
 
-        // The first location's shortfall is the answer when none fits: with one location, today's answer.
+        // The first location's unavailable products are the answer when none fits: with one location, today's answer.
         List<ProductId>? firstShort = null;
 
         foreach (LocationId location in candidates.Select(id => new LocationId(id)))

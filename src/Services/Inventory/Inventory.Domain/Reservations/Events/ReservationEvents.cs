@@ -15,3 +15,7 @@ public sealed record StockReleasedDomainEvent(OrderId OrderId, DateTimeOffset Oc
 
 /// <summary>A despatch met a reservation already released, ADR-029's open case; Local lane only (§3.2).</summary>
 public sealed record DespatchedUnreservedDomainEvent(OrderId OrderId, DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <summary>An amendment left a line short of what was packed; Local lane only, for its counter (ADR-320).</summary>
+public sealed record AmendmentShortfallDomainEvent(OrderId OrderId, int Revision, DateTimeOffset OccurredAt)
+    : IDomainEvent;
