@@ -148,6 +148,29 @@ public class TakeCaptureHandlerTests
     }
 
     [Fact]
+    public async Task A_whole_hold_capture_does_not_replay_a_refund_another_order_holds_under_the_amendments_id()
+    {
+        PaymentIntent intent = Authorised();
+        _orders.Record = _orders.Record! with { TotalAmount = 39.60m, Revision = 1 };
+        _provider.PartialCapture = false;
+        _refunds.Seed(
+            Refund.Requested(
+                new RefundId(RefundRequest.AmendmentRefundId(_order.Value, 1)),
+                OrderId.New(),
+                "psp_9",
+                1m,
+                "EUR",
+                "goodwill",
+                Now));
+
+        (await CaptureAsync()).IsSuccess.ShouldBeTrue();
+
+        intent.CapturedAmount.ShouldBe(42.10m);
+        _provider.Refunds.ShouldBeEmpty();
+        _refunds.Added.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_dispatch_after_an_amendment_captures_the_amended_total_where_the_channel_takes_part()
     {
         PaymentIntent intent = Authorised();

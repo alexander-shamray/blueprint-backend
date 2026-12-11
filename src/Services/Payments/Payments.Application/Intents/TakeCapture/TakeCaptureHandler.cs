@@ -144,6 +144,14 @@ public sealed class TakeCaptureHandler(
         }
 
         RefundId id = new(RefundRequest.AmendmentRefundId(captured.Id.Value, revision));
+
+        // Another order's operator refund could hold the id; replaying it here would return someone else's money.
+        if (await refunds.GetAsync(id, ct) is not null)
+        {
+            NotReturned(log, captured.Id.Value, captured.Reference!, "refund_id_in_use", null);
+            return;
+        }
+
         Refund refund = Refund.Requested(
             id,
             captured.Id,

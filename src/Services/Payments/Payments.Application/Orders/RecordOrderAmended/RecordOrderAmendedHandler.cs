@@ -83,6 +83,13 @@ public sealed class RecordOrderAmendedHandler(
     {
         RefundId id = new(RefundRequest.AmendmentRefundId(captured.Id.Value, revision));
 
+        // Another order's operator refund could hold the id; replaying it here would return someone else's money.
+        if (await refunds.GetAsync(id, ct) is not null)
+        {
+            NotReturned(log, captured.Id.Value, revision, RefundErrors.IdInUse.Code, null);
+            return Result.Success();
+        }
+
         IPaymentProvider provider = channels.For(captured.Channel);
 
         if (owed < taken && !(await provider.CapabilitiesAsync(ct)).PartialRefund)

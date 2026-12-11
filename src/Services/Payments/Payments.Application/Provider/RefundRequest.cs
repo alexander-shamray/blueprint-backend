@@ -31,9 +31,28 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
         return new Guid(bytes);
     }
 
+    /// <summary>Whether an id is the one <see cref="AmendmentRefundId"/> gives the order at some revision.</summary>
+    /// <remarks>ADR-322: the mask undoes itself, and only the four bytes the revision is folded into differ.</remarks>
+    public static bool IsAmendmentRefundOf(Guid refundId, Guid orderId)
+    {
+        Span<byte> unmasked = stackalloc byte[16];
+        Masked(refundId, AmendmentMask).TryWriteBytes(unmasked);
+        Span<byte> order = stackalloc byte[16];
+        orderId.TryWriteBytes(order);
+
+        for (int i = 0; i < 12; i++)
+        {
+            if (unmasked[i] != order[i])
+                return false;
+        }
+
+        return true;
+    }
+
     /// <summary>The orders whose own refund or void an id would stand for, were any of them a payment's.</summary>
     /// <remarks>ADR-258: a mask undoes itself and a void is keyed by its order, so the id is tried as each. An
-    /// amendment's id is not among them, since its revision cannot be read back (ADR-322).</remarks>
+    /// amendment's id is not among them, since its revision cannot be read back; see
+    /// <see cref="IsAmendmentRefundOf"/> (ADR-322).</remarks>
     public static IReadOnlyList<Guid> OrdersReserving(Guid refundId) =>
     [
         refundId,
