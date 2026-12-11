@@ -5,6 +5,9 @@ A reference architecture for ASP.NET Core microservices using DDD, CQRS and TDD.
 **[→ Read the blueprint](docs/backend-architecture/README.md)** ·
 [Delivery roadmap](docs/roadmap.md)
 
+**[→ What it does: the feature catalogue](FEATURES.md)** ·
+[The tech stack](TECH-STACK.md)
+
 | | |
 |---|---|
 | **Status** | Reference blueprint — adapt, don't copy wholesale. The C# solution it specifies is built in this repository ([delivery plan](docs/backend-architecture/appendix-c-delivery-plan.md)) |
