@@ -19,7 +19,9 @@ public static class StockEndpoints
                 "/{productId:guid}",
                 async (Guid productId, SetOnHandRequest request, IDispatcher dispatcher, CancellationToken ct) =>
                 {
-                    Result result = await dispatcher.SendAsync(new SetOnHandCommand(productId, request.OnHand), ct);
+                    Result result = await dispatcher.SendAsync(
+                        new SetOnHandCommand(productId, request.OnHand, request.LocationId),
+                        ct);
 
                     return result.ToHttpResult();
                 })
@@ -44,4 +46,4 @@ public static class StockEndpoints
 }
 
 // int? for the reason SetOnHandCommand gives: `{}` must be a 400, not a reset.
-public sealed record SetOnHandRequest(int? OnHand);
+public sealed record SetOnHandRequest(int? OnHand, Guid? LocationId = null);

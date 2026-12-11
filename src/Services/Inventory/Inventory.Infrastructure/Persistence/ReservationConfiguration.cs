@@ -1,10 +1,12 @@
 using System.Text.Json;
 using Common.Infrastructure.Persistence;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Inventory.Infrastructure.Persistence;
 
@@ -65,6 +67,9 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
                     .HasConversion(id => id.Value, value => new ProductId(value));
                 lines.HasKey("OrderId", nameof(ReservationLine.ProductId));
                 lines.Property(l => l.Quantity).IsRequired().HasQuantityPrecision();
+                lines
+                    .Property(l => l.LocationId)
+                    .HasConversion(new ValueConverter<LocationId, Guid>(id => id.Value, value => new LocationId(value)));
             });
         builder.Navigation(r => r.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
     }

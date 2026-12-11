@@ -1,4 +1,5 @@
 using Common.Domain;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Reservations.Events;
 using Inventory.Domain.Stock;
@@ -14,7 +15,9 @@ public class ReservationTests
     private static readonly ProductId A = new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001"));
     private static readonly ProductId B = new(Guid.Parse("bbbbbbbb-0000-0000-0000-000000000002"));
 
-    private static IReadOnlyList<ReservationLine> Lines() => [new(A, 2), new(B, 1)];
+    private static readonly LocationId Here = new(Guid.Parse("cccccccc-0000-0000-0000-000000000003"));
+
+    private static IReadOnlyList<ReservationLine> Lines() => [new(A, 2, Here), new(B, 1, Here)];
 
     private static IReadOnlyList<ReservedLevel> Levels() => [new(A, 8, Now), new(B, 0, Now.AddTicks(1))];
 
@@ -125,7 +128,24 @@ public class ReservationTests
     {
         Should.Throw<DomainException>(() => Reservation.Reserve(OrderId.New(), [], [], Now));
         Should.Throw<DomainException>(() =>
-            Reservation.Reserve(OrderId.New(), [new(A, 1), new(A, 1)], [new(A, 1, Now)], Now));
+            Reservation.Reserve(OrderId.New(), [new(A, 1, Here), new(A, 1, Here)], [new(A, 1, Now)], Now));
+    }
+
+    [Fact]
+    public void Reserve_refuses_a_line_held_nowhere()
+    {
+        DomainException thrown = Should.Throw<DomainException>(() =>
+            Reservation.Reserve(OrderId.New(), [new(A, 1, Here), new(B, 1)], [new(A, 1, Now)], Now));
+
+        thrown.Message.ShouldBe("A reserved line is held at a location.");
+    }
+
+    [Fact]
+    public void Fail_keeps_lines_that_no_location_took()
+    {
+        Reservation reservation = Reservation.Fail(OrderId.New(), [new(A, 1), new(B, 1)], [B], Now);
+
+        reservation.Lines.ShouldAllBe(l => l.LocationId == null);
     }
 
     [Fact]

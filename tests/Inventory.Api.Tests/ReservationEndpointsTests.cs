@@ -154,7 +154,7 @@ public sealed class ReservationEndpointsTests(ServiceFixture fixture) : IAsyncLi
         await EventuallyStatus(held, "Reserved");
         await SendAsync(new ReleaseStock(held));
         await EventuallyStatus(held, "Released");
-        await fixture.ExecuteAsync("UPDATE inventory.StockItems SET Available = 1 WHERE ProductId = {0}", product);
+        await StockRows.SetOnHandAsync(fixture, product, 1);
 
         HttpResponseMessage shortage = await ReinstateAsync(client, held);
         shortage.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);

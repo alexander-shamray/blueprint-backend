@@ -29,9 +29,9 @@ public sealed class LocationEndpointsTests(ServiceFixture fixture) : IAsyncLifet
         Guid south = await CreateAsync(client, "WH-SOUTH", "South", 2);
         Guid north = await CreateAsync(client, "WH-NORTH", "North", 1);
 
-        LocationDto[] listed = await ListAsync(client);
-        listed.Select(l => l.LocationId).ShouldBe([north, south]);
-        listed[0].ShouldBe(new LocationDto(north, "WH-NORTH", "North", 1, Enabled: false));
+        LocationDto[] listed = await ListAllAsync(client);
+        listed.Select(l => l.LocationId).ShouldBe([StockRows.FirstLocation, north, south]);
+        listed[1].ShouldBe(new LocationDto(north, "WH-NORTH", "North", 1, Enabled: false));
         (await fixture.OutboxAsync()).ShouldBeEmpty("a location raises nothing, since no other context reads it");
     }
 
@@ -123,6 +123,10 @@ public sealed class LocationEndpointsTests(ServiceFixture fixture) : IAsyncLifet
         return await response.Content.ReadFromJsonAsync<Guid>(Ct);
     }
 
+    // The first location every reset puts back is left out, so each test reads what it made.
     private static async Task<LocationDto[]> ListAsync(HttpClient client) =>
+        [.. (await ListAllAsync(client)).Where(l => l.LocationId != StockRows.FirstLocation)];
+
+    private static async Task<LocationDto[]> ListAllAsync(HttpClient client) =>
         (await client.GetFromJsonAsync<LocationDto[]>(Route, Ct))!;
 }
