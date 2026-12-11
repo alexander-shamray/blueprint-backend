@@ -175,10 +175,10 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         return true;
     }
 
-    /// <summary>Money was collected on delivery: what was due, or less, for a person (ADR-271, ADR-323).</summary>
+    /// <summary>Money was collected on delivery, up to the amount opened; less than is due is for a person.</summary>
     /// <remarks>
-    /// The amount is the fact either way. A shortfall is the rest of the capture failing, and money taken for a
-    /// cancelled order is what ADR-241 reports; an earlier refusal stands in the way of neither.
+    /// ADR-271, ADR-323: the amount is the fact either way. A shortfall is the rest of the capture failing, and
+    /// money taken for a cancelled order is what ADR-241 reports; an earlier refusal stands in the way of neither.
     /// </remarks>
     public bool Collect(decimal amount, decimal due, bool orderCancelled, DateTimeOffset now)
     {
