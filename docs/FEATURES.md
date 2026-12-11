@@ -57,8 +57,9 @@ the product does, and each item links to where it lives.
 ## Selling and catalogue management
 
 - **Draft, publish and withdraw a product.** A seller creates a draft, sets
-  its name, text, attributes, category, price and external identifiers,
-  publishes it, reads their own list, and withdraws it for good
+  its name, text, attributes, category, price, external identifiers and the
+  shortest shelf life a unit may ship with, publishes it, reads their own
+  list, and withdraws it for good
   ([`ProductEndpoints`](../src/Services/Catalog/Catalog.Api/Endpoints/ProductEndpoints.cs),
   [ADR-074](backend-architecture/adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)).
 - **Product images by direct upload.** The BFF issues a pre-signed URL and
@@ -77,8 +78,8 @@ the product does, and each item links to where it lives.
   shipped, compensating on failure and giving up on each wait at a timeout
   ([Appendix E.5.3](backend-architecture/appendix-e-reference-domain.md#e53-the-fulfilment-saga)).
 - **Stock by location and batch.** Inventory administrators create and
-  enable locations, set where stock comes from and the shortest shelf life
-  a line may ship with, and release or reinstate a reservation
+  enable locations, rank them, set where stock comes from, and release or
+  reinstate a reservation
   ([`src/Services/Inventory/Inventory.Api/Endpoints/`](../src/Services/Inventory/Inventory.Api/Endpoints/),
   [ADR-317](backend-architecture/adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md),
   [ADR-318](backend-architecture/adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)).
