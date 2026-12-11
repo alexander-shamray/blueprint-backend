@@ -34,6 +34,22 @@ internal sealed class LockingOrderStore : IPaymentOrderStore
     public Task RecordCancelledAsync(OrderId id, DateTimeOffset cancelledAt, CancellationToken ct) =>
         throw new NotSupportedException("Not exercised on the authorise path.");
 
+    /// <summary>Each amendment written, in order; the record takes its total and revision as the table would.</summary>
+    public List<(int Revision, decimal Total)> Amended { get; } = [];
+
+    public Task RecordAmendedAsync(OrderId id, int revision, decimal total, string currency, CancellationToken ct)
+    {
+        Amended.Add((revision, total));
+        PaymentOrderRecord before = Record ?? new PaymentOrderRecord(id, null, null, currency, null, null);
+        Record = before with
+        {
+            AuthorisationAmount = before.AuthorisationAmount ?? before.TotalAmount,
+            TotalAmount = total,
+            Revision = revision
+        };
+        return Task.CompletedTask;
+    }
+
     public Task<int> AnonymiseCustomerAsync(Guid subjectId, Guid requestId, CancellationToken ct) =>
         throw new NotSupportedException("Not exercised on the authorise path.");
 

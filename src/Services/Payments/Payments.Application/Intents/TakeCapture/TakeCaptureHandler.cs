@@ -2,8 +2,10 @@ using Common.Application;
 using Microsoft.Extensions.Logging;
 using Payments.Application.Orders;
 using Payments.Application.Provider;
+using Payments.Application.Refunds;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
 
 namespace Payments.Application.Intents.TakeCapture;
 
@@ -15,6 +17,7 @@ namespace Payments.Application.Intents.TakeCapture;
 public sealed class TakeCaptureHandler(
     IPaymentOrderStore orders,
     IPaymentIntentRepository intents,
+    IRefundRepository refunds,
     IPaymentChannels channels,
     TimeProvider clock,
     ILogger<TakeCaptureHandler> log)
@@ -33,6 +36,14 @@ public sealed class TakeCaptureHandler(
             LogLevel.Error,
             new EventId(2, nameof(NotCaptured)),
             "The capture for order {OrderId} of payment {Reference} failed: {Reason}.");
+
+    // An error: the whole hold was taken for an amended order and the difference is not going back (ADR-322).
+    private static readonly Action<ILogger, Guid, string, string, Exception?> NotReturned =
+        LoggerMessage.Define<Guid, string, string>(
+            LogLevel.Error,
+            new EventId(3, nameof(NotReturned)),
+            "Order {OrderId} was amended below its hold, captured whole as {Reference}, and the difference was " +
+            "not refunded: {Reason}.");
 
     public async Task<Result<CaptureOutcome>> HandleAsync(TakeCaptureCommand command, CancellationToken ct)
     {
@@ -84,11 +95,21 @@ public sealed class TakeCaptureHandler(
         IPaymentProvider provider = channels.For(intent.Channel);
 
         // Asked only for a lower amount, so a capture of everything held costs one call.
-        if (amount < intent.Amount && !(await provider.CapabilitiesAsync(ct)).PartialCapture)
-            return Result.Failure<CaptureOutcome>(CaptureErrors.PartialUnsupported);
+        ProviderCapabilities? can = amount < intent.Amount ? await provider.CapabilitiesAsync(ct) : null;
+
+        // ADR-322: a despatch after an amendment takes the whole hold where the channel takes no part, and the
+        // difference goes back as the amendment's refund; an amount a caller asks for is refused as it was.
+        decimal taking = amount;
+        if (can is { PartialCapture: false })
+        {
+            if (command.Amount is not null)
+                return Result.Failure<CaptureOutcome>(CaptureErrors.PartialUnsupported);
+
+            taking = intent.Amount;
+        }
 
         CaptureResult answer = await provider.CaptureAsync(
-            new CaptureRequest(order.Value, intent.Reference!, amount, intent.Currency),
+            new CaptureRequest(order.Value, intent.Reference!, taking, intent.Currency),
             ct);
 
         if (answer is CaptureResult.Declined declined)
@@ -99,10 +120,48 @@ public sealed class TakeCaptureHandler(
             return Ended(intent, CaptureOutcome.Declined);
         }
 
-        if (intent.Capture(amount, now))
+        if (intent.Capture(taking, now))
             Captured(log, order.Value, intent.Reference!, null);
 
+        if (taking > amount)
+            await ReturnAmendedAsync(intent, record?.Revision ?? 0, taking - amount, can!.PartialRefund, now, ct);
+
         return Ended(intent, CaptureOutcome.Captured);
+    }
+
+    private async Task ReturnAmendedAsync(
+        PaymentIntent captured,
+        int revision,
+        decimal owed,
+        bool partialRefund,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        if (!partialRefund)
+        {
+            NotReturned(log, captured.Id.Value, captured.Reference!, "partial_refund_unsupported", null);
+            return;
+        }
+
+        RefundId id = new(RefundRequest.AmendmentRefundId(captured.Id.Value, revision));
+        Refund refund = Refund.Requested(
+            id,
+            captured.Id,
+            captured.Reference!,
+            owed,
+            captured.Currency,
+            DeclineReasons.OrderAmended,
+            now);
+
+        RefundResult answer = await channels.For(captured.Channel).RefundAsync(
+            new RefundRequest(id.Value, captured.Reference!, owed, captured.Currency, DeclineReasons.OrderAmended),
+            ct);
+
+        refunds.Add(refund);
+        RefundAnswers.Record(refund, answer, captured, now);
+
+        if (refund.Status == RefundStatus.Failed)
+            NotReturned(log, captured.Id.Value, captured.Reference!, refund.FailureReason!, null);
     }
 
     private static Result<CaptureOutcome> Ended(PaymentIntent intent, string outcome) =>

@@ -36,6 +36,25 @@ public sealed class PaymentsEventEndpointTests(ServiceFixture fixture) : IAsyncL
     }
 
     [Fact]
+    public async Task OrderAmended_over_the_queue_replaces_the_total_at_its_revision()
+    {
+        // ADR-322; also the proof that payments-svc may declare and read the event's exchange and fault queue.
+        Guid order = Guid.CreateVersion7();
+        await PublishAsync(Placed(order));
+
+        await PublishAsync(Amended(order, revision: 1, total: 39.60m));
+
+        (await fixture.ScalarAsync<decimal>(
+            "SELECT Value = TotalAmount FROM payments.PaymentOrders WHERE OrderId = {0}",
+            order))
+            .ShouldBe(39.60m);
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = Revision FROM payments.PaymentOrders WHERE OrderId = {0}",
+            order))
+            .ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_cancellation_before_its_placement_leaves_a_tombstone_the_placement_completes()
     {
         Guid order = Guid.CreateVersion7();
@@ -144,6 +163,18 @@ public sealed class PaymentsEventEndpointTests(ServiceFixture fixture) : IAsyncL
         Currency = "EUR",
         Lines = [new PlacedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, total)],
         ErasedUnder = []
+    };
+
+    private static OrderAmended Amended(Guid order, int revision, decimal total) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = order,
+        OccurredAt = DateTimeOffset.UtcNow,
+        OrderId = order,
+        Revision = revision,
+        TotalAmount = total,
+        Currency = "EUR",
+        Lines = [new AmendedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1, 1, total)]
     };
 
     private static OrderCancelled Cancelled(Guid order) => new()

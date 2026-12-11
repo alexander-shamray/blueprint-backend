@@ -42,6 +42,14 @@ public sealed class ObservedOrderStore
             CancellationToken ct) =>
             inner.RecordPlacedAsync(id, customerId, total, authorisationAmount, currency, placedAt, erasedUnder, ct);
 
+        public Task RecordAmendedAsync(
+            OrderId id,
+            int revision,
+            decimal total,
+            string currency,
+            CancellationToken ct) =>
+            inner.RecordAmendedAsync(id, revision, total, currency, ct);
+
         public Task RecordCancelledAsync(OrderId id, DateTimeOffset cancelledAt, CancellationToken ct)
         {
             Signal(observer._stamping, id.Value).TrySetResult();

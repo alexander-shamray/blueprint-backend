@@ -122,6 +122,7 @@ public class MessagingRegistrationTests
         Type[] consumers =
         [
             typeof(IntegrationEventConsumer<OrderPlaced>),
+            typeof(IntegrationEventConsumer<OrderAmended>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
             typeof(IntegrationEventConsumer<ShipmentDispatched>),
             typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),
