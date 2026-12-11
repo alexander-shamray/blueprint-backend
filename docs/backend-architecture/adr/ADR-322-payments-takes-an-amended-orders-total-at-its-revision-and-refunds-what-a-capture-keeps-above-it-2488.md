@@ -81,6 +81,15 @@ for, so a lower amended total collected on delivery reads as collected short"
 above no longer holds. A collection on delivery is compared with the record's
 total, within that amount.
 
+**Amended by
+[ADR-324](ADR-324-an-amendments-refund-id-is-an-hmac-of-its-revision-under-a-key-each-payment-draws-2693.md)**:
+"under `RefundRequest.AmendmentRefundId`: the order's id under a fourth mask
+with the revision folded into its last four bytes", the refusal of an id
+`RefundRequest.IsAmendmentRefundOf` its own order, and the consequence of an
+operator refunding another order under an amendment's id no longer hold. The
+id is an HMAC of the revision under a key each payment draws, which no caller
+can compute, so `RefundPayment` reserves no amendment's id.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
