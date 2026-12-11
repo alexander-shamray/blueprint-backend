@@ -23,8 +23,9 @@ So, in order of preference:
    would only drop it, and the report counts it instead. A row
    processed after the run began is live traffic and is not sent either. A row
    whose inbox entry retention has purged is sent again, harmlessly, as the
-   projection's writes are set-once. Nothing is deleted. This is the answer to
-   a gap: an order stuck as unattributed, a missing despatch.
+   projection's writes are set-once or take only a higher revision. Nothing is
+   deleted. This is the answer to a gap: an order stuck as unattributed, a
+   missing despatch.
 2. **Rebuild** — run with `--reset`. The projection's order rows, their lines
    and the queue's inbox rows are deleted in one transaction, then the window
    is replayed. This is the answer to a projection that is *wrong*, not one
@@ -101,8 +102,8 @@ and whichever copy arrives second the inbox drops as a duplicate.
 The BFF must be running for a repair: the tool only sends, and the BFF's own
 consumers apply what it sends, through the same handlers and the same inbox as
 live traffic. Live events arriving during a repair are harmless — the
-projection never overwrites an order's fact, and a product's name only
-with a later publication or rename
+projection overwrites an order's fact only with a higher revision of it, and
+a product's name only with a later publication or rename
 ([E.6.10](../../docs/backend-architecture/appendix-e-reference-domain.md#e610-the-buyers-order-read)) — so a repair
 needs no maintenance window.
 
