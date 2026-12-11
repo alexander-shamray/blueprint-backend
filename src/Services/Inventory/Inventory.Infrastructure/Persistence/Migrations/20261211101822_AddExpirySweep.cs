@@ -4,7 +4,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations;
 
 /// <summary>
 /// The row saying how far the expiry sweep has gone, which its first pass adds, and the seek its passes make over the
-/// batches that will stop being sellable (ADR-325).
+/// batches that will stop being sellable (ADR-326).
 /// </summary>
 public partial class AddExpirySweep : Migration
 {

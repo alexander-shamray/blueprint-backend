@@ -114,7 +114,7 @@ public static class DependencyInjection
         // After the bus, since hosted services stop in reverse and the dispatcher drains into a live transport.
         services.AddHostedService<OutboxDispatcher>();
 
-        // ADR-325's expiry sweep; its rows go through the outbox, so a stop between them loses nothing.
+        // ADR-326's expiry sweep; its rows go through the outbox, so a stop between them loses nothing.
         services.AddHostedService<ExpirySweepService>();
 
         // §9.4's, §9.5's and §8.5's retention. Last, so first stopped: an interrupted purge loses nothing.

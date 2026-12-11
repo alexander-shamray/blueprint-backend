@@ -19,7 +19,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     /// <summary>The places stock is kept (ADR-317).</summary>
     public DbSet<Location> Locations => Set<Location>();
 
-    /// <summary>How far the expiry sweep has gone (ADR-325); only SQL reaches it, so this states the model.</summary>
+    /// <summary>How far the expiry sweep has gone (ADR-326); only SQL reaches it, so this states the model.</summary>
     internal DbSet<ExpirySweep> ExpirySweeps => Set<ExpirySweep>();
 
     /// <summary>§9.4's outbox, on this context so the row enlists in the aggregate's transaction.</summary>

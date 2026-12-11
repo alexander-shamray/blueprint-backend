@@ -2206,7 +2206,7 @@ public sealed record ReserveStock(Guid OrderId, IReadOnlyList<StockLine> Lines);
 // not have to change because Ordering versioned an event (§9.1).
 public sealed record StockLine(Guid ProductId, decimal Quantity)
 {
-    // Added to a live contract, so init-only and optional (ADR-325).
+    // Added to a live contract, so init-only and optional (ADR-326).
     public Guid? LocationId { get; init; }
 }
 ```
