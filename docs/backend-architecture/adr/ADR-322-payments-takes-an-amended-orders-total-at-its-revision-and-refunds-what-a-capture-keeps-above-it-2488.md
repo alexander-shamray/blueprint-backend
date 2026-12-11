@@ -30,8 +30,9 @@ each revision has an id of its own and a retried unit replays it. The refund
 goes through ADR-258's lifecycle and publishes `PaymentRefunded` when it
 succeeds and `PaymentRefundFailed` when it fails. A channel that returns
 only the whole amount is not asked, and that is logged as an error naming
-the order, as is the refused refund. A higher total is logged as an error naming the order and the
-code `amended_above_capture`, and nothing is taken or published. A cancelled
+the order, as is the refused refund. A higher total is logged as an error
+naming the order and the code `amended_above_capture`, and nothing is taken
+or published. A cancelled
 order's record takes the total and returns nothing more, since the
 cancellation returned what was taken. This amends
 [ADR-319](ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)'s

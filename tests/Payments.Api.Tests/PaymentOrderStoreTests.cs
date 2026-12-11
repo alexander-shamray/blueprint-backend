@@ -94,9 +94,10 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
     {
         // ADR-315's reader takes the total where the column is null; an amendment must not move what it reads.
         OrderId order = OrderId.New();
+        Guid customer = Guid.CreateVersion7();
         await InTransaction(s =>
             s.RecordPlacedAsync(
-                order, Guid.CreateVersion7(), 25.50m, 25.50m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+                order, customer, 25.50m, 25.50m, "EUR", Placed, [], TestContext.Current.CancellationToken));
         await fixture.ExecuteAsync(
             "UPDATE payments.PaymentOrders SET AuthorisationAmount = NULL WHERE OrderId = {0}",
             order.Value);
