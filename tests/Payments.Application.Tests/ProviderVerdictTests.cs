@@ -288,6 +288,7 @@ public class ProviderVerdictTests
     [InlineData(42.11, "EUR")]
     [InlineData(42.10, "USD")]
     [InlineData(0.00, "EUR")]
+    [InlineData(0.004, "EUR")]
     public void A_collection_that_is_not_of_this_payments_money_moves_nothing(decimal amount, string currency)
     {
         PaymentIntent intent = DueOnDelivery();
