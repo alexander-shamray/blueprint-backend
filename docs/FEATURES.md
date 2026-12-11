@@ -38,10 +38,11 @@ the product does, and each item links to where it lives.
 - **Saved delivery addresses**
   ([`SavedAddressEndpoints`](../src/BFF/Web.Bff/Endpoints/SavedAddressEndpoints.cs),
   [ADR-107](backend-architecture/adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)).
-- **Notifications by mail, SMS and push**, as an order is placed, confirmed,
-  packed, shipped, delivered, cancelled or refunded, with a preference per
-  topic and channel and push devices registered per installation
-  ([`PreferenceEndpoints`](../src/BFF/Web.Bff/Endpoints/PreferenceEndpoints.cs),
+- **Notifications by mail, SMS and push** on each order event
+  `ConsentVocabulary.ServiceTopics` names, with a preference per topic and
+  channel and push devices registered per installation
+  ([`ConsentVocabulary`](../src/Services/Notifications/Notifications.Application/Preferences/ConsentVocabulary.cs),
+  [`PreferenceEndpoints`](../src/BFF/Web.Bff/Endpoints/PreferenceEndpoints.cs),
   [`DeviceEndpoints`](../src/BFF/Web.Bff/Endpoints/DeviceEndpoints.cs),
   [ADR-120](backend-architecture/adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)).
 - **Sign in by telephone and a one-time code**, through the platform's own
