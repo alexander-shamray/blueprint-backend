@@ -18,7 +18,7 @@ The threshold is `> 0` because there is no healthy number of poison messages.
 ## Which queue, and therefore which consumer
 
 The queue name is the endpoint name plus `_error`, so it names the receive
-endpoint directly. §9.8 and §9.4 define them, and **Ordering declares four** —
+endpoint directly. §9.8 and §9.4 define them, and **Ordering declares five** —
 each with an error queue of its own:
 
 | Endpoint | Carries |
@@ -26,11 +26,12 @@ each with an error queue of its own:
 | `ordering-catalog-events` | Catalog's product events → the price projection and its marks (§6.6) |
 | `ordering-commands` | The four commands §9.6's saga sends to this service |
 | `ordering-stock-events` | `StockReserved` → `Order.ConfirmStock` |
+| `ordering-privacy` | `PersonalDataDeleteRequested` and `PersonalDataDeleteClosed` (§11.7) |
 | `ordering-fulfilment-saga` | The saga's own correlated events and timeouts |
 
 **List them from `Endpoints`/`DependencyInjection.cs` rather than from memory.**
 An earlier version of this runbook named the first two and stopped, which is
-worse than naming none: the tool's `list` below still shows all four, but an
+worse than naming none: the tool's `list` below still shows all five, but an
 on-call who trusts a short inventory reads a poisoned `ConfirmStock` or a stuck
 saga as "no Ordering error queue" and looks in another service.
 

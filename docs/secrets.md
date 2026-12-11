@@ -633,8 +633,8 @@ test, or in source.
 > gate will not find it — which is why the rotate-then-rewrite rule below is
 > the procedure rather than a formality.
 >
-> **It is a pattern scanner and not an oracle.** Twelve rules, each named and
-> each with its own tests, over key blocks, provider-token shapes and
+> **It is a pattern scanner and not an oracle.** Named rules, each with its
+> own tests, over key blocks, provider-token shapes and
 > credential-shaped assignments. A high-entropy string that looks like nothing
 > in particular passes, and so does a credential written in a shape no rule
 > describes. The list of rules is the list of things it can find.
