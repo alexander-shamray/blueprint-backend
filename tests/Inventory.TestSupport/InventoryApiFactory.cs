@@ -64,7 +64,7 @@ public class InventoryApiFactory(
 
                 services.AddSingleton<RetentionPurgeService>();
 
-                // ADR-326's sweep, so its pass at start cannot take the lock from a test driving one.
+                // ADR-328's sweep, so its pass at start cannot take the lock from a test driving one.
                 ServiceDescriptor sweep = services.Single(d =>
                     d.ServiceType == typeof(IHostedService) &&
                     d.ImplementationType == typeof(ExpirySweepService));

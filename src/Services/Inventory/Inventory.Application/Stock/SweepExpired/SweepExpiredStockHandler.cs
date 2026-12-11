@@ -7,7 +7,7 @@ namespace Inventory.Application.Stock.SweepExpired;
 
 /// <summary>
 /// Announces the level of each product a batch of which, at an enabled location, has stopped being sellable since
-/// where the last pass stopped, so Catalog's copy follows the clock as a read does (ADR-326); a pass another replica
+/// where the last pass stopped, so Catalog's copy follows the clock as a read does (ADR-328); a pass another replica
 /// is running announces nothing.
 /// </summary>
 public sealed class SweepExpiredStockHandler(IStockLedger ledger, IStockItemRepository items)
