@@ -1,0 +1,74 @@
+# ADR-322 — Payments takes an amended order's total at its revision, and refunds what a capture keeps above it (#2488), amending ADR-258 and ADR-319
+
+**Decision.** Payments consumes `Ordering.V2.OrderAmended` on
+`payments-events`, beside `OrderPlaced`, and `RecordOrderAmendedCommand`
+replaces the total on its record of the order under the order's lock, the
+lock a capture and a cancellation take. The record keeps the revision in
+`PaymentOrders.Revision`, and an amendment at a revision the record has
+reached or passed is acknowledged and changes nothing. One that arrives
+before its placement writes the row with the total, the currency and the
+revision, and the placement then fills its own columns and keeps the amended
+total. Neither the record's authorisation amount nor the amount the payment
+was opened for moves; a record placed before the authorisation amount was
+kept, which reads its total in its place
+([ADR-315](ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)),
+has the total it is losing written there first. Before the capture nothing
+else happens, and the capture on despatch takes the record's total, now the
+amended one
+([ADR-257](ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
+A channel that holds and captures only the whole, which was opened for the
+placed total, has the whole captured and the difference refunded at once as
+the amendment's refund below, at the record's revision; an amount a caller
+of `CapturePayment` asks for below the hold is still refused there.
+After it, the new total is compared with what the capture still keeps, what
+was captured less every refund that has not failed
+([ADR-258](ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
+A lower total is refunded for the difference, with the reason
+`order_amended`, under `RefundRequest.AmendmentRefundId`: the order's id
+under a fourth mask with the revision folded into its last four bytes, so
+each revision has an id of its own and a retried unit replays it. The refund
+goes through ADR-258's lifecycle and publishes `PaymentRefunded` when it
+succeeds and `PaymentRefundFailed` when it fails. A channel that returns
+only the whole amount is not asked, and that is logged as an error naming
+the order, as is the refused refund. A higher total is logged as an error naming the order and the
+code `amended_above_capture`, and nothing is taken or published. A cancelled
+order's record takes the total and returns nothing more, since the
+cancellation returned what was taken. This amends
+[ADR-319](ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)'s
+consequence for the payment: a despatch now captures the amended total, and
+`owed.txt` drops Payments' line. It amends ADR-258's reserved ids: the
+amendment's id is not among those `RefundRequest.OrdersReserving` refuses to
+a caller, since the revision cannot be read back from it.
+**Why.** The packing step makes an amendment after capture exceptional, as
+`OrderAmended` would have to be delayed past booking and collection
+([the measured-goods design](../../superpowers/specs/2026-12-04-measured-goods-and-order-amendment-design.md),
+section 5.7), but the order of two deliveries is not guaranteed
+([§9.4](../09-messaging.md)), so the case is handled rather than assumed
+away. The revision is kept for the reason ADR-319 numbers amendments: a stale
+amendment applied after a later one would undo it, which the inbox cannot
+see. What the capture still keeps, rather than what it took, is the measure,
+so an operator's refund is not returned twice. The design asks for a higher
+total to flag the order for review. A review is Ordering's, raised by the
+saga's `FlagOrderForReview` or from an event Payments publishes and Ordering
+consumes ([§9.6](../09-messaging.md)), and no capture or refund failed here,
+so neither of the existing events fits. A new event of Payments', as
+`PaymentReportedAfterCancellation` is
+([ADR-241](ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)),
+and sending `FlagOrderForReview` from Payments were both rejected: either
+needs a contract or a sender's role and a grant on `ordering-commands`, and
+a review reason of its own in Ordering, for a case the packing step makes
+nearly unreachable. The error line is what a person sees, as with a refund
+the channel cannot make in part. Capturing the whole hold on a channel that
+takes no part, rather than refusing the despatch's capture, keeps the money
+the customer owes collected; the refund returns the rest on the same unit.
+**Consequences.** A higher amended total after capture is money not
+collected until a person acts on the log line. A payment due on delivery is
+still compared with the amount it was opened for, so a lower amended total
+collected on delivery reads as collected short. An operator could take an
+amendment's refund id before the amendment does, which no caller has reason
+to do. The revision column is nullable, so a row older than it reads as
+never amended.
+
+---
+
+[Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
