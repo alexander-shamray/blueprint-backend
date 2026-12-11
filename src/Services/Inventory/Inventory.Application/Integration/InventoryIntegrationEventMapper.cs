@@ -50,7 +50,16 @@ internal sealed class InventoryIntegrationEventMapper : IIntegrationEventMapper
         MessageId = Guid.CreateVersion7(),
         CorrelationId = e.OrderId.Value,
         OccurredAt = e.OccurredAt,
-        OrderId = e.OrderId.Value
+        OrderId = e.OrderId.Value,
+        Lines =
+        [
+            .. e.Lines.Select(l => new ReservedLine(
+                l.ProductId.Value,
+                l.Quantity,
+                // Reservation.Reserve refuses a line held nowhere, so this is a fault, not an answer to publish.
+                l.LocationId?.Value ??
+                    throw new InvalidOperationException($"Product {l.ProductId} is reserved at no location.")))
+        ]
     };
 
     private static StockReservationFailed ToContract(StockReservationFailedDomainEvent e) => new()

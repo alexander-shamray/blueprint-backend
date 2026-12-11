@@ -6,6 +6,7 @@ using Common.Domain;
 using Inventory.Application;
 using Inventory.Application.Reservations.ReleaseStock;
 using Inventory.Application.Reservations.ReserveStock;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 
@@ -32,8 +33,11 @@ public sealed class ReserveStockMapper : ICommandMessageMapper<ReserveStock, Res
         }
 
         // Malformed, not unknown: let through, an empty product id would be published as out of stock.
-        if (message.OrderId == Guid.Empty || message.Lines.Any(l => l.ProductId == Guid.Empty))
+        if (message.OrderId == Guid.Empty
+            || message.Lines.Any(l => l.ProductId == Guid.Empty || l.LocationId == Guid.Empty))
+        {
             throw new ContractMappingException($"An empty identifier on {nameof(ReserveStock)}.");
+        }
 
         // Each line is a statement under a row lock, so an oversized payload is refused before it holds one.
         if (message.Lines.Count > OrderLimits.MaxLines)
@@ -44,7 +48,12 @@ public sealed class ReserveStockMapper : ICommandMessageMapper<ReserveStock, Res
 
         return new ReserveStockCommand(
             message.OrderId,
-            [.. message.Lines.Select(l => new ReservationLine(new ProductId(l.ProductId), l.Quantity))]);
+            [
+                .. message.Lines.Select(l => new ReservationLine(
+                    new ProductId(l.ProductId),
+                    l.Quantity,
+                    l.LocationId is { } location ? new LocationId(location) : null))
+            ]);
     }
 }
 

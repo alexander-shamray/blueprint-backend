@@ -1,6 +1,7 @@
 using Common.Contracts.Ordering.V1;
 using FluentValidation.TestHelper;
 using Inventory.Application.Reservations.ReserveStock;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 using Xunit;
@@ -34,6 +35,18 @@ public class ReserveStockValidatorTests
         _validator
             .TestValidate(new ReserveStockCommand(Guid.CreateVersion7(), [new(ProductId.New(), 0)]))
             .ShouldHaveValidationErrorFor("Lines[0].Quantity");
+    }
+
+    [Fact]
+    public void An_empty_location_is_refused_and_a_named_one_accepted()
+    {
+        _validator
+            .TestValidate(
+                new ReserveStockCommand(
+                    Guid.CreateVersion7(),
+                    [new(ProductId.New(), 1, new LocationId(Guid.Empty)), new(ProductId.New(), 1, LocationId.New())]))
+            .ShouldHaveValidationErrorFor("Lines[0].LocationId")
+            .Only();
     }
 
     [Fact]

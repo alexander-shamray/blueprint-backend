@@ -10,7 +10,13 @@ public sealed record StockReserved : IIntegrationEvent
     public required DateTimeOffset OccurredAt { get; init; }
 
     public required Guid OrderId { get; init; }
+
+    /// <summary>Each line where it is held; absent on one published before lines were carried (ADR-325).</summary>
+    public IReadOnlyList<ReservedLine>? Lines { get; init; }
 }
+
+/// <summary>A held line: the product, its quantity as a decimal (ADR-282) and the location holding it.</summary>
+public sealed record ReservedLine(Guid ProductId, decimal Quantity, Guid LocationId);
 
 /// <summary>Carries the failed ids, because the saga finalises on it before anyone can ask (§9.6).</summary>
 public sealed record StockReservationFailed : IIntegrationEvent

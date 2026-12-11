@@ -2204,7 +2204,11 @@ public sealed record ReserveStock(Guid OrderId, IReadOnlyList<StockLine> Lines);
 
 // Not PlacedLine. Reserving stock needs no price, and Inventory's command must
 // not have to change because Ordering versioned an event (§9.1).
-public sealed record StockLine(Guid ProductId, decimal Quantity);
+public sealed record StockLine(Guid ProductId, decimal Quantity)
+{
+    // Added to a live contract, so init-only and optional (ADR-325).
+    public Guid? LocationId { get; init; }
+}
 ```
 
 ```csharp
