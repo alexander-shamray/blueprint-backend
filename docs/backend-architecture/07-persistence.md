@@ -308,30 +308,39 @@ concurrent orders — and optimistic retry loops degrade badly under that load.
 There, use a targeted pessimistic update:
 
 ```sql
-UPDATE inventory.StockItems
-SET Available = Available - @Quantity, Reserved = Reserved + @Quantity, UpdatedAt = {Stamp}
-OUTPUT inserted.Available, inserted.UpdatedAt
-WHERE ProductId = @ProductId
-    AND Available >= @Quantity;
+UPDATE s
+SET Committed = s.Committed + @Quantity
+FROM inventory.LocationStocks s
+    INNER JOIN inventory.Locations l
+        ON l.Id = s.LocationId
+WHERE s.ProductId = @ProductId
+    AND s.LocationId = @LocationId
+    AND l.Enabled = 1
+    AND {SellableOnHand} - s.Committed >= @Quantity;
 ```
 
-The `WHERE Available >= @Quantity` makes the check and the decrement a single
-atomic statement. If it affects zero rows, there was not enough stock — no read,
+The last condition makes the check and the increment a single atomic
+statement. If it affects zero rows, there was not enough stock there — no read,
 no race, no retry loop.
 
 `SqlStockLedger` in `Inventory.Infrastructure/Persistence`, in the reference
 domain
 ([E.3.2](appendix-e-reference-domain.md#e32-7-persistence)),
-owns the statement as its `TakeSql`, and the `{Stamp}` it interpolates is the
-ledger's term rather than this section's. It is monotonic per row rather than a
-bare clock read, so two serialised writers leave strictly ordered instants
-whatever the server clock does between them, and it is returned beside the level
-because it is the `OccurredAt` of the
-`StockLevelChanged` that write publishes ([§3.2](03-bounded-contexts.md)). A
-bare reading in both places is the version that fails — the second writer can
-take an earlier one than the first, and Catalog's projection then keeps the
-older level. The guard and the arithmetic above are this section's, and are
-what the ledger runs.
+owns the statement as its `TakeSql`, and the `{SellableOnHand}` it interpolates
+is `StockArithmetic`'s term rather than this section's: the location's on hand
+over the batches still sellable by the database's clock. The level the take
+leaves is written by a second statement to the product's own row, whose lock
+the ledger takes first, in one product order, so every change to a product
+queues behind it, and that statement stamps the row with `{Stamp}`, the
+ledger's term too. The stamp is monotonic per row rather than a bare clock
+read, so two serialised writers leave strictly ordered instants whatever the
+server clock does between them, and it is returned beside the level because it
+is the `OccurredAt` of the `StockLevelChanged` that write publishes
+([§3.2](03-bounded-contexts.md)). A bare reading in both places is the version
+that fails — the second writer can take an earlier one than the first, and
+Catalog's projection then keeps the older level. The guard and the arithmetic
+above are this section's, and are what the ledger runs
+([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)).
 
 ## 7.4 Migrations
 
