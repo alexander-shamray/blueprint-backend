@@ -244,7 +244,7 @@ groups:
         annotations:
           summary: "Bookings past their first-scan age with no scan on {{ $labels.service_name }}"
           description: >-
-            Booked shipments whose orders were confirmed as long ago as the
+            Booked shipments whose orders were packed as long ago as the
             saga waits for a despatch have never been scanned by the carrier.
             Its events route answers 404 for a booking it has not scanned,
             which the tracking worker reads as nothing yet, so a route that
