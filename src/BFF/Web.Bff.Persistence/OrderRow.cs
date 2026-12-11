@@ -15,7 +15,7 @@ public sealed class OrderRow
 
     public decimal? TotalAmount { get; private set; }
 
-    /// <summary>The last amendment the total and the lines were taken at; null until one arrives (ADR-323).</summary>
+    /// <summary>The last amendment the total and the lines were taken at; null until one arrives (ADR-324).</summary>
     public int? Revision { get; private set; }
 
     public DateTimeOffset? PlacedAt { get; private set; }

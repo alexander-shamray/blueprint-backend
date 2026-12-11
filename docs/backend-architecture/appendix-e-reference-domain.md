@@ -1590,7 +1590,7 @@ that arrives as `OrderCancelled`.
   customer and nothing priced, and the row it created is shown as far as the
   projection knows it rather than hidden until it knows more. `OrderAmended`
   replaces the total and the lines, and only at a revision the row has not
-  reached, as ADR-323 decides.
+  reached, as ADR-324 decides.
 
 The detail route adds the quantity and unit price each line was placed with,
 or packed to at the order's last amendment, and the payment outcome where
