@@ -20,7 +20,7 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
     public static Guid CancellationRefundId(Guid orderId) => Masked(orderId, CancellationMask);
 
     /// <summary>The id of the refund that returns what an amendment at a revision took off a captured total.</summary>
-    /// <remarks>ADR-324: an HMAC of the revision under the payment's own key, so each revision has its own id, a
+    /// <remarks>ADR-325: an HMAC of the revision under the payment's own key, so each revision has its own id, a
     /// retry of one replays it, and no caller can work out one to take first.</remarks>
     public static Guid AmendmentRefundId(Guid refundIdKey, int revision)
     {
@@ -39,7 +39,7 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
 
     /// <summary>The orders whose own refund or void an id would stand for, were any of them a payment's.</summary>
     /// <remarks>ADR-258: a mask undoes itself and a void is keyed by its order, so the id is tried as each. An
-    /// amendment's id is no order's, and no caller can work it out (ADR-324).</remarks>
+    /// amendment's id is no order's, and no caller can work it out (ADR-325).</remarks>
     public static IReadOnlyList<Guid> OrdersReserving(Guid refundId) =>
     [
         refundId,

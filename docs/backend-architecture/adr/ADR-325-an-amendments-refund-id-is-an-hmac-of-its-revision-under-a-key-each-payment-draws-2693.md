@@ -1,4 +1,4 @@
-# ADR-324 — An amendment's refund id is an HMAC of its revision under a key each payment draws (#2693), amending ADR-322
+# ADR-325 — An amendment's refund id is an HMAC of its revision under a key each payment draws (#2693), amending ADR-322
 
 **Decision.** Each payment intent draws a key when it is opened,
 `PaymentIntent.RefundIdKey`, a `Guid.NewGuid()` and so 122 bits from the

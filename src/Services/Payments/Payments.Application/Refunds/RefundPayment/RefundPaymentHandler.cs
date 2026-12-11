@@ -52,7 +52,7 @@ public sealed class RefundPaymentHandler(
             return IsSame(known, order, command) ? Result.Success() : Result.Failure(RefundErrors.IdInUse);
 
         // An id this service works out for a payment's own refund or void is no caller's to take (ADR-258); an
-        // amendment's is keyed by a secret no caller holds (ADR-324).
+        // amendment's is keyed by a secret no caller holds (ADR-325).
         foreach (Guid reserving in RefundRequest.OrdersReserving(id.Value))
         {
             if (reserving == order.Value || await intents.GetAsync(new OrderId(reserving), ct) is not null)
