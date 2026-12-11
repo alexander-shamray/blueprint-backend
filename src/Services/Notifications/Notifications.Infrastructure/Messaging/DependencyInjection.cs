@@ -47,6 +47,7 @@ public static class DependencyInjection
             // are needed; a consumer registered and never bound receives nothing.
             x.AddConsumer<IntegrationEventConsumer<OrderPlaced>>();
             x.AddConsumer<IntegrationEventConsumer<OrderConfirmed>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderPacked>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentDeclined>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentRefunded>>();
@@ -85,6 +86,7 @@ public static class DependencyInjection
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderPlaced>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderConfirmed>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderPacked>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentDeclined>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentRefunded>>(context);

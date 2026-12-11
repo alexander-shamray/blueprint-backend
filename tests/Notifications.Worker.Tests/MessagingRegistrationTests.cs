@@ -120,6 +120,7 @@ public class MessagingRegistrationTests
         [
             typeof(IntegrationEventConsumer<OrderPlaced>),
             typeof(IntegrationEventConsumer<OrderConfirmed>),
+            typeof(IntegrationEventConsumer<OrderPacked>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
             typeof(IntegrationEventConsumer<PaymentDeclined>),
             typeof(IntegrationEventConsumer<PaymentRefunded>),

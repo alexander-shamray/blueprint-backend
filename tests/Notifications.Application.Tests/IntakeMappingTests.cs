@@ -12,7 +12,7 @@ using Xunit;
 namespace Notifications.Application.Tests;
 
 /// <summary>
-/// Each of §3.2's seven handlers maps its contract to the command and nothing else: commands built by hand would
+/// Each of §3.2's eight handlers maps its contract to the command and nothing else: commands built by hand would
 /// pass a handler that read the wrong member, of which three are Guids.
 /// </summary>
 public class IntakeMappingTests
@@ -258,9 +258,40 @@ public class IntakeMappingTests
     }
 
     [Fact]
+    public async Task OrderPacked_above_revision_zero_owes_order_packed_with_its_final_total()
+    {
+        OrderPacked packed = Packed(revision: 2);
+
+        await new OrderPackedHandler(_dispatcher).HandleAsync(packed, TestContext.Current.CancellationToken);
+
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(
+            new RecordNotificationCommand(
+                packed.MessageId,
+                packed.CorrelationId,
+                TemplateKeys.OrderPacked,
+                new NotificationParameters
+                {
+                    OrderId = packed.OrderId,
+                    OccurredAt = At,
+                    Amount = 87.25m,
+                    Currency = "GBP"
+                },
+                Order: null));
+    }
+
+    [Fact]
+    public async Task OrderPacked_at_revision_zero_owes_nothing_as_the_confirmation_stated_the_total()
+    {
+        await new OrderPackedHandler(_dispatcher)
+            .HandleAsync(Packed(revision: 0), TestContext.Current.CancellationToken);
+
+        _dispatcher.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Every_key_has_exactly_one_handler()
     {
-        // §3.2's seven, one each: a handler added without a key, or a key with none, fails here. The erasure
+        // §3.2's eight, one each: a handler added without a key, or a key with none, fails here. The erasure
         // handler is outside Intake, since it writes no notice (§11.7).
         Type[] handlers =
         [
@@ -273,6 +304,19 @@ public class IntakeMappingTests
 
         handlers.Length.ShouldBe(TemplateKeys.Placeholders.Count);
     }
+
+    private static OrderPacked Packed(int revision) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = Guid.CreateVersion7(),
+        OccurredAt = At,
+        OrderId = Guid.CreateVersion7(),
+        Revision = revision,
+        TotalAmount = 87.25m,
+        Currency = "GBP",
+        Lines = [],
+        ErasedUnder = []
+    };
 
     private ErasedIntake Intake() => new(_dispatcher, new NobodyErased(), TimeProvider.System);
 

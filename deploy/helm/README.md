@@ -254,6 +254,7 @@ notifications:
     required: &required
       - order-placed/email
       - order-confirmed/email
+      - order-packed/email
       - order-cancelled/email
       - payment-declined/email
       - payment-refunded/email
