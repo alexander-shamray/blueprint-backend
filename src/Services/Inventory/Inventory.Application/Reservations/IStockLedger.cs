@@ -73,8 +73,8 @@ public interface IStockLedger
     Task<IReadOnlyList<ReservedLevel>> RelevelAsync(LocationId location, CancellationToken ct);
 
     /// <summary>
-    /// Writes the level of every product with a batch at an enabled location whose sellable-until instant has passed,
-    /// on the database's clock, since the last sweep, at most <paramref name="limit"/> batches' worth (ADR-325).
+    /// Writes each product's level whose batch at an enabled location passed its sellable-until since the last sweep,
+    /// on the database's clock: up to <paramref name="limit"/> batches and all tied with the last (ADR-325).
     /// </summary>
     /// <returns>Null, writing nothing, when another transaction is sweeping.</returns>
     Task<SweepOutcome?> SweepExpiredAsync(int limit, CancellationToken ct);
