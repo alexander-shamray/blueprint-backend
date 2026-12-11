@@ -65,7 +65,7 @@ public class PaymentIntentOnDeliveryTests
     {
         PaymentIntent intent = Due();
 
-        intent.Collect(42.10m, orderCancelled: false, Later).ShouldBeTrue();
+        intent.Collect(42.10m, due: 42.10m, orderCancelled: false, Later).ShouldBeTrue();
 
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
         intent.CapturedAmount.ShouldBe(42.10m);
@@ -81,7 +81,7 @@ public class PaymentIntentOnDeliveryTests
     {
         PaymentIntent intent = Due();
 
-        intent.Collect(30m, orderCancelled: false, Later).ShouldBeTrue();
+        intent.Collect(30m, due: 42.10m, orderCancelled: false, Later).ShouldBeTrue();
 
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
         intent.CapturedAmount.ShouldBe(30m);
@@ -106,7 +106,7 @@ public class PaymentIntentOnDeliveryTests
             .ShouldHaveSingleItem()
             .ShouldBe(new PaymentCaptureFailedDomainEvent(intent.Id, DeclineReasons.RefusedOnDelivery, Now));
 
-        intent.Collect(42.10m, orderCancelled: false, Later).ShouldBeTrue();
+        intent.Collect(42.10m, due: 42.10m, orderCancelled: false, Later).ShouldBeTrue();
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
     }
 
@@ -115,7 +115,7 @@ public class PaymentIntentOnDeliveryTests
     {
         PaymentIntent intent = Due();
 
-        intent.Collect(30m, orderCancelled: true, Later).ShouldBeTrue();
+        intent.Collect(30m, due: 42.10m, orderCancelled: true, Later).ShouldBeTrue();
 
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
         intent.DomainEvents.ShouldBe(
@@ -130,13 +130,51 @@ public class PaymentIntentOnDeliveryTests
     public void A_second_collection_changes_nothing_and_raises_nothing()
     {
         PaymentIntent intent = Due();
-        intent.Collect(30m, orderCancelled: false, Now).ShouldBeTrue();
+        intent.Collect(30m, due: 42.10m, orderCancelled: false, Now).ShouldBeTrue();
         intent.ClearDomainEvents();
 
-        intent.Collect(12.10m, orderCancelled: false, Later).ShouldBeFalse();
+        intent.Collect(12.10m, due: 42.10m, orderCancelled: false, Later).ShouldBeFalse();
 
         intent.CapturedAmount.ShouldBe(30m);
         intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_amended_total_collected_whole_is_a_capture_and_nothing_else()
+    {
+        PaymentIntent intent = Due();
+
+        intent.Collect(30m, due: 30m, orderCancelled: false, Later).ShouldBeTrue();
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.CapturedAmount.ShouldBe(30m);
+        intent.CaptureFailedAt.ShouldBeNull("ADR-323: the order came to less, and all of it was paid");
+        intent.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "ord_1", 30m, "EUR", Later));
+    }
+
+    [Fact]
+    public void Less_than_the_amended_total_is_short()
+    {
+        PaymentIntent intent = Due();
+
+        intent.Collect(29.99m, due: 30m, orderCancelled: false, Later).ShouldBeTrue();
+
+        intent.CapturedAmount.ShouldBe(29.99m);
+        intent.CaptureFailureReason.ShouldBe(DeclineReasons.CollectedShort);
+    }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(42.11)]
+    public void What_is_due_below_nothing_or_above_what_was_opened_is_a_callers_defect(double due)
+    {
+        PaymentIntent intent = Due();
+
+        Should.Throw<DomainException>(() => intent.Collect(0m, (decimal)due, orderCancelled: false, Later));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
     }
 
     [Theory]
@@ -146,7 +184,7 @@ public class PaymentIntentOnDeliveryTests
     {
         PaymentIntent intent = Due();
 
-        Should.Throw<DomainException>(() => intent.Collect((decimal)amount, orderCancelled: false, Later));
+        Should.Throw<DomainException>(() => intent.Collect((decimal)amount, due: 42.10m, orderCancelled: false, Later));
 
         intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
     }
