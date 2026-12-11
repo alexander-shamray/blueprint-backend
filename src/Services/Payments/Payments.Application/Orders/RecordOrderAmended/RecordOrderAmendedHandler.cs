@@ -83,7 +83,7 @@ public sealed class RecordOrderAmendedHandler(
     {
         RefundId id = new(RefundRequest.AmendmentRefundId(captured.RefundIdKey, revision));
 
-        // No caller can work the id out (ADR-324); a refund holding it all the same is not replayed as this one.
+        // No caller can work the id out (ADR-325); a refund holding it all the same is not replayed as this one.
         if (await refunds.GetAsync(id, ct) is not null)
         {
             NotReturned(log, captured.Id.Value, revision, RefundErrors.IdInUse.Code, null);

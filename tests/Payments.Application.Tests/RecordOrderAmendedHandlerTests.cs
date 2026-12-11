@@ -251,7 +251,7 @@ public class RecordOrderAmendedHandlerTests
     [Fact]
     public void An_amendments_refund_id_cannot_be_worked_out_from_the_order()
     {
-        // ADR-324: the same order and revision under another payment's key give another id.
+        // ADR-325: the same order and revision under another payment's key give another id.
         PaymentIntent payment = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now);
         PaymentIntent again = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now);
 

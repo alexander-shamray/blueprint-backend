@@ -119,7 +119,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
     [Fact]
     public async Task An_intent_keeps_its_refund_id_key_and_a_row_written_without_one_is_given_its_own()
     {
-        // ADR-324: an amendment's refund id is derived from the key, so a key the domain drew must come back.
+        // ADR-325: an amendment's refund id is derived from the key, so a key the domain drew must come back.
         OrderId order = OrderId.New();
         PaymentIntent opened = PaymentIntent.Open(order, 42.10m, "EUR", "default", DateTimeOffset.UtcNow);
         CancellationToken ct = TestContext.Current.CancellationToken;

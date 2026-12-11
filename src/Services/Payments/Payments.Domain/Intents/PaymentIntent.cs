@@ -40,7 +40,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
 
     public string? CaptureFailureReason { get; private set; }
 
-    /// <summary>The key an amendment's refund id is derived from, which no caller is shown (ADR-324).</summary>
+    /// <summary>The key an amendment's refund id is derived from, which no caller is shown (ADR-325).</summary>
     public Guid RefundIdKey { get; private set; }
 
     /// <summary>Money was reported after the cancellation and its return is not recorded.</summary>
