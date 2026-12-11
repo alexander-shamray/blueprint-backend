@@ -1585,16 +1585,19 @@ that arrives as `OrderCancelled`.
   `OccurredAt`. They come from four hosts, so they order a timeline a person
   reads and never a decision the code makes — the rank above is what decides.
 - **Money as the server's numbers**, an amount and a currency per line and in
-  total, as §10.7 requires. **An order no placed or confirmed event has reached
-  has no lines and a null total**: `OrderCancelled` supplies the customer and
-  nothing priced, and the row it created is shown as far as the projection knows
-  it rather than hidden until it knows more.
+  total, as §10.7 requires. **An order no placed, confirmed or amended event
+  has reached has no lines and a null total**: `OrderCancelled` supplies the
+  customer and nothing priced, and the row it created is shown as far as the
+  projection knows it rather than hidden until it knows more. `OrderAmended`
+  replaces the total and the lines, and only at a revision the row has not
+  reached, as ADR-323 decides.
 
 The detail route adds the quantity and unit price each line was placed with,
-and the payment outcome where there is one to give — an authorisation or a
-refund. A declined payment has none: `PaymentDeclined` carries only a reason
-that may not travel, so the order's own status is what says so. An order paid on
-delivery has no authorisation: its `payment` is null until the money is
+or packed to at the order's last amendment, and the payment outcome where
+there is one to give — an authorisation or a refund. A declined payment has
+none: `PaymentDeclined` carries only a reason that may not travel, so the
+order's own status is what says so. An order paid on delivery has no
+authorisation: its `payment` is null until the money is
 collected, and from then on is there with every member null until a refund,
 since what a capture took is not returned
 ([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
@@ -1630,8 +1633,9 @@ projection on a queue of its own and replaces every locale's name at once
 
 Both shipment events and the payment events ADR-051 lists carry an order id
 and no customer, the payments by ADR-028's decision that a money movement
-carries no subject. They are attributed by joining to a row one of the order
-service's three events created, and §9.4 does not promise that one did.
+carries no subject, and so does `OrderAmended`. They are attributed by joining
+to a row one of the order service's three events that name the customer
+created, and §9.4 does not promise that one did.
 
 **§10.7's rule applies to both routes**: the projection inserts on a missing
 row rather than dropping the event, and a row with no owner is never returned.
