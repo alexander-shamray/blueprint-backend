@@ -364,6 +364,12 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Amendments")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValueSql("N'[]'");
+
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uniqueidentifier");
 
@@ -375,6 +381,11 @@ namespace Ordering.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("PlacedAt")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("Revision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -514,6 +525,11 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("nvarchar(3)")
                         .HasDefaultValue("C62");
+
+                    b.Property<decimal?>("_orderedQuantity")
+                        .HasPrecision(19, 3)
+                        .HasColumnType("decimal(19,3)")
+                        .HasColumnName("OrderedQuantity");
 
                     b.Property<decimal?>("_upperBound")
                         .HasPrecision(19, 3)
@@ -690,6 +706,9 @@ namespace Ordering.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Products")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("Revision")
+                        .HasColumnType("int");
 
                     b.Property<string>("Status")
                         .IsRequired()

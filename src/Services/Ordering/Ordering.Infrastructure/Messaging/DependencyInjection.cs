@@ -17,12 +17,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.ConfirmOrder;
 using Ordering.Application.Orders.FlagOrderForReview;
 using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.MarkOrderShipped;
 using Ordering.Infrastructure.Persistence;
+using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
 using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
 
 namespace Ordering.Infrastructure.Messaging;
@@ -116,8 +118,9 @@ public static class DependencyInjection
             x.AddConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>();
             x.AddConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>();
 
-            // A packer's, never the saga's (ADR-314).
+            // A packer's, never the saga's (ADR-314, ADR-319).
             x.AddConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>();
+            x.AddConsumer<CommandConsumer<AmendOrder, AmendOrderCommand>>();
 
             // §9.6's state machine over the service's own database; the in-memory repository loses orders on restart.
             x
@@ -199,6 +202,7 @@ public static class DependencyInjection
                         e.ConfigureConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>(context);
+                        e.ConfigureConsumer<CommandConsumer<AmendOrder, AmendOrderCommand>>(context);
 
                         // An event on the commands' queue, since all it does is raise the command above (ADR-241);
                         // off the saga's, whose instance for a cancelled order may be gone.

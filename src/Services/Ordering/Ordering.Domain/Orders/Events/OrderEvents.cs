@@ -4,13 +4,16 @@ using Ordering.Domain.Common;
 namespace Ordering.Domain.Orders.Events;
 
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
-/// <remarks><paramref name="Unit"/> last and defaulted: an outbox row older than it held a piece (ADR-311).</remarks>
+/// <remarks><paramref name="Unit"/> defaulted: an outbox row older than it held a piece (ADR-311).
+/// <paramref name="OrderedQuantity"/> last and defaulted: a row older than it was never amended, so null reads as
+/// <paramref name="Quantity"/> (ADR-319).</remarks>
 public sealed record OrderLineSnapshot(
     OrderLineId LineId,
     ProductId ProductId,
     decimal Quantity,
     Money UnitPrice,
-    string Unit = UnitsOfMeasure.Piece);
+    string Unit = UnitsOfMeasure.Piece,
+    decimal? OrderedQuantity = null);
 
 /// <remarks><paramref name="AuthorisationAmount"/> last and defaulted: an outbox row older than it was placed when
 /// every bound was its quantity, so its amount is <paramref name="Total"/> (ADR-315).</remarks>
@@ -33,11 +36,21 @@ public sealed record OrderConfirmedDomainEvent(
     IReadOnlyList<Guid> ErasedUnder,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
+/// <remarks><paramref name="Revision"/> last and defaulted: a row older than it was packed unamended (ADR-319).
+/// </remarks>
 public sealed record OrderPackedDomainEvent(
     OrderId OrderId,
     Money Total,
     IReadOnlyList<OrderLineSnapshot> Lines,
     IReadOnlyList<Guid> ErasedUnder,
+    DateTimeOffset OccurredAt,
+    int Revision = 0) : IDomainEvent;
+
+public sealed record OrderAmendedDomainEvent(
+    OrderId OrderId,
+    int Revision,
+    Money Total,
+    IReadOnlyList<OrderLineSnapshot> Lines,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
 public sealed record OrderStockConfirmedDomainEvent(

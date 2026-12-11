@@ -147,7 +147,7 @@ public class OrderingIntegrationEventMapperTests
         packed.CorrelationId.ShouldBe(Order.Value);
         packed.MessageId.ShouldNotBe(Guid.Empty);
         packed.OccurredAt.ShouldBe(Raised);
-        packed.Revision.ShouldBe(0, "nothing amends an order yet (ADR-314)");
+        packed.Revision.ShouldBe(0, "an event older than the member, or an order never amended (ADR-319)");
         packed.TotalAmount.ShouldBe(162.48m);
         packed.Currency.ShouldBe("EUR");
         packed.ErasedUnder.ShouldBe(requests, "Shipping's shipment carries them as the confirmation's did (ADR-099)");
@@ -158,6 +158,48 @@ public class OrderingIntegrationEventMapperTests
         line.Unit.ShouldBe(UnitsOfMeasure.Piece);
         line.OrderedQuantity.ShouldBe(2.5m);
         line.Quantity.ShouldBe(2.5m);
+        line.UnitPrice.ShouldBe(64.99m);
+    }
+
+    [Fact]
+    public void An_amended_order_packs_at_its_last_revision_with_each_line_ordered_and_packed()
+    {
+        OrderLineSnapshot amended = new(Line, Product, 2.25m, Money.Of(64.99m, "EUR"), "KGM", 2.5m);
+
+        IReadOnlyList<object> mapped = Mapper().Map(
+            [new OrderPackedDomainEvent(Order, Money.Of(146.23m, "EUR"), [amended], [], Raised, 3)]);
+
+        OrderPacked packed = mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderPacked>();
+        packed.Revision.ShouldBe(3);
+        PackedLine line = packed.Lines.ShouldHaveSingleItem();
+        line.OrderedQuantity.ShouldBe(2.5m);
+        line.Quantity.ShouldBe(2.25m);
+    }
+
+    [Fact]
+    public void An_amended_order_becomes_its_version_2_contract_with_every_line_and_the_new_total()
+    {
+        OrderLineSnapshot amended = new(Line, Product, 2.25m, Money.Of(64.99m, "EUR"), "KGM", 2.5m);
+
+        IReadOnlyList<object> mapped = Mapper().Map(
+            [new OrderAmendedDomainEvent(Order, 2, Money.Of(146.23m, "EUR"), [amended], Raised)]);
+
+        OrderAmended contract = mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderAmended>();
+
+        contract.OrderId.ShouldBe(Order.Value);
+        contract.CorrelationId.ShouldBe(Order.Value);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.Revision.ShouldBe(2);
+        contract.TotalAmount.ShouldBe(146.23m);
+        contract.Currency.ShouldBe("EUR");
+
+        AmendedLine line = contract.Lines.ShouldHaveSingleItem();
+        line.LineId.ShouldBe(Line.Value);
+        line.ProductId.ShouldBe(Product.Value);
+        line.Unit.ShouldBe("KGM");
+        line.OrderedQuantity.ShouldBe(2.5m);
+        line.Quantity.ShouldBe(2.25m);
         line.UnitPrice.ShouldBe(64.99m);
     }
 

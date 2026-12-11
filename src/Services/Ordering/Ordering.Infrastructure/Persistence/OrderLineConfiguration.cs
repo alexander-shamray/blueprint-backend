@@ -34,6 +34,13 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
             .HasPrecision(QuantityColumn.Precision, UnitsOfMeasure.MaxDecimalPlaces);
         builder.Ignore(l => l.UpperBound);
 
+        // Nullable: written by a line's first amendment, so a null is a line that still holds what was ordered.
+        builder
+            .Property<decimal?>("_orderedQuantity")
+            .HasColumnName("OrderedQuantity")
+            .HasPrecision(QuantityColumn.Precision, UnitsOfMeasure.MaxDecimalPlaces);
+        builder.Ignore(l => l.OrderedQuantity);
+
         // The piece every line older than the column is, as Catalog's own column defaults (ADR-268, ADR-311).
         builder
             .Property(l => l.Unit)

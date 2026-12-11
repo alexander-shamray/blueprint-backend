@@ -4,6 +4,7 @@ using Common.Contracts.Ordering.V1;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
 using Common.Infrastructure.Messaging;
+using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.ConfirmOrder;
 using Ordering.Application.Orders.FlagOrderForReview;
@@ -11,6 +12,7 @@ using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.MarkOrderShipped;
 using Ordering.Infrastructure.Messaging;
 using Ordering.Infrastructure.Persistence;
+using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
 using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
 using System.Data;
 using MassTransit;
@@ -161,7 +163,8 @@ public class MessagingRegistrationTests
                 typeof(CommandConsumer<ConfirmOrder, ConfirmOrderCommand>),
                 typeof(CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>),
                 typeof(CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>),
-                typeof(CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>)
+                typeof(CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>),
+                typeof(CommandConsumer<AmendOrder, AmendOrderCommand>)
             ],
             ignoreOrder: true,
             "these are every event and command §3.2 gives Ordering a CONSUMER for — one more is a " +

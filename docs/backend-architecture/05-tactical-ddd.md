@@ -163,10 +163,13 @@ public sealed class Order : AggregateRoot<OrderId>
 
     // Stored, unlike the total, since each line's upper bound is fixed at
     // placement (ADR-315). Null on a row older than the column, which was placed
-    // with no tolerance, so the amount was its total.
+    // with no tolerance, so the amount is the sum at each line's bound, which
+    // no amendment moves (ADR-319).
     private decimal? _authorisationAmount;
     public Money AuthorisationAmount =>
-        _authorisationAmount is { } amount ? Money.Of(amount, _currency) : Total;
+        _authorisationAmount is { } amount
+            ? Money.Of(amount, _currency)
+            : _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + line.UpperAmount);
 
     // What the payment authorised, which an amendment is judged against (ADR-315).
     private decimal? _heldAmount;
@@ -176,6 +179,11 @@ public sealed class Order : AggregateRoot<OrderId>
             ? AuthorisationAmount
             : null;
 
+    // Zero until an amendment changes a quantity; the amendments applied, by
+    // id, so a repeat however late changes nothing (ADR-319).
+    public int Revision { get; private set; }
+    public IReadOnlyList<Guid> Amendments { get; private set; } = [];
+
     /// <summary>
     /// An immutable copy of the lines, for events. `Lines` returns a read-only
     /// *view* over the live list, so an event holding it would keep changing
@@ -183,7 +191,8 @@ public sealed class Order : AggregateRoot<OrderId>
     /// next.
     /// </summary>
     private IReadOnlyList<OrderLineSnapshot> SnapshotLines() =>
-        [.. _lines.Select(l => new OrderLineSnapshot(l.Id, l.ProductId, l.Quantity, l.UnitPrice, l.Unit))];
+        [.. _lines.Select(l =>
+            new OrderLineSnapshot(l.Id, l.ProductId, l.Quantity, l.UnitPrice, l.Unit, l.OrderedQuantity))];
 
     private readonly string _currency;
 
@@ -320,7 +329,37 @@ public sealed class Order : AggregateRoot<OrderId>
 
         EnsureStatus(OrderStatus.Confirmed);
         Status = OrderStatus.Packed;
-        Raise(new OrderPackedDomainEvent(Id, Total, SnapshotLines(), ErasedUnder, now));
+        Raise(new OrderPackedDomainEvent(Id, Total, SnapshotLines(), ErasedUnder, now, Revision));
+    }
+
+    // Moves the named lines to what was packed, while the order is confirmed
+    // (ADR-319). Each is at most its upper bound, and the new total at most
+    // the amount held; above either, the customer has to agree first.
+    public void Amend(
+        Guid amendmentId,
+        IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
+        DateTimeOffset now)
+    {
+        // Before the status: a repeat behind a later amendment, or behind the packing, must not undo it.
+        if (Amendments.Contains(amendmentId))
+            return;
+
+        EnsureStatus(OrderStatus.Confirmed);
+
+        // ... every named line exists once, at zero or more, within its unit's places and its bound;
+        // not every line is zero, which is a cancellation; and the new total is at most HeldAmount.
+
+        Amendments = [.. Amendments, amendmentId];
+
+        List<OrderLine> moved = [.. _lines.Where(l => next[l.Id] != l.Quantity)];
+        if (moved.Count == 0)
+            return;   // Changes nothing, so raises nothing.
+
+        foreach (OrderLine line in moved)
+            line.Amend(next[line.Id]);
+
+        Revision++;
+        Raise(new OrderAmendedDomainEvent(Id, Revision, Total, SnapshotLines(), now));
     }
 
     public void MarkShipped(TrackingNumber tracking, DateTimeOffset now)
@@ -455,13 +494,15 @@ types — that freedom is the point of keeping them separate from contracts:
 namespace Service.Domain.Orders.Events;
 
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
-/// <remarks>Unit last and defaulted: an outbox row written before it held a piece (ADR-311).</remarks>
+/// <remarks>Unit defaulted: an outbox row written before it held a piece (ADR-311). OrderedQuantity
+/// last and defaulted: a row older than it was never amended, so null reads as Quantity (ADR-319).</remarks>
 public sealed record OrderLineSnapshot(
     OrderLineId LineId,
     ProductId ProductId,
     decimal Quantity,
     Money UnitPrice,
-    string Unit = UnitsOfMeasure.Piece);
+    string Unit = UnitsOfMeasure.Piece,
+    decimal? OrderedQuantity = null);
 
 // The amount to authorise last and defaulted: an outbox row older than it
 // was placed when every bound was its quantity, so its amount is the total.
@@ -484,11 +525,20 @@ public sealed record OrderConfirmedDomainEvent(
     IReadOnlyList<Guid> ErasedUnder,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
+// The revision last and defaulted: a row older than it was packed unamended.
 public sealed record OrderPackedDomainEvent(
     OrderId OrderId,
     Money Total,
     IReadOnlyList<OrderLineSnapshot> Lines,
     IReadOnlyList<Guid> ErasedUnder,
+    DateTimeOffset OccurredAt,
+    int Revision = 0) : IDomainEvent;
+
+public sealed record OrderAmendedDomainEvent(
+    OrderId OrderId,
+    int Revision,
+    Money Total,
+    IReadOnlyList<OrderLineSnapshot> Lines,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
 public sealed record OrderStockConfirmedDomainEvent(

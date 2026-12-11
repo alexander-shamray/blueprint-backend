@@ -61,6 +61,21 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasColumnType("nvarchar(max)")
             .HasDefaultValueSql("N'[]'");
 
+        // The amendments applied, a JSON column for ErasedUnder's reason: only the order reads them (ADR-319). The
+        // defaults are for a row the release beside this inserts, which no amendment has reached.
+        builder
+            .Property(o => o.Amendments)
+            .HasConversion(
+                ids => JsonSerializer.Serialize(ids, (JsonSerializerOptions?)null),
+                json => JsonSerializer.Deserialize<List<Guid>>(json, (JsonSerializerOptions?)null)!,
+                new ValueComparer<IReadOnlyList<Guid>>(
+                    (a, b) => a!.SequenceEqual(b!),
+                    v => v.Aggregate(0, (h, id) => HashCode.Combine(h, id)),
+                    v => v.ToList()))
+            .HasColumnType("nvarchar(max)")
+            .HasDefaultValueSql("N'[]'");
+        builder.Property(o => o.Revision).HasDefaultValue(0);
+
         builder.ComplexProperty(
             o => o.ShippingAddress,
             address =>

@@ -52,6 +52,18 @@ internal sealed class OrderingContracts : ContractContext
             ErasedUnder = [Request]
         },
         [typeof(PackedLine)] = () => new PackedLine(Line, Product, "KGM", 1.25m, 1.25m, 499.99m),
+        [typeof(OrderAmended)] = () => new OrderAmended
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Revision = 1,
+            TotalAmount = 599.99m,
+            Currency = "EUR",
+            Lines = [new AmendedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m)]
+        },
+        [typeof(AmendedLine)] = () => new AmendedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m),
         [typeof(OrderCancelled)] = () => new OrderCancelled
         {
             MessageId = Message,
@@ -67,6 +79,8 @@ internal sealed class OrderingContracts : ContractContext
         [typeof(ConfirmOrder)] = () => new ConfirmOrder(Order, "psp_ref_9f21") { HeldAmount = 687.49m },
         [typeof(MarkOrderShipped)] = () => new MarkOrderShipped(Order, "TRK-99182"),
         [typeof(MarkOrderPacked)] = () => new MarkOrderPacked(Order),
+        [typeof(AmendOrder)] = () => new AmendOrder(Order, Amendment, [new LineQuantity(Line, 1.2m)]),
+        [typeof(LineQuantity)] = () => new LineQuantity(Line, 1.2m),
         [typeof(FlagOrderForReview)] = () =>
             new FlagOrderForReview(Order, ReviewReasons.NotDespatched)
     };
@@ -89,14 +103,18 @@ internal sealed class OrderingContracts : ContractContext
         typeof(ConfirmOrder),
         typeof(MarkOrderShipped),
         typeof(MarkOrderPacked),
+        typeof(AmendOrder),
         typeof(FlagOrderForReview)
     ];
+
+    public override Type[] JudgedPayloads => [typeof(LineQuantity)];   // AmendOrder reaches it
 
     public override Type[] EventPayloads =>
     [
         typeof(PlacedLine),         // OrderPlaced — exempt, only an event reaches it
         typeof(ConfirmedLine),      // OrderConfirmed — the same
-        typeof(PackedLine)          // OrderPacked — the same
+        typeof(PackedLine),         // OrderPacked — the same
+        typeof(AmendedLine)         // OrderAmended — the same
     ];
 
     public override (Type Contract, string Member)[] ApprovedCommandMembers =>
@@ -109,6 +127,11 @@ internal sealed class OrderingContracts : ContractContext
         (typeof(MarkOrderShipped), "OrderId"),
         (typeof(MarkOrderShipped), "TrackingNumber"),
         (typeof(MarkOrderPacked), "OrderId"),
+        (typeof(AmendOrder), "OrderId"),
+        (typeof(AmendOrder), "AmendmentId"),
+        (typeof(AmendOrder), "Lines"),
+        (typeof(LineQuantity), "LineId"),
+        (typeof(LineQuantity), "Quantity"),
         (typeof(FlagOrderForReview), "OrderId"),
         (typeof(FlagOrderForReview), "Reason")
     ];

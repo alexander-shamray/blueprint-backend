@@ -33,6 +33,14 @@ public static class OrderErrors
     public static readonly Error NotPackable =
         Error.Rule("order.not_packable", "The order is not in a state that can be packed.");
 
+    public static readonly Error NotAmendable =
+        Error.Rule("order.not_amendable", "Only a confirmed order can be amended.");
+
+    /// <summary>An unknown or repeated line, a quantity off its unit or above its bound, every line at zero, or a
+    /// total above the amount held (ADR-319).</summary>
+    public static readonly Error AmendmentRefused =
+        Error.Rule("order.amendment_refused", "The amendment breaks a rule of the order.");
+
     public static readonly Error NotAwaitingStock =
         Error.Rule("order.not_awaiting_stock", "The order is not awaiting stock.");
 

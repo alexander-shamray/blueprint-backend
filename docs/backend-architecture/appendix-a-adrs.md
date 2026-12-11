@@ -325,6 +325,7 @@ decision looks wrong.
 | **ADR-316** | [The BFF's quote returns the authorisation amount, and a product may be published with a quantity tolerance (#2487), amending ADR-311 and ADR-315](adr/ADR-316-the-bffs-quote-returns-the-authorisation-amount-and-a-product-may-be-published-with-a-quantity-tolerance-2487.md) |
 | **ADR-317** | [A location is data Inventory keeps, a person creates it disabled, and today's stock is the first location's (#2497)](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md) |
 | **ADR-318** | [Stock is kept per location and batch, and a line naming no location goes whole to the first enabled location that has every such line (#2497, amending ADR-317)](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md) |
+| **ADR-319** | [A confirmed order is amended to what was packed, within its bounds and the amount held (#2488)](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md) |
 
 ---
 
