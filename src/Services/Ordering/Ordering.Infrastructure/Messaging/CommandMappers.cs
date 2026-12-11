@@ -93,6 +93,14 @@ public sealed class AmendOrderMapper : ICommandMessageMapper<AmendOrder, AmendOr
         if (message.Lines is null)
             throw new ContractMappingException($"No lines on {nameof(AmendOrder)}.");
 
+        // The amendment's identity, which an empty one would share with every sender that left it out.
+        if (message.AmendmentId == Guid.Empty)
+            throw new ContractMappingException($"An empty amendment id on {nameof(AmendOrder)}.");
+
+        // Refused here, since reading a null line's members would throw a fault the endpoint retries.
+        if (message.Lines.Any(l => l is null))
+            throw new ContractMappingException($"A null line on {nameof(AmendOrder)}.");
+
         return new AmendOrderCommand(
             message.OrderId,
             message.AmendmentId,
