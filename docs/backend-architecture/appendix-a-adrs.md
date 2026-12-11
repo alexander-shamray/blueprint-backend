@@ -335,6 +335,7 @@ decision looks wrong.
 | **ADR-326** | [A payment on delivery is never due above the amount it was opened for, as an amendment is bounded by the amount held (#2695), amending ADR-315 and ADR-323](adr/ADR-326-a-payment-on-delivery-is-never-due-above-the-amount-it-was-opened-for-2695.md) |
 | **ADR-327** | [An amended order's final total is an eighth notice, sent on OrderPacked above revision zero (#2488), amending ADR-120 and ADR-270](adr/ADR-327-an-amended-orders-final-total-is-an-eighth-notice-sent-on-orderpacked-above-revision-zero-2488.md) |
 | **ADR-325** | [A reservation line may name its location, StockReserved answers where each line is held, and a leased sweep republishes a product's level when a batch passes its sellable-until instant (#2497, amending ADR-318)](adr/ADR-325-a-reservation-line-names-its-location-and-a-leased-sweep-republishes-a-level-as-a-batch-passes-2497.md) |
+| **ADR-325** | [A reservation line may name its location, StockReserved answers where each line is held, and a sweep on one replica republishes a product's level when a batch passes its sellable-until instant (#2497, amending ADR-318)](adr/ADR-325-a-reservation-line-names-its-location-and-a-leased-sweep-republishes-a-level-as-a-batch-passes-2497.md) |
 
 ---
 
