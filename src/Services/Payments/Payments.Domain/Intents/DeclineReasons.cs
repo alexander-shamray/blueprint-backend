@@ -17,4 +17,7 @@ public static class DeclineReasons
 
     /// <summary>ADR-271's: less was collected on delivery than the order came to.</summary>
     public const string CollectedShort = "collected_short";
+
+    /// <summary>ADR-322's: the order was amended to less than was captured, and the difference goes back.</summary>
+    public const string OrderAmended = "order_amended";
 }

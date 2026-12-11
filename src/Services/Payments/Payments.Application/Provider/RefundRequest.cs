@@ -17,8 +17,23 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
     /// <remarks>ADR-257: a third mask, so it replays neither of the two above nor a refund keyed by order.</remarks>
     public static Guid CancellationRefundId(Guid orderId) => Masked(orderId, CancellationMask);
 
+    /// <summary>The id of the refund that returns what an amendment at a revision took off a captured total.</summary>
+    /// <remarks>ADR-322: a fourth mask with the revision folded into its last four bytes, so each revision has its
+    /// own id and a retry of one replays it.</remarks>
+    public static Guid AmendmentRefundId(Guid orderId, int revision)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        Masked(orderId, AmendmentMask).TryWriteBytes(bytes);
+
+        for (int i = 0; i < 4; i++)
+            bytes[12 + i] ^= (byte)(revision >> (8 * i));
+
+        return new Guid(bytes);
+    }
+
     /// <summary>The orders whose own refund or void an id would stand for, were any of them a payment's.</summary>
-    /// <remarks>ADR-258: a mask undoes itself and a void is keyed by its order, so the id is tried as each.</remarks>
+    /// <remarks>ADR-258: a mask undoes itself and a void is keyed by its order, so the id is tried as each. An
+    /// amendment's id is not among them, since its revision cannot be read back (ADR-322).</remarks>
     public static IReadOnlyList<Guid> OrdersReserving(Guid refundId) =>
     [
         refundId,
@@ -46,4 +61,7 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
 
     private static ReadOnlySpan<byte> CancellationMask =>
         [0x63, 0x61, 0x6e, 0x63, 0x65, 0x6c, 0x6c, 0x65, 0x64, 0x2d, 0x72, 0x65, 0x66, 0x75, 0x6e, 0x64];
+
+    private static ReadOnlySpan<byte> AmendmentMask =>
+        [0x61, 0x6d, 0x65, 0x6e, 0x64, 0x65, 0x64, 0x2d, 0x72, 0x65, 0x66, 0x75, 0x6e, 0x64, 0x2d, 0x31];
 }

@@ -11,11 +11,14 @@ namespace Payments.Infrastructure.Persistence;
 internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrderStore
 {
     // HOLDLOCK: two first writes meet on the key-range lock, so the loser updates rather than failing its insert.
+    // An amendment that came first keeps its total, which a placement is older than (ADR-322).
     private const string PlacedSql =
         """
         UPDATE payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
-        SET CustomerId = @CustomerId, TotalAmount = @TotalAmount, AuthorisationAmount = @AuthorisationAmount,
-            Currency = @Currency, PlacedAt = @PlacedAt, ErasedUnder = @ErasedUnder
+        SET CustomerId = @CustomerId,
+            TotalAmount = CASE WHEN Revision IS NULL THEN @TotalAmount ELSE TotalAmount END,
+            AuthorisationAmount = @AuthorisationAmount, Currency = @Currency, PlacedAt = @PlacedAt,
+            ErasedUnder = @ErasedUnder
         WHERE OrderId = @OrderId;
 
         IF @@ROWCOUNT = 0
@@ -36,10 +39,24 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
             VALUES (@OrderId, @CancelledAt);
         """;
 
+    // Unguarded: the caller read the revision under LockSql's lock and holds it to the commit (ADR-322). A row
+    // older than the authorisation amount reads the total in its place, so the total it loses is kept there.
+    private const string AmendedSql =
+        """
+        UPDATE payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
+        SET AuthorisationAmount = COALESCE(AuthorisationAmount, TotalAmount),
+            TotalAmount = @TotalAmount, Currency = @Currency, Revision = @Revision
+        WHERE OrderId = @OrderId;
+
+        IF @@ROWCOUNT = 0
+            INSERT INTO payments.PaymentOrders (OrderId, TotalAmount, Currency, Revision)
+            VALUES (@OrderId, @TotalAmount, @Currency, @Revision);
+        """;
+
     // HOLDLOCK locks the key range when the row is absent, so a first insert waits behind this read.
     private const string LockSql =
         """
-        SELECT OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, CancelledAt
+        SELECT OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, CancelledAt, Revision
         FROM payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
         WHERE OrderId = @OrderId;
         """;
@@ -72,7 +89,8 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
         decimal? AuthorisationAmount,
         string? Currency,
         DateTimeOffset? PlacedAt,
-        DateTimeOffset? CancelledAt);
+        DateTimeOffset? CancelledAt,
+        int? Revision);
 
     public async Task RecordPlacedAsync(
         OrderId id,
@@ -115,6 +133,23 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
                 cancellationToken: ct));
     }
 
+    public async Task RecordAmendedAsync(
+        OrderId id,
+        int revision,
+        decimal total,
+        string currency,
+        CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                AmendedSql,
+                new { OrderId = id.Value, TotalAmount = total, Currency = currency, Revision = revision },
+                transaction,
+                cancellationToken: ct));
+    }
+
     public async Task<PaymentOrderRecord?> LockAsync(OrderId id, CancellationToken ct)
     {
         (DbConnection connection, DbTransaction transaction) = Current();
@@ -131,7 +166,8 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
                 row.Currency?.Trim(),
                 row.PlacedAt,
                 row.CancelledAt,
-                row.AuthorisationAmount);
+                row.AuthorisationAmount,
+                row.Revision);
     }
 
     public async Task<int> AnonymiseCustomerAsync(Guid subjectId, Guid requestId, CancellationToken ct)

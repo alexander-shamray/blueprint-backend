@@ -6,6 +6,8 @@ using Payments.Application.Provider;
 using Payments.Domain.Intents;
 using Payments.Domain.Intents.Events;
 using Payments.Domain.Orders;
+using Payments.Domain.Refunds;
+using Payments.Domain.Refunds.Events;
 using Shouldly;
 using Xunit;
 
@@ -19,6 +21,7 @@ public class TakeCaptureHandlerTests
     private readonly LockingOrderStore _orders = new();
     private readonly RecordingIntents _intents;
     private readonly RecordingProvider _provider = new();
+    private readonly RecordingRefunds _refunds = new();
     private readonly OrderId _order = OrderId.New();
 
     public TakeCaptureHandlerTests()
@@ -31,6 +34,7 @@ public class TakeCaptureHandlerTests
         new(
             _orders,
             _intents,
+            _refunds,
             new OneChannel(_provider),
             new FixedClock(Now),
             NullLogger<TakeCaptureHandler>.Instance);
@@ -104,6 +108,56 @@ public class TakeCaptureHandlerTests
         _provider.Captures.ShouldBeEmpty();
         intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
         intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_dispatch_after_an_amendment_takes_the_whole_hold_and_refunds_the_rest_where_no_part_is_taken()
+    {
+        // ADR-322: the record's total moved below what the channel holds, and the channel captures only the whole.
+        PaymentIntent intent = Authorised();
+        _orders.Record = _orders.Record! with { TotalAmount = 39.60m, Revision = 2 };
+        _provider.PartialCapture = false;
+
+        (await CaptureAsync()).Value.ShouldBe(new CaptureOutcome("default", CaptureOutcome.Captured));
+
+        _provider.Captures.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
+        intent.CapturedAmount.ShouldBe(42.10m);
+        Guid id = RefundRequest.AmendmentRefundId(_order.Value, 2);
+        _provider.Refunds.ShouldHaveSingleItem()
+            .ShouldBe(new RefundRequest(id, "psp_1", 2.50m, "EUR", DeclineReasons.OrderAmended));
+        Refund refund = _refunds.Added.ShouldHaveSingleItem();
+        refund.Status.ShouldBe(RefundStatus.Succeeded);
+        refund.DomainEvents.ShouldHaveSingleItem()
+            .ShouldBe(new PaymentRefundedDomainEvent(_order, refund.Id, "psp_1", 2.50m, "EUR", Now));
+        Refund.Refundable(intent, _refunds.Added).ShouldBe(39.60m, "what the capture keeps is the amended total");
+    }
+
+    [Fact]
+    public async Task An_amendment_on_a_channel_that_refunds_no_part_keeps_the_whole_and_refunds_nothing()
+    {
+        PaymentIntent intent = Authorised();
+        _orders.Record = _orders.Record! with { TotalAmount = 39.60m, Revision = 1 };
+        _provider.PartialCapture = false;
+        _provider.PartialRefund = false;
+
+        (await CaptureAsync()).IsSuccess.ShouldBeTrue();
+
+        intent.CapturedAmount.ShouldBe(42.10m);
+        _provider.Refunds.ShouldBeEmpty();
+        _refunds.Added.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_dispatch_after_an_amendment_captures_the_amended_total_where_the_channel_takes_part()
+    {
+        PaymentIntent intent = Authorised();
+        _orders.Record = _orders.Record! with { TotalAmount = 39.60m, Revision = 1 };
+
+        (await CaptureAsync()).IsSuccess.ShouldBeTrue();
+
+        _provider.Captures.ShouldHaveSingleItem().Amount.ShouldBe(39.60m);
+        intent.CapturedAmount.ShouldBe(39.60m);
+        _provider.Refunds.ShouldBeEmpty();
     }
 
     [Fact]

@@ -68,6 +68,73 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task An_amendment_replaces_the_total_at_its_revision_and_keeps_the_rest()
+    {
+        OrderId order = OrderId.New();
+        Guid customer = Guid.CreateVersion7();
+
+        await InTransaction(s =>
+            s.RecordPlacedAsync(
+                order, customer, 25.50m, 28.05m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+        await InTransaction(s =>
+            s.RecordAmendedAsync(order, 2, 24.10m, "EUR", TestContext.Current.CancellationToken));
+        PaymentOrderRecord? record = await InTransaction(s =>
+            s.LockAsync(order, TestContext.Current.CancellationToken));
+
+        record.ShouldNotBeNull();
+        record.TotalAmount.ShouldBe(24.10m, "despatch captures the record's total (ADR-322)");
+        record.Revision.ShouldBe(2);
+        record.AuthorisationAmount.ShouldBe(28.05m, "what was held does not move");
+        record.CustomerId.ShouldBe(customer);
+        record.IsPlaced.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_record_placed_before_the_authorisation_amount_keeps_its_placed_total_as_that_amount()
+    {
+        // ADR-315's reader takes the total where the column is null; an amendment must not move what it reads.
+        OrderId order = OrderId.New();
+        await InTransaction(s =>
+            s.RecordPlacedAsync(
+                order, Guid.CreateVersion7(), 25.50m, 25.50m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+        await fixture.ExecuteAsync(
+            "UPDATE payments.PaymentOrders SET AuthorisationAmount = NULL WHERE OrderId = {0}",
+            order.Value);
+
+        await InTransaction(s =>
+            s.RecordAmendedAsync(order, 1, 24.10m, "EUR", TestContext.Current.CancellationToken));
+        PaymentOrderRecord? record = await InTransaction(s =>
+            s.LockAsync(order, TestContext.Current.CancellationToken));
+
+        record.ShouldNotBeNull();
+        record.TotalAmount.ShouldBe(24.10m);
+        record.AmountToAuthorise.ShouldBe(25.50m);
+    }
+
+    [Fact]
+    public async Task A_placement_after_an_amendment_keeps_the_amended_total()
+    {
+        // §9.4 orders nothing between two deliveries: the placement is older than the amendment, whatever arrives.
+        OrderId order = OrderId.New();
+        Guid customer = Guid.CreateVersion7();
+
+        await InTransaction(s =>
+            s.RecordAmendedAsync(order, 1, 24.10m, "EUR", TestContext.Current.CancellationToken));
+        await InTransaction(s =>
+            s.RecordPlacedAsync(
+                order, customer, 25.50m, 28.05m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+        PaymentOrderRecord? record = await InTransaction(s =>
+            s.LockAsync(order, TestContext.Current.CancellationToken));
+
+        record.ShouldNotBeNull();
+        record.TotalAmount.ShouldBe(24.10m);
+        record.Revision.ShouldBe(1);
+        record.AuthorisationAmount.ShouldBe(28.05m);
+        record.CustomerId.ShouldBe(customer);
+        record.IsPlaced.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task A_cancellation_with_no_placement_is_a_tombstone_that_is_not_placed()
     {
         OrderId order = OrderId.New();
