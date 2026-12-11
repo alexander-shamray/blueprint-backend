@@ -79,7 +79,10 @@ Appendix E §E.1 is their roster.
   ([§12](backend-architecture/12-test-strategy.md),
   [ADR-010](backend-architecture/adr/ADR-010-testcontainers-not-in-memory-providers.md),
   [ADR-093](backend-architecture/adr/ADR-093-the-journey-test-walks-one-order-across-the-services-and-asserts-that-they-converge.md)).
-- Payment and carrier conformance suites a provider adapter is held to.
+- Payment and carrier conformance suites a provider adapter is held to,
+  published as images ([§12](backend-architecture/12-test-strategy.md),
+  [ADR-259](backend-architecture/adr/ADR-259-the-neutral-payment-protocols-conformance-suite-is-a-test-project-published-as-an-image.md),
+  [ADR-275](backend-architecture/adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)).
 
 ## Running and delivering it
 
