@@ -202,6 +202,28 @@ public class RecordOrderAmendedHandlerTests
     }
 
     [Fact]
+    public async Task A_refund_id_another_refund_holds_is_not_replayed_and_is_logged()
+    {
+        Captured(42.10m);
+        OrderId other = OrderId.New();
+        _refunds.Seed(
+            Refund.Requested(
+                new RefundId(RefundRequest.AmendmentRefundId(_order.Value, 1)),
+                other,
+                "psp_9",
+                1m,
+                "EUR",
+                "goodwill",
+                Now));
+
+        await AmendAsync(1, 40m);
+
+        _provider.Refunds.ShouldBeEmpty();
+        _refunds.Added.ShouldBeEmpty();
+        _log.Errors.ShouldHaveSingleItem().ShouldContain("payment.refund.id_in_use");
+    }
+
+    [Fact]
     public async Task A_cancelled_order_records_the_total_and_returns_nothing_more()
     {
         Captured(42.10m);
