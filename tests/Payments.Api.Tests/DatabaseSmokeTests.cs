@@ -38,7 +38,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         // trace-context, sequential-key, random-key, inbox-index and claim-index ones are wiring every service
         // has; the rest are its own (§3.2).
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(31);
+        applied.Length.ShouldBe(32);
         applied[0].ShouldEndWith("_InitialCreate");
         applied[1].ShouldEndWith("_AddOutbox");
         applied[2].ShouldEndWith("_AddInbox");
@@ -70,6 +70,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[28].ShouldEndWith("_AddOnDeliveryIndex");
         applied[29].ShouldEndWith("_AddPaymentOrderAuthorisationAmount");
         applied[30].ShouldEndWith("_AddPaymentOrderRevision");
+        applied[31].ShouldEndWith("_AddIntentRefundIdKey");
     }
 
     [Fact]
@@ -113,6 +114,50 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
             """,
             order.Value))
             .ShouldBe(1, "a bearer value is not kept past the status that could use it");
+    }
+
+    [Fact]
+    public async Task An_intent_keeps_its_refund_id_key_and_a_row_written_without_one_is_given_its_own()
+    {
+        // ADR-324: an amendment's refund id is derived from the key, so a key the domain drew must come back.
+        OrderId order = OrderId.New();
+        PaymentIntent opened = PaymentIntent.Open(order, 42.10m, "EUR", "default", DateTimeOffset.UtcNow);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            PaymentsDbContext db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            db.Add(opened);
+            await db.SaveChangesAsync(ct);
+        }
+
+        (await fixture.ScalarAsync<Guid>(
+            "SELECT Value = RefundIdKey FROM payments.PaymentIntents WHERE OrderId = {0}",
+            order.Value))
+            .ShouldBe(opened.RefundIdKey);
+
+        Guid first = Guid.NewGuid();
+        Guid second = Guid.NewGuid();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentIntents (OrderId, Amount, Currency, Channel, Status, CreatedAt)
+            VALUES
+                ({0}, 10, 'EUR', 'default', 'Pending', SYSDATETIMEOFFSET()),
+                ({1}, 10, 'EUR', 'default', 'Pending', SYSDATETIMEOFFSET());
+            """,
+            first,
+            second);
+
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(DISTINCT RefundIdKey)
+            FROM payments.PaymentIntents
+            WHERE OrderId IN ({0}, {1})
+                AND RefundIdKey <> '00000000-0000-0000-0000-000000000000'
+            """,
+            first,
+            second))
+            .ShouldBe(2, "a script's insert names no key, and each row draws its own");
     }
 
     [Fact]

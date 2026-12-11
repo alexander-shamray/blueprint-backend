@@ -174,8 +174,6 @@ public class RefundPaymentHandlerTests
             RefundRequest.OneStepRefundId(_order.Value),
             RefundRequest.LateRefundId(_order.Value),
             RefundRequest.CancellationRefundId(_order.Value),
-            RefundRequest.AmendmentRefundId(_order.Value, 1),
-            RefundRequest.AmendmentRefundId(_order.Value, 417),
             other.Value,
             RefundRequest.CancellationRefundId(other.Value)
         ];

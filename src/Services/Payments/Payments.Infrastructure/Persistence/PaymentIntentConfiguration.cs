@@ -42,6 +42,9 @@ internal sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paym
         builder.Property(i => i.CapturedAmount).HasPrecision(PaymentAmounts.Precision, PaymentAmounts.Scale);
         builder.Property(i => i.CaptureFailureReason).HasMaxLength(ProviderLimits.MaxReasonLength);
 
+        // ADR-324: the domain draws the key; the default draws one for a row written before it, or by a script.
+        builder.Property(i => i.RefundIdKey).HasDefaultValueSql("NEWID()");
+
         // The domain keeps the action as three private values and hands it out whole.
         builder.Property<string?>("ActionKind").HasMaxLength(PaymentAction.MaxKindLength).IsUnicode(false);
         builder.Property<string?>("ActionValue").HasMaxLength(PaymentAction.MaxValueLength);

@@ -124,7 +124,7 @@ public class RecordOrderAmendedHandlerTests
 
         await AmendAsync(3, 39.60m);
 
-        Guid id = RefundRequest.AmendmentRefundId(_order.Value, 3);
+        Guid id = RefundRequest.AmendmentRefundId(intent.RefundIdKey, 3);
         _provider.Refunds.ShouldHaveSingleItem()
             .ShouldBe(new RefundRequest(id, "psp_1", 2.50m, "EUR", DeclineReasons.OrderAmended));
 
@@ -204,11 +204,11 @@ public class RecordOrderAmendedHandlerTests
     [Fact]
     public async Task A_refund_id_another_refund_holds_is_not_replayed_and_is_logged()
     {
-        Captured(42.10m);
+        PaymentIntent intent = Captured(42.10m);
         OrderId other = OrderId.New();
         _refunds.Seed(
             Refund.Requested(
-                new RefundId(RefundRequest.AmendmentRefundId(_order.Value, 1)),
+                new RefundId(RefundRequest.AmendmentRefundId(intent.RefundIdKey, 1)),
                 other,
                 "psp_9",
                 1m,
@@ -240,11 +240,23 @@ public class RecordOrderAmendedHandlerTests
     public void Each_revision_has_a_refund_id_of_its_own_that_no_other_payment_refund_takes()
     {
         Guid order = _order.Value;
-        Guid first = RefundRequest.AmendmentRefundId(order, 1);
+        PaymentIntent payment = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now);
+        Guid first = RefundRequest.AmendmentRefundId(payment.RefundIdKey, 1);
 
-        RefundRequest.AmendmentRefundId(order, 1).ShouldBe(first, "a retried unit replays the refund");
-        RefundRequest.AmendmentRefundId(order, 2).ShouldNotBe(first);
+        RefundRequest.AmendmentRefundId(payment.RefundIdKey, 1).ShouldBe(first, "a retried unit replays the refund");
+        RefundRequest.AmendmentRefundId(payment.RefundIdKey, 2).ShouldNotBe(first);
         RefundRequest.OrdersReserving(first).ShouldNotContain(order);
+    }
+
+    [Fact]
+    public void An_amendments_refund_id_cannot_be_worked_out_from_the_order()
+    {
+        // ADR-324: the same order and revision under another payment's key give another id.
+        PaymentIntent payment = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now);
+        PaymentIntent again = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now);
+
+        RefundRequest.AmendmentRefundId(again.RefundIdKey, 1)
+            .ShouldNotBe(RefundRequest.AmendmentRefundId(payment.RefundIdKey, 1));
     }
 
     private sealed class ListLogger : ILogger<RecordOrderAmendedHandler>
