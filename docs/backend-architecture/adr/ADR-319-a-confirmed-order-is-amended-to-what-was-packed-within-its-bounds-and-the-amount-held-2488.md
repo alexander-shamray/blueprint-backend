@@ -40,9 +40,10 @@ passed. Amendment needs the packing step on
 ([ADR-314](ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)):
 off, the order is `Packed` once confirmed and every amendment is refused.
 **Consequences.** Until the consumers land, an amended order's reservation,
-authorisation and buyer's view still hold the placed quantities and total;
-nothing captures, so no customer is charged the wrong amount, but the stock a
-lowered line frees is not released. The amendment ids grow with each
+authorisation and buyer's view still hold the placed quantities and total,
+the stock a lowered line frees is not released, and a despatch captures the
+placed total, which Payments recorded from `OrderPlaced`, until Payments
+consumes `OrderAmended`; the packing step stays off by default until then. The amendment ids grow with each
 amendment, in a JSON column only the order reads. A refused amendment tells
 its sender nothing but the acknowledgement, since no contract carries the
 refusal; the sender reads the order. A summary row an amendment creates before
