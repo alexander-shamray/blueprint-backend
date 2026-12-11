@@ -1,4 +1,5 @@
 using Common.Infrastructure.Persistence;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Stock;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -20,13 +21,43 @@ internal sealed class StockItemConfiguration : IEntityTypeConfiguration<StockIte
             .ValueGeneratedNever();
 
         builder.Property(s => s.Available).IsRequired().HasQuantityPrecision();
-        builder.Property(s => s.Reserved).IsRequired().HasQuantityPrecision();
         builder.Property(s => s.UpdatedAt).IsRequired();
 
-        // §7.3: the admin path is optimistic; the reservation path bypasses
-        // this column by statement and never loads the entity.
+        // §7.3: the ledger's statements write every column here and never load the entity; the row is loaded only
+        // after them, to announce what they left.
         builder.Property(s => s.Version).HasColumnName("RowVersion").IsRowVersion();
 
         builder.Ignore(s => s.DomainEvents);
+
+        builder.OwnsMany(
+            s => s.Locations,
+            locations =>
+            {
+                locations.ToTable("LocationStocks", "inventory");
+                locations.WithOwner().HasForeignKey("ProductId");
+                locations
+                    .Property(l => l.LocationId)
+                    .HasConversion(id => id.Value, value => new LocationId(value));
+                locations.HasKey("ProductId", nameof(LocationStock.LocationId));
+                locations.Property(l => l.Committed).IsRequired().HasQuantityPrecision();
+            });
+        builder.Navigation(s => s.Locations).HasField("_locations").UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.OwnsMany(
+            s => s.Batches,
+            batches =>
+            {
+                batches.ToTable("StockBatches", "inventory");
+                batches.WithOwner().HasForeignKey("ProductId");
+                batches
+                    .Property(b => b.LocationId)
+                    .HasConversion(id => id.Value, value => new LocationId(value));
+                batches.Property(b => b.BatchCode).HasMaxLength(StockBatch.MaxBatchCodeLength);
+                batches.HasKey("ProductId", nameof(StockBatch.LocationId), nameof(StockBatch.BatchCode));
+                batches.Property(b => b.OnHand).IsRequired().HasQuantityPrecision();
+                batches.Property(b => b.Expiry);
+                batches.Property(b => b.SellableUntil);
+            });
+        builder.Navigation(s => s.Batches).HasField("_batches").UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

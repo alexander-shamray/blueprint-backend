@@ -232,10 +232,6 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 3)
                         .HasColumnType("decimal(19,3)");
 
-                    b.Property<decimal>("Reserved")
-                        .HasPrecision(19, 3)
-                        .HasColumnType("decimal(19,3)");
-
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("datetimeoffset(7)");
 
@@ -261,6 +257,9 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                             b1.Property<Guid>("ProductId")
                                 .HasColumnType("uniqueidentifier");
 
+                            b1.Property<Guid?>("LocationId")
+                                .HasColumnType("uniqueidentifier");
+
                             b1.Property<decimal>("Quantity")
                                 .HasPrecision(19, 3)
                                 .HasColumnType("decimal(19,3)");
@@ -274,6 +273,63 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Stock.StockItem", b =>
+                {
+                    b.OwnsMany("Inventory.Domain.Stock.LocationStock", "Locations", b1 =>
+                        {
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("LocationId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<decimal>("Committed")
+                                .HasPrecision(19, 3)
+                                .HasColumnType("decimal(19,3)");
+
+                            b1.HasKey("ProductId", "LocationId");
+
+                            b1.ToTable("LocationStocks", "inventory");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ProductId");
+                        });
+
+                    b.OwnsMany("Inventory.Domain.Stock.StockBatch", "Batches", b1 =>
+                        {
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("LocationId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("BatchCode")
+                                .HasMaxLength(64)
+                                .HasColumnType("nvarchar(64)");
+
+                            b1.Property<DateTimeOffset?>("Expiry")
+                                .HasColumnType("datetimeoffset(7)");
+
+                            b1.Property<decimal>("OnHand")
+                                .HasPrecision(19, 3)
+                                .HasColumnType("decimal(19,3)");
+
+                            b1.Property<DateTimeOffset?>("SellableUntil")
+                                .HasColumnType("datetimeoffset(7)");
+
+                            b1.HasKey("ProductId", "LocationId", "BatchCode");
+
+                            b1.ToTable("StockBatches", "inventory");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ProductId");
+                        });
+
+                    b.Navigation("Batches");
+
+                    b.Navigation("Locations");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,6 +1,8 @@
 using System.Data.Common;
 using Dapper;
 using Inventory.Application.Reservations;
+using Inventory.Application.Stock;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 using Microsoft.EntityFrameworkCore;
@@ -8,42 +10,139 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Inventory.Infrastructure.Persistence;
 
-/// <summary>§7.3's pessimistic update per line, in <c>ProductId</c> order so locks take one sequence.</summary>
+/// <summary>
+/// §7.3's pessimistic statements. Every one runs under its product's <c>StockItems</c> row lock, taken in ProductId
+/// order before anything is written, so the lock orders a product's changes and its stamp orders its events (ADR-318).
+/// </summary>
 internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
 {
-    // One call's scope: a second take in the same transaction rolls back only its own decrements.
+    // One call's scope: a second take in the same transaction rolls back only its own increments.
     private const string Savepoint = "Reserve";
+
+    // One location's attempt at the unnamed lines; rolling back to it keeps the product locks taken before it.
+    private const string AttemptSavepoint = "Allocate";
+
+    // A refused count is undone back to here; the product's lock, taken before it, is kept.
+    private const string CountSavepoint = "Count";
 
     // §7.3's stamp, monotonic per row, so two serialised writers' levels carry strictly ordered OccurredAt values.
     private const string Stamp =
         "CASE WHEN SYSDATETIMEOFFSET() > UpdatedAt THEN SYSDATETIMEOFFSET() ELSE DATEADD(ns, 100, UpdatedAt) END";
 
-    private static readonly string TakeSql =
-        $"""
-        UPDATE inventory.StockItems
-        SET Available = Available - @Quantity, Reserved = Reserved + @Quantity, UpdatedAt = {Stamp}
-        OUTPUT inserted.Available, inserted.UpdatedAt
-        WHERE ProductId = @ProductId
-            AND Available >= @Quantity;
-        """;
-
-    // No guard: a release returns what was held, whatever the level is now.
-    private static readonly string GiveBackSql =
-        $"""
-        UPDATE inventory.StockItems
-        SET Available = Available + @Quantity, Reserved = Reserved - @Quantity, UpdatedAt = {Stamp}
-        OUTPUT inserted.Available, inserted.UpdatedAt
+    // Held to the commit: a row's absence is held by its key range, so a first count inserts once.
+    private const string LockSql =
+        """
+        SELECT ProductId
+        FROM inventory.StockItems WITH (UPDLOCK, HOLDLOCK)
         WHERE ProductId = @ProductId;
         """;
 
-    // The same Stamp: a fulfilment publishes no level, but a stamp that went backwards here would put the next
-    // take's OccurredAt behind Catalog's watermark (§7.3).
-    private static readonly string FulfilSql =
+    // DateTimeOffset.MinValue, so the first level's stamp is the statement's instant.
+    private const string EnsureSql =
+        """
+        INSERT INTO inventory.StockItems (ProductId, Available, UpdatedAt)
+        SELECT @ProductId, 0, '0001-01-01T00:00:00+00:00'
+        WHERE NOT EXISTS (
+            SELECT 1 FROM inventory.StockItems WITH (UPDLOCK, HOLDLOCK) WHERE ProductId = @ProductId
+        );
+
+        INSERT INTO inventory.LocationStocks (ProductId, LocationId, Committed)
+        SELECT @ProductId, @LocationId, 0
+        WHERE NOT EXISTS (
+            SELECT 1 FROM inventory.LocationStocks WHERE ProductId = @ProductId AND LocationId = @LocationId
+        );
+        """;
+
+    private const string EnabledLocationsSql =
+        """
+        SELECT l.Id
+        FROM inventory.Locations l
+        WHERE l.Enabled = 1
+        ORDER BY l.Rank, l.Code;
+        """;
+
+    // The check and the increment are one statement, at an enabled location only.
+    private static readonly string TakeSql =
+        $"""
+        UPDATE s
+        SET Committed = s.Committed + @Quantity
+        FROM inventory.LocationStocks s
+            INNER JOIN inventory.Locations l
+                ON l.Id = s.LocationId
+        WHERE s.ProductId = @ProductId
+            AND s.LocationId = @LocationId
+            AND l.Enabled = 1
+            AND {StockArithmetic.SellableOnHand} - s.Committed >= @Quantity;
+        """;
+
+    // No guard: a release returns what was held, whatever the level is now.
+    private const string GiveBackSql =
+        """
+        UPDATE inventory.LocationStocks
+        SET Committed = Committed - @Quantity
+        WHERE ProductId = @ProductId
+            AND LocationId = @LocationId;
+        """;
+
+    private const string FulfilSql =
+        """
+        UPDATE inventory.LocationStocks
+        SET Committed = Committed - @Quantity
+        WHERE ProductId = @ProductId
+            AND LocationId = @LocationId
+            AND Committed >= @Quantity;
+        """;
+
+    // §5.3 of the ERP design: sellable batches first, the earliest expiry first, and no batch is drawn below zero.
+    private static readonly string DrawSql =
+        $"""
+        WITH queue AS (
+            SELECT
+                b.OnHand,
+                Ahead = COALESCE(SUM(b.OnHand) OVER (
+                    ORDER BY
+                        CASE WHEN {StockArithmetic.Sellable} THEN 0 ELSE 1 END,
+                        CASE WHEN b.Expiry IS NULL THEN 1 ELSE 0 END,
+                        b.Expiry,
+                        b.BatchCode
+                    ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+                ), 0)
+            FROM inventory.StockBatches b
+            WHERE b.ProductId = @ProductId
+                AND b.LocationId = @LocationId
+        )
+        UPDATE queue
+        SET OnHand = OnHand - CASE WHEN @Quantity - Ahead < OnHand THEN @Quantity - Ahead ELSE OnHand END
+        WHERE Ahead < @Quantity;
+        """;
+
+    // Whether the location, as the count leaves it, sells at least what it has committed.
+    private static readonly string FitsSql =
+        $"""
+        SELECT Value = CAST(CASE WHEN {StockArithmetic.SellableOnHand} >= s.Committed THEN 1 ELSE 0 END AS bit)
+        FROM inventory.LocationStocks s
+        WHERE s.ProductId = @ProductId
+            AND s.LocationId = @LocationId;
+        """;
+
+    // A batch with no code is the hand count; its sellable-until is absent, so it counts until it is set again.
+    private const string SetSql =
+        """
+        DELETE FROM inventory.StockBatches
+        WHERE ProductId = @ProductId
+            AND LocationId = @LocationId
+            AND BatchCode = N'';
+
+        INSERT INTO inventory.StockBatches (ProductId, LocationId, BatchCode, OnHand)
+        VALUES (@ProductId, @LocationId, N'', @OnHand);
+        """;
+
+    private static readonly string LevelSql =
         $"""
         UPDATE inventory.StockItems
-        SET Reserved = Reserved - @Quantity, UpdatedAt = {Stamp}
-        WHERE ProductId = @ProductId
-            AND Reserved >= @Quantity;
+        SET Available = {StockArithmetic.Available("@ProductId")}, UpdatedAt = {Stamp}
+        OUTPUT inserted.Available, inserted.UpdatedAt
+        WHERE ProductId = @ProductId;
         """;
 
     private sealed record LevelRow
@@ -55,38 +154,42 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
     public async Task<LedgerOutcome> TryTakeAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct)
     {
         (DbConnection connection, DbTransaction transaction) = Current();
+        ReservationLine[] ordered = [.. lines.OrderBy(l => l.ProductId.Value)];
 
-        await connection.ExecuteAsync(
-            new CommandDefinition($"SAVE TRANSACTION {Savepoint};", transaction: transaction, cancellationToken: ct));
+        foreach (ReservationLine line in ordered)
+            await ExecuteAsync(connection, transaction, LockSql, new { ProductId = line.ProductId.Value }, ct);
 
-        List<ReservedLevel> levels = [];
+        await ExecuteAsync(connection, transaction, $"SAVE TRANSACTION {Savepoint};", null, ct);
+
+        // A line naming a location is reserved there or not at all; nothing looks elsewhere for it.
         List<ProductId> unavailable = [];
-
-        foreach (ReservationLine line in lines.OrderBy(l => l.ProductId.Value))
+        foreach (ReservationLine line in ordered.Where(l => l.LocationId is not null))
         {
-            LevelRow? row = await connection.QuerySingleOrDefaultAsync<LevelRow>(
-                new CommandDefinition(
-                    TakeSql,
-                    new { ProductId = line.ProductId.Value, line.Quantity },
-                    transaction: transaction,
-                    cancellationToken: ct));
-
-            if (row is null)
+            if (!await TakeAsync(connection, transaction, line.LocationId!.Value, line, ct))
                 unavailable.Add(line.ProductId);
-            else
-                levels.Add(new ReservedLevel(line.ProductId, row.Available, row.UpdatedAt));
         }
 
-        if (unavailable.Count == 0)
-            return new LedgerOutcome(levels, unavailable);
+        ReservationLine[] unnamed = [.. ordered.Where(l => l.LocationId is null)];
+        LocationId? allocated = null;
+        if (unnamed.Length > 0)
+        {
+            (allocated, IReadOnlyList<ProductId> shortUnnamed) =
+                await AllocateAsync(connection, transaction, unnamed, ct);
+            unavailable.AddRange(shortUnnamed);
+        }
 
-        await connection.ExecuteAsync(
-            new CommandDefinition(
-                $"ROLLBACK TRANSACTION {Savepoint};",
-                transaction: transaction,
-                cancellationToken: ct));
+        if (unavailable.Count > 0)
+        {
+            await ExecuteAsync(connection, transaction, $"ROLLBACK TRANSACTION {Savepoint};", null, ct);
+            return new LedgerOutcome([], [], unavailable);
+        }
 
-        return new LedgerOutcome([], unavailable);
+        List<ReservedLevel> levels = [];
+        foreach (ReservationLine line in ordered)
+            levels.Add(await LevelAsync(connection, transaction, line.ProductId, ct));
+
+        ReservationLine[] held = [.. lines.Select(l => l.LocationId is null ? l with { LocationId = allocated } : l)];
+        return new LedgerOutcome(held, levels, []);
     }
 
     public async Task<IReadOnlyList<ReservedLevel>> GiveBackAsync(
@@ -94,23 +197,25 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         CancellationToken ct)
     {
         (DbConnection connection, DbTransaction transaction) = Current();
-        List<ReservedLevel> levels = [];
+        ReservationLine[] ordered = [.. lines.OrderBy(l => l.ProductId.Value)];
 
-        foreach (ReservationLine line in lines.OrderBy(l => l.ProductId.Value))
+        foreach (ReservationLine line in ordered)
+            await ExecuteAsync(connection, transaction, LockSql, new { ProductId = line.ProductId.Value }, ct);
+
+        List<ReservedLevel> levels = [];
+        foreach (ReservationLine line in ordered)
         {
-            LevelRow? row = await connection.QuerySingleOrDefaultAsync<LevelRow>(
-                new CommandDefinition(
-                    GiveBackSql,
-                    new { ProductId = line.ProductId.Value, line.Quantity },
-                    transaction: transaction,
-                    cancellationToken: ct));
+            int affected = await ExecuteAsync(connection, transaction, GiveBackSql, Parameters(line), ct);
 
             // A held line implies its row; a release that skipped it would publish StockReleased for stock it
             // never returned, so the transaction rolls back instead.
-            if (row is null)
-                throw new InvalidOperationException($"Product {line.ProductId} has a held line and no stock row.");
+            if (affected == 0)
+            {
+                throw new InvalidOperationException(
+                    $"Product {line.ProductId} has a held line and no stock row at {line.LocationId}.");
+            }
 
-            levels.Add(new ReservedLevel(line.ProductId, row.Available, row.UpdatedAt));
+            levels.Add(await LevelAsync(connection, transaction, line.ProductId, ct));
         }
 
         return levels;
@@ -119,25 +224,139 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
     public async Task FulfilAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct)
     {
         (DbConnection connection, DbTransaction transaction) = Current();
+        ReservationLine[] ordered = [.. lines.OrderBy(l => l.ProductId.Value)];
 
-        foreach (ReservationLine line in lines.OrderBy(l => l.ProductId.Value))
+        foreach (ReservationLine line in ordered)
+            await ExecuteAsync(connection, transaction, LockSql, new { ProductId = line.ProductId.Value }, ct);
+
+        foreach (ReservationLine line in ordered)
         {
-            int affected = await connection.ExecuteAsync(
-                new CommandDefinition(
-                    FulfilSql,
-                    new { ProductId = line.ProductId.Value, line.Quantity },
-                    transaction: transaction,
-                    cancellationToken: ct));
+            int affected = await ExecuteAsync(connection, transaction, FulfilSql, Parameters(line), ct);
 
-            // Reserved below what this row holds is the ledger disagreeing
-            // with itself; retrying will not fix it and acking would hide it.
+            // Committed below what this line holds is the ledger disagreeing with itself; retrying will not fix it
+            // and acking would hide it.
             if (affected == 0)
             {
                 throw new InvalidOperationException(
-                    $"Product {line.ProductId} has fewer reserved than this reservation holds.");
+                    $"Product {line.ProductId} has less committed at {line.LocationId} than this reservation holds.");
             }
+
+            await ExecuteAsync(connection, transaction, DrawSql, Parameters(line), ct);
+
+            // A fulfilment publishes no level, but a stamp left behind here would put the next take's OccurredAt
+            // behind Catalog's watermark (§7.3).
+            await LevelAsync(connection, transaction, line.ProductId, ct);
         }
     }
+
+    public async Task<ReservedLevel?> SetOnHandAsync(
+        LocationId location,
+        ProductId product,
+        decimal onHand,
+        CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+        var parameters = new { ProductId = product.Value, LocationId = location.Value, OnHand = onHand };
+
+        await ExecuteAsync(connection, transaction, EnsureSql, parameters, ct);
+        await ExecuteAsync(connection, transaction, $"SAVE TRANSACTION {CountSavepoint};", null, ct);
+        await ExecuteAsync(connection, transaction, SetSql, parameters, ct);
+
+        // A stock-take cannot make a location hold less than it has promised.
+        bool fits = await connection.QuerySingleAsync<bool>(
+            new CommandDefinition(FitsSql, parameters, transaction: transaction, cancellationToken: ct));
+        if (fits)
+            return await LevelAsync(connection, transaction, product, ct);
+
+        await ExecuteAsync(connection, transaction, $"ROLLBACK TRANSACTION {CountSavepoint};", null, ct);
+        return null;
+    }
+
+    // The enabled locations by rank, the first that has every line in full taking them all: never a split.
+    private static async Task<(LocationId?, IReadOnlyList<ProductId>)> AllocateAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        IReadOnlyList<ReservationLine> unnamed,
+        CancellationToken ct)
+    {
+        IEnumerable<Guid> candidates = await connection.QueryAsync<Guid>(
+            new CommandDefinition(EnabledLocationsSql, transaction: transaction, cancellationToken: ct));
+
+        // The first location's shortfall is the answer when none fits: with one location, today's answer.
+        List<ProductId>? firstShort = null;
+
+        foreach (LocationId location in candidates.Select(id => new LocationId(id)))
+        {
+            await ExecuteAsync(connection, transaction, $"SAVE TRANSACTION {AttemptSavepoint};", null, ct);
+            List<ProductId> shortHere = [];
+
+            foreach (ReservationLine line in unnamed)
+            {
+                if (await TakeAsync(connection, transaction, location, line, ct))
+                    continue;
+
+                shortHere.Add(line.ProductId);
+                if (firstShort is not null)
+                    break;
+            }
+
+            if (shortHere.Count == 0)
+                return (location, []);
+
+            await ExecuteAsync(connection, transaction, $"ROLLBACK TRANSACTION {AttemptSavepoint};", null, ct);
+            firstShort ??= shortHere;
+        }
+
+        return (null, firstShort ?? [.. unnamed.Select(l => l.ProductId)]);
+    }
+
+    private static async Task<bool> TakeAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        LocationId location,
+        ReservationLine line,
+        CancellationToken ct) =>
+        await ExecuteAsync(
+            connection,
+            transaction,
+            TakeSql,
+            new { ProductId = line.ProductId.Value, LocationId = location.Value, line.Quantity },
+            ct) == 1;
+
+    private static async Task<ReservedLevel> LevelAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        ProductId product,
+        CancellationToken ct)
+    {
+        LevelRow row = await connection.QuerySingleOrDefaultAsync<LevelRow>(
+                new CommandDefinition(
+                    LevelSql,
+                    new { ProductId = product.Value },
+                    transaction: transaction,
+                    cancellationToken: ct)) ??
+            throw new InvalidOperationException($"Product {product} moved with no StockItems row.");
+
+        return new ReservedLevel(product, row.Available, row.UpdatedAt);
+    }
+
+    private static object Parameters(ReservationLine line) =>
+        new
+        {
+            ProductId = line.ProductId.Value,
+            LocationId = (line.LocationId ??
+                throw new InvalidOperationException($"Product {line.ProductId} has a held line with no location."))
+                .Value,
+            line.Quantity
+        };
+
+    private static Task<int> ExecuteAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        string sql,
+        object? parameters,
+        CancellationToken ct) =>
+        connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction, cancellationToken: ct));
 
     private (DbConnection, DbTransaction) Current()
     {

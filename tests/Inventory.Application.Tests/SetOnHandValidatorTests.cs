@@ -39,4 +39,15 @@ public class SetOnHandValidatorTests
             .TestValidate(new SetOnHandCommand(Guid.CreateVersion7(), null))
             .ShouldHaveValidationErrorFor(c => c.OnHand);
     }
+
+    [Fact]
+    public void An_empty_location_is_refused_and_an_omitted_one_is_left_to_the_handler()
+    {
+        _validator
+            .TestValidate(new SetOnHandCommand(Guid.CreateVersion7(), 1, Guid.Empty))
+            .ShouldHaveValidationErrorFor(c => c.LocationId);
+        _validator
+            .TestValidate(new SetOnHandCommand(Guid.CreateVersion7(), 1, LocationId: null))
+            .ShouldNotHaveAnyValidationErrors();
+    }
 }

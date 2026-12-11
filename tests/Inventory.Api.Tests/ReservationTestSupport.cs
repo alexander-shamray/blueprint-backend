@@ -36,18 +36,10 @@ internal static class ReservationTestSupport
             TestContext.Current.CancellationToken);
 
     public static Task SeedStock(ServiceFixture fixture, Guid product, int available) =>
-        fixture.ExecuteAsync(
-            """
-            INSERT INTO inventory.StockItems (ProductId, Available, Reserved, UpdatedAt)
-            VALUES ({0}, {1}, 0, SYSDATETIMEOFFSET())
-            """,
-            product,
-            available);
+        StockRows.SeedAsync(fixture, product, available);
 
     public static Task<decimal> Available(ServiceFixture fixture, Guid product) =>
-        fixture.ScalarAsync<decimal>(
-            "SELECT Value = Available FROM inventory.StockItems WHERE ProductId = {0}",
-            product);
+        StockRows.AvailableAsync(fixture, product);
 
     public static Task<string> StatusAsync(ServiceFixture fixture, Guid orderId) =>
         fixture.ScalarAsync<string>("SELECT Value = Status FROM inventory.Reservations WHERE OrderId = {0}", orderId);

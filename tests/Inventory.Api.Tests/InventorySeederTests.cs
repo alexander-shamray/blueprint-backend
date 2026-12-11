@@ -7,6 +7,7 @@ using Common.TestSupport;
 using Inventory.Domain.Stock;
 using Inventory.Infrastructure.Persistence;
 using Inventory.Migrator;
+using Inventory.Domain.Locations;
 using Inventory.TestSupport;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -35,8 +36,11 @@ public class InventorySeederTests(ServiceFixture fixture)
 
         items
             .OrderBy(i => i.Id.Value)
-            .Select(i => (i.Id.Value, i.Available, i.Reserved))
-            .ShouldBe(expected.OrderBy(e => e.Id).Select(e => (e.Id, (decimal)e.OnHand, 0m)));
+            .Select(i => (i.Id.Value, i.Available, i.Batches.Sum(b => b.OnHand), i.Locations.Sum(l => l.Committed)))
+            .ShouldBe(expected.OrderBy(e => e.Id).Select(e => (e.Id, (decimal)e.OnHand, (decimal)e.OnHand, 0m)));
+        items.ShouldAllBe(
+            i => i.Batches.Count == 1 && i.Batches[0].LocationId == new LocationId(StockRows.FirstLocation),
+            "a count with no batch at the first location, as SetOnHand leaves a first write");
     }
 
     [Fact]
@@ -96,8 +100,8 @@ public class InventorySeederTests(ServiceFixture fixture)
         {
             await db.Database.ExecuteSqlAsync(
                 $"""
-                INSERT INTO inventory.StockItems (ProductId, Available, Reserved, UpdatedAt)
-                VALUES ({taken}, 7, 3, SYSDATETIMEOFFSET());
+                INSERT INTO inventory.StockItems (ProductId, Available, UpdatedAt)
+                VALUES ({taken}, 7, SYSDATETIMEOFFSET());
                 """,
                 TestContext.Current.CancellationToken);
         }
@@ -109,7 +113,7 @@ public class InventorySeederTests(ServiceFixture fixture)
         items.Length.ShouldBe(SeededProducts.FromComposeReadme().Count);
         StockItem kept = items.Single(i => i.Id.Value == taken);
         kept.Available.ShouldBe(7);
-        kept.Reserved.ShouldBe(3);
+        kept.Batches.ShouldBeEmpty("a product already there is left as it is");
 
         OutboxMessage[] outbox = await OutboxAsync(database);
         outbox.Length.ShouldBe(items.Length - 1);

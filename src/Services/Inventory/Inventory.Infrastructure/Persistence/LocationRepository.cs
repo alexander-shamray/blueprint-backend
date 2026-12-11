@@ -11,6 +11,19 @@ internal sealed class LocationRepository(InventoryDbContext db) : ILocationRepos
 
     public void Add(Location location) => db.Locations.Add(location);
 
+    public async Task<LocationId?> GetSoleAsync(CancellationToken ct)
+    {
+        List<Guid> first = await db.Database
+            .SqlQuery<Guid>(
+                $"""
+                SELECT TOP (2) Value = l.Id
+                FROM inventory.Locations l
+                """)
+            .ToListAsync(ct);
+
+        return first.Count == 1 ? new LocationId(first[0]) : null;
+    }
+
     // UPDLOCK and HOLDLOCK keep the table's range until the commit, so a second writer waits here and counts the
     // first's row, and the code read after it sees that row too (Catalog's CategoryRepository's form, ADR-283).
     public async Task<int> CountAsync(CancellationToken ct) =>

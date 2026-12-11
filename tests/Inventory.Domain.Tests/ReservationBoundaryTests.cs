@@ -1,4 +1,5 @@
 using Common.Domain;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 using Shouldly;
@@ -12,9 +13,11 @@ public class ReservationBoundaryTests
     private static readonly DateTimeOffset Now = new(2026, 9, 18, 12, 0, 0, TimeSpan.Zero);
     private static readonly ProductId A = new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001"));
     private static readonly ProductId B = new(Guid.Parse("bbbbbbbb-0000-0000-0000-000000000002"));
+    private static readonly LocationId Here = new(Guid.Parse("cccccccc-0000-0000-0000-000000000003"));
 
+    // Placed as the ledger places a taken line, so the line guards are what is under test.
     private static Reservation Reserve(ReservationLine[] lines) =>
-        Reservation.Reserve(OrderId.New(), lines, [], Now);
+        Reservation.Reserve(OrderId.New(), [.. lines.Select(l => l with { LocationId = Here })], [], Now);
 
     private static Reservation Fail(ReservationLine[] lines) =>
         Reservation.Fail(OrderId.New(), lines, [A], Now);
@@ -79,7 +82,7 @@ public class ReservationBoundaryTests
     [MemberData(nameof(Creators))]
     public void A_quantity_of_one_is_accepted(string name)
     {
-        Create(name, [new(A, 1)]).Lines.ShouldBe([new(A, 1)]);
+        Create(name, [new(A, 1)]).Lines.Select(l => (l.ProductId, l.Quantity)).ShouldBe([(A, 1m)]);
     }
 
     [Fact]
