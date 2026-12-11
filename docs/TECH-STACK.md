@@ -48,7 +48,7 @@ each Dockerfile, Compose file and workflow its own images and actions.
 
 - **HTTP and REST**, versioned under `/v1/`, with problem-details error
   responses ([`Common.Web`](../src/BuildingBlocks/Common.Web/)).
-- **OpenAPI**, for the document each service's Api maps and for the neutral
+- **OpenAPI**, for the document a service's Api maps and for the neutral
   protocols spoken to a third party's stand-in
   ([`docs/protocols/`](protocols/README.md)).
 - **gRPC**, for the one synchronous hop between services
