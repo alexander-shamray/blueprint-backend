@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Inventory.Domain.Tests;
 
-/// <summary>The aggregate announces what the ledger wrote; the count's rules are the ledger's (StockLedgerTests).</summary>
+/// <summary>The aggregate announces what the ledger wrote; the count's rules are StockLedgerTests'.</summary>
 public class StockItemTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 18, 12, 0, 0, TimeSpan.Zero);

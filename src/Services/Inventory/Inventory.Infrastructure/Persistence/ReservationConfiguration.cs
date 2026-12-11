@@ -69,7 +69,8 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
                 lines.Property(l => l.Quantity).IsRequired().HasQuantityPrecision();
                 lines
                     .Property(l => l.LocationId)
-                    .HasConversion(new ValueConverter<LocationId, Guid>(id => id.Value, value => new LocationId(value)));
+                    .HasConversion(
+                        new ValueConverter<LocationId, Guid>(id => id.Value, value => new LocationId(value)));
             });
         builder.Navigation(r => r.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
     }

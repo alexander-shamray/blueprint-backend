@@ -3,7 +3,7 @@ using Inventory.Domain.Stock;
 
 namespace Inventory.Domain.Reservations;
 
-/// <param name="LocationId">Where the line is held; absent on a line nothing has taken yet, and on a failed one.</param>
+/// <param name="LocationId">Where the line is held; absent on a line nothing has taken, a failed one too.</param>
 public sealed record ReservationLine(ProductId ProductId, decimal Quantity, LocationId? LocationId = null);
 
 /// <summary>

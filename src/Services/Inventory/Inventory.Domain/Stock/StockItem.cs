@@ -4,18 +4,17 @@ using Inventory.Domain.Stock.Events;
 
 namespace Inventory.Domain.Stock;
 
-/// <summary>A product's stock: its batches and commitments at each location, and its sum over enabled locations.</summary>
+/// <summary>A product's stock: its batches and commitments at each location, and its sum over enabled ones.</summary>
 /// <remarks>
-/// Only the ledger's statements move it (§7.3), because a batch's sellable-until instant is read on the database's
-/// clock; the aggregate is loaded to announce the level a statement left, and its row's lock orders a product's
-/// changes (ADR-318).
+/// Only the ledger's statements move it (§7.3), since a batch's sellable-until is read on the database's clock; it is
+/// loaded to announce the level a statement left, and its row's lock orders a product's changes (ADR-318).
 /// </remarks>
 public sealed class StockItem : AggregateRoot<ProductId>
 {
     private readonly List<LocationStock> _locations = [];
     private readonly List<StockBatch> _batches = [];
 
-    /// <summary>The sum over enabled locations of sellable on hand less committed, as the last statement left it.</summary>
+    /// <summary>Over enabled locations, sellable on hand less committed, as the last statement left it.</summary>
     public decimal Available { get; private set; }
 
     /// <summary>The ledger's stamp, monotonic per product: each level event's <c>OccurredAt</c>.</summary>
