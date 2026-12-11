@@ -27,7 +27,9 @@ sequence below. The **services** are built in this order, and not in parallel:
 4. **Shipping** — depends on everything upstream being stable.
 5. **Notifications** — last, and not because it is hard. It has no domain
    logic, no public API and publishes nothing: its entire subscription list is
-   seven events belonging to Ordering, Payments and Shipping ([§3.2](03-bounded-contexts.md)). Built
+   other services' events
+   ([E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)'s
+   Consumes column). Built
    before them it is a consumer with no producers, which can be deployed but
    not exercised.
 
