@@ -74,6 +74,13 @@ leaves that amendment's difference unreturned until a person acts on the
 log line. The revision column is nullable, so a row older than it reads as
 never amended.
 
+**Amended by
+[ADR-323](ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)**:
+"A payment due on delivery is still compared with the amount it was opened
+for, so a lower amended total collected on delivery reads as collected short"
+above no longer holds. A collection on delivery is compared with the record's
+total, within that amount.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
