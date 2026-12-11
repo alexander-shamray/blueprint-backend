@@ -31,7 +31,7 @@ for a product an amendment adds, which goes to that one location and is
 never refused, and
 [ADR-317](ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)'s
 rule that a disabled location takes no reservation, for a line already held
-there.
+there and for one an amendment adds there.
 **Why.** The goods are already in the packer's hands
 ([the measured-goods design](../../superpowers/specs/2026-12-04-measured-goods-and-order-amendment-design.md),
 section 5.8), so refusing an amendment the ledger cannot cover would leave
