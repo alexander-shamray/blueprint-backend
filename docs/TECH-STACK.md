@@ -100,16 +100,16 @@ each Dockerfile, Compose file and workflow its own images and actions.
   [ADR-065](backend-architecture/adr/ADR-065-every-workload-is-fenced-by-a-default-deny-networkpolicy.md)).
 - **Keycloak** as the identity provider, with a realm checked at deploy time
   ([`deploy/keycloak/`](../deploy/keycloak/README.md)).
-- **WireMock.Net** stand-ins for the payment provider, carrier, SMS and push
-  services ([`deploy/compose/`](../deploy/compose/README.md)).
+- **WireMock.Net**, serving the third-party stand-ins of the local stack
+  ([`deploy/compose/`](../deploy/compose/README.md)).
 
 ## Observability
 
 - **OpenTelemetry** traces, metrics and logs, through the Collector to
   Grafana's LGTM stack ([§13](backend-architecture/13-observability.md)).
-- **Grafana dashboards and alert rules as code**, an SLO run and a stress
-  run in **k6**, all held together by a checker
-  ([`deploy/observability/`](../deploy/observability/README.md)).
+- **Grafana** for dashboards and alert rules kept as code, and **k6** for
+  the SLO and stress runs that [`FEATURES.md`](FEATURES.md) lists under *Operating the
+  platform* ([`deploy/observability/`](../deploy/observability/README.md)).
 - **Structured logging with redaction**, correlation IDs across hops, and
   liveness and readiness probes ([`Common.Web`](../src/BuildingBlocks/Common.Web/)).
 
@@ -143,12 +143,9 @@ each Dockerfile, Compose file and workflow its own images and actions.
   secret scan, NuGet audit, CodeQL and Dependabot
   ([`.github/licence-gate/`](../.github/licence-gate/README.md),
   [`.github/secret-scan/`](../.github/secret-scan/README.md)).
-- **Text gates, each tested before it runs**: change-class locality, commit
-  form, closure, messaging, pipeline, duplication, SQL style, comments, ADR
-  index, workflow lint and harness drift, each owning its claim in its
-  README under [`.github/`](../.github/).
-- **A canary rollout** as data and one decision function, tested but not yet
-  run against a cluster ([`deploy/canary/`](../deploy/canary/README.md)).
+- **Text gates, each tested before it runs**: one directory per gate under
+  [`.github/`](../.github/), its README owning its claim, and
+  [`repo-map.md`](repo-map.md) naming each.
 
 ## Architecture patterns and practices
 
@@ -166,30 +163,28 @@ each Dockerfile, Compose file and workflow its own images and actions.
   ([ADR-057](backend-architecture/adr/ADR-057-a-command-id-is-bound-to-the-fingerprint-of-the-command-that-claimed-it.md)).
 - **Ports and adapters** for third parties, each behind a versioned neutral
   protocol.
-- **Clean layering** enforced by tests, and a **modular monolith option**:
-  every host in one process
-  ([ADR-226](backend-architecture/adr/ADR-226-a-composite-host-may-run-every-host-in-one-process-each-in-a-container-of-its-own.md)).
-- **Privacy by design**: events carry identifiers, not personal data, and
-  erasure runs across every holder
-  ([ADR-035](backend-architecture/adr/ADR-035-an-integration-event-carries-identifiers-not-personal-data.md)).
+- **Clean layering** enforced by tests
+  ([§4.2](backend-architecture/04-solution-structure.md#42-the-dependency-rule)),
+  and a **modular monolith option**, the composite host
+  [`FEATURES.md`](FEATURES.md) lists.
+- **Privacy by design**: events carry identifiers, not personal data
+  ([ADR-035](backend-architecture/adr/ADR-035-an-integration-event-carries-identifiers-not-personal-data.md)),
+  and erasure is the feature [`FEATURES.md`](FEATURES.md) lists under *Privacy*.
 - **Architecture decision records** and a **single-owner rule** for every
   fact ([Appendix A](backend-architecture/appendix-a-adrs.md),
   [`docs/change-locality.md`](change-locality.md)).
 
 ## Developer tooling and AI-agent harness
 
-- **Claude Code** with project slash commands, read-only reviewer and
-  auditor agents, guard hooks and tested helper scripts
+- **Claude Code**, with the commands, agents and hooks [`FEATURES.md`](FEATURES.md) lists
+  under *Working on the repository with an AI agent*
   ([`.claude/`](../.claude/)).
 - **A shared harness** synced from its own repository and held by a drift
   gate ([`.harness/`](../.harness/),
   [`.github/harness-drift/`](../.github/harness-drift/README.md)).
 - **A local hybrid code index** the agent queries before reading files
   ([`.claude/skills/codebase-index/`](../.claude/skills/codebase-index/)).
-- **A service scaffold** and its inverse
-  ([`tools/new-service/`](../tools/new-service/README.md),
-  [`tools/remove-service/`](../tools/remove-service/README.md)), and
-  measurements of CI cost and agent token use
+- **Measurements** of CI cost and agent token use
   ([`tools/ci-cost/`](../tools/ci-cost/README.md),
   [`tools/token-usage/`](../tools/token-usage/README.md)).
 
