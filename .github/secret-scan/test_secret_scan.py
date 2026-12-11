@@ -297,6 +297,15 @@ class NearMisses(unittest.TestCase):
         self.assertEqual(found("yaml-credential-value", "        cancellationToken: ct);"), [])
         self.assertEqual(found("yaml-credential-value", "        token: TestContext.Current.Token,"), [])
 
+    def test_yaml_credential_value_skips_an_actions_permission_level(self):
+        # `id-token` is a GitHub Actions permission: its levels grant an OIDC token and are none.
+        self.assertEqual(found("yaml-credential-value", "      id-token: write"), [])
+        self.assertEqual(found("yaml-credential-value", "  id-token: read  # OIDC"), [])
+        self.assertEqual(found("yaml-credential-value", "id-token: none"), [])
+        # Only those levels, and only under that key: anything else there, or a level under another name, is read.
+        self.assertEqual(found("yaml-credential-value", "id-token: Tr0ub4dor"), ["Tr0ub4dor"])
+        self.assertEqual(found("yaml-credential-value", "api-token: write"), ["write"])
+
 
 class Coverage(unittest.TestCase):
     """The gate's own subject: what the tests are looking at, not what they found.

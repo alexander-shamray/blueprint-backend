@@ -30,6 +30,3 @@
 .github/secret-scan/test_secret_scan.py | credential-assignment | 9c56cc51b374 | The eight-character floor asserted from the passing side.
 .github/secret-scan/test_secret_scan.py | credential-assignment | 4e5f83f2e200 | A JSON-shaped positive control for the name rule.
 .github/secret-scan/test_secret_scan.py | credential-assignment | 72399361da6a | A YAML-shaped positive control for the name rule.
-
-# A workflow permission level under a key that says token.
-.github/workflows/ci.yml | yaml-credential-value | 10fd874b68da | id-token: write grants the job an OIDC token and holds no value.
