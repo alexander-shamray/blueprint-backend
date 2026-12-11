@@ -2,6 +2,7 @@ using Common.Application;
 using Common.Contracts.Inventory.V1;
 using Common.Contracts.Inventory.V2;
 using Inventory.Application;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Reservations.Events;
 using Inventory.Domain.Stock;
@@ -47,16 +48,22 @@ public class InventoryIntegrationEventMapperTests
     {
         OrderId order = OrderId.New();
         ProductId short1 = ProductId.New();
+        ProductId held = ProductId.New();
+        LocationId location = LocationId.New();
 
         IReadOnlyList<object> mapped = Mapper().Map(
         [
-            new StockReservedDomainEvent(order, Raised),
+            new StockReservedDomainEvent(order, [new ReservationLine(held, 1.5m, location)], Raised),
             new StockReservationFailedDomainEvent(order, [short1], Raised),
             new StockReleasedDomainEvent(order, Raised)
         ]);
 
         mapped.Count.ShouldBe(3);
-        mapped[0].ShouldBeOfType<StockReserved>().OrderId.ShouldBe(order.Value);
+        StockReserved reserved = mapped[0].ShouldBeOfType<StockReserved>();
+        reserved.OrderId.ShouldBe(order.Value);
+        reserved.Lines
+            .ShouldNotBeNull()
+            .ShouldBe([new ReservedLine(held.Value, 1.5m, location.Value)], "each line where it is held");
         mapped[1].ShouldBeOfType<StockReservationFailed>().UnavailableProductIds.ShouldBe([short1.Value]);
         mapped[2].ShouldBeOfType<StockReleased>().CorrelationId.ShouldBe(order.Value);
     }

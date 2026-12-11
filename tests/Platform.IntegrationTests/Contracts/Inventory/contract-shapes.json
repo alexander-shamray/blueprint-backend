@@ -2,6 +2,11 @@
   "Common.Contracts.Inventory.V1.ReleaseStock": {
     "OrderId": "required System.Guid"
   },
+  "Common.Contracts.Inventory.V1.ReservedLine": {
+    "LocationId": "required System.Guid",
+    "ProductId": "required System.Guid",
+    "Quantity": "required System.Decimal"
+  },
   "Common.Contracts.Inventory.V1.StockReleased": {
     "CorrelationId": "required System.Guid",
     "MessageId": "required System.Guid",
@@ -17,6 +22,7 @@
   },
   "Common.Contracts.Inventory.V1.StockReserved": {
     "CorrelationId": "required System.Guid",
+    "Lines": "System.Collections.Generic.IReadOnlyList<Common.Contracts.Inventory.V1.ReservedLine>?",
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid"
@@ -33,6 +39,7 @@
     "QuantityAvailable": "required System.Decimal"
   },
   "Common.Contracts.Inventory.V2.StockLine": {
+    "LocationId": "System.Guid?",
     "ProductId": "required System.Guid",
     "Quantity": "required System.Decimal"
   }

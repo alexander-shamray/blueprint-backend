@@ -5,6 +5,7 @@ using Common.Contracts.Ordering.V1;
 using Inventory.Application;
 using Inventory.Application.Reservations.ReleaseStock;
 using Inventory.Application.Reservations.ReserveStock;
+using Inventory.Domain.Locations;
 using Inventory.Infrastructure.Messaging;
 using Shouldly;
 using Xunit;
@@ -29,6 +30,28 @@ public sealed class CommandMappersTests
         command.Lines.ShouldHaveSingleItem();
         command.Lines[0].ProductId.Value.ShouldBe(Product);
         command.Lines[0].Quantity.ShouldBe(2);
+        command.Lines[0].LocationId.ShouldBeNull("a line naming no location takes the default allocation");
+    }
+
+    [Fact]
+    public void A_line_naming_a_location_is_mapped_to_be_held_there()
+    {
+        ReserveStockMapper mapper = new();
+        var location = Guid.CreateVersion7();
+        StockLine[] wire = [new StockLine(Product, 2) { LocationId = location }];
+
+        ReserveStockCommand command = mapper.Map(new ReserveStock(Order, wire));
+
+        command.Lines.ShouldHaveSingleItem().LocationId.ShouldBe(new LocationId(location));
+    }
+
+    [Fact]
+    public void An_empty_location_is_refused()
+    {
+        ReserveStockMapper mapper = new();
+        StockLine[] wire = [new StockLine(Product, 2) { LocationId = Guid.Empty }];
+
+        Should.Throw<ContractMappingException>(() => mapper.Map(new ReserveStock(Order, wire)));
     }
 
     [Fact]

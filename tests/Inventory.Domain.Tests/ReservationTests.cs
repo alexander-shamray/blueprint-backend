@@ -30,7 +30,10 @@ public class ReservationTests
 
         reservation.Status.ShouldBe(ReservationStatus.Reserved);
         reservation.Lines.Count.ShouldBe(2);
-        reservation.DomainEvents.OfType<StockReservedDomainEvent>().ShouldHaveSingleItem().OrderId.ShouldBe(order);
+        StockReservedDomainEvent reserved =
+            reservation.DomainEvents.OfType<StockReservedDomainEvent>().ShouldHaveSingleItem();
+        reserved.OrderId.ShouldBe(order);
+        reserved.Lines.ShouldBe(Lines(), "each line where it is held");
         reservation.DomainEvents
             .OfType<StockLevelChangedDomainEvent>()
             .Select(e => (e.ProductId, e.Available, e.OccurredAt))
@@ -121,6 +124,21 @@ public class ReservationTests
         reservation.AnswerAgain(Now);
 
         reservation.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType(expected);
+    }
+
+    [Fact]
+    public void Answering_again_names_each_line_as_it_is_held_now()
+    {
+        Reservation reservation = Reservation.Rehydrate(OrderId.New(), ReservationStatus.Reserved, Lines());
+        reservation.Amend(1, [new(A, 0.5m, Here), new(B, 1, Here)], [], [], Now);
+        reservation.ClearDomainEvents();
+
+        reservation.AnswerAgain(Now);
+
+        reservation.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<StockReservedDomainEvent>()
+            .Lines.ShouldBe([new(A, 0.5m, Here), new(B, 1, Here)], "the amendment's quantities, not the first ones");
     }
 
     [Fact]

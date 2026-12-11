@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Common.Infrastructure.Outbox;
 using Common.TestSupport;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Reservations.Events;
 using Inventory.Domain.Stock;
@@ -86,7 +87,10 @@ public class OutboxSerialisationTests
             [typeof(StockLevelChangedDomainEvent)] =
                 new StockLevelChangedDomainEvent(ProductId.New(), 7, Raised),
             [typeof(StockReservedDomainEvent)] =
-                new StockReservedDomainEvent(OrderId.New(), Raised),
+                new StockReservedDomainEvent(
+                    OrderId.New(),
+                    [new ReservationLine(ProductId.New(), 1.5m, LocationId.New())],
+                    Raised),
             [typeof(StockReservationFailedDomainEvent)] =
                 new StockReservationFailedDomainEvent(OrderId.New(), [ProductId.New()], Raised),
             [typeof(StockReleasedDomainEvent)] =
