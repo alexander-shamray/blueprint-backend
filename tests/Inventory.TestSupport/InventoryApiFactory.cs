@@ -4,6 +4,7 @@ using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Redis;
 using Common.Web;
+using Inventory.Infrastructure.Stock;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -62,6 +63,14 @@ public class InventoryApiFactory(
                 services.Remove(purge);
 
                 services.AddSingleton<RetentionPurgeService>();
+
+                // ADR-325's sweep, so its pass at start cannot take the lease from a test driving one.
+                ServiceDescriptor sweep = services.Single(d =>
+                    d.ServiceType == typeof(IHostedService) &&
+                    d.ImplementationType == typeof(ExpirySweepService));
+                services.Remove(sweep);
+
+                services.AddSingleton<ExpirySweepService>();
 
                 // §9.4: added to rather than replaced, so a test cannot stage a type the real host would refuse.
                 services

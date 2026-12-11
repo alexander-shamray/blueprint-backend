@@ -258,6 +258,22 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("StockItems", "inventory");
                 });
 
+            modelBuilder.Entity("Inventory.Infrastructure.Persistence.ExpirySweep", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("SweptThrough")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ExpirySweeps", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("CK_ExpirySweeps_Id", "[Id] = 1");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Domain.Reservations.Reservation", b =>
                 {
                     b.OwnsMany("Inventory.Domain.Reservations.ReservationLine", "Lines", b1 =>
@@ -361,6 +377,9 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                                 .HasColumnType("datetimeoffset(7)");
 
                             b1.HasKey("ProductId", "LocationId", "BatchCode");
+
+                            b1.HasIndex("SellableUntil")
+                                .HasFilter("[SellableUntil] IS NOT NULL");
 
                             b1.ToTable("StockBatches", "inventory");
 

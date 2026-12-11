@@ -189,5 +189,8 @@ public sealed class ReservationClockOrderingTests
 
         public Task<IReadOnlyList<ReservedLevel>> RelevelAsync(LocationId location, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<ReservedLevel>>([]);
+
+        public Task<SweepOutcome?> SweepExpiredAsync(int limit, CancellationToken ct) =>
+            Task.FromResult<SweepOutcome?>(new SweepOutcome([], Filled: false));
     }
 }
