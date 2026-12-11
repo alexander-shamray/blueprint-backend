@@ -139,7 +139,7 @@ public sealed class Reservation : AggregateRoot<OrderId>
 
     /// <summary>
     /// What an amendment asks of the ledger: each product it names at its quantity, where that product is held, and a
-    /// product the reservation lacks where the lowest held product is; a line it does not name keeps its quantity.
+    /// product the reservation lacks, above zero, where the lowest held product is; an unnamed line keeps its quantity.
     /// </summary>
     public IReadOnlyList<ReservationLine> Wanted(IReadOnlyList<ReservationLine> amended)
     {
@@ -154,9 +154,11 @@ public sealed class Reservation : AggregateRoot<OrderId>
         [
             .. _lines.Select(l => quantities.TryGetValue(l.ProductId, out decimal q) ? l with { Quantity = q } : l)
         ];
+        // A new product at nothing holds nothing, and a line with no stock row there could be neither fulfilled nor
+        // given back.
         wanted.AddRange(
             amended
-                .Where(l => _lines.All(held => held.ProductId != l.ProductId))
+                .Where(l => l.Quantity > 0 && _lines.All(held => held.ProductId != l.ProductId))
                 .Select(l => new ReservationLine(l.ProductId, l.Quantity, home)));
         return wanted;
     }

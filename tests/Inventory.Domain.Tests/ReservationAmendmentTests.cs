@@ -81,6 +81,19 @@ public class ReservationAmendmentTests
     }
 
     [Fact]
+    public void Wanted_leaves_out_a_product_the_reservation_lacks_when_it_is_named_at_zero()
+    {
+        Reservation reservation = Held();
+
+        IReadOnlyList<ReservationLine> wanted = reservation.Wanted([new(C, 0)]);
+
+        wanted.ShouldNotContain(
+            l => l.ProductId == C,
+            "a line at nothing with no stock row would fail every despatch and release after it");
+        wanted.Count.ShouldBe(2);
+    }
+
+    [Fact]
     public void Amend_holds_the_moved_lines_raises_every_level_and_keeps_a_zeroed_line()
     {
         Reservation reservation = Held();
