@@ -544,4 +544,97 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
             l => l.ProductId.Value.ShouldBe(b),
             l => l.Available.ShouldBe(0));
     }
+
+    // A batch past its sellable-until instant, with the level written before it passed, as the sweep finds it.
+    private async Task SeedPassed(Guid product, decimal onHand, DateTimeOffset sellableUntil, Guid? location = null)
+    {
+        await StockRows.SeedAsync(
+            fixture,
+            product,
+            onHand,
+            location: location,
+            batch: "B1",
+            sellableUntil: sellableUntil);
+        await fixture.ExecuteAsync(
+            "UPDATE inventory.StockItems SET Available = {1} WHERE ProductId = {0}",
+            product,
+            onHand);
+    }
+
+    [Fact]
+    public async Task A_sweep_writes_the_level_of_a_product_whose_batch_has_passed_and_the_next_writes_nothing()
+    {
+        var passed = Guid.CreateVersion7();
+        var later = Guid.CreateVersion7();
+        var lasting = Guid.CreateVersion7();
+        await SeedPassed(passed, 3, DateTimeOffset.UtcNow.AddMinutes(-1));
+        await StockRows.SeedAsync(fixture, later, 2, batch: "B2", sellableUntil: DateTimeOffset.UtcNow.AddDays(1));
+        await Seed(lasting, 4);
+
+        SweepOutcome? first = await InTransaction(l => l.SweepExpiredAsync(10, TestContext.Current.CancellationToken));
+        SweepOutcome? second = await InTransaction(l => l.SweepExpiredAsync(10, TestContext.Current.CancellationToken));
+
+        first.ShouldNotBeNull().Filled.ShouldBeFalse();
+        first.Levels.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            l => l.ProductId.Value.ShouldBe(passed),
+            l => l.Available.ShouldBe(0, "the batch has stopped being sellable"));
+        (await Available(passed)).ShouldBe(0);
+        (await Available(later)).ShouldBe(2, "a batch still sellable is not swept");
+        second.ShouldNotBeNull().Levels.ShouldBeEmpty("the first sweep went past that instant");
+    }
+
+    [Fact]
+    public async Task A_sweep_leaves_a_batch_at_a_disabled_location_to_the_enable()
+    {
+        var a = Guid.CreateVersion7();
+        Guid shut = await LocationAsync("SHUT", rank: 1, enabled: false);
+        await SeedPassed(a, 3, DateTimeOffset.UtcNow.AddMinutes(-1), shut);
+
+        SweepOutcome? outcome =
+            await InTransaction(l => l.SweepExpiredAsync(10, TestContext.Current.CancellationToken));
+
+        outcome.ShouldNotBeNull().Levels.ShouldBeEmpty("a disabled location counts towards no level");
+    }
+
+    [Fact]
+    public async Task A_sweep_at_its_bound_takes_every_batch_at_the_last_instant_and_the_next_takes_the_rest()
+    {
+        DateTimeOffset at = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var first = Guid.CreateVersion7();
+        var tiedA = Guid.CreateVersion7();
+        var tiedB = Guid.CreateVersion7();
+        var last = Guid.CreateVersion7();
+        await SeedPassed(first, 1, at);
+        await SeedPassed(tiedA, 1, at.AddMinutes(1));
+        await SeedPassed(tiedB, 1, at.AddMinutes(1));
+        await SeedPassed(last, 1, at.AddMinutes(2));
+
+        SweepOutcome? bounded = await InTransaction(l => l.SweepExpiredAsync(2, TestContext.Current.CancellationToken));
+        SweepOutcome? rest = await InTransaction(l => l.SweepExpiredAsync(2, TestContext.Current.CancellationToken));
+
+        bounded.ShouldNotBeNull().Filled.ShouldBeTrue();
+        bounded.Levels
+            .Select(l => l.ProductId.Value)
+            .ShouldBe([first, tiedA, tiedB], ignoreOrder: true, "a tie at the bound is taken whole");
+        rest.ShouldNotBeNull().Filled.ShouldBeFalse();
+        rest.Levels.ShouldHaveSingleItem().ProductId.Value.ShouldBe(last);
+    }
+
+    [Fact]
+    public async Task A_sweep_while_another_transaction_sweeps_writes_nothing()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await SeedPassed(Guid.CreateVersion7(), 3, DateTimeOffset.UtcNow.AddMinutes(-1));
+
+        await using AsyncServiceScope sweeping = fixture.Factory.Services.CreateAsyncScope();
+        await using IDbContextTransaction held = await sweeping.ServiceProvider
+            .GetRequiredService<InventoryDbContext>()
+            .Database.BeginTransactionAsync(ct);
+        (await sweeping.ServiceProvider.GetRequiredService<IStockLedger>().SweepExpiredAsync(10, ct))
+            .ShouldNotBeNull();
+
+        SweepOutcome? second = await InTransaction(l => l.SweepExpiredAsync(10, ct), commit: false);
+
+        second.ShouldBeNull("the lease is held to the first sweep's commit, and the second gives up at once");
+    }
 }

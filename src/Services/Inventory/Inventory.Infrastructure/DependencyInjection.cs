@@ -6,6 +6,7 @@ using Inventory.Domain.Stock;
 using Inventory.Infrastructure.Messaging;
 using Inventory.Infrastructure.Observability;
 using Inventory.Infrastructure.Persistence;
+using Inventory.Infrastructure.Stock;
 using Common.Application;
 using Common.Contracts.Inventory.V2;
 using Common.Infrastructure.Idempotency;
@@ -112,6 +113,9 @@ public static class DependencyInjection
         // §9.4's poll loop. The generic overload records the ImplementationType §12.4's fixture removes it by.
         // After the bus, since hosted services stop in reverse and the dispatcher drains into a live transport.
         services.AddHostedService<OutboxDispatcher>();
+
+        // ADR-325's expiry sweep; its rows go through the outbox, so a stop between them loses nothing.
+        services.AddHostedService<ExpirySweepService>();
 
         // §9.4's, §9.5's and §8.5's retention. Last, so first stopped: an interrupted purge loses nothing.
         services.AddHostedService<RetentionPurgeService>();
