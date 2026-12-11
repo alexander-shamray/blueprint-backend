@@ -82,7 +82,7 @@ above no longer holds. A collection on delivery is compared with the record's
 total, within that amount.
 
 **Amended by
-[ADR-324](ADR-324-an-amendments-refund-id-is-an-hmac-of-its-revision-under-a-key-each-payment-draws-2693.md)**:
+[ADR-325](ADR-325-an-amendments-refund-id-is-an-hmac-of-its-revision-under-a-key-each-payment-draws-2693.md)**:
 "under `RefundRequest.AmendmentRefundId`: the order's id under a fourth mask
 with the revision folded into its last four bytes", the refusal of an id
 `RefundRequest.IsAmendmentRefundOf` its own order, and the consequence of an

@@ -19,7 +19,7 @@ public class ArchitectureTests
         // §4.2's second row as an allow-list: Dapper is §6.5's read side and brings System.Data.Common, and
         // Common.Domain is here because the mapper's IDomainEvent puts it among the references.
         // System.Diagnostics.DiagnosticSource carries CaptureMetrics' Meter and Counter<T> (§13.3).
-        // System.Security.Cryptography carries the HMAC an amendment's refund id is derived by (ADR-324).
+        // System.Security.Cryptography carries the HMAC an amendment's refund id is derived by (ADR-325).
         string[] allowed =
         [
             "Payments.Domain",
