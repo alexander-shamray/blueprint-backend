@@ -27,7 +27,8 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
 
         builder.Property(l => l.Quantity).HasQuantityPrecision();
 
-        // Nullable: a line older than the column, or one the release beside this inserts, is its quantity (ADR-315).
+        // Nullable: a line older than the column, or one the release beside this inserts, is bounded by what was
+        // ordered (ADR-315, ADR-319).
         builder
             .Property<decimal?>("_upperBound")
             .HasColumnName("UpperBound")
