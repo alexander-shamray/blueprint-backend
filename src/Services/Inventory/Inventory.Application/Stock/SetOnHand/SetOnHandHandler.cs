@@ -20,11 +20,18 @@ public sealed class SetOnHandHandler(IStockLedger ledger, IStockItemRepository i
                 "SetOnHandCommand reached the handler with no count; the validator refuses that (§6.4).");
 
         LocationId? location = command.LocationId is { } named
-            ? (await locations.GetAsync(new LocationId(named), ct))?.Id
+            ? new LocationId(named)
             : await locations.GetSoleAsync(ct);
 
         if (location is null)
-            return Result.Failure(command.LocationId is null ? StockErrors.LocationRequired : LocationErrors.NotFound);
+            return Result.Failure(StockErrors.LocationRequired);
+
+        // Held to the commit, so the source read here is the one the count lands under (ADR-321).
+        StockSource? source = await ledger.HoldAsync(location.Value, ct);
+        if (source is null)
+            return Result.Failure(LocationErrors.NotFound);
+        if (source == StockSource.External)
+            return Result.Failure(StockErrors.CountedElsewhere);
 
         ReservedLevel? level = await ledger.SetOnHandAsync(location.Value, product, onHand, ct);
         if (level is null)

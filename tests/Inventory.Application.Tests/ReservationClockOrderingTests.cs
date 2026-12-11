@@ -180,5 +180,14 @@ public sealed class ReservationClockOrderingTests
             decimal onHand,
             CancellationToken ct) =>
             Task.FromResult<ReservedLevel?>(null);
+
+        public Task<StockSource?> HoldAsync(LocationId location, CancellationToken ct) =>
+            Task.FromResult<StockSource?>(StockSource.Local);
+
+        public Task<bool?> SetEnabledAsync(LocationId location, bool enabled, CancellationToken ct) =>
+            Task.FromResult<bool?>(enabled);
+
+        public Task<IReadOnlyList<ReservedLevel>> RelevelAsync(LocationId location, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<ReservedLevel>>([]);
     }
 }

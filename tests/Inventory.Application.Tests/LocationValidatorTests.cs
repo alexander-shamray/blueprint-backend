@@ -2,6 +2,8 @@ using FluentValidation.TestHelper;
 using Inventory.Application.Locations.CreateLocation;
 using Inventory.Application.Locations.RenameLocation;
 using Inventory.Application.Locations.RerankLocation;
+using Inventory.Application.Locations.SetLocationEnabled;
+using Inventory.Application.Locations.SetStockSource;
 using Inventory.Domain.Locations;
 using Xunit;
 
@@ -12,6 +14,41 @@ public class LocationValidatorTests
     private readonly CreateLocationValidator _create = new();
     private readonly RenameLocationValidator _rename = new();
     private readonly RerankLocationValidator _rerank = new();
+    private readonly SetLocationEnabledValidator _enabled = new();
+    private readonly SetStockSourceValidator _source = new();
+
+    [Fact]
+    public void An_omitted_flag_is_refused_and_either_value_passes()
+    {
+        var id = Guid.CreateVersion7();
+
+        _enabled.TestValidate(new SetLocationEnabledCommand(id, null)).ShouldHaveValidationErrorFor(c => c.Enabled);
+        _enabled.TestValidate(new SetLocationEnabledCommand(id, true)).ShouldNotHaveAnyValidationErrors();
+        _enabled.TestValidate(new SetLocationEnabledCommand(id, false)).ShouldNotHaveAnyValidationErrors();
+    }
+
+    [Theory]
+    [InlineData("Local")]
+    [InlineData("External")]
+    public void A_source_named_exactly_passes(string source)
+    {
+        _source
+            .TestValidate(new SetStockSourceCommand(Guid.CreateVersion7(), source))
+            .ShouldNotHaveAnyValidationErrors();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("external")]
+    [InlineData("1")]
+    [InlineData("Elsewhere")]
+    public void A_source_omitted_numbered_or_spelled_another_way_is_refused(string? source)
+    {
+        _source
+            .TestValidate(new SetStockSourceCommand(Guid.CreateVersion7(), source))
+            .ShouldHaveValidationErrorFor(c => c.StockSource);
+    }
 
     [Fact]
     public void A_whole_creation_passes()

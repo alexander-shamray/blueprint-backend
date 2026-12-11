@@ -30,7 +30,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         // Named and ordered, since a count passes on a shorter prefix applied twice. The first seven
         // and the five from the trace context on are wiring every service has; the rest are this service's own.
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(19);
+        applied.Length.ShouldBe(20);
         applied[0].ShouldEndWith("_InitialCreate");
         applied[1].ShouldEndWith("_AddOutbox");
         applied[2].ShouldEndWith("_AddInbox");
@@ -50,6 +50,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[16].ShouldEndWith("_AddLocations");
         applied[17].ShouldEndWith("_KeepStockPerLocationAndBatch");
         applied[18].ShouldEndWith("_AddReservationAmendments");
+        applied[19].ShouldEndWith("_AddLocationStockSource");
     }
 
     [Fact]

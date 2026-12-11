@@ -11,11 +11,13 @@ public sealed class GetLocationsHandler(IDbConnectionFactory connections)
     private const string Sql =
         """
         SELECT
-            LocationId = l.Id,
-            Code       = l.Code,
-            Name       = l.Name,
-            Rank       = l.Rank,
-            Enabled    = l.Enabled
+            LocationId  = l.Id,
+            Code        = l.Code,
+            Name        = l.Name,
+            Rank        = l.Rank,
+            Enabled     = l.Enabled,
+            StockSource = l.StockSource,
+            StockAsOf   = l.StockAsOf
         FROM inventory.Locations l
         ORDER BY l.Rank, l.Code;
         """;
