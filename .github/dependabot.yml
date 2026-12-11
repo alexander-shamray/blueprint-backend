@@ -114,13 +114,14 @@ updates:
       - dependency-name: 'org.keycloak:*'
         update-types: [version-update:semver-patch, version-update:semver-minor, version-update:semver-major]
 
-  # gates.yml is managed (.harness/manifest.json), so its pins move only with a harness
-  # sync: a bump here differs from the payload and harness-drift refuses it
-  # (.harness/agent-rules.md, Working in a target). The path is read from the root.
+  # A managed workflow's pins move only with a harness sync: a bump here differs
+  # from the payload and harness-drift refuses it (.harness/agent-rules.md, Working
+  # in a target). Listed are those that pin an action, by paths read from the root.
   - package-ecosystem: github-actions
     directory: /
     exclude-paths:
       - .github/workflows/gates.yml
+      - .github/workflows/setup-site.yml
     schedule:
       interval: weekly
     commit-message:
