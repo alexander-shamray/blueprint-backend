@@ -38,11 +38,12 @@ section 5.8), so refusing an amendment the ledger cannot cover would leave
 the reservation wrong and fix nothing. Committing the whole increase was
 rejected: it would leave a location having committed more than it sells, against
 which `SetOnHandAsync` refuses any count below what is committed and
-`FulfilAsync` removes more than the batches hold, so one wrong count would
-spread into two statements that today rely on the opposite. Holding what was
-free keeps that invariant, and the shortfall row says by how much the count was
-wrong. The row, not the handler, is what the counter claims, because a handler
-counts once per attempt and the `Local` lane is at least once and unordered
+`FulfilAsync` releases more of what is committed than it can draw from the
+batches, which it empties, so one wrong count would spread into two statements
+that today rely on the opposite. Holding what was free keeps that invariant, and
+the shortfall row says by how much the count was wrong. The row, not the
+handler, is what the counter claims, because a handler counts once per attempt
+and the `Local` lane is at least once and unordered
 ([§13.3](../13-observability.md)); a column on the reservation could hold only
 the last revision's claim and would lose an earlier one claimed after it. The
 revision is kept for the reason ADR-319 numbers amendments: a stale one
