@@ -93,7 +93,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
             AND Committed >= @Quantity;
         """;
 
-    // §5.3 of the ERP design: sellable batches first, the earliest expiry first, and no batch is drawn below zero.
+    // ADR-318: sellable batches first, the earliest expiry first, and no batch is drawn below zero.
     private static readonly string DrawSql =
         $"""
         WITH queue AS (
@@ -243,8 +243,8 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
 
             await ExecuteAsync(connection, transaction, DrawSql, Parameters(line), ct);
 
-            // A fulfilment publishes no level, but a stamp left behind here would put the next take's OccurredAt
-            // behind Catalog's watermark (§7.3).
+            // The draw leaves the sum as it was, but a batch may have stopped being sellable since the row was last
+            // written; a fulfilment publishes no level, and this keeps the row what the arithmetic reads now.
             await LevelAsync(connection, transaction, line.ProductId, ct);
         }
     }
