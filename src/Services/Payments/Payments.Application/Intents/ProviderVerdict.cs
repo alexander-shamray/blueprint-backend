@@ -106,7 +106,7 @@ public static class ProviderVerdict
 
     // A collection of nothing is a refusal, which is reported as a decline and leaves the payment collectable.
     private static bool Collectable(PaymentIntent intent, ReportedPayment reported, decimal due) =>
-        WithinHeld(intent, reported) && (reported.Amount > 0m || due == 0m);
+        WithinHeld(intent, reported) && (PaymentAmounts.AtExponent(reported.Amount, intent.Currency) > 0m || due == 0m);
 
     // ADR-323: the amended total, as a despatch capture takes it, within what the payment was opened for.
     private static decimal Due(PaymentIntent intent, decimal? orderTotal) =>
