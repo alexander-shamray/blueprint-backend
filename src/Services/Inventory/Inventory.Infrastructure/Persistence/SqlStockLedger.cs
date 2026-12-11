@@ -11,8 +11,9 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Inventory.Infrastructure.Persistence;
 
 /// <summary>
-/// §7.3's pessimistic statements. Every one runs under its product's <c>StockItems</c> row lock, taken in ProductId
-/// order before anything is written, so the lock orders a product's changes and its stamp orders its events (ADR-318).
+/// §7.3's pessimistic statements. Each product statement runs under its product's <c>StockItems</c> row lock, taken in
+/// ProductId order before anything is written, so the lock orders a product's changes and its stamp orders its events
+/// (ADR-318). A location's hold or flag write comes before any product's lock (ADR-321).
 /// </summary>
 internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
 {
@@ -51,6 +52,30 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         WHERE NOT EXISTS (
             SELECT 1 FROM inventory.LocationStocks WHERE ProductId = @ProductId AND LocationId = @LocationId
         );
+        """;
+
+    // Held to the commit: a change of the flag or the source waits for it, and it for that change.
+    private const string HoldSql =
+        """
+        SELECT StockSource
+        FROM inventory.Locations WITH (HOLDLOCK)
+        WHERE Id = @LocationId;
+        """;
+
+    // The write is the lock, so it is the first thing the transaction takes and no row can be added there meanwhile.
+    private const string SetEnabledSql =
+        """
+        UPDATE inventory.Locations
+        SET Enabled = @Enabled
+        OUTPUT deleted.Enabled
+        WHERE Id = @LocationId;
+        """;
+
+    private const string HeldProductsSql =
+        """
+        SELECT s.ProductId
+        FROM inventory.LocationStocks s
+        WHERE s.LocationId = @LocationId;
         """;
 
     private const string EnabledLocationsSql =
@@ -255,6 +280,15 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
                 .OrderBy(m => m.Line.ProductId.Value)
         ];
 
+        // An increase may add the product's row at its location, so that location is held before any product, and in id
+        // order, so two amendments holding two locations queue rather than wait on each other (ADR-321).
+        foreach (LocationId location in moves
+                     .Where(m => m.Delta > 0)
+                     .Select(m => Place(m.Line))
+                     .Distinct()
+                     .OrderBy(l => l.Value))
+            await HoldLocationAsync(connection, transaction, location, ct);
+
         foreach ((ReservationLine line, _) in moves)
             await ExecuteAsync(connection, transaction, LockSql, new { ProductId = line.ProductId.Value }, ct);
 
@@ -330,6 +364,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         (DbConnection connection, DbTransaction transaction) = Current();
         var parameters = new { ProductId = product.Value, LocationId = location.Value, OnHand = onHand };
 
+        await HoldLocationAsync(connection, transaction, location, ct);
         await ExecuteAsync(connection, transaction, EnsureSql, parameters, ct);
         await ExecuteAsync(connection, transaction, $"SAVE TRANSACTION {CountSavepoint};", null, ct);
         await ExecuteAsync(connection, transaction, SetSql, parameters, ct);
@@ -342,6 +377,65 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
 
         await ExecuteAsync(connection, transaction, $"ROLLBACK TRANSACTION {CountSavepoint};", null, ct);
         return null;
+    }
+
+    public async Task<StockSource?> HoldAsync(LocationId location, CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        return await HoldLocationAsync(connection, transaction, location, ct);
+    }
+
+    public async Task<bool?> SetEnabledAsync(LocationId location, bool enabled, CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        return await connection.QuerySingleOrDefaultAsync<bool?>(
+            new CommandDefinition(
+                SetEnabledSql,
+                new { LocationId = location.Value, Enabled = enabled },
+                transaction,
+                cancellationToken: ct));
+    }
+
+    public async Task<IReadOnlyList<ReservedLevel>> RelevelAsync(LocationId location, CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        // Every row there was added under the location's hold, which SetEnabledAsync's write now keeps out. Ordered
+        // here, since SQL Server orders a uniqueidentifier otherwise than the ledger's other statements do.
+        ProductId[] products =
+        [
+            .. (await connection.QueryAsync<Guid>(
+                new CommandDefinition(
+                    HeldProductsSql,
+                    new { LocationId = location.Value },
+                    transaction,
+                    cancellationToken: ct)))
+                .Order()
+                .Select(id => new ProductId(id))
+        ];
+
+        foreach (ProductId product in products)
+            await ExecuteAsync(connection, transaction, LockSql, new { ProductId = product.Value }, ct);
+
+        List<ReservedLevel> levels = [];
+        foreach (ProductId product in products)
+            levels.Add(await LevelAsync(connection, transaction, product, ct));
+
+        return levels;
+    }
+
+    private static async Task<StockSource?> HoldLocationAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        LocationId location,
+        CancellationToken ct)
+    {
+        string? source = await connection.QuerySingleOrDefaultAsync<string>(
+            new CommandDefinition(HoldSql, new { LocationId = location.Value }, transaction, cancellationToken: ct));
+
+        return source is null ? null : Enum.Parse<StockSource>(source);
     }
 
     // The enabled locations by rank, the first that has every line in full taking them all: never a split.
@@ -413,14 +507,11 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
     }
 
     private static object Parameters(ReservationLine line) =>
-        new
-        {
-            ProductId = line.ProductId.Value,
-            LocationId = (line.LocationId ??
-                throw new InvalidOperationException($"Product {line.ProductId} has a held line with no location."))
-                .Value,
-            line.Quantity
-        };
+        new { ProductId = line.ProductId.Value, LocationId = Place(line).Value, line.Quantity };
+
+    private static LocationId Place(ReservationLine line) =>
+        line.LocationId ??
+        throw new InvalidOperationException($"Product {line.ProductId} has a held line with no location.");
 
     private static Task<int> ExecuteAsync(
         DbConnection connection,

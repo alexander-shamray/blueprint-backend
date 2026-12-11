@@ -30,7 +30,15 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
     {
         // The floor: an offender list is as green over an empty selection.
         Names(RequestExampleRule.Bodied(Endpoints)).ShouldBe(
-            ["CreateLocation", "ReinstateReservation", "RenameLocation", "RerankLocation", "SetOnHand"]);
+            [
+                "CreateLocation",
+                "ReinstateReservation",
+                "RenameLocation",
+                "RerankLocation",
+                "SetLocationEnabled",
+                "SetOnHand",
+                "SetStockSource"
+            ]);
     }
 
     [Fact]

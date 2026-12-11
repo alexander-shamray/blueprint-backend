@@ -131,6 +131,30 @@ public sealed class StockEndpointsTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_count_at_an_external_location_is_refused_with_422_and_lands_nowhere()
+    {
+        using HttpClient client = Admin();
+        var product = Guid.CreateVersion7();
+        var external = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO inventory.Locations (Id, Code, Name, Rank, Enabled, StockSource)
+            VALUES ({0}, N'ERP', N'Erp', 1, 0, N'External')
+            """,
+            external);
+
+        HttpResponseMessage put = await client.PutAsJsonAsync(
+            $"/v1/inventory/stock/{product}",
+            new { onHand = 4, locationId = external },
+            TestContext.Current.CancellationToken);
+
+        put.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await put.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .ShouldContain("stock.counted_elsewhere");
+        (await StockRows.OnHandAsync(fixture, product)).ShouldBe(0, "its figure is the import's (ADR-321)");
+    }
+
+    [Fact]
     public async Task With_a_second_location_a_count_names_its_location_and_lands_there()
     {
         using HttpClient client = Admin();

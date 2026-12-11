@@ -4,6 +4,7 @@ using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 using Inventory.Infrastructure.Persistence;
 using Inventory.TestSupport;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -405,6 +406,33 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
         level.ShouldNotBeNull().Available.ShouldBe(2);
         enabled.ShouldNotBeNull().Available.ShouldBe(8);
         enabled.UpdatedAt.ShouldBeGreaterThan(level.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task A_count_at_a_location_waits_while_its_flag_is_being_set()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Guid shut = await LocationAsync("SHUT", rank: 1, enabled: false);
+
+        await using AsyncServiceScope setting = fixture.Factory.Services.CreateAsyncScope();
+        await using IDbContextTransaction held = await setting.ServiceProvider
+            .GetRequiredService<InventoryDbContext>()
+            .Database.BeginTransactionAsync(ct);
+        (await setting.ServiceProvider
+                .GetRequiredService<IStockLedger>()
+                .SetEnabledAsync(new LocationId(shut), true, ct))
+            .ShouldBe(false);
+
+        await using AsyncServiceScope counting = fixture.Factory.Services.CreateAsyncScope();
+        InventoryDbContext db = counting.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        await using IDbContextTransaction tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SET LOCK_TIMEOUT 500;", ct);
+        SqlException refused = await Should.ThrowAsync<SqlException>(() =>
+            counting.ServiceProvider
+                .GetRequiredService<IStockLedger>()
+                .SetOnHandAsync(new LocationId(shut), new ProductId(Guid.CreateVersion7()), 5, ct));
+
+        refused.Number.ShouldBe(1222, "the count's hold waits on the flag's write, so no row is added meanwhile");
     }
 
     [Fact]

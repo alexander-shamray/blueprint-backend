@@ -16,4 +16,9 @@ public interface ILocationRepository
 
     /// <summary>Whether a location has the code, in the column's collation, held as the count is.</summary>
     Task<bool> IsCodeTakenAsync(string code, CancellationToken ct);
+
+    /// <summary>
+    /// Whether the location holds a reservation line that is neither released nor fulfilled, or anything committed.
+    /// </summary>
+    Task<bool> HasOpenLinesAsync(LocationId id, CancellationToken ct);
 }

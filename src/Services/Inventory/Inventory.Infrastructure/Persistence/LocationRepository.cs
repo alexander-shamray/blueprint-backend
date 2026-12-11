@@ -1,4 +1,5 @@
 using Inventory.Domain.Locations;
+using Inventory.Domain.Reservations;
 using Microsoft.EntityFrameworkCore;
 
 namespace Inventory.Infrastructure.Persistence;
@@ -48,4 +49,30 @@ internal sealed class LocationRepository(InventoryDbContext db) : ILocationRepos
 
         return holders.Count > 0;
     }
+
+    // Read as committed: a disable waits on every product the location holds, so no take there is still in flight once
+    // it has committed, and only a disabled location's lines are asked about (ADR-321).
+    public async Task<bool> HasOpenLinesAsync(LocationId id, CancellationToken ct) =>
+        await db.Database
+            .SqlQuery<bool>(
+                $"""
+                SELECT Value = CAST(CASE
+                    WHEN EXISTS (
+                        SELECT 1
+                        FROM inventory.LocationStocks s
+                        WHERE s.LocationId = {id.Value}
+                            AND s.Committed <> 0
+                    ) THEN 1
+                    WHEN EXISTS (
+                        SELECT 1
+                        FROM inventory.ReservationLines rl
+                            INNER JOIN inventory.Reservations r
+                                ON r.OrderId = rl.OrderId
+                        WHERE rl.LocationId = {id.Value}
+                            AND r.Status = {nameof(ReservationStatus.Reserved)}
+                    ) THEN 1
+                    ELSE 0
+                END AS bit)
+                """)
+            .SingleAsync(ct);
 }

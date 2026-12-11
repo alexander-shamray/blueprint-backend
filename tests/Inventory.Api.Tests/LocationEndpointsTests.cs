@@ -1,7 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using Common.Application;
 using Inventory.Application.Locations.GetLocations;
+using Inventory.Application.Reservations.ReserveStock;
+using Inventory.Domain.Stock;
 using Inventory.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
@@ -31,7 +35,7 @@ public sealed class LocationEndpointsTests(ServiceFixture fixture) : IAsyncLifet
 
         LocationDto[] listed = await ListAllAsync(client);
         listed.Select(l => l.LocationId).ShouldBe([StockRows.FirstLocation, north, south]);
-        listed[1].ShouldBe(new LocationDto(north, "WH-NORTH", "North", 1, Enabled: false));
+        listed[1].ShouldBe(new LocationDto(north, "WH-NORTH", "North", 1, Enabled: false, "Local", StockAsOf: null));
         (await fixture.OutboxAsync()).ShouldBeEmpty("a location raises nothing, since no other context reads it");
     }
 
@@ -80,7 +84,8 @@ public sealed class LocationEndpointsTests(ServiceFixture fixture) : IAsyncLifet
         reranked.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         LocationDto[] listed = await ListAsync(client);
         listed.Select(l => l.LocationId).ShouldBe([south, north]);
-        listed[1].ShouldBe(new LocationDto(north, "WH-NORTH", "North warehouse", 3, Enabled: false));
+        listed[1].ShouldBe(
+            new LocationDto(north, "WH-NORTH", "North warehouse", 3, Enabled: false, "Local", StockAsOf: null));
     }
 
     [Fact]
@@ -106,6 +111,137 @@ public sealed class LocationEndpointsTests(ServiceFixture fixture) : IAsyncLifet
         put.StatusCode.ShouldBe(HttpStatusCode.BadRequest, "an omitted rank binds null and NotNull refuses it");
         (await ListAsync(client)).ShouldHaveSingleItem().Rank.ShouldBe(4);
     }
+
+    [Fact]
+    public async Task Enabling_a_location_adds_its_stock_to_each_level_it_holds_and_a_repeat_announces_nothing()
+    {
+        using HttpClient client = Admin();
+        Guid north = await CreateAsync(client, "WH-NORTH", "North", 1);
+        var product = Guid.CreateVersion7();
+        await StockRows.SeedAsync(fixture, product, 2);
+        await StockRows.SeedAsync(fixture, product, 3, location: north);
+
+        HttpResponseMessage enabled = await SetEnabledAsync(client, north, true);
+        HttpResponseMessage repeat = await SetEnabledAsync(client, north, true);
+
+        enabled.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        repeat.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await StockRows.AvailableAsync(fixture, product)).ShouldBe(5);
+        (await LevelsStagedAsync(product)).ShouldBe(1, "the repeat moves nothing, so it announces nothing (ADR-321)");
+        (await ListAsync(client)).ShouldHaveSingleItem().Enabled.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Disabling_the_first_location_takes_its_stock_out_of_every_level_it_holds()
+    {
+        using HttpClient client = Admin();
+        var product = Guid.CreateVersion7();
+        await StockRows.SeedAsync(fixture, product, 4);
+
+        HttpResponseMessage disabled = await SetEnabledAsync(client, StockRows.FirstLocation, false);
+
+        disabled.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await StockRows.AvailableAsync(fixture, product)).ShouldBe(0);
+        (await LevelsStagedAsync(product)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task An_external_location_is_enabled_only_on_figures_confirmed_within_the_age()
+    {
+        using HttpClient client = Admin();
+        Guid north = await CreateAsync(client, "WH-NORTH", "North", 1);
+        (await SetSourceAsync(client, north, "External")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        HttpResponseMessage never = await SetEnabledAsync(client, north, true);
+        await ConfirmAsync(north, minutesAgo: 60);
+        HttpResponseMessage stale = await SetEnabledAsync(client, north, true);
+        await ConfirmAsync(north, minutesAgo: 0);
+        HttpResponseMessage fresh = await SetEnabledAsync(client, north, true);
+        await ConfirmAsync(north, minutesAgo: 60);
+        HttpResponseMessage repeat = await SetEnabledAsync(client, north, true);
+
+        never.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await never.Content.ReadAsStringAsync(Ct)).ShouldContain("location.unconfirmed");
+        stale.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity, "an hour is past the default ten minutes");
+        fresh.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        repeat.StatusCode.ShouldBe(HttpStatusCode.NoContent, "the age is checked on a change alone (ADR-321)");
+        (await ListAsync(client)).ShouldHaveSingleItem().Enabled.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_source_changes_only_while_disabled_and_holding_nothing_and_the_change_clears_the_confirmation()
+    {
+        using HttpClient client = Admin();
+        Guid north = await CreateAsync(client, "WH-NORTH", "North", 1);
+        var product = Guid.CreateVersion7();
+        await StockRows.SeedAsync(fixture, product, 5, location: north);
+        (await SetEnabledAsync(client, north, true)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await ReserveAsync(product);
+
+        HttpResponseMessage enabled = await SetSourceAsync(client, north, "External");
+        (await SetEnabledAsync(client, north, false)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        HttpResponseMessage committed = await SetSourceAsync(client, north, "External");
+        // The line alone, with nothing counted against it, still holds the source (ADR-321).
+        await fixture.ExecuteAsync(
+            "UPDATE inventory.LocationStocks SET Committed = 0 WHERE LocationId = {0}",
+            north);
+        HttpResponseMessage held = await SetSourceAsync(client, north, "External");
+        await fixture.ExecuteAsync("UPDATE inventory.Reservations SET Status = N'Released'");
+        await ConfirmAsync(north, minutesAgo: 0);
+        HttpResponseMessage changed = await SetSourceAsync(client, north, "External");
+
+        enabled.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await enabled.Content.ReadAsStringAsync(Ct)).ShouldContain("location.enabled");
+        committed.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await committed.Content.ReadAsStringAsync(Ct)).ShouldContain("location.committed");
+        held.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        changed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        LocationDto listed = (await ListAsync(client)).ShouldHaveSingleItem();
+        listed.StockSource.ShouldBe("External");
+        listed.StockAsOf.ShouldBeNull("the figures are the new owner's to confirm");
+    }
+
+    [Fact]
+    public async Task A_flag_or_source_for_an_unknown_location_is_404_and_a_misspelt_one_is_400()
+    {
+        using HttpClient client = Admin();
+        var unknown = Guid.CreateVersion7();
+        Guid north = await CreateAsync(client, "WH-NORTH", "North", 1);
+
+        (await SetEnabledAsync(client, unknown, true)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await SetSourceAsync(client, unknown, "External")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PutAsJsonAsync($"{Route}/{north}/enabled", new { }, Ct))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest, "an omitted flag binds null and NotNull refuses it");
+        (await SetSourceAsync(client, north, "external")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ListAsync(client)).ShouldHaveSingleItem().StockSource.ShouldBe("Local");
+    }
+
+    private static Task<HttpResponseMessage> SetEnabledAsync(HttpClient client, Guid id, bool enabled) =>
+        client.PutAsJsonAsync($"{Route}/{id}/enabled", new { enabled }, Ct);
+
+    private static Task<HttpResponseMessage> SetSourceAsync(HttpClient client, Guid id, string stockSource) =>
+        client.PutAsJsonAsync($"{Route}/{id}/stock-source", new { stockSource }, Ct);
+
+    // What a successful import will write; none exists yet, so the test stands in for it.
+    private Task ConfirmAsync(Guid location, int minutesAgo) =>
+        fixture.ExecuteAsync(
+            "UPDATE inventory.Locations SET StockAsOf = DATEADD(minute, -{1}, SYSDATETIMEOFFSET()) WHERE Id = {0}",
+            location,
+            minutesAgo);
+
+    private async Task ReserveAsync(Guid product)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        Result reserved = await scope.ServiceProvider
+            .GetRequiredService<IDispatcher>()
+            .SendAsync(new ReserveStockCommand(Guid.CreateVersion7(), [new(new ProductId(product), 1)]), Ct);
+        reserved.IsSuccess.ShouldBeTrue();
+    }
+
+    private async Task<int> LevelsStagedAsync(Guid product) =>
+        (await fixture.OutboxAsync()).Count(r =>
+            r.MessageType.Contains("StockLevelChanged", StringComparison.Ordinal) &&
+            r.Payload.Contains(product.ToString(), StringComparison.Ordinal));
 
     private static Task<HttpResponseMessage> PostAsync(
         HttpClient client,
