@@ -3,7 +3,7 @@ using FluentValidation;
 
 namespace Inventory.Application.Reservations.Amend;
 
-/// <summary>Ordering's contract bounds, as for a reserve; zero takes a line out, so it passes (ADR-320).</summary>
+/// <summary>Ordering's contract bounds, as for a reserve; zero passes, the line staying at nothing (ADR-320).</summary>
 public sealed class AmendReservationValidator : AbstractValidator<AmendReservationCommand>
 {
     public AmendReservationValidator()
