@@ -5,6 +5,8 @@ using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.FlagOrderForReview;
 using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Messaging;
+using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
+using LineQuantity = Common.Contracts.Ordering.V2.LineQuantity;
 using Shouldly;
 using Xunit;
 
@@ -89,5 +91,22 @@ public class CommandMapperTests
         CancelOrder message = new(Order, "invented_last_release");
 
         Should.Throw<ContractMappingException>(() => new CancelOrderMapper().Map(message));
+    }
+
+    [Fact]
+    public void An_amendment_with_no_id_never_becomes_a_command()
+    {
+        // The order would record the empty id, and every later sender that left it out would be a silent duplicate.
+        AmendOrder message = new(Order, Guid.Empty, [new LineQuantity(Guid.NewGuid(), 1m)]);
+
+        Should.Throw<ContractMappingException>(() => new AmendOrderMapper().Map(message));
+    }
+
+    [Fact]
+    public void An_amendment_with_a_null_line_never_becomes_a_command()
+    {
+        AmendOrder message = new(Order, Guid.NewGuid(), [null!]);
+
+        Should.Throw<ContractMappingException>(() => new AmendOrderMapper().Map(message));
     }
 }
