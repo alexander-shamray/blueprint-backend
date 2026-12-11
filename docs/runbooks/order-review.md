@@ -415,7 +415,7 @@ cancellation.
 
 **Step 1 is the same either way and its answer is not predictable from the
 code. Steps 2 and 3 differ, and the CODE is what tells you which** —
-`cancelled_after_confirmation` means there is a despatch to stop,
+`cancelled_after_confirmation` means there may be a despatch to stop,
 `payment_authorised_during_compensation` means there is not. Read the code, not
 the saga state: the state answers a different question, which is whether the
 instance is still live and therefore whether step 1's refund can wait.
@@ -509,6 +509,10 @@ same event arrives there, and the despatch branches raise it only on a
 about *from* `OrderPacked`, which the aggregate raises only on a confirmed
 order
 ([ADR-314](../backend-architecture/adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)).
+Told is not booked, though: Shipping books on the packing, which the
+confirmation's own commit makes while `Ordering:Fulfilment:PackingStep` is
+off. With the step on, an order cancelled before it was packed has no
+shipment, and step 2 finds nothing to stop.
 
 **Which state raised it decides whether a saga is still live and, since #143,
 whether a parcel has already left.** The row says neither, so read them off the
