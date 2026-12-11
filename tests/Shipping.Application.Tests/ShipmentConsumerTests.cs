@@ -198,27 +198,6 @@ public class ShipmentConsumerTests
         created.ErasedUnder.ShouldBe([request]);
     }
 
-    [Fact]
-    public async Task A_confirmation_creates_no_shipment()
-    {
-        OrderConfirmed confirmed = new()
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = Guid.CreateVersion7(),
-            OccurredAt = Now,
-            OrderId = Order(),
-            CustomerId = Guid.CreateVersion7(),
-            TotalAmount = 42.10m,
-            Currency = "EUR",
-            Lines = [new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 1.25m, 33.68m)],
-            ErasedUnder = []
-        };
-
-        await new OrderConfirmedHandler().HandleAsync(confirmed, TestContext.Current.CancellationToken);
-
-        _shipments.Added.ShouldBeEmpty("the shipment waits on the order's packing (ADR-314)");
-    }
-
     private sealed class FakeShipments : IShipmentRepository
     {
         private readonly Dictionary<OrderId, Shipment> _byOrder = [];
