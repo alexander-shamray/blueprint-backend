@@ -1997,10 +1997,10 @@ WHEN MATCHED AND target.PlacedAt IS NULL THEN
 receives, and stamps both the placement and the row's last change.
 
 The matched branch is guarded by `PlacedAt IS NULL`, not by `UpdatedAt`: the
-row exists because a status event arrived first, and the descriptive columns
-have never been written. Matching on that condition fires exactly once — a
-redelivery finds `PlacedAt` set and does nothing, which is what keeps the
-counter below honest. The descriptive facts are immutable and always safe to
+row exists because a status event or an amendment arrived first, and the
+descriptive columns have never been written. Matching on that condition fires
+exactly once — a redelivery finds `PlacedAt` set and does nothing, which is
+what keeps the counter below honest. The descriptive facts are immutable and always safe to
 write, but for the total, which yields to a revision an amendment already
 wrote
 ([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md));
