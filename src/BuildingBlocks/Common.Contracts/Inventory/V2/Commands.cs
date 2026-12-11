@@ -6,6 +6,6 @@ public sealed record ReserveStock(Guid OrderId, IReadOnlyList<StockLine> Lines);
 /// <summary>No unit: Inventory counts what it is told to, and Ordering will judge the quantity (ADR-268).</summary>
 public sealed record StockLine(Guid ProductId, decimal Quantity)
 {
-    /// <summary>Where the line must be held; absent, it takes the default allocation (ADR-325).</summary>
+    /// <summary>Where the line must be held; absent, it takes the default allocation (ADR-326).</summary>
     public Guid? LocationId { get; init; }
 }

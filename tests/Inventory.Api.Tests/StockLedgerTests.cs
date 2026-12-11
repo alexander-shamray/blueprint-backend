@@ -635,7 +635,7 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
 
         SweepOutcome? second = await InTransaction(l => l.SweepExpiredAsync(10, ct), commit: false);
 
-        second.ShouldBeNull("the lease is held to the first sweep's commit, and the second gives up at once");
+        second.ShouldBeNull("the lock is held to the first sweep's commit, and the second gives up at once");
     }
 
     [Fact]

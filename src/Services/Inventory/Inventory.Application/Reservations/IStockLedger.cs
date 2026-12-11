@@ -74,7 +74,7 @@ public interface IStockLedger
 
     /// <summary>
     /// Writes each product's level whose batch at an enabled location passed its sellable-until since the last sweep,
-    /// on the database's clock: up to <paramref name="limit"/> batches and all tied with the last (ADR-325).
+    /// on the database's clock: up to <paramref name="limit"/> batches and all tied with the last (ADR-326).
     /// </summary>
     /// <returns>Null, writing nothing, when another transaction is sweeping.</returns>
     Task<SweepOutcome?> SweepExpiredAsync(int limit, CancellationToken ct);

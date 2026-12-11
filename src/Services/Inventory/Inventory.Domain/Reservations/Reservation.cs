@@ -207,7 +207,7 @@ public sealed class Reservation : AggregateRoot<OrderId>
         {
             case ReservationStatus.Reserved:
             case ReservationStatus.Fulfilled:
-                // The lines as they are held now, an amendment's included: the answer is about this row (ADR-325).
+                // The lines as they are held now, an amendment's included: the answer is about this row (ADR-326).
                 Raise(new StockReservedDomainEvent(Id, [.. _lines], now));
                 break;
             case ReservationStatus.Failed:

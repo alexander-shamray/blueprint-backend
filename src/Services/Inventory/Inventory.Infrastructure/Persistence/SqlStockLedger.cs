@@ -190,7 +190,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         """;
 
     // The sweep's application lock, held to the commit: a second replica's sweep gives up at once rather than queue.
-    private const string SweepLeaseSql =
+    private const string SweepLockSql =
         """
         DECLARE @taken int;
         EXEC @taken = sp_getapplock
@@ -487,7 +487,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         (DbConnection connection, DbTransaction transaction) = Current();
 
         if (!await connection.QuerySingleAsync<bool>(
-                new CommandDefinition(SweepLeaseSql, transaction: transaction, cancellationToken: ct)))
+                new CommandDefinition(SweepLockSql, transaction: transaction, cancellationToken: ct)))
             return null;
 
         SweepWindow window = await connection.QuerySingleAsync<SweepWindow>(

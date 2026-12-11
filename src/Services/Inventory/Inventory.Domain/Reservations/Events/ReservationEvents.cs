@@ -3,7 +3,7 @@ using Inventory.Domain.Stock;
 
 namespace Inventory.Domain.Reservations.Events;
 
-/// <param name="Lines">The reservation's lines, each at the location holding it (ADR-325).</param>
+/// <param name="Lines">The reservation's lines, each at the location holding it (ADR-326).</param>
 public sealed record StockReservedDomainEvent(
     OrderId OrderId,
     IReadOnlyList<ReservationLine> Lines,
