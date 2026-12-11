@@ -71,6 +71,7 @@ public sealed class ApplyNotificationHandler(
                 intent,
                 new ReportedPayment(reported.Kind, reported.Amount, reported.Currency, reported.Reason),
                 record is { IsCancelled: true },
+                record?.TotalAmount,
                 now);
 
         if (outcome == NotificationOutcomes.Applied)
