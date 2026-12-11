@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace Payments.Application.Provider;
 
 /// <summary>Keyed by the caller's refund id, since an order may be refunded more than once.</summary>
@@ -18,41 +20,26 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
     public static Guid CancellationRefundId(Guid orderId) => Masked(orderId, CancellationMask);
 
     /// <summary>The id of the refund that returns what an amendment at a revision took off a captured total.</summary>
-    /// <remarks>ADR-322: a fourth mask with the revision folded into its last four bytes, so each revision has its
-    /// own id and a retry of one replays it.</remarks>
-    public static Guid AmendmentRefundId(Guid orderId, int revision)
+    /// <remarks>ADR-324: an HMAC of the revision under the payment's own key, so each revision has its own id, a
+    /// retry of one replays it, and no caller can work out one to take first.</remarks>
+    public static Guid AmendmentRefundId(Guid refundIdKey, int revision)
     {
-        Span<byte> bytes = stackalloc byte[16];
-        Masked(orderId, AmendmentMask).TryWriteBytes(bytes);
+        Span<byte> key = stackalloc byte[16];
+        refundIdKey.TryWriteBytes(key);
+        Span<byte> data = stackalloc byte[4];
 
-        for (int i = 0; i < 4; i++)
-            bytes[12 + i] ^= (byte)(revision >> (8 * i));
+        for (int i = 0; i < data.Length; i++)
+            data[i] = (byte)(revision >> (8 * i));
 
-        return new Guid(bytes);
-    }
+        Span<byte> mac = stackalloc byte[HMACSHA256.HashSizeInBytes];
+        HMACSHA256.HashData(key, data, mac);
 
-    /// <summary>Whether an id is the one <see cref="AmendmentRefundId"/> gives the order at some revision.</summary>
-    /// <remarks>ADR-322: the mask undoes itself, and only the four bytes the revision is folded into differ.</remarks>
-    public static bool IsAmendmentRefundOf(Guid refundId, Guid orderId)
-    {
-        Span<byte> unmasked = stackalloc byte[16];
-        Masked(refundId, AmendmentMask).TryWriteBytes(unmasked);
-        Span<byte> order = stackalloc byte[16];
-        orderId.TryWriteBytes(order);
-
-        for (int i = 0; i < 12; i++)
-        {
-            if (unmasked[i] != order[i])
-                return false;
-        }
-
-        return true;
+        return new Guid(mac[..16]);
     }
 
     /// <summary>The orders whose own refund or void an id would stand for, were any of them a payment's.</summary>
     /// <remarks>ADR-258: a mask undoes itself and a void is keyed by its order, so the id is tried as each. An
-    /// amendment's id is not among them, since its revision cannot be read back; see
-    /// <see cref="IsAmendmentRefundOf"/> (ADR-322).</remarks>
+    /// amendment's id is no order's, and no caller can work it out (ADR-324).</remarks>
     public static IReadOnlyList<Guid> OrdersReserving(Guid refundId) =>
     [
         refundId,
@@ -80,7 +67,4 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
 
     private static ReadOnlySpan<byte> CancellationMask =>
         [0x63, 0x61, 0x6e, 0x63, 0x65, 0x6c, 0x6c, 0x65, 0x64, 0x2d, 0x72, 0x65, 0x66, 0x75, 0x6e, 0x64];
-
-    private static ReadOnlySpan<byte> AmendmentMask =>
-        [0x61, 0x6d, 0x65, 0x6e, 0x64, 0x65, 0x64, 0x2d, 0x72, 0x65, 0x66, 0x75, 0x6e, 0x64, 0x2d, 0x31];
 }

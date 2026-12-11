@@ -81,9 +81,9 @@ public sealed class RecordOrderAmendedHandler(
         int revision,
         CancellationToken ct)
     {
-        RefundId id = new(RefundRequest.AmendmentRefundId(captured.Id.Value, revision));
+        RefundId id = new(RefundRequest.AmendmentRefundId(captured.RefundIdKey, revision));
 
-        // Another order's operator refund could hold the id; replaying it here would return someone else's money.
+        // No caller can work the id out (ADR-324); a refund holding it all the same is not replayed as this one.
         if (await refunds.GetAsync(id, ct) is not null)
         {
             NotReturned(log, captured.Id.Value, revision, RefundErrors.IdInUse.Code, null);
