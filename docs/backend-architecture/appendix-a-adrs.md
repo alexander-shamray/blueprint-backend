@@ -338,6 +338,7 @@ decision looks wrong.
 | **ADR-329** | [The buyer's order detail shows what was ordered, the unit, the amount to authorise and when it was packed (#2488), amending ADR-051 and ADR-324](adr/ADR-329-the-buyers-order-detail-shows-what-was-ordered-the-unit-the-amount-to-authorise-and-when-it-was-packed-2488.md) |
 | **ADR-330** | [Staff pack an order under a claim, on Ordering's own routes behind a permission of their own (#2488), amending ADR-314 and ADR-319](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md) |
 | **ADR-331** | [A change's Compose model starts on the images already published, and a smoke leg holds it to that (#2720), amending ADR-134](adr/ADR-331-a-compose-model-starts-on-the-images-already-published-and-a-smoke-leg-holds-it-2720.md) |
+| **ADR-332** | [An external location's figures are an import's, whose final page settles the sales they count, and StockLevelChanged names the location whose figure moved (#2497, amending ADR-318, ADR-320, ADR-321 and ADR-328)](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md) |
 
 ---
 

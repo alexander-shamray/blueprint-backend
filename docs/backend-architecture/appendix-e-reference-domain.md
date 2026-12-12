@@ -964,6 +964,10 @@ A `StockLine` may name the location that holds it, and `StockReserved` answers
 with a `ReservedLine` for each line held, naming the location holding it; both
 members are optional, added to live contracts
 ([ADR-328](adr/ADR-328-a-reservation-line-names-its-location-and-a-sweep-on-one-replica-republishes-a-level-as-a-batch-passes-2497.md)).
+`StockLevelChanged` names the location whose figure moved and that location's
+part of the level, both optional for the same reason, so a consumer that reads
+only `QuantityAvailable` is unchanged
+([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)).
 `OrderAmended` carries no `ErasedUnder`, since it names no customer
 ([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)). `AuthorisePayment`, `CapturePayment` and `RefundPayment`
 each carry an amount and a currency and no subject
@@ -1347,7 +1351,7 @@ code is the owner of the strings, and this section the owner of the reasons.
 |---|---|---|
 | Ordering | `orders:write`, `orders:cancel`, `orders:delivery-address`, `orders:saga-read`, `orders:list`, `orders:fulfil` | There is no `orders:read`, because a buyer's own order is the BFF's to show; `orders:saga-read` is staff's, since the saga instance holds no customer (ADR-028) to check a caller against, and so is `orders:list`, which opens every customer's orders ([E.6.15](#e615-the-staff-order-list)); `orders:fulfil` is for whoever packs, opens no customer, and is registered at the gateway as well ([E.6.16](#e616-the-packing-workspace)) |
 | Catalog | `catalog:write`, `catalog:admin` | Its listing is anonymous (§10.2), so there is no `catalog:read`; `catalog:admin` is the operator's, who keeps the one category tree every seller places products in ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)) and sets the operator's suspension on any seller's product, with no ownership check ([ADR-301](adr/ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md)) |
-| Inventory | `inventory:admin` | Registered at the gateway as well (§10.2) |
+| Inventory | `inventory:admin`, `inventory:import` | `inventory:admin` is registered at the gateway as well (§10.2); `inventory:import` is for the service that reads another system's figures, which calls Inventory directly, and no person holds it ([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)) |
 | Payments | `payments:admin` | Registered at the gateway as well (§10.2) |
 | Privacy | `privacy:erase` | Registered at the gateway as well (§10.2) |
 
@@ -2434,7 +2438,7 @@ worker whose wait is outside a consumer.
   `ProductPublished` outbox row `PublishProduct` stages, each count with the
   `StockLevelChanged` row `SetOnHand` stages, so Ordering's prices, the BFF's
   names and Catalog's stock levels fill through the platform's delivery.
-  Inventory is seeded directly because stock reaches it by the admin path and
+  Inventory is seeded directly because stock reaches it through its own API and
   from no event. The gate that keeps a seeder out of production is in
   `src/Services/Catalog/Catalog.Migrator/MigratorHost.cs`.
 
