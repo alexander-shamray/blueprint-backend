@@ -31,7 +31,7 @@ public sealed class AmendOrderHandler(
         if (fromQueue && order.Status is OrderStatus.AwaitingStock or OrderStatus.AwaitingPayment)
             return Result.Failure(OrderErrors.NotConfirmed);
 
-        // Neither this nor a refusal below changes on a retry, so each is a rule.
+        // An order that has left Confirmed never returns to it, so this is a rule.
         if (order.Status is not OrderStatus.Confirmed)
             return Result.Failure(OrderErrors.NotAmendable);
 
