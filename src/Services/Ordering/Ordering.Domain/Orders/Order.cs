@@ -48,6 +48,14 @@ public sealed class Order : AggregateRoot<OrderId>
     /// <summary>Every amendment applied, by its id, so a repeat however late changes nothing (ADR-319).</summary>
     public IReadOnlyList<Guid> Amendments { get; private set; } = [];
 
+    private PackerId? _packingClaimedBy;
+
+    private DateTimeOffset? _packingClaimedAt;
+
+    /// <summary>Who holds the order for packing, or null where nobody does or the claim has lapsed (ADR-330).</summary>
+    public PackerId? PackerAt(DateTimeOffset now, TimeSpan claimTimeout) =>
+        _packingClaimedAt is { } since && now - since < claimTimeout ? _packingClaimedBy : null;
+
     /// <summary>An immutable copy of the lines for events, since <see cref="Lines"/> is a live view.</summary>
     private IReadOnlyList<OrderLineSnapshot> SnapshotLines() =>
         [.. _lines.Select(l =>
@@ -178,6 +186,24 @@ public sealed class Order : AggregateRoot<OrderId>
                 Id, CustomerId, reference, ShippingAddress, Total, SnapshotLines(), ErasedUnder, now));
     }
 
+    /// <summary>Holds a confirmed order for one packer, who may take it again to keep it (ADR-330).</summary>
+    public void StartPacking(PackerId packer, DateTimeOffset now, TimeSpan claimTimeout)
+    {
+        EnsureStatus(OrderStatus.Confirmed);
+        if (PackerAt(now, claimTimeout) is { } holder && holder != packer)
+            throw new DomainException("Another packer holds the order.");
+
+        _packingClaimedBy = packer;
+        _packingClaimedAt = now;
+    }
+
+    /// <summary>Gives the order up to whoever takes it next; nobody holds it once its content is final.</summary>
+    public void ReleasePacking()
+    {
+        _packingClaimedBy = null;
+        _packingClaimedAt = null;
+    }
+
     /// <summary>Ends the time the order's content may change, and despatch waits on it (ADR-314).</summary>
     /// <remarks>Convergent, so a repeated command, or one behind the despatch, changes nothing (ADR-314).</remarks>
     public void MarkPacked(DateTimeOffset now)
@@ -187,6 +213,7 @@ public sealed class Order : AggregateRoot<OrderId>
 
         EnsureStatus(OrderStatus.Confirmed);
         Status = OrderStatus.Packed;
+        ReleasePacking();
         Raise(new OrderPackedDomainEvent(Id, Total, SnapshotLines(), ErasedUnder, now, Revision));
     }
 
@@ -266,6 +293,7 @@ public sealed class Order : AggregateRoot<OrderId>
             return;   // Idempotent — cancelling twice is not an error.
 
         Status = OrderStatus.Cancelled;
+        ReleasePacking();
         Raise(new OrderCancelledDomainEvent(Id, CustomerId, reason, origin, ErasedUnder, now));
     }
 

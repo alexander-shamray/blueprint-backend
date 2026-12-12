@@ -18,7 +18,7 @@ namespace Ordering.Infrastructure.Messaging;
 /// <summary>One mapper per command in §3.2's Accepts column: the wire-to-command boundary (§9.4).</summary>
 /// <remarks>
 /// A failed parse throws <see cref="ContractMappingException"/>, which <c>ordering-commands</c> does not retry
-/// (§9.8). Only <see cref="CancelOrderMapper"/> declares an origin: only that command has a second way in (§11.4).
+/// (§9.8). A command with a second way in, over HTTP, is given its origin here (§11.4).
 /// </remarks>
 public sealed class CancelOrderMapper : ICommandMessageMapper<CancelOrder, CancelOrderCommand>
 {
@@ -33,7 +33,7 @@ public sealed class CancelOrderMapper : ICommandMessageMapper<CancelOrder, Cance
                 $"Unknown cancellation reason '{message.Reason}' on {nameof(CancelOrder)}.");
         }
 
-        // CommandOrigin.System, written here and nowhere else. The message
+        // CommandOrigin.System, written by a mapper and nowhere else. The message
         // carries no origin field, so nothing a peer sends can forge one —
         // arriving on this service's command queue is what earns it (§11.4).
         return new CancelOrderCommand(message.OrderId, reason, CommandOrigin.System);
@@ -81,7 +81,8 @@ public sealed class MarkOrderShippedMapper : ICommandMessageMapper<MarkOrderShip
 public sealed class MarkOrderPackedMapper
     : ICommandMessageMapper<MarkOrderPacked, MarkOrderPackedCommand>
 {
-    public MarkOrderPackedCommand Map(MarkOrderPacked message) => new(message.OrderId);
+    public MarkOrderPackedCommand Map(MarkOrderPacked message) =>
+        new(message.OrderId, CommandOrigin.System);
 }
 
 /// <inheritdoc cref="CancelOrderMapper"/>
@@ -104,7 +105,8 @@ public sealed class AmendOrderMapper : ICommandMessageMapper<AmendOrder, AmendOr
         return new AmendOrderCommand(
             message.OrderId,
             message.AmendmentId,
-            [.. message.Lines.Select(l => new AmendedQuantity(l.LineId, l.Quantity))]);
+            [.. message.Lines.Select(l => new AmendedQuantity(l.LineId, l.Quantity))],
+            CommandOrigin.System);
     }
 }
 

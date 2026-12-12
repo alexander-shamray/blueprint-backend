@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Domain;
 using Ordering.Application.Orders;
+using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.ConfirmOrder;
 using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.MarkOrderShipped;
@@ -99,8 +100,10 @@ public class PackingStepHandlerTests
                 TestContext.Current.CancellationToken);
 
     private Task<Result> Pack(Guid orderId) =>
-        new MarkOrderPackedHandler(_orders, Clock())
-            .HandleAsync(new MarkOrderPackedCommand(orderId), TestContext.Current.CancellationToken);
+        new MarkOrderPackedHandler(_orders, TestUser.Nobody, Clock(), new OrderFulfilmentOptions())
+            .HandleAsync(
+                new MarkOrderPackedCommand(orderId, CommandOrigin.System),
+                TestContext.Current.CancellationToken);
 
     private Task<Result> Ship(Guid orderId) =>
         new MarkOrderShippedHandler(_orders, Clock())

@@ -20,10 +20,11 @@ public sealed record CancelOrderCommand(
 /// <summary>Who asked, written as a literal at each entry point and never bound from a request (§11.4).</summary>
 public enum CommandOrigin
 {
-    /// <summary>An HTTP request with a principal; the ownership check applies.</summary>
+    /// <summary>An HTTP request with a principal; the command's resource-level check applies.</summary>
     /// <remarks>The zero value, so an origin nobody set fails closed (§11.4).</remarks>
     User,
 
-    /// <summary>§9.6's saga compensating, already authorised at the endpoint that started it.</summary>
+    /// <summary>A command off this service's queue, whose senders the broker's grants decide (ADR-036): §9.6's
+    /// saga compensating, or a picking service.</summary>
     System
 }

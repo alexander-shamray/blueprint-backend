@@ -38,8 +38,17 @@ public static class OrderErrors
 
     /// <summary>An unknown or repeated line, a quantity off its unit or above its bound, every line at zero, or a
     /// total above the amount held (ADR-319).</summary>
-    public static readonly Error AmendmentRefused =
-        Error.Rule("order.amendment_refused", "The amendment breaks a rule of the order.");
+    public static Error AmendmentRefused(string why) => Error.Rule("order.amendment_refused", why);
+
+    public static readonly Error NotClaimable =
+        Error.Rule("order.not_claimable", "Only a confirmed order can be claimed for packing.");
+
+    /// <summary>The caller never took the order, gave it up, or let the claim lapse (ADR-330).</summary>
+    public static readonly Error NotClaimed =
+        Error.Rule("order.not_claimed", "Claim the order before packing it.");
+
+    public static readonly Error ClaimedByAnother =
+        Error.Rule("order.claimed_by_another", "Another packer holds the order.");
 
     public static readonly Error NotAwaitingStock =
         Error.Rule("order.not_awaiting_stock", "The order is not awaiting stock.");
