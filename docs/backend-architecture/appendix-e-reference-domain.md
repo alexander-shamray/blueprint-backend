@@ -820,7 +820,12 @@ slow Catalog would make Ordering look down.
 `order.products_unavailable`, an `Error.Rule` answered as a 422, and a
 quantity that is not a multiple of its product's step with
 `order.quantity_off_step`, another, and one too small to cost a minor unit
-with `order.quantity_below_minor_unit` ([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)).
+with `order.quantity_below_minor_unit`
+([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)).
+Its `substitution` is `allow`, `ask` or `refuse`, what a packer may do with a
+product the customer did not order; it is `ask` where it is left out, and any
+other code is a 400
+([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)).
 
 Prices are Catalog's. `IProductPriceReader` is implemented by
 `ProjectedPriceReader`, in `Ordering.Infrastructure/Persistence/`, over
@@ -964,6 +969,10 @@ three, which are in version 2 alone
 `PlacedLine`, `ConfirmedLine`, `PackedLine` and `AmendedLine` are each their
 own record, and `StockLine` and `LineQuantity` are the stock command's and
 `AmendOrder`'s, so that versioning an order event does not version a command.
+`AmendOrder` may carry an `AddedLine` for each product the customer did not
+order, and an `AmendedLine` names the line it was packed in place of; both
+members are optional, added to live contracts
+([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)).
 A `StockLine` may name the location that holds it, and `StockReserved` answers
 with a `ReservedLine` for each line held, naming the location holding it; both
 members are optional, added to live contracts
@@ -1627,9 +1636,11 @@ that arrives as `OrderCancelled`.
   replaces the total and the lines, and only at a revision the row has not
   reached, as ADR-324 decides.
 
-The detail route adds the unit price each line was placed with, the quantity
-it holds, as placed or as packed to at the order's last amendment, and beside
-it the `unit` and the `orderedQuantity`, which an amendment leaves. For the
+The detail route adds the unit price each line was placed with, or added at by
+an amendment, the quantity it holds, as placed or as packed to at the order's
+last amendment, and beside it the `unit` and the `orderedQuantity`, which an
+amendment leaves, and which is zero on a line it added
+([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)). For the
 order it adds `authorisationAmount`, the most the buyer may be charged, fixed
 when they placed it, and `packedAt`, null until `OrderPacked` says the content
 is final; packing is no status, since the vocabulary above is closed. Each of
@@ -2066,7 +2077,8 @@ page.
 
 **Each item carries** `orderId`, `status`, `total`, `currency`, `lineCount`,
 `placedAt`, `updatedAt`, `cancelReason`, which is `null` unless the order was
-cancelled, `reviewReasons` and `buyer`. `updatedAt` is when the newest event
+cancelled, `reviewReasons` and `buyer`. `lineCount` is the lines the order was
+placed with, whatever an amendment added. `updatedAt` is when the newest event
 the summary has applied happened, which says how far the row has got
 ([§6.6](06-cqrs.md)). The reasons are the codes outstanding in
 `ordering.OrderReviews`, the earliest raised first, and empty for an order
@@ -2086,7 +2098,9 @@ permission it holds.
 decides that staff pack an order under a claim, how long a claim lasts and what
 it guards, and
 [ADR-333](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md)
-what the product search finds. What follows is the wire contract.
+what the product search finds, and
+[ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)
+when a product found may go on the order. What follows is the wire contract.
 
 | | Path |
 |---|---|
@@ -2102,20 +2116,23 @@ The gateway's route and every endpoint ask for `orders:fulfil`.
 | `GET /orders/{id}` | One order to pack |
 | `POST /orders/{id}/claim` | Takes the claim, or renews the caller's own |
 | `DELETE /orders/{id}/claim` | Releases the caller's claim; nothing to release is a success |
-| `POST /orders/{id}/amendments` | Moves the lines it names to the quantities packed, and renews the claim |
+| `POST /orders/{id}/amendments` | Moves the lines it names to the quantities packed, puts in the products it adds, and renews the claim |
 | `POST /orders/{id}/packed` | Marks the order packed, which ends the claim |
 | `GET /products?query=&cursor=&limit=` | The products an order could be placed for now whose name holds every word of `query`, by name: §6.5's page, `limit` clamped to `FindPackingProductsHandler.MaxLimit` |
 
 **The queue and the order hold a `Confirmed` order and no other.** A queue item
 carries `orderId`, `placedAt`, `lineCount`, `claimedBy` and `claimLapsesAt`. The
 order carries `orderId`, `placedAt`, `currency`, `heldAmount`, which no amended
-total may pass, `total`, `revision`, `claimedBy`, `claimLapsesAt` and `lines`,
-each `lineId`, `productId`, `productName`, `unit`, `quantityStep`,
-`orderedQuantity`, `quantity` and `upperBound`. `claimedBy` is `caller`,
-`another` or `null`, `productName` is the name the product has now, or `null`
-where none has reached Ordering, and `quantityStep` is `null` for a product
-none was published for. An order that is unknown, not confirmed yet or already
-packed is a 404. None of them carries anything of the customer's.
+total may pass, `total`, `revision`, `claimedBy`, `claimLapsesAt`,
+`substitution` and `lines`, each `lineId`, `productId`, `productName`, `unit`,
+`quantityStep`, `orderedQuantity`, `quantity`, `upperBound` and
+`replacesLineId`. `claimedBy` is `caller`, `another` or `null`, `substitution`
+is `allow`, `ask` or `refuse`, `productName` is the name the product has now,
+or `null` where none has reached Ordering, `quantityStep` is `null` for a
+product none was published for, and `replacesLineId` is the line this one was
+packed in place of, or `null`. An order that is unknown, not confirmed yet or
+already packed is a 404. None of them carries the customer, an address or a
+contact.
 
 **A product found is one `PlaceOrder` would price.** It carries `productId`,
 `name`, `unit`, `quantityStep` and `prices`, one `amount` and `currency` for
@@ -2123,17 +2140,20 @@ each currency it can be ordered in. The words are matched anywhere in the name
 and in any order, a blank `query` finds every such product, and one longer
 than `FindPackingProductsValidator.MaxQueryLength` is §10.5's validation 400.
 
-**An amendment is `amendmentId` and `lines`, each `lineId` and `quantity`.** The
-client mints the id once for each amendment and repeats it on a retry, which
-then changes nothing
+**An amendment is `amendmentId`, `lines`, each `lineId` and `quantity`, and an
+optional `added`, each `productId`, `quantity` and an optional
+`replacesLineId`.** The client mints the id once for each amendment and
+repeats it on a retry, which then changes nothing
 ([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)).
-A line it does not name keeps its quantity. No price travels: the order holds
-it.
+A line it does not name keeps its quantity, and one that only adds sends
+`lines` empty. An added product with a `replacesLineId` takes that line to
+zero, so `lines` does not name it too. No price travels: the order holds its
+lines', and Ordering prices what is added.
 
 A write that succeeds is a 204. An amendment with no `amendmentId`, no `lines`,
-a `null` line or a line with no `quantity` is [§10.5](10-api-gateway.md)'s
-validation 400. One the order refuses is §10.5's problem, with one of these
-codes:
+a `null` line or product, or either with no `quantity` is
+[§10.5](10-api-gateway.md)'s validation 400. One the order refuses is §10.5's
+problem, with one of these codes:
 
 | `code` | Status | When |
 |---|---|---|
@@ -2143,7 +2163,10 @@ codes:
 | `order.claimed_by_another` | 422 | Claiming, releasing, amending or packing an order another packer holds |
 | `order.not_amendable` | 422 | Amending an order that is not `Confirmed` |
 | `order.not_packable` | 422 | Packing an order not confirmed yet, or cancelled |
-| `order.amendment_refused` | 422 | A rule of the order broken, which the detail states |
+| `order.amendment_refused` | 422 | A rule of the order broken, which the detail states; adding a product where `substitution` is not `allow` is one |
+| `order.products_unavailable` | 422 | Adding a product with no available price in the order's currency |
+| `order.quantity_off_step` | 422 | Adding a quantity that is not a multiple of the product's step |
+| `order.quantity_below_minor_unit` | 422 | Adding a quantity too small to cost anything |
 
 Two claims, or an amendment and a cancellation, made at once are settled by the
 order's row version, and the later is §10.5's 409.

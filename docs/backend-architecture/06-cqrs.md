@@ -894,7 +894,8 @@ public sealed record PlaceOrderCommand(
     Guid CommandId,
     IReadOnlyList<PlaceOrderItem> Items,
     AddressDto ShippingAddress,
-    string Currency) : ICommand<Result<Guid>>, IIdempotentCommand
+    string Currency,
+    string? Substitution = null) : ICommand<Result<Guid>>, IIdempotentCommand
 {
     // The key's operation segment, declared rather than read off the type name
     // (§8.5). Spelled in the domain's vocabulary so that copying the CLR name
@@ -907,8 +908,8 @@ public sealed record PlaceOrderItem(Guid ProductId, decimal Quantity);
 ```
 
 The validator's rules over the currency and the items, which
-`PlaceOrderValidator` holds beside its rules for the command id and the
-address:
+`PlaceOrderValidator` holds beside its rules for the command id, the address
+and the substitution policy:
 
 ```csharp
 RuleFor(x => x.Currency).NotEmpty().Matches(@"^[A-Za-z]{3}\z");
@@ -967,7 +968,8 @@ RuleFor(x => x.Items)
   `RuleForEach` reports either item.
 
 The handler, less the two checks of each product's line amount
-`PlaceOrderHandler` makes between the step and the order:
+`PlaceOrderHandler` makes between the step and the order, and its parse of
+the substitution policy the validator has admitted:
 
 ```csharp
 public sealed class PlaceOrderHandler(
@@ -1018,7 +1020,8 @@ public sealed class PlaceOrderHandler(
             items,
             command.Currency,
             erasedUnder,
-            placedAt);
+            placedAt,
+            substitution);
 
         orders.Add(order);
 
@@ -2022,9 +2025,12 @@ The matched branch is guarded by `PlacedAt IS NULL`, not by `UpdatedAt`: the
 row exists because a status event or an amendment arrived first, and the
 descriptive columns have never been written. Matching on that condition fires
 exactly once — a redelivery finds `PlacedAt` set and does nothing, which is
-what keeps the counter below honest. The descriptive facts are immutable and
-always safe to write, but for the total, which yields to a revision an
-amendment already wrote
+what keeps the counter below honest. The descriptive facts describe the order
+as it was placed, so a product an amendment adds
+([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md))
+moves neither `LineCount` nor `Products`. They are immutable and always safe
+to write, but for the total, which yields to a revision an amendment already
+wrote
 ([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md));
 `Status` is not, because something later already set it and this event is the
 older one. `Products` is written as a bare `Guid` array of the lines'
@@ -2327,12 +2333,12 @@ namespace Ordering.Application.Orders.GetOrderSummaries;
 // The fields §6.6 exists for. Level 1 could not return these at any price:
 // the names and images live in Catalog.
 //
-// LineCount is the order's, Products is what could be named. They can differ:
-// a product whose name has not reached ordering.Products, by a publication
+// LineCount is the order's as placed, Products is what could be named. They
+// can differ: a product whose name has not reached ordering.Products, by a publication
 // or a rename, resolves to nothing and drops out of
 // the list, where the count is written once from the order and never moves.
-// LineCount is the one to trust for "how many lines"; Products answers "which
-// of them can be shown", and a client rendering the second against the first
+// LineCount is the one to trust for "how many lines were ordered"; Products
+// answers "which of them can be shown", and a client rendering the second against the first
 // is what makes the gap visible rather than silent.
 public sealed record OrderSummaryDto(
     Guid OrderId,
