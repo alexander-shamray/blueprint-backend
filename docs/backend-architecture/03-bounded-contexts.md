@@ -257,10 +257,13 @@ absorptions is the only thing between a cancelled confirmed order and a fault:
   cancellation has **two** independent routes to the event, and §9.4 orders
   nothing between them.
 - **Consuming `ShipmentDispatched` fulfils the reservation and publishes
-  nothing.** Each line's quantity leaves what its location has committed,
-  and on hand there falls by as much
-  ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)),
-  so the available level stays where the reserve put it and no
+  nothing.** At a location the platform counts, each line's quantity leaves
+  what the location has committed, and on hand there falls by as much
+  ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md));
+  at one another system counts neither moves until an import brings figures
+  that count the sale
+  ([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)).
+  Either way the available level stays where the reserve put it and no
   `StockLevelChanged` is owed; a later release for that order publishes
   `StockReleased` on the terms above and returns nothing to the level,
   because the stock has left.
@@ -271,7 +274,8 @@ absorptions is the only thing between a cancelled confirmed order and a fault:
   because the goods are already packed
   ([ADR-320](adr/ADR-320-a-held-reservation-follows-an-amended-orders-revisions-and-an-increase-the-ledger-cannot-cover-is-kept-as-a-shortfall-2488.md)).
   A reservation not held, or a revision it has already passed, moves
-  nothing.
+  nothing, and neither does a line whose sale an import has settled
+  ([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)).
 
 > **The second producer is what the saga's absorption is for**, and citing this
 > section for it was a mis-citation until this bullet existed. Concretely, in
