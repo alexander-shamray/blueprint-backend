@@ -26,6 +26,7 @@ public sealed class MessagingRegistrationTests
         typeof(OrderPlaced),
         typeof(OrderConfirmed),
         typeof(OrderAmended),
+        typeof(OrderPacked),
         typeof(OrderCancelled),
         typeof(PaymentAuthorised),
         typeof(PaymentActionRequired),
@@ -55,7 +56,7 @@ public sealed class MessagingRegistrationTests
             .Build();
 
     /// <summary>The events the production registration adds an <see cref="IntegrationEventConsumer{T}"/> for, less
-    /// the erasure pair and the renames: what the projection's queue consumes, read from the registrations.</summary>
+    /// the erasure pair and the renames: what the projection's two queues consume.</summary>
     public static Type[] RegisteredProjectionEvents()
     {
         ServiceCollection services = new();

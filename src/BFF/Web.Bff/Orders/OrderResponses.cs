@@ -28,13 +28,16 @@ public sealed record OrderSummary(
     IReadOnlyList<OrderLineSummary> Lines,
     DateTimeOffset AsOf);
 
-/// <summary>One line as the detail carries it, with what it was placed at (E.6.10).</summary>
+/// <summary>One line as the detail carries it: what was asked for, and what it holds now (E.6.10).</summary>
+/// <param name="OrderedQuantity">Null where the row cannot say, as <paramref name="Unit"/> is (ADR-329).</param>
 public sealed record OrderLineDetail(
     Guid ProductId,
     string? ProductName,
     Money LineTotal,
     decimal Quantity,
-    Money UnitPrice);
+    Money UnitPrice,
+    string? Unit,
+    decimal? OrderedQuantity);
 
 /// <summary>The payment outcome there is to give; a decline has none, and the status says so (E.6.10).</summary>
 public sealed record PaymentFacts(DateTimeOffset? AuthorisedAt, Money? Amount, Money? RefundedAmount);
@@ -46,7 +49,9 @@ public sealed record PaymentActionFacts(string Kind, DateTimeOffset ExpiresAt);
 /// <summary>Shipping's two milestones, and the number a buyer takes to the carrier when stored (E.6.10).</summary>
 public sealed record ShipmentFacts(string? TrackingNumber, DateTimeOffset? DispatchedAt, DateTimeOffset? DeliveredAt);
 
-/// <summary>One order as the detail route carries it: the summary's members and the four it adds (E.6.10).</summary>
+/// <summary>One order as the detail route carries it: the summary's members and what it adds (E.6.10).</summary>
+/// <param name="AuthorisationAmount">The most the buyer may be charged, fixed when they placed it (ADR-315).</param>
+/// <param name="PackedAt">Null until the content is final; no status, since the status vocabulary is closed.</param>
 public sealed record OrderDetail(
     Guid OrderId,
     string Status,
@@ -59,4 +64,6 @@ public sealed record OrderDetail(
     DateTimeOffset AsOf,
     PaymentFacts? Payment,
     ShipmentFacts? Shipment,
-    PaymentActionFacts? PaymentAction);
+    PaymentActionFacts? PaymentAction,
+    Money? AuthorisationAmount,
+    DateTimeOffset? PackedAt);

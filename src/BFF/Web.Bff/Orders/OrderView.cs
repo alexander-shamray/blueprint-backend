@@ -40,12 +40,16 @@ public static class OrderView
                         l.ProductName,
                         LineTotal(l, row),
                         l.Quantity,
-                        new Money(l.UnitPrice, row.Currency!)))
+                        new Money(l.UnitPrice, row.Currency!),
+                        l.Unit,
+                        OrderedOf(l, row)))
             ],
             row.AsOf,
             PaymentOf(row),
             ShipmentOf(row),
-            ActionOf(row, status));
+            ActionOf(row, status),
+            row.AuthorisationAmount is { } authorisation ? new Money(authorisation, row.Currency!) : null,
+            row.PackedAt);
     }
 
     /// <summary><c>Order.Cancel</c>'s rule from a projection that lags it: a hint, not an authority (§10.7).</summary>
@@ -78,6 +82,10 @@ public static class OrderView
 
     private static Money LineTotal(OrderLineReadRow line, OrderReadRow row) =>
         new(LineAmount.Of(line.UnitPrice, line.Quantity, row.Currency!), row.Currency!);
+
+    // A line the release before wrote kept no ordered quantity; with no amendment since, it is the quantity (ADR-329).
+    private static decimal? OrderedOf(OrderLineReadRow line, OrderReadRow row) =>
+        line.OrderedQuantity ?? (row.Revision is null ? line.Quantity : null);
 
     private static PaymentFacts? PaymentOf(OrderReadRow row) =>
         row.PaymentCurrency is null

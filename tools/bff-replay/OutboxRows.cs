@@ -17,7 +17,7 @@ public sealed record OutboxRow(
 /// <summary>A stored <c>MessageType</c> and how many processed Broker-lane rows carry it.</summary>
 public sealed record StoredName(string Name, int Total);
 
-/// <summary>Step four of the rebuild: a publisher's processed Broker-lane rows of its share of the eleven.</summary>
+/// <summary>Step four of the rebuild: a publisher's processed Broker-lane rows of its share of the events.</summary>
 public static class OutboxRows
 {
     // Named from the row type, so a renamed column fails the build rather than reading nothing.

@@ -38,6 +38,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         row.CustomerId.ShouldBe(_customer);
         row.Currency.ShouldBe(OrderEvents.Currency);
         row.TotalAmount.ShouldBe(OrderEvents.Total);
+        row.AuthorisationAmount.ShouldBe(OrderEvents.AuthorisationAmount);
         row.PlacedAt.ShouldBe(At);
         row.AsOf.ShouldBe(row.FirstSeenAt, "one write, one instant from the BFF's clock");
 
@@ -46,6 +47,8 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         {
             LineNumber = 1,
             ProductId = OrderEvents.Lamp,
+            Unit = "C62",
+            OrderedQuantity = 3,
             Quantity = 3,
             UnitPrice = 19.99m
         });
@@ -79,9 +82,41 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         {
             LineNumber = 1,
             ProductId = OrderEvents.Lamp,
+            Unit = "C62",
+            OrderedQuantity = 3,
             Quantity = 2.5m,
             UnitPrice = 19.99m
         });
+        row.AuthorisationAmount.ShouldBe(OrderEvents.AuthorisationAmount, "fixed when the order was placed (ADR-315)");
+    }
+
+    [Fact]
+    public async Task A_packing_is_kept_as_its_instant_and_moves_neither_the_total_nor_the_lines()
+    {
+        Guid order = Guid.CreateVersion7();
+        await ApplyAsync(OrderEvents.Placed(order, _customer, At));
+        await ApplyAsync(OrderEvents.Amended(order, At.AddHours(1), revision: 1, quantity: 2.5m));
+        IReadOnlyList<ProjectedLine> lines = await fixture.LinesAsync(order);
+
+        await ApplyAsync(OrderEvents.Packed(order, At.AddHours(2), revision: 1, quantity: 2.5m));
+
+        ProjectedOrder row = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        row.PackedAt.ShouldBe(At.AddHours(2));
+        row.TotalAmount.ShouldBe(2.5m * 19.99m);
+        row.Revision.ShouldBe(1);
+        (await fixture.LinesAsync(order)).ShouldBe(lines);
+    }
+
+    [Fact]
+    public async Task A_unit_wider_than_its_column_is_dropped_and_the_line_kept()
+    {
+        Guid order = Guid.CreateVersion7();
+
+        await ApplyAsync(OrderEvents.Placed(order, _customer, At, unit: "KILO"));
+
+        ProjectedLine line = (await fixture.LinesAsync(order)).ShouldHaveSingleItem();
+        line.Unit.ShouldBeNull();
+        line.Quantity.ShouldBe(3);
     }
 
     [Fact]
@@ -179,6 +214,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
     [Theory]
     [InlineData("Confirmed")]
     [InlineData("Amended")]
+    [InlineData("Packed")]
     [InlineData("Cancelled")]
     [InlineData("Authorised")]
     [InlineData("ActionRequired")]
@@ -205,11 +241,21 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         {
             { "Placed", "Confirmed" },
             { "Placed", "Cancelled" },
-            { "Confirmed", "Cancelled" }
+            { "Confirmed", "Cancelled" },
+            { "Amended", "Packed" }
         };
 
         string[] others =
-            ["Amended", "Authorised", "ActionRequired", "Captured", "Refunded", "Dispatched", "Delivered"];
+        [
+            "Amended",
+            "Packed",
+            "Authorised",
+            "ActionRequired",
+            "Captured",
+            "Refunded",
+            "Dispatched",
+            "Delivered"
+        ];
 
         foreach (string other in others)
         {
@@ -786,6 +832,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             "Placed" => ApplyAsync(OrderEvents.Placed(order, _customer, at)),
             "Confirmed" => ApplyAsync(OrderEvents.Confirmed(order, _customer, at.AddMinutes(1))),
             "Amended" => ApplyAsync(OrderEvents.Amended(order, at.AddMinutes(2))),
+            "Packed" => ApplyAsync(OrderEvents.Packed(order, at.AddMinutes(2))),
             "Cancelled" => ApplyAsync(
                 OrderEvents.Cancelled(
                     order,
@@ -799,7 +846,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             "Refunded" => ApplyAsync(OrderEvents.Refunded(order, at.AddMinutes(4))),
             "Dispatched" => ApplyAsync(OrderEvents.Dispatched(order, at.AddMinutes(5))),
             "Delivered" => ApplyAsync(OrderEvents.Delivered(order, at.AddMinutes(6))),
-            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "not one of the ten order events")
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "not one of the order's events")
         };
     }
 

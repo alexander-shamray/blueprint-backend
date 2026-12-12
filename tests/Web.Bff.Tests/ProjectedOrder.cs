@@ -11,11 +11,15 @@ public sealed record ProjectedOrder
 
     public decimal? TotalAmount { get; init; }
 
+    public decimal? AuthorisationAmount { get; init; }
+
     public int? Revision { get; init; }
 
     public DateTimeOffset? PlacedAt { get; init; }
 
     public DateTimeOffset? ConfirmedAt { get; init; }
+
+    public DateTimeOffset? PackedAt { get; init; }
 
     public DateTimeOffset? DispatchedAt { get; init; }
 
@@ -59,6 +63,10 @@ public sealed record ProjectedLine
     public int LineNumber { get; init; }
 
     public Guid ProductId { get; init; }
+
+    public string? Unit { get; init; }
+
+    public decimal? OrderedQuantity { get; init; }
 
     public decimal Quantity { get; init; }
 

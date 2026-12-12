@@ -144,6 +144,26 @@ public sealed class OrderViewTests
         line.LineTotal.ShouldBe(new Money(59.97m, "GBP"));
     }
 
+    [Theory]
+    [InlineData(null, 3)]
+    [InlineData(1, null)]
+    public void A_line_with_no_ordered_quantity_reads_its_quantity_only_while_nothing_amended_it(
+        int? revision,
+        int? expected)
+    {
+        // ADR-329: the release before kept no ordered quantity, and an amendment then replaced the only copy.
+        OrderLineDetail line = OrderView
+            .Detail(Placed() with { Revision = revision }, [Line()])
+            .Lines.ShouldHaveSingleItem();
+
+        line.OrderedQuantity.ShouldBe(expected);
+        line.Unit.ShouldBeNull();
+    }
+
+    [Fact]
+    public void An_order_placed_before_the_column_has_no_authorisation_amount() =>
+        OrderView.Detail(Placed(), [Line()]).AuthorisationAmount.ShouldBeNull();
+
     [Fact]
     public void The_detail_has_no_payment_and_no_shipment_until_their_events()
     {

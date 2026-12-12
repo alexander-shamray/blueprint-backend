@@ -15,6 +15,11 @@ internal sealed class OrderRowConfiguration : IEntityTypeConfiguration<OrderRow>
             {
                 // Each pair is written by one handler in one statement, so half of one is a defect to refuse.
                 table.HasCheckConstraint("CK_Orders_Total", Together("Currency", "TotalAmount"));
+
+                // Only a placement carries it, and an amendment may have written the currency and the total alone.
+                table.HasCheckConstraint(
+                    "CK_Orders_AuthorisationAmount",
+                    "[AuthorisationAmount] IS NULL OR [Currency] IS NOT NULL");
                 table.HasCheckConstraint("CK_Orders_Cancellation", Together("CancelledAt", "CancelOutcome"));
                 table.HasCheckConstraint("CK_Orders_Authorisation", Together("AuthorisedAt", "AuthorisedAmount"));
                 table.HasCheckConstraint("CK_Orders_Capture", Together("CapturedAt", "CapturedAmount"));

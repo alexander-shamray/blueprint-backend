@@ -22,7 +22,7 @@ public static class ReplayCommand
         {
             await error.WriteLineAsync(
                 $"Usage: bff-replay [{ResetFlag}]. Without it the replay repairs over the projection; with it " +
-                "the order rows and the queue's inbox rows go first (tools/bff-replay/README.md).");
+                "the order rows and both queues' inbox rows go first (tools/bff-replay/README.md).");
             return Refused;
         }
 
@@ -38,7 +38,8 @@ public static class ReplayCommand
         }
 
         ReplayReport report = await Replay.RunAsync(settings, args.Count == 1, output, Replay.BrokerDeadline, ct);
-        await output.WriteLineAsync($"Sent {report.SentMessageIds.Count} event(s) to {Replay.Queue}.");
+        await output.WriteLineAsync(
+            $"Sent {report.SentMessageIds.Count} event(s) to {string.Join(" and ", Replay.Queues)}.");
         return Succeeded;
     }
 }

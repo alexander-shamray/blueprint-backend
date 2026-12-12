@@ -3,7 +3,7 @@ namespace Web.Bff.Persistence;
 /// <summary>One order as the projection knows it: a column per fact E.6.10 returns, or one it writes them by.</summary>
 /// <remarks>
 /// Written and read through SQL, never through this type, which exists to define the table (§7.2). Every column
-/// but the key and the two BFF instants is nullable, because any of the ten order events can create it.
+/// but the key and the two BFF instants is nullable, because any of the order's events can create it.
 /// </remarks>
 public sealed class OrderRow
 {
@@ -15,12 +15,18 @@ public sealed class OrderRow
 
     public decimal? TotalAmount { get; private set; }
 
+    /// <summary>The most the buyer was told they may be charged, which no amendment moves (ADR-315).</summary>
+    public decimal? AuthorisationAmount { get; private set; }
+
     /// <summary>The last amendment the total and the lines were taken at; null until one arrives (ADR-324).</summary>
     public int? Revision { get; private set; }
 
     public DateTimeOffset? PlacedAt { get; private set; }
 
     public DateTimeOffset? ConfirmedAt { get; private set; }
+
+    /// <summary>When the order's content became final, which is no status of its own (ADR-329).</summary>
+    public DateTimeOffset? PackedAt { get; private set; }
 
     public DateTimeOffset? DispatchedAt { get; private set; }
 

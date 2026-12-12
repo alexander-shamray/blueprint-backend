@@ -203,6 +203,26 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_detail_carries_what_was_ordered_beside_what_was_packed()
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+        await fixture.DeliverAsync(OrderEvents.Amended(order, At.AddHours(1), quantity: 2));
+        (await Reader.FindAsync(_buyer, order, locale: null, Ct)).Value.PackedAt.ShouldBeNull();
+
+        await fixture.DeliverAsync(
+            OrderEvents.Packed(order, At.AddHours(2), revision: 1, quantity: 2),
+            MessagingRegistration.PackingsQueue);
+
+        OrderDetail detail = (await Reader.FindAsync(_buyer, order, locale: null, Ct)).Value;
+        detail.AuthorisationAmount.ShouldBe(new Money(OrderEvents.AuthorisationAmount, OrderEvents.Currency));
+        detail.PackedAt.ShouldBe(At.AddHours(2));
+        detail.Status.ShouldBe(BuyerStatuses.Placed, "packing is no status of its own (E.6.10)");
+        OrderLineDetail line = detail.Lines.ShouldHaveSingleItem();
+        (line.Unit, line.OrderedQuantity, line.Quantity).ShouldBe(("C62", 3m, 2m));
+    }
+
+    [Fact]
     public async Task Both_reads_give_back_a_fractional_quantity_as_it_was_placed()
     {
         // ADR-282's column holds the thousandth a measured unit may have.

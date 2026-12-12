@@ -6,10 +6,13 @@ using Common.Contracts.Shipping.V1;
 
 namespace Web.Bff.Tests;
 
-/// <summary>ADR-051's eleven events, each with a fresh message id, as their publishers write them.</summary>
+/// <summary>ADR-051's events, each with a fresh message id, as their publishers write them.</summary>
 internal static class OrderEvents
 {
     public const decimal Total = 59.97m;
+
+    /// <summary>Above the total, as an order with a line that may grow holds it (ADR-315).</summary>
+    public const decimal AuthorisationAmount = 65.97m;
 
     public const string Currency = "GBP";
 
@@ -22,7 +25,8 @@ internal static class OrderEvents
         Guid customer,
         DateTimeOffset at,
         IReadOnlyList<Guid>? erasedUnder = null,
-        decimal quantity = 3) =>
+        decimal quantity = 3,
+        string unit = "C62") =>
         new()
         {
             MessageId = Guid.CreateVersion7(),
@@ -31,9 +35,9 @@ internal static class OrderEvents
             OrderId = order,
             CustomerId = customer,
             TotalAmount = Total,
-            AuthorisationAmount = Total,
+            AuthorisationAmount = AuthorisationAmount,
             Currency = Currency,
-            Lines = [new PlacedLine(Guid.CreateVersion7(), Lamp, "C62", quantity, 19.99m)],
+            Lines = [new PlacedLine(Guid.CreateVersion7(), Lamp, unit, quantity, 19.99m)],
             ErasedUnder = erasedUnder ?? []
         };
 
@@ -69,6 +73,20 @@ internal static class OrderEvents
             TotalAmount = quantity * 19.99m,
             Currency = Currency,
             Lines = [new AmendedLine(Guid.CreateVersion7(), Lamp, "C62", 3, quantity, 19.99m)]
+        };
+
+    public static OrderPacked Packed(Guid order, DateTimeOffset at, int revision = 0, decimal quantity = 3) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = at,
+            OrderId = order,
+            Revision = revision,
+            TotalAmount = quantity * 19.99m,
+            Currency = Currency,
+            Lines = [new PackedLine(Guid.CreateVersion7(), Lamp, "C62", 3, quantity, 19.99m)],
+            ErasedUnder = []
         };
 
     public static OrderCancelled Cancelled(

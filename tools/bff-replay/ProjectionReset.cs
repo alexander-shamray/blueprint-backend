@@ -5,7 +5,7 @@ using Web.Bff.Persistence;
 
 namespace BffReplay;
 
-/// <summary>Step three of the rebuild: the order rows and the queue's inbox rows, deleted in one transaction.</summary>
+/// <summary>Step three of the rebuild: the order rows and the queues' inbox rows, deleted in one transaction.</summary>
 /// <remarks>
 /// <c>bff.Products</c> and its locales survive: a name usually predates every outbox window, and its upsert guards on
 /// <c>OccurredAt</c>, so a replayed <c>ProductPublished</c> over a kept row is harmless (ADR-051, ADR-305).
@@ -31,7 +31,7 @@ public static class ProjectionReset
         DELETE FROM [{BffSchema.Name}].OrderLines;
         DELETE FROM [{BffSchema.Name}].OrderRefunds;
         DELETE FROM [{BffSchema.Name}].Orders;
-        DELETE FROM {new InboxTable(BffSchema.Name).QualifiedName} WHERE Endpoint = @Endpoint;
+        DELETE FROM {new InboxTable(BffSchema.Name).QualifiedName} WHERE Endpoint IN @Endpoints;
 
         COMMIT;
         """;
@@ -50,7 +50,7 @@ public static class ProjectionReset
             : $"{vhost}/{queue}";
     }
 
-    /// <summary>The ids the queue's inbox holds, in one read, so a repair can leave them unsent.</summary>
+    /// <summary>The ids the queues' inbox holds, in one read, so a repair can leave them unsent.</summary>
     public static async Task<HashSet<Guid>> HandledAsync(string connectionString, string broker, CancellationToken ct)
     {
         await using SqlConnection connection = new(connectionString);
@@ -59,11 +59,18 @@ public static class ProjectionReset
         [
             .. await connection.QueryAsync<Guid>(
                 new CommandDefinition(
-                    $"SELECT MessageId FROM {new InboxTable(BffSchema.Name).QualifiedName} WHERE Endpoint = @Endpoint;",
-                    new { Endpoint = EndpointFor(broker, Replay.Queue) },
+                    $"""
+                    SELECT MessageId
+                    FROM {new InboxTable(BffSchema.Name).QualifiedName}
+                    WHERE Endpoint IN @Endpoints;
+                    """,
+                    new { Endpoints = EndpointsFor(broker) },
                     cancellationToken: ct))
         ];
     }
+
+    private static string[] EndpointsFor(string broker) =>
+        [.. Replay.Queues.Select(queue => EndpointFor(broker, queue))];
 
     public static async Task RunAsync(string connectionString, string broker, CancellationToken ct)
     {
@@ -71,7 +78,7 @@ public static class ProjectionReset
         await connection.ExecuteAsync(
             new CommandDefinition(
                 Sql,
-                new { Endpoint = EndpointFor(broker, Replay.Queue) },
+                new { Endpoints = EndpointsFor(broker) },
                 commandTimeout: (int)CommandTimeout.TotalSeconds,
                 cancellationToken: ct));
     }

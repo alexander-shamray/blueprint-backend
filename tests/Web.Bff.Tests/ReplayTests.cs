@@ -41,6 +41,7 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
         ProductPublished published = OrderEvents.Published(OrderEvents.Lamp, "Walnut desk lamp", At.AddDays(-3));
         OrderPlaced placedKept = OrderEvents.Placed(kept, customer, At);
         OrderConfirmed confirmed = OrderEvents.Confirmed(kept, customer, At.AddSeconds(7));
+        OrderPacked packed = OrderEvents.Packed(kept, At.AddSeconds(8));
         PaymentAuthorised authorised = OrderEvents.Authorised(kept, At.AddSeconds(5));
         ShipmentDispatched dispatched = OrderEvents.Dispatched(kept, At.AddDays(1));
         OrderPlaced placedCancelled = OrderEvents.Placed(cancelled, customer, At.AddMinutes(1));
@@ -56,6 +57,7 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
         await fixture.DeliverAsync(published);
         await fixture.DeliverAsync(placedKept);
         await fixture.DeliverAsync(confirmed);
+        await fixture.DeliverAsync(packed, Replay.PackingsQueue);
         await fixture.DeliverAsync(authorised);
         await fixture.DeliverAsync(dispatched);
         await fixture.DeliverAsync(placedCancelled);
@@ -66,6 +68,7 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
             published.MessageId,
             placedKept.MessageId,
             confirmed.MessageId,
+            packed.MessageId,
             authorised.MessageId,
             dispatched.MessageId,
             placedCancelled.MessageId,
@@ -96,7 +99,7 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
             kept,
             Guid.CreateVersion7());
 
-        // Three rows a replay must not send: two types outside the eleven, and one the dispatcher still owns.
+        // Three rows a replay must not send: two types it never replays, and one the dispatcher still owns.
         PriceChanged repriced = new()
         {
             MessageId = Guid.CreateVersion7(),
@@ -117,7 +120,14 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
         ShipmentDelivered undispatched = OrderEvents.Delivered(kept, At.AddDays(2));
 
         await _outboxes.StageAsync(Named("Catalog"), Processed, published, repriced);
-        await _outboxes.StageAsync(Named("Ordering"), Processed, placedKept, confirmed, placedCancelled, cancellation);
+        await _outboxes.StageAsync(
+            Named("Ordering"),
+            Processed,
+            placedKept,
+            confirmed,
+            packed,
+            placedCancelled,
+            cancellation);
         await _outboxes.StageAsync(Named("Payments"), Processed, authorised, refunded, declined);
         await _outboxes.StageAsync(Named("Shipping"), Processed, dispatched);
         await _outboxes.StageAsync(Named("Shipping"), null, undispatched);
@@ -147,7 +157,7 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
         report.OldestFrom(Named("Catalog")).ShouldBe(published.OccurredAt);
         report.OldestFrom(Named("Ordering")).ShouldBe(
             placedKept.OccurredAt,
-            "four Ordering rows were sent, so only the minimum of their times, not the last one read, is this");
+            "five Ordering rows were sent, so only the minimum of their times, not the last one read, is this");
         output.ToString().ShouldContain("Shipping: 1 event(s) sent");
     }
 

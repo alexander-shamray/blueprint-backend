@@ -72,7 +72,7 @@ public sealed class ProjectionModelTests
     }
 
     [Fact]
-    public void The_pairs_one_handler_writes_together_the_two_vocabularies_and_the_payment_currency_are_constrained()
+    public void The_pairs_one_handler_writes_together_the_two_vocabularies_and_both_currencies_are_constrained()
     {
         using BffDbContext db = Context();
         IEntityType orders = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(OrderRow))!;
@@ -80,6 +80,7 @@ public sealed class ProjectionModelTests
         orders.GetCheckConstraints().Select(c => c.ModelName).ShouldBe(
             [
                 "CK_Orders_Authorisation",
+                "CK_Orders_AuthorisationAmount",
                 "CK_Orders_CancelOutcome",
                 "CK_Orders_Cancellation",
                 "CK_Orders_Capture",

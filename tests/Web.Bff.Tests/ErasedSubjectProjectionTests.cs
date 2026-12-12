@@ -104,6 +104,7 @@ public sealed class ErasedSubjectProjectionTests(BffServiceFixture fixture) : IA
     [InlineData("Authorised")]
     [InlineData("Refunded")]
     [InlineData("Amended")]
+    [InlineData("Packed")]
     public async Task A_replayed_event_that_names_no_customer_does_not_revive_an_erased_order(string name)
     {
         Guid order = Guid.CreateVersion7();
@@ -247,6 +248,9 @@ public sealed class ErasedSubjectProjectionTests(BffServiceFixture fixture) : IA
                 break;
             case "Amended":
                 await Handler<OrderAmended>(services).HandleAsync(OrderEvents.Amended(order, At), ct);
+                break;
+            case "Packed":
+                await Handler<OrderPacked>(services).HandleAsync(OrderEvents.Packed(order, At), ct);
                 break;
             default:
                 await Handler<OrderCancelled>(services)

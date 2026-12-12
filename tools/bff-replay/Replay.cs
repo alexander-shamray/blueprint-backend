@@ -8,11 +8,17 @@ using Microsoft.Data.SqlClient;
 
 namespace BffReplay;
 
-/// <summary>ADR-051's rebuild: every source answers, then an optional reset, then the eleven are replayed.</summary>
+/// <summary>ADR-051's rebuild: every source answers, then an optional reset, then its events are replayed.</summary>
 public static class Replay
 {
-    /// <summary>The BFF's queue, held equal to the host's own constant by its suite.</summary>
+    /// <summary>The BFF's queue for all but the packings, held equal to the host's constant by its suite.</summary>
     public const string Queue = "bff-order-events";
+
+    /// <summary>ADR-329's queue for the packings, held to the host's the same way.</summary>
+    public const string PackingsQueue = "bff-packing-events";
+
+    /// <summary>Both, whose inbox rows a reset deletes and a repair reads.</summary>
+    public static readonly IReadOnlyList<string> Queues = [Queue, PackingsQueue];
 
     /// <summary>How long the broker has to answer before anything is deleted.</summary>
     public static readonly TimeSpan BrokerDeadline = TimeSpan.FromSeconds(30);
@@ -81,7 +87,7 @@ public static class Replay
                 {
                     throw new InvalidOperationException(
                         "The window holds rows stored under names the contracts do not carry, and the tool cannot " +
-                        "tell whether one is of the eleven, so a reset could delete facts it cannot resend. " +
+                        "tell whether one is an event it replays, so a reset could delete facts it cannot resend. " +
                         $"Unread: {names}. A rename or a retired contract version leaves such rows until " +
                         "retention purges them. Nothing was deleted or sent.");
                 }
@@ -92,7 +98,9 @@ public static class Replay
 
             started = await StartAsync(bus, settings.Broker, brokerDeadline, ct);
 
-            ISendEndpoint endpoint = await bus.GetSendEndpoint(new Uri($"queue:{Queue}"));
+            Dictionary<string, ISendEndpoint> endpoints = [];
+            foreach (string queue in Queues)
+                endpoints[queue] = await bus.GetSendEndpoint(new Uri($"queue:{queue}"));
 
             if (reset)
             {
@@ -108,7 +116,8 @@ public static class Replay
                 }
 
                 await ProjectionReset.RunAsync(settings.Bff, settings.Broker, ct);
-                await output.WriteLineAsync($"Reset: the order rows and {Queue}'s inbox rows are deleted.");
+                await output.WriteLineAsync(
+                    $"Reset: the order rows and the inbox rows of {string.Join(" and ", Queues)} are deleted.");
             }
 
             // A copy the inbox would drop is not sent, so the report says how much of the window was already applied.
@@ -132,8 +141,8 @@ public static class Replay
 
                     IIntegrationEvent message = ReplayPayload.Read(row, types, json);
 
-                    // To the queue alone; the grant would refuse a contract's exchange in any case (ADR-036).
-                    await endpoint.Send(
+                    // To the queue that binds it and no exchange, which the grant would refuse in any case (ADR-036).
+                    await endpoints[ReplayedEvents.QueueOf(message.GetType())].Send(
                         message,
                         message.GetType(),
                         c =>

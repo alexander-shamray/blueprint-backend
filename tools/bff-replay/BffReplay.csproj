@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- ADR-051's rebuild, an operator's console: the publishers' outbox rows, sent to the BFF's queue alone. -->
+  <!-- ADR-051's rebuild, an operator's console: the publishers' outbox rows, sent to the BFF's queues alone. -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The send to bff-order-events; Common.Infrastructure carries MassTransit's core and no transport. -->
+    <!-- The sends to the BFF's queues; Common.Infrastructure carries MassTransit's core and no transport. -->
     <PackageReference Include="MassTransit.RabbitMQ" />
     <!-- The outbox reads and the reset, named directly, as every caller of either names them. -->
     <PackageReference Include="Dapper" />

@@ -11,7 +11,7 @@ using Web.Bff.Privacy;
 
 namespace Web.Bff.Orders;
 
-/// <summary>ADR-051's order row, kept from ten events by ranked columns, so arrival order never matters.</summary>
+/// <summary>ADR-051's order row, kept from its events by ranked columns, so arrival order never matters.</summary>
 /// <remarks>
 /// Public, because §6.2's scan is public-only. Each statement inserts a missing row (§10.7) and fills only null
 /// columns, or replaces a lower revision's (ADR-324), so the inbox's later, separate commit is safe to repeat (§9.5).
@@ -24,6 +24,7 @@ public sealed class OrderProjection(
     : IIntegrationEventHandler<OrderPlaced>,
       IIntegrationEventHandler<OrderConfirmed>,
       IIntegrationEventHandler<OrderAmended>,
+      IIntegrationEventHandler<OrderPacked>,
       IIntegrationEventHandler<OrderCancelled>,
       IIntegrationEventHandler<PaymentAuthorised>,
       IIntegrationEventHandler<PaymentActionRequired>,
@@ -35,12 +36,14 @@ public sealed class OrderProjection(
     /// <summary>The event's lines, numbered by their position in it.</summary>
     private const string InsertLinesSql =
         """
-        INSERT INTO bff.OrderLines (OrderId, LineNumber, ProductId, Quantity, UnitPrice)
-        SELECT @OrderId, l.LineNumber, l.ProductId, l.Quantity, l.UnitPrice
+        INSERT INTO bff.OrderLines (OrderId, LineNumber, ProductId, Unit, OrderedQuantity, Quantity, UnitPrice)
+        SELECT @OrderId, l.LineNumber, l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice
         FROM OPENJSON(@Lines)
             WITH (
                 LineNumber int '$.LineNumber',
                 ProductId uniqueidentifier '$.ProductId',
+                Unit nvarchar(3) '$.Unit',
+                OrderedQuantity decimal(19, 3) '$.OrderedQuantity',
                 Quantity decimal(19, 3) '$.Quantity',
                 UnitPrice decimal(38, 10) '$.UnitPrice') AS l;
         """;
@@ -107,16 +110,22 @@ public sealed class OrderProjection(
         USING (SELECT OrderId = @OrderId) AS source
             ON target.OrderId = source.OrderId
         WHEN NOT MATCHED THEN
-            INSERT (OrderId, CustomerId, ErasedUnder, Currency, TotalAmount, PlacedAt, FirstSeenAt, AsOf)
-            VALUES (@OrderId, @CustomerId, @ErasedUnder, @Currency, @TotalAmount, @OccurredAt, @Now, @Now)
+            INSERT (
+                OrderId, CustomerId, ErasedUnder, Currency, TotalAmount, AuthorisationAmount, PlacedAt, FirstSeenAt,
+                AsOf)
+            VALUES (
+                @OrderId, @CustomerId, @ErasedUnder, @Currency, @TotalAmount, @AuthorisationAmount, @OccurredAt, @Now,
+                @Now)
         WHEN MATCHED AND target.PlacedAt IS NULL THEN
             UPDATE SET
-                ErasedUnder = CASE WHEN target.CustomerId IS NULL THEN @ErasedUnder ELSE target.ErasedUnder END,
-                CustomerId  = COALESCE(target.CustomerId, @CustomerId),
-                Currency    = COALESCE(target.Currency, @Currency),
-                TotalAmount = COALESCE(target.TotalAmount, @TotalAmount),
-                PlacedAt    = @OccurredAt,
-                AsOf        = @Now;
+                ErasedUnder         =
+                    CASE WHEN target.CustomerId IS NULL THEN @ErasedUnder ELSE target.ErasedUnder END,
+                CustomerId          = COALESCE(target.CustomerId, @CustomerId),
+                Currency            = COALESCE(target.Currency, @Currency),
+                TotalAmount         = COALESCE(target.TotalAmount, @TotalAmount),
+                AuthorisationAmount = @AuthorisationAmount,
+                PlacedAt            = @OccurredAt,
+                AsOf                = @Now;
 
         {LinesSql}
 
@@ -182,6 +191,23 @@ public sealed class OrderProjection(
         END;
 
         COMMIT;
+
+        {DeleteOwnerlessErasedSql}
+        """;
+
+    /// <summary>ADR-329: the instant alone, since the total and the lines are the amendments' to move.</summary>
+    private const string PackedSql =
+        $"""
+        MERGE bff.Orders WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId) AS source
+            ON target.OrderId = source.OrderId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, PackedAt, FirstSeenAt, AsOf)
+            VALUES (@OrderId, @OccurredAt, @Now, @Now)
+        WHEN MATCHED AND target.PackedAt IS NULL THEN
+            UPDATE SET
+                PackedAt = @OccurredAt,
+                AsOf     = @Now;
 
         {DeleteOwnerlessErasedSql}
         """;
@@ -360,9 +386,11 @@ public sealed class OrderProjection(
             integrationEvent.OrderId,
             integrationEvent.CustomerId,
             integrationEvent.TotalAmount,
+            integrationEvent.AuthorisationAmount,
             integrationEvent.Currency,
             integrationEvent.Lines.Select(l =>
-                (l.ProductId, ExactQuantity.Of(l.Quantity, nameof(OrderPlaced)), l.UnitPrice)),
+                new ProjectedLine(l.ProductId, l.Unit, l.Quantity, l.Quantity, l.UnitPrice)),
+            nameof(OrderPlaced),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
             ct);
@@ -373,9 +401,11 @@ public sealed class OrderProjection(
             integrationEvent.OrderId,
             integrationEvent.CustomerId,
             integrationEvent.TotalAmount,
+            authorisationAmount: null,
             integrationEvent.Currency,
             integrationEvent.Lines.Select(l =>
-                (l.ProductId, ExactQuantity.Of(l.Quantity, nameof(OrderConfirmed)), l.UnitPrice)),
+                new ProjectedLine(l.ProductId, l.Unit, l.Quantity, l.Quantity, l.UnitPrice)),
+            nameof(OrderConfirmed),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
             ct);
@@ -395,11 +425,20 @@ public sealed class OrderProjection(
                 integrationEvent.TotalAmount,
                 integrationEvent.Revision,
                 Now = clock.GetUtcNow(),
-                Lines = LinesJson(integrationEvent.Lines.Select(l =>
-                    (l.ProductId, ExactQuantity.Of(l.Quantity, nameof(OrderAmended)), l.UnitPrice)))
+                Lines = LinesJson(
+                    integrationEvent.Lines.Select(l =>
+                        new ProjectedLine(l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice)),
+                    nameof(OrderAmended),
+                    integrationEvent.OrderId)
             },
             ct);
     }
+
+    public Task HandleAsync(OrderPacked integrationEvent, CancellationToken ct) =>
+        WriteAsync(
+            PackedSql,
+            new { integrationEvent.OrderId, integrationEvent.OccurredAt, Now = clock.GetUtcNow() },
+            ct);
 
     public Task HandleAsync(OrderCancelled integrationEvent, CancellationToken ct) =>
         AttributeAsync(
@@ -518,13 +557,15 @@ public sealed class OrderProjection(
         Guid orderId,
         Guid customerId,
         decimal totalAmount,
+        decimal? authorisationAmount,
         string? eventCurrency,
-        IEnumerable<(Guid ProductId, decimal Quantity, decimal UnitPrice)> lines,
+        IEnumerable<ProjectedLine> lines,
+        string contract,
         IReadOnlyList<Guid>? erasedUnder,
         DateTimeOffset occurredAt,
         CancellationToken ct)
     {
-        // CK_Orders_Total holds the pair together, so a currency that cannot be stored takes its total with it.
+        // CK_Orders_Total holds the pair together, so a currency that cannot be stored takes its amounts with it.
         string? currency = CurrencyOf(eventCurrency, orderId);
 
         return AttributeAsync(
@@ -540,9 +581,10 @@ public sealed class OrderProjection(
                 ErasedUnder = ErasedUnderJson(erasedUnder),
                 Currency = currency,
                 TotalAmount = currency is null ? (decimal?)null : totalAmount,
+                AuthorisationAmount = currency is null ? null : authorisationAmount,
                 OccurredAt = occurredAt,
                 Now = clock.GetUtcNow(),
-                Lines = LinesJson(lines)
+                Lines = LinesJson(lines, contract, orderId)
             },
             ct);
     }
@@ -643,12 +685,23 @@ public sealed class OrderProjection(
         JsonSerializer.Serialize(erasedUnder ?? []);
 
     /// <summary>The lines as one parameter, numbered by their position in the event.</summary>
-    private static string LinesJson(IEnumerable<(Guid ProductId, decimal Quantity, decimal UnitPrice)> lines) =>
+    /// <exception cref="ContractMappingException">A quantity finer than the column holds (ADR-282).</exception>
+    private string LinesJson(IEnumerable<ProjectedLine> lines, string contract, Guid orderId) =>
         JsonSerializer.Serialize(lines.Select((line, index) => new
         {
             LineNumber = index + 1,
             line.ProductId,
-            line.Quantity,
+            Unit = Fitting(line.Unit, ProjectionLimits.UnitMaxLength, "Unit", orderId),
+            OrderedQuantity = ExactQuantity.Of(line.OrderedQuantity, contract),
+            Quantity = ExactQuantity.Of(line.Quantity, contract),
             line.UnitPrice
         }));
+
+    /// <summary>What the three events whose lines are taken share, each in a line type of its own.</summary>
+    private sealed record ProjectedLine(
+        Guid ProductId,
+        string Unit,
+        decimal OrderedQuantity,
+        decimal Quantity,
+        decimal UnitPrice);
 }

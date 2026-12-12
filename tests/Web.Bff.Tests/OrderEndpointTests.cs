@@ -134,7 +134,9 @@ public sealed class OrderEndpointTests(BffServiceFixture fixture) : IAsyncLifeti
         Names(detail.RootElement).ShouldContain("payment");
         Names(detail.RootElement).ShouldContain("shipment");
         Names(detail.RootElement.GetProperty("lines")[0]).ShouldBe(
-            ["lineTotal", "productId", "productName", "quantity", "unitPrice"]);
+            ["lineTotal", "orderedQuantity", "productId", "productName", "quantity", "unit", "unitPrice"]);
+        Names(detail.RootElement).ShouldContain("authorisationAmount");
+        Names(detail.RootElement).ShouldContain("packedAt");
         detail.RootElement.GetProperty("status").GetString().ShouldBe("placed");
     }
 

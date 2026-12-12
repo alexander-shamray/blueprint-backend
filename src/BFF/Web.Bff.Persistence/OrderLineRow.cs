@@ -10,6 +10,12 @@ public sealed class OrderLineRow
 
     public Guid ProductId { get; private set; }
 
+    /// <summary>The UN/CEFACT code the quantities count; null on a line the release before wrote (ADR-329).</summary>
+    public string? Unit { get; private set; }
+
+    /// <summary>What was asked for, which an amendment leaves; null as <see cref="Unit"/> is.</summary>
+    public decimal? OrderedQuantity { get; private set; }
+
     public decimal Quantity { get; private set; }
 
     public decimal UnitPrice { get; private set; }
