@@ -1714,7 +1714,9 @@ directory its outer command stands in, so
 `cd .claude && bash -c 'ls > settings.json'` is refused, and so is the rarer
 command that would place the write there only from a point it never runs at.
 Past `MAX_STANDINGS` directories a write or a script is refused rather than
-judged, and past `MAX_EXTRA_JUDGEMENTS` judgements beyond one a run, a write.
+judged, and past `MAX_EXTRA_JUDGEMENTS` judgements beyond one a run, a write,
+counted over the whole command before any write is judged, since each
+judgement reads the disk.
 
 **The same check holds three more writes, each narrowed by what agents type.**
 `find` is judged by what it writes: `-delete` as `rm -r` from each start, so
@@ -2353,17 +2355,43 @@ it.** `<bug|test-gap|enhancement> <critical|high|medium|low>
 request route's), for the sync row, which finds payload defects from a target
 whose checkout is another repository. The repository is a literal in the helper
 and no word selects it: a word `gh-issue-create.sh` took would be the caller's
-to declare, which is why no command is granted that helper. So
-the grant is the boundary: `/ship`'s frontmatter names the helper, the settings
-do not allow it, and both sweeps deny it by the same key as the force-push
-helpers, for the day someone allows it globally. It first searches the open
-issues for that exact title and comments on a match the repository owner
-opened instead of creating, as `gh-issue-suppresses.sh` judges authorship, so
-an issue anyone else opened under a sync row's predictable title takes nothing;
-every `gh` call is under a timeout, and a failed search files nothing. It skips
-the label sibling, which resolves the checkout's repository, so a label the
-harness lacks fails the create rather than being made. Residual: `/ship` can
-file any text in the harness with it, which is its whole use.
+to declare, which is why no command is granted that helper. So the grant is the
+boundary: `/ship`'s frontmatter names the helper, the settings do not allow it,
+and both sweeps deny it by the same key as the force-push helpers, for the day
+someone allows it globally. It first refuses with exit 5 a title or body naming
+a private target, as `private-names.sh` judges after reading the harness's
+visibility (`docs/harness/working-rules.md`, *Issues and the task list*), then
+searches the open issues for that exact title and comments on a match the
+repository owner opened instead of creating, as `gh-issue-suppresses.sh` judges
+authorship, so an issue anyone else opened under a sync row's predictable title
+takes nothing; every `gh` call is under a timeout, and a failed search files
+nothing. It skips the label sibling, which resolves the checkout's repository,
+so a label the harness lacks fails the create rather than being made. Residual:
+`/ship` can file any text in the harness that names no private target, which is
+its whole use.
+
+**`gh-issue-batch.sh` puts a low finding on the one `Low findings batch`, and
+only /ship holds it.** `<harness|here>
+<harness|harness,test|documentation|code|code,test>`, with one item line on stdin that opens with its `file:line` in backticks and
+names the pull request as `#<n>`. `harness` is the same literal repository
+`gh-issue-harness.sh` holds; `here` is the checkout's, resolved by `gh repo
+view` as `gh-issue-create.sh` resolves it, so neither word names a repository
+of the caller's choosing. It reads the open list whole, as
+`gh-issue-harness.sh` does and for its reasons, and only the owner's issue
+under that exact title is the batch; with none open, it files the batch
+through `gh-issue-harness.sh` or `gh-issue-hand.sh`, whose checks and
+trailer then hold. Otherwise it reads the batch's body, refuses with exit 5
+an item naming a private target where the batch's repository is not
+private, as `gh-issue-harness.sh` does, and with exit 4
+an item whose file and line the body already holds, ticked or not, and
+writes the body back with the item before the trailer and the area's labels
+added, by `gh issue edit` under a timeout; its own `gh` calls are bounded,
+and those of the helpers it calls are as bounded as those helpers make them.
+`/ship`'s frontmatter names it, the settings do not allow it, and both
+sweeps deny it, as they deny `gh-issue-harness.sh`. Residual: the
+read and the write are two calls, so two sessions adding to one batch at once
+can lose the first item; and `/ship` can write any one line into the batch,
+which is its whole use.
 
 **The issue route is the entry point a command is granted, never an argument.**
 `gh-issue-create.sh` takes the route as its fourth word and so lets whoever
@@ -3654,30 +3682,44 @@ author then rewrites. Work the owner wants from such an issue is filed as their
 own, in their words, which the interview offers.
 
 A workflow's issue counts by its author, `app/github-actions` flagged a bot,
-which only a workflow run in that repository writes as, and by its exact title,
-admitted once every workflow that files it, in the payload and in each target,
-was read for text an outside account controls and found to write none. No
-workflow in any of them runs on `pull_request_target` or an issue event, so a
-fork's own run holds a read-only token. blueprint-admin's `pin-gate.yml`, which
+which only a workflow run in that repository writes as, and by its title, exact
+or under the rule its admission below names, admitted once every workflow
+that files it, in the payload and in each target, was read for text an outside
+account controls and found to write none. No workflow in any of them runs on
+`pull_request_target` or an issue event, so a fork's own run holds a read-only
+token. blueprint-admin's `pin-gate.yml`, which
 first ran on `pull_request_target` and now runs on `workflow_run`, files no
 issue: its judging job holds `contents: read` and `packages: read` alone and
 refuses a fork's head before any checkout, and the two jobs holding
 `statuses: write` check out and run nothing of the head. The red-main filers
 that run on `workflow_run`, which holds a write token whatever run it heard,
 and whose `branches: [main]` also matches a fork's pull request from a branch
-named `main`, file only for a heard run whose event is `push`, directly or
-through the rerun job they need; that condition is what the red-main admission
-rests on, and a filer that drops it reopens the reading. Admitted on 2026-12-01
-(#741): the red-main
-titles by `main-red-open.sh`'s own rule, whose suffix is a workflow name in the
-repository's file and whose body holds a commit, a run link and job names; the
+named `main`, file only for a heard run whose event is `push`, `schedule` or
+`workflow_dispatch`, directly or through the rerun job they need. A filer hears
+the last two only where its target's CI runs some jobs on a schedule or by hand,
+whose red runs it reruns too; neither can come from a fork, and a `pull_request`
+run stays out. That condition is what the red-main admission rests on, and a
+filer that hears any other event reopens the reading. Admitted on 2026-12-01
+(#741), and read again for the two added events on 2026-12-11 (#1151): the
+red-main titles by `main-red-open.sh`'s own rule, whose suffix is a workflow
+name in the repository's file and whose body holds a commit, a run link, the
+job and step names of the default branch's workflow and the run's event and
+conclusion; the
 failed `Sync` run's, a commit and a run link; and blueprint-admin's drift pin, a
-commit, the backend's tip and a fixed verdict. Held: the NuGet audit, whose body
-quotes advisory text; the ruleset read-back, answered by a ruleset; and the
-deployed object store and realm checks, answered by a deployment. Accepted
-residual: a workflow later changed to write an admitted title, or outside text
-under one, is not caught by the helper, so a title's reading is redone with any
-change to a workflow that files it.
+commit, the backend's tip and a fixed verdict. Admitted on 2026-12-11 (#1113):
+a recurring red main's title, `A red main's cause recurs: ` and a failed test's
+id, which `.github/main-red/record.sh` files with a commit, a
+run link, issue numbers and that id, counted from the workflow's own comments on
+the *Red main tracker* alone; `gh-issue-owned.sh` admits it by a pattern that
+holds the suffix to an id's characters, so a subtest's parameters, which a test
+may take from outside, never reach a title it admits; read again on 2026-12-11
+(#1161) for a .NET runner's `failed` or `Failed` id, a namespace-qualified
+name whose theory arguments are dropped the same way. Held: the NuGet audit,
+whose body quotes advisory text; the ruleset read-back, answered by a ruleset;
+and the deployed object store and realm checks, answered by a deployment.
+Accepted residual: a workflow later changed to write an admitted title, or
+outside text under one, is not caught by the helper, so a title's reading is
+redone with any change to a workflow that files it.
 
 **Authorship is read at filing, so every repository has one collaborator: its
 owner.** An issue is the owner's by who opened it, and nothing reads who

@@ -76,6 +76,16 @@ NOT_OWNERS = "not opened by the repository owner"
 PLACED = ("task", "labels", "depends", "model", "conflicts")
 BRANCH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/()-]*")
 CHILD_TIMEOUT = 120
+# The helpers that only read GitHub, so a failure on GitHub's side may be read again; a helper that writes never is.
+READ_HELPERS = frozenset({"gh-issue-text.sh", "gh-issue-list.sh", "gh-issue-state.sh", "gh-issue-owned.sh",
+                          "gh-issue-closed.sh", "pr-for-branch.sh", "pr-state.sh", "pr-closure-input.sh"})
+# GitHub answering 5xx, as gh words it for REST and for GraphQL; such a read is made again after each pause here.
+GITHUB_5XX = re.compile(r"HTTP 5\d\d\b|status code: 5\d\d\b")
+READ_RETRIES = (5, 15)
+RETRY_SLEEP = time.sleep
+# A read GitHub did not answer: a 5xx left after the retries, or gh-read-bound.sh's line past its bound, which has
+# waited long enough already and is not made again.
+GITHUB_DOWN = re.compile(rf"{GITHUB_5XX.pattern}|did not answer within|i/o timeout|TLS handshake timeout")
 # How long a timed-out child's output may take to close once its tree is ended.
 DRAIN_TIMEOUT = 10
 # The checkout this file is in, whose directory names say which backticked slash tokens are paths.
@@ -93,6 +103,10 @@ def __getattr__(name):
 
 class Refusal(Exception):
     pass
+
+
+class GitHubDown(Refusal):
+    """A GitHub read that failed on GitHub's side, after its retries: an outage, which nobody needs to answer."""
 
 
 @dataclass(frozen=True)
@@ -353,8 +367,10 @@ def _numbers(text):
     return {int("".join(groups)) for groups in NUMBER.findall(DATE.sub(" ", text))}
 
 
-def group_claim(group, bodies):
-    paths, named, issues, unknown = set(), set(), set(), False
+def group_claim(group, bodies, own=frozenset()):
+    """What a group may touch: what its rows and their issues' `bodies` name, and `own`, what a running group's executor
+    has made its own (`dispatch_run.executor_paths`)."""
+    paths, named, issues, unknown = set(own), set(), set(), False
     own = {r.number for r in group.rows}
     for row in group.rows:
         paths |= extract_paths(f"{row.cells[TASK]} {row.cells[CONFLICTS]}")
@@ -365,7 +381,7 @@ def group_claim(group, bodies):
                 paths |= extract_paths(bodies[row.number])
             else:
                 unknown = True
-    return Claim(frozenset(paths), frozenset(named), frozenset(issues), unknown or not paths)
+    return Claim(frozenset(paths), frozenset(named), frozenset(issues), unknown or not paths or EVERYWHERE in paths)
 
 
 def row_branch(row):
@@ -386,7 +402,31 @@ def in_progress_claim(row, bodies, branch_paths=frozenset()):
             unknown = True
     issues = frozenset() if row.number is None else frozenset({row.number})
     ident = row.group or ""
-    return Claim(frozenset(paths), frozenset({ident} - {""}), issues, unknown or not paths, ident)
+    return Claim(frozenset(paths), frozenset({ident} - {""}), issues, unknown or not paths or EVERYWHERE in paths,
+                 ident)
+
+
+# The pull request body `/pr` writes in a checkout before it opens or edits the pull request.
+PR_BODY = Path("artifacts") / "pr" / "body.md"
+TOUCH_ROW = re.compile(r"^\| *Touch set *\|(.*)$", re.MULTILINE)
+# A Touch set glob that ranges over the whole tree, as `*.md` does: a claim holding it overlaps every other.
+EVERYWHERE = ""
+
+
+def touch_set(tree):
+    """The paths the Touch set row of the body `/pr` wrote in `tree` declares, none before it wrote one. A glob is cut
+    at its first wildcard segment, so it claims the whole directory it ranges over, and one cut at the root is
+    `EVERYWHERE`, which errs towards exclusive."""
+    body = Path(tree) / PR_BODY
+    if not body.is_file():
+        return frozenset()
+    found = set()
+    for row in TOUCH_ROW.findall(_read(body)):
+        for piece in (piece for span in re.findall(r"`([^`]+)`", row) for piece in span.split()):
+            parts = _normalise(piece).split("/")
+            cut = next((i for i, part in enumerate(parts) if re.search(r"[*?\[]", part)), len(parts))
+            found.add("/".join(parts[:cut]))
+    return frozenset(found)
 
 
 def held_paths(text, group, paths, bodies_from, branch_source):
@@ -539,6 +579,22 @@ def _own_issues(group):
     return {r.number for r in group.rows if r.number is not None}
 
 
+# A recurring red main's title opens so, whether `.github/main-red/record.sh` filed it with a
+# test's id, under the pattern `gh-issue-owned.sh`'s `RECURS` admits, or whoever stated a cause filed it by hand
+# (`docs/harness/working-rules.md`, *CI*).
+RECURS = "A red main's cause recurs: "
+
+
+def recurring(groups, bodies, owned):
+    """The ids of the groups holding an issue `owned` admits whose live title, the first line of its text in
+    `bodies`, names a cause that has turned `main` red again: removing it is the work ahead of the rest. `owned` holds
+    a workflow's issue only under a title its helper admits, so no stranger's title moves a group up."""
+    def names_one(n):
+        title = bodies.get(n, "").split("\n", 1)[0]
+        return title.startswith(RECURS) and bool(title[len(RECURS):].strip())
+    return {g.id for g in groups if any(n in owned and names_one(n) for n in _own_issues(g))}
+
+
 # Weight: how much a row's merge unblocks
 
 # Open rows waiting on an issue, from which `to-place` asks for it to be split where its parts stand alone.
@@ -648,19 +704,20 @@ def scope_lists(root, tasks):
     return own, {**lists, own: tasks}
 
 
-def pick(candidates, ready_map, claims, running, taken, slots, lifted=(), first=(), weights=None):
-    """Up to `slots` group ids to launch. `candidates` is every group, running ones included, so a running
-    group's issues are known; a group in `first`, one the owner's script or approval resumed, goes before every
-    other, its work all but done; then the heaviest by `weights`, {group id: Weight}, so the merge that frees the most
-    rows elsewhere runs first; then the earliest wave, within it a group in `lifted` after the rest, so a limit ends
-    the night on the riskier work, and table order breaks a tie."""
+def pick(candidates, ready_map, claims, running, taken, slots, lifted=(), first=(), weights=None, urgent=()):
+    """Up to `slots` group ids to launch, of `candidates`, every group, running ones included: a group in `first`,
+    one the owner's script or approval resumed, its work all but done; then one in `urgent`, whose cause turns `main`
+    red and so holds every launch; then the heaviest by `weights`, {group id: Weight}, whose merge frees the most rows
+    elsewhere; then the earliest wave, within it a group in `lifted` after the rest, so a limit ends the night on the
+    riskier work, and table order breaks a tie."""
     held = [(claims[g.id], g.id, _own_issues(g)) for g in candidates if g.id in running and g.id in claims]
     held += [(claim, claim.ident, set(claim.issues)) for claim in taken]
     unknown = Claim(frozenset(), frozenset(), frozenset(), True)
     chosen = []
     weights = weights or {}
     order = sorted(range(len(candidates)),
-                   key=lambda i: (candidates[i].id not in first, weights.get(candidates[i].id, Weight()).rank,
+                   key=lambda i: (candidates[i].id not in first, candidates[i].id not in urgent,
+                                  weights.get(candidates[i].id, Weight()).rank,
                                   candidates[i].wave, candidates[i].id in lifted, i))
     for i in order:
         group = candidates[i]
@@ -786,8 +843,9 @@ def _owner_marked(cells, sent_back=False):
     return cells
 
 
-def return_to_remaining(text, rows, keys, sent_back=False):
-    """Put a stopped group's rows back in their wave, marked OWNER so no later pass relaunches them unseen."""
+def return_to_remaining(text, rows, keys, sent_back=False, marked=True):
+    """Put a stopped group's rows back in their wave, marked OWNER so no later pass relaunches them unseen; unmarked,
+    as the move took them, where nothing about the group waits on a person."""
     lines = _lines(text)
     cr = _cr(lines)
     returning = [_row("Remaining", r) for r in rows]
@@ -798,7 +856,7 @@ def return_to_remaining(text, rows, keys, sent_back=False):
         raise Refusal(f"{', '.join(clash)} is already in a table; a row lives in one table only")
     _remove(lines, "In progress", set(keys))
     for row in returning:
-        _place(lines, _line(_owner_marked(row.cells, sent_back), cr))
+        _place(lines, _line(_owner_marked(row.cells, sent_back) if marked else row.cells, cr))
     return "\n".join(lines)
 
 
@@ -1558,29 +1616,39 @@ def _low(row, open_issues):
     return "low" in ({label.strip().casefold() for label in row.cells[LABELS].split(",")} if live is None else live)
 
 
-def _held(tasks, bodies, branch_source):
-    claims = []
+def _held(tasks, bodies, branch_source, narrow=None, current=None):
+    """Each In progress row's claim, with the row. A row of a group in `narrow`, {group id: paths}, whose executor has
+    a branch, claims those paths and what `current`, the bodies as they read now, name, rather than `bodies`, which
+    keep every earlier text a running claim was read from before its executor had a branch."""
+    claims, narrow = [], narrow or {}
     for row in tasks.in_progress:
+        if row.group in narrow:
+            claims.append((in_progress_claim(row, bodies if current is None else current, narrow[row.group]), row))
+            continue
         branch = row_branch(row)
         claims.append((in_progress_claim(row, bodies, branch_source(branch) if branch else frozenset()), row))
     return claims
 
 
 def board(text, today, bodies, open_issues, branch_source=lambda _branch: frozenset(), berserk=False,
-          kept=frozenset(), *, owned, resumed=None, restored=None, held_bodies=None):
+          kept=frozenset(), *, owned, resumed=None, restored=None, held_bodies=None, narrow=None, running=None):
     """One line per Remaining group, then a `low batch` line per wave and model where two or more groups of one, each
     ready, free and labelled `low`, may share a group, then, from `resumed` (group id to its line and its worktree), a
     `resumed` or `approved` line for each such group that is ready and a `resume held` or `approval held` line for each
-    that is not: one a restored question still holds is the interview's, as any row waiting on a human is."""
+    that is not: one a restored question still holds is the interview's, as any row waiting on a human is. `narrow`
+    is `_held`'s and `running` `dispatch_run.running_holds`', so a running group holds here what `wake` holds it to."""
     tasks = parse_tasks(text)
-    held = _held(tasks, bodies if held_bodies is None else held_bodies, branch_source)
+    held = _held(tasks, bodies if held_bodies is None else held_bodies, branch_source, narrow, bodies)
     out, resumed, ready_resumed, lows = [], resumed or {}, [], {}
     for group in groups(tasks):
         claim = group_claim(group, bodies)
         ok, why = runnable(group, owned, open_issues, today, berserk, kept, restored)
         lifted = released([group], {group.id: (ok, why)}, open_issues, today, restored).get(group.id)
-        by = next((c.ident or r.key for c, r in held
-                   if overlaps(claim, group.id, _own_issues(group), c, c.ident or r.key, set(c.issues))), None)
+        own = _own_issues(group)
+        # A running group's recorded rows hold first, as `wake` reads them, then each In progress row.
+        holders = [(c, gid, issues) for gid, (c, issues) in (running or {}).items()]
+        holders += [(c, c.ident or r.key, set(c.issues)) for c, r in held]
+        by = next((who for c, who, issues in holders if overlaps(claim, group.id, own, c, who, issues)), None)
         # The line opens on which of the two it is, `resumed` or `approved`.
         lifting = resumed[group.id][0].split()[0] if group.id in resumed else None
         readiness = (f"released: {lifted}" if lifted else lifting if ok and lifting
@@ -1642,9 +1710,9 @@ def _placement(directory, issue):
 
 def _tasks_command(args, today, open_from, bodies_from):
     # The run's state.json is dispatch_run's, which imports this module, so it is reached at call time.
-    from dispatch_run import (_close, _field, _note_held, _note_placed, _record_move, _texts, answered, berserk,
-                              left_open, load_state, part_lines, parts_spent, record_handback, rest_held, reused,
-                              run_dir)
+    from dispatch_run import (GITHUB_WAIT, RESUME_RECORD, _close, _field, _note_held, _note_placed, _record_move,
+                              _texts, answered, berserk, left_open, load_state, part_lines, parts_spent,
+                              record_handback, rest_held, reused, run_dir)
     directory = run_dir(args.root, args.run)
     # Only a run `start` opened is written to, so a mistyped name leaves no phantom state.json behind.
     state = load_state(directory)
@@ -1722,9 +1790,22 @@ def _tasks_command(args, today, open_from, bodies_from):
             return delete_in_progress(text, keys)
         if status in ("verified", "merged-claimed"):
             raise Refusal(f"{args.group} is {status}: a claimed merge is verified and done, never sent back")
+        # A launch GitHub's outage refused waits on GitHub, not on a person: its rows go back as the move took them and
+        # the group stays pending, so the next wake launches it again; its hand-back record, if any, is kept.
+        pending = status is None and entry.get(GITHUB_WAIT) is True
+        reason = entry.get("launch_refused") or ("sent back before its launch, with no refusal recorded"
+                                                 if status is None else None)
+        after.append(lambda: _close(directory, args.group, "pending" if pending else "returned", reason))
+        if pending:
+            return _checked(return_to_remaining(text, rows, keys, marked=False), text)
         # The In progress row no longer holds the wave, labels, depends, model or conflicts, so `back` needs these.
-        after.append(lambda: _close(directory, args.group, "returned"))
         returned.append(entry)
+        # An executor that ended with no reason recorded and no script for the owner asked nothing, so its rows go back
+        # ready: marked, they read as an owner wait nobody can answer. One still running is marked.
+        worktree = entry.get("worktree")
+        script = isinstance(worktree, str) and (Path(args.root) / worktree / RESUME_RECORD).exists()
+        if status != "running" and not (reason or entry.get("reason") or entry.get("verdict_sha256") or script):
+            return _checked(return_to_remaining(text, rows, keys, marked=False), text)
         return _checked(return_to_remaining(text, rows, keys, berserk(state)[0]), text)
 
     # The file is read here, at the moment of the write, so another session's edit since `board` is kept. A move's
@@ -1927,11 +2008,29 @@ def _child(argv, cwd):
     return code, out.decode("utf-8", errors="replace"), err.decode("utf-8", errors="replace")
 
 
+def _read_github(argv, cwd, ok=(0,), child=None):
+    """`child`'s (code, out, err) for a read, `_child`'s by default, made again after each of READ_RETRIES while
+    GitHub answers 5xx."""
+    for pause in (*READ_RETRIES, None):
+        code, out, err = (child or _child)(argv, cwd)
+        if code in ok or pause is None or not GITHUB_5XX.search(f"{err}\n{out}"):
+            return code, out, err
+        RETRY_SLEEP(pause)
+
+
+def _failed(code, out, err, text):
+    """The refusal for a read that failed: GitHubDown where GitHub's side failed it, a plain Refusal otherwise."""
+    return (GitHubDown if code == 124 or GITHUB_DOWN.search(f"{err}\n{out}") else Refusal)(text)
+
+
 def helper(root, script, *args):
     """A repository helper's stdout, run from the main checkout through Git's bash, as the grants name it."""
-    code, out, err = _child([git_bash(), f".claude/scripts/{script}", *args], root)
+    argv = [git_bash(), f".claude/scripts/{script}", *args]
+    reads = script in READ_HELPERS
+    code, out, err = _read_github(argv, root) if reads else _child(argv, root)
     if code:
-        raise Refusal(f"{' '.join((script, *args))} exited {code}: {one_line(err or out, 200)}")
+        text = f"{' '.join((script, *args))} exited {code}: {one_line(err or out, 200)}"
+        raise _failed(code, out, err, text) if reads else Refusal(text)
     return out
 
 
@@ -2051,11 +2150,11 @@ def owned_issues(root):
 
 def main_red(root):
     """Each open `main is red` line, none for a green `main`; a read that cannot say green is refused, never read so."""
-    code, out, err = _child([git_bash(), ".claude/scripts/main-red-open.sh"], root)
+    code, out, err = _read_github([git_bash(), ".claude/scripts/main-red-open.sh"], root, ok=(0, 3))
     lines = out.splitlines()
     if (code == 0 and not lines) or (code == 3 and lines):
         return lines
-    raise Refusal(f"main-red-open.sh exited {code}: {one_line(err or out, 200)}")
+    raise _failed(code, out, err, f"main-red-open.sh exited {code}: {one_line(err or out, 200)}")
 
 
 # Command line
@@ -2195,8 +2294,12 @@ def main(argv=None, body_source=None, open_source=None, branch_source=None, week
             approved, unapproved = dispatch_run.approvals(root, args.run, groups(tasks), listed, found)
             found, holds = {**found, **approved}, holds + unapproved
             lines = {gid: (dispatch_run.resumed_line(gid, r), r.worktree) for gid, r in found.items()}
+            narrow = dispatch_run.narrowed(root, directory, tasks, branch_from) if directory is not None else None
+            running = (dispatch_run.running_holds(root, directory, tasks, bodies, branch_from)
+                       if directory is not None else None)
             out = board(text, today, bodies, listed, branch_from, *flag, owned=owned_from(), resumed=lines,
-                        restored=dispatch_run.restored(found), held_bodies=_every_text(directory, bodies)) + holds
+                        restored=dispatch_run.restored(found), held_bodies=_every_text(directory, bodies),
+                        narrow=narrow, running=running) + holds
             if directory is not None and dispatch_run.load_state(directory).get("conducted") is True:
                 out += dispatch_run.unanswered(root, tasks, bodies)
             if resumes_source is None:
@@ -2211,7 +2314,9 @@ def main(argv=None, body_source=None, open_source=None, branch_source=None, week
             text = _read(args.tasks)
             print("\n".join(to_place(text, listed, holds, scope_lists(root, parse_tasks(text))) or ["none"]))
         elif args.command == "held":
-            lines = held_paths(_read(args.tasks or task_list(root)), args.group, args.paths, bodies_from, branch_from)
+            # What another executor holds uncommitted, or declared in its Touch set, is held as its commits are.
+            held_from = branch_source or (lambda branch: dispatch_run.checked_out(root, branch))
+            lines = held_paths(_read(args.tasks or task_list(root)), args.group, args.paths, bodies_from, held_from)
             print("\n".join(lines or ["free"]))
             return 1 if lines else 0
         elif args.command == "tasks" and getattr(args, "run", None) is None:
