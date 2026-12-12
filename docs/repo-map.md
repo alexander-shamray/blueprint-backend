@@ -350,7 +350,7 @@ tools/ci-cost/               the Actions bill per dated window, from the
 tools/new-service/           §4.5's scaffold — see the notes below
 tools/bff-replay/            ADR-051's rebuild — a console replaying the
                              publishers' processed outbox rows to the BFF's
-                             queue alone. Its README is the procedure, since
+                             queues alone. Its README is the procedure, since
                              every runbook here pairs with an alert; its suite is
                              the BFF's, which proves it against the consumers
 tools/psp-simulator/         ADR-249's provider side for the payment
