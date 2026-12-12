@@ -60,6 +60,11 @@ a change of a localisation alone *can* touch only its own rows, so the
 decision's sentence on the lock above reads that way; a published product's
 change of a localised name moves the product's row too.
 
+**Amended by
+[ADR-333](ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md)**:
+`ProductRenamed` has a second consumer, Ordering, which keeps the product's
+own name.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

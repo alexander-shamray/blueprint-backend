@@ -3770,7 +3770,7 @@ has the mechanism, which is a linked file rather than Pact.
 
 Retry and idempotency are configured per receive endpoint, and
 in the reference domain ([E.5.5](appendix-e-reference-domain.md#e55-the-retry-ladders))
-Ordering has **five**, each declaring for itself which policy it applies, in
+Ordering has several, each declaring for itself which policy it applies, in
 `Ordering.Infrastructure/Messaging/DependencyInjection.cs`. One is the
 stock-events endpoint, which §9.6 argues where the transition it serves
 lives.
@@ -3897,7 +3897,7 @@ cfg.ReceiveEndpoint(
 > a failure there costs — the messages are already committed, so the delivery
 > resumes instead of being lost — not which filter wraps which.
 
-The **stock-events** endpoint is one of those five in the reference domain
+The **stock-events** endpoint is one of those in the reference domain
 ([E.5.2](appendix-e-reference-domain.md#e52-the-queues-and-broker-identities)),
 and it takes the projection endpoint's policy unchanged — it is an ordinary
 consumer, and the only reason it
@@ -4085,8 +4085,8 @@ e.UseMessageRetry(r =>
 
 The exclusion is the endpoint's and the ladder is not: which faults are
 terminal is a claim about what this queue carries, where how long to wait
-between attempts is the same answer on all four. Folding the `Ignore` into
-`RetryPolicy` would apply one endpoint's exclusion to three that never raise
+between attempts is the same answer on every one. Folding the `Ignore` into
+`RetryPolicy` would apply one endpoint's exclusion to others that never raise
 it.
 
 **A domain rejection is not on that list because it never throws.** §9.4's

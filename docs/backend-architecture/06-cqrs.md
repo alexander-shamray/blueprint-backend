@@ -236,7 +236,9 @@ Catalog's product events ([§9.8](09-messaging.md);
 so `IntegrationEventConsumer<T>` resolves the handler list on every delivery
 and **throws** on an empty one — §9.4's "the endpoint binds this type, so
 something should handle it". An unregistered
-`ProductPriceProjection` is therefore a message on the error queue, and the
+`ProductPriceProjection` is therefore a message on the error queue for each
+event it alone handles; a `ProductPublished` still finds
+`ProductNameProjection` and is acknowledged with no price written. The
 registration test is still the only one of the three *startup* guards that
 fires, which is what the row is about. A guard's value is what it catches
 before deployment; how loudly the gap announces itself afterwards is a
@@ -1487,7 +1489,7 @@ Level 1 stops working when one of these becomes true, and not before:
 Here, in the reference domain, **Ordering** is the service that escalates
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)). The
 trigger is the customer order history screen: it needs product names and
-images, which live in Catalog and are not in the Ordering database at all.
+images, which live in Catalog and are in no write table of Ordering's.
 Joining across services is impossible; calling Catalog per row is an N+1 over
 the network.
 
@@ -1504,9 +1506,11 @@ the network.
 > ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)).
 > `OrderSummaryProjection` keeps `ordering.OrderSummaries` from the order's
 > lifecycle events, is §13.3's `OrderMetrics`' only call site, and gives
-> Ordering's `projection.lag` its first writer. `ordering.Products`, its
-> `ProductPublished` handler and the history query at either level, §6.5's
-> and the escalated one below, are not built:
+> Ordering's `projection.lag` its first writer. `ordering.Products` holds each
+> product's name, which `ProductNameProjection` keeps for the packing reads
+> ([ADR-333](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md)).
+> Its thumbnail, the handler below that writes one and the history query at
+> either level, §6.5's and the escalated one below, are not built:
 > the screen they serve is the BFF's. ADR-051 takes one screen, not the
 > progression this section exists to demonstrate. The summaries' reader in
 > `src/` is the staff order list
@@ -1524,6 +1528,9 @@ feeds each table and what reads it is [E.4.5](appendix-e-reference-domain.md#e45
 table; the shape the chapter argues from is a split in who reads. The tables for
 the history screen are read by the escalated query below, which replaces
 §6.5's, and the three for `PlaceOrder` are read on the **write** path (§6.4).
+The packing reads
+([E.6.16](appendix-e-reference-domain.md#e616-the-packing-workspace)) take the
+names from the first and, for the product search, the other three beside them.
 
 Here, in the reference domain `ordering.ProductPrices` is the consequential one
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)). A read
@@ -1538,15 +1545,21 @@ graph LR
         CMD --> OB[(Outbox)]
         OB -.->|local lane, after commit| PROJ[OrderSummaryProjection]
         PUB[[ProductPublished]] --> PROJ
+        PUB --> PNP[ProductNameProjection]
+        REN[[ProductRenamed]] --> PNP
         PUB --> PP[ProductPriceProjection]
         CAT_EV[[PriceChanged<br/>ProductDiscontinued<br/>ProductSuspended<br/>ProductResumed]] --> PP
         PROJ --> RDB[(OrderSummaries)]
         PROJ --> PRD[(Products)]
+        PNP --> PRD
         PP --> PDB[(ProductPrices)]
         PP --> PSD[(ProductSuspensions)]
         PP --> PUD[(ProductUnits)]
         RDB --> QRY[Query handlers]
         PRD --> QRY
+        PDB --> QRY
+        PSD --> QRY
+        PUD --> QRY
         PDB --> CMD
         PSD --> CMD
         PUD --> CMD
@@ -1631,15 +1644,23 @@ CREATE TABLE ordering.Products
 (
     ProductId    UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
     Name         NVARCHAR(200)    NOT NULL,
+    -- The name's own stamp, Catalog's clock and not Ordering's: a rename
+    -- moves it as a publication does, and carries no thumbnail (ADR-333).
+    NamedAt      DATETIMEOFFSET   NOT NULL,
+    -- This and UpdatedAt are the history query's, and not built.
     -- Nullable because ProductPublished.ThumbnailUrl is: a product may
     -- genuinely have no image, and NOT NULL here would be a promise Catalog
     -- never made.
     ThumbnailUrl NVARCHAR(400)    NULL,
-    -- Catalog's clock, not Ordering's — and one row per product, so this
-    -- versions exactly one sequence. That is the property no column on
-    -- OrderSummaries could have had.
-    UpdatedAt    DATETIMEOFFSET   NOT NULL
+    -- The publication's stamp, NULL until one arrives — and one row per
+    -- product, so this versions exactly one sequence. That is the property
+    -- no column on OrderSummaries could have had.
+    UpdatedAt    DATETIMEOFFSET   NULL
 );
+
+-- The packer's search reads its page in this order (ADR-333).
+CREATE INDEX IX_Products_Name
+    ON ordering.Products (Name, ProductId);
 ```
 
 The price table is smaller and hotter — it is read on every `PlaceOrder`:
@@ -2140,18 +2161,22 @@ The escalation adds Catalog's `ProductPublished`, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)), to the
 same class, as an `IIntegrationEventHandler<ProductPublished>` writing
 `ordering.Products`. A name changed after publication arrives as
-`ProductRenamed` instead, which the sample below does not take: the escalation
-adds its handler with a watermark for the name apart from `UpdatedAt`, since a
-rename carries no thumbnail and may arrive before the publication
-([ADR-304](adr/ADR-304-a-products-text-is-set-whole-after-publication-and-a-change-of-a-name-raises-productrenamed-2498.md)):
+`ProductRenamed` instead, which the sample below does not take: the name is
+`ProductNameProjection`'s, which is built and takes both events under
+`NamedAt`, a watermark apart from `UpdatedAt`, since a rename carries no
+thumbnail and may arrive before the publication
+([ADR-333](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md)).
+The sample leaves out one thing: its insert writes a name, so the handler first
+makes that projection's check of it, and writes no row for a name the
+projection drops:
 
 ```csharp
 public async Task HandleAsync(ProductPublished e, CancellationToken ct)
 {
     // One row per product, guarded by that product's own watermark. There
-    // is no summary to scan and no array element to find: a name lands
-    // once here, and every order that ever referenced the product shows it
-    // on the next read.
+    // is no summary to scan and no array element to find: a thumbnail
+    // lands once here, and every order that ever referenced the product
+    // shows it on the next read.
     using IDbConnection connection = connections.Create();
     await connection.ExecuteAsync(
         """
@@ -2159,8 +2184,8 @@ public async Task HandleAsync(ProductPublished e, CancellationToken ct)
         USING (SELECT ProductId = @ProductId) AS source
             ON target.ProductId = source.ProductId
         WHEN NOT MATCHED THEN
-            INSERT (ProductId, Name, ThumbnailUrl, UpdatedAt)
-            VALUES (@ProductId, @Name, @Thumbnail, @OccurredAt)
+            INSERT (ProductId, Name, NamedAt, ThumbnailUrl, UpdatedAt)
+            VALUES (@ProductId, @Name, @OccurredAt, @Thumbnail, @OccurredAt)
         -- The insert branch is what lets this handler arrive before any
         -- order references the product, which is the ordinary case:
         -- PlaceOrder reads ordering.ProductPrices, and the same event
@@ -2173,8 +2198,9 @@ public async Task HandleAsync(ProductPublished e, CancellationToken ct)
         -- it. Each OrderSummaries MERGE carries it for the same reason:
         -- §9.4's dispatcher claims with READPAST, so two lifecycle events
         -- for one order can be in flight together.
-        WHEN MATCHED AND target.UpdatedAt < @OccurredAt THEN
-            UPDATE SET Name = @Name, ThumbnailUrl = @Thumbnail, UpdatedAt = @OccurredAt;
+        -- The name is left alone here: NamedAt orders it, not UpdatedAt.
+        WHEN MATCHED AND (target.UpdatedAt IS NULL OR target.UpdatedAt < @OccurredAt) THEN
+            UPDATE SET ThumbnailUrl = @Thumbnail, UpdatedAt = @OccurredAt;
         """,
         new { ProductId = e.ProductId, Name = e.Name, Thumbnail = e.ThumbnailUrl, e.OccurredAt });
 }
@@ -2302,8 +2328,8 @@ namespace Ordering.Application.Orders.GetOrderSummaries;
 // the names and images live in Catalog.
 //
 // LineCount is the order's, Products is what could be named. They can differ:
-// a product this projection has not yet applied a ProductPublished for
-// resolves to nothing and drops out of
+// a product whose name has not reached ordering.Products, by a publication
+// or a rename, resolves to nothing and drops out of
 // the list, where the count is written once from the order and never moves.
 // LineCount is the one to trust for "how many lines"; Products answers "which
 // of them can be shown", and a client rendering the second against the first
@@ -2375,12 +2401,13 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
     // number of ROWS and multiplies the number of IDS, which is the step that
     // makes "bounded by the same clamp" the wrong reassurance.
     //
-    // A product this projection has not applied a ProductPublished for
+    // A product neither a ProductPublished nor a ProductRenamed has named
     // matches no row here and drops out. Note the condition is Ordering's
     // knowledge, not Catalog's act: every product Catalog has published raised
-    // ProductPublished, a draft none (ADR-292), and an absent row means the event
-    // has not reached this table — dropped before the queue was bound, or
-    // still in flight. This section then shows a name or shows no product.
+    // ProductPublished, a draft none (ADR-292), and an absent row means no name
+    // has reached this table — dropped before the queue was bound, still in
+    // flight, or one the column cannot hold (ADR-333). This section then shows
+    // a name or shows no product.
     private const string NamesSql =
         """
         SELECT Id = p.ProductId, p.Name, Thumb = p.ThumbnailUrl
