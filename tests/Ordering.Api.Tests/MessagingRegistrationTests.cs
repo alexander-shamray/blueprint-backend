@@ -142,6 +142,9 @@ public class MessagingRegistrationTests
                 typeof(IntegrationEventConsumer<ProductSuspended>),
                 typeof(IntegrationEventConsumer<ProductResumed>),
 
+                // And the packing reads' names, a publication's beside them (ADR-333).
+                typeof(IntegrationEventConsumer<ProductRenamed>),
+
                 // Recorded on the aggregate as well as read by the saga through its own correlation.
                 typeof(IntegrationEventConsumer<StockReserved>),
 
