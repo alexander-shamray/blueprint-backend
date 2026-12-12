@@ -73,7 +73,8 @@ person sees only as stock that does not come back. An order released after its
 sale was posted under-reports its goods until the source takes the sale back.
 A replica of the release before this one ends a line's commitment at fulfilment
 and sets no mark, so a location is made `External` only once every replica runs
-this one, and the change marks what such a replica left. `Location.EnableMaxAge` stays a constant. This amends
+this one, and the change marks what such a replica left.
+`Location.EnableMaxAge` stays a constant. This amends
 [ADR-318](ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)'s
 definition of what a location has committed,
 [ADR-320](ADR-320-a-held-reservation-follows-an-amended-orders-revisions-and-an-increase-the-ledger-cannot-cover-is-kept-as-a-shortfall-2488.md)'s
