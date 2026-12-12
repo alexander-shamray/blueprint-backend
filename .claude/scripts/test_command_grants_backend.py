@@ -27,7 +27,8 @@ class MutationSweepFilesUnderTheMutationRoute(unittest.TestCase):
         allowed = payload.frontmatter_list(self.TEXT, "allowed-tools")
         denied = payload.frontmatter_list(self.TEXT, "disallowed-tools")
         self.assertIn(self.ROUTE.MUTATION, allowed)
-        for other in (self.ROUTE.CREATE, self.ROUTE.SWEEP, self.ROUTE.HAND):
+        batch = "Bash(bash .claude/scripts/gh-issue-batch.sh:*)"
+        for other in (self.ROUTE.CREATE, self.ROUTE.SWEEP, self.ROUTE.HAND, batch):
             with self.subTest(entry=other):
                 self.assertNotIn(other, allowed)
                 self.assertIn(other, denied)
