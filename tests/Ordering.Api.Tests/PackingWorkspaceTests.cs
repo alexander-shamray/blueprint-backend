@@ -202,9 +202,40 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
         problem.GetProperty("detail").GetString()!.ShouldContain("upper bound");
 
         (await AmendAsync(order, Alice, 1.9m, Guid.Empty)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await SendAsync("POST", $"/{order.Id.Value}/amendments", Alice, body: new { amendmentId = Guid.NewGuid() }))
-            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        foreach (object body in new object[]
+        {
+            new { amendmentId = Guid.NewGuid() },
+            new { amendmentId = Guid.NewGuid(), lines = new object?[] { null } }
+        })
+        {
+            (await SendAsync("POST", $"/{order.Id.Value}/amendments", Alice, body: body))
+                .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
 
+        await UntouchedAsync(order);
+    }
+
+    // Bound as zero, a quantity left out or misspelt would take the line out of the order and answer 204.
+    [Fact]
+    public async Task A_line_with_no_quantity_is_a_400_naming_it_and_changes_nothing()
+    {
+        Order order = await SeedAsync();
+        await ClaimAsync(order, Alice);
+
+        HttpResponseMessage response = await SendAsync(
+            "POST",
+            $"/{order.Id.Value}/amendments",
+            Alice,
+            body: new
+            {
+                amendmentId = Guid.CreateVersion7(),
+                lines = new[] { new { lineId = order.Lines[0].Id.Value, quantty = 1.9m } }
+            });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        JsonElement problem =
+            await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        problem.GetProperty("errors").EnumerateObject().ShouldHaveSingleItem().Name.ShouldContain("Quantity");
         await UntouchedAsync(order);
     }
 
