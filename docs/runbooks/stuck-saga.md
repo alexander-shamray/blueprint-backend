@@ -375,14 +375,18 @@ row. Editing `CurrentState` directly leaves the scheduled messages armed and the
 aggregate unaware, and produces a saga that is inconsistent with its own order.
 
 **Most of these transitions have no HTTP route, and reaching for one is how an
-incident stalls.** `Ordering.Api` exposes exactly two: `POST /api/v1/orders`
-and `POST /api/v1/orders/{id}/cancel`. `ConfirmOrder`, `MarkOrderShipped` and
+incident stalls.** `Ordering.Api` places an order, `POST /api/v1/orders`,
+cancels one, `POST /api/v1/orders/{id}/cancel`, and packs a confirmed one
+through the packing workspace
+([E.6.16](../backend-architecture/appendix-e-reference-domain.md#e616-the-packing-workspace)),
+and no more. `ConfirmOrder`, `MarkOrderShipped` and
 `FlagOrderForReview` are **broker-only** — the saga sends them to
 `ordering-commands`, and that endpoint is their only ingress.
 
 | To do this | Use |
 |---|---|
 | Cancel the order | The API's cancel endpoint — the domain rules run, and §11.4's ownership check applies |
+| Pack a confirmed order, with the packing step on | The packing workspace's claim and then its `packed` route, as a holder of `orders:fulfil` |
 | Confirm, ship, or flag for review | Publish the command to `ordering-commands`; there is no route |
 | Advance the saga past a wait | Publish the *event* it is waiting for, not a command |
 

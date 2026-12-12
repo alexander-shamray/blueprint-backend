@@ -254,7 +254,7 @@ already uses for `admin/admin` and the broker's service accounts:
 
 | User | Password | Holds |
 |---|---|---|
-| `demo` | `demo` | `catalog:write`, `catalog:admin`, `orders:write`, `orders:cancel`, `inventory:admin`, `payments:admin`, `orders:saga-read`, `orders:list` |
+| `demo` | `demo` | `catalog:write`, `catalog:admin`, `orders:write`, `orders:cancel`, `inventory:admin`, `payments:admin`, `orders:saga-read`, `orders:list`, `orders:fulfil` |
 | `privacy` | `privacy` | `privacy:erase` and nothing else |
 | `browser` | `browser` | nothing — the account that proves a refusal |
 
@@ -371,6 +371,16 @@ has its filters:
 ```bash
 curl "http://localhost:5000/api/v1/orders?status=AwaitingPayment&limit=5" \
     -H "Authorization: Bearer $TOKEN"
+```
+
+**The packing workspace** takes `orders:fulfil`, which `demo` holds.
+[E.6.16](../../docs/backend-architecture/appendix-e-reference-domain.md#e616-the-packing-workspace)
+has the claim, the amendment and the packing. The queue is empty until Ordering
+runs with `Ordering__Fulfilment__PackingStep=true`, since an order is otherwise
+packed as it is confirmed:
+
+```bash
+curl http://localhost:5000/api/v1/packing/orders -H "Authorization: Bearer $TOKEN"
 ```
 
 ## Walking an order

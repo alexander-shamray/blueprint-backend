@@ -1171,7 +1171,7 @@ caused it.
 
 **The system case states its origin rather than earning it.** It constructs
 `CommandOrigin.System` directly, which is the right way to test the *check* —
-and it leaves the only production code that assigns it, `CancelOrderMapper`
+and it leaves the production code that assigns it here, `CancelOrderMapper`
 (§9.4), unasserted. A mapper stamping `User` would pass the pair and reject
 every real compensation — the failure the pair was written to catch, arriving
 by the one route the pair cannot see. Two short tests in
