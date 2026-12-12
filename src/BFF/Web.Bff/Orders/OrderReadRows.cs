@@ -38,6 +38,13 @@ public sealed record OrderReadRow
 
     public DateTimeOffset? PaymentActionExpiresAt { get; init; }
 
+    /// <summary>The detail's alone, as the two above are.</summary>
+    public decimal? AuthorisationAmount { get; init; }
+
+    public DateTimeOffset? PackedAt { get; init; }
+
+    public int? Revision { get; init; }
+
     public DateTimeOffset FirstSeenAt { get; init; }
 
     public DateTimeOffset AsOf { get; init; }
@@ -51,6 +58,11 @@ public sealed record OrderLineReadRow
     public int LineNumber { get; init; }
 
     public Guid ProductId { get; init; }
+
+    /// <summary>Selected by the detail alone, with the quantity ordered; the list reads both as null.</summary>
+    public string? Unit { get; init; }
+
+    public decimal? OrderedQuantity { get; init; }
 
     public decimal Quantity { get; init; }
 

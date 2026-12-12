@@ -6,6 +6,9 @@ public static class ProjectionLimits
     /// <summary>ISO 4217's code length, as every service's money column holds it.</summary>
     public const int CurrencyLength = 3;
 
+    /// <summary>A UN/CEFACT Recommendation 20 code's length, as Ordering's line holds it.</summary>
+    public const int UnitMaxLength = 3;
+
     /// <summary>Catalog's product-name column width, copied because §4.2 lets the BFF reach no Catalog type.</summary>
     public const int ProductNameMaxLength = 200;
 

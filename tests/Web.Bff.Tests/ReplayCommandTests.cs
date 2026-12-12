@@ -94,6 +94,10 @@ public sealed class ReplayCommandTests
     }
 
     [Fact]
-    public void The_tool_sends_to_the_queue_the_bff_consumes() =>
+    public void The_tool_sends_to_the_queues_the_bff_consumes()
+    {
         Replay.Queue.ShouldBe(Web.Bff.Messaging.DependencyInjection.EventsQueue);
+        Replay.PackingsQueue.ShouldBe(Web.Bff.Messaging.DependencyInjection.PackingsQueue);
+        Replay.Queues.ShouldBe([Replay.Queue, Replay.PackingsQueue]);
+    }
 }
