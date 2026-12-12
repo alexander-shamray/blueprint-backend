@@ -4,6 +4,7 @@ using Common.Contracts.Catalog.V1;
 using Ordering.Application.Orders;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
+using Ordering.Infrastructure.Projections;
 using Ordering.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -474,8 +475,10 @@ public sealed class ProductPriceProjectionTests(ServiceFixture fixture) : IAsync
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
 
+        // Picked out, since a publication has a handler for its name as well (ADR-333).
         await scope.ServiceProvider
-            .GetRequiredService<IIntegrationEventHandler<TEvent>>()
+            .GetServices<IIntegrationEventHandler<TEvent>>()
+            .Single(h => h is ProductPriceProjection)
             .HandleAsync(integrationEvent, TestContext.Current.CancellationToken);
     }
 

@@ -30,6 +30,7 @@ public sealed class GetPackingOrderHandler(
         SELECT
             LineId          = l.Id,
             ProductId       = l.ProductId,
+            ProductName     = p.Name,
             Unit            = l.Unit,
             QuantityStep    = u.QuantityStep,
             OrderedQuantity = COALESCE(l.OrderedQuantity, l.Quantity),
@@ -39,6 +40,8 @@ public sealed class GetPackingOrderHandler(
         FROM ordering.OrderLines l
         LEFT JOIN ordering.ProductUnits u
             ON u.ProductId = l.ProductId
+        LEFT JOIN ordering.Products p
+            ON p.ProductId = l.ProductId
         WHERE l.OrderId = @OrderId
         ORDER BY l.Id;
         """;
@@ -82,6 +85,7 @@ public sealed class GetPackingOrderHandler(
                 .. lines.Select(l => new PackingLine(
                     l.LineId,
                     l.ProductId,
+                    l.ProductName,
                     l.Unit,
                     l.QuantityStep,
                     l.OrderedQuantity,
@@ -112,6 +116,8 @@ public sealed class GetPackingOrderHandler(
         public Guid LineId { get; init; }
 
         public Guid ProductId { get; init; }
+
+        public string? ProductName { get; init; }
 
         public string Unit { get; init; } = null!;
 

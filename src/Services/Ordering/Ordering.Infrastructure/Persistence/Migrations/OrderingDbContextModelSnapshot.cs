@@ -752,6 +752,28 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("OrderSummaries", "ordering");
                 });
 
+            modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductName", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset>("NamedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("ProductId");
+
+                    b.HasIndex("Name", "ProductId")
+                        .HasDatabaseName("IX_Products_Name");
+
+                    b.ToTable("Products", "ordering");
+                });
+
             modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductPrice", b =>
                 {
                     b.Property<Guid>("ProductId")

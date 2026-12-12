@@ -196,6 +196,39 @@ public sealed class CatalogEventEndpointTests(ServiceFixture fixture) : IAsyncLi
             because: "and so has ProductResumed");
     }
 
+    [Fact]
+    public async Task A_publication_and_a_rename_bring_their_names_over_the_broker()
+    {
+        Guid product = Guid.CreateVersion7();
+
+        await PublishAsync(product, 19.99m, "EUR", Guid.CreateVersion7());
+        await Eventually(
+            () => NamedAsync(product, "A product"),
+            expected: 1,
+            because: "a publication has a handler for its name beside the one for its price");
+
+        Guid messageId = Guid.CreateVersion7();
+        await PublishWithIdsAsync(
+            new ProductRenamed
+            {
+                MessageId = messageId,
+                CorrelationId = Guid.CreateVersion7(),
+                OccurredAt = DateTimeOffset.UtcNow.AddMinutes(1),
+                ProductId = product,
+                Name = "A renamed product",
+                Names = new Dictionary<string, string>()
+            });
+        await Eventually(
+            () => NamedAsync(product, "A renamed product"),
+            expected: 1,
+            because: "ProductRenamed has a receive endpoint of its own, which no other test reaches");
+        await Eventually(
+            async () => (await InboxRowsAsync(messageId)).Count,
+            expected: 1,
+            because: "the inbox row is the delivery's last write");
+        (await InboxRowsAsync(messageId))[0].Endpoint.ShouldBe(DependencyInjection.ProductNamesQueue);
+    }
+
     /// <summary>Publishes with the envelope's id as the transport id, one GUID (§9.1).</summary>
     private async Task PublishAsync(Guid product, decimal amount, string currency, Guid messageId)
     {
@@ -320,6 +353,12 @@ public sealed class CatalogEventEndpointTests(ServiceFixture fixture) : IAsyncLi
                 },
                 TestContext.Current.CancellationToken);
     }
+
+    private Task<int> NamedAsync(Guid product, string name) =>
+        fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM ordering.Products WHERE ProductId = {0} AND Name = {1}",
+            product,
+            name);
 
     /// <summary>The mark as an <c>int</c>, -1 for no row, because <see cref="Eventually"/> polls one.</summary>
     private Task<int> SuspendedAsync(Guid product) =>
