@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -811,6 +811,22 @@ class WeightTests(unittest.TestCase):
         self.assertEqual(["A1"], db.pick(groups, ok, self.claims(groups), [], [], 1))
         # A group the owner resumed still goes first, whatever it weighs.
         self.assertEqual(["A1"], db.pick(groups, ok, self.claims(groups), [], [], 1, first=("A1",), weights=weighed))
+        # A recurring red main's cause goes before the heaviest, and after a resumed group.
+        self.assertEqual(["A1"], db.pick(groups, ok, self.claims(groups), [], [], 1, weights=weighed, urgent={"A1"}))
+        self.assertEqual(["B1"], db.pick(groups, ok, self.claims(groups), [], [], 1, first=("B1",), weights=weighed,
+                                         urgent={"A1"}))
+
+    def test_a_group_holding_a_recurring_red_mains_cause_is_named_by_its_owned_issues_live_title(self):
+        groups = db.groups(db.parse_tasks(tasks_of(line(number=10, gid="A1"), line(number=11, gid="A1"),
+                                                   line(number=20, gid="B1"), line(number=30, gid="C1"))))
+        bodies = {11: "A red main's cause recurs: FAIL: test_x (m.C)\nThe test failed again.",
+                  20: "Do the thing\nA red main's cause recurs: FAIL: test_x (m.C)",
+                  30: "A red main's cause recurs: the Windows runner image\nFiled by hand."}
+        self.assertEqual({"A1", "C1"}, db.recurring(groups, bodies, {10, 11, 20, 30}))
+        # Its title only, not a line of its body; and a workflow's issue its helper did not admit moves nothing up.
+        self.assertEqual({"C1"}, db.recurring(groups, bodies, {10, 20, 30}))
+        # The bare prefix names no cause.
+        self.assertEqual(set(), db.recurring(groups, {30: "A red main's cause recurs:  \nx"}, {30}))
 
     def test_a_dependent_in_another_repository_counts_above_any_number_in_the_rows_own(self):
         lists = three_lists()
@@ -1775,6 +1791,52 @@ class WriteTests(unittest.TestCase):
         self.assertEqual("OWNER", self.placed("S9")[0])
         self.assertNotIn("held", dr.load_state(self.run_dir))
 
+    def test_a_held_rest_is_listed_unanswered_by_what_held_it_and_never_as_no_reason_recorded(self):
+        # A merge records no reason, so the part limit's hold read `no reason recorded`, like a missing one.
+        def unanswered(last, **fields):
+            self.start()
+            self.write(FIXTURE)
+            self.merge("S1", [self.left(3)])
+            self.placed("P1")
+            self.merge("P1", last)
+            self.placed("P9", "OWNER")
+            state = dr.load_state(self.run_dir)
+            for gid in ("S1", "P1"):
+                state["groups"][gid].update(decided={"1683": []}, **fields)
+            dr.save_state(self.run_dir, state)
+            return dr.unanswered(self.dir, db.parse_tasks(self.read()), {1683: "Title\nBody\n"})
+        given = f"unanswered #1683: given back by run {RUN}, with no owner's decision since: "
+        limit = f"{given}2 parts of this run landed and the last left no less to do than the one before it"
+        self.assertEqual([limit], unanswered([self.left(3)]))
+        # An unreviewed merge's reason says how it merged, not why its rest waits.
+        self.assertEqual([limit], unanswered([self.left(3)], reason=dr.UNREVIEWED))
+        self.assertEqual([], unanswered([self.left(2)], reason=dr.UNREVIEWED))
+        self.assertEqual([f"{given}#1683 left open: needs a provider key"],
+                         unanswered(["#1683 left open: needs a provider key"]))
+        # Nothing the run recorded held it: its OWNER is the placement's own, an ordinary owner's row.
+        self.assertEqual([], unanswered([self.left(2)]))
+
+    def test_back_with_no_reason_and_nothing_asked_of_the_owner_keeps_the_rows_ready(self):
+        # Marked, such a row read as an owner wait with `no reason recorded`, which nobody could answer.
+        def back(**fields):
+            self.start()
+            self.write(FIXTURE)
+            self.cli("move", "S1")
+            state = dr.load_state(self.run_dir)
+            state["groups"]["S1"].update(worktree=".claude/worktrees/dispatch-s1", **fields)
+            dr.save_state(self.run_dir, state)
+            self.assertEqual(0, self.cli("back", "S1")[0])
+            return {r.key: r.cells[db.DEPENDS] for r in db.parse_tasks(self.read()).remaining if r.group == "S1"}
+        self.assertEqual({"#1682": "none", "#1683": "none"}, back(status="merged", reason=None))
+        self.assertEqual({"#1682": "OWNER", "#1683": "OWNER"}, back(status="merged", reason="CI is red"))
+        self.assertEqual({"#1682": "OWNER", "#1683": "OWNER"}, back(status="merged", verdict_sha256="ab"))
+        # An executor still at work may yet write a result, so its rows are held as before.
+        self.assertEqual({"#1682": "OWNER", "#1683": "OWNER"}, back(status="running"))
+        record = self.dir / ".claude" / "worktrees" / "dispatch-s1" / dr.RESUME_RECORD
+        record.parent.mkdir(parents=True)
+        record.write_text("{}", encoding="utf-8")
+        self.assertEqual({"#1682": "OWNER", "#1683": "OWNER"}, back(status="merged"))
+
     def test_back_keeps_how_the_group_ended(self):
         self.start()
         self.write(FIXTURE)
@@ -2157,6 +2219,24 @@ class EventTests(unittest.TestCase):
         group = next(g for g in db.groups(db.parse_tasks(self.read())) if g.id == "U1")
         self.assertEqual((False, "unplaced: no session has chosen its wave and group"),
                          db.ready(group, {1700}, TODAY))
+
+    def test_a_batchs_row_counts_its_open_items(self):
+        def batch(items, *labels):
+            return db.replace(issue(1700, db.BATCH_TITLE, "OPEN", "bug", "low", *labels), items=items)
+        self.issues = {**every_fixture_issue(), 1700: batch(1)}
+        self.assertEqual(0, self.cli("place", "1700", "--wave", "2", "--group", "L1")[0])
+        self.assertEqual("Low findings batch (1 open item)", self.find(1700).cells[3])
+        before = self.read()
+        self.issues[1700] = batch(6)
+        code, out = self.cli("reconcile")
+        self.assertEqual((0, "counted #1700's items: 6 open items"), (code, out.strip()))
+        self.assertEqual(before.replace("(1 open item)", "(6 open items)"), self.read())
+        self.assertIn("nothing written", self.cli("reconcile")[1])
+        # A row a label moves keeps one count, not two.
+        self.issues[1700] = batch(7, "paused")
+        self.assertEqual(0, self.cli("reconcile")[0])
+        self.assertEqual(("Paused", "Low findings batch (7 open items)"),
+                         (self.find(1700).section, self.find(1700).cells[1]))
 
     def test_a_strangers_title_never_reaches_the_list_the_dispatcher_reads(self):
         self.owned = {1701}
@@ -2546,12 +2626,65 @@ class BoardTests(unittest.TestCase):
         other = line(labels="low", number=1701, gid="Z1")
         self.assertEqual([], self.low_batches(lone, other, resumed={"Z1": ("resumed Z1: x", ".claude/worktrees/z1")}))
 
+    def test_a_low_findings_batch_is_never_one_of_the_lows_to_join(self):
+        # A group holding it launches at once, so joined to other lows its few items would never wait.
+        rows = [line(labels="bug, low", number=1700 + k, gid=f"Z{k}") for k in range(3)]
+        listed = db.OpenIssues({1700, 1701, 1702}, batches={1700}, items=lambda n: [None])
+        self.assertEqual(["low batch: Z1, Z2 are each one ready low in wave 1 on Opus"],
+                         self.low_batches(*rows, open_issues=listed))
+
     def test_a_low_is_read_from_github_before_the_cell(self):
         rows = [line(labels="low", number=1700, gid="Z0"), line(labels="medium", number=1701, gid="Z1")]
         for live, count in (({1700: {"low"}, 1701: {"low"}}, 1), ({1700: {"medium"}, 1701: {"low"}}, 0)):
             with self.subTest(live=live):
                 listed = db.OpenIssues({1700, 1701}, labels=live)
                 self.assertEqual(count, len(self.low_batches(*rows, open_issues=listed)))
+
+    def batch_line(self, *days, other=True, resumed=None, beside=(), items=None):
+        """The board's line of Z0, a batch of an open item added on each of `days`, with Z1 ready beside it."""
+        listed = db.OpenIssues({1700, 1701}, batches={1700, *beside}, items=items or (lambda n: list(days)))
+        rows = [line(labels="bug, low", number=1700, gid="Z0"), line(labels="medium", number=1701, gid="Z1")]
+        return db.board(tasks_of(*rows[:2 if other else 1]), TODAY, {1700: "`a/0.cs`", 1701: "`a/1.cs`"}, listed,
+                        owned=EveryIssue(), resumed=resumed)[0].split(" | ")[2]
+
+    def test_a_small_new_batch_waits_while_other_work_is_ready(self):
+        fresh, two_days, three_days = (TODAY - timedelta(days=n) for n in (0, 2, 3))
+        held = "not ready: a low findings batch of {}, held while other work is ready"
+        self.assertEqual(held.format("1 open item"), self.batch_line(fresh))
+        self.assertEqual(held.format("4 open items"), self.batch_line(fresh, two_days, fresh, two_days))
+        for name, days, also in (("five items", [fresh] * 5, {}), ("three days old", [fresh, three_days], {}),
+                                 ("an item with no day", [fresh, None], {}),
+                                 ("nothing else ready", [fresh], {"other": False}),
+                                 ("only another small batch ready", [fresh], {"beside": {1701}})):
+            with self.subTest(name):
+                self.assertEqual("ready", self.batch_line(*days, **also))
+        self.assertEqual("resumed", self.batch_line(fresh, resumed={"Z0": ("resumed Z0: x", ".claude/worktrees/z0")}))
+
+    def test_a_batch_whose_items_cannot_be_read_waits_and_the_board_still_prints(self):
+        def unread(_number):
+            raise db.Refusal("gh-issue-text.sh exited 1")
+        self.assertEqual("not ready: a low findings batch whose items could not be read: gh-issue-text.sh exited 1",
+                         self.batch_line(items=unread))
+
+    def test_a_batch_is_read_from_github_by_its_title_and_its_open_items(self):
+        body = ("Left open.\n\n- [x] `a.py:1` — done. (added 2026-10-01)\r\n- [ ] `b.py:2` — x. (added 2026-10-31)\r\n"
+                "- [ ] `c.py:3` — by hand\n- [ ] `d.py:4` — y. (added 2026-13-01)\n\nFiled by hand.\n")
+
+        def helper(_root, script, *args):
+            if script == "gh-issue-text.sh":
+                return json.dumps({"number": int(args[0]), "title": db.BATCH_TITLE, "body": body})
+            return json.dumps([{"number": n, "title": title, "state": state, "labels": [{"name": label}]}
+                               for n, title, state, label in (
+                                   (1, db.BATCH_TITLE, "OPEN", "Low"), (2, db.BATCH_TITLE, "CLOSED", "low"),
+                                   (3, "Low findings left by #9: x", "OPEN", "low"),
+                                   (4, db.BATCH_TITLE, "OPEN", "bug"))])
+        with mock.patch.object(db, "helper", side_effect=helper):
+            listed = db.open_issues(".")
+            self.assertEqual({1, 4}, listed.batches)
+            self.assertEqual([db.date(2026, 10, 31), None, None], listed.items(1))
+            # The task list reads the text of the labelled one alone, so a stranger's copies of the title cost nothing.
+            self.assertEqual({1: 3, 2: None, 3: None, 4: None},
+                             {n: each.items for n, each in db.all_issues(".").items()})
 
     def test_a_dry_run_prints_what_the_flag_releases(self):
         with open(self.path, "w", encoding="utf-8", newline="") as handle:
@@ -2752,6 +2885,42 @@ class BoardTests(unittest.TestCase):
         stub(root, "gh-issue-text.sh", "echo 'gh: not logged in' >&2\nexit 4\n")
         with self.assertRaisesRegex(db.Refusal, "gh-issue-text.sh 1682 exited 4: gh: not logged in"):
             db.issue_body(str(root), 1682)
+
+    def test_a_read_github_answers_5xx_is_made_again_and_then_said_as_github_down(self):
+        # blueprint-backend's night of 2026-12-10: GitHub answered 503 and 504 for minutes, and each launch read that
+        # met one sent its group back onto the owner, as a refusal nobody but GitHub had made.
+        root = Path(self.tmp.name)
+        stub(root, "gh-issue-owned.sh", 'n=$(cat count 2> /dev/null || echo 0); echo $((n + 1)) > count\n'
+                                        '[ "$n" -lt 2 ] || { echo "[1682]"; exit 0; }\n'
+                                        'echo "HTTP 504: 504 Gateway Timeout (https://api.github.com/graphql)" >&2\n'
+                                        'exit 1\n')
+        stub(root, "gh-issue-list.sh", 'echo "non-200 OK status code: 503 Service Unavailable body: x" >&2\nexit 1\n')
+        stub(root, "main-red-open.sh", 'echo "HTTP 502: Bad Gateway (https://api.github.com/graphql)" >&2\nexit 2\n')
+        stub(root, "gh-issue-text.sh", 'echo "HTTP 404: Not Found" >&2\nexit 1\n')
+        stub(root, "gh-issue-state.sh", 'echo "gh issue view did not answer within 60 s" >&2\nexit 124\n')
+        stub(root, "git-branch-drop.sh", 'echo "HTTP 503: Service Unavailable" >&2\nexit 1\n')
+        pauses = []
+        with mock.patch.object(db, "RETRY_SLEEP", pauses.append):
+            self.assertEqual(frozenset({1682}), db.owned_issues(str(root)))
+            self.assertEqual([5, 15], pauses, "a 5xx was not read again after each pause")
+            for read, said in ((lambda: db.open_issues(str(root)), "gh-issue-list.sh exited 1: non-200 OK status "
+                                                                   "code: 503"),
+                               (lambda: db.main_red(str(root)), "main-red-open.sh exited 2: HTTP 502")):
+                pauses.clear()
+                with self.subTest(said=said), self.assertRaisesRegex(db.GitHubDown, said):
+                    read()
+                self.assertEqual([5, 15], pauses)
+            pauses.clear()
+            # GitHub's own answer that is no outage, a bound already waited out, and a helper that writes.
+            with self.assertRaises(db.Refusal) as refused:
+                db.issue_body(str(root), 1682)
+            self.assertNotIsInstance(refused.exception, db.GitHubDown)
+            with self.assertRaisesRegex(db.GitHubDown, "did not answer within 60 s"):
+                db.helper(str(root), "gh-issue-state.sh", "o/r", "1")
+            with self.assertRaises(db.Refusal) as refused:
+                db.helper(str(root), "git-branch-drop.sh", "fix/x")
+            self.assertNotIsInstance(refused.exception, db.GitHubDown)
+        self.assertEqual([], pauses, "a read that was no 5xx, or a write, was made again")
 
 
 class OnlyTheOwnersIssuesRun(unittest.TestCase):

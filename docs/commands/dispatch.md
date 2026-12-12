@@ -51,9 +51,11 @@ reported and keeps the branch.
 From step 0 to the report the dispatcher is the list's only writer (spec
 §4), but for a `/deps` night's repair already running when the run opened,
 whose `tasks done` or `back` the night still writes
-(`docs/commands/deps.md`, *Beside /dispatch*), and for the unplaced row a
+(`docs/commands/deps.md`, *Beside /dispatch*), for the unplaced row a
 filing helper adds for an issue another session files, which the run places
-(*Waking*). A night beside the run
+(*Waking*), and for the row a conductor's `tasks sync` moves to, or adds in,
+*Remaining* once a `paused`, `tracking` or `question` label is lifted, which
+the run launches (*Waking*). A night beside the run
 files each new red cause as a `Dependabot red: <cause>` issue and places no
 row, so the run's own placing of rowless issues picks it up. Its row
 depends on `none`: the night gave the cause to this run because it can be
@@ -180,6 +182,43 @@ the batch as it ends any group, finished issues included, and a batch claims
 every file its rows name, so fewer groups are free beside it. Both grow with
 its size, which is why it has a ceiling.
 
+## The low findings batch
+
+A pull request's leftover lows are items of one issue per repository, `Low
+findings batch`, which `gh-issue-batch.sh` fills (`docs/commands/ship.md`,
+*Step 5: the local review*). It is not the *low batch* above, a group of
+several low issues, though both exist for one reason: an executor, its
+worktree, review, CI and merge are too much for a few lines. Placed like any
+low, the issue would have launched at the first free pair with its first item
+in it, and saved nothing (blueprint-harness#1150).
+
+So `board` and `wake` hold a group of that issue alone until it has five open
+items, or one added three days ago, or no other group in *Remaining* is ready;
+the last because an executor with nothing else to do costs the night nothing.
+Five and three are the owner's choice, not a measurement. Another small batch
+is no other work, or two would hold each other. The items and their days are
+read from the issue's text, where the helper ends each item `(added
+<yyyy-mm-dd>)`; an open item with no day, written by hand or before the helper
+dated them, counts as old, so no batch waits unseen. A batch whose text cannot
+be read is held as a small one is. A resumed or approved group is never held,
+its work being done.
+
+Ready means ready, not free: a ready group that waits for a pair or for another
+group's paths is the work a batch must not go ahead of. A batch held this way
+is launched by a later wake of the same night, or left in the backlog with the
+reason, which `board`, the report and `held_back` all name.
+
+The batch takes a group of its own. `board` leaves it out of the `low batch`
+line, and a group that holds any other issue is not held, since that issue is
+ready work. Its executor ticks and closes it (`docs/commands/ship.md`,
+*Draining the low findings batch*). An item another pull request added
+meanwhile leaves it open, a part landed, and the rest is held as any small
+batch is.
+
+The task list counts the open items at the end of the row's *Task* cell. `tasks
+reconcile`, `sync` and a run-less `place` write the count from the issue, so
+between them the cell may be behind; `board` and `wake` read the issue.
+
 ## An issue landed in parts
 
 An issue can be too large for one pull request, so its executor merges a first
@@ -219,8 +258,8 @@ each:
 
 - a group of the run merged with the issue and its result names no part of it,
   or names it as left open too;
-- the result was lost and the merge read from GitHub (*Waking*), so nothing
-  says what landed;
+- the result was lost, or kept no such line, and the merge read from GitHub
+  (*Waking*), so nothing says what landed;
 - the cell the dispatcher gave is missing or holds `OWNER`;
 - a part left no less to do than the part before it, counted in the words of
   each `left:`, or `PARTS_A_NIGHT` merges of the run, six, have left the issue
@@ -357,6 +396,24 @@ text it replaces is kept beside it, and a group already running, or an
 executor may have started on any of them: an edit can widen a running claim
 and never narrow it.
 
+That holds until the executor has its branch, checked out in the worktree
+its launch recorded, which a launch made before the run recorded what its
+text named never has. From then on the group claims what its issues named as
+it launched, the text it started from, which a later edit cannot drop, and
+what it has made its own: what the branch changed against `origin/main`, what
+the worktree holds uncommitted, the Touch set of the body `/pr` wrote there,
+a glob over the whole tree holding every path, and the paths its rows and its
+issues' bodies name as they now read. An issue split into parts kept every
+earlier part's paths in the wide claim, so on 2026-12-11 one executor
+working in one service held two ready groups in two others out of a night
+with five pairs idle (#1137). The narrow claim stays safe because an
+executor asks `dispatch_board.py held` before it edits a path outside it
+(`docs/commands/ship.md`, *Dispatched: the one token /dispatch passes*), and
+`held` reads another executor's uncommitted files and Touch set as `wake`
+does. `board --run` checks a group against the same claims `wake` does,
+the running groups' recorded rows and the *In progress* rows; which free
+group launches first is `wake`'s order, below.
+
 Another session's *In progress* row is left alone and its paths are taken,
 what its branch has changed counting with what its text names (spec §4). That
 can hold a night back; running over another session's half-finished files
@@ -380,7 +437,8 @@ owner's script resumed (*Resume*), or whose pull request the owner approved
 (*An approved pull request*), goes before every other, whatever its
 wave: its work is all but done, and its worktree holds that work, with the
 script's uncommitted edit where it made one there, which only its own
-executor can carry to a merge.
+executor can carry to a merge. After it, and before the heaviest, goes a
+group holding a cause that has turned `main` red again (*A recurring cause*).
 
 ## The berserk token
 
@@ -431,7 +489,9 @@ launch again on the next wake, a refused launch would be refused all night, and
 a row whose PR was closed on purpose would be reopened. Every return gets the
 words, an executor having run or not, since the wake after it must not launch
 that row either; they say where the row has been, and an owner who wants it
-tried again removes them. A plain night's hand-back reads `OWNER` alone, which
+tried again removes them. A launch refused waiting on GitHub is the one return
+that gets neither, since the next wake is meant to launch it (*A GitHub
+outage*). A plain night's hand-back reads `OWNER` alone, which
 is the row the flag is for. `tasks place` writes `OWNER` as the cautious value:
 lifted, whatever opened during the night, or a follow-up an executor filed,
 would launch unread and could feed itself, so a row in `state.json`'s `placed`
@@ -491,9 +551,14 @@ decision the executor already had frees nothing, or the night would relaunch it
 into the same obstacle. Neither the row nor an entry's date can show which came
 first, so `tasks back` and `done` record the decisions each issue held, and a
 conducted `board` prints `unanswered #<n>` with the hand-back's reason for a row
-that has none since. `tasks lift` leaves that row held, and with it one a run
-gave back before it kept that record, unless a decision is dated after the
-run's day. A run whose `state.json` it cannot read could have given back any
+that has none since. For a rest a merge left open the line names the decision
+that left it or the hold on that rest, which the merge's own reason, none or
+`merged with no review round`, does not say, and a row
+nothing the run recorded held gets no line, its `OWNER` being its placement's:
+`no reason recorded` read as an owner wait where it was a night's part limit
+(blueprint-harness#1128). `tasks lift` leaves that row held, and with it one
+a run gave back before it kept that record, unless a decision is dated after
+the run's day. A run whose `state.json` it cannot read could have given back any
 row, so from there it holds every answered row no newer run accounts for, one
 no run ever gave back included. Nor does an entry
 free a row beside a `question` or `paused` label still on the issue: the helper
@@ -665,7 +730,10 @@ filed, then asks `wake` what to launch; the outcome table is the spec's
 §6.4. A hand-back or a stop goes back into its wave marked `OWNER` and is
 not retried (spec §2), but once the owner has run its script (*Resume*) or
 approved its pull request (*An approved pull request*); a crash is relaunched
-once (spec §6.4).
+once (spec §6.4). A group whose executor ended with no reason recorded, no
+verdict and no hand-back script asked the owner nothing, so its rows go back
+as the move took them: marked, they read as an owner wait nobody could answer
+(blueprint-harness#1128). One whose executor still runs is marked as before.
 
 What it places is what `to-place` prints, not what the session works out. The
 rule once said every open issue with no row, but `gh-issue-create.sh` and the
@@ -712,10 +780,16 @@ once, and nothing else from GitHub: another repository's issue is left to
 the wake, and a failed read is a step unread. The watch exits on
 `ready: #<n> …`, the rows an open issue held at an earlier step that nothing
 holds now; a row already free at its first read is no news, since the wake
-that started it held that row for a reason of its own. Each wake records
+that started it held that row for a reason of its own. A lift exits it too,
+a pair free or not: a row moved from *Paused* or *Tracking* to *Remaining*
+after the watch began, by a conductor's `tasks sync` or anyone's, prints on
+`to place:` where the move left it unplaced and on `ready: #<n> …` where it
+kept its group, since a lift made while the night ran otherwise waited under
+*Paused* for the next night (blueprint-harness#1102). Each wake records
 that reason as `held_back` in `state.json`, every ready group it left
 waiting with the group or *In progress* row its paths overlap, its own paths
-unknown, no slot left, or a red `main`, and a conductor's `status` names it
+unknown, no slot left, a red `main`, or a small low findings batch other work
+goes ahead of, and a conductor's `status` names it
 beside the night's ready count.
 
 The exit of another group is no better a moment for it, so `to-place --run`
@@ -735,18 +809,22 @@ valid, and whose worktree meets `/ship` step 0's finished predicate — clean,
 its tip the head of a row `MERGED` into `main` — has nothing a relaunch could
 do but read the merge, so `result` takes it as `merged-claimed`, from GitHub's
 fields and with `verify` still to come, and its `decisions` say the result
-came from there. The rounds it ran went with the file, so a first session goes
-to *Needs a human* as a merge with no review round unless its transcript shows
-a reviewer, and a relaunch reads as one onto a merged PR does (*What an
-executor returns*). A read that fails, or a predicate that does not hold,
-leaves the crash as it was, and so does a sync whose tip is not the head its
-proof bound (*The proof binds*). Run 20261108-071135 relaunched five groups of
-twenty-one: one had merged and written its result to the main checkout's run
-directory rather than its worktree's, which `result` did not read then and
-does now (*What an executor returns*), and four had ended the turn on
-`/commit`'s report, before any merge, which only a relaunch can recover. A turn
-ended there ends a `claude -p` session, which is
-why `/ship --dispatched` says a step's status is not a reply.
+came from there. A file refused for its shape still says what became of the
+group's issues, and its `#<n> part landed` and `#<n> left open` lines are kept
+beside that one: backend's run 20261210-055329 dropped them for two groups
+whose `rounds` took shapes of their own, and `tasks place` held both rests on
+the owner (blueprint-harness#1110). The rounds it ran went with the file, so a
+first session goes to *Needs a human* as a merge with no review round unless
+its transcript shows a reviewer, and a relaunch reads as one onto a merged PR
+does (*What an executor returns*). A read that fails, or a predicate that does
+not hold, leaves the crash as it was, and so does a sync whose tip is not the
+head its proof bound (*The proof binds*). Run 20261108-071135 relaunched five
+groups of twenty-one: one had merged and written its result to the main
+checkout's run directory rather than its worktree's, which `result` did not
+read then and does now (*What an executor returns*), and four had ended the
+turn on `/commit`'s report, before any merge, which only a relaunch can
+recover. A turn ended there ends a `claude -p` session, which is why
+`/ship --dispatched` says a step's status is not a reply.
 
 A relaunch is told what its earlier session left. Night 20261109-205859 lost
 three executors that way again, two of them after a commit and one after
@@ -959,6 +1037,45 @@ A conductor's report gives a night's hangs under that night's line, and the
 conductor sends the owner a Telegram message for each group handed back over
 one, never a question.
 
+## A turn ended with no result
+
+A `claude -p` session ends with its turn, so an executor that closes a step
+with a report, as the owner's rules for a session someone reads have it do,
+ends with no result, and the relaunch costs a session. `/ship` has said so
+since blueprint-harness#378 and executors still did it, so a `Stop` hook,
+`.claude/hooks/result-owed.sh`, holds the turn instead (#1175). It answers
+with a block whose reason names the result file still owed and says to go on
+with the next step, with no table and no apply line, or, where no step is
+left that the session may take, to write the result as `/ship`'s table of
+endings says, since a run that merged can end on a report too, and end.
+
+**It acts only in the executor itself.** `run` starts each one with a
+`--session-id` of its own and names that id in `HARNESS_EXECUTOR_SESSION` and
+the result's path in `HARNESS_RESULT`. `HARNESS_DISPATCHED` would not do: it
+is set for scripts that are no executor, and any `claude` an executor starts
+inherits it. A session without both names, or whose id is another, ends its
+turn as ever.
+
+**A session that will be woken may end its turn.** The hook's input lists the
+background tasks still running and the prompts scheduled, and where either
+list holds one its exit starts the next turn, so a wait on CI costs nothing
+more. A table printed before such a wait is not stopped: it loses nothing.
+
+**It cannot hold a session for good.** Claude Code ends a run of eight blocks,
+but each tool call starts that count again, so the hook counts its own, in the
+temporary directory `run` makes for each launch, and at its `LIMIT` lets the
+turn end. So does anything it cannot read or count. What follows then is what
+followed before it: `result` reads an executor with no result as *Waking*
+says.
+
+That `Stop` hooks fire under `claude -p` is measured, not documented. On
+Claude Code 2.1.346, on 2026-12-12, a headless session's hook ran at each of
+its turns' ends, its input listed a background command while it ran and not
+once it had exited, and a block was followed by another turn in the same
+session. The block's reason is written to the transcript before that stop's
+summary, so *A hung command*'s reading of a final turn never takes a held one
+for it.
+
 ## A red main
 
 An open `main is red` issue stops every dispatched executor at `/ship` step 6,
@@ -1052,6 +1169,53 @@ nothing either, since the dispatcher holds no grant on the helper and a read
 through `dispatch_board.py` would only preview what the night may hold. And
 the signal lags as step 6's does: the issue opens only once the push run has
 finished.
+
+## A recurring cause
+
+A cause that has turned `main` red twice within seven days, or three times in
+all, is an issue of its own titled `A red main's cause recurs: <the cause>`
+(`docs/harness/working-rules.md`, *CI*), and `wake` launches a ready, free group
+holding one before every other but a resumed or approved one (*Ready and
+free*), heavier groups and earlier waves included. Each time it recurs it holds
+a night's every launch at *A red main* above, so removing it frees more than
+any one merge does: the owner asked on 2026-12-11 that causes be removed, not
+only turned green (blueprint-harness#1113). The title is read from the
+issue's live text, and only for an issue `gh-issue-owned.sh` admits, so a
+workflow's issue moves up only under the recorder's own title and a stranger's
+never does. Unlike a red `main`'s fix it launches beside the rest: `main` is
+green while it waits, and holding the night for it would idle the pool for a
+fault that may not come back tonight. A conducted night is ordered the same
+way, and by its own `wake` alone, since a conductor starts a whole night and
+never names its issues (*The conducted token*).
+
+## A GitHub outage
+
+On 2026-12-10 GitHub answered 503 and 504 for several minutes while a
+backend's conducted night launched two groups. Each `launch` read failed, each
+group went `tasks back` as any refused launch does, and its rows came back
+marked `OWNER`, though nothing about them waited on the owner; the conductor
+recorded a decision per issue to free them, and even then the two groups stayed
+`returned` for the rest of the night.
+
+So `dispatch_board.py` tells GitHub's failure from anyone's answer. A helper
+that only reads GitHub, and `main-red-open.sh`, is read again after 5 and then
+15 seconds while GitHub answers 5xx; a read past its bound, which has waited
+already, is not. A read still failing on GitHub's side is *waiting on GitHub*:
+`launch` says so in its refusal and keeps it on the moved group, and the `tasks
+back` the dispatcher owes it returns the rows as the move took them, adds no
+`OWNER` and no `sent back under --berserk`, keeps any hand-back record, and
+leaves the group `pending`, which the next `wake` launches as any ready group.
+A refusal a person answers still returns its rows marked, and every back of a
+group no executor ran keeps the refusal as the group's `reason`, which the
+report and the viewer show. A pending group holds no row, so it keeps no run
+open, and its next move keeps where an earlier back sent it from, which a
+resumed or approved launch checks.
+
+Leaving the group moved for the next resume was the other answer; it is
+rejected for the reason *A red main* rejects it: no `wake` line launches a
+moved group. A helper that writes is never read again, since a 5xx there may
+have written; so a 5xx while the merge label comes off still sends the group
+back on `OWNER`.
 
 ## Issue text stays off the command line
 
@@ -1439,8 +1603,10 @@ label at that launch too, or it would approve what that executor pushes next.
 The issue's timeline keeps who added it and when.
 
 **A launch refused before the label is taken off leaves it**, and that run does
-not name the group again; a later night does. Every check comes before that, and
-three failures after it refuse the launch with a label already gone:
+not name the group again; a later night does. A launch refused waiting on
+GitHub is named again by the same run's next wake (*A GitHub outage*). Every
+check comes before that, and three failures after it refuse the launch with a
+label already gone:
 
 - `gh` takes the label off one issue at a time, so a failure on a labelled
   issue after a group's first leaves the label on the one that failed and on

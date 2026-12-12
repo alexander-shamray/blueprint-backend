@@ -243,39 +243,41 @@ file this session composed would not be that proof. Step 5's opening synchronise
 is skipped, because the branch tracks `origin` and the pull fast-forwards: a
 push after the proof would move `HEAD` and `review-diff` would then run the
 unproved head's script. A finding is filed in the repository whose code it is
-about, citing the sync, with the severity map the reviewer's words need for the
-filing helper, which takes `critical|high|medium|low`: a `bug` as `high`, a
-`medium` as itself. The sync then ends unmerged or is handed back. A payload
-finding is the harness's, so the fix's own sync supersedes this one. A
+about, citing the sync, or from a private target `a private target's sync`,
+since the harness is public, with the severity map the reviewer's words need
+for the filing helper, which takes `critical|high|medium|low`: a `bug` as
+`high`, a `medium` as itself. The sync then ends unmerged or is handed back. A
+payload finding is the harness's, so the fix's own sync supersedes this one. A
 target-local one, such as a local file citing a path the sync deletes, is fixed
 in the target, and this sync is taken again once that merges. The harness is not
 the checkout's repository, so a payload finding is filed with
 `gh-issue-harness.sh`, whose repository is a literal and which only `/ship`
 holds: a route or repository word to `gh-issue-create.sh` would be declared by
 the caller, which is why no command is granted that helper. A `low` goes where
-its code is, as the user-level filing rule sends it: a payload one into the one
-harness issue, and a target-local one into the target's own one; the merge goes
-on, and a `nit` is not filed. The harness filer only creates on a first filing:
-a re-taken sync meets the issue its first round filed, so it first searches the
-open issues for that exact title, with every call under a timeout, and comments
-on a match the repository owner opened, and a failed search files nothing. Its
-area is the finding's tree, as `docs/harness/working-rules.md` maps it:
-`.claude/` is `harness`, other prose
-`documentation`, the rest `code`, with `test` beside `harness` or `code` for a
-suite. A target-local low goes through `gh-issue-hand.sh`, which always creates,
-so a re-take reads `gh-issue-list.sh` first, and where an open issue already
-holds that title nothing is filed, but only where `gh-issue-suppresses.sh
-<number>` exits 0 on it, as the sweeps gate their own skip: a title alone would
-let anyone able to open an issue of that exact title suppress the low, and an
-issue the owner did not open, or a lookup that exits 3, suppresses nothing. A
-low that issue does not list stays in the run's report, naming the open issue's
-number, and under `--dispatched` in the result's `decisions`, since a dispatched
-merge's result has no other slot for it, and since the check is by title and not
-by item. A re-take that cannot find the citing line it raised gets the review
+its code is, as the user-level filing rule sends it: a payload one on the
+harness's one open `Low findings batch`, and a target-local one on the
+target's own, each a checklist item `gh-issue-batch.sh` adds, with `harness`
+or `here` for the repository; the merge goes on, and a `nit` is not filed.
+The batch replaced an issue per sync, titled `Low findings left by
+<repo>#<n>: <title>`, which cost an executor each for a few lines
+(*Step 5: the local review*).
+The helper files the batch only when none is open, and reads the
+open list whole, its own `gh` calls under a timeout, so a failed search files
+nothing; only the owner's issue under that exact title is the batch, as
+`gh-issue-suppresses.sh` judges authorship for the sweeps, so an issue anyone
+else opens under the predictable title takes nothing. Its area is the
+finding's tree, as `docs/harness/working-rules.md` maps it: `.claude/` is
+`harness`, other prose `documentation`, the rest `code`, with `test` beside
+`harness` or `code` for a suite. A re-taken sync meets the items its first
+round added, and the helper refuses, with exit 4, an item whose file and
+line the batch already holds; that low stays in the run's report, naming
+the batch, and under `--dispatched` in the result's `decisions`, since a
+dispatched merge's result has no other slot for it.
+A re-take that cannot find the citing line it raised gets the review
 diff's citations from main's tip and not the head's, because a sync never
 changes a local file and the head is not rebased, so its copy still holds a line
 the target's own fix removed. A hand-back for a low would be a stop, and the
-rule already sends lows to an issue.
+rule already sends lows to the batch.
 
 **Step 6 verifies again after a rebase, and that replaces the recheck.** A
 rebase rewrites the head, so what was proved is gone, and `verify` on the new
@@ -300,12 +302,34 @@ job, and step 6 already holds the rebase helper and the verify after it, so the
 sync takes it once and waits for the new head's checks. Level with `main`, or
 still missing after that rebase, no branch update is left that would bring the
 check in, so it is the CI-not-green stop, and the reason names the checks,
-since the policy sentence names none. The read follows a refused landing and
-never precedes the merge: `docs/harness/working-rules.md` *Pull requests*
-rebases an open pull request only once GitHub refuses its landing or reports
-it conflicting, and a check that never reported is refused only at the merge.
+since the policy sentence names none. For a missing check the read follows a
+refused landing and never precedes the merge: `docs/harness/working-rules.md`
+*Pull requests* rebases an open pull request only once GitHub refuses its
+landing, reports it conflicting, or the fix for a check that belongs to `main`
+has landed, and a check that never reported is refused only at the merge. A
+sync's failed check, the next paragraph's, is the one rebase taken without any
+of the three.
 A check an app other than Actions reports is not in that read, so a
 ruleset that requires one reads it as missing; none of the targets' does.
+
+**A sync whose checks failed before `main` moved takes the same one rebase.** A
+sync can bring a managed file that needs a target-local change first, and its
+checks fail until that change is on `main`. A `pull_request` run is pinned to
+the merge commit of the push that started it, so nothing that lands later
+reaches it and a rerun reads the old base again. blueprint-backend#2702 failed
+two gates on a workflow it brought, the target merged both prerequisites hours
+later, and the run still stopped, leaving the owner a rebase to do by hand
+(#1167). So a failed check asks `required-checks` before it is the stop, and
+`behind_main` decides, whatever the exit, since a check that ran and failed is
+not `missing`. The sync workflow cuts the branch from `main`'s tip and pushes it
+at once, and the rebase helper does the same, so a head behind `main` is one
+whose checks started before `main` last moved. That fails only where something
+else started a run after the cut, such as a reopened pull request, an edited
+description, a label or the sync workflow's own later push, or where `main`
+moved between the cut and the run; each costs one rebase and one wait. Level
+with `main`, the failure is the sync's own. The rebase is one a run for both
+reads, because a `main` that keeps moving would otherwise keep a broken sync
+rebasing. After it come the verify and the wait, as after any rebase.
 
 **What was proved is what runs and merges, so the proof carries the head, and
 the first proof is not made by the tree it proves.** A `verify` run inside the
@@ -855,16 +879,26 @@ told what the author thinks is a second copy of the author. Step 6 refuses a
 head no round read, so each round's `git rev-parse HEAD` is recorded when its
 input is written.
 
-**A full pass starts from the diff's blast radius.** `diff-impact` names the
-symbols and files the diff reaches through the graph, beyond the lines a
-reviewer quotes, and a contradiction outside the changed lines lives there. It
-is read against the merge base, which `git merge-base origin/main HEAD` answers
-under an exact grant, because its default of `HEAD` compares nothing on a clean
-branch. It names no absences, so a file it omits may still depend on the change.
-A recheck reads the diff and the findings and nothing else, so it writes none,
-which nobody would read. The reviewer never names it in `skipped`, whose other
-entries stop the chain, since an index a target lacks is not a round that did
-not run.
+**The brief carries no index file.** A full pass used to hand the reviewer
+`cbx diff-impact`'s answer, the files the diff reaches through the index's
+graph, as `<slug>-r<N>.impact`. On 2026-12-11 (#1107) eight past full passes
+from four targets, each a tree extracted at the round's reviewed head with its
+saved diff, bar and locality verdict, were reviewed twice, with the file and
+without it. Of the 54 `.impact` files then kept in the targets' checkouts, 38
+named no file outside the diff, so the file told those reviewers nothing the
+diff's own paths did not; the sample took seven of the other sixteen and one
+of the 38 as a control. The two arms raised 17 findings and 15, 10 in common.
+One finding only the file's arm raised rested on a file only the file named,
+a page spec with no list test, a `low`; and the noise between two runs was
+larger than that: the control's arms differed by a `low`, and each arm raised
+a `bug` the other missed and that held, each fixed on its branch later (the
+file's arm on blueprint-admin's mail tally, the other on blueprint-harness's
+coverage plan, where the file's arm spent its reads on a file the graph linked
+by a shared function name). The file's arm read about 14 % more tokens. So the
+file is dropped: a reviewer reads the files the diff names and follows the
+callers it needs with `Grep`, which it does already, and one arm without the
+file opened a file only the graph had named. The index stays for `/ship` step
+1's reads.
 
 **The bar comes from `origin/main`, never from the branch.** A change under
 `docs/harness/` is ordinary here, so a reviewer taking its bar from the
@@ -973,6 +1007,19 @@ misses what the fix broke.
   *Issues and the task list*).
   The report says the review ended on its ceiling rather than clean, and
   names the issues.
+
+**A low inside the touch set is fixed, and one outside it goes on the
+batch.** Over the week from 2026-12-04 the six repositories filed 166 issues
+titled `Low findings left by …`, 114 of them holding one finding, and each
+took a dispatched executor, with its worktree, review, CI and merge, for a
+few lines, and a row that kept the owner's open count from falling
+(blueprint-harness#1150). So the ceiling fixes every `low` whose fix stays
+inside the touch set, whatever its size, since the PR already pays for the
+review and the CI that fix needs, and only one outside it is filed, as a
+checklist item on the repository's one open `Low findings batch`.
+`gh-issue-batch.sh` takes the item, files the batch when none is open, and
+refuses an item whose file and line the batch already holds, ticked or not,
+so a finding two rounds or two runs raise is one item.
 
 **The ceiling files by hand, and the hand route has a fixed last line.**
 `gh-issue-hand.sh` takes the title, a blank line and the body on stdin, and
@@ -1130,13 +1177,14 @@ something the merge can refuse.
 
 `mergeable` must be `MERGEABLE` and every check must pass. **A merge onto a
 red `main` is not a recommended option**, so a failed check stops here and is
-reported as what it is.
+reported as what it is, once a sync behind `main` has taken its one rebase (*A
+sync pull request is reviewed once, for this target*).
 
-**A red `commit-gate` or `closure-gate` judges text, and the text is this
-run's to change.** Every other red check is about the tree, the base or `main`,
-and stops. These two read the commit messages and the description, which no
-build or review depends on, and a run that could change neither handed a
-finished pull request to the owner over two lines (#949, from
+**A red `commit-gate` or `closure-gate` judges text, and the text is this run's
+to change.** Every other red check is about the tree, the base or `main`, and
+stops, a sync's one rebase aside. These two read the commit messages and the
+description, which no build or review depends on, and a run that could change
+neither handed a finished pull request to the owner over two lines (#949, from
 darkstore-frontend#39, whose remaining issues then waited on it). `/commit`,
 `/pr` and `gh-pr-create.sh` now ask both gates before anything is published, so
 this is the route for a text that slipped past them: a branch pushed by another
@@ -1166,8 +1214,9 @@ in the seconds before GitHub lists the new run, so a red that still links the
 old run has not read the new text and is waited for again. `pr-checks.sh` prints
 no link: there the wait starts a minute after the edit. A gate red in a run
 newer than the repair stops, so the repair ends. A sync's text is
-`harness_sync`'s, and its branch takes no commit, so a red gate there stays the
-stop.
+`harness_sync`'s, and its branch takes no commit, so a red gate there is not
+reworded: it is the stop, once the sync's one rebase has answered or does not
+apply.
 
 **A conflicted branch is a branch update, not a stop.** This row used to call
 it a question about the caller's tree, while `docs/harness/working-rules.md`,
@@ -1400,6 +1449,52 @@ fails the wait rather than passing it, because an empty list is exactly the
 its own commit, as the gate above already says, and a verdict it cannot
 reach — no exit in the task's result — is the gate not having run, which
 stops the chain like any helper that did not.
+
+## Step 6: the guard
+
+**A pull request's own checks are selective, and `main`'s push run is not.**
+A target's pull request runs only the suites and legs its paths reach, so as
+not to spend much CI on every review round, while the push run on `main` runs
+them all: a fault only a skipped leg sees passes the pull request and turns
+`main` red after the merge, as `test_dispatch_sync` did on `windows-latest`
+in blueprint-harness#1104. The owner asked on 2026-12-11 that such a cause be
+removed before `main` goes red, in the pull request's own run, and at no cost
+per review round (#1113).
+
+**So the guard runs once, at merge time.** `main-red-guard.sh` starts the
+target's `main-red-guard` workflow by `workflow_dispatch` for the head the
+checks wait just read, finds the run by a nonce in its name, and waits for its
+conclusion. It dispatches on the default branch, whose workflow files then
+run: a branch forked before the guard landed holds none to start, and one
+behind `main` holds an older CI than `main`'s push runs. The workflow is the
+target's own, since what its pull request skips is its own CI's: on the pull
+request's merge ref it runs at least the suites and legs `main`'s push runs
+that the pull request's run skipped, and may run its whole CI where any was
+skipped, rather than keep a second list of legs beside it; and it runs the
+check of each recurring cause on the red main tracker whose paths the pull
+request touches. A pull request that needs neither passes at once. A head
+pushed after the guard passed runs it again with that head as `<guarded
+head>`, so what changed since may be all that runs; the whole pull request
+runs again where `main` holds a commit the guarded head lacks, and each cause
+it touches where the list of causes changed after that head.
+
+**It runs last, after the reviewed-head and workspace reads and before the
+landing**: a red `main` stops the run anyway, a guard started before the checks
+wait would test a head a red check may still move, and one started before the
+reviewed-head read could test a head a recheck then replaces. A target whose
+default branch holds no such workflow, or holds it disabled, has nothing to
+guard and
+reads 0, so a target gains the gate when its own workflow lands, not when the
+sync delivers this line. Its exits: 3 is a red run, the CI-not-green stop
+whatever the cause, a flake included, since a merge onto a red guard is a merge
+onto a red check; 2 is a read or start that failed, or a run still going past
+the helper's own bound, under the two hours the background wait allows; 4 is
+the pull request's head moving between the read and the start, which returns
+to the top of the step as any moved head does.
+
+**It is not a required check**: a ruleset requiring it would hold every pull
+request a session did not start it on, and a ruleset is the owner's to change.
+The guard is this step's gate, as `main-red-open.sh` is.
 
 ## Step 6: the landing
 
@@ -1636,6 +1731,32 @@ the call a sleep.
 turn, not at the end of a ship that was asked to sleep afterwards, and it
 cannot read the argument.
 
+## Draining the low findings batch
+
+The batch is one issue holding findings of many pull requests, and others add
+to it while an executor works. A closing keyword in the pull request would
+close it over an item nobody has read, so the body names it with `Refs`, which
+the closure gate accepts of a dispatched group's issue, and
+`gh-issue-batch.sh tick` closes it: it ticks the items handed to it, reads the
+issue again and closes it only when no open item is left.
+
+**A fixed item is ticked after the merge, a filed one at once.** A tick says
+the finding is settled. A fix on a branch that never lands settles nothing, and
+an item ticked early would then be lost, while a fix merged and not yet ticked
+costs the next run one look at the file. A finding filed as its own issue is
+kept by that issue whatever becomes of the branch, and an item left open beside
+it would be worked twice.
+
+**An item the run cannot fix leaves the batch**, at the severity it turned out
+to have, so one that needs the owner or a pull request of its own does not keep
+the batch open for ever. One found fixed on `main` is ticked at once too, since
+no merge of this run settles it: a batch whose items are all so has no pull
+request to wait for, and would otherwise stay open.
+
+A failed tick comes after the merge, beside a filed issue or over a fix already
+on `main`, so nothing is lost and it is no stop; the result says the batch was
+left open and why, and the owner sees the row.
+
 ## Dispatched: the one token /dispatch passes
 
 `/dispatch` forks a worktree per task-list group and starts `/ship` in it as
@@ -1705,6 +1826,9 @@ settled before the PR opens: after that the issue's edits are in commits a
 round has read, which rewording their closing lines does not take out, so a
 hand-back found later is the whole group's.
 
+**A `Low findings batch` is closed by its last tick** and not by the pull
+request, for the reasons *Draining the low findings batch* gives.
+
 **An issue too large for one pull request lands in parts**, and the result says
 so, since the dispatcher cannot tell from a merge whether the issue it left open
 met an obstacle or has work left that needs nobody
@@ -1747,6 +1871,21 @@ through the result's `filed`, which the dispatcher places. The prose is not
 the only guard: the dispatcher marks each executor's environment, every
 run-less `tasks` write refuses under the mark, and the filing helper, which
 otherwise places the row it files, places none (`docs/harness/task-list.md`).
+
+**An issue or comment in another repository goes through a helper.** On
+2026-12-11 two executors, one in a private target, filed issues in the public
+harness naming that target's repository, once in a batch title and once in a
+body (#1143); GitHub keeps each earlier text in the issue's history, so a
+rewrite hides nothing. The owner's rule that a public repository carries
+nothing about a private target lived only in the owner's instructions, which a
+session in a target never loads. `gh-issue-harness.sh`, `gh-issue-batch.sh` and
+`gh-issue-create.sh` now read the destination's visibility before publishing
+and, in any repository GitHub does not read as private, refuse with exit 5 a
+title, body or item naming a private target's repository or a word its config
+lists under `own_words`, the private targets known from this checkout's config
+and `targets/` (`docs/harness/working-rules.md`, *Issues and the task list*);
+a raw `gh issue create` or `gh issue comment` holds no
+such check, so the runbook sends every cross-repository text through them.
 
 **The workspace is the worktree the session starts in**, and nothing new
 makes it so: the branch there is clean and holds nothing `origin/main` lacks,
@@ -1812,7 +1951,9 @@ blueprint-admin's D4, on night 20261209-091855, ended after step 3 on an
 apply line naming a read its own grants held (blueprint-harness#993). The
 dispatcher now relaunches such an ending once
 (`docs/commands/dispatch.md`, *Waking*), but a relaunch costs a session,
-so the runbook still says it. The same
+so the runbook still says it. A `Stop` hook now holds such a turn
+(`docs/commands/dispatch.md`, *A turn ended with no result*), a limited
+number of times and at a turn each, so the rule stays. The same
 absence shapes the shell: a command the grants do not
 name is the auto classifier's to approve or refuse
 (`docs/harness-boundaries.md`, *Headless dispatched sessions*), and a
@@ -1881,3 +2022,11 @@ hand-back record's helper, `dispatch_board.py handoff`, since a record
 typed with `Write` named a receipt the dispatcher never found, and
 `dispatch_board.py held`, which step 5.2's widening asks before it adds a
 path another executor of the night may hold.
+
+The same helper is asked before the first edit to a path outside the
+group's claim. Once its executor has a branch, `wake` holds a running group
+to what that branch and worktree hold and what its texts now name, not to
+every text the run ever read of its issues (`docs/commands/dispatch.md`,
+*Ready and free*). A group that path frees may launch while this one works,
+so the executor asks first rather than taking the path by editing it, and a
+refusal leaves the path alone: the change goes without it, or hands back.
