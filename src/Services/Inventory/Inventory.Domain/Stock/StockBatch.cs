@@ -18,4 +18,7 @@ public sealed record StockBatch(
     public const string NoBatch = "";
 
     public const int MaxBatchCodeLength = 64;
+
+    /// <summary>Far above any shelf, so a product's sum over many batches still fits its column.</summary>
+    public const decimal MaxOnHand = 1_000_000_000m;
 }

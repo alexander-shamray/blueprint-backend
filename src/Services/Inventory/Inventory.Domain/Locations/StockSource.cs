@@ -6,6 +6,6 @@ public enum StockSource
     /// <summary>The platform: a person counts it by hand and fulfilment lowers it.</summary>
     Local,
 
-    /// <summary>Another system, whose import sets it and no hand count; fulfilment still lowers it (ADR-321).</summary>
+    /// <summary>Another system, whose import alone sets it and settles a line (ADR-332).</summary>
     External
 }

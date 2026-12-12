@@ -38,6 +38,7 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
         Names(WriteEndpointRule.Writes(Endpoints)).ShouldBe(
             [
                 "CreateLocation",
+                "ImportStock",
                 "ReinstateReservation",
                 "ReleaseReservation",
                 "RenameLocation",

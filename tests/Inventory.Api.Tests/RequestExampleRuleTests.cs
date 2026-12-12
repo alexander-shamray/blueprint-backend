@@ -32,6 +32,7 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
         Names(RequestExampleRule.Bodied(Endpoints)).ShouldBe(
             [
                 "CreateLocation",
+                "ImportStock",
                 "ReinstateReservation",
                 "RenameLocation",
                 "RerankLocation",
@@ -65,7 +66,9 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
             request =>
             {
                 request.Headers.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
-                request.Headers.Add(TestAuthHandler.PermissionsHeader, InventoryPermissions.Admin);
+                request.Headers.Add(
+                    TestAuthHandler.PermissionsHeader,
+                    $"{InventoryPermissions.Admin} {InventoryPermissions.Import}");
             },
             TimeSpan.FromSeconds(5),
             TestContext.Current.CancellationToken);

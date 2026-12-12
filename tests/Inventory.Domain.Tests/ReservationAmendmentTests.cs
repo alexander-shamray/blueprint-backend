@@ -81,6 +81,21 @@ public class ReservationAmendmentTests
     }
 
     [Fact]
+    public void Wanted_puts_a_new_product_settled_where_the_order_is_settled()
+    {
+        Reservation reservation = Reservation.Rehydrate(
+            OrderId.New(),
+            ReservationStatus.Reserved,
+            [new(A, 2, Here, Settled: true), new(B, 1, There)]);
+
+        IReadOnlyList<ReservationLine> wanted = reservation.Wanted([new(A, 1), new(C, 0.25m)]);
+
+        wanted.ShouldBe(
+            [new(A, 1, Here, Settled: true), new(B, 1, There), new(C, 0.25m, Here, Settled: true)],
+            "no later read settles the order there again (ADR-332)");
+    }
+
+    [Fact]
     public void Wanted_leaves_out_a_product_the_reservation_lacks_when_it_is_named_at_zero()
     {
         Reservation reservation = Held();

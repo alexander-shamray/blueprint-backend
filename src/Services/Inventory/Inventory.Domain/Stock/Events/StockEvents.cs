@@ -10,3 +10,9 @@ public sealed record StockLevelChangedDomainEvent(
     LocationId LocationId,
     decimal LocationAvailable,
     DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <summary>An import left a location selling less than it has committed; Local lane only (ADR-332).</summary>
+public sealed record ImportShortfallDomainEvent(
+    ProductId ProductId,
+    LocationId LocationId,
+    DateTimeOffset OccurredAt) : IDomainEvent;

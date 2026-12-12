@@ -1,4 +1,5 @@
 using Common.Application;
+using Inventory.Application.Reservations;
 using Inventory.Domain.Locations;
 
 namespace Inventory.Application.Locations.SetStockSource;
@@ -8,7 +9,7 @@ namespace Inventory.Application.Locations.SetStockSource;
 /// settlement rule to the other; a repeat changes nothing (ADR-321).
 /// </summary>
 /// <remarks>The row version refuses a save that an enable or another change overtook (§7.3).</remarks>
-public sealed class SetStockSourceHandler(ILocationRepository locations)
+public sealed class SetStockSourceHandler(ILocationRepository locations, IStockLedger ledger)
     : ICommandHandler<SetStockSourceCommand, Result>
 {
     public async Task<Result> HandleAsync(SetStockSourceCommand command, CancellationToken ct)
@@ -29,6 +30,7 @@ public sealed class SetStockSourceHandler(ILocationRepository locations)
         if (await locations.HasOpenLinesAsync(location.Id, ct))
             return Result.Failure(LocationErrors.Committed);
 
+        await ledger.CloseAsync(location.Id, ct);
         location.ChangeStockSource(source);
 
         return Result.Success();
