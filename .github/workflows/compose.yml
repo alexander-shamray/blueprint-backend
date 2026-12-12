@@ -209,6 +209,58 @@ jobs:
         if: always()
         run: docker compose -f "$MODEL" down -v
 
+  # The stack a sibling's CI starts (§14.1, ADR-331): this change's model on the images `main` already publishes. The
+  # smoke above builds every host from the same tree as the model, so it cannot meet a model its images do not know.
+  published:
+    name: smoke (published images)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODEL: deploy/compose/docker-compose.yml
+      BLUEPRINT_REGISTRY: ghcr.io/${{ github.repository }}
+      BLUEPRINT_TAG: main
+      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No sign-in, as a consumer needs none. Built here: a service with no `image:`, which is published nowhere, and
+      # an image the model did not name before this change, which has no `main` tag yet.
+      - name: Pull the published images and build the rest
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE"
+          config=$(docker compose -f "$MODEL" config --format json)
+          services=$(jq -r '.services | to_entries[] |
+            "\(.key) \(if .value.build then .value.image // "unnamed" else "pulled" end)"' <<< "$config")
+          pull=() build=() published=0
+          while read -r service image; do
+            name=${image##*/}
+            if [ "$image" = pulled ]; then
+              pull+=("$service")
+            elif [ "$image" != unnamed ] && git grep -qF "/${name%:*}:" "$BASE" -- deploy/compose/services; then
+              pull+=("$service")
+              published=$((published + 1))
+            else
+              build+=("$service")
+            fi
+          done <<< "$services"
+          echo "published: $published; built here: ${build[*]}"
+          [ "$published" -gt 0 ] || { echo "::error::no service of $MODEL runs a published image"; exit 1; }
+          docker compose -f "$MODEL" pull --quiet "${pull[@]}"
+          [ "${#build[@]}" -eq 0 ] || docker compose -f "$MODEL" build "${build[@]}"
+
+      - name: Start and wait for healthy
+        run: docker compose -f "$MODEL" up -d --wait --no-build
+
+      - name: Show state on failure
+        if: failure()
+        run: docker compose -f "$MODEL" ps -a && docker compose -f "$MODEL" logs --tail 50
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f "$MODEL" down -v
+
   # The smoke's builds again, writing each service's layers to the cache. Its
   # own job, on main alone: the smoke checks out a pull request's branch, so it
   # may hold no write grant (ADR-197), and main's layers are what a pull
