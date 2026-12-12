@@ -89,6 +89,45 @@ internal static class OrderEvents
             ErasedUnder = []
         };
 
+    /// <summary>The order's one line taken down to two, for the buyer to agree to.</summary>
+    public static OrderAmendmentProposed Proposed(Guid order, Guid proposal, DateTimeOffset at) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = at,
+            OrderId = order,
+            ProposalId = proposal,
+            TotalAmount = 39.98m,
+            HeldAmount = AuthorisationAmount,
+            Currency = Currency,
+            ExpiresAt = at.AddMinutes(5),
+            Lines = [new ProposedLine(Guid.CreateVersion7(), Lamp, "C62", 3, 2, 19.99m, null)]
+        };
+
+    public static OrderAmendmentAccepted ProposalAccepted(Guid order, Guid proposal, DateTimeOffset at) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = at,
+            OrderId = order,
+            ProposalId = proposal,
+            TotalAmount = 39.98m,
+            Currency = Currency
+        };
+
+    public static OrderAmendmentClosed ProposalClosed(Guid order, Guid proposal, DateTimeOffset at) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = at,
+            OrderId = order,
+            ProposalId = proposal,
+            Outcome = "expired"
+        };
+
     public static OrderCancelled Cancelled(
         Guid order,
         Guid customer,

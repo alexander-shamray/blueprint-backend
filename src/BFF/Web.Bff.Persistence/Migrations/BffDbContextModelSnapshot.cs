@@ -124,6 +124,43 @@ namespace Web.Bff.Persistence.Migrations
                     b.ToTable("OrderLines", "bff");
                 });
 
+            modelBuilder.Entity("Web.Bff.Persistence.OrderProposalRow", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Lines")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("ProposedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<decimal?>("TotalAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.HasKey("OrderId", "ProposalId");
+
+                    b.ToTable("OrderProposals", "bff", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderProposals_Proposed", "([ProposedAt] IS NULL AND [ExpiresAt] IS NULL AND [Currency] IS NULL AND [TotalAmount] IS NULL AND [Lines] IS NULL) OR ([ProposedAt] IS NOT NULL AND [ExpiresAt] IS NOT NULL AND [Currency] IS NOT NULL AND [TotalAmount] IS NOT NULL AND [Lines] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Web.Bff.Persistence.OrderRefundRow", b =>
                 {
                     b.Property<Guid>("OrderId")
@@ -398,6 +435,15 @@ namespace Web.Bff.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Web.Bff.Persistence.OrderLineRow", b =>
+                {
+                    b.HasOne("Web.Bff.Persistence.OrderRow", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Web.Bff.Persistence.OrderProposalRow", b =>
                 {
                     b.HasOne("Web.Bff.Persistence.OrderRow", null)
                         .WithMany()

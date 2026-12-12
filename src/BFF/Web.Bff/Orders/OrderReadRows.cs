@@ -70,3 +70,33 @@ public sealed record OrderLineReadRow
 
     public string? ProductName { get; init; }
 }
+
+/// <summary>One line an open proposal would change, carrying the proposal's own facts beside it (ADR-335).</summary>
+public sealed record OrderProposalReadRow
+{
+    public Guid ProposalId { get; init; }
+
+    public required string Currency { get; init; }
+
+    public decimal TotalAmount { get; init; }
+
+    public DateTimeOffset ProposedAt { get; init; }
+
+    public DateTimeOffset ExpiresAt { get; init; }
+
+    public int LineNumber { get; init; }
+
+    public Guid ProductId { get; init; }
+
+    public string? Unit { get; init; }
+
+    public decimal CurrentQuantity { get; init; }
+
+    public decimal Quantity { get; init; }
+
+    public decimal UnitPrice { get; init; }
+
+    public Guid? ReplacesProductId { get; init; }
+
+    public string? ProductName { get; init; }
+}

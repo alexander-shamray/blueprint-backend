@@ -21,7 +21,10 @@ public static class OrderView
             row.AsOf);
     }
 
-    public static OrderDetail Detail(OrderReadRow row, IReadOnlyList<OrderLineReadRow> lines)
+    public static OrderDetail Detail(
+        OrderReadRow row,
+        IReadOnlyList<OrderLineReadRow> lines,
+        IReadOnlyList<OrderProposalReadRow> proposal)
     {
         string status = StatusOf(row);
 
@@ -49,7 +52,8 @@ public static class OrderView
             ShipmentOf(row),
             ActionOf(row, status),
             row.AuthorisationAmount is { } authorisation ? new Money(authorisation, row.Currency!) : null,
-            row.PackedAt);
+            row.PackedAt,
+            ProposalOf(proposal));
     }
 
     /// <summary><c>Order.Cancel</c>'s rule from a projection that lags it: a hint, not an authority (§10.7).</summary>
@@ -100,6 +104,27 @@ public static class OrderView
         row.PaymentActionKind is null || row.AuthorisedAt is not null || status != BuyerStatuses.Placed
             ? null
             : new PaymentActionFacts(row.PaymentActionKind, row.PaymentActionExpiresAt!.Value);
+
+    private static ProposalFacts? ProposalOf(IReadOnlyList<OrderProposalReadRow> lines) =>
+        lines.Count == 0
+            ? null
+            : new ProposalFacts(
+                lines[0].ProposalId,
+                new Money(lines[0].TotalAmount, lines[0].Currency),
+                lines[0].ProposedAt,
+                lines[0].ExpiresAt,
+                [
+                    .. lines.OrderBy(l => l.LineNumber).Select(l =>
+                        new ProposalLine(
+                            l.ProductId,
+                            l.ProductName,
+                            l.Unit,
+                            l.CurrentQuantity,
+                            l.Quantity,
+                            new Money(l.UnitPrice, l.Currency),
+                            new Money(LineAmount.Of(l.UnitPrice, l.Quantity, l.Currency), l.Currency),
+                            l.ReplacesProductId))
+                ]);
 
     private static ShipmentFacts? ShipmentOf(OrderReadRow row) =>
         (row.DispatchedAt ?? row.DeliveredAt) is null

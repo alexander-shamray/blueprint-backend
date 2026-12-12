@@ -98,6 +98,7 @@ public sealed class ReplayCommandTests
     {
         Replay.Queue.ShouldBe(Web.Bff.Messaging.DependencyInjection.EventsQueue);
         Replay.PackingsQueue.ShouldBe(Web.Bff.Messaging.DependencyInjection.PackingsQueue);
-        Replay.Queues.ShouldBe([Replay.Queue, Replay.PackingsQueue]);
+        Replay.AmendmentsQueue.ShouldBe(Web.Bff.Messaging.DependencyInjection.AmendmentsQueue);
+        Replay.Queues.ShouldBe([Replay.Queue, Replay.PackingsQueue, Replay.AmendmentsQueue]);
     }
 }

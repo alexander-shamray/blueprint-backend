@@ -17,6 +17,9 @@ public sealed class BffDbContext(DbContextOptions<BffDbContext> options) : DbCon
     /// <summary>Each refund of an order, which the order's refunded amount is the sum of (ADR-258).</summary>
     public DbSet<OrderRefundRow> OrderRefunds => Set<OrderRefundRow>();
 
+    /// <summary>Each amendment put to an order's customer (ADR-335).</summary>
+    public DbSet<OrderProposalRow> OrderProposals => Set<OrderProposalRow>();
+
     /// <summary>The product names Catalog published.</summary>
     public DbSet<ProductRow> Products => Set<ProductRow>();
 

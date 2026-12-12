@@ -68,7 +68,8 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         OUTER APPLY ({LocalisedName}) n;
         """;
 
-    /// <summary>The row and its lines, each filtered on id and customer, so another's order reads as none.</summary>
+    /// <summary>The row, its lines and its open proposal, each filtered on id and customer, so another's order reads
+    /// as none.</summary>
     /// <remarks>What <c>Columns</c> leaves out is the detail's alone, so <c>IX_Orders_Owned</c> needs none of it
     /// (ADR-248, ADR-329).</remarks>
     private const string DetailSql =
@@ -88,6 +89,35 @@ public sealed class OrderReader(IDbConnectionFactory connections)
             ON p.ProductId = l.ProductId
         OUTER APPLY ({LocalisedName}) n
         WHERE l.OrderId = @OrderId;
+
+        -- Ordering holds one open at a time (ADR-335); TOP answers the moment a second arrived before the first's end.
+        WITH Latest AS (
+            SELECT TOP (1) op.ProposalId, op.Currency, op.TotalAmount, op.Lines, op.ProposedAt, op.ExpiresAt
+            FROM bff.OrderProposals op
+            INNER JOIN bff.Orders o
+                ON o.OrderId = op.OrderId
+                AND o.CustomerId = @CustomerId
+            WHERE op.OrderId = @OrderId
+                AND op.ProposedAt IS NOT NULL
+                AND op.ClosedAt IS NULL
+            ORDER BY op.ProposedAt DESC, op.ProposalId
+        )
+        SELECT latest.ProposalId, latest.Currency, latest.TotalAmount, latest.ProposedAt, latest.ExpiresAt,
+            l.LineNumber, l.ProductId, l.Unit, l.CurrentQuantity, l.Quantity, l.UnitPrice, l.ReplacesProductId,
+            ProductName = COALESCE(n.Name, p.Name)
+        FROM Latest latest
+        CROSS APPLY OPENJSON(latest.Lines)
+            WITH (
+                LineNumber int '$.LineNumber',
+                ProductId uniqueidentifier '$.ProductId',
+                Unit nvarchar(3) '$.Unit',
+                CurrentQuantity decimal(19, 3) '$.CurrentQuantity',
+                Quantity decimal(19, 3) '$.Quantity',
+                UnitPrice decimal(19, 4) '$.UnitPrice',
+                ReplacesProductId uniqueidentifier '$.ReplacesProductId') AS l
+        LEFT JOIN bff.Products p
+            ON p.ProductId = l.ProductId
+        OUTER APPLY ({LocalisedName}) n;
         """;
 
     /// <summary>What a stream asks each interval (ADR-108): one key read, and the detail only when this
@@ -153,10 +183,11 @@ public sealed class OrderReader(IDbConnectionFactory connections)
 
         OrderReadRow? row = await grid.ReadSingleOrDefaultAsync<OrderReadRow>();
         List<OrderLineReadRow> lines = (await grid.ReadAsync<OrderLineReadRow>()).AsList();
+        List<OrderProposalReadRow> proposal = (await grid.ReadAsync<OrderProposalReadRow>()).AsList();
 
         return row is null
             ? Result.Failure<OrderDetail>(OrderReadErrors.NotFound)
-            : Result.Success(OrderView.Detail(row, lines));
+            : Result.Success(OrderView.Detail(row, lines, proposal));
     }
 
     /// <summary>The row's <c>AsOf</c> alone, filtered on id and customer; null for none, as <see cref="FindAsync"/>

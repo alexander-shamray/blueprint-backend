@@ -33,6 +33,9 @@ public sealed class OrderViewTests
         ProductName = name
     };
 
+    private static OrderDetail Detail(OrderReadRow row, IReadOnlyList<OrderLineReadRow> lines) =>
+        OrderView.Detail(row, lines, proposal: []);
+
     [Fact]
     public void A_placed_order_carries_its_total_its_lines_and_the_server_s_line_total()
     {
@@ -137,7 +140,7 @@ public sealed class OrderViewTests
     [Fact]
     public void The_detail_adds_quantity_and_unit_price_per_line()
     {
-        OrderLineDetail line = OrderView.Detail(Placed(), [Line()]).Lines.ShouldHaveSingleItem();
+        OrderLineDetail line = Detail(Placed(), [Line()]).Lines.ShouldHaveSingleItem();
 
         line.Quantity.ShouldBe(3);
         line.UnitPrice.ShouldBe(new Money(19.99m, "GBP"));
@@ -152,8 +155,7 @@ public sealed class OrderViewTests
         int? expected)
     {
         // ADR-329: the release before kept no ordered quantity, and an amendment then replaced the only copy.
-        OrderLineDetail line = OrderView
-            .Detail(Placed() with { Revision = revision }, [Line()])
+        OrderLineDetail line = Detail(Placed() with { Revision = revision }, [Line()])
             .Lines.ShouldHaveSingleItem();
 
         line.OrderedQuantity.ShouldBe(expected);
@@ -162,12 +164,12 @@ public sealed class OrderViewTests
 
     [Fact]
     public void An_order_placed_before_the_column_has_no_authorisation_amount() =>
-        OrderView.Detail(Placed(), [Line()]).AuthorisationAmount.ShouldBeNull();
+        Detail(Placed(), [Line()]).AuthorisationAmount.ShouldBeNull();
 
     [Fact]
     public void The_detail_has_no_payment_and_no_shipment_until_their_events()
     {
-        OrderDetail order = OrderView.Detail(Placed(), [Line()]);
+        OrderDetail order = Detail(Placed(), [Line()]);
 
         order.Payment.ShouldBeNull();
         order.Shipment.ShouldBeNull();
@@ -176,7 +178,7 @@ public sealed class OrderViewTests
     [Fact]
     public void An_authorisation_is_labelled_with_the_payment_events_own_currency()
     {
-        OrderDetail order = OrderView.Detail(
+        OrderDetail order = Detail(
             Placed() with { AuthorisedAt = At.AddSeconds(5), AuthorisedAmount = 59.97m, PaymentCurrency = "GBP" },
             [Line()]);
 
@@ -186,7 +188,7 @@ public sealed class OrderViewTests
     [Fact]
     public void A_refund_that_beat_its_authorisation_shows_the_refund_half_alone()
     {
-        OrderDetail order = OrderView.Detail(
+        OrderDetail order = Detail(
             Placed() with { RefundedAt = At.AddDays(1), RefundedAmount = 59.97m, PaymentCurrency = "GBP" },
             [Line()]);
 
@@ -197,7 +199,7 @@ public sealed class OrderViewTests
     [Fact]
     public void A_placed_order_whose_payment_waits_on_its_customer_carries_the_action()
     {
-        OrderDetail order = OrderView.Detail(
+        OrderDetail order = Detail(
             Placed() with { PaymentActionKind = "redirect", PaymentActionExpiresAt = At.AddMinutes(15) },
             [Line()]);
 
@@ -208,7 +210,7 @@ public sealed class OrderViewTests
     [Fact]
     public void An_authorised_payment_has_no_action_left()
     {
-        OrderDetail order = OrderView.Detail(
+        OrderDetail order = Detail(
             Placed() with
             {
                 PaymentActionKind = "redirect",
@@ -233,7 +235,7 @@ public sealed class OrderViewTests
             ? waiting with { ConfirmedAt = At.AddMinutes(3) }
             : waiting with { CancelledAt = At.AddMinutes(3), CancelOutcome = BuyerStatuses.Declined };
 
-        OrderDetail order = OrderView.Detail(row, [Line()]);
+        OrderDetail order = Detail(row, [Line()]);
 
         order.Status.ShouldBe(status);
         order.PaymentAction.ShouldBeNull("the order's own status says what became of the payment");
@@ -242,7 +244,7 @@ public sealed class OrderViewTests
     [Fact]
     public void A_despatch_gives_the_shipment_its_tracking_number()
     {
-        OrderDetail order = OrderView.Detail(
+        OrderDetail order = Detail(
             Placed() with { DispatchedAt = At.AddDays(1), TrackingNumber = "SIM-4F2A9C" },
             [Line()]);
 
@@ -254,7 +256,7 @@ public sealed class OrderViewTests
     public void A_despatch_whose_number_was_not_stored_still_has_its_shipment()
     {
         // The projection's handler drops a tracking number wider than its column and still records the despatch.
-        OrderDetail order = OrderView.Detail(Placed() with { DispatchedAt = At.AddDays(1) }, [Line()]);
+        OrderDetail order = Detail(Placed() with { DispatchedAt = At.AddDays(1) }, [Line()]);
 
         order.Shipment.ShouldBe(new ShipmentFacts(TrackingNumber: null, At.AddDays(1), DeliveredAt: null));
     }

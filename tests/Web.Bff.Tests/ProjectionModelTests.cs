@@ -24,6 +24,7 @@ public sealed class ProjectionModelTests
                 "bff.ErasedOrders",
                 "bff.InboxMessages",
                 "bff.OrderLines",
+                "bff.OrderProposals",
                 "bff.OrderRefunds",
                 "bff.Orders",
                 "bff.PersonalDataErasures",

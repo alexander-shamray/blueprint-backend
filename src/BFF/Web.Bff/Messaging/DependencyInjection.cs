@@ -32,6 +32,10 @@ public static class DependencyInjection
     /// <summary>ADR-329's packings, on an endpoint no earlier release listens on, as the renames are.</summary>
     public const string PackingsQueue = "bff-packing-events";
 
+    /// <summary>ADR-335's proposals and their ends, on an endpoint no earlier release listens on, as the packings
+    /// are.</summary>
+    public const string AmendmentsQueue = "bff-amendment-events";
+
     /// <summary>ADR-177's partitions, well past the endpoint's concurrency, so two orders seldom share one.</summary>
     public const int OrderPartitions = 256;
 
@@ -63,6 +67,9 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<OrderConfirmed>>();
             x.AddConsumer<IntegrationEventConsumer<OrderAmended>>();
             x.AddConsumer<IntegrationEventConsumer<OrderPacked>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderAmendmentProposed>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderAmendmentAccepted>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderAmendmentClosed>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentAuthorised>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentActionRequired>>();
@@ -159,6 +166,25 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderPacked>>(context);
+                    });
+
+                cfg.ReceiveEndpoint(
+                    AmendmentsQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(r =>
+                        {
+                            // As on the events queue: a fraction too fine stays one on every attempt (ADR-282).
+                            r.Ignore<ContractMappingException>();
+
+                            RetryPolicy.Standard(r);
+                        });
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentProposed>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentAccepted>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentClosed>>(context);
                     });
 
                 cfg.ReceiveEndpoint(
