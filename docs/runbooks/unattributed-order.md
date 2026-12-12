@@ -84,8 +84,9 @@ ORDER BY FirstSeenAt;
 
 `FirstSeenAt` is the BFF's clock when the row was created, which is what the
 gauge measures from. The non-null columns say which events have arrived, a
-`Revision` being an `OrderAmended`'s, and where all are null a proposal's event
-made the row; none of them can say whose order it is.
+`Revision` being an `OrderAmended`'s, and where all are null a
+`PaymentActionRequired`, a `PaymentCaptured` or a proposal's event made the row;
+none of them can say whose order it is.
 
 ## Where the Ordering event is
 
