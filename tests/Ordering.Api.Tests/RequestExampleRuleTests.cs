@@ -29,7 +29,7 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
     public void The_rule_above_is_looking_at_the_bodies_this_host_binds()
     {
         // The floor: an offender list is as green over an empty selection.
-        Names(RequestExampleRule.Bodied(Endpoints)).ShouldBe(["CancelOrder", "PlaceOrder"]);
+        Names(RequestExampleRule.Bodied(Endpoints)).ShouldBe(["AmendOrder", "CancelOrder", "PlaceOrder"]);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
                 request.Headers.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
                 request.Headers.Add(
                     TestAuthHandler.PermissionsHeader,
-                    $"{OrderingPermissions.Write} {OrderingPermissions.Cancel}");
+                    $"{OrderingPermissions.Write} {OrderingPermissions.Cancel} {OrderingPermissions.Fulfil}");
             },
             TimeSpan.FromSeconds(5),
             TestContext.Current.CancellationToken);

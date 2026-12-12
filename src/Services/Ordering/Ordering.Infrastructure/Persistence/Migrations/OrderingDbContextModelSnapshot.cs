@@ -414,6 +414,14 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(19,4)")
                         .HasColumnName("HeldAmount");
 
+                    b.Property<DateTimeOffset?>("_packingClaimedAt")
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("PackingClaimedAt");
+
+                    b.Property<Guid?>("_packingClaimedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("PackingClaimedBy");
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "ShippingAddress", "Ordering.Domain.Orders.Order.ShippingAddress#Address", b1 =>
                         {
                             b1.IsRequired();
@@ -498,8 +506,13 @@ namespace Ordering.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CustomerId");
 
+                    b.HasIndex(new[] { "PlacedAt", "Id" }, "IX_Orders_PackingQueue")
+                        .HasFilter("[Status] = N'Confirmed'");
+
                     b.ToTable("Orders", "ordering", t =>
                         {
+                            t.HasCheckConstraint("CK_Orders_PackingClaim", "([PackingClaimedBy] IS NULL AND [PackingClaimedAt] IS NULL) OR ([PackingClaimedBy] IS NOT NULL AND [PackingClaimedAt] IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_Orders_ShipToCoordinates", "([ShipToLatitude] IS NULL AND [ShipToLongitude] IS NULL) OR ([ShipToLatitude] IS NOT NULL AND [ShipToLongitude] IS NOT NULL)");
                         });
                 });
