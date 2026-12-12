@@ -22,7 +22,7 @@ public static class ReplayCommand
         {
             await error.WriteLineAsync(
                 $"Usage: bff-replay [{ResetFlag}]. Without it the replay repairs over the projection; with it " +
-                "the order rows and both queues' inbox rows go first (tools/bff-replay/README.md).");
+                "the order rows and its queues' inbox rows go first (tools/bff-replay/README.md).");
             return Refused;
         }
 
