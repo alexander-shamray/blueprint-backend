@@ -69,15 +69,17 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         """;
 
     /// <summary>The row and its lines, each filtered on id and customer, so another's order reads as none.</summary>
-    /// <remarks>The action is the detail's alone, so <c>IX_Orders_Owned</c> needs neither column (ADR-248).</remarks>
+    /// <remarks>What <c>Columns</c> leaves out is the detail's alone, so <c>IX_Orders_Owned</c> needs none of it
+    /// (ADR-248, ADR-329).</remarks>
     private const string DetailSql =
         $"""
-        SELECT {Columns}, o.PaymentActionKind, o.PaymentActionExpiresAt
+        SELECT {Columns}, o.PaymentActionKind, o.PaymentActionExpiresAt, o.AuthorisationAmount, o.PackedAt, o.Revision
         FROM bff.Orders o
         WHERE o.OrderId = @OrderId
             AND o.CustomerId = @CustomerId;
 
-        SELECT l.OrderId, l.LineNumber, l.ProductId, l.Quantity, l.UnitPrice, ProductName = COALESCE(n.Name, p.Name)
+        SELECT l.OrderId, l.LineNumber, l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice,
+            ProductName = COALESCE(n.Name, p.Name)
         FROM bff.OrderLines l
         INNER JOIN bff.Orders o
             ON o.OrderId = l.OrderId

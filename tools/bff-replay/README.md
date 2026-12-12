@@ -1,8 +1,10 @@
 # bff-replay
 
-ADR-051's rebuild for the BFF's order projection. It sends the eleven events
-`bff-order-events` binds to that queue, from the only place a delivered
-event still exists: its publisher's outbox.
+ADR-051's rebuild for the BFF's order projection. It sends each event
+`bff-order-events` or `bff-packing-events` binds to the queue that binds it,
+from the only place a delivered event still exists: its publisher's outbox.
+The second carries `OrderPacked` alone
+([ADR-329](../../docs/backend-architecture/adr/ADR-329-the-buyers-order-detail-shows-what-was-ordered-the-unit-the-amount-to-authorise-and-when-it-was-packed-2488.md)).
 
 ## What it can restore, and what it cannot
 
@@ -27,9 +29,9 @@ So, in order of preference:
    deleted. This is the answer to a gap: an order stuck as unattributed, a
    missing despatch.
 2. **Rebuild** — run with `--reset`. The projection's order rows, their lines
-   and the queue's inbox rows are deleted in one transaction, then the window
-   is replayed. This is the answer to a projection that is *wrong*, not one
-   that is incomplete, and it costs every order older than the window.
+   and the two queues' inbox rows are deleted in one transaction, then the
+   window is replayed. This is the answer to a projection that is *wrong*, not
+   one that is incomplete, and it costs every order older than the window.
 3. **Restore** — when what is wrong is older than the window, restore the
    BFF's database instead.
 
@@ -95,7 +97,7 @@ dotnet run --project tools/bff-replay            # repair
 dotnet run --project tools/bff-replay -- --reset # rebuild
 ```
 
-A repair need not wait for `bff-order-events` to drain: an event still queued
+A repair need not wait for either queue to drain: an event still queued
 was processed before the run began but not yet handled, so it is sent again,
 and whichever copy arrives second the inbox drops as a duplicate.
 
@@ -119,11 +121,11 @@ A replay records each event's delivery lag as the time since its
 for `Web.Bff`, and a repair that applies events can too; the alert is the
 replay's, not a fault.
 
-An event still waiting on `bff-order-events` when the BFF was scaled to zero,
+An event still waiting on either queue when the BFF was scaled to zero,
 or processed after that but before the run's cutoff, is sent twice: the live
 copy is applied on resume, and the inbox drops whichever copy arrives second.
 A dropped duplicate is consumed rather than parked, so nothing reaches
-`bff-order-events_skipped` and there is nothing to purge; a message that does
+a `_skipped` queue and there is nothing to purge; a message that does
 park there is one the queue binds no consumer for, and
 [`skipped-queue.md`](../../docs/runbooks/skipped-queue.md) is its runbook.
 
@@ -134,11 +136,11 @@ events' own order rather than the order the BFF first saw them in. A cursor
 a client held from before the reset points earlier than every re-stamped row,
 so it reads an empty last page; the client has to start again from the first.
 
-The BFF is the queue's only consumer, so the replayed events wait on
-`bff-order-events` until it is back. When the run has finished, resume the
-BFF, then watch the queue's depth fall to zero — the broker's own view of
-`bff-order-events`, the depth `QueueBacklogGrowing` alerts on — and trust
-the projection only once it has.
+The BFF is each queue's only consumer, so the replayed events wait there
+until it is back. When the run has finished, resume the BFF, then watch both
+queues' depths fall to zero — the broker's own view, the depth
+`QueueBacklogGrowing` alerts on — and trust the projection only once they
+have.
 
 Before it deletes or sends anything it opens the BFF's database and all
 four outboxes and waits for the broker to answer, so an unreachable
@@ -150,7 +152,7 @@ name from before a rename ([§9.4](../../docs/backend-architecture/09-messaging.
 is one it cannot select or send. Before anything is deleted it reads every
 name the window's rows carry; a name the contracts do not carry stops a
 `--reset` and names the publisher, the name and the row count. The tool
-cannot tell whether such a name was one of the eleven, so a retired contract
+cannot tell whether such a name was an event it replays, so a retired contract
 version (§9.2) stops a reset as a rename does, and for the same reason: the
 reset could delete facts the replay cannot resend. A repair deletes nothing,
 so it runs and prints the same names as not replayed. The refusal lifts when
@@ -177,7 +179,7 @@ rows it left unsent because the inbox had handled them.
   contract's exchange.
 - It sends no unprocessed row: those are still the publisher's dispatcher's,
   and reach the queue that way.
-- It sends nothing outside ADR-051's eleven, whatever else the outboxes hold.
+- It sends nothing outside ADR-051's events, whatever else the outboxes hold.
 - It is not built into an image. It runs where an operator can reach the six
   connections, and its suite is the BFF's, because the proof that it works is
   the BFF's own consumers rebuilding the projection they built the first time.

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BffReplay;
 using Common.Contracts.Ordering.V1;
 using Common.TestSupport;
 using MassTransit;
@@ -40,7 +41,7 @@ public sealed class BffOrderEventsTests(BffServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
-    public async Task The_narrow_account_binds_every_event_in_the_bff_row_to_the_queue()
+    public async Task The_narrow_account_binds_every_event_in_the_bff_row_to_one_of_the_projection_s_queues()
     {
         // Healthy first, since an endpoint declares its bindings as it starts, and a refused bind never starts.
         BusHealthStatus health = await fixture.Factory.Services
@@ -49,12 +50,19 @@ public sealed class BffOrderEventsTests(BffServiceFixture fixture) : IAsyncLifet
         health.ShouldBe(BusHealthStatus.Healthy, "a refused exchange.bind closes the channel and the endpoint with it");
 
         string[] bound = await fixture.BindingsAsync(MessagingRegistration.EventsQueue);
+        string[] packings = await fixture.BindingsAsync(MessagingRegistration.PackingsQueue);
 
         foreach (Type consumed in MessagingRegistrationTests.Consumed)
         {
             string exchange = $"{consumed.Namespace}:{consumed.Name}";
-            bound.ShouldContain(exchange, $"{exchange} is in the BFF's Consumes cell and is not bound");
+            string queue = ReplayedEvents.QueueOf(consumed);
+            (queue == MessagingRegistration.PackingsQueue ? packings : bound)
+                .ShouldContain(exchange, $"{exchange} is in the BFF's Consumes cell and is not bound to {queue}");
         }
+
+        bound.ShouldNotContain(
+            "Common.Contracts.Ordering.V2:OrderPacked",
+            "an earlier release's replicas read that queue and would skip it (ADR-283)");
     }
 
     [Fact]
