@@ -23,6 +23,10 @@ public sealed class Reservation : AggregateRoot<OrderId>
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public IReadOnlyList<ReservationLine> Lines => _lines.AsReadOnly();
+
+    /// <summary>The lines the ledger may still move: a settled one's sale is in its figures (ADR-332).</summary>
+    public IReadOnlyList<ReservationLine> OpenLines => [.. _lines.Where(l => !l.Settled)];
+
     public IReadOnlyList<ProductId> UnavailableProductIds => _unavailable.AsReadOnly();
     public DateTimeOffset? DespatchedUnreservedAt { get; private set; }
 
@@ -110,12 +114,19 @@ public sealed class Reservation : AggregateRoot<OrderId>
     }
 
     /// <summary>Reaches <see cref="ReservationStatus.Fulfilled"/>; no §3.2 event describes despatch.</summary>
-    public void Fulfil(DateTimeOffset now)
+    /// <param name="settled">The lines whose commitment the despatch ended, those at a local location.</param>
+    public void Fulfil(IReadOnlyList<ReservationLine> settled, DateTimeOffset now)
     {
         if (Status == ReservationStatus.Fulfilled)
             return;
         if (Status != ReservationStatus.Reserved)
             throw new DomainException("Only a held reservation can be fulfilled.");
+
+        foreach (ReservationLine line in settled)
+        {
+            int at = _lines.FindIndex(l => l.ProductId == line.ProductId);
+            _lines[at] = _lines[at] with { Settled = true };
+        }
 
         Status = ReservationStatus.Fulfilled;
         UpdatedAt = now;
@@ -147,7 +158,8 @@ public sealed class Reservation : AggregateRoot<OrderId>
             throw new DomainException("Only a held reservation is amended.");
 
         // A new product goes where the stock already picked for this order is, so one rule places it every time.
-        LocationId? home = _lines.OrderBy(l => l.ProductId.Value).First().LocationId;
+        // Where that stock's sale is settled the new product's is too: one read settles the order there (ADR-332).
+        ReservationLine home = _lines.OrderBy(l => l.ProductId.Value).First();
         Dictionary<ProductId, decimal> quantities = amended.ToDictionary(l => l.ProductId, l => l.Quantity);
 
         List<ReservationLine> wanted =
@@ -159,7 +171,7 @@ public sealed class Reservation : AggregateRoot<OrderId>
         wanted.AddRange(
             amended
                 .Where(l => l.Quantity > 0 && _lines.All(held => held.ProductId != l.ProductId))
-                .Select(l => new ReservationLine(l.ProductId, l.Quantity, home)));
+                .Select(l => new ReservationLine(l.ProductId, l.Quantity, home.LocationId, home.Settled)));
         return wanted;
     }
 

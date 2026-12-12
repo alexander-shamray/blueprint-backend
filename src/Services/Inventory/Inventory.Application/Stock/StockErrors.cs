@@ -17,4 +17,8 @@ public static class StockErrors
     // An external location's figure is its import's, and a count by hand would be overwritten (ADR-321).
     public static readonly Error CountedElsewhere =
         Error.Rule("stock.counted_elsewhere", "The location's stock is counted by another system, not by hand.");
+
+    // The same rule from the other side: a local location's figure is the platform's own (ADR-332).
+    public static readonly Error CountedHere =
+        Error.Rule("stock.counted_here", "The location's stock is counted on the platform, so no import sets it.");
 }

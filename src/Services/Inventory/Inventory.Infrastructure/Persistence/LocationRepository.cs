@@ -69,6 +69,7 @@ internal sealed class LocationRepository(InventoryDbContext db) : ILocationRepos
                             INNER JOIN inventory.Reservations r
                                 ON r.OrderId = rl.OrderId
                         WHERE rl.LocationId = {id.Value}
+                            AND rl.Settled = 0
                             AND r.Status = {nameof(ReservationStatus.Reserved)}
                     ) THEN 1
                     ELSE 0

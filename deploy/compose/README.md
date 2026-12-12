@@ -262,7 +262,8 @@ already uses for `admin/admin` and the broker's service accounts:
 §11.4's ownership check, and the 404 that hides another customer's order stays
 demonstrable only while no shipped login can bypass it. `orders:personal-data`
 is grantable and held by nobody too, so the staff order list below names no
-buyer until somebody is granted it. `privacy:erase` is held
+buyer until somebody is granted it. `inventory:import` is grantable and held by
+nobody because it is a service's and not a person's. `privacy:erase` is held
 by `privacy` alone and not by `demo`, because it destroys a customer's records
 and a login that can do it is a decision and not a default.
 

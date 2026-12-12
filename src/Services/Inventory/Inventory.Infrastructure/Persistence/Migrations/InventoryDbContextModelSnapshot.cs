@@ -291,6 +291,11 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                                 .HasPrecision(19, 3)
                                 .HasColumnType("decimal(19,3)");
 
+                            b1.Property<bool>("Settled")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("bit")
+                                .HasDefaultValue(false);
+
                             b1.HasKey("OrderId", "ProductId");
 
                             b1.ToTable("ReservationLines", "inventory");
@@ -346,6 +351,17 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                                 .HasPrecision(19, 3)
                                 .HasColumnType("decimal(19,3)");
 
+                            b1.Property<decimal>("Shortfall")
+                                .ValueGeneratedOnAdd()
+                                .HasPrecision(19, 3)
+                                .HasColumnType("decimal(19,3)")
+                                .HasDefaultValue(0m);
+
+                            b1.Property<bool>("ShortfallCounted")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("bit")
+                                .HasDefaultValue(false);
+
                             b1.HasKey("ProductId", "LocationId");
 
                             b1.ToTable("LocationStocks", "inventory");
@@ -375,6 +391,9 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                             b1.Property<DateTimeOffset?>("SellableUntil")
                                 .HasColumnType("datetimeoffset(7)");
+
+                            b1.Property<Guid?>("SnapshotId")
+                                .HasColumnType("uniqueidentifier");
 
                             b1.HasKey("ProductId", "LocationId", "BatchCode");
 

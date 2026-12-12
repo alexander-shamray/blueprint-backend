@@ -21,6 +21,35 @@ public sealed record MoveOutcome(
 /// <param name="Filled">Whether the sweep stopped at its bound, so more may have passed than it wrote.</param>
 public sealed record SweepOutcome(IReadOnlyList<ReservedLevel> Levels, bool Filled);
 
+/// <summary>One page of an external location's figures (ADR-332).</summary>
+/// <param name="SnapshotId">The read a snapshot's page belongs to, stamped on its rows; absent for changes.</param>
+/// <param name="End">Present on a read's final page alone.</param>
+public sealed record ImportPage(
+    LocationId Location,
+    Guid? SnapshotId,
+    IReadOnlyList<ImportedBatch> Batches,
+    ImportEnd? End);
+
+/// <summary>What a batch's row is set to.</summary>
+public sealed record ImportedBatch(
+    ProductId ProductId,
+    string BatchCode,
+    decimal OnHand,
+    DateTimeOffset? Expiry,
+    DateTimeOffset? SellableUntil);
+
+/// <param name="Settled">The orders whose sale the read's figures count.</param>
+/// <param name="AsOf">When the figures were read at their source.</param>
+public sealed record ImportEnd(IReadOnlyList<OrderId> Settled, DateTimeOffset AsOf);
+
+/// <param name="Source">Who counts the location, null when there is none; only an external one was written.</param>
+/// <param name="Levels">Each product's level that moved, or that the location had never had a figure in.</param>
+/// <param name="Shortfalls">Each product newly sold short of what the location has committed.</param>
+public sealed record ImportOutcome(
+    StockSource? Source,
+    IReadOnlyList<ReservedLevel> Levels,
+    IReadOnlyList<ProductId> Shortfalls);
+
 /// <summary>
 /// §7.3's statements, each under its product's <c>StockItems</c> row lock, taken in ProductId order; a location's hold
 /// or flag write comes before any of them (ADR-321).
@@ -46,10 +75,17 @@ public interface IStockLedger
         CancellationToken ct);
 
     /// <summary>
-    /// Ends each held line's commitment and lowers on hand at its location by as much, earliest-expiring sellable
-    /// batch first; a short commitment is a ledger fault, not a business outcome.
+    /// Ends the commitment of each line at a local location and lowers on hand there by as much, earliest-expiring
+    /// sellable batch first; a short commitment is a ledger fault, not a business outcome.
     /// </summary>
-    Task FulfilAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct);
+    /// <returns>The lines it settled: one at an external location waits for its import (ADR-332).</returns>
+    Task<IReadOnlyList<ReservationLine>> FulfilAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct);
+
+    /// <summary>
+    /// Marks settled every fulfilled line at a location with nothing open, so that no import settles one fulfilled
+    /// before the mark was kept (ADR-332); called as the location's source changes.
+    /// </summary>
+    Task CloseAsync(LocationId location, CancellationToken ct);
 
     /// <summary>Sets the count of stock with no batch at the location, and the level after.</summary>
     /// <returns>Null, writing nothing, when the location would sell less than it has committed.</returns>
@@ -78,4 +114,10 @@ public interface IStockLedger
     /// </summary>
     /// <returns>Null, writing nothing, when another transaction is sweeping.</returns>
     Task<SweepOutcome?> SweepExpiredAsync(int limit, CancellationToken ct);
+
+    /// <summary>
+    /// Sets each batch at an external location to what the page says, even below what is committed, and on a read's
+    /// final page settles its orders there, zeroes what a snapshot did not name and confirms the figures (ADR-332).
+    /// </summary>
+    Task<ImportOutcome> ImportAsync(ImportPage page, CancellationToken ct);
 }

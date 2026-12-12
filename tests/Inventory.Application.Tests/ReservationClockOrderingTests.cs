@@ -172,7 +172,12 @@ public sealed class ReservationClockOrderingTests
             return Task.FromResult(new MoveOutcome(wanted, [], []));
         }
 
-        public Task FulfilAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct) => Task.CompletedTask;
+        public Task<IReadOnlyList<ReservationLine>> FulfilAsync(
+            IReadOnlyList<ReservationLine> lines,
+            CancellationToken ct) =>
+            Task.FromResult(lines);
+
+        public Task CloseAsync(LocationId location, CancellationToken ct) => Task.CompletedTask;
 
         public Task<ReservedLevel?> SetOnHandAsync(
             LocationId location,
@@ -192,5 +197,8 @@ public sealed class ReservationClockOrderingTests
 
         public Task<SweepOutcome?> SweepExpiredAsync(int limit, CancellationToken ct) =>
             Task.FromResult<SweepOutcome?>(new SweepOutcome([], Filled: false));
+
+        public Task<ImportOutcome> ImportAsync(ImportPage page, CancellationToken ct) =>
+            Task.FromResult(new ImportOutcome(StockSource.External, [], []));
     }
 }
