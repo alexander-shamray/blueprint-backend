@@ -82,8 +82,8 @@ public interface IStockLedger
     Task<IReadOnlyList<ReservationLine>> FulfilAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct);
 
     /// <summary>
-    /// Marks settled every fulfilled line at a location with nothing open, so that no import settles one fulfilled
-    /// before the mark was kept (ADR-332); called as the location's source changes.
+    /// Marks settled every fulfilled line at a location with nothing open, as its source changes, so that no import
+    /// settles one a replica of the release before the mark fulfilled (ADR-332).
     /// </summary>
     Task CloseAsync(LocationId location, CancellationToken ct);
 
