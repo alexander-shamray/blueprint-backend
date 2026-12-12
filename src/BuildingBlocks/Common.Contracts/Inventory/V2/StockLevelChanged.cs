@@ -12,4 +12,10 @@ public sealed record StockLevelChanged : IIntegrationEvent
     public required Guid ProductId { get; init; }
 
     public required decimal QuantityAvailable { get; init; }
+
+    /// <summary>Where the figure moved; absent on one published before it was carried (ADR-332).</summary>
+    public Guid? LocationId { get; init; }
+
+    /// <summary>That location's part of the quantity, nothing while it is disabled.</summary>
+    public decimal? LocationAvailable { get; init; }
 }

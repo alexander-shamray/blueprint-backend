@@ -42,7 +42,9 @@ internal sealed class InventoryContracts : ContractContext
             CorrelationId = Correlation,
             OccurredAt = Occurred,
             ProductId = Product,
-            QuantityAvailable = 17.125m
+            QuantityAvailable = 17.125m,
+            LocationId = Location,
+            LocationAvailable = 4.5m
         },
         [typeof(ReserveStock)] = () =>
             new ReserveStock(Order, [new StockLine(Product, 1.25m) { LocationId = Location }]),
@@ -57,10 +59,12 @@ internal sealed class InventoryContracts : ContractContext
 
     public override string[] AdditiveMembers =>
     [
-        // Absent means the line takes the default allocation, and on an event, published before lines were carried
-        // (ADR-328).
+        // Absent means the line takes the default allocation, and on an event, published before the member was
+        // (ADR-328, ADR-332).
         "Common.Contracts.Inventory.V2.StockLine.LocationId",
-        "Common.Contracts.Inventory.V1.StockReserved.Lines"
+        "Common.Contracts.Inventory.V1.StockReserved.Lines",
+        "Common.Contracts.Inventory.V2.StockLevelChanged.LocationId",
+        "Common.Contracts.Inventory.V2.StockLevelChanged.LocationAvailable"
     ];
 
     public override (Type Contract, string Member)[] ApprovedCommandMembers =>

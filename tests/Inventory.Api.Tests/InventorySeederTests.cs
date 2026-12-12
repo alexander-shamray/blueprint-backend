@@ -73,6 +73,8 @@ public class InventorySeederTests(ServiceFixture fixture)
             changed.OccurredAt.ShouldBe(item.UpdatedAt);
             row.OccurredAt.ShouldBe(item.UpdatedAt);
             changed.QuantityAvailable.ShouldBe(item.Available);
+            changed.LocationId.ShouldBe(StockRows.FirstLocation);
+            changed.LocationAvailable.ShouldBe(item.Available);
         }
     }
 

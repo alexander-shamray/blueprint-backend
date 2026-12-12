@@ -1,4 +1,5 @@
 using Common.Domain;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 using Inventory.Domain.Stock.Events;
@@ -18,13 +19,17 @@ public class StockItemTests
         ProductId product = ProductId.New();
         StockItem item = StockItem.Rehydrate(product, available: 3, updatedAt: Now);
 
-        item.Announce(new ReservedLevel(product, 7, Now.AddTicks(5)));
+        LocationId location = LocationId.New();
+
+        item.Announce(new ReservedLevel(product, 7, location, 3, Now.AddTicks(5)));
 
         StockLevelChangedDomainEvent raised = item.DomainEvents
             .ShouldHaveSingleItem()
             .ShouldBeOfType<StockLevelChangedDomainEvent>();
         raised.ProductId.ShouldBe(product);
         raised.Available.ShouldBe(7);
+        raised.LocationId.ShouldBe(location);
+        raised.LocationAvailable.ShouldBe(3);
         raised.OccurredAt.ShouldBe(Now.AddTicks(5), "the stamp orders the product's events, not a clock read here");
     }
 
@@ -34,7 +39,7 @@ public class StockItemTests
         StockItem item = StockItem.Rehydrate(ProductId.New(), available: 0, updatedAt: Now);
 
         DomainException thrown = Should.Throw<DomainException>(() =>
-            item.Announce(new ReservedLevel(ProductId.New(), 1, Now)));
+            item.Announce(new ReservedLevel(ProductId.New(), 1, LocationId.New(), 1, Now)));
 
         thrown.Message.ShouldBe("A level is announced by its own product's stock.");
         item.DomainEvents.ShouldBeEmpty();

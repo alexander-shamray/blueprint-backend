@@ -225,7 +225,15 @@ public sealed class Reservation : AggregateRoot<OrderId>
     {
         // No clock: a product's events are ordered against the row the ledger stamped (§7.3).
         foreach (ReservedLevel level in levels)
-            Raise(new StockLevelChangedDomainEvent(level.ProductId, level.Available, level.UpdatedAt));
+        {
+            Raise(
+                new StockLevelChangedDomainEvent(
+                    level.ProductId,
+                    level.Available,
+                    level.LocationId,
+                    level.LocationAvailable,
+                    level.UpdatedAt));
+        }
     }
 
     // A held line is given back and fulfilled at its location, so one with none could be neither (ADR-318).

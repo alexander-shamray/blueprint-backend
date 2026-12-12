@@ -1,4 +1,5 @@
 using Common.Domain;
+using Inventory.Domain.Locations;
 
 namespace Inventory.Domain.Stock.Events;
 
@@ -6,4 +7,6 @@ namespace Inventory.Domain.Stock.Events;
 public sealed record StockLevelChangedDomainEvent(
     ProductId ProductId,
     decimal Available,
+    LocationId LocationId,
+    decimal LocationAvailable,
     DateTimeOffset OccurredAt) : IDomainEvent;

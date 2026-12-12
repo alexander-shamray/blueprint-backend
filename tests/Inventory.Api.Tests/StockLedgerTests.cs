@@ -404,7 +404,10 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
             l.SetOnHandAsync(new LocationId(shut), new ProductId(a), 6, TestContext.Current.CancellationToken));
 
         level.ShouldNotBeNull().Available.ShouldBe(2);
+        level.LocationId.ShouldBe(new LocationId(shut));
+        level.LocationAvailable.ShouldBe(0, "a location's part of the level is nothing while it is disabled");
         enabled.ShouldNotBeNull().Available.ShouldBe(8);
+        enabled.LocationAvailable.ShouldBe(6);
         enabled.UpdatedAt.ShouldBeGreaterThan(level.UpdatedAt);
     }
 
@@ -581,6 +584,23 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
         (await Available(passed)).ShouldBe(0);
         (await Available(later)).ShouldBe(2, "a batch still sellable is not swept");
         second.ShouldNotBeNull().Levels.ShouldBeEmpty("the first sweep went past that instant");
+    }
+
+    [Fact]
+    public async Task A_sweep_answers_a_level_for_each_location_a_batch_of_the_product_passed_at()
+    {
+        var a = Guid.CreateVersion7();
+        Guid second = await LocationAsync("SECOND", rank: 1);
+        await Seed(a, 4);
+        await SeedPassed(a, 3, DateTimeOffset.UtcNow.AddMinutes(-2));
+        await SeedPassed(a, 2, DateTimeOffset.UtcNow.AddMinutes(-1), second);
+
+        SweepOutcome? outcome =
+            await InTransaction(l => l.SweepExpiredAsync(10, TestContext.Current.CancellationToken));
+
+        outcome.ShouldNotBeNull().Levels
+            .Select(l => (l.LocationId, l.Available, l.LocationAvailable))
+            .ShouldBe([(First, 4m, 4m), (new LocationId(second), 4m, 0m)], ignoreOrder: true);
     }
 
     [Fact]

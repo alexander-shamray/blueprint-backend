@@ -24,7 +24,7 @@ public class ReservationAmendmentTests
         Reservation reservation = Reservation.Reserve(
             OrderId.New(),
             [new(B, 1, There), new(A, 2, Here)],
-            [new(A, 8, Now), new(B, 0, Now)],
+            [new(A, 8, Here, 8, Now), new(B, 0, There, 0, Now)],
             Now);
         reservation.ClearDomainEvents();
         return reservation;
@@ -98,7 +98,7 @@ public class ReservationAmendmentTests
     {
         Reservation reservation = Held();
 
-        reservation.Amend(1, [new(A, 0, Here), new(B, 1, There)], [], [new(A, 10, Now.AddTicks(1))], Now);
+        reservation.Amend(1, [new(A, 0, Here), new(B, 1, There)], [], [new(A, 10, Here, 10, Now.AddTicks(1))], Now);
 
         reservation.Lines.ShouldBe([new(B, 1, There), new(A, 0, Here)], ignoreOrder: true);
         reservation.Shortfalls.ShouldBeEmpty();
@@ -117,7 +117,7 @@ public class ReservationAmendmentTests
             1,
             [new(A, 2.5m, Here), new(B, 1, There)],
             [new(A, 0.75m, Here)],
-            [new(A, 0, Now.AddTicks(1))],
+            [new(A, 0, Here, 0, Now.AddTicks(1))],
             Now);
 
         reservation.Shortfalls.ShouldBe([new ReservationShortfall(1, A, 0.75m)]);

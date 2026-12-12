@@ -183,10 +183,14 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
 
     private static readonly string LevelSql =
         $"""
-        UPDATE inventory.StockItems
+        UPDATE i
         SET Available = {StockArithmetic.Available("@ProductId")}, UpdatedAt = {Stamp}
-        OUTPUT inserted.Available, inserted.UpdatedAt
-        WHERE ProductId = @ProductId;
+        OUTPUT inserted.Available, p.LocationAvailable, inserted.UpdatedAt
+        FROM inventory.StockItems i
+            CROSS APPLY (
+                SELECT LocationAvailable = {StockArithmetic.AvailableAt("@ProductId", "@LocationId")}
+            ) p
+        WHERE i.ProductId = @ProductId;
         """;
 
     // The sweep's application lock, held to the commit: a second replica's sweep gives up at once rather than queue.
@@ -216,7 +220,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
     // batch nobody wrote; no product lock is held yet, so the wait cannot close a cycle (ADR-321).
     private const string PassedSql =
         """
-        SELECT TOP (@Limit) WITH TIES b.ProductId, b.SellableUntil
+        SELECT TOP (@Limit) WITH TIES b.ProductId, b.LocationId, b.SellableUntil
         FROM inventory.StockBatches b WITH (READCOMMITTEDLOCK)
             INNER JOIN inventory.Locations l WITH (READCOMMITTEDLOCK)
                 ON l.Id = b.LocationId
@@ -236,6 +240,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
     private sealed record LevelRow
     {
         public decimal Available { get; init; }
+        public decimal LocationAvailable { get; init; }
         public DateTimeOffset UpdatedAt { get; init; }
     }
 
@@ -248,6 +253,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
     private sealed record PassedBatch
     {
         public Guid ProductId { get; init; }
+        public Guid LocationId { get; init; }
         public DateTimeOffset SellableUntil { get; init; }
     }
 
@@ -284,11 +290,11 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
             return new LedgerOutcome([], [], unavailable);
         }
 
-        List<ReservedLevel> levels = [];
-        foreach (ReservationLine line in ordered)
-            levels.Add(await LevelAsync(connection, transaction, line.ProductId, ct));
-
         ReservationLine[] held = [.. lines.Select(l => l.LocationId is null ? l with { LocationId = allocated } : l)];
+        List<ReservedLevel> levels = [];
+        foreach (ReservationLine line in held.OrderBy(l => l.ProductId.Value))
+            levels.Add(await LevelAsync(connection, transaction, line.ProductId, Place(line), ct));
+
         return new LedgerOutcome(held, levels, []);
     }
 
@@ -315,7 +321,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
                     $"Product {line.ProductId} has a held line and no stock row at {line.LocationId}.");
             }
 
-            levels.Add(await LevelAsync(connection, transaction, line.ProductId, ct));
+            levels.Add(await LevelAsync(connection, transaction, line.ProductId, Place(line), ct));
         }
 
         return levels;
@@ -377,7 +383,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
                 }
             }
 
-            levels.Add(await LevelAsync(connection, transaction, line.ProductId, ct));
+            levels.Add(await LevelAsync(connection, transaction, line.ProductId, Place(line), ct));
         }
 
         return new MoveOutcome([.. wanted.Select(l => after[l.ProductId])], shortfalls, levels);
@@ -407,7 +413,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
 
             // The draw leaves the sum as it was, but a batch may have stopped being sellable since the row was last
             // written; a fulfilment publishes no level, and this keeps the row what the arithmetic reads now.
-            await LevelAsync(connection, transaction, line.ProductId, ct);
+            await LevelAsync(connection, transaction, line.ProductId, Place(line), ct);
         }
     }
 
@@ -429,7 +435,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         bool fits = await connection.QuerySingleAsync<bool>(
             new CommandDefinition(FitsSql, parameters, transaction: transaction, cancellationToken: ct));
         if (fits)
-            return await LevelAsync(connection, transaction, product, ct);
+            return await LevelAsync(connection, transaction, product, location, ct);
 
         await ExecuteAsync(connection, transaction, $"ROLLBACK TRANSACTION {CountSavepoint};", null, ct);
         return null;
@@ -477,7 +483,7 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
 
         List<ReservedLevel> levels = [];
         foreach (ProductId product in products)
-            levels.Add(await LevelAsync(connection, transaction, product, ct));
+            levels.Add(await LevelAsync(connection, transaction, product, location, ct));
 
         return levels;
     }
@@ -509,14 +515,21 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         await ExecuteAsync(connection, transaction, SweptSql, new { SweptThrough = through }, ct);
 
         // Ordered here, as RelevelAsync orders its products, so the locks are taken in the ledger's one order.
-        ProductId[] products = [.. passed.Select(b => b.ProductId).Distinct().Order().Select(id => new ProductId(id))];
+        (ProductId Product, LocationId Location)[] moved =
+        [
+            .. passed
+                .Select(b => (b.ProductId, b.LocationId))
+                .Distinct()
+                .OrderBy(b => b.ProductId)
+                .Select(b => (new ProductId(b.ProductId), new LocationId(b.LocationId)))
+        ];
 
-        foreach (ProductId product in products)
+        foreach (ProductId product in moved.Select(m => m.Product).Distinct())
             await ExecuteAsync(connection, transaction, LockSql, new { ProductId = product.Value }, ct);
 
         List<ReservedLevel> levels = [];
-        foreach (ProductId product in products)
-            levels.Add(await LevelAsync(connection, transaction, product, ct));
+        foreach ((ProductId product, LocationId location) in moved)
+            levels.Add(await LevelAsync(connection, transaction, product, location, ct));
 
         return new SweepOutcome(levels, filled);
     }
@@ -588,17 +601,18 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         DbConnection connection,
         DbTransaction transaction,
         ProductId product,
+        LocationId location,
         CancellationToken ct)
     {
         LevelRow row = await connection.QuerySingleOrDefaultAsync<LevelRow>(
                 new CommandDefinition(
                     LevelSql,
-                    new { ProductId = product.Value },
+                    new { ProductId = product.Value, LocationId = location.Value },
                     transaction: transaction,
                     cancellationToken: ct)) ??
             throw new InvalidOperationException($"Product {product} moved with no StockItems row.");
 
-        return new ReservedLevel(product, row.Available, row.UpdatedAt);
+        return new ReservedLevel(product, row.Available, location, row.LocationAvailable, row.UpdatedAt);
     }
 
     private static object Parameters(ReservationLine line) =>
