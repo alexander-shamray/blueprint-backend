@@ -210,13 +210,13 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
 | **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderAmended`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
-| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
+| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
 ## E.2 §4: the solution tree and the scaffold
 
@@ -533,6 +533,17 @@ line fails `ValidateOnBuild` rather than failing silently.
             .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderFulfilmentOptions>>().Value);
 
+        // How long a customer has to answer ADR-335's proposal, handed over the same way.
+        services
+            .AddOptions<OrderAmendmentOptions>()
+            .Bind(configuration.GetSection(OrderAmendmentOptions.SectionName))
+            .Validate(
+                o => o.ConsentTimeout > TimeSpan.Zero,
+                $"{OrderAmendmentOptions.SectionName}:{nameof(OrderAmendmentOptions.ConsentTimeout)} must be above " +
+                "zero, or no customer could accept a proposal.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderAmendmentOptions>>().Value);
+
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 
@@ -826,6 +837,8 @@ Its `substitution` is `allow`, `ask` or `refuse`, what a packer may do with a
 product the customer did not order; it is `ask` where it is left out, and any
 other code is a 400
 ([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)).
+Under `ask` the product is put to the customer before it goes on
+([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
 
 Prices are Catalog's. `IProductPriceReader` is implemented by
 `ProjectedPriceReader`, in `Ordering.Infrastructure/Persistence/`, over
@@ -951,7 +964,7 @@ namespace per owning service and version, and every event is an
 
 | Owner | Events it publishes | Commands it accepts |
 |---|---|---|
-| Ordering | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderCancelled` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
+| Ordering | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
 | Inventory | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `ReserveStock`, `ReleaseStock` |
 | Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | Shipping | `ShipmentDispatched`, `ShipmentDelivered` | |
@@ -966,12 +979,12 @@ optional on `OrderCancelled`, which is in version 1, and required on the other
 three, which are in version 2 alone
 ([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md);
 `OrderPacked`'s by [ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)).
-`PlacedLine`, `ConfirmedLine`, `PackedLine` and `AmendedLine` are each their
-own record, and `StockLine` and `LineQuantity` are the stock command's and
-`AmendOrder`'s, so that versioning an order event does not version a command.
-`AmendOrder` may carry an `AddedLine` for each product the customer did not
-order, and an `AmendedLine` names the line it was packed in place of; both
-members are optional, added to live contracts
+`PlacedLine`, `ConfirmedLine`, `PackedLine`, `AmendedLine` and `ProposedLine`
+are each their own record, and `StockLine` and `LineQuantity` are the stock
+command's and `AmendOrder`'s, so that versioning an order event does not version
+a command. `AmendOrder` may carry an `AddedLine` for each product the customer
+did not order, and an `AmendedLine` names the line it was packed in place of;
+both members are optional, added to live contracts
 ([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)).
 A `StockLine` may name the location that holds it, and `StockReserved` answers
 with a `ReservedLine` for each line held, naming the location holding it; both
@@ -982,7 +995,9 @@ part of the level, both optional for the same reason, so a consumer that reads
 only `QuantityAvailable` is unchanged
 ([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)).
 `OrderAmended` carries no `ErasedUnder`, since it names no customer
-([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)). `AuthorisePayment`, `CapturePayment` and `RefundPayment`
+([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)),
+and neither do the three events of a proposal
+([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)). `AuthorisePayment`, `CapturePayment` and `RefundPayment`
 each carry an amount and a currency and no subject
 ([ADR-028](adr/ADR-028-a-money-movement-command-carries-no-subject.md));
 Payments holds the order, payer included, and derives the subject from it.
@@ -1010,7 +1025,7 @@ addresses for them are `Endpoints` in `Ordering.Infrastructure/Messaging`.
 
 | Service | Command queue | Event queues it declares |
 |---|---|---|
-| Ordering | `ordering-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-privacy` |
+| Ordering | `ordering-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-proposal-timers`, `ordering-privacy` |
 | Inventory | `inventory-commands` | `inventory-events` |
 | Payments | `payments-commands` | `payments-events`, `payments-privacy` |
 | Shipping | | `shipping-events`, `shipping-packing-events`, `shipping-privacy` |
@@ -1033,8 +1048,12 @@ The projection endpoint carries five of Catalog's events, `ProductPublished`,
 its name projection as well, to which `ordering-product-names` carries
 `ProductRenamed`; the stock-events endpoint carries `StockReserved` to the
 consumer that records it on the aggregate, and the saga's queue carries it to
-the machine. Shipping reads `OrderPacked` on `shipping-packing-events` alone, a
-queue no release before ADR-314's reads.
+the machine. `ordering-proposal-timers` carries no event but
+`ProposalExpired`, a message of Ordering's own that it schedules to itself when
+an amendment is put to the customer
+([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
+Shipping reads `OrderPacked` on `shipping-packing-events` alone, a queue no
+release before ADR-314's reads.
 
 Each service authenticates to the broker as `<service>-svc`, with `bff-svc`
 and `dead-letter-operator` beside them, in
@@ -1364,7 +1383,7 @@ code is the owner of the strings, and this section the owner of the reasons.
 
 | Service | Constants | Why this set |
 |---|---|---|
-| Ordering | `orders:write`, `orders:cancel`, `orders:delivery-address`, `orders:saga-read`, `orders:list`, `orders:fulfil` | There is no `orders:read`, because a buyer's own order is the BFF's to show; `orders:saga-read` is staff's, since the saga instance holds no customer (ADR-028) to check a caller against, and so is `orders:list`, which opens every customer's orders ([E.6.15](#e615-the-staff-order-list)); `orders:fulfil` is for whoever packs, opens no customer, and is registered at the gateway as well ([E.6.16](#e616-the-packing-workspace)) |
+| Ordering | `orders:write`, `orders:cancel`, `orders:delivery-address`, `orders:saga-read`, `orders:list`, `orders:fulfil` | There is no `orders:read`, because a buyer's own order is the BFF's to show; `orders:saga-read` is staff's, since the saga instance holds no customer (ADR-028) to check a caller against, and so is `orders:list`, which opens every customer's orders ([E.6.15](#e615-the-staff-order-list)); `orders:fulfil` is for whoever packs, opens no customer, and is registered at the gateway as well ([E.6.16](#e616-the-packing-workspace)); a buyer answers a proposal under `orders:write`, since what they accept they buy |
 | Catalog | `catalog:write`, `catalog:admin` | Its listing is anonymous (§10.2), so there is no `catalog:read`; `catalog:admin` is the operator's, who keeps the one category tree every seller places products in ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)) and sets the operator's suspension on any seller's product, with no ownership check ([ADR-301](adr/ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md)) |
 | Inventory | `inventory:admin`, `inventory:import` | `inventory:admin` is registered at the gateway as well (§10.2); `inventory:import` is for the service that reads another system's figures, which calls Inventory directly, and no person holds it ([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)) |
 | Payments | `payments:admin` | Registered at the gateway as well (§10.2) |
@@ -1611,7 +1630,9 @@ that arrives as `OrderCancelled`.
   write model to read a consistent status from the way §6.6's own remedy
   assumes. What a capture took is kept and returned by neither route, so it
   moves `asOf` only where it gives the payment its currency
-  ([ADR-261](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)).
+  ([ADR-261](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)),
+  and a proposal whose end arrived before it, which neither returns, moves it
+  not at all.
 - **`refunded`**, a flag and a timestamp beside the status rather than a
   member of it. A refund may follow a cancellation or a delivery, and an
   order may have several
@@ -1663,6 +1684,23 @@ It never carries the action's value: the client reads that from Payments'
 action read, and compares `expiresAt` with its own clock, since the row does
 not move when the action lapses.
 
+**An amendment that waits on the buyer is there as `proposal`**, null where
+none does; the list does not carry it
+([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
+It is `proposalId`, `total`, what the order would come to, `proposedAt`,
+`expiresAt` and `lines`, each line it would change and no other: `productId`,
+`productName`, `unit`, the `currentQuantity` the order holds, zero for a
+product it would add, the `quantity` it would hold, zero for one it would take
+out, `unitPrice`, `lineTotal` at that quantity, and `replacesProductId`, the
+product it is offered in place of, or null. The order's own lines and total do
+not move until it is accepted. The buyer answers Ordering and not this host, at
+`POST /api/v1/orders/{id}/proposals/{proposalId}/accept` or `/decline`, with
+no body: 204, and 204 again for the same answer repeated, 404 for an order that
+is not theirs or `order.proposal_not_found`, and a 422 `order.proposal_closed`
+for one that has ended another way, or that is accepted at `expiresAt` or
+later. `proposal` stays until its end reaches this projection, so a client
+hides it at `expiresAt`, and one whose answer is refused reads the order again.
+
 **`productName` is nullable, and the null is not an edge case.** The name is
 resolved on read from the product service's stream, not snapshotted with the
 line, so a product published before this projection's queue was declared has
@@ -1684,11 +1722,12 @@ projection on a queue of its own and replaces every locale's name at once
 
 #### An order the projection cannot yet attribute
 
-Both shipment events and the payment events ADR-051 lists carry an order id
-and no customer, the payments by ADR-028's decision that a money movement
-carries no subject, and so do `OrderAmended` and `OrderPacked`. They are
-attributed by joining to a row one of the order service's three events that
-name the customer created, and §9.4 does not promise that one did.
+Both shipment events and the payment events ADR-051 lists carry an order id and
+no customer, the payments by ADR-028's decision that a money movement carries no
+subject, and so do `OrderAmended`, `OrderPacked` and the three events of a
+proposal. They are attributed by joining to a row one of the order service's
+three events that name the customer created, and §9.4 does not promise that one
+did.
 
 **§10.7's rule applies to both routes**: the projection inserts on a missing
 row rather than dropping the event, and a row with no owner is never returned.
@@ -2100,7 +2139,9 @@ it guards, and
 [ADR-333](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md)
 what the product search finds, and
 [ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)
-when a product found may go on the order. What follows is the wire contract.
+when a product found may go on the order, and
+[ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)
+when the customer has to agree first. What follows is the wire contract.
 
 | | Path |
 |---|---|
@@ -2116,23 +2157,34 @@ The gateway's route and every endpoint ask for `orders:fulfil`.
 | `GET /orders/{id}` | One order to pack |
 | `POST /orders/{id}/claim` | Takes the claim, or renews the caller's own |
 | `DELETE /orders/{id}/claim` | Releases the caller's claim; nothing to release is a success |
-| `POST /orders/{id}/amendments` | Moves the lines it names to the quantities packed, puts in the products it adds, and renews the claim |
+| `POST /orders/{id}/amendments` | Moves the lines it names to the quantities packed and puts in the products it adds, or puts both to the customer where they have to agree, and renews the claim |
+| `DELETE /orders/{id}/proposals/{proposalId}` | Takes back what the customer has not answered yet |
 | `POST /orders/{id}/packed` | Marks the order packed, which ends the claim |
 | `GET /products?query=&cursor=&limit=` | The products an order could be placed for now whose name holds every word of `query`, by name: §6.5's page, `limit` clamped to `FindPackingProductsHandler.MaxLimit` |
 
 **The queue and the order hold a `Confirmed` order and no other.** A queue item
-carries `orderId`, `placedAt`, `lineCount`, `claimedBy` and `claimLapsesAt`. The
-order carries `orderId`, `placedAt`, `currency`, `heldAmount`, which no amended
+carries `orderId`, `placedAt`, `lineCount`, `claimedBy`, `claimLapsesAt` and
+`proposalOpen`, whether the order waits for its customer's answer. The order
+carries `orderId`, `placedAt`, `currency`, `heldAmount`, which no amended
 total may pass, `total`, `revision`, `claimedBy`, `claimLapsesAt`,
-`substitution` and `lines`, each `lineId`, `productId`, `productName`, `unit`,
-`quantityStep`, `orderedQuantity`, `quantity`, `upperBound` and
-`replacesLineId`. `claimedBy` is `caller`, `another` or `null`, `substitution`
-is `allow`, `ask` or `refuse`, `productName` is the name the product has now,
-or `null` where none has reached Ordering, `quantityStep` is `null` for a
-product none was published for, and `replacesLineId` is the line this one was
-packed in place of, or `null`. An order that is unknown, not confirmed yet or
-already packed is a 404. None of them carries the customer, an address or a
-contact.
+`substitution`, `proposal` and `lines`, each `lineId`, `productId`,
+`productName`, `unit`, `quantityStep`, `orderedQuantity`, `quantity`,
+`upperBound` and `replacesLineId`. `claimedBy` is `caller`, `another` or `null`,
+`substitution` is `allow`, `ask` or `refuse`, `productName` is the name the
+product has now, or `null` where none has reached Ordering, `quantityStep` is
+`null` for a product none was published for, and `replacesLineId` is the line
+this one was packed in place of, or `null`. An order that is unknown, not
+confirmed yet or already packed is a 404. None of them carries the customer, an
+address or a contact.
+
+**`proposal` is the last amendment put to the customer, or `null`**: its
+`proposalId`, the amendment's own id, `state`, `total`, `proposedAt`,
+`expiresAt`, `closedAt`, `null` while it is open, and `lines`, those it would
+change and no other, each `lineId`, `productId`, `productName`, `unit`, the
+`quantity` it would hold and `replacesLineId`. `state` is `open`, `accepted`,
+`declined`, `expired`, `withdrawn` or `cancelled`; the last is never seen here,
+since the read holds no cancelled order. The order's `lines` and `total` are as
+they stand, and change when it is accepted.
 
 **A product found is one `PlaceOrder` would price.** It carries `productId`,
 `name`, `unit`, `quantityStep` and `prices`, one `amount` and `currency` for
@@ -2150,6 +2202,12 @@ A line it does not name keeps its quantity, and one that only adds sends
 zero, so `lines` does not name it too. No price travels: the order holds its
 lines', and Ordering prices what is added.
 
+**The customer has to agree to an amendment that adds a product where
+`substitution` is `ask`, or that takes a line above both its `upperBound` and
+its `quantity`.** It is a 204 as any other is, and the order read then shows it
+as an open `proposal`. Until that ends the order takes no other amendment and
+cannot be packed.
+
 A write that succeeds is a 204. An amendment with no `amendmentId`, no `lines`,
 a `null` line or product, or either with no `quantity` is
 [§10.5](10-api-gateway.md)'s validation 400. One the order refuses is §10.5's
@@ -2159,17 +2217,21 @@ problem, with one of these codes:
 |---|---|---|
 | `order.not_found` | 404 | No such order |
 | `order.not_claimable` | 422 | Claiming an order that is not `Confirmed` |
-| `order.not_claimed` | 422 | Amending or packing an order nobody holds, a lapsed claim included |
-| `order.claimed_by_another` | 422 | Claiming, releasing, amending or packing an order another packer holds |
+| `order.not_claimed` | 422 | Amending or packing an order nobody holds, or withdrawing its proposal, a lapsed claim included |
+| `order.claimed_by_another` | 422 | Claiming, releasing, amending or packing an order another packer holds, or withdrawing its proposal |
 | `order.not_amendable` | 422 | Amending an order that is not `Confirmed` |
 | `order.not_packable` | 422 | Packing an order not confirmed yet, or cancelled |
-| `order.amendment_refused` | 422 | A rule of the order broken, which the detail states; adding a product where `substitution` is not `allow` is one |
+| `order.proposal_open` | 422 | Amending or packing an order whose customer has not answered |
+| `order.proposal_not_found` | 404 | Withdrawing a proposal the order never had |
+| `order.proposal_closed` | 422 | Withdrawing one that has ended another way |
+| `order.amendment_refused` | 422 | A rule of the order broken, which the detail states; adding a product where `substitution` is `refuse` is one |
 | `order.products_unavailable` | 422 | Adding a product with no available price in the order's currency |
 | `order.quantity_off_step` | 422 | Adding a quantity that is not a multiple of the product's step |
 | `order.quantity_below_minor_unit` | 422 | Adding a quantity too small to cost anything |
 
 Two claims, or an amendment and a cancellation, made at once are settled by the
-order's row version, and the later is §10.5's 409.
+order's row version, and a withdrawal and the customer's answer by the
+proposal's state; the later is §10.5's 409.
 
 ## E.7 §12: the test strategy
 
@@ -2405,9 +2467,8 @@ meter, and a service's own meters are `Catalog.*` by that rule.
   them.
 - *A read model with no outbox row (§13.7).* Ordering's
   `ordering.ProductPrices` is fed by another service's contract and never
-  touches the outbox, so `projection.lag` is empty for it; Ordering's own
-  producer of that signal is `OrderSummaryProjection` (§6.6), which every
-  placed order reaches.
+  touches the outbox, so `projection.lag` is empty for it; the producer of
+  that signal every placed order reaches is `OrderSummaryProjection` (§6.6).
 - *Event end-to-end in the load run (§13.7).* The run's orders publish
   `OrderPlaced` and `OrderConfirmed`, which Payments, Notifications, Shipping
   and the BFF consume through `IntegrationEventConsumer<T>`, so
