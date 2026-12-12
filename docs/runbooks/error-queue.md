@@ -494,12 +494,13 @@ queue again and burns the trail.
 Worth answering before closing, because the retry policy is the thing that
 failed. §9.8's endpoint configuration sets retry, then the inbox filter, then
 an outbox, in that order — **and which outbox depends on the endpoint**.
-Ordering's ordinary endpoints take the in-memory one, which defers sends until the consumer returns; `ordering-fulfilment-saga` takes MassTransit's
+Ordering's ordinary endpoints take the in-memory one, which defers sends until
+the consumer returns; `ordering-fulfilment-saga` takes MassTransit's
 transactional outbox instead
 ([ADR-032](../backend-architecture/adr/ADR-032-the-sagas-outbox-is-masstransits-in-the-sagas-own-transaction.md)),
 which writes them to `ordering.OutboxMessage` in the saga instance's own
-transaction. The **order** is the same on every one and the nesting rule
-behind it is unchanged; what differs is what a failure after the commit costs, and on
+transaction. The **order** is the same on every one and the nesting rule behind
+it is unchanged; what differs is what a failure after the commit costs, and on
 the saga's endpoint it now costs a redelivery rather than the messages.
 If a transient fault exhausted the retries,
 the policy may be too tight for that dependency. If a *deterministic* fault
