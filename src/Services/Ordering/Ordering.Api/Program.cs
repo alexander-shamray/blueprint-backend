@@ -46,7 +46,8 @@ public partial class Program
                 OrderingPermissions.DeliveryAddress,
                 p => p.RequirePermission(OrderingPermissions.DeliveryAddress))
             .AddPolicy(OrderingPermissions.SagaRead, p => p.RequirePermission(OrderingPermissions.SagaRead))
-            .AddPolicy(OrderingPermissions.List, p => p.RequirePermission(OrderingPermissions.List));
+            .AddPolicy(OrderingPermissions.List, p => p.RequirePermission(OrderingPermissions.List))
+            .AddPolicy(OrderingPermissions.Fulfil, p => p.RequirePermission(OrderingPermissions.Fulfil));
 
         WebApplication app = HostPlacement.Build(builder, placement);
 
@@ -66,6 +67,7 @@ public partial class Program
         app.MapOpenApi();
 
         app.MapOrderEndpoints();          // §11.4 — the group fails closed
+        app.MapPackingEndpoints();        // ADR-330, behind orders:fulfil
 
         // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class, and
         // Get reads one address.

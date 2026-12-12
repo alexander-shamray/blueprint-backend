@@ -17,10 +17,18 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.ToTable(
             "Orders",
             "ordering",
-            table => table.HasCheckConstraint(
-                "CK_Orders_ShipToCoordinates",
-                "([ShipToLatitude] IS NULL AND [ShipToLongitude] IS NULL) OR " +
-                "([ShipToLatitude] IS NOT NULL AND [ShipToLongitude] IS NOT NULL)"));
+            table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_Orders_ShipToCoordinates",
+                    "([ShipToLatitude] IS NULL AND [ShipToLongitude] IS NULL) OR " +
+                    "([ShipToLatitude] IS NOT NULL AND [ShipToLongitude] IS NOT NULL)");
+                // A claim without its time would never lapse, and one without its packer would be nobody's.
+                table.HasCheckConstraint(
+                    "CK_Orders_PackingClaim",
+                    "([PackingClaimedBy] IS NULL AND [PackingClaimedAt] IS NULL) OR " +
+                    "([PackingClaimedBy] IS NOT NULL AND [PackingClaimedAt] IS NOT NULL)");
+            });
         builder.HasKey(o => o.Id);
 
         builder
@@ -144,6 +152,20 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .Property<decimal?>("_heldAmount")
             .HasColumnName("HeldAmount")
             .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale);
+
+        // A packer's claim, in fields the aggregate alone reads as one; gone once the order is packed (ADR-330).
+        builder
+            .Property<PackerId?>("_packingClaimedBy")
+            .HasColumnName("PackingClaimedBy")
+            .HasConversion(id => id!.Value.Value, value => new PackerId(value));
+        builder.Property<DateTimeOffset?>("_packingClaimedAt").HasColumnName("PackingClaimedAt");
+
+        // The packing queue in its one order. Filtered, so an order pays for it only while it waits to be packed,
+        // which with the packing step off is never.
+        builder
+            .HasIndex(o => new { o.PlacedAt, o.Id }, "IX_Orders_PackingQueue")
+            .HasFilter("[Status] = N'Confirmed'");
+
         builder.Ignore(o => o.AuthorisationAmount);
         builder.Ignore(o => o.HeldAmount);
         builder.Ignore(o => o.DomainEvents);

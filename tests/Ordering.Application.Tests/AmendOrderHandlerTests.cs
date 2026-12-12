@@ -2,6 +2,7 @@ using Common.Application;
 using Common.Domain;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.AmendOrder;
+using Ordering.Application.Orders.CancelOrder;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Domain.Orders.Events;
@@ -74,7 +75,9 @@ public class AmendOrderHandlerTests
 
         Result result = await Amend(order, Guid.CreateVersion7(), 2.5m);
 
-        result.Error.ShouldBe(OrderErrors.AmendmentRefused, "2.5 kg is above the line's bound of 2.2");
+        result.Error.ShouldBe(
+            OrderErrors.AmendmentRefused("An amended quantity is at most the line's upper bound."),
+            "2.5 kg is above the line's bound of 2.2");
         result.Error.Type.ShouldBe(ErrorType.Rule);
         order.Status.ShouldBe(OrderStatus.Confirmed);
     }
@@ -82,17 +85,25 @@ public class AmendOrderHandlerTests
     [Fact]
     public async Task Amending_an_order_that_does_not_exist_is_not_found()
     {
-        Result result = await new AmendOrderHandler(new Orders(_orders), new FixedClock(Now)).HandleAsync(
-            new AmendOrderCommand(Guid.CreateVersion7(), Guid.CreateVersion7(), []),
+        Result result = await Handler().HandleAsync(
+            new AmendOrderCommand(Guid.CreateVersion7(), Guid.CreateVersion7(), [], CommandOrigin.System),
             TestContext.Current.CancellationToken);
 
         result.Error.ShouldBe(OrderErrors.NotFound);
     }
 
     private Task<Result> Amend(Order order, Guid amendment, decimal quantity) =>
-        new AmendOrderHandler(new Orders(_orders), new FixedClock(Now)).HandleAsync(
-            new AmendOrderCommand(order.Id.Value, amendment, [new AmendedQuantity(order.Lines[0].Id.Value, quantity)]),
+        Handler().HandleAsync(
+            new AmendOrderCommand(
+                order.Id.Value,
+                amendment,
+                [new AmendedQuantity(order.Lines[0].Id.Value, quantity)],
+                CommandOrigin.System),
             TestContext.Current.CancellationToken);
+
+    // Off the queue there is no principal, and no claim is asked for (ADR-330).
+    private AmendOrderHandler Handler() =>
+        new(new Orders(_orders), TestUser.Nobody, new FixedClock(Now), new OrderFulfilmentOptions());
 
     // Two kilograms at 4.00, bound 2.2 by a tenth's tolerance.
     private Order Placed()

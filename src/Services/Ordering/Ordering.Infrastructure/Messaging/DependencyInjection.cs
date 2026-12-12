@@ -118,7 +118,7 @@ public static class DependencyInjection
             x.AddConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>();
             x.AddConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>();
 
-            // A packer's, never the saga's (ADR-314, ADR-319).
+            // A picking service's, never the saga's (ADR-314, ADR-330).
             x.AddConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>();
             x.AddConsumer<CommandConsumer<AmendOrder, AmendOrderCommand>>();
 

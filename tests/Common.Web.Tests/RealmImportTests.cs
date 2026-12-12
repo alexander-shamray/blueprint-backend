@@ -260,7 +260,8 @@ public class RealmImportTests
                 "inventory:admin",
                 "payments:admin",
                 "orders:saga-read",
-                "orders:list"
+                "orders:list",
+                "orders:fulfil"
             ],
             ignoreOrder: true);
 
@@ -362,6 +363,7 @@ public class RealmImportTests
                 "orders:delivery-address",
                 "orders:saga-read",
                 "orders:list",
+                "orders:fulfil",
                 "orders:personal-data",
                 "privacy:erase"
             ],

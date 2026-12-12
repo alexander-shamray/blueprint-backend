@@ -119,11 +119,16 @@ public static class DependencyInjection
         // §8's two connections, read eagerly, so a missing key stops the host.
         services.AddRedisConnections(configuration);
 
-        // Whether a confirmed order waits for MarkOrderPacked, unset being off (ADR-314); handed over as the value,
+        // ADR-314's packing step, off unless set, and how long ADR-330's claim lasts; handed over as the value,
         // since §4.2's list keeps Microsoft.Extensions.Options out of Application.
         services
             .AddOptions<OrderFulfilmentOptions>()
-            .Bind(configuration.GetSection(OrderFulfilmentOptions.SectionName));
+            .Bind(configuration.GetSection(OrderFulfilmentOptions.SectionName))
+            .Validate(
+                o => o.ClaimTimeout > TimeSpan.Zero,
+                $"{OrderFulfilmentOptions.SectionName}:{nameof(OrderFulfilmentOptions.ClaimTimeout)} must be above " +
+                "zero, or no packer could hold an order.")
+            .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderFulfilmentOptions>>().Value);
 
         // The bus (§9); AddMassTransit registers its own readiness check.

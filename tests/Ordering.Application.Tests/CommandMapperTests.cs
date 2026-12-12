@@ -7,6 +7,7 @@ using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Messaging;
 using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
 using LineQuantity = Common.Contracts.Ordering.V2.LineQuantity;
+using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
 using Shouldly;
 using Xunit;
 
@@ -16,6 +17,19 @@ namespace Ordering.Application.Tests;
 public class CommandMapperTests
 {
     private static readonly Guid Order = Guid.Parse("8b3a5c21-4d7e-4f19-8c62-3e5a7b9d1c04");
+
+    /// <summary>A command off the queue says so, or the handler would ask a consumer for a packer's claim (ADR-330).
+    /// </summary>
+    [Fact]
+    public void A_packing_command_off_the_queue_is_the_system_s()
+    {
+        new AmendOrderMapper()
+            .Map(new AmendOrder(Order, Guid.NewGuid(), []))
+            .InitiatedBy.ShouldBe(CommandOrigin.System);
+        new MarkOrderPackedMapper()
+            .Map(new MarkOrderPacked(Order))
+            .InitiatedBy.ShouldBe(CommandOrigin.System);
+    }
 
     /// <summary>Read off the class, so this suite checks the mapper rather than keeping a third copy.</summary>
     private static string[] DeclaredCodes()

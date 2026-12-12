@@ -1,0 +1,114 @@
+using Common.Application;
+using Common.Web;
+using Ordering.Application.Orders.AmendOrder;
+using Ordering.Application.Orders.CancelOrder;
+using Ordering.Application.Orders.MarkOrderPacked;
+using Ordering.Application.Orders.Packing.ClaimOrder;
+using Ordering.Application.Orders.Packing.GetPackingOrder;
+using Ordering.Application.Orders.Packing.GetPackingQueue;
+using Ordering.Application.Orders.Packing.ReleaseOrder;
+
+namespace Ordering.Api.Endpoints;
+
+/// <summary>The packing workspace at <c>/v1/packing</c>: the queue, the claim and what a packer does under it
+/// (ADR-330).</summary>
+/// <remarks>The permission is the group's, so a later route inherits it; the claim is each command's to check, and
+/// the bound and the price are the order's (§11.4, ADR-319).</remarks>
+public static class PackingEndpoints
+{
+    public static void MapPackingEndpoints(this IEndpointRouteBuilder app)
+    {
+        RouteGroupBuilder group = app
+            .MapGroup("/v1/packing/orders")
+            .WithTags("Packing")
+            .RequireAuthorization(OrderingPermissions.Fulfil);
+
+        group
+            .MapGet(
+                "/",
+                async (string? cursor, int? limit, IDispatcher dispatcher, CancellationToken ct) =>
+                    Results.Ok(
+                        await dispatcher.QueryAsync(
+                            new GetPackingQueueQuery(cursor, limit ?? GetPackingQueueHandler.DefaultLimit),
+                            ct)))
+            .Produces<CursorPage<PackingQueueOrder>>()
+            .WithName("GetPackingQueue");
+
+        // 404 for an order that does not exist and for one that is not waiting to be packed alike: neither is in the
+        // workspace.
+        group
+            .MapGet(
+                "/{id:guid}",
+                async (Guid id, IDispatcher dispatcher, CancellationToken ct) =>
+                    await dispatcher.QueryAsync(new GetPackingOrderQuery(id), ct) is { } order
+                        ? Results.Ok(order)
+                        : Results.Problem(statusCode: StatusCodes.Status404NotFound))
+            .Produces<PackingOrder>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("GetPackingOrder");
+
+        group
+            .MapPost(
+                "/{id:guid}/claim",
+                async (Guid id, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(new ClaimOrderCommand(id), ct);
+
+                    return result.ToHttpResult();
+                })
+            // A claim the caller holds is kept, and runs on from the repeat (ADR-330).
+            .RetrySafe(RetrySafety.Convergent)
+            .WithName("ClaimOrder");
+
+        group
+            .MapDelete(
+                "/{id:guid}/claim",
+                async (Guid id, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(new ReleaseOrderCommand(id), ct);
+
+                    return result.ToHttpResult();
+                })
+            // Releasing an order nobody holds changes nothing.
+            .RetrySafe(RetrySafety.Convergent)
+            .WithName("ReleaseOrder");
+
+        group
+            .MapPost(
+                "/{id:guid}/amendments",
+                async (Guid id, AmendOrderRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new AmendOrderCommand(id, request.AmendmentId, request.Lines, CommandOrigin.User),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            // The order keeps every amendment id it applied and returns on one it holds (ADR-319).
+            .RetrySafe(RetrySafety.Convergent)
+            .WithRequestExample(
+                new AmendOrderRequest(
+                    Guid.Parse("0199b0c4-8b21-7c53-8e7f-4a6b8c9d0e1f"),
+                    [new AmendedQuantity(Guid.Parse("0199b0c4-6f2e-7a31-8c5d-2e4f6a7b8c9d"), 1.26m)]))
+            .WithName("AmendOrder");
+
+        group
+            .MapPost(
+                "/{id:guid}/packed",
+                async (Guid id, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new MarkOrderPackedCommand(id, CommandOrigin.User),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            // Order.MarkPacked changes nothing on an order already packed (ADR-314).
+            .RetrySafe(RetrySafety.Convergent)
+            .WithName("MarkOrderPacked");
+    }
+}
+
+/// <summary>The amendment's id and the quantities packed; the order is the route's, and the origin is not the
+/// caller's to state (§11.4).</summary>
+public sealed record AmendOrderRequest(Guid AmendmentId, IReadOnlyList<AmendedQuantity> Lines);
