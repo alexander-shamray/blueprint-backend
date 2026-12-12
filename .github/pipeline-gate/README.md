@@ -50,16 +50,17 @@ reading a cancelled one with the first.
 `image_retry.sh` lives beside it for the same reason: the two image jobs run
 Build and SBOM through it, and `publish-images` its registry sign-in, Push,
 cosign install, Sign, Provenance, SBOM attestation, move of the `main` tag and
-version tag of the alert rules' image, once more after a failure and a wait,
-and `image-retry-report` posts what a leg recovered from on the flaky tests
+version tag of the alert rules' image, again after a failure and a wait, and
+`image-retry-report` posts what a leg recovered from on the flaky tests
 tracker. A shell command runs under it; an action cannot, so it takes
 `continue-on-error`, a `note` step and a second attempt, which `images` holds
-in that shape and the suite holds the real workflow to. Sign, Provenance and
-SBOM attestation write to Sigstore's public log, Rekor, and take five attempts,
-each wait longer than the last, ten minutes in all: on 2026-12-11 about two
-writes in five failed for nine minutes or more, which one retry and one rerun
-of the run did not outlast (#2707, #2719). An action's attempt that may fail is
-held to the same shape as the first, so a chain ends on one that fails the job.
+in that shape and the suite holds the real workflow to. Each takes two
+attempts but Sign, Provenance and SBOM attestation, which write to Sigstore's
+public log, Rekor, and take five, each wait longer than the last, ten minutes
+in all: on 2026-12-11 about two writes in five failed for nine minutes or more,
+which one retry and one rerun of the run did not outlast (#2707, #2719). An
+action's attempt that may fail is held to the same shape as the first, so a
+chain ends on one that fails the job.
 Signing again is safe, as checked against cosign's pinned release: a later
 attempt signs with a new key, so Rekor's 409 for an entry it already holds does
 not arise, and `cosign verify` passes on any one signature that verifies. The
