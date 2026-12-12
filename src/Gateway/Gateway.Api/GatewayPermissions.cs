@@ -4,6 +4,7 @@ namespace Gateway.Api;
 public static class GatewayPermissions
 {
     public const string InventoryAdmin = "inventory:admin";
+    public const string OrdersFulfil = "orders:fulfil";
     public const string PaymentsAdmin = "payments:admin";
     public const string PrivacyErase = "privacy:erase";
 }
