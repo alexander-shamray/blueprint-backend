@@ -235,7 +235,7 @@ public sealed class LocationEndpointsTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
-    public async Task A_source_change_settles_a_line_fulfilled_there_before_the_mark_was_kept()
+    public async Task A_source_change_settles_a_line_an_older_replica_fulfilled_there()
     {
         using HttpClient client = Admin();
         Guid north = await CreateAsync(client, "WH-NORTH", "North", 1);
