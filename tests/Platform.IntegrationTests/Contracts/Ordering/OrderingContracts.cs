@@ -61,9 +61,10 @@ internal sealed class OrderingContracts : ContractContext
             Revision = 1,
             TotalAmount = 599.99m,
             Currency = "EUR",
-            Lines = [new AmendedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m)]
+            Lines = [new AmendedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m) { ReplacesLineId = Replaced }]
         },
-        [typeof(AmendedLine)] = () => new AmendedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m),
+        [typeof(AmendedLine)] = () =>
+            new AmendedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m) { ReplacesLineId = Replaced },
         [typeof(OrderCancelled)] = () => new OrderCancelled
         {
             MessageId = Message,
@@ -79,8 +80,12 @@ internal sealed class OrderingContracts : ContractContext
         [typeof(ConfirmOrder)] = () => new ConfirmOrder(Order, "psp_ref_9f21") { HeldAmount = 687.49m },
         [typeof(MarkOrderShipped)] = () => new MarkOrderShipped(Order, "TRK-99182"),
         [typeof(MarkOrderPacked)] = () => new MarkOrderPacked(Order),
-        [typeof(AmendOrder)] = () => new AmendOrder(Order, Amendment, [new LineQuantity(Line, 1.2m)]),
+        [typeof(AmendOrder)] = () => new AmendOrder(Order, Amendment, [new LineQuantity(Line, 1.2m)])
+        {
+            Added = [new AddedLine(Product, 1.5m, Replaced)]
+        },
         [typeof(LineQuantity)] = () => new LineQuantity(Line, 1.2m),
+        [typeof(AddedLine)] = () => new AddedLine(Product, 1.5m, Replaced),
         [typeof(FlagOrderForReview)] = () =>
             new FlagOrderForReview(Order, ReviewReasons.NotDespatched)
     };
@@ -94,7 +99,13 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V1.OrderCancelled.ErasedUnder",
 
         // Absent means sent by a saga older than the field, which asked for the bound the order reads (ADR-315).
-        "Common.Contracts.Ordering.V1.ConfirmOrder.HeldAmount"
+        "Common.Contracts.Ordering.V1.ConfirmOrder.HeldAmount",
+
+        // Absent means sent by a picking service that puts nothing on an order the customer did not (ADR-334).
+        "Common.Contracts.Ordering.V2.AmendOrder.Added",
+
+        // Absent means a line that was ordered, or one packed in place of nothing (ADR-334).
+        "Common.Contracts.Ordering.V2.AmendedLine.ReplacesLineId"
     ];
 
     public override Type[] CommandRoots =>
@@ -107,7 +118,7 @@ internal sealed class OrderingContracts : ContractContext
         typeof(FlagOrderForReview)
     ];
 
-    public override Type[] JudgedPayloads => [typeof(LineQuantity)];   // AmendOrder reaches it
+    public override Type[] JudgedPayloads => [typeof(LineQuantity), typeof(AddedLine)];   // AmendOrder reaches both
 
     public override Type[] EventPayloads =>
     [
@@ -130,6 +141,10 @@ internal sealed class OrderingContracts : ContractContext
         (typeof(AmendOrder), "OrderId"),
         (typeof(AmendOrder), "AmendmentId"),
         (typeof(AmendOrder), "Lines"),
+        (typeof(AmendOrder), "Added"),
+        (typeof(AddedLine), "ProductId"),
+        (typeof(AddedLine), "Quantity"),
+        (typeof(AddedLine), "ReplacesLineId"),
         (typeof(LineQuantity), "LineId"),
         (typeof(LineQuantity), "Quantity"),
         (typeof(FlagOrderForReview), "OrderId"),

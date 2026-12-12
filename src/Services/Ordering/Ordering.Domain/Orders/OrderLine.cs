@@ -26,8 +26,12 @@ public sealed class OrderLine : Entity<OrderLineId>
     // was ordered, which an amendment never moves (ADR-319).
     private decimal? _upperBound;
 
-    /// <summary>The most this line may be packed as, fixed when it was placed (ADR-315).</summary>
+    /// <summary>The most this line may be packed as, fixed when it was placed or added (ADR-315).</summary>
     public decimal UpperBound => _upperBound ?? OrderedQuantity;
+
+    /// <summary>The line this one was packed in place of; null for one that replaced none (ADR-334).
+    /// </summary>
+    public OrderLineId? Replaces { get; private set; }
 
     public Money LineTotal => UnitPrice * Quantity;
 
@@ -46,9 +50,19 @@ public sealed class OrderLine : Entity<OrderLineId>
         UnitPrice = unitPrice;
     }
 
-    /// <summary>Internal: only <see cref="Order"/> creates a line; the quantity guard is on <c>AddLine</c>.</summary>
+    /// <summary>Internal: only <see cref="Order"/> creates a line, its quantity guarded by <c>EnsureLine</c>.</summary>
     internal static OrderLine For(ProductId productId, string unit, decimal quantity, Money unitPrice) =>
         new(OrderLineId.New(), productId, unit, quantity, unitPrice);
+
+    /// <summary>A line the customer did not order, so it was ordered at zero; what was packed is its bound
+    /// (ADR-334).</summary>
+    internal static OrderLine Added(OrderAddition addition) =>
+        new(OrderLineId.New(), addition.Product, addition.Unit, addition.Quantity, addition.UnitPrice)
+        {
+            _orderedQuantity = 0m,
+            _upperBound = addition.Quantity,
+            Replaces = addition.Replaces
+        };
 
     internal void IncreaseQuantity(decimal by)
     {

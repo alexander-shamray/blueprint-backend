@@ -2,6 +2,7 @@ using System.Data;
 using Common.Application;
 using Dapper;
 using Ordering.Domain.Common;
+using Ordering.Domain.Orders;
 
 namespace Ordering.Application.Orders.Packing.GetPackingOrder;
 
@@ -22,6 +23,7 @@ public sealed class GetPackingOrderHandler(
             Currency   = o.Currency,
             HeldAmount = COALESCE(o.HeldAmount, o.AuthorisationAmount),
             Revision   = o.Revision,
+            o.Substitution,
         {PackingClaimColumns.Select}
         FROM ordering.Orders o
         WHERE o.Id = @OrderId
@@ -36,7 +38,8 @@ public sealed class GetPackingOrderHandler(
             OrderedQuantity = COALESCE(l.OrderedQuantity, l.Quantity),
             Quantity        = l.Quantity,
             UpperBound      = COALESCE(l.UpperBound, l.OrderedQuantity, l.Quantity),
-            UnitPrice       = l.UnitPriceAmount
+            UnitPrice       = l.UnitPriceAmount,
+            l.ReplacesLineId
         FROM ordering.OrderLines l
         LEFT JOIN ordering.ProductUnits u
             ON u.ProductId = l.ProductId
@@ -81,6 +84,7 @@ public sealed class GetPackingOrderHandler(
             order.Revision,
             order.ClaimedBy,
             order.ClaimedAt + fulfilment.ClaimTimeout,
+            SubstitutionPolicies.ToCode(order.Substitution),
             [
                 .. lines.Select(l => new PackingLine(
                     l.LineId,
@@ -90,7 +94,8 @@ public sealed class GetPackingOrderHandler(
                     l.QuantityStep,
                     l.OrderedQuantity,
                     l.Quantity,
-                    l.UpperBound))
+                    l.UpperBound,
+                    l.ReplacesLineId))
             ]);
     }
 
@@ -105,6 +110,8 @@ public sealed class GetPackingOrderHandler(
         public decimal? HeldAmount { get; init; }
 
         public int Revision { get; init; }
+
+        public SubstitutionPolicy Substitution { get; init; }
 
         public string? ClaimedBy { get; init; }
 
@@ -130,5 +137,7 @@ public sealed class GetPackingOrderHandler(
         public decimal UpperBound { get; init; }
 
         public decimal UnitPrice { get; init; }
+
+        public Guid? ReplacesLineId { get; init; }
     }
 }

@@ -14,6 +14,10 @@ public sealed class PlaceOrderValidator : AbstractValidator<PlaceOrderCommand>
         RuleFor(x => x.CommandId).NotEmpty();
         // NotEmpty first, since Matches skips null; \z, not $, which matches before a trailing newline (§6.4).
         RuleFor(x => x.Currency).NotEmpty().Matches(@"^[A-Za-z]{3}\z");
+        // A code, so an unknown one is a 400 naming the field; none at all is the default policy (ADR-334).
+        RuleFor(x => x.Substitution)
+            .Must(code => SubstitutionPolicies.TryParse(code, out _))
+            .WithMessage("Not a known substitution policy.");
         // OrderLimits' bounds, which Web.Bff's quote shares (ADR-045). Cascade(Stop), or on "items": null the
         // size predicate would dereference the null NotEmpty just rejected (§6.4).
         RuleFor(x => x.Items)

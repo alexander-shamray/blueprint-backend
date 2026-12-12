@@ -4,15 +4,15 @@ using Ordering.Domain.Common;
 namespace Ordering.Application.Orders.PlaceOrder;
 
 /// <summary>Place an order (§6.4), returning its id.</summary>
-/// <remarks>
-/// No <c>CustomerId</c>: the subject is bound from the principal, never the request (§11.4). Idempotent, since a
-/// duplicate is a second order, reservation and payment (§8.5).
-/// </remarks>
+/// <remarks>No <c>CustomerId</c>: the subject is bound from the principal, never the request (§11.4). Idempotent,
+/// since a duplicate is a second order, reservation and payment (§8.5).</remarks>
+/// <param name="Substitution">A <see cref="SubstitutionPolicies"/> code, or null for its default (ADR-334).</param>
 public sealed record PlaceOrderCommand(
     Guid CommandId,
     IReadOnlyList<PlaceOrderItem> Items,
     AddressDto ShippingAddress,
-    string Currency) : ICommand<Result<Guid>>, IIdempotentCommand
+    string Currency,
+    string? Substitution = null) : ICommand<Result<Guid>>, IIdempotentCommand
 {
     /// <summary>Declared rather than read off the type name, so a rename cannot change a live key (§8.5).</summary>
     public static string OperationName => "ordering.order.place";

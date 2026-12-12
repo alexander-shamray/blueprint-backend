@@ -101,6 +101,66 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task A_packer_replaces_a_line_where_the_customer_allowed_it()
+    {
+        Order order = await SeedAsync(substitution: SubstitutionPolicy.Allow);
+        Guid wheat = await ProductAsync("Wheat bread", 2.40m, "EUR");
+        Guid loaves = order.Lines[1].Id.Value;
+        await ClaimAsync(order, Alice);
+
+        (await AddAsync(order, Alice, new AddedProduct(wheat, 3m, loaves)))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        PackingOrder shown = await ShowAsync(order, Alice);
+        shown.Substitution.ShouldBe("allow");
+        shown.Total.ShouldBe(15.20m);
+        shown.HeldAmount.ShouldBe(16.30m);
+        shown.Lines.Count.ShouldBe(3);
+        shown.Lines.Single(l => l.LineId == loaves).Quantity.ShouldBe(0m);
+        PackingLine added = shown.Lines.Single(l => l.ProductId == wheat);
+        added.ProductName.ShouldBe("Wheat bread");
+        added.OrderedQuantity.ShouldBe(0m);
+        added.Quantity.ShouldBe(3m);
+        added.UpperBound.ShouldBe(3m);
+        added.ReplacesLineId.ShouldBe(loaves);
+        shown.Lines.Count(l => l.ReplacesLineId is not null).ShouldBe(1);
+
+        (await PackAsync(order, Alice)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await ReadAsync(order)).Total.ShouldBe(Money.Of(15.20m, "EUR"));
+    }
+
+    [Fact]
+    public async Task A_product_the_customer_did_not_allow_is_refused_and_changes_nothing()
+    {
+        Order order = await SeedAsync();
+        Guid wheat = await ProductAsync("Wheat bread", 2.40m, "EUR");
+        await ClaimAsync(order, Alice);
+
+        (await ShowAsync(order, Alice)).Substitution.ShouldBe("ask", "what saying nothing at checkout means");
+        HttpResponseMessage response = await AddAsync(order, Alice, new AddedProduct(wheat, 1m));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        JsonElement problem =
+            await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        problem.GetProperty("code").GetString().ShouldBe("order.amendment_refused");
+        problem.GetProperty("detail").GetString()!.ShouldContain("asked");
+        await UntouchedAsync(order);
+    }
+
+    // The default of the column, which answers for a row no release that asks has written.
+    [Fact]
+    public async Task An_order_nobody_was_asked_about_reads_as_refusing()
+    {
+        Order order = await SeedAsync(substitution: SubstitutionPolicy.Allow);
+        await fixture.ExecuteAsync(
+            "UPDATE ordering.Orders SET Substitution = DEFAULT WHERE Id = {0}",
+            order.Id.Value);
+
+        (await ShowAsync(order, Alice)).Substitution.ShouldBe("refuse");
+        (await ReadAsync(order)).Substitution.ShouldBe(SubstitutionPolicy.Refuse);
+    }
+
+    [Fact]
     public async Task A_command_without_the_claim_is_refused_and_changes_nothing()
     {
         Order order = await SeedAsync();
@@ -210,7 +270,14 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
         foreach (object body in new object[]
         {
             new { amendmentId = Guid.NewGuid() },
-            new { amendmentId = Guid.NewGuid(), lines = new object?[] { null } }
+            new { amendmentId = Guid.NewGuid(), lines = new object?[] { null } },
+            new { amendmentId = Guid.NewGuid(), lines = Array.Empty<object>(), added = new object?[] { null } },
+            new
+            {
+                amendmentId = Guid.NewGuid(),
+                lines = Array.Empty<object>(),
+                added = new[] { new { productId = Guid.NewGuid() } }
+            }
         })
         {
             (await SendAsync("POST", $"/{order.Id.Value}/amendments", Alice, body: body))
@@ -423,7 +490,8 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
     private async Task<Order> SeedAsync(
         DateTimeOffset? placedAt = null,
         bool confirmed = true,
-        Action<Order>? change = null)
+        Action<Order>? change = null,
+        SubstitutionPolicy substitution = SubstitutionPolicy.Ask)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         OrderingDbContext db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
@@ -445,7 +513,8 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
             ],
             "EUR",
             [],
-            at);
+            at,
+            substitution);
         if (confirmed)
         {
             order.ConfirmStock(at);
@@ -542,6 +611,13 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
             body: new AmendOrderRequest(
                 amendment ?? Guid.CreateVersion7(),
                 [new AmendedQuantity(order.Lines[0].Id.Value, apples)]));
+
+    private Task<HttpResponseMessage> AddAsync(Order order, Guid packer, AddedProduct added) =>
+        SendAsync(
+            "POST",
+            $"/{order.Id.Value}/amendments",
+            packer,
+            body: new AmendOrderRequest(Guid.CreateVersion7(), [], [added]));
 
     private async Task<PackingOrder> ShowAsync(Order order, Guid packer) =>
         await ReadAsync<PackingOrder>(await SendAsync("GET", $"/{order.Id.Value}", packer));

@@ -42,6 +42,22 @@ public class PlaceOrderValidatorTests
         result.Errors.ShouldContain(e => e.PropertyName == nameof(PlaceOrderCommand.Items));
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("allow", true)]
+    [InlineData("ask", true)]
+    [InlineData("refuse", true)]
+    [InlineData("Allow", false)]
+    [InlineData("", false)]
+    [InlineData("never", false)]
+    public void A_substitution_policy_is_one_of_the_codes_or_left_out(string? code, bool valid)
+    {
+        ValidationResult result = Validator.Validate(WithItems(1) with { Substitution = code });
+
+        result.IsValid.ShouldBe(valid);
+        result.Errors.ShouldAllBe(e => e.PropertyName == nameof(PlaceOrderCommand.Substitution));
+    }
+
     [Fact]
     public void The_ceiling_is_well_inside_what_the_price_query_can_ask_for()
     {

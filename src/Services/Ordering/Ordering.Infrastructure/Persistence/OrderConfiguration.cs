@@ -49,6 +49,14 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasConversion<string>()
             .HasMaxLength(20);
 
+        // By name, as the status is. The default is how a row older than the column, or one the release beside this
+        // inserts, is read: no product the customer did not order (ADR-334).
+        builder
+            .Property(o => o.Substitution)
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .HasDefaultValue(SubstitutionPolicy.Refuse);
+
         // A private field, so EF has to be told it exists; every line is validated against it (§7.2).
         builder
             .Property<string>("_currency")

@@ -67,6 +67,36 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
             .ShouldBe("AwaitingStock", "stored by name, never by number (§7.2)");
     }
 
+    [Theory]
+    [InlineData(null, "Ask")]
+    [InlineData("ask", "Ask")]
+    [InlineData("allow", "Allow")]
+    [InlineData("refuse", "Refuse")]
+    public async Task The_order_keeps_what_the_customer_said_of_a_substitute(string? code, string stored)
+    {
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 5m, "EUR");
+
+        HttpResponseMessage response = await PlaceAsync(product, substitution: code);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await fixture.ScalarAsync<string>(
+            "SELECT Value = Substitution FROM ordering.Orders WHERE Id = {0}",
+            await IdOfAsync(response)))
+            .ShouldBe(stored);
+    }
+
+    [Fact]
+    public async Task An_unknown_substitution_policy_is_a_400_and_places_nothing()
+    {
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 5m, "EUR");
+
+        (await PlaceAsync(product, substitution: "never")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM ordering.Orders")).ShouldBe(0);
+    }
+
     [Fact]
     public async Task The_addresss_delivery_details_are_stored_with_it()
     {
@@ -577,14 +607,16 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
         string currency = "EUR",
         Guid? commandId = null,
         Guid? caller = null,
-        AddressDto? address = null) =>
+        AddressDto? address = null,
+        string? substitution = null) =>
         Authenticated(caller).PostAsJsonAsync(
             "/v1/orders",
             new PlaceOrderCommand(
                 commandId ?? Guid.CreateVersion7(),
                 [new PlaceOrderItem(product, quantity)],
                 address ?? new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
-                currency),
+                currency,
+                substitution),
             TestContext.Current.CancellationToken);
 
     /// <summary>

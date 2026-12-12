@@ -5,15 +5,17 @@ namespace Ordering.Domain.Orders.Events;
 
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
 /// <remarks><paramref name="Unit"/> defaulted: an outbox row older than it held a piece (ADR-311).
-/// <paramref name="OrderedQuantity"/> last and defaulted: a row older than it was never amended, so null reads as
-/// <paramref name="Quantity"/> (ADR-319).</remarks>
+/// <paramref name="OrderedQuantity"/> defaulted: a row older than it was never amended, so null reads as
+/// <paramref name="Quantity"/> (ADR-319). <paramref name="Replaces"/> last and defaulted: no line of an older row
+/// replaced another (ADR-334).</remarks>
 public sealed record OrderLineSnapshot(
     OrderLineId LineId,
     ProductId ProductId,
     decimal Quantity,
     Money UnitPrice,
     string Unit = UnitsOfMeasure.Piece,
-    decimal? OrderedQuantity = null);
+    decimal? OrderedQuantity = null,
+    OrderLineId? Replaces = null);
 
 /// <remarks><paramref name="AuthorisationAmount"/> last and defaulted: an outbox row older than it was placed when
 /// every bound was its quantity, so its amount is <paramref name="Total"/> (ADR-315).</remarks>

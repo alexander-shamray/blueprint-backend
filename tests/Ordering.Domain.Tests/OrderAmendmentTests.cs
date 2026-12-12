@@ -7,13 +7,16 @@ using Xunit;
 
 namespace Ordering.Domain.Tests;
 
-/// <summary><see cref="Order.Amend"/>: a confirmed order moved to what was packed (ADR-319).</summary>
+/// <summary><see cref="Order.Amend"/>: a confirmed order moved to what was packed (ADR-319), a product the customer did
+/// not order among it (ADR-334).</summary>
 public class OrderAmendmentTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
 
     // Apples by the kilogram at 4.00 with a tenth's tolerance, bound 2.2 kg; bread by the piece at 2.50, bound 3.
-    private static Order AConfirmedOrder(decimal? held = null)
+    private static Order AConfirmedOrder(
+        decimal? held = null,
+        SubstitutionPolicy substitution = SubstitutionPolicy.Allow)
     {
         Order order = Order.Place(
             new CustomerId(Guid.CreateVersion7()),
@@ -24,12 +27,26 @@ public class OrderAmendmentTests
             ],
             "EUR",
             [],
-            Now);
+            Now,
+            substitution);
         order.ConfirmStock(Now);
         order.ConfirmPayment(PaymentReference.Of("pay-1"), Now, held);
         order.ClearDomainEvents();
         return order;
     }
+
+    // Wheat bread by the piece at 2.40, unless a case is about one of its members.
+    private static OrderAddition Wheat(
+        OrderLine? replaces = null,
+        decimal quantity = 3m,
+        ProductId? product = null,
+        Money? price = null) =>
+        new(
+            product ?? ProductId.New(),
+            UnitsOfMeasure.Piece,
+            quantity,
+            price ?? Money.Of(2.40m, "EUR"),
+            replaces?.Id);
 
     private static OrderLine Apples(Order order) => order.Lines[0];
 
@@ -211,6 +228,171 @@ public class OrderAmendmentTests
         Should.Throw<DomainException>(() => order.Amend(Guid.CreateVersion7(), [(Apples(order).Id, -1m)], Now));
         Should.Throw<DomainException>(() => order.Amend(Guid.CreateVersion7(), [(Apples(order).Id, 1.9995m)], Now));
         Should.Throw<DomainException>(() => order.Amend(Guid.CreateVersion7(), [(Bread(order).Id, 2.5m)], Now));
+    }
+
+    [Fact]
+    public void A_replacement_zeroes_the_line_it_names_and_goes_on_one_of_its_own_that_names_it()
+    {
+        Order order = AConfirmedOrder();
+        OrderAddition wheat = Wheat(replaces: Bread(order));
+
+        order.Amend(Guid.CreateVersion7(), [(Apples(order).Id, 1.9m)], Now, [wheat]);
+
+        order.Lines.Count.ShouldBe(3);
+        Bread(order).Quantity.ShouldBe(0m);
+        Bread(order).OrderedQuantity.ShouldBe(3m, "the order still shows what was asked for");
+        OrderLine added = order.Lines[2];
+        added.ProductId.ShouldBe(wheat.Product);
+        added.Quantity.ShouldBe(3m);
+        added.OrderedQuantity.ShouldBe(0m, "nobody ordered it");
+        added.UpperBound.ShouldBe(3m, "it is bounded by what was packed, whatever its product's tolerance");
+        added.Replaces.ShouldBe(Bread(order).Id);
+        order.Total.ShouldBe(Money.Of(14.80m, "EUR"));
+        order.AuthorisationAmount.ShouldBe(Money.Of(16.30m, "EUR"), "what the customer was told does not move");
+
+        OrderAmendedDomainEvent amended = order.DomainEvents.OfType<OrderAmendedDomainEvent>().ShouldHaveSingleItem();
+        amended.Revision.ShouldBe(1);
+        amended.Total.ShouldBe(Money.Of(14.80m, "EUR"));
+        amended.Lines.Select(l => (l.OrderedQuantity, l.Quantity, l.Replaces))
+            .ShouldBe([(2m, 1.9m, null), (3m, 0m, null), (0m, 3m, Bread(order).Id)]);
+    }
+
+    [Fact]
+    public void An_addition_replaces_nothing_and_is_amended_afterwards_as_any_line_is()
+    {
+        Order order = AConfirmedOrder();
+
+        order.Amend(Guid.CreateVersion7(), [(Bread(order).Id, 1m)], Now, [Wheat(quantity: 2m)]);
+        OrderLine added = order.Lines[2];
+        Should.Throw<DomainException>(() => order.Amend(Guid.CreateVersion7(), [(added.Id, 3m)], Now));
+        order.Amend(Guid.CreateVersion7(), [(added.Id, 1m)], Now);
+
+        added.Replaces.ShouldBeNull();
+        added.Quantity.ShouldBe(1m);
+        added.OrderedQuantity.ShouldBe(0m);
+        order.Revision.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData(SubstitutionPolicy.Refuse)]
+    [InlineData(SubstitutionPolicy.Ask)]
+    public void Only_a_customer_who_allowed_it_gets_a_product_they_did_not_order(SubstitutionPolicy substitution)
+    {
+        Order order = AConfirmedOrder(substitution: substitution);
+
+        Should.Throw<DomainException>(() =>
+            order.Amend(Guid.CreateVersion7(), [(Apples(order).Id, 1.9m)], Now, [Wheat(replaces: Bread(order))]));
+
+        order.Lines.Count.ShouldBe(2);
+        Apples(order).Quantity.ShouldBe(2m, "the amendment is refused whole");
+        order.Amendments.ShouldBeEmpty();
+
+        order.Amend(Guid.CreateVersion7(), [(Apples(order).Id, 1.9m)], Now);
+        order.Revision.ShouldBe(1, "a quantity is under no policy");
+    }
+
+    [Fact]
+    public void A_substitute_is_refused_where_the_total_would_pass_the_amount_held()
+    {
+        // 16.30 is held, and the apples take 8.00 of it.
+        Order order = AConfirmedOrder();
+
+        Should.Throw<DomainException>(() => order.Amend(
+            Guid.CreateVersion7(),
+            [],
+            Now,
+            [Wheat(replaces: Bread(order), quantity: 1m, price: Money.Of(8.31m, "EUR"))]));
+        order.Lines.Count.ShouldBe(2);
+
+        order.Amend(
+            Guid.CreateVersion7(),
+            [],
+            Now,
+            [Wheat(replaces: Bread(order), quantity: 1m, price: Money.Of(8.30m, "EUR"))]);
+        order.Total.ShouldBe(Money.Of(16.30m, "EUR"), "all of what is held, and no more");
+    }
+
+    [Fact]
+    public void A_product_the_order_holds_is_a_quantity_of_its_line_and_never_a_second_line()
+    {
+        Order order = AConfirmedOrder();
+        ProductId bread = Bread(order).ProductId;
+        ProductId wheat = ProductId.New();
+
+        // Zeroed in the same amendment, it would come back above its bound and at a new price.
+        Should.Throw<DomainException>(() =>
+            order.Amend(Guid.CreateVersion7(), [], Now, [Wheat(replaces: Bread(order), product: bread)]));
+        Should.Throw<DomainException>(() =>
+            order.Amend(Guid.CreateVersion7(), [], Now, [Wheat(quantity: 1m, product: bread)]));
+        Should.Throw<DomainException>(() => order.Amend(
+            Guid.CreateVersion7(),
+            [(Bread(order).Id, 0m)],
+            Now,
+            [Wheat(quantity: 1m, product: wheat), Wheat(quantity: 1m, product: wheat)]));
+
+        order.Lines.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void A_product_whose_line_was_zeroed_takes_a_new_line_and_the_old_one_stays_at_zero()
+    {
+        Order order = AConfirmedOrder();
+        ProductId bread = Bread(order).ProductId;
+        order.Amend(Guid.CreateVersion7(), [(Bread(order).Id, 0m)], Now);
+
+        order.Amend(Guid.CreateVersion7(), [], Now, [Wheat(quantity: 2m, product: bread)]);
+
+        order.Lines.Count(l => l.ProductId == bread).ShouldBe(2);
+        Should.Throw<DomainException>(
+            () => order.Amend(Guid.CreateVersion7(), [(Bread(order).Id, 1m)], Now),
+            "the product would be on two lines with a quantity");
+    }
+
+    [Fact]
+    public void A_replacement_of_an_unknown_line_or_of_one_named_already_is_refused()
+    {
+        Order order = AConfirmedOrder();
+        OrderLine elsewhere = AConfirmedOrder().Lines[0];
+
+        Should.Throw<DomainException>(() =>
+            order.Amend(Guid.CreateVersion7(), [], Now, [Wheat(replaces: elsewhere)]));
+        Should.Throw<DomainException>(() =>
+            order.Amend(Guid.CreateVersion7(), [(Bread(order).Id, 1m)], Now, [Wheat(replaces: Bread(order))]));
+        Should.Throw<DomainException>(() => order.Amend(
+            Guid.CreateVersion7(),
+            [],
+            Now,
+            [Wheat(replaces: Bread(order), quantity: 1m), Wheat(replaces: Bread(order), quantity: 1m)]));
+    }
+
+    [Fact]
+    public void A_substitute_is_held_to_what_a_placed_line_is()
+    {
+        Order order = AConfirmedOrder();
+
+        foreach (OrderAddition bad in new[]
+        {
+            Wheat(quantity: 0m),
+            Wheat(quantity: 0.5m),
+            Wheat(quantity: 1m) with { Unit = "XXX" },
+            Wheat(quantity: 1m, price: Money.Of(1m, "USD"))
+        })
+        {
+            Should.Throw<DomainException>(() =>
+                order.Amend(Guid.CreateVersion7(), [(Bread(order).Id, 0m)], Now, [bad]));
+        }
+
+        order.Lines.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void An_order_whose_every_line_was_replaced_is_no_cancellation()
+    {
+        Order order = AConfirmedOrder();
+
+        order.Amend(Guid.CreateVersion7(), [(Apples(order).Id, 0m)], Now, [Wheat(replaces: Bread(order))]);
+
+        order.Total.ShouldBe(Money.Of(7.20m, "EUR"));
     }
 
     [Fact]

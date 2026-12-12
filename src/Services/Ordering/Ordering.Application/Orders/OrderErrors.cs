@@ -36,8 +36,8 @@ public static class OrderErrors
     public static readonly Error NotAmendable =
         Error.Rule("order.not_amendable", "Only a confirmed order can be amended.");
 
-    /// <summary>An unknown or repeated line, a quantity off its unit or above its bound, every line at zero, or a
-    /// total above the amount held (ADR-319).</summary>
+    /// <summary>An unknown or repeated line, a quantity off its unit or above its bound, every line at zero, a total
+    /// above the amount held (ADR-319), or a product the customer has not allowed (ADR-334).</summary>
     public static Error AmendmentRefused(string why) => Error.Rule("order.amendment_refused", why);
 
     public static readonly Error NotClaimable =

@@ -95,7 +95,12 @@ public static class PackingEndpoints
                 async (Guid id, AmendOrderRequest request, IDispatcher dispatcher, CancellationToken ct) =>
                 {
                     Result result = await dispatcher.SendAsync(
-                        new AmendOrderCommand(id, request.AmendmentId, request.Lines, CommandOrigin.User),
+                        new AmendOrderCommand(
+                            id,
+                            request.AmendmentId,
+                            request.Lines,
+                            CommandOrigin.User,
+                            request.Added),
                         ct);
 
                     return result.ToHttpResult();
@@ -105,7 +110,13 @@ public static class PackingEndpoints
             .WithRequestExample(
                 new AmendOrderRequest(
                     Guid.Parse("0199b0c4-8b21-7c53-8e7f-4a6b8c9d0e1f"),
-                    [new AmendedQuantity(Guid.Parse("0199b0c4-6f2e-7a31-8c5d-2e4f6a7b8c9d"), 1.26m)]))
+                    [new AmendedQuantity(Guid.Parse("0199b0c4-6f2e-7a31-8c5d-2e4f6a7b8c9d"), 1.26m)],
+                    [
+                        new AddedProduct(
+                            Guid.Parse("0199b0c4-7d3c-7b42-9a1e-5c6d7e8f9a0b"),
+                            1m,
+                            Guid.Parse("0199b0c4-6f2e-7a31-8c5d-3f5a7b8c9d0e"))
+                    ]))
             .WithName("AmendOrder");
 
         group
@@ -125,6 +136,9 @@ public static class PackingEndpoints
     }
 }
 
-/// <summary>The amendment's id and the quantities packed; the order is the route's, and the origin is not the
-/// caller's to state (§11.4).</summary>
-public sealed record AmendOrderRequest(Guid AmendmentId, IReadOnlyList<AmendedQuantity> Lines);
+/// <summary>The amendment's id, the quantities packed and the products put in that were not ordered; the order is
+/// the route's, and the origin is not the caller's to state (§11.4).</summary>
+public sealed record AmendOrderRequest(
+    Guid AmendmentId,
+    IReadOnlyList<AmendedQuantity> Lines,
+    IReadOnlyList<AddedProduct>? Added = null);

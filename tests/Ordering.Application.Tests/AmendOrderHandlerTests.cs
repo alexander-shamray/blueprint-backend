@@ -1,4 +1,5 @@
 using Common.Application;
+using Common.Contracts.Ordering.V1;
 using Common.Domain;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.AmendOrder;
@@ -17,6 +18,8 @@ public class AmendOrderHandlerTests
     private static readonly DateTimeOffset Now = new(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
 
     private readonly Dictionary<OrderId, Order> _orders = [];
+
+    private readonly Dictionary<ProductId, PricedProduct> _prices = [];
 
     [Fact]
     public async Task A_confirmed_order_is_amended_at_the_handlers_clock()
@@ -92,6 +95,106 @@ public class AmendOrderHandlerTests
         result.Error.ShouldBe(OrderErrors.NotFound);
     }
 
+    [Fact]
+    public async Task A_replacement_takes_the_price_and_the_unit_this_service_holds()
+    {
+        Order order = Confirmed();
+        Guid pears = Priced(3.90m, "KGM", step: 0.1m, tolerance: 0.5m);
+
+        Result result = await Add(order, new AddedProduct(pears, 1.8m, order.Lines[0].Id.Value));
+
+        result.IsSuccess.ShouldBeTrue();
+        OrderLine added = order.Lines[1];
+        added.ProductId.Value.ShouldBe(pears);
+        added.Unit.ShouldBe("KGM");
+        added.UnitPrice.ShouldBe(Money.Of(3.90m, "EUR"));
+        added.UpperBound.ShouldBe(1.8m, "the product's tolerance is for a quantity not weighed yet");
+        added.Replaces.ShouldBe(order.Lines[0].Id);
+        order.Lines[0].Quantity.ShouldBe(0m);
+    }
+
+    [Fact]
+    public async Task An_addition_no_order_could_be_placed_for_is_a_rejection_with_the_placements_code()
+    {
+        Order order = Confirmed();
+        Guid pears = Priced(3.90m, "KGM", step: 0.1m);
+        Guid saffron = Priced(0.01m, "KGM", step: 0.1m);
+
+        (await Add(order, new AddedProduct(Guid.CreateVersion7(), 1m)))
+            .Error.Code.ShouldBe("order.products_unavailable");
+        (await Add(order, new AddedProduct(pears, 0.05m))).Error.Code.ShouldBe("order.quantity_off_step");
+        (await Add(order, new AddedProduct(saffron, 0.1m))).Error.Code.ShouldBe("order.quantity_below_minor_unit");
+
+        order.Lines.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task An_order_is_amended_within_the_bounds_it_could_be_placed_in()
+    {
+        Order order = Confirmed();
+        Guid free = Priced(0m, UnitsOfMeasure.Piece, step: 1m);
+        AddedProduct[] full =
+        [
+            .. Enumerable.Range(0, OrderLimits.MaxLines)
+                .Select(_ => new AddedProduct(Priced(0m, UnitsOfMeasure.Piece, step: 1m), 1m))
+        ];
+
+        (await Add(order, new AddedProduct(free, OrderLimits.MaxQuantity + 1)))
+            .Error.Code.ShouldBe("order.amendment_refused");
+        (await Add(order, full)).Error.Code.ShouldBe("order.amendment_refused", "the line it has makes one too many");
+
+        (await Add(order, full[1..])).IsSuccess.ShouldBeTrue();
+        order.Lines.Count.ShouldBe(OrderLimits.MaxLines);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task An_addition_of_no_positive_quantity_is_a_rejection(int quantity)
+    {
+        Order order = Confirmed(SubstitutionPolicy.Allow);
+
+        Result result = await Add(order, new AddedProduct(Priced(1m, UnitsOfMeasure.Piece, step: 1m), quantity));
+
+        result.Error.ShouldBe(OrderErrors.AmendmentRefused("Quantity must be positive."));
+    }
+
+    [Fact]
+    public async Task An_addition_the_customer_did_not_allow_is_a_rejection()
+    {
+        Order order = Confirmed(SubstitutionPolicy.Ask);
+
+        Result result = await Add(order, new AddedProduct(Priced(1m, UnitsOfMeasure.Piece, step: 1m), 1m));
+
+        result.Error.ShouldBe(
+            OrderErrors.AmendmentRefused("The customer is asked before a product is replaced or added."));
+    }
+
+    [Fact]
+    public void A_null_product_and_one_with_no_quantity_are_refused_by_the_validator()
+    {
+        AmendOrderValidator validator = new();
+        AmendOrderCommand With(params AddedProduct[]? added) =>
+            new(Guid.CreateVersion7(), Guid.CreateVersion7(), [], CommandOrigin.User, added);
+
+        validator.Validate(With(null)).IsValid.ShouldBeTrue("an amendment need not add anything");
+        validator.Validate(With(new AddedProduct(Guid.CreateVersion7(), 1m))).IsValid.ShouldBeTrue();
+        validator.Validate(With(new AddedProduct(Guid.CreateVersion7(), null))).IsValid.ShouldBeFalse();
+        validator.Validate(With([null!])).IsValid.ShouldBeFalse();
+    }
+
+    private Task<Result> Add(Order order, params AddedProduct[] added) =>
+        Handler().HandleAsync(
+            new AmendOrderCommand(order.Id.Value, Guid.CreateVersion7(), [], CommandOrigin.System, added),
+            TestContext.Current.CancellationToken);
+
+    private Guid Priced(decimal amount, string unit, decimal step, decimal tolerance = 0m)
+    {
+        ProductId product = ProductId.New();
+        _prices[product] = new PricedProduct(Money.Of(amount, "EUR"), unit, step, tolerance);
+        return product.Value;
+    }
+
     private Task<Result> Amend(Order order, Guid amendment, decimal quantity) =>
         Handler().HandleAsync(
             new AmendOrderCommand(
@@ -103,10 +206,15 @@ public class AmendOrderHandlerTests
 
     // Off the queue there is no principal, and no claim is asked for (ADR-330).
     private AmendOrderHandler Handler() =>
-        new(new Orders(_orders), TestUser.Nobody, new FixedClock(Now), new OrderFulfilmentOptions());
+        new(
+            new Orders(_orders),
+            new Prices(_prices),
+            TestUser.Nobody,
+            new FixedClock(Now),
+            new OrderFulfilmentOptions());
 
     // Two kilograms at 4.00, bound 2.2 by a tenth's tolerance.
-    private Order Placed()
+    private Order Placed(SubstitutionPolicy substitution = SubstitutionPolicy.Allow)
     {
         Order order = Order.Place(
             new CustomerId(Guid.CreateVersion7()),
@@ -114,14 +222,15 @@ public class AmendOrderHandlerTests
             [(ProductId.New(), "KGM", 2m, Money.Of(4m, "EUR"), 0.1m)],
             "EUR",
             [],
-            Now);
+            Now,
+            substitution);
         _orders[order.Id] = order;
         return order;
     }
 
-    private Order Confirmed()
+    private Order Confirmed(SubstitutionPolicy substitution = SubstitutionPolicy.Allow)
     {
-        Order order = Placed();
+        Order order = Placed(substitution);
         order.ConfirmStock(Now);
         order.ConfirmPayment(PaymentReference.Of("psp-1"), Now);
         return order;
@@ -130,6 +239,20 @@ public class AmendOrderHandlerTests
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class Prices(Dictionary<ProductId, PricedProduct> prices) : IProductPriceReader
+    {
+        public Task<IReadOnlyDictionary<ProductId, PricedProduct>> GetAsync(
+            IReadOnlyCollection<ProductId> productIds,
+            string currency,
+            CancellationToken ct)
+        {
+            currency.ShouldBe("EUR", "a price in another currency than the order's is no price for it");
+
+            return Task.FromResult<IReadOnlyDictionary<ProductId, PricedProduct>>(
+                prices.Where(p => productIds.Contains(p.Key)).ToDictionary());
+        }
     }
 
     private sealed class Orders(Dictionary<OrderId, Order> orders) : IOrderRepository
