@@ -1653,7 +1653,8 @@ jobs:
     if: ${{ contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' }}
     needs: [changes, stage-gate]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Above the ten minutes each of the three Rekor steps may spend waiting.
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
@@ -1774,12 +1775,14 @@ jobs:
 
       # Keyless: the identity is this workflow on main, vouched for by the
       # job's OIDC token and recorded in Sigstore's public log (ADR-071). Signing
-      # twice is safe, as .github/pipeline-gate/README.md argues.
+      # again is safe, and this and the attestations take five attempts for that
+      # log's outages, as .github/pipeline-gate/README.md argues.
       - name: Sign ${{ matrix.image }}
         if: ${{ needs.changes.outputs[matrix.filter] == 'true' && contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' }}
         run: bash .github/pipeline-gate/image_retry.sh run "Sign" cosign sign --yes "$REGISTRY/${{ matrix.image }}@$DIGEST"
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
+          IMAGE_RETRY_ATTEMPTS: '5'
 
       - name: Provenance for ${{ matrix.image }}
         id: provenance
@@ -1796,7 +1799,49 @@ jobs:
         run: bash .github/pipeline-gate/image_retry.sh note "Provenance"
 
       - name: Provenance for ${{ matrix.image }}, second attempt
+        id: provenance_2
         if: ${{ steps.provenance.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ matrix.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Note the failed Provenance for ${{ matrix.image }}, second attempt
+        if: ${{ steps.provenance_2.outcome == 'failure' }}
+        run: bash .github/pipeline-gate/image_retry.sh note "Provenance"
+
+      - name: Provenance for ${{ matrix.image }}, third attempt
+        id: provenance_3
+        if: ${{ steps.provenance_2.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ matrix.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Note the failed Provenance for ${{ matrix.image }}, third attempt
+        if: ${{ steps.provenance_3.outcome == 'failure' }}
+        run: bash .github/pipeline-gate/image_retry.sh note "Provenance"
+
+      - name: Provenance for ${{ matrix.image }}, fourth attempt
+        id: provenance_4
+        if: ${{ steps.provenance_3.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ matrix.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Note the failed Provenance for ${{ matrix.image }}, fourth attempt
+        if: ${{ steps.provenance_4.outcome == 'failure' }}
+        run: bash .github/pipeline-gate/image_retry.sh note "Provenance"
+
+      - name: Provenance for ${{ matrix.image }}, fifth attempt
+        if: ${{ steps.provenance_4.outcome == 'failure' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.REGISTRY }}/${{ matrix.image }}
@@ -1819,7 +1864,52 @@ jobs:
         run: bash .github/pipeline-gate/image_retry.sh note "SBOM attestation"
 
       - name: SBOM attestation for ${{ matrix.image }}, second attempt
+        id: sbom_attestation_2
         if: ${{ steps.sbom_attestation.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ matrix.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: sbom-${{ matrix.image }}.spdx.json
+          push-to-registry: true
+
+      - name: Note the failed SBOM attestation for ${{ matrix.image }}, second attempt
+        if: ${{ steps.sbom_attestation_2.outcome == 'failure' }}
+        run: bash .github/pipeline-gate/image_retry.sh note "SBOM attestation"
+
+      - name: SBOM attestation for ${{ matrix.image }}, third attempt
+        id: sbom_attestation_3
+        if: ${{ steps.sbom_attestation_2.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ matrix.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: sbom-${{ matrix.image }}.spdx.json
+          push-to-registry: true
+
+      - name: Note the failed SBOM attestation for ${{ matrix.image }}, third attempt
+        if: ${{ steps.sbom_attestation_3.outcome == 'failure' }}
+        run: bash .github/pipeline-gate/image_retry.sh note "SBOM attestation"
+
+      - name: SBOM attestation for ${{ matrix.image }}, fourth attempt
+        id: sbom_attestation_4
+        if: ${{ steps.sbom_attestation_3.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ matrix.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: sbom-${{ matrix.image }}.spdx.json
+          push-to-registry: true
+
+      - name: Note the failed SBOM attestation for ${{ matrix.image }}, fourth attempt
+        if: ${{ steps.sbom_attestation_4.outcome == 'failure' }}
+        run: bash .github/pipeline-gate/image_retry.sh note "SBOM attestation"
+
+      - name: SBOM attestation for ${{ matrix.image }}, fifth attempt
+        if: ${{ steps.sbom_attestation_4.outcome == 'failure' }}
         uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
         with:
           subject-name: ${{ env.REGISTRY }}/${{ matrix.image }}

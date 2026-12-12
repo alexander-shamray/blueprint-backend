@@ -617,8 +617,8 @@ def check_image_commands(workflow_text: str) -> list[str]:
 def check_retries(workflow_text: str) -> list[str]:
     """A step of an image job may fail only with a noted second attempt behind it.
 
-    `continue-on-error` alone lets the main tag move onto an image with no
-    signature or attestation, and nothing after the step would say so.
+    `continue-on-error` alone lets the main tag move onto an unsigned or unattested image unsaid.
+    A second attempt that may fail is judged in its turn, so a chain ends on one that may not.
     """
     problems: list[str] = []
     for job in ("images", PUBLISH_JOB):
@@ -642,10 +642,10 @@ def check_retries(workflow_text: str) -> list[str]:
                     "with no second attempt, or a retry hides the failure it recovered from"
                 )
                 continue
-            if second.get("if", "").strip() != guard or "continue-on-error" in second:
+            if second.get("if", "").strip() != guard:
                 problems.append(
-                    f"{subject} and the step after its note is no second attempt under `if: {guard}` "
-                    "that fails the job when it fails too, so the first attempt's failure can pass"
+                    f"{subject} and the step after its note is no second attempt under `if: {guard}`, "
+                    "so the first attempt's failure can pass"
                 )
                 continue
             if not _repeats(step, second):
