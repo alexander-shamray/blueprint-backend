@@ -2037,9 +2037,10 @@ jobs:
           for f in retries/image-retry-*/image-retries.txt; do
             [ -f "$f" ] || continue
             # The record is a pull request's own output (ADR-197): image_retry.sh's labels are
-            # words and spaces, so a line of any other shape is dropped and the list is capped.
+            # words and spaces, so a line of any other shape is dropped, a repeat is named once
+            # and the list is capped.
             leg=$(basename "$(dirname "$f")" | tr -cd 'A-Za-z0-9._-' | head -c 64)
-            retried=$({ grep -xE '[A-Za-z][A-Za-z ]{0,39}' "$f" || true; } | head -n 10 | paste -sd, -)
+            retried=$({ grep -xE '[A-Za-z][A-Za-z ]{0,39}' "$f" || true; } | uniq | head -n 10 | paste -sd, -)
             gh issue comment 1406 --body \
               "An image step failed and its retry recovered, so the leg stayed green.
               Run $RUN_URL, image ${leg#image-retry-}, ref $REF_NAME; retried: ${retried:-no label of the expected shape}."
