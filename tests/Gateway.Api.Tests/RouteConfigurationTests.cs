@@ -17,21 +17,21 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
     /// <summary>Names YARP resolves itself rather than through <c>IAuthorizationPolicyProvider</c> (§10.2).</summary>
     private static readonly string[] YarpReserved = ["anonymous", "default"];
 
-    /// <summary>The group each cluster's service maps, by hand so this project references no service.</summary>
-    private static readonly IReadOnlyDictionary<string, string> ServiceGroups =
-        new Dictionary<string, string>(StringComparer.Ordinal)
+    /// <summary>The groups each cluster's service maps, by hand so this project references no service.</summary>
+    private static readonly IReadOnlyDictionary<string, string[]> ServiceGroups =
+        new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["catalog"] = "/v1/catalog/products",
-            ["ordering"] = "/v1/orders",
-            ["inventory"] = "/v1/inventory",
-            ["payments"] = "/v1/payments",
-            ["privacy"] = "/v1/privacy/erasure-requests",
+            ["catalog"] = ["/v1/catalog/products"],
+            ["ordering"] = ["/v1/orders", "/v1/packing/orders"],
+            ["inventory"] = ["/v1/inventory"],
+            ["payments"] = ["/v1/payments"],
+            ["privacy"] = ["/v1/privacy/erasure-requests"],
 
             // A second namespace (§10.2), stripped whole; only the BFF's versioned API is routed.
-            ["web-bff"] = "/v1",
+            ["web-bff"] = ["/v1"],
 
             // The same host's assistant group, on its own release (ADR-153).
-            ["web-bff-assistant"] = "/v1/assistant"
+            ["web-bff-assistant"] = ["/v1/assistant"]
         };
 
     /// <summary><see cref="IProxyStateLookup"/> is YARP's answer, so a dropped route shows as a missing id.</summary>
@@ -161,18 +161,19 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
         {
             ServiceGroups.ShouldContainKey(route.ClusterId);
 
-            string group = ServiceGroups[route.ClusterId];
+            string[] groups = ServiceGroups[route.ClusterId];
             string forwarded = route.ForwardedPathPrefix;
 
             // A catch-all forwards a prefix of the group; a route like catalog-own, paths under it.
-            bool serves =
+            bool serves = groups.Any(group =>
                 group.Equals(forwarded, StringComparison.Ordinal) ||
                 group.StartsWith(forwarded.TrimEnd('/') + "/", StringComparison.Ordinal) ||
-                forwarded.StartsWith(group + "/", StringComparison.Ordinal);
+                forwarded.StartsWith(group + "/", StringComparison.Ordinal));
 
             serves.ShouldBeTrue(
-                $"route '{route.Id}' forwards '{forwarded}' and {route.ClusterId} maps '{group}' — the version sits " +
-                "before the resource and the service never sees the namespace prefix (§10.2)");
+                $"route '{route.Id}' forwards '{forwarded}' and {route.ClusterId} maps " +
+                $"'{string.Join("', '", groups)}' — " +
+                "the version sits before the resource and the service never sees the namespace prefix (§10.2)");
         }
     }
 

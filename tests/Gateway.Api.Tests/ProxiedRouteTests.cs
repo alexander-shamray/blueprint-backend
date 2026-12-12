@@ -388,6 +388,37 @@ public sealed class ProxiedRouteTests(StubDestination stub) : IClassFixture<Stub
         stub.ReceivedPaths.Last().ShouldBe($"/v1/privacy/erasure-requests/{request}");
     }
 
+    /// <summary>ADR-330: the packing workspace is Ordering's, under a permission no customer holds.</summary>
+    [Theory]
+    [InlineData("GET", "")]
+    [InlineData("DELETE", "/018f4c2e-0000-7000-8000-000000000002/claim")]
+    [InlineData("POST", "/018f4c2e-0000-7000-8000-000000000002/packed")]
+    public async Task The_packing_route_forwards_to_ordering_for_a_holder_of_orders_fulfil_alone(
+        string method,
+        string suffix)
+    {
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+        string path = $"/v1/packing/orders{suffix}";
+
+        int before = stub.ReceivedPaths.Count;
+        using HttpRequestMessage customer = new(new HttpMethod(method), $"/api{path}");
+        customer.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
+        customer.Headers.Add(TestAuthHandler.PermissionsHeader, "orders:write orders:list");
+
+        (await client.SendAsync(customer, TestContext.Current.CancellationToken))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        stub.ReceivedPaths.Count.ShouldBe(before);
+
+        using HttpRequestMessage packer = new(new HttpMethod(method), $"/api{path}");
+        packer.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
+        packer.Headers.Add(TestAuthHandler.PermissionsHeader, GatewayPermissions.OrdersFulfil);
+
+        (await client.SendAsync(packer, TestContext.Current.CancellationToken))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        stub.ReceivedPaths.Last().ShouldBe(path);
+    }
+
     /// <summary>DELETE names neither catalog route, so routing answers an authenticated caller 405 (§10.2).</summary>
     /// <remarks>
     /// The anonymous half is <see cref="A_wrong_method_is_challenged_before_it_is_refused"/> (ADR-030).
