@@ -169,6 +169,21 @@ class ImageRetryTests(unittest.TestCase):
                 self.assertEqual(self.helper(*arguments).returncode, 2)
         self.assertFalse(self.record.exists())
 
+    def test_the_report_names_every_label_a_full_record_holds(self) -> None:
+        """ci.yml's own line: a label repeated by each failure must not use up the cap the last labels need."""
+        line = next(line.strip() for line in WORKFLOW.read_text(encoding="utf-8").splitlines()
+                    if line.strip().startswith("retried="))
+        rekor = ["Sign", "Provenance", "SBOM attestation"]
+        record = [*(label for label in rekor for _ in range(4)), "Main tag"]
+        self.record.write_text("".join(f"{label}\n" for label in record), encoding="utf-8", newline="\n")
+
+        result = subprocess.run(
+            [BASH, "-c", f'f="$1"; {line}; echo "$retried"', "bash", self.record.as_posix()],
+            capture_output=True, text=True, encoding="utf-8", check=True,
+        )
+
+        self.assertEqual(result.stdout.strip(), ",".join((*rekor, "Main tag")))
+
 
 class MoveTheMainTagTests(unittest.TestCase):
     """ci.yml's own step, run over a registry in a file and real history."""
