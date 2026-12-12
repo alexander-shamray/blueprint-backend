@@ -308,6 +308,31 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
     }
 
     [Fact]
+    public async Task A_replacement_off_the_queue_is_priced_here_and_published_with_the_line_it_replaces()
+    {
+        (Guid orderId, Guid lineId) = await SeedConfirmedOrderAsync(SubstitutionPolicy.Allow);
+        var pears = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            "INSERT INTO ordering.ProductPrices (ProductId, Currency, Amount, IsAvailable, UpdatedAt) " +
+            "VALUES ({0}, 'EUR', 3.5, 1, SYSDATETIMEOFFSET())",
+            pears);
+
+        Guid messageId = await SendAsync(
+            new AmendOrder(orderId, Guid.CreateVersion7(), []) { Added = [new AddedLine(pears, 2m, lineId)] });
+
+        await Eventually(
+            async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+            expected: 1,
+            because: "the command is consumed rather than refused");
+        (await LineAsync<decimal>("Quantity", lineId)).ShouldBe(0m);
+        (await fixture.ScalarAsync<decimal>(
+            "SELECT Value = UnitPriceAmount FROM ordering.OrderLines WHERE ReplacesLineId = {0}",
+            lineId))
+            .ShouldBe(3.5m);
+        (await PublishedAsync("OrderAmended")).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task An_order_older_than_its_bound_columns_is_amended_back_up_to_what_was_ordered()
     {
         // A row ADR-315's columns predate reads each from what was ordered, which no amendment moves (ADR-319).
@@ -606,7 +631,8 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
 
     /// <summary>An order walked to <c>Confirmed</c> in process, with the packing step's wait, which the host's
     /// configuration leaves off: two kilograms with a tenth's tolerance, so a bound of 2.2 (ADR-315).</summary>
-    private async Task<(Guid OrderId, Guid LineId)> SeedConfirmedOrderAsync()
+    private async Task<(Guid OrderId, Guid LineId)> SeedConfirmedOrderAsync(
+        SubstitutionPolicy substitution = SubstitutionPolicy.Ask)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         OrderingDbContext db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
@@ -617,7 +643,8 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
             [(ProductId.New(), "KGM", 2m, Money.Of(4m, "EUR"), 0.1m)],
             "EUR",
             [],
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            substitution);
         order.ConfirmStock(DateTimeOffset.UtcNow);
         order.ConfirmPayment(PaymentReference.Of("psp-endpoint-amended"), DateTimeOffset.UtcNow);
         order.ClearDomainEvents();

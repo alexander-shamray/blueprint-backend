@@ -392,6 +392,13 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("Substitution")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Refuse");
+
                     b.Property<byte[]>("Version")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -531,6 +538,10 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("Quantity")
                         .HasPrecision(19, 3)
                         .HasColumnType("decimal(19,3)");
+
+                    b.Property<Guid?>("Replaces")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("ReplacesLineId");
 
                     b.Property<string>("Unit")
                         .IsRequired()

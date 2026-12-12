@@ -42,6 +42,12 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
             .HasPrecision(QuantityColumn.Precision, UnitsOfMeasure.MaxDecimalPlaces);
         builder.Ignore(l => l.OrderedQuantity);
 
+        // No foreign key: a line goes only with its order, and the aggregate alone writes this (ADR-334).
+        builder
+            .Property(l => l.Replaces)
+            .HasColumnName("ReplacesLineId")
+            .HasConversion(id => id!.Value.Value, value => new OrderLineId(value));
+
         // The piece every line older than the column is, as Catalog's own column defaults (ADR-268, ADR-311).
         builder
             .Property(l => l.Unit)

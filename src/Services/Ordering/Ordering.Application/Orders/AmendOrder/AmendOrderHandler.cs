@@ -1,4 +1,5 @@
 using Common.Application;
+using Common.Contracts.Ordering.V1;
 using Common.Domain;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.Packing;
@@ -6,9 +7,10 @@ using Ordering.Domain.Orders;
 
 namespace Ordering.Application.Orders.AmendOrder;
 
-/// <summary>The amendment a packer asks for; <see cref="Order.Amend"/> owns every rule of it (ADR-319).</summary>
+/// <summary>A packer's amendment; <see cref="Order.Amend"/> owns the rules the order can see (ADR-319).</summary>
 public sealed class AmendOrderHandler(
     IOrderRepository orders,
+    IProductPriceReader prices,
     ICurrentUser currentUser,
     TimeProvider clock,
     OrderFulfilmentOptions fulfilment)
@@ -29,20 +31,25 @@ public sealed class AmendOrderHandler(
         if (fromQueue && order.Status is OrderStatus.AwaitingStock or OrderStatus.AwaitingPayment)
             return Result.Failure(OrderErrors.NotConfirmed);
 
+        // Neither this nor a refusal below changes on a retry, so each is a rule.
+        if (order.Status is not OrderStatus.Confirmed)
+            return Result.Failure(OrderErrors.NotAmendable);
+
         DateTimeOffset now = clock.GetUtcNow();
-        if (!fromQueue
-            && order.Status is OrderStatus.Confirmed
-            && PackingClaim.Refuse(order, currentUser, now, fulfilment) is { } refusal)
-        {
+        if (!fromQueue && PackingClaim.Refuse(order, currentUser, now, fulfilment) is { } refusal)
             return Result.Failure(refusal);
-        }
+
+        Result<IReadOnlyList<OrderAddition>> added = await PriceAsync(order, command.Added ?? [], ct);
+        if (added.IsFailure)
+            return Result.Failure(added.Error);
 
         try
         {
             order.Amend(
                 command.AmendmentId,
-                [.. command.Lines.Select(l => (new OrderLineId(l.LineId), Stated(l)))],
-                now);
+                [.. command.Lines.Select(l => (new OrderLineId(l.LineId), Stated(l.Quantity)))],
+                now,
+                added.Value);
 
             // The packer is still at work, so the claim runs on from here (ADR-330).
             if (!fromQueue)
@@ -50,18 +57,78 @@ public sealed class AmendOrderHandler(
         }
         catch (DomainException e)
         {
-            // Neither changes on a retry: the order left Confirmed, or the amendment breaks a rule of it.
-            return Result.Failure(
-                order.Status is OrderStatus.Confirmed
-                    ? OrderErrors.AmendmentRefused(e.Message)
-                    : OrderErrors.NotAmendable);
+            return Result.Failure(OrderErrors.AmendmentRefused(e.Message));
         }
 
         return Result.Success();
     }
 
-    private static decimal Stated(AmendedQuantity line) =>
-        line.Quantity ??
+    /// <summary>What the order cannot see of a product it does not hold: its price now, its step, and the bounds an
+    /// order is placed within (ADR-334).</summary>
+    private async Task<Result<IReadOnlyList<OrderAddition>>> PriceAsync(
+        Order order,
+        IReadOnlyList<AddedProduct> added,
+        CancellationToken ct)
+    {
+        if (added.Count == 0)
+            return Result.Success<IReadOnlyList<OrderAddition>>([]);
+
+        // Every line counts, one at zero too, since each still travels on the order's events.
+        if (order.Lines.Count + added.Count > OrderLimits.MaxLines)
+            return Refused(OrderErrors.AmendmentRefused(
+                $"An order cannot contain more than {OrderLimits.MaxLines} items."));
+        if (added.Any(a => Stated(a.Quantity) > OrderLimits.MaxQuantity))
+            return Refused(OrderErrors.AmendmentRefused(
+                $"An order cannot contain more than {OrderLimits.MaxQuantity} of one product."));
+
+        ProductId[] productIds = [.. added.Select(a => new ProductId(a.ProductId)).Distinct()];
+        IReadOnlyDictionary<ProductId, PricedProduct> priceList =
+            await prices.GetAsync(productIds, order.Total.Currency, ct);
+
+        ProductId[] missing = [.. productIds.Where(id => !priceList.ContainsKey(id))];
+        if (missing.Length > 0)
+            return Refused(OrderErrors.ProductsUnavailable(missing));
+
+        OrderAddition[] priced =
+        [
+            .. added.Select(a =>
+            {
+                var id = new ProductId(a.ProductId);
+                OrderLineId? replaces = a.ReplacesLineId is { } line ? new OrderLineId(line) : null;
+
+                return new OrderAddition(
+                    id,
+                    priceList[id].Unit,
+                    Stated(a.Quantity),
+                    priceList[id].UnitPrice,
+                    replaces);
+            })
+        ];
+
+        ProductId[] offStep =
+            [.. priced.Where(a => a.Quantity % priceList[a.Product].QuantityStep != 0).Select(a => a.Product)];
+        if (offStep.Length > 0)
+            return Refused(OrderErrors.QuantitiesOffStep(offStep));
+
+        // PlaceOrder's rule: a priced fraction that rounds to nothing would be sold for nothing (ADR-311).
+        // A quantity that is not positive is left to the order's refusal, since money takes no negative one.
+        ProductId[] costless =
+        [
+            .. priced
+                .Where(a => a.Quantity > 0 && a.UnitPrice.Amount > 0 && (a.UnitPrice * a.Quantity).Amount == 0)
+                .Select(a => a.Product)
+        ];
+        if (costless.Length > 0)
+            return Refused(OrderErrors.QuantitiesBelowMinorUnit(costless));
+
+        return Result.Success<IReadOnlyList<OrderAddition>>(priced);
+
+        static Result<IReadOnlyList<OrderAddition>> Refused(Error error) =>
+            Result.Failure<IReadOnlyList<OrderAddition>>(error);
+    }
+
+    private static decimal Stated(decimal? quantity) =>
+        quantity ??
         throw new InvalidOperationException(
             "AmendOrderCommand reached the handler with a line of no quantity; the validator refuses that (§6.4).");
 }

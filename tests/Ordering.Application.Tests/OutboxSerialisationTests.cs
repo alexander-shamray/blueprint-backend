@@ -170,7 +170,16 @@ public class OutboxSerialisationTests
 
         // Every member set, so a lost ordered quantity fails the round trip rather than reading as the quantity.
         private static readonly IReadOnlyList<OrderLineSnapshot> Amended =
-            [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 2.25m, Money.Of(9.995m, "EUR"), "KGM", 2.5m)];
+        [
+            new OrderLineSnapshot(
+                OrderLineId.New(),
+                ProductId.New(),
+                2.25m,
+                Money.Of(9.995m, "EUR"),
+                "KGM",
+                2.5m,
+                OrderLineId.New())
+        ];
 
         private static readonly Dictionary<Type, object> Samples = new()
         {

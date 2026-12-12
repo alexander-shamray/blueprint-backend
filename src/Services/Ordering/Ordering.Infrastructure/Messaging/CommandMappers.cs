@@ -90,7 +90,7 @@ public sealed class AmendOrderMapper : ICommandMessageMapper<AmendOrder, AmendOr
 {
     public AmendOrderCommand Map(AmendOrder message)
     {
-        // A missing list is a malformed contract; an empty one is an amendment that changes nothing (ADR-319).
+        // A missing list is a malformed contract; an empty one moves no quantity, and may only add (ADR-319, ADR-334).
         if (message.Lines is null)
             throw new ContractMappingException($"No lines on {nameof(AmendOrder)}.");
 
@@ -99,14 +99,15 @@ public sealed class AmendOrderMapper : ICommandMessageMapper<AmendOrder, AmendOr
             throw new ContractMappingException($"An empty amendment id on {nameof(AmendOrder)}.");
 
         // Refused here, since reading a null line's members would throw a fault the endpoint retries.
-        if (message.Lines.Any(l => l is null))
+        if (message.Lines.Any(l => l is null) || message.Added?.Any(l => l is null) is true)
             throw new ContractMappingException($"A null line on {nameof(AmendOrder)}.");
 
         return new AmendOrderCommand(
             message.OrderId,
             message.AmendmentId,
             [.. message.Lines.Select(l => new AmendedQuantity(l.LineId, l.Quantity))],
-            CommandOrigin.System);
+            CommandOrigin.System,
+            message.Added?.Select(l => new AddedProduct(l.ProductId, l.Quantity, l.ReplacesLineId)).ToArray());
     }
 }
 

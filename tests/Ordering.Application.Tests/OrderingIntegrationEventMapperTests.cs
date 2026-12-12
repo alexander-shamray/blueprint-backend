@@ -179,7 +179,8 @@ public class OrderingIntegrationEventMapperTests
     [Fact]
     public void An_amended_order_becomes_its_version_2_contract_with_every_line_and_the_new_total()
     {
-        OrderLineSnapshot amended = new(Line, Product, 2.25m, Money.Of(64.99m, "EUR"), "KGM", 2.5m);
+        var replaced = OrderLineId.New();
+        OrderLineSnapshot amended = new(Line, Product, 2.25m, Money.Of(64.99m, "EUR"), "KGM", 2.5m, replaced);
 
         IReadOnlyList<object> mapped = Mapper().Map(
             [new OrderAmendedDomainEvent(Order, 2, Money.Of(146.23m, "EUR"), [amended], Raised)]);
@@ -201,6 +202,7 @@ public class OrderingIntegrationEventMapperTests
         line.OrderedQuantity.ShouldBe(2.5m);
         line.Quantity.ShouldBe(2.25m);
         line.UnitPrice.ShouldBe(64.99m);
+        line.ReplacesLineId.ShouldBe(replaced.Value);
     }
 
     [Fact]

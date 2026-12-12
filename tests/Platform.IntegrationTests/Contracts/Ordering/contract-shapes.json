@@ -26,7 +26,13 @@
     "Origin": "System.String?",
     "Reason": "required System.String"
   },
+  "Common.Contracts.Ordering.V2.AddedLine": {
+    "ProductId": "required System.Guid",
+    "Quantity": "required System.Decimal",
+    "ReplacesLineId": "required System.Guid?"
+  },
   "Common.Contracts.Ordering.V2.AmendOrder": {
+    "Added": "System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.AddedLine>?",
     "AmendmentId": "required System.Guid",
     "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.LineQuantity>",
     "OrderId": "required System.Guid"
@@ -36,6 +42,7 @@
     "OrderedQuantity": "required System.Decimal",
     "ProductId": "required System.Guid",
     "Quantity": "required System.Decimal",
+    "ReplacesLineId": "System.Guid?",
     "Unit": "required System.String",
     "UnitPrice": "required System.Decimal"
   },

@@ -105,7 +105,10 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
             l.Unit,
             l.OrderedQuantity ?? l.Quantity,
             l.Quantity,
-            l.UnitPrice.Amount))]
+            l.UnitPrice.Amount)
+        {
+            ReplacesLineId = l.Replaces?.Value
+        })]
     };
 
     private static OrderCancelled ToContract(OrderCancelledDomainEvent e) => new()

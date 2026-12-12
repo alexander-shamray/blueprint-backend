@@ -71,6 +71,12 @@ public sealed class PlaceOrderHandler(
                 return (id, priced.Unit, i.Quantity, priced.UnitPrice, priced.QuantityTolerance);
             });
 
+        if (!SubstitutionPolicies.TryParse(command.Substitution, out SubstitutionPolicy substitution))
+        {
+            throw new InvalidOperationException(
+                "PlaceOrderCommand reached the handler with an unknown policy; the validator refuses that (§6.4).");
+        }
+
         // Read in the unit that inserts the order, so a holder can tell an order placed after an erasure from the
         // one the erasure was for (ADR-099), and under the lock (ADR-137), so an erasure is read here or erases it.
         await erasures.LockSubjectAsync(currentUser.Id, ct);
@@ -83,7 +89,8 @@ public sealed class PlaceOrderHandler(
             items,
             command.Currency,
             erasedUnder,
-            placedAt);
+            placedAt,
+            substitution);
 
         orders.Add(order);
 
