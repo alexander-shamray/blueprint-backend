@@ -965,19 +965,18 @@ resolve on read).
 | Ids resolved on read | passes | passes |
 
 A third case is owed for a different reason, and it is the one a suite reaches
-last: **a rename, and then a replay of the older event.** Both cases above
-insert a row that was absent, so both exercise only the `MERGE`'s
-`WHEN NOT MATCHED` branch — an implementation whose `WHEN MATCHED` arm dropped
-the `target.UpdatedAt < @OccurredAt` guard passes them both while silently
-letting a stale `ProductPublished` overwrite a newer name. The per-product
-watermark is the property the whole table shape was chosen for (ADR-027), and
-nothing above tests it. Publish, change **both** the name and the thumbnail,
-then redeliver the first event: both newer values stand.
+last: **a rename, and then a replay of the older event.** Neither case above
+delivers an older event after a newer one, so an implementation that dropped a
+watermark's guard passes them both while silently letting a stale
+`ProductPublished` overwrite a newer value. The per-product watermark is the
+property the whole table shape was chosen for (ADR-027), and nothing above
+tests it. Publish, change **both** the name and the thumbnail, then redeliver
+the first event: both newer values stand.
 
-**Both, because this is the only specified case that enters `WHEN MATCHED`.**
-If that arm stopped assigning `ThumbnailUrl` — the easiest column to lose in a
-`MERGE`, since the insert branch above it would still carry one — every other
-case here still passes, because none of them ever updates a row.
+**Both, because each has a guard of its own** (§6.6): `NamedAt` orders the
+name, which `ProductNameProjection` writes from either event, and `UpdatedAt`
+the thumbnail. Losing one leaves the other standing, so a case that changed one
+value alone would pass over the other's.
 
 Two more cases exist because a *branch* of the reader has no case above, which
 is the same argument as the replay and worth keeping separate from the design

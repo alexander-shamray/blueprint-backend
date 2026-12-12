@@ -55,6 +55,11 @@ on the order until the claim is cleared, which `docs/personal-data.md` lists,
 and a claim that lapses on an order nobody goes on to pack keeps it. The order
 read gives a product's id and not its name, which Ordering does not hold.
 
+**Amended by
+[ADR-333](ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md)**:
+Ordering holds each product's name, so a line of the order read gives it
+beside the id, and the workspace has a product search.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
