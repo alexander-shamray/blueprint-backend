@@ -124,6 +124,7 @@ public partial class Program
         builder.Services
             .AddAuthorizationBuilder()
             .AddPolicy(GatewayPermissions.InventoryAdmin, p => p.RequirePermission(GatewayPermissions.InventoryAdmin))
+            .AddPolicy(GatewayPermissions.OrdersFulfil, p => p.RequirePermission(GatewayPermissions.OrdersFulfil))
             .AddPolicy(GatewayPermissions.PaymentsAdmin, p => p.RequirePermission(GatewayPermissions.PaymentsAdmin))
             .AddPolicy(GatewayPermissions.PrivacyErase, p => p.RequirePermission(GatewayPermissions.PrivacyErase))
             .AddRoutePermissions(builder.Configuration);   // ADR-269: a deployment's own, and last
