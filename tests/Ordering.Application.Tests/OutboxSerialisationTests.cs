@@ -54,6 +54,9 @@ public class OutboxSerialisationTests
                 typeof(OrderConfirmedDomainEvent),
                 typeof(OrderPackedDomainEvent),
                 typeof(OrderAmendedDomainEvent),
+                typeof(OrderAmendmentProposedDomainEvent),
+                typeof(OrderAmendmentAcceptedDomainEvent),
+                typeof(OrderAmendmentClosedDomainEvent),
                 typeof(OrderShippedDomainEvent),
                 typeof(OrderCancelledDomainEvent)
             ],
@@ -205,6 +208,33 @@ public class OutboxSerialisationTests
             [typeof(OrderPackedDomainEvent)] =
                 new OrderPackedDomainEvent(Order, Total, Amended, [Guid.CreateVersion7()], Raised, 2),
             [typeof(OrderAmendedDomainEvent)] = new OrderAmendedDomainEvent(Order, 2, Total, Amended, Raised),
+            [typeof(OrderAmendmentProposedDomainEvent)] = new OrderAmendmentProposedDomainEvent(
+                Order,
+                new ProposalId(Guid.CreateVersion7()),
+                Total,
+                Money.Of(21.50m, "EUR"),
+                [
+                    new ProposedLineSnapshot(
+                        OrderLineId.New(),
+                        ProductId.New(),
+                        "KGM",
+                        2.5m,
+                        2.25m,
+                        Money.Of(9.995m, "EUR"),
+                        OrderLineId.New())
+                ],
+                Raised.AddMinutes(5),
+                Raised),
+            [typeof(OrderAmendmentAcceptedDomainEvent)] = new OrderAmendmentAcceptedDomainEvent(
+                Order,
+                new ProposalId(Guid.CreateVersion7()),
+                Total,
+                Raised),
+            [typeof(OrderAmendmentClosedDomainEvent)] = new OrderAmendmentClosedDomainEvent(
+                Order,
+                new ProposalId(Guid.CreateVersion7()),
+                ProposalState.Withdrawn,
+                Raised),
             [typeof(OrderShippedDomainEvent)] =
                 new OrderShippedDomainEvent(Order, Customer, TrackingNumber.Of("TRK-1"), Raised),
             [typeof(OrderCancelledDomainEvent)] =

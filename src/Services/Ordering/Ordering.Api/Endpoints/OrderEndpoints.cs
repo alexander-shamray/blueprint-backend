@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Web;
 using Ordering.Application.Orders;
+using Ordering.Application.Orders.AnswerProposal;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.GetOrders;
 using Ordering.Application.Orders.GetSagaState;
@@ -121,6 +122,10 @@ public static class OrderEndpoints
             .WithRequestExample(new CancelOrderRequest(CancellationReasons.ToCode(CancellationReason.CustomerRequest)))
             .WithName("CancelOrder");
 
+        // Behind orders:write, as placing is: what is accepted is bought. Whose order it is, the handler asks.
+        MapAnswer(group, "accept", accept: true).WithName("AcceptProposal");
+        MapAnswer(group, "decline", accept: false).WithName("DeclineProposal");
+
         // The saga's own word, not the buyer's: no customer is on the instance (ADR-028), so a staff permission
         // stands where an ownership check cannot, and no row is 404 for a finalised saga and an unknown order alike.
         group
@@ -128,6 +133,20 @@ public static class OrderEndpoints
             .RequireAuthorization(OrderingPermissions.SagaRead)
             .WithName("GetOrderSagaState");
     }
+
+    private static RouteHandlerBuilder MapAnswer(RouteGroupBuilder group, string answer, bool accept) =>
+        group
+            .MapPost(
+                "/{id:guid}/proposals/{proposalId:guid}/" + answer,
+                async (Guid id, Guid proposalId, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(new AnswerProposalCommand(id, proposalId, accept), ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(OrderingPermissions.Write)
+            // A proposal closes once, and the same answer given again finds it so (ADR-335).
+            .RetrySafe(RetrySafety.Convergent);
 }
 
 /// <summary>A string reason, so an unknown one is a 400 naming the field rather than a binding failure.</summary>

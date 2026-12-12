@@ -65,6 +65,39 @@ internal sealed class OrderingContracts : ContractContext
         },
         [typeof(AmendedLine)] = () =>
             new AmendedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m) { ReplacesLineId = Replaced },
+        [typeof(OrderAmendmentProposed)] = () => new OrderAmendmentProposed
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            ProposalId = Proposal,
+            TotalAmount = 599.99m,
+            HeldAmount = 687.49m,
+            Currency = "EUR",
+            ExpiresAt = Occurred.AddMinutes(5),
+            Lines = [new ProposedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m, Replaced)]
+        },
+        [typeof(ProposedLine)] = () => new ProposedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m, Replaced),
+        [typeof(OrderAmendmentAccepted)] = () => new OrderAmendmentAccepted
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            ProposalId = Proposal,
+            TotalAmount = 599.99m,
+            Currency = "EUR"
+        },
+        [typeof(OrderAmendmentClosed)] = () => new OrderAmendmentClosed
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            ProposalId = Proposal,
+            Outcome = "expired"
+        },
         [typeof(OrderCancelled)] = () => new OrderCancelled
         {
             MessageId = Message,
@@ -125,7 +158,8 @@ internal sealed class OrderingContracts : ContractContext
         typeof(PlacedLine),         // OrderPlaced — exempt, only an event reaches it
         typeof(ConfirmedLine),      // OrderConfirmed — the same
         typeof(PackedLine),         // OrderPacked — the same
-        typeof(AmendedLine)         // OrderAmended — the same
+        typeof(AmendedLine),        // OrderAmended — the same
+        typeof(ProposedLine)        // OrderAmendmentProposed — the same
     ];
 
     public override (Type Contract, string Member)[] ApprovedCommandMembers =>

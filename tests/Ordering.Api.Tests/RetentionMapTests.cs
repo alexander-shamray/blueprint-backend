@@ -9,7 +9,8 @@ namespace Ordering.Api.Tests;
 /// <summary>docs/personal-data.md names every retention window this host's types hold (§11.7).</summary>
 public class RetentionMapTests
 {
-    private static readonly Type[] Declared = [.. RetentionMapRule.BuildingBlocks, typeof(OrderFulfilmentOptions)];
+    private static readonly Type[] Declared =
+        [.. RetentionMapRule.BuildingBlocks, typeof(OrderFulfilmentOptions), typeof(OrderAmendmentOptions)];
 
     private static readonly Assembly Host = typeof(RetentionMapTests).Assembly;
 
@@ -21,7 +22,11 @@ public class RetentionMapTests
         new(
             typeof(OrderFulfilmentOptions),
             nameof(OrderFulfilmentOptions.ClaimTimeout),
-            "how long a claim holds an order; the packer's id leaves the row when it is packed, cancelled or released")
+            "how long a claim holds an order; the packer's id leaves the row when it is packed, cancelled or released"),
+        new(
+            typeof(OrderAmendmentOptions),
+            nameof(OrderAmendmentOptions.ConsentTimeout),
+            "how long a customer has to answer a proposal, which is kept with its order and names nobody")
     ];
 
     [Fact]

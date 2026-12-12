@@ -70,6 +70,35 @@
     "Revision": "required System.Int32",
     "TotalAmount": "required System.Decimal"
   },
+  "Common.Contracts.Ordering.V2.OrderAmendmentAccepted": {
+    "CorrelationId": "required System.Guid",
+    "Currency": "required System.String",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "ProposalId": "required System.Guid",
+    "TotalAmount": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.OrderAmendmentClosed": {
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "Outcome": "required System.String",
+    "ProposalId": "required System.Guid"
+  },
+  "Common.Contracts.Ordering.V2.OrderAmendmentProposed": {
+    "CorrelationId": "required System.Guid",
+    "Currency": "required System.String",
+    "ExpiresAt": "required System.DateTimeOffset",
+    "HeldAmount": "required System.Decimal",
+    "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.ProposedLine>",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "ProposalId": "required System.Guid",
+    "TotalAmount": "required System.Decimal"
+  },
   "Common.Contracts.Ordering.V2.OrderConfirmed": {
     "CorrelationId": "required System.Guid",
     "Currency": "required System.String",
@@ -116,6 +145,15 @@
     "LineId": "required System.Guid",
     "ProductId": "required System.Guid",
     "Quantity": "required System.Decimal",
+    "Unit": "required System.String",
+    "UnitPrice": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.ProposedLine": {
+    "CurrentQuantity": "required System.Decimal",
+    "LineId": "required System.Guid",
+    "ProductId": "required System.Guid",
+    "Quantity": "required System.Decimal",
+    "ReplacesLineId": "required System.Guid?",
     "Unit": "required System.String",
     "UnitPrice": "required System.Decimal"
   }

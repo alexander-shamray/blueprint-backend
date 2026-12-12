@@ -36,9 +36,20 @@ public static class OrderErrors
     public static readonly Error NotAmendable =
         Error.Rule("order.not_amendable", "Only a confirmed order can be amended.");
 
-    /// <summary>An unknown or repeated line, a quantity off its unit or above its bound, every line at zero, a total
-    /// above the amount held (ADR-319), or a product the customer has not allowed (ADR-334).</summary>
+    /// <summary>An unknown or repeated line, a quantity off its unit, every line at zero, a total above the amount
+    /// held (ADR-319), or a product the customer refused at checkout (ADR-334).</summary>
     public static Error AmendmentRefused(string why) => Error.Rule("order.amendment_refused", why);
+
+    /// <summary>The order stands still while its customer is asked (ADR-335).</summary>
+    public static readonly Error ProposalOpen =
+        Error.Rule("order.proposal_open", "A proposal is waiting for the customer's answer.");
+
+    public static readonly Error ProposalNotFound =
+        Error.NotFound("order.proposal_not_found", "The order has no proposal with that id.");
+
+    /// <summary>Answered otherwise, withdrawn, expired or cancelled; whoever comes second is told so.</summary>
+    public static readonly Error ProposalClosed =
+        Error.Rule("order.proposal_closed", "The proposal is no longer open.");
 
     public static readonly Error NotClaimable =
         Error.Rule("order.not_claimable", "Only a confirmed order can be claimed for packing.");

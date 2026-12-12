@@ -79,8 +79,8 @@ public class AmendOrderHandlerTests
         Result result = await Amend(order, Guid.CreateVersion7(), 2.5m);
 
         result.Error.ShouldBe(
-            OrderErrors.AmendmentRefused("An amended quantity is at most the line's upper bound."),
-            "2.5 kg is above the line's bound of 2.2");
+            OrderErrors.AmendmentRefused("An amended total is at most the amount held."),
+            "2.5 kg is 10.00, 8.80 is held, and the customer is not asked for what no payment covers");
         result.Error.Type.ShouldBe(ErrorType.Rule);
         order.Status.ShouldBe(OrderStatus.Confirmed);
     }
@@ -160,14 +160,58 @@ public class AmendOrderHandlerTests
     }
 
     [Fact]
-    public async Task An_addition_the_customer_did_not_allow_is_a_rejection()
+    public async Task An_addition_the_customer_refused_is_a_rejection()
     {
-        Order order = Confirmed(SubstitutionPolicy.Ask);
+        Order order = Confirmed(SubstitutionPolicy.Refuse);
 
         Result result = await Add(order, new AddedProduct(Priced(1m, UnitsOfMeasure.Piece, step: 1m), 1m));
 
-        result.Error.ShouldBe(
-            OrderErrors.AmendmentRefused("The customer is asked before a product is replaced or added."));
+        result.Error.ShouldBe(OrderErrors.AmendmentRefused("The customer takes nothing they did not order."));
+        order.Proposals.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_addition_the_customer_is_asked_about_is_proposed_for_the_configured_time()
+    {
+        Order order = Confirmed(SubstitutionPolicy.Ask);
+        Guid pears = Priced(3.90m, "KGM", step: 0.1m);
+
+        Result result = await Add(order, new AddedProduct(pears, 1.8m, order.Lines[0].Id.Value));
+
+        result.IsSuccess.ShouldBeTrue();
+        order.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(2m);
+        AmendmentProposal proposal = order.OpenProposal.ShouldNotBeNull();
+        proposal.ExpiresAt.ShouldBe(Now.AddMinutes(7));
+        proposal.Lines[^1].ProductId.Value.ShouldBe(pears);
+        proposal.Lines[^1].UnitPrice.ShouldBe(3.90m);
+    }
+
+    [Fact]
+    public async Task An_amendment_while_the_customer_is_asked_is_a_rejection_and_the_first_ones_repeat_is_not()
+    {
+        Order order = Confirmed(SubstitutionPolicy.Ask);
+        Guid amendment = Guid.CreateVersion7();
+        AddedProduct pears = new(Priced(3.90m, "KGM", step: 0.1m), 1.8m, order.Lines[0].Id.Value);
+        await Add(order, amendment, pears);
+
+        (await Amend(order, Guid.CreateVersion7(), 1.9m)).Error.ShouldBe(OrderErrors.ProposalOpen);
+        (await Add(order, amendment, pears)).IsSuccess.ShouldBeTrue();
+
+        OrderErrors.ProposalOpen.Type.ShouldBe(ErrorType.Rule, "a retry within seconds would find it still open");
+        order.Proposals.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_line_past_its_bound_is_proposed_up_to_what_an_order_takes_of_one_product()
+    {
+        Order order = Confirmed(held: 1_000_000m);
+
+        (await Amend(order, Guid.CreateVersion7(), OrderLimits.MaxQuantity + 1))
+            .Error.Code.ShouldBe("order.amendment_refused");
+        order.Proposals.ShouldBeEmpty();
+
+        (await Amend(order, Guid.CreateVersion7(), OrderLimits.MaxQuantity)).IsSuccess.ShouldBeTrue();
+        order.OpenProposal.ShouldNotBeNull();
     }
 
     [Fact]
@@ -184,8 +228,11 @@ public class AmendOrderHandlerTests
     }
 
     private Task<Result> Add(Order order, params AddedProduct[] added) =>
+        Add(order, Guid.CreateVersion7(), added);
+
+    private Task<Result> Add(Order order, Guid amendment, params AddedProduct[] added) =>
         Handler().HandleAsync(
-            new AmendOrderCommand(order.Id.Value, Guid.CreateVersion7(), [], CommandOrigin.System, added),
+            new AmendOrderCommand(order.Id.Value, amendment, [], CommandOrigin.System, added),
             TestContext.Current.CancellationToken);
 
     private Guid Priced(decimal amount, string unit, decimal step, decimal tolerance = 0m)
@@ -211,7 +258,8 @@ public class AmendOrderHandlerTests
             new Prices(_prices),
             TestUser.Nobody,
             new FixedClock(Now),
-            new OrderFulfilmentOptions());
+            new OrderFulfilmentOptions(),
+            new OrderAmendmentOptions { ConsentTimeout = TimeSpan.FromMinutes(7) });
 
     // Two kilograms at 4.00, bound 2.2 by a tenth's tolerance.
     private Order Placed(SubstitutionPolicy substitution = SubstitutionPolicy.Allow)
@@ -228,11 +276,11 @@ public class AmendOrderHandlerTests
         return order;
     }
 
-    private Order Confirmed(SubstitutionPolicy substitution = SubstitutionPolicy.Allow)
+    private Order Confirmed(SubstitutionPolicy substitution = SubstitutionPolicy.Allow, decimal? held = null)
     {
         Order order = Placed(substitution);
         order.ConfirmStock(Now);
-        order.ConfirmPayment(PaymentReference.Of("psp-1"), Now);
+        order.ConfirmPayment(PaymentReference.Of("psp-1"), Now, held);
         return order;
     }
 

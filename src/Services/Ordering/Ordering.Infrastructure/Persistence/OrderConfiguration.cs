@@ -191,5 +191,19 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .Navigation(o => o.Lines)
             .HasField("_lines")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // On the lines' argument, and keyed under the order, since a proposal's id is its sender's (ADR-335).
+        builder
+            .HasMany(o => o.Proposals)
+            .WithOne()
+            .HasForeignKey(AmendmentProposalConfiguration.OrderKey)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder
+            .Navigation(o => o.Proposals)
+            .HasField("_proposals")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Ignore(o => o.OpenProposal);
     }
 }

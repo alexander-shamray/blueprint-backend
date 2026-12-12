@@ -47,12 +47,49 @@ public sealed class GetPackingOrderHandler(
             ON p.ProductId = l.ProductId
         WHERE l.OrderId = @OrderId
         ORDER BY l.Id;
+
+        SELECT TOP (1)
+            ProposalId = a.Id,
+            a.State,
+            a.Total,
+            a.ProposedAt,
+            a.ExpiresAt,
+            a.ClosedAt,
+            a.Lines
+        FROM ordering.OrderAmendmentProposals a
+        WHERE a.OrderId = @OrderId
+        ORDER BY a.ProposedAt DESC, a.Id;
+        """;
+
+    // The column's names are AmendmentProposalConfiguration's.
+    private const string ProposedLinesSql =
+        """
+        SELECT
+            c.LineId,
+            c.ProductId,
+            ProductName    = p.Name,
+            c.Unit,
+            c.Quantity,
+            ReplacesLineId = c.Replaces
+        FROM OPENJSON(@Lines)
+            WITH (
+                LineId uniqueidentifier '$.LineId',
+                ProductId uniqueidentifier '$.ProductId',
+                Unit nvarchar(3) '$.Unit',
+                Quantity decimal(19, 3) '$.Quantity',
+                Replaces uniqueidentifier '$.Replaces') c
+        LEFT JOIN ordering.Products p
+            ON p.ProductId = c.ProductId
+        ORDER BY c.LineId;
         """;
 
     public async Task<PackingOrder?> HandleAsync(GetPackingOrderQuery query, CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
-        using SqlMapper.GridReader results = await connection.QueryMultipleAsync(
+        OrderRow? order;
+        List<LineRow> lines;
+        ProposalRow? proposal;
+        using (SqlMapper.GridReader results = await connection.QueryMultipleAsync(
             new CommandDefinition(
                 Sql,
                 new
@@ -61,13 +98,20 @@ public sealed class GetPackingOrderHandler(
                     Caller = currentUser.TryGetId(out Guid caller) ? caller : (Guid?)null,
                     ClaimedAfter = clock.GetUtcNow() - fulfilment.ClaimTimeout
                 },
-                cancellationToken: ct));
+                cancellationToken: ct)))
+        {
+            order = await results.ReadSingleOrDefaultAsync<OrderRow>();
+            if (order is null)
+                return null;
 
-        OrderRow? order = await results.ReadSingleOrDefaultAsync<OrderRow>();
-        if (order is null)
-            return null;
+            lines = (await results.ReadAsync<LineRow>()).AsList();
+            proposal = await results.ReadSingleOrDefaultAsync<ProposalRow>();
+        }
 
-        List<LineRow> lines = (await results.ReadAsync<LineRow>()).AsList();
+        IEnumerable<PackingProposalLine> proposed = proposal is null
+            ? []
+            : await connection.QueryAsync<PackingProposalLine>(
+                new CommandDefinition(ProposedLinesSql, new { proposal.Lines }, cancellationToken: ct));
 
         // Summed here rather than in SQL, so each line is rounded as the aggregate rounds it (ADR-268).
         Money zero = Money.Zero(order.Currency);
@@ -96,7 +140,17 @@ public sealed class GetPackingOrderHandler(
                     l.Quantity,
                     l.UpperBound,
                     l.ReplacesLineId))
-            ]);
+            ],
+            proposal is null
+                ? null
+                : new PackingProposal(
+                    proposal.ProposalId,
+                    ProposalStates.ToCode(proposal.State),
+                    Money.Of(proposal.Total, order.Currency).Amount,
+                    proposal.ProposedAt,
+                    proposal.ExpiresAt,
+                    proposal.ClosedAt,
+                    [.. proposed]));
     }
 
     private sealed record OrderRow
@@ -116,6 +170,23 @@ public sealed class GetPackingOrderHandler(
         public string? ClaimedBy { get; init; }
 
         public DateTimeOffset? ClaimedAt { get; init; }
+    }
+
+    private sealed record ProposalRow
+    {
+        public Guid ProposalId { get; init; }
+
+        public ProposalState State { get; init; }
+
+        public decimal Total { get; init; }
+
+        public DateTimeOffset ProposedAt { get; init; }
+
+        public DateTimeOffset ExpiresAt { get; init; }
+
+        public DateTimeOffset? ClosedAt { get; init; }
+
+        public string Lines { get; init; } = null!;
     }
 
     private sealed record LineRow
