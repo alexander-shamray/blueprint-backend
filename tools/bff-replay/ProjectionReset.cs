@@ -22,7 +22,7 @@ public static class ProjectionReset
         FROM {new InboxTable(BffSchema.Name).QualifiedName};
         """;
 
-    /// <summary>Lines and refunds first, so the delete is complete without leaning on a foreign key cascade.</summary>
+    /// <summary>Lines, refunds and proposals first, so the delete leans on no foreign key cascade.</summary>
     public static readonly string Sql =
         $"""
         SET XACT_ABORT ON;
@@ -30,6 +30,7 @@ public static class ProjectionReset
 
         DELETE FROM [{BffSchema.Name}].OrderLines;
         DELETE FROM [{BffSchema.Name}].OrderRefunds;
+        DELETE FROM [{BffSchema.Name}].OrderProposals;
         DELETE FROM [{BffSchema.Name}].Orders;
         DELETE FROM {new InboxTable(BffSchema.Name).QualifiedName} WHERE Endpoint IN @Endpoints;
 
