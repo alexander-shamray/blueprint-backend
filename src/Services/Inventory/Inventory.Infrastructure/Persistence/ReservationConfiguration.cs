@@ -55,6 +55,7 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
         builder.Property(r => r.Version).HasColumnName("RowVersion").IsRowVersion();
         builder.Ignore(r => r.DomainEvents);
         builder.Ignore(r => r.UnavailableProductIds);
+        builder.Ignore(r => r.OpenLines);
 
         builder.OwnsMany(
             r => r.Lines,
@@ -71,6 +72,7 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
                     .Property(l => l.LocationId)
                     .HasConversion(
                         new ValueConverter<LocationId, Guid>(id => id.Value, value => new LocationId(value)));
+                lines.Property(l => l.Settled).HasDefaultValue(false);
             });
         builder.Navigation(r => r.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
 

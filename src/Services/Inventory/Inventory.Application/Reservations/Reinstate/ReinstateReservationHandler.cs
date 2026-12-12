@@ -22,7 +22,8 @@ public sealed class ReinstateReservationHandler(
             return Result.Failure(ReservationErrors.NotReinstatable);
         }
 
-        LedgerOutcome outcome = await ledger.TryTakeAsync(reservation.Lines, ct);
+        // A settled line's sale is already out of its location's figures, so taking it again would count it twice.
+        LedgerOutcome outcome = await ledger.TryTakeAsync(reservation.OpenLines, ct);
         if (outcome.Unavailable.Count > 0)
             return Result.Failure(ReservationErrors.Unavailable(outcome.Unavailable));
 

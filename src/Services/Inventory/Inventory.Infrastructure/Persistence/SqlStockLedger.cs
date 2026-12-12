@@ -15,7 +15,7 @@ namespace Inventory.Infrastructure.Persistence;
 /// ProductId order before anything is written, so the lock orders a product's changes and its stamp orders its events
 /// (ADR-318). A location's hold or flag write comes before any product's lock (ADR-321).
 /// </summary>
-internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
+internal sealed partial class SqlStockLedger(InventoryDbContext db) : IStockLedger
 {
     // One call's scope: a second take in the same transaction rolls back only its own increments.
     private const string Savepoint = "Reserve";
@@ -128,6 +128,26 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
             AND s.LocationId = @LocationId;
         """;
 
+    private const string LocalSql =
+        """
+        SELECT l.Id
+        FROM inventory.Locations l
+        WHERE l.StockSource = N'Local'
+            AND l.Id IN @LocationIds;
+        """;
+
+    private const string CloseSql =
+        """
+        UPDATE rl
+        SET Settled = 1
+        FROM inventory.ReservationLines rl
+            INNER JOIN inventory.Reservations r
+                ON r.OrderId = rl.OrderId
+        WHERE rl.LocationId = @LocationId
+            AND rl.Settled = 0
+            AND r.Status = N'Fulfilled';
+        """;
+
     private const string FulfilSql =
         """
         UPDATE inventory.LocationStocks
@@ -214,17 +234,23 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         WHERE Id = 1;
         """;
 
+    // Read locked, as a snapshot reads a location an enable in flight has counted as disabled and the mark would pass a
+    // batch nobody wrote; an enable after this writes that batch's level itself. On its own, so no batch is held while
+    // it waits for a location, the order an import would close a cycle with (ADR-332).
+    private const string SweptLocationsSql =
+        """
+        SELECT l.Id
+        FROM inventory.Locations l WITH (READCOMMITTEDLOCK)
+        WHERE l.Enabled = 1;
+        """;
+
     // With ties, so every batch at the last instant taken is in this sweep and the next may start strictly after it.
-    // A disabled location's batch is left to the enable. Both are read locked, as a snapshot misses a batch a writer
-    // has not committed and reads a location an enable in flight has counted as disabled, so the mark would pass a
-    // batch nobody wrote; no product lock is held yet, so the wait cannot close a cycle (ADR-321).
+    // Read locked too, as a snapshot misses a batch a writer has not committed.
     private const string PassedSql =
         """
         SELECT TOP (@Limit) WITH TIES b.ProductId, b.LocationId, b.SellableUntil
         FROM inventory.StockBatches b WITH (READCOMMITTEDLOCK)
-            INNER JOIN inventory.Locations l WITH (READCOMMITTEDLOCK)
-                ON l.Id = b.LocationId
-        WHERE l.Enabled = 1
+        WHERE b.LocationId IN @LocationIds
             AND b.SellableUntil > @SweptThrough
             AND b.SellableUntil <= @SweptTo
         ORDER BY b.SellableUntil;
@@ -334,11 +360,13 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
     {
         (DbConnection connection, DbTransaction transaction) = Current();
         Dictionary<ProductId, decimal> before = held.ToDictionary(l => l.ProductId, l => l.Quantity);
+
+        // A settled line takes its new quantity and moves nothing: its location's figures have its sale (ADR-332).
         (ReservationLine Line, decimal Delta)[] moves =
         [
             .. wanted
                 .Select(l => (Line: l, Delta: l.Quantity - before.GetValueOrDefault(l.ProductId)))
-                .Where(m => m.Delta != 0)
+                .Where(m => m.Delta != 0 && !m.Line.Settled)
                 .OrderBy(m => m.Line.ProductId.Value)
         ];
 
@@ -389,10 +417,23 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         return new MoveOutcome([.. wanted.Select(l => after[l.ProductId])], shortfalls, levels);
     }
 
-    public async Task FulfilAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct)
+    public async Task<IReadOnlyList<ReservationLine>> FulfilAsync(
+        IReadOnlyList<ReservationLine> lines,
+        CancellationToken ct)
     {
         (DbConnection connection, DbTransaction transaction) = Current();
-        ReservationLine[] ordered = [.. lines.OrderBy(l => l.ProductId.Value)];
+
+        // Read with no hold: a source cannot change while a held reservation has an open line there (ADR-321).
+        IEnumerable<Guid> local = await connection.QueryAsync<Guid>(
+            new CommandDefinition(
+                LocalSql,
+                new { LocationIds = lines.Select(l => Place(l).Value).Distinct() },
+                transaction,
+                cancellationToken: ct));
+        ReservationLine[] ordered =
+        [
+            .. lines.Where(l => local.Contains(Place(l).Value)).OrderBy(l => l.ProductId.Value)
+        ];
 
         foreach (ReservationLine line in ordered)
             await ExecuteAsync(connection, transaction, LockSql, new { ProductId = line.ProductId.Value }, ct);
@@ -409,12 +450,19 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
                     $"Product {line.ProductId} has less committed at {line.LocationId} than this reservation holds.");
             }
 
+            // The draw leaves the sum as it was, and a fulfilment publishes no level, so the row stays the level last
+            // published; a batch that has stopped being sellable since is the sweep's to write (ADR-328).
             await ExecuteAsync(connection, transaction, DrawSql, Parameters(line), ct);
-
-            // The draw leaves the sum as it was, but a batch may have stopped being sellable since the row was last
-            // written; a fulfilment publishes no level, and this keeps the row what the arithmetic reads now.
-            await LevelAsync(connection, transaction, line.ProductId, Place(line), ct);
         }
+
+        return ordered;
+    }
+
+    public async Task CloseAsync(LocationId location, CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        await ExecuteAsync(connection, transaction, CloseSql, new { LocationId = location.Value }, ct);
     }
 
     public async Task<ReservedLevel?> SetOnHandAsync(
@@ -499,12 +547,15 @@ internal sealed class SqlStockLedger(InventoryDbContext db) : IStockLedger
         SweepWindow window = await connection.QuerySingleAsync<SweepWindow>(
             new CommandDefinition(SweepWindowSql, transaction: transaction, cancellationToken: ct));
 
+        IEnumerable<Guid> enabled = await connection.QueryAsync<Guid>(
+            new CommandDefinition(SweptLocationsSql, transaction: transaction, cancellationToken: ct));
+
         PassedBatch[] passed =
         [
             .. await connection.QueryAsync<PassedBatch>(
                 new CommandDefinition(
                     PassedSql,
-                    new { Limit = limit, window.SweptThrough, window.SweptTo },
+                    new { Limit = limit, LocationIds = enabled, window.SweptThrough, window.SweptTo },
                     transaction,
                     cancellationToken: ct))
         ];

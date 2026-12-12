@@ -27,7 +27,7 @@ public sealed class ReleaseStockHandler(
         }
 
         IReadOnlyList<ReservedLevel> levels = reservation.Status == ReservationStatus.Reserved
-            ? await ledger.GiveBackAsync(reservation.Lines, ct)
+            ? await ledger.GiveBackAsync(reservation.OpenLines, ct)
             : [];
 
         reservation.Release(levels, now);

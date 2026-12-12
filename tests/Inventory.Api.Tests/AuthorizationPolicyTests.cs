@@ -34,6 +34,7 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
 
         // Not vacuous: losing every RequireAuthorization line would empty the set.
         named.ShouldContain(InventoryPermissions.Admin);
+        named.ShouldContain(InventoryPermissions.Import);
 
         foreach (string policy in named)
         {
@@ -85,6 +86,18 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
 
         // Not vacuous: a renamed endpoint would drop out of the loop above.
         Endpoints.Count(e => names.Contains(Name(e))).ShouldBe(names.Length);
+    }
+
+    [Fact]
+    public void The_import_asks_for_a_services_permission_and_not_an_operators()
+    {
+        Endpoint import = Endpoints.Single(e => Name(e) == "ImportStock");
+
+        import.Metadata.GetMetadata<IAllowAnonymous>().ShouldBeNull();
+        import.Metadata
+            .GetOrderedMetadata<IAuthorizeData>()
+            .Select(a => a.Policy)
+            .ShouldBe([InventoryPermissions.Import]);
     }
 
     private static string? Name(Endpoint endpoint) =>

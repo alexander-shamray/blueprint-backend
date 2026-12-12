@@ -202,6 +202,24 @@ public sealed class LocationEndpointsTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task A_held_reservation_whose_sale_is_settled_does_not_hold_the_source()
+    {
+        using HttpClient client = Admin();
+        Guid north = await CreateAsync(client, "WH-NORTH", "North", 1);
+        var product = Guid.CreateVersion7();
+        await StockRows.SeedAsync(fixture, product, 5, location: north);
+        (await SetEnabledAsync(client, north, true)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await ReserveAsync(product);
+        (await SetEnabledAsync(client, north, false)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await fixture.ExecuteAsync("UPDATE inventory.LocationStocks SET Committed = 0 WHERE LocationId = {0}", north);
+        await fixture.ExecuteAsync("UPDATE inventory.ReservationLines SET Settled = 1");
+
+        HttpResponseMessage changed = await SetSourceAsync(client, north, "External");
+
+        changed.StatusCode.ShouldBe(HttpStatusCode.NoContent, "nothing there moves for a settled line (ADR-332)");
+    }
+
+    [Fact]
     public async Task A_flag_or_source_for_an_unknown_location_is_404_and_a_misspelt_one_is_400()
     {
         using HttpClient client = Admin();
@@ -216,13 +234,39 @@ public sealed class LocationEndpointsTests(ServiceFixture fixture) : IAsyncLifet
         (await ListAsync(client)).ShouldHaveSingleItem().StockSource.ShouldBe("Local");
     }
 
+    [Fact]
+    public async Task A_source_change_settles_a_line_fulfilled_there_before_the_mark_was_kept()
+    {
+        using HttpClient client = Admin();
+        Guid north = await CreateAsync(client, "WH-NORTH", "North", 1);
+        var order = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO inventory.Reservations (OrderId, Status, UnavailableProductIds, CreatedAt, UpdatedAt)
+            VALUES ({0}, N'Fulfilled', N'[]', SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET());
+
+            INSERT INTO inventory.ReservationLines (OrderId, ProductId, Quantity, LocationId)
+            VALUES ({0}, NEWID(), 2, {1});
+            """,
+            order,
+            north);
+
+        HttpResponseMessage changed = await SetSourceAsync(client, north, "External");
+
+        changed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await fixture.ScalarAsync<bool>(
+                "SELECT Value = Settled FROM inventory.ReservationLines WHERE OrderId = {0}",
+                order))
+            .ShouldBeTrue("its commitment ended with its despatch, so no import may end it again (ADR-332)");
+    }
+
     private static Task<HttpResponseMessage> SetEnabledAsync(HttpClient client, Guid id, bool enabled) =>
         client.PutAsJsonAsync($"{Route}/{id}/enabled", new { enabled }, Ct);
 
     private static Task<HttpResponseMessage> SetSourceAsync(HttpClient client, Guid id, string stockSource) =>
         client.PutAsJsonAsync($"{Route}/{id}/stock-source", new { stockSource }, Ct);
 
-    // What a successful import will write; none exists yet, so the test stands in for it.
+    // What a successful import writes, at an age the test picks.
     private Task ConfirmAsync(Guid location, int minutesAgo) =>
         fixture.ExecuteAsync(
             "UPDATE inventory.Locations SET StockAsOf = DATEADD(minute, -{1}, SYSDATETIMEOFFSET()) WHERE Id = {0}",

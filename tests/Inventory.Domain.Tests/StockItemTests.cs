@@ -44,4 +44,16 @@ public class StockItemTests
         thrown.Message.ShouldBe("A level is announced by its own product's stock.");
         item.DomainEvents.ShouldBeEmpty();
     }
+
+    [Fact]
+    public void Announcing_a_shortfall_names_the_product_and_the_location()
+    {
+        ProductId product = ProductId.New();
+        LocationId location = LocationId.New();
+        StockItem item = StockItem.Rehydrate(product, available: 0, updatedAt: Now);
+
+        item.AnnounceShortfall(location, Now);
+
+        item.DomainEvents.ShouldHaveSingleItem().ShouldBe(new ImportShortfallDomainEvent(product, location, Now));
+    }
 }

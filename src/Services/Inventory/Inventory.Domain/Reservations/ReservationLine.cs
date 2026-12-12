@@ -4,7 +4,15 @@ using Inventory.Domain.Stock;
 namespace Inventory.Domain.Reservations;
 
 /// <param name="LocationId">Where the line is held; absent on a line nothing has taken, a failed one too.</param>
-public sealed record ReservationLine(ProductId ProductId, decimal Quantity, LocationId? LocationId = null);
+/// <param name="Settled">
+/// Whether its commitment ended with its sale: at a local location by fulfilment, at an external one by the import
+/// whose figures count the sale (ADR-332). Nothing at the location moves for it again.
+/// </param>
+public sealed record ReservationLine(
+    ProductId ProductId,
+    decimal Quantity,
+    LocationId? LocationId = null,
+    bool Settled = false);
 
 /// <summary>
 /// What §7.3's statements leave for one product: its level and the instant stamped under its row's lock, which is the

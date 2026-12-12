@@ -51,4 +51,8 @@ public sealed class StockItem : AggregateRoot<ProductId>
                 level.LocationAvailable,
                 level.UpdatedAt));
     }
+
+    /// <summary>Raises that an import left the location short; the row it wrote holds by how much.</summary>
+    public void AnnounceShortfall(LocationId location, DateTimeOffset now) =>
+        Raise(new ImportShortfallDomainEvent(Id, location, now));
 }

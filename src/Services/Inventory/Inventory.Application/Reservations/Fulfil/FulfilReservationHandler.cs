@@ -56,8 +56,8 @@ public sealed class FulfilReservationHandler(
                 return Result.Success();
 
             case ReservationStatus.Reserved:
-                await ledger.FulfilAsync(reservation.Lines, ct);
-                reservation.Fulfil(now);
+                IReadOnlyList<ReservationLine> settled = await ledger.FulfilAsync(reservation.OpenLines, ct);
+                reservation.Fulfil(settled, now);
                 return Result.Success();
 
             default:

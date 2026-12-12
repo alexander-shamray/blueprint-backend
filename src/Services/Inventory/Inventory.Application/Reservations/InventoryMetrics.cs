@@ -7,6 +7,7 @@ public sealed class InventoryMetrics
 {
     private readonly Counter<long> _unreserved;
     private readonly Counter<long> _shortfalls;
+    private readonly Counter<long> _importShortfalls;
 
     public InventoryMetrics(IMeterFactory factory)
     {
@@ -19,9 +20,15 @@ public sealed class InventoryMetrics
             "inventory.amendment.shortfall",
             unit: "{line}",
             description: "Amended lines packed beyond what their location had free (ADR-320).");
+        _importShortfalls = meter.CreateCounter<long>(
+            "inventory.import.shortfall",
+            unit: "{product}",
+            description: "Products an import left a location selling less of than it had committed (ADR-332).");
     }
 
     public void UnreservedDespatch() => _unreserved.Add(1);
 
     public void Shortfall() => _shortfalls.Add(1);
+
+    public void ImportShortfall() => _importShortfalls.Add(1);
 }

@@ -18,7 +18,7 @@ public interface ILocationRepository
     Task<bool> IsCodeTakenAsync(string code, CancellationToken ct);
 
     /// <summary>
-    /// Whether the location holds a reservation line that is neither released nor fulfilled, or anything committed.
+    /// Whether the location holds a reservation line that is neither released nor settled, or anything committed.
     /// </summary>
     Task<bool> HasOpenLinesAsync(LocationId id, CancellationToken ct);
 }

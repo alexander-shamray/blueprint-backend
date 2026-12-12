@@ -172,10 +172,22 @@ public class ReservationTests
     {
         Reservation reservation = Reservation.Rehydrate(OrderId.New(), ReservationStatus.Reserved, Lines());
 
-        reservation.Fulfil(Now);
+        reservation.Fulfil([], Now);
 
         reservation.Status.ShouldBe(ReservationStatus.Fulfilled);
         reservation.DomainEvents.ShouldBeEmpty("no §3.2 event describes despatch and the level did not move");
+    }
+
+    [Fact]
+    public void Fulfil_settles_the_lines_the_ledger_settled_and_leaves_the_rest_open()
+    {
+        ReservationLine[] lines = [new(A, 2, LocationId.New()), new(B, 1, LocationId.New())];
+        Reservation reservation = Reservation.Rehydrate(OrderId.New(), ReservationStatus.Reserved, lines);
+
+        reservation.Fulfil([lines[0]], Now);
+
+        reservation.Lines.ShouldBe([lines[0] with { Settled = true }, lines[1]]);
+        reservation.OpenLines.ShouldBe([lines[1]], "its import settles it (ADR-332)");
     }
 
     [Fact]
@@ -183,7 +195,7 @@ public class ReservationTests
     {
         Reservation reservation = Reservation.Rehydrate(OrderId.New(), ReservationStatus.Fulfilled, Lines());
 
-        reservation.Fulfil(Now);
+        reservation.Fulfil([], Now);
 
         reservation.Status.ShouldBe(ReservationStatus.Fulfilled);
     }
@@ -193,7 +205,7 @@ public class ReservationTests
     [InlineData(ReservationStatus.Released)]
     public void Fulfil_refuses_what_was_never_held_or_is_no_longer_held(ReservationStatus status)
     {
-        Should.Throw<DomainException>(() => Reservation.Rehydrate(OrderId.New(), status, Lines()).Fulfil(Now));
+        Should.Throw<DomainException>(() => Reservation.Rehydrate(OrderId.New(), status, Lines()).Fulfil([], Now));
     }
 
     [Fact]

@@ -40,6 +40,10 @@ internal sealed class StockItemConfiguration : IEntityTypeConfiguration<StockIte
                     .HasConversion(id => id.Value, value => new LocationId(value));
                 locations.HasKey("ProductId", nameof(LocationStock.LocationId));
                 locations.Property(l => l.Committed).IsRequired().HasQuantityPrecision();
+
+                // By how much the last import left it short, claimed once by its counter (§13.3, ADR-332).
+                locations.Property<decimal>("Shortfall").HasDefaultValue(0m).HasQuantityPrecision();
+                locations.Property<bool>("ShortfallCounted").HasDefaultValue(false);
             });
         builder.Navigation(s => s.Locations).HasField("_locations").UsePropertyAccessMode(PropertyAccessMode.Field);
 
@@ -57,6 +61,9 @@ internal sealed class StockItemConfiguration : IEntityTypeConfiguration<StockIte
                 batches.Property(b => b.OnHand).IsRequired().HasQuantityPrecision();
                 batches.Property(b => b.Expiry);
                 batches.Property(b => b.SellableUntil);
+
+                // The last snapshot that named the batch; the ledger's SQL alone reads and writes it (ADR-332).
+                batches.Property<Guid?>("SnapshotId");
 
                 // The expiry sweep's seek (ADR-328): only a batch that will stop being sellable is in it.
                 batches.HasIndex(b => b.SellableUntil).HasFilter("[SellableUntil] IS NOT NULL");

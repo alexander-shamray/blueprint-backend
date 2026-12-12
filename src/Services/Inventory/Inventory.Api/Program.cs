@@ -38,7 +38,8 @@ public partial class Program
         // RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4).
         builder.Services
             .AddAuthorizationBuilder()
-            .AddPolicy(InventoryPermissions.Admin, p => p.RequirePermission(InventoryPermissions.Admin));
+            .AddPolicy(InventoryPermissions.Admin, p => p.RequirePermission(InventoryPermissions.Admin))
+            .AddPolicy(InventoryPermissions.Import, p => p.RequirePermission(InventoryPermissions.Import));
 
         WebApplication app = HostPlacement.Build(builder, placement);
 
@@ -60,6 +61,7 @@ public partial class Program
         app.MapStockEndpoints();          // §11.4 — the group fails closed
         app.MapReservationEndpoints();    // §11.4 — the runbook's admin routes, failing closed
         app.MapLocationEndpoints();       // §11.4 — the group fails closed
+        app.MapImportEndpoints();         // §11.4 — a service's permission, not an operator's
 
         // ADR-154. Reachable only on the Http2 endpoint appsettings.json declares; [Authorize] is on the service class.
         // GetAvailability reads, and writes nothing.
