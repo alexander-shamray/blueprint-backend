@@ -50,6 +50,9 @@ public static class DependencyInjection
     /// <summary>§11.7's erasure request, on its own endpoint so no other consumer's failure holds it.</summary>
     public const string PrivacyQueue = "ordering-privacy";
 
+    /// <summary>ADR-335's timers, on a queue no earlier release listens on, so none skips one (ADR-283).</summary>
+    public const string ProposalTimersQueue = "ordering-proposal-timers";
+
     /// <summary>
     /// Above the most a transition stages, three, so one pass delivers them all and marks the row delivered; at
     /// MassTransit's default of one, each message and the mark took a transaction of their own (ADR-174).
@@ -125,6 +128,9 @@ public static class DependencyInjection
             // A picking service's, never the saga's (ADR-314, ADR-330).
             x.AddConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>();
             x.AddConsumer<CommandConsumer<AmendOrder, AmendOrderCommand>>();
+
+            // This service's own timer, which no row of §3.2's names (ADR-335).
+            x.AddConsumer<ProposalExpiredConsumer>();
 
             // §9.6's state machine over the service's own database; the in-memory repository loses orders on restart.
             x
@@ -224,6 +230,17 @@ public static class DependencyInjection
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentReportedAfterCancellation>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentCaptureFailed>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentRefundFailed>>(context);
+                    });
+
+                cfg.ReceiveEndpoint(
+                    ProposalTimersQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(RetryPolicy.Standard);
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<ProposalExpiredConsumer>(context);
                     });
 
                 // Off the saga endpoint, for the reason StockEventsQueue states.

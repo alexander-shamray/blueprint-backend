@@ -7,13 +7,15 @@ using Ordering.Domain.Orders;
 
 namespace Ordering.Application.Orders.AmendOrder;
 
-/// <summary>A packer's amendment; <see cref="Order.Amend"/> owns the rules the order can see (ADR-319).</summary>
+/// <summary>A packer's amendment, applied or put to the customer; <see cref="Order"/> owns the rules it can see, and
+/// which of the two it is (ADR-319, ADR-335).</summary>
 public sealed class AmendOrderHandler(
     IOrderRepository orders,
     IProductPriceReader prices,
     ICurrentUser currentUser,
     TimeProvider clock,
-    OrderFulfilmentOptions fulfilment)
+    OrderFulfilmentOptions fulfilment,
+    OrderAmendmentOptions amendment)
     : ICommandHandler<AmendOrderCommand, Result>
 {
     public async Task<Result> HandleAsync(AmendOrderCommand command, CancellationToken ct)
@@ -39,17 +41,30 @@ public sealed class AmendOrderHandler(
         if (!fromQueue && PackingClaim.Refuse(order, currentUser, now, fulfilment) is { } refusal)
             return Result.Failure(refusal);
 
+        if (order.OpenProposal is not null)
+            return Result.Failure(OrderErrors.ProposalOpen);
+
         Result<IReadOnlyList<OrderAddition>> added = await PriceAsync(order, command.Added ?? [], ct);
         if (added.IsFailure)
             return Result.Failure(added.Error);
 
+        (OrderLineId Line, decimal Quantity)[] quantities =
+            [.. command.Lines.Select(l => (new OrderLineId(l.LineId), Stated(l.Quantity)))];
+
+        // Past its bound a line is asked for anew, so it is held to what an order is placed within (ADR-045).
+        if (quantities.Any(q =>
+            q.Quantity > OrderLimits.MaxQuantity &&
+            order.Lines.Any(l => l.Id == q.Line && !l.Covers(q.Quantity))))
+        {
+            return Result.Failure(OrderErrors.AmendmentRefused(MoreThanAnOrderTakes));
+        }
+
         try
         {
-            order.Amend(
-                command.AmendmentId,
-                [.. command.Lines.Select(l => (new OrderLineId(l.LineId), Stated(l.Quantity)))],
-                now,
-                added.Value);
+            if (order.NeedsConsent(quantities, added.Value))
+                order.Propose(command.AmendmentId, quantities, now, amendment.ConsentTimeout, added.Value);
+            else
+                order.Amend(command.AmendmentId, quantities, now, added.Value);
 
             // The packer is still at work, so the claim runs on from here (ADR-330).
             if (!fromQueue)
@@ -78,8 +93,7 @@ public sealed class AmendOrderHandler(
             return Refused(OrderErrors.AmendmentRefused(
                 $"An order cannot contain more than {OrderLimits.MaxLines} items."));
         if (added.Any(a => Stated(a.Quantity) > OrderLimits.MaxQuantity))
-            return Refused(OrderErrors.AmendmentRefused(
-                $"An order cannot contain more than {OrderLimits.MaxQuantity} of one product."));
+            return Refused(OrderErrors.AmendmentRefused(MoreThanAnOrderTakes));
 
         ProductId[] productIds = [.. added.Select(a => new ProductId(a.ProductId)).Distinct()];
         IReadOnlyDictionary<ProductId, PricedProduct> priceList =
@@ -126,6 +140,9 @@ public sealed class AmendOrderHandler(
         static Result<IReadOnlyList<OrderAddition>> Refused(Error error) =>
             Result.Failure<IReadOnlyList<OrderAddition>>(error);
     }
+
+    private static readonly string MoreThanAnOrderTakes =
+        $"An order cannot contain more than {OrderLimits.MaxQuantity} of one product.";
 
     private static decimal Stated(decimal? quantity) =>
         quantity ??

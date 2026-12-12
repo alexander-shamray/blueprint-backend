@@ -55,6 +55,40 @@ public sealed record OrderAmendedDomainEvent(
     IReadOnlyList<OrderLineSnapshot> Lines,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
+/// <summary>A line as a proposal would leave it, beside what it holds now; zero for one not on the order yet.</summary>
+public sealed record ProposedLineSnapshot(
+    OrderLineId LineId,
+    ProductId ProductId,
+    string Unit,
+    decimal CurrentQuantity,
+    decimal Quantity,
+    Money UnitPrice,
+    OrderLineId? Replaces = null);
+
+/// <param name="Total">What the order would come to, not what it comes to now.</param>
+public sealed record OrderAmendmentProposedDomainEvent(
+    OrderId OrderId,
+    ProposalId ProposalId,
+    Money Total,
+    Money HeldAmount,
+    IReadOnlyList<ProposedLineSnapshot> Lines,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <remarks>The <see cref="OrderAmendedDomainEvent"/> of the same unit of work carries the lines (ADR-335).</remarks>
+public sealed record OrderAmendmentAcceptedDomainEvent(
+    OrderId OrderId,
+    ProposalId ProposalId,
+    Money Total,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <param name="Outcome">Any final state but <see cref="ProposalState.Accepted"/>.</param>
+public sealed record OrderAmendmentClosedDomainEvent(
+    OrderId OrderId,
+    ProposalId ProposalId,
+    ProposalState Outcome,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
 public sealed record OrderStockConfirmedDomainEvent(
     OrderId OrderId,
     Money Total,

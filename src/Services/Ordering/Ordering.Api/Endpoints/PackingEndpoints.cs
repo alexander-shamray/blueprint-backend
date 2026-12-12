@@ -8,6 +8,7 @@ using Ordering.Application.Orders.Packing.FindPackingProducts;
 using Ordering.Application.Orders.Packing.GetPackingOrder;
 using Ordering.Application.Orders.Packing.GetPackingQueue;
 using Ordering.Application.Orders.Packing.ReleaseOrder;
+using Ordering.Application.Orders.Packing.WithdrawProposal;
 
 namespace Ordering.Api.Endpoints;
 
@@ -105,7 +106,7 @@ public static class PackingEndpoints
 
                     return result.ToHttpResult();
                 })
-            // The order keeps every amendment id it applied and returns on one it holds (ADR-319).
+            // The order keeps every amendment id it applied or proposed and returns on one it holds (ADR-319).
             .RetrySafe(RetrySafety.Convergent)
             .WithRequestExample(
                 new AmendOrderRequest(
@@ -118,6 +119,19 @@ public static class PackingEndpoints
                             Guid.Parse("0199b0c4-6f2e-7a31-8c5d-3f5a7b8c9d0e"))
                     ]))
             .WithName("AmendOrder");
+
+        group
+            .MapDelete(
+                "/{id:guid}/proposals/{proposalId:guid}",
+                async (Guid id, Guid proposalId, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(new WithdrawProposalCommand(id, proposalId), ct);
+
+                    return result.ToHttpResult();
+                })
+            // It names the proposal, so a repeat finds that one withdrawn and reaches no later one (ADR-335).
+            .RetrySafe(RetrySafety.Convergent)
+            .WithName("WithdrawProposal");
 
         group
             .MapPost(

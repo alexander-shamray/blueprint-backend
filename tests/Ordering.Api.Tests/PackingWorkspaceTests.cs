@@ -45,6 +45,7 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
     [InlineData("DELETE", "/orders/{id}/claim")]
     [InlineData("POST", "/orders/{id}/amendments")]
     [InlineData("POST", "/orders/{id}/packed")]
+    [InlineData("DELETE", "/orders/{id}/proposals/{id}")]
     [InlineData("GET", "/products")]
     public async Task Every_route_refuses_a_caller_without_the_permission_and_one_who_is_nobody(
         string method,
@@ -130,20 +131,20 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task A_product_the_customer_did_not_allow_is_refused_and_changes_nothing()
+    public async Task A_product_the_customer_refused_is_refused_and_changes_nothing()
     {
-        Order order = await SeedAsync();
+        Order order = await SeedAsync(substitution: SubstitutionPolicy.Refuse);
         Guid wheat = await ProductAsync("Wheat bread", 2.40m, "EUR");
         await ClaimAsync(order, Alice);
 
-        (await ShowAsync(order, Alice)).Substitution.ShouldBe("ask", "what saying nothing at checkout means");
+        (await ShowAsync(order, Alice)).Substitution.ShouldBe("refuse");
         HttpResponseMessage response = await AddAsync(order, Alice, new AddedProduct(wheat, 1m));
 
         response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         JsonElement problem =
             await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
         problem.GetProperty("code").GetString().ShouldBe("order.amendment_refused");
-        problem.GetProperty("detail").GetString()!.ShouldContain("asked");
+        problem.GetProperty("detail").GetString()!.ShouldContain("did not order");
         await UntouchedAsync(order);
     }
 
@@ -255,7 +256,7 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task The_bound_and_the_body_are_judged_by_the_server()
+    public async Task The_amount_held_and_the_body_are_judged_by_the_server()
     {
         Order order = await SeedAsync();
         await ClaimAsync(order, Alice);
@@ -264,7 +265,7 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
         over.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         JsonElement problem = await over.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
         problem.GetProperty("code").GetString().ShouldBe("order.amendment_refused");
-        problem.GetProperty("detail").GetString()!.ShouldContain("upper bound");
+        problem.GetProperty("detail").GetString()!.ShouldContain("amount held");
 
         (await AmendAsync(order, Alice, 1.9m, Guid.Empty)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         foreach (object body in new object[]
