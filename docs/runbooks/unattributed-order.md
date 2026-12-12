@@ -12,9 +12,9 @@
 The BFF's order projection
 ([ADR-051](../backend-architecture/adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md))
 has a row for an order it has heard about from Payments or Shipping, or from
-an `OrderAmended` or `OrderPacked`, which name no customer, and no event from
-Ordering has told it whose order it is. A row with no owner is returned by
-neither order route
+an `OrderAmended`, an `OrderPacked` or a proposed amendment's event, which name
+no customer, and no event from Ordering has told it whose order it is. A row
+with no owner is returned by neither order route
 ([§10.7](../backend-architecture/10-api-gateway.md)), so **one buyer's order
 history is missing an order**, and that is the whole of what anyone sees: no
 error, no 5xx and no lag goes with it, which is why this gauge exists.
@@ -32,10 +32,11 @@ and an unowned row waiting here is the price of refusing it.
 ## The lookalike: an Ordering event that is late, not lost
 
 §9.4 orders nothing between consumers, so a `PaymentAuthorised` or a
-`ShipmentDispatched` reaching `bff-order-events`, or an `OrderPacked` reaching
-`bff-packing-events`, before the order's `OrderPlaced` is handled is ordinary,
-and creates exactly the row this gauge measures. It resolves when the Ordering
-event lands, inside §13.7's event end-to-end target on a healthy platform.
+`ShipmentDispatched` reaching `bff-order-events`, an `OrderPacked` reaching
+`bff-packing-events`, or a proposal's event reaching `bff-amendment-events`,
+before the order's `OrderPlaced` is handled is ordinary, and creates exactly the
+row this gauge measures. It resolves when the Ordering event lands, inside
+§13.7's event end-to-end target on a healthy platform.
 
 **Fifteen minutes is past every cause that resolves itself, and past the
 causes that raise their own alert first.** An Ordering broker-lane stall pages
@@ -83,7 +84,8 @@ ORDER BY FirstSeenAt;
 
 `FirstSeenAt` is the BFF's clock when the row was created, which is what the
 gauge measures from. The non-null columns say which events have arrived, a
-`Revision` being an `OrderAmended`'s; none of them can say whose order it is.
+`Revision` being an `OrderAmended`'s, and where all are null a proposal's event
+made the row; none of them can say whose order it is.
 
 ## Where the Ordering event is
 
@@ -176,7 +178,8 @@ WHERE MessageId = @MessageId;
 ## Delete a row nothing will attribute
 
 Safe for the buyer: no route returns the row. An `OrderAmended` may have left
-it lines, and they go with it, as `bff.OrderLines` cascades.
+it lines, and a proposal's event a row of its own, and they go with it, as
+`bff.OrderLines` and `bff.OrderProposals` cascade.
 
 **Weigh what it costs the projection before deleting.** If an Ordering event
 for the order ever does arrive, the projection inserts the row again with what

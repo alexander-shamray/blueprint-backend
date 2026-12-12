@@ -46,7 +46,11 @@ are different:
   their world. Whatever they would have done on receipt has not happened, and
   will not, until this row is delivered or the effect is produced another way.
 - **`Local`** — this service's own read model is permanently wrong. Users are
-  looking at a listing that is missing a row and will stay missing.
+  looking at a listing that is missing a row and will stay missing. Ordering's
+  `OrderAmendmentProposedDomainEvent` is the exception: its row arms a timer,
+  so the proposal stays open and the order unpacked until the customer answers
+  or a packer withdraws it
+  ([ADR-335](../backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
 
 ```promql
 max by (service_name, lane) (outbox_abandoned_count)

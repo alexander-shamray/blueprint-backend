@@ -18,10 +18,13 @@ how to read one for another service.
 Read models this service feeds **from its own domain events** are stale. Users
 are seeing missing or outdated list data while the write side is perfectly
 healthy — an order that was placed successfully does not appear in a listing.
+Ordering's lane also arms the timer of an amendment put to the customer, so a
+stalled one leaves an unanswered proposal open past its time
+([ADR-335](../backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
 
-Thirty seconds is the threshold because the local lane is in-process: there is
-no network hop, `ProjectionInvoker` runs in the dispatcher's own scope, and
-anything past a few seconds already means something is wrong.
+Thirty seconds is the threshold because the local lane is in-process: but for
+that timer there is no network hop, `ProjectionInvoker` runs in the dispatcher's
+own scope, and anything past a few seconds already means something is wrong.
 
 ## Which read models this does *and does not* cover
 
