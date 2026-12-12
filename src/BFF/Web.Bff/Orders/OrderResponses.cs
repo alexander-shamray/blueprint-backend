@@ -49,6 +49,28 @@ public sealed record PaymentActionFacts(string Kind, DateTimeOffset ExpiresAt);
 /// <summary>Shipping's two milestones, and the number a buyer takes to the carrier when stored (E.6.10).</summary>
 public sealed record ShipmentFacts(string? TrackingNumber, DateTimeOffset? DispatchedAt, DateTimeOffset? DeliveredAt);
 
+/// <summary>One line the proposal would change, as it would stand (E.6.10).</summary>
+/// <param name="CurrentQuantity">What the order holds of it now: zero on a line the proposal would add.</param>
+/// <param name="ReplacesProductId">The product it is offered in place of, if any.</param>
+public sealed record ProposalLine(
+    Guid ProductId,
+    string? ProductName,
+    string? Unit,
+    decimal CurrentQuantity,
+    decimal Quantity,
+    Money UnitPrice,
+    Money LineTotal,
+    Guid? ReplacesProductId);
+
+/// <summary>An amendment waiting on the buyer, which Ordering's accept and decline routes answer (ADR-335).</summary>
+/// <param name="Total">What the order would come to, its unchanged lines included.</param>
+public sealed record ProposalFacts(
+    Guid ProposalId,
+    Money Total,
+    DateTimeOffset ProposedAt,
+    DateTimeOffset ExpiresAt,
+    IReadOnlyList<ProposalLine> Lines);
+
 /// <summary>One order as the detail route carries it: the summary's members and what it adds (E.6.10).</summary>
 /// <param name="AuthorisationAmount">The most the buyer may be charged, fixed when they placed it (ADR-315).</param>
 /// <param name="PackedAt">Null until the content is final; no status, since the status vocabulary is closed.</param>
@@ -66,4 +88,5 @@ public sealed record OrderDetail(
     ShipmentFacts? Shipment,
     PaymentActionFacts? PaymentAction,
     Money? AuthorisationAmount,
-    DateTimeOffset? PackedAt);
+    DateTimeOffset? PackedAt,
+    ProposalFacts? Proposal);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BffReplay;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
 using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,20 +50,31 @@ public sealed class BffOrderEventsTests(BffServiceFixture fixture) : IAsyncLifet
             .WaitForHealthStatus(BusHealthStatus.Healthy, BffServiceFixture.StepDeadline);
         health.ShouldBe(BusHealthStatus.Healthy, "a refused exchange.bind closes the channel and the endpoint with it");
 
-        string[] bound = await fixture.BindingsAsync(MessagingRegistration.EventsQueue);
-        string[] packings = await fixture.BindingsAsync(MessagingRegistration.PackingsQueue);
+        Dictionary<string, string[]> bindings = [];
+        foreach (string queue in Replay.Queues)
+            bindings[queue] = await fixture.BindingsAsync(queue);
 
         foreach (Type consumed in MessagingRegistrationTests.Consumed)
         {
             string exchange = $"{consumed.Namespace}:{consumed.Name}";
             string queue = ReplayedEvents.QueueOf(consumed);
-            (queue == MessagingRegistration.PackingsQueue ? packings : bound)
+            bindings[queue]
                 .ShouldContain(exchange, $"{exchange} is in the BFF's Consumes cell and is not bound to {queue}");
+            bindings.Where(b => b.Key != queue)
+                .ShouldAllBe(b => !b.Value.Contains(exchange), $"{exchange} is delivered to {queue} alone");
         }
 
-        bound.ShouldNotContain(
-            "Common.Contracts.Ordering.V2:OrderPacked",
-            "an earlier release's replicas read that queue and would skip it (ADR-283)");
+        // Named, since an earlier release's replicas read the events queue and would skip each of these (ADR-283).
+        ReplayedEvents.QueueOf(typeof(OrderPacked)).ShouldBe(MessagingRegistration.PackingsQueue);
+        foreach (Type proposal in new[]
+        {
+            typeof(OrderAmendmentProposed),
+            typeof(OrderAmendmentAccepted),
+            typeof(OrderAmendmentClosed)
+        })
+        {
+            ReplayedEvents.QueueOf(proposal).ShouldBe(MessagingRegistration.AmendmentsQueue);
+        }
     }
 
     [Fact]

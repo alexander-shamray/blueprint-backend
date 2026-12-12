@@ -25,6 +25,9 @@ public sealed class OrderProjection(
       IIntegrationEventHandler<OrderConfirmed>,
       IIntegrationEventHandler<OrderAmended>,
       IIntegrationEventHandler<OrderPacked>,
+      IIntegrationEventHandler<OrderAmendmentProposed>,
+      IIntegrationEventHandler<OrderAmendmentAccepted>,
+      IIntegrationEventHandler<OrderAmendmentClosed>,
       IIntegrationEventHandler<OrderCancelled>,
       IIntegrationEventHandler<PaymentAuthorised>,
       IIntegrationEventHandler<PaymentActionRequired>,
@@ -208,6 +211,88 @@ public sealed class OrderProjection(
             UPDATE SET
                 PackedAt = @OccurredAt,
                 AsOf     = @Now;
+
+        {DeleteOwnerlessErasedSql}
+        """;
+
+    /// <summary>The order's row, given to a proposal's event that arrives before any other of it.</summary>
+    private const string OrderRowSql =
+        """
+        MERGE bff.Orders WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId) AS source
+            ON target.OrderId = source.OrderId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, FirstSeenAt, AsOf)
+            VALUES (@OrderId, @Now, @Now);
+        """;
+
+    /// <summary>ADR-335: what was proposed, once. An end already held leaves <c>AsOf</c>, as ADR-261 has it.</summary>
+    private const string ProposedSql =
+        $"""
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+
+        {OrderRowSql}
+
+        MERGE bff.OrderProposals WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId, ProposalId = @ProposalId) AS source
+            ON target.OrderId = source.OrderId
+            AND target.ProposalId = source.ProposalId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, ProposalId, Currency, TotalAmount, Lines, ProposedAt, ExpiresAt)
+            VALUES (@OrderId, @ProposalId, @Currency, @TotalAmount, @Lines, @OccurredAt, @ExpiresAt)
+        WHEN MATCHED AND target.ProposedAt IS NULL THEN
+            UPDATE SET
+                Currency    = @Currency,
+                TotalAmount = @TotalAmount,
+                Lines       = @Lines,
+                ProposedAt  = @OccurredAt,
+                ExpiresAt   = @ExpiresAt;
+
+        IF @@ROWCOUNT > 0
+            UPDATE o
+            SET AsOf = @Now
+            FROM bff.Orders o
+            INNER JOIN bff.OrderProposals p
+                ON p.OrderId = o.OrderId
+                AND p.ProposalId = @ProposalId
+            WHERE o.OrderId = @OrderId
+                AND p.ClosedAt IS NULL;
+
+        COMMIT;
+
+        {DeleteOwnerlessErasedSql}
+        """;
+
+    /// <summary>ADR-335: that a proposal ended, whichever way; the order's own events carry what it changed.</summary>
+    private const string ProposalClosedSql =
+        $"""
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+
+        {OrderRowSql}
+
+        MERGE bff.OrderProposals WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId, ProposalId = @ProposalId) AS source
+            ON target.OrderId = source.OrderId
+            AND target.ProposalId = source.ProposalId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, ProposalId, ClosedAt)
+            VALUES (@OrderId, @ProposalId, @OccurredAt)
+        WHEN MATCHED AND target.ClosedAt IS NULL THEN
+            UPDATE SET ClosedAt = @OccurredAt;
+
+        IF @@ROWCOUNT > 0
+            UPDATE o
+            SET AsOf = @Now
+            FROM bff.Orders o
+            INNER JOIN bff.OrderProposals p
+                ON p.OrderId = o.OrderId
+                AND p.ProposalId = @ProposalId
+            WHERE o.OrderId = @OrderId
+                AND p.ProposedAt IS NOT NULL;
+
+        COMMIT;
 
         {DeleteOwnerlessErasedSql}
         """;
@@ -440,6 +525,42 @@ public sealed class OrderProjection(
             new { integrationEvent.OrderId, integrationEvent.OccurredAt, Now = clock.GetUtcNow() },
             ct);
 
+    public Task HandleAsync(OrderAmendmentProposed integrationEvent, CancellationToken ct)
+    {
+        // As an amendment's: a total whose currency cannot be stored is a number nobody can render.
+        if (CurrencyOf(integrationEvent.Currency, integrationEvent.OrderId) is not { } currency)
+            return Task.CompletedTask;
+
+        return WriteAsync(
+            ProposedSql,
+            new
+            {
+                integrationEvent.OrderId,
+                integrationEvent.ProposalId,
+                Currency = currency,
+                integrationEvent.TotalAmount,
+                integrationEvent.OccurredAt,
+                integrationEvent.ExpiresAt,
+                Now = clock.GetUtcNow(),
+                Lines = ChangesJson(integrationEvent)
+            },
+            ct);
+    }
+
+    public Task HandleAsync(OrderAmendmentAccepted integrationEvent, CancellationToken ct) =>
+        ProposalClosedAsync(
+            integrationEvent.OrderId,
+            integrationEvent.ProposalId,
+            integrationEvent.OccurredAt,
+            ct);
+
+    public Task HandleAsync(OrderAmendmentClosed integrationEvent, CancellationToken ct) =>
+        ProposalClosedAsync(
+            integrationEvent.OrderId,
+            integrationEvent.ProposalId,
+            integrationEvent.OccurredAt,
+            ct);
+
     public Task HandleAsync(OrderCancelled integrationEvent, CancellationToken ct) =>
         AttributeAsync(
             CancelledSql,
@@ -648,6 +769,16 @@ public sealed class OrderProjection(
             ct);
     }
 
+    private Task ProposalClosedAsync(
+        Guid orderId,
+        Guid proposalId,
+        DateTimeOffset occurredAt,
+        CancellationToken ct) =>
+        WriteAsync(
+            ProposalClosedSql,
+            new { OrderId = orderId, ProposalId = proposalId, OccurredAt = occurredAt, Now = clock.GetUtcNow() },
+            ct);
+
     private async Task WriteAsync(string sql, object parameters, CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
@@ -696,6 +827,28 @@ public sealed class OrderProjection(
             Quantity = ExactQuantity.Of(line.Quantity, contract),
             line.UnitPrice
         }));
+
+    /// <summary>The lines a proposal would change, each naming the product it goes in place of.</summary>
+    /// <exception cref="ContractMappingException">A quantity finer than the platform holds (ADR-282).</exception>
+    private string ChangesJson(OrderAmendmentProposed proposed)
+    {
+        Dictionary<Guid, Guid> products = proposed.Lines.ToDictionary(l => l.LineId, l => l.ProductId);
+
+        return JsonSerializer.Serialize(proposed.Lines
+            .Where(line => line.Quantity != line.CurrentQuantity)
+            .Select((line, index) => new
+            {
+                LineNumber = index + 1,
+                line.ProductId,
+                Unit = Fitting(line.Unit, ProjectionLimits.UnitMaxLength, "Unit", proposed.OrderId),
+                CurrentQuantity = ExactQuantity.Of(line.CurrentQuantity, nameof(OrderAmendmentProposed)),
+                Quantity = ExactQuantity.Of(line.Quantity, nameof(OrderAmendmentProposed)),
+                line.UnitPrice,
+                ReplacesProductId = line.ReplacesLineId is { } replaced && products.TryGetValue(replaced, out Guid id)
+                    ? id
+                    : (Guid?)null
+            }));
+    }
 
     /// <summary>What the three events whose lines are taken share, each in a line type of its own.</summary>
     private sealed record ProjectedLine(
