@@ -908,6 +908,11 @@ every packer the order. `AmendOrderCommand` and `MarkOrderPackedCommand` carry
 the same `CommandOrigin` for the same reason as the cancellation: a picking
 service sends each off the queue, and holds no claim.
 
+**Consent is the owner's alone.** `AnswerProposalHandler` makes the
+cancellation's ownership check and leaves out its staff override: staff may
+cancel an order for a customer, and may not accept a change of it for them
+([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
+
 Where the second path is a *different operation* rather than the same one from
 elsewhere, prefer a second command type over a second origin — the trusted path
 is then the type system's problem rather than a field's. `InitiatedBy` is right

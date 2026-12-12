@@ -57,6 +57,11 @@ amended total.
 an amendment may also put products on the order that the customer did not
 order, where they allowed it at checkout.
 
+**Amended by
+[ADR-335](ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)**:
+an amendment that takes a line above its bound is put to the customer, and
+applied once they accept it.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

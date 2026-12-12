@@ -149,6 +149,7 @@ namespace Service.Domain.Orders;
 public sealed class Order : AggregateRoot<OrderId>
 {
     private readonly List<OrderLine> _lines = [];
+    private readonly List<AmendmentProposal> _proposals = [];
 
     public CustomerId CustomerId { get; private set; }
     public OrderStatus Status { get; private set; }
@@ -161,6 +162,10 @@ public sealed class Order : AggregateRoot<OrderId>
     // The erasure requests the customer was already under when the order was placed (ADR-099).
     public IReadOnlyList<Guid> ErasedUnder { get; private set; } = [];
     public IReadOnlyList<OrderLine> Lines => _lines.AsReadOnly();
+
+    // Every amendment the customer was asked about, at most one of them open (ADR-335).
+    public IReadOnlyList<AmendmentProposal> Proposals => _proposals.AsReadOnly();
+    public AmendmentProposal? OpenProposal => _proposals.SingleOrDefault(p => p.State is ProposalState.Open);
 
     public Money Total => _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + line.LineTotal);
 
@@ -183,8 +188,8 @@ public sealed class Order : AggregateRoot<OrderId>
             : null;
 
     // Zero until an amendment changes a quantity or adds a product; the
-    // amendments applied, by id, so a repeat however late changes nothing
-    // (ADR-319, ADR-334).
+    // amendments applied or put to the customer, by id, so a repeat however
+    // late changes nothing (ADR-319, ADR-334, ADR-335).
     public int Revision { get; private set; }
     public IReadOnlyList<Guid> Amendments { get; private set; } = [];
 
@@ -371,15 +376,17 @@ public sealed class Order : AggregateRoot<OrderId>
             return;
 
         EnsureStatus(OrderStatus.Confirmed);
+        EnsureNoOpenProposal();   // The answer may change the content this makes final (ADR-335).
         Status = OrderStatus.Packed;
         ReleasePacking();   // Nobody holds an order whose content is final (ADR-330).
         Raise(new OrderPackedDomainEvent(Id, Total, SnapshotLines(), ErasedUnder, now, Revision));
     }
 
     // Moves the named lines to what was packed, while the order is confirmed
-    // (ADR-319). Each is at most its upper bound, and the new total at most
-    // the amount held; above either, the customer has to agree first. Gives
-    // each product added a line of its own, where the customer allowed it (ADR-334).
+    // (ADR-319). Each is at most its upper bound, or what it holds where the
+    // customer accepted more (ADR-335), and the new total at most the amount
+    // held. Gives each product added a line of its own, where the customer
+    // allowed it (ADR-334).
     public void Amend(
         Guid amendmentId,
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
@@ -390,24 +397,59 @@ public sealed class Order : AggregateRoot<OrderId>
         if (Amendments.Contains(amendmentId))
             return;
 
-        EnsureStatus(OrderStatus.Confirmed);
-
-        added ??= [];
-        // ... nothing is added unless Substitution is Allow; every named line exists once, at zero or more,
-        // within its unit's places and its bound; a replaced line goes to zero; no product is on two lines
-        // with a quantity; not every line is zero, which is a cancellation; and the new total is at most
-        // HeldAmount.
+        // The order is Confirmed with no proposal open; nothing is added unless Substitution is Allow; every
+        // named line exists once, at zero or more, within its unit's places and what the customer agreed to;
+        // a replaced line goes to zero; no product is on two lines with a quantity; not every line is zero,
+        // which is a cancellation; and the new total is at most HeldAmount.
+        (IReadOnlyList<ProposedLine> changes, _) = Plan(quantities, added ?? [], consented: false);
 
         Amendments = [.. Amendments, amendmentId];
+        Apply(changes, now);
+    }
 
-        List<OrderLine> moved = [.. _lines.Where(l => next[l.Id] != l.Quantity)];
-        if (moved.Count == 0 && added.Count == 0)
+    // Puts the amendment to the customer instead of applying it, by the same
+    // rules but for the two they are asked about: a product under Ask, and a
+    // line past both its bound and what it holds (ADR-335).
+    public void Propose(
+        Guid amendmentId,
+        IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
+        DateTimeOffset now,
+        TimeSpan consentTimeout,
+        IReadOnlyList<OrderAddition>? added = null)
+    {
+        if (Amendments.Contains(amendmentId))
+            return;
+
+        (IReadOnlyList<ProposedLine> changes, Money total) = Plan(quantities, added ?? [], consented: true);
+
+        Amendments = [.. Amendments, amendmentId];
+        // ... keeps it under the amendment's id, with the total and when it
+        // expires, and raises OrderAmendmentProposedDomainEvent.
+    }
+
+    // The customer's yes, which applies what they were shown and nothing else.
+    public void AcceptProposal(ProposalId id, DateTimeOffset now)
+    {
+        AmendmentProposal proposal = OpenProposalOf(id);
+        // Not left to the timer, which the broker may deliver late.
+        if (now >= proposal.ExpiresAt)
+            throw new DomainException("The proposal has expired.");
+        EnsureStatus(OrderStatus.Confirmed);
+
+        proposal.Close(ProposalState.Accepted, now);
+        Raise(new OrderAmendmentAcceptedDomainEvent(Id, id, Money.Of(proposal.Total, _currency), now));
+        Apply(proposal.Lines, now);
+    }
+
+    // DeclineProposal and WithdrawProposal close the open one, and throw where
+    // it is not open; ExpireProposal, the timer's, changes nothing then.
+
+    private void Apply(IReadOnlyList<ProposedLine> changes, DateTimeOffset now)
+    {
+        if (changes.Count == 0)
             return;   // Changes nothing, so raises nothing.
 
-        foreach (OrderLine line in moved)
-            line.Amend(next[line.Id]);
-
-        _lines.AddRange(added.Select(OrderLine.Added));
+        // ... each change moves the line it names, or adds one under the id it carries.
 
         Revision++;
         Raise(new OrderAmendedDomainEvent(Id, Revision, Total, SnapshotLines(), now));
@@ -433,6 +475,9 @@ public sealed class Order : AggregateRoot<OrderId>
         }
         if (Status is OrderStatus.Cancelled)
             return;   // Idempotent — cancelling twice is not an error.
+
+        if (OpenProposal is { } proposal)
+            Close(proposal, ProposalState.Cancelled, now);
 
         Status = OrderStatus.Cancelled;
         ReleasePacking();
@@ -593,6 +638,29 @@ public sealed record OrderAmendedDomainEvent(
     int Revision,
     Money Total,
     IReadOnlyList<OrderLineSnapshot> Lines,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+// The whole order as it would stand, beside what it holds now (ADR-335).
+public sealed record OrderAmendmentProposedDomainEvent(
+    OrderId OrderId,
+    ProposalId ProposalId,
+    Money Total,
+    Money HeldAmount,
+    IReadOnlyList<ProposedLineSnapshot> Lines,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+// The OrderAmendedDomainEvent of the same unit of work carries the lines.
+public sealed record OrderAmendmentAcceptedDomainEvent(
+    OrderId OrderId,
+    ProposalId ProposalId,
+    Money Total,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+public sealed record OrderAmendmentClosedDomainEvent(
+    OrderId OrderId,
+    ProposalId ProposalId,
+    ProposalState Outcome,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
 public sealed record OrderStockConfirmedDomainEvent(

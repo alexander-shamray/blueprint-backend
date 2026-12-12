@@ -60,6 +60,11 @@ sends `added` only once every replica runs this release: one before it ignores
 the member, applies the quantities alone and keeps the amendment's id, and the
 repeat then changes nothing.
 
+**Amended by
+[ADR-335](ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)**:
+under `ask` such an amendment is put to the customer, and applied once they
+accept it.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

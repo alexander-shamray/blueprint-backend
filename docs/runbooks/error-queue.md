@@ -28,6 +28,7 @@ several**, each with an error queue of its own:
 | `ordering-commands` | The four commands §9.6's saga sends to this service |
 | `ordering-stock-events` | `StockReserved` → `Order.ConfirmStock` |
 | `ordering-fulfilment-saga` | The saga's own correlated events and timeouts |
+| `ordering-proposal-timers` | The end of a customer's time to answer a proposed amendment ([ADR-335](../backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)); one left here keeps the order from being packed until the proposal is answered or withdrawn |
 | `ordering-privacy` | The erasure request and its closing (§11.7) |
 
 **List them from `Endpoints`/`DependencyInjection.cs` rather than from memory.**

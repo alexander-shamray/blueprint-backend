@@ -332,6 +332,9 @@ private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = 
     [typeof(OrderConfirmedDomainEvent)] = e => ToContract((OrderConfirmedDomainEvent)e),
     [typeof(OrderPackedDomainEvent)] = e => ToContract((OrderPackedDomainEvent)e),
     [typeof(OrderAmendedDomainEvent)] = e => ToContract((OrderAmendedDomainEvent)e),
+    [typeof(OrderAmendmentProposedDomainEvent)] = e => ToContract((OrderAmendmentProposedDomainEvent)e),
+    [typeof(OrderAmendmentAcceptedDomainEvent)] = e => ToContract((OrderAmendmentAcceptedDomainEvent)e),
+    [typeof(OrderAmendmentClosedDomainEvent)] = e => ToContract((OrderAmendmentClosedDomainEvent)e),
     [typeof(OrderCancelledDomainEvent)] = e => ToContract((OrderCancelledDomainEvent)e),
     // OrderStockConfirmedDomainEvent is deliberately absent — internal only.
 };
@@ -439,6 +442,10 @@ waits are scheduled messages, the delay is a transport feature
 and no dispatcher of ours can replay a delay it never held — so an application
 outbox would carry `AuthorisePayment` and not `PaymentTimeout`, closing half the
 window and leaving the half with no bound at all.
+
+**A timer armed outside a saga goes out directly too**, from the `Local` lane
+(§9.6): the event's own outbox row is what makes it durable, so nothing is
+written twice.
 
 The prohibition applies to **Application code**, which is where the dual-write
 risk actually lives.
@@ -1347,8 +1354,9 @@ second implementation because of how it arrived.
 The bridge from the broker to `IIntegrationEventHandler` is a single generic
 MassTransit consumer, `IntegrationEventConsumer<TEvent>` in
 `Common.Infrastructure/Messaging`. With `CommandConsumer<,>` beside it, this
-is the only place a MassTransit type meets application code, which is what
-ADR-014 depends on:
+is the only place a contract arriving through MassTransit meets application
+code, which is what ADR-014 depends on. A service's own timer is no contract,
+and has a thin consumer of its own in that service's Infrastructure (§9.6):
 
 > **Both consumers are common code, and the per-service half is the binding.**
 > Nothing in either is specific to a service: the closed generic is built by the
@@ -3311,6 +3319,16 @@ image rather than pulling a stock one. A broker without the plugin takes the
 bus's connection, reports healthy, and then hangs on the first schedule — the
 declare is refused and retried for ever, so the order waits on a timeout that
 cannot arrive. The ADR carries the measurement.
+
+**Outside a saga, schedule from the `Local` lane.** A command handler that
+called `IMessageScheduler` would send before its transaction commits, and a
+rollback would leave a timer for something that never happened. An
+`IProjectionHandler` on the domain event runs after the commit and is retried
+as any outbox row is, up to `OutboxDispatcher.MaxAttempts` (§9.4), past which
+the timer is not armed until an operator replays the row. It may arm a timer
+twice, and the handler that timer reaches changes nothing the second time. In
+the reference domain that is `ProposalTimer`
+([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
 
 ### Who moves the order while the saga coordinates it
 

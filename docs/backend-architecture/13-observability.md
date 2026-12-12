@@ -1470,12 +1470,13 @@ nobody will be told to follow.
 | Alert | Condition | Symptom | Likely cause | Runbook |
 |---|---|---|---|---|
 | **Broker lane stalled** | `outbox.oldest.age{lane="Broker"}` > 2 min | *Other services* are working from stale data; sagas stop advancing | Broker unreachable, credentials expired, queue at its length limit, network policy change | `outbox-broker.md` |
-| **Local lane stalled** | `outbox.oldest.age{lane="Local"}` > 30 s | The read models this service feeds from its **own** events are stale — users see missing or outdated list data. Not the ones another service's contract feeds: those never touch this lane, and §13.7 records that their staleness has no direct signal yet | A projection handler throwing, read-model deadlock, schema drift after a migration | `projection-lag.md` |
+| **Local lane stalled** | `outbox.oldest.age{lane="Local"}` > 30 s | The read models this service feeds from its **own** events are stale — users see missing or outdated list data. Not the ones another service's contract feeds: those never touch this lane, and §13.7 records that their staleness has no direct signal yet. A timer armed from this lane ([§9.6](09-messaging.md)) is late too | A projection handler throwing, read-model deadlock, schema drift after a migration; the broker, for a timer | `projection-lag.md` |
 | **Outbox growth** | `outbox.pending.count` > 1000 and rising over 10 min, replicas deduplicated | Either lane, not keeping up | Dispatcher not running, batch size too small for load, a slow deliverer. **Not a failed purge** — this gauge counts `ProcessedAt IS NULL` and the purge deletes *processed* rows, so a stopped purge grows the table without moving this number | `outbox-growth.md` |
-| **Abandoned rows** | `outbox.abandoned.count` > 0, per lane | Permanent data loss, disguised as an ordinary stall | A message that will never be delivered and is no longer being retried. The `lane` tag says whose loss: `Broker`, and other services never learned something; `Local`, and this service's read model is permanently wrong | `outbox-abandoned.md` |
+| **Abandoned rows** | `outbox.abandoned.count` > 0, per lane | Permanent data loss, disguised as an ordinary stall | A message that will never be delivered and is no longer being retried. The `lane` tag says whose loss: `Broker`, and other services never learned something; `Local`, and this service's read model is permanently wrong, or a timer ([§9.6](09-messaging.md)) was never armed | `outbox-abandoned.md` |
 
 Thresholds differ by an order of magnitude because the lanes have different
-floors. The local lane is in-process with no network hop, so 30 seconds of lag
+floors. The local lane is in-process with no network hop, but for a handler
+that arms a timer on the broker ([§9.6](09-messaging.md)), so 30 seconds of lag
 already means something is wrong. The broker lane crosses a network and should
 absorb a short RabbitMQ blip or a rolling broker restart without paging anyone.
 
@@ -2038,9 +2039,10 @@ satisfied. A row that cannot name one does not belong in the table.
 
 **The read-model row says *own events*, and the qualifier is what keeps it
 honest.** `projection.lag` is recorded by `ProjectionInvoker` off an outbox
-row, so it only ever measures a read model this service feeds from its own
-domain events (§7.5). A read model fed by *another* service's contract never
-touches the outbox at all — §6.6's price projection is the worked case
+row, so it only ever measures a reaction to this service's own domain events
+(§7.5): a read model it feeds, or a timer it arms (§9.6). A read model fed by
+*another* service's contract never touches the outbox at all — §6.6's price
+projection is the worked case
 ([E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) — so `projection.lag` is empty for it.
 
 > **Its producer is a registered `IProjectionHandler<T>`.**
@@ -2048,9 +2050,9 @@ touches the outbox at all — §6.6's price projection is the worked case
 > succeeds, so a service with no projection declares the instrument and never
 > writes to it — a registered name is not a live signal, as §13.6 records for
 > the HybridCache meter. Concretely, in the reference domain ([E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)),
-> Ordering's is §6.6's `OrderSummaryProjection`, which every placed order
-> reaches, so `deploy/observability/slo/slo.js` asserts this row against the
-> orders its own run places.
+> the one every placed order reaches is §6.6's `OrderSummaryProjection`,
+> so `deploy/observability/slo/slo.js` asserts this row against the orders its
+> own run places.
 
 **Broker-fed read-model staleness therefore has no SLO here, and the honest
 move is to say so rather than to point at a row that nearly fits.** The

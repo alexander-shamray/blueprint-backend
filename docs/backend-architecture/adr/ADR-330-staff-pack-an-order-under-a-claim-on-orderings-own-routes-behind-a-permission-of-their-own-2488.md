@@ -65,6 +65,11 @@ beside the id, and the workspace has a product search.
 the workspace's amendment takes such products too, and the order read shows
 what the customer said of them.
 
+**Amended by
+[ADR-335](ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)**:
+while the customer is asked about an amendment the order is neither amended
+nor packed, and whoever holds the claim may withdraw the question.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
