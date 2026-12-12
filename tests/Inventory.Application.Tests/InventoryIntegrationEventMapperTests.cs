@@ -32,12 +32,17 @@ public class InventoryIntegrationEventMapperTests
     {
         ProductId product = ProductId.New();
 
-        IReadOnlyList<object> mapped = Mapper().Map([new StockLevelChangedDomainEvent(product, 7.25m, Raised)]);
+        LocationId location = LocationId.New();
+
+        IReadOnlyList<object> mapped =
+            Mapper().Map([new StockLevelChangedDomainEvent(product, 7.25m, location, 2.5m, Raised)]);
 
         // Version 2 alone, as no message is published in both (ADR-282).
         StockLevelChanged contract = mapped.ShouldHaveSingleItem().ShouldBeOfType<StockLevelChanged>();
         contract.ProductId.ShouldBe(product.Value);
         contract.QuantityAvailable.ShouldBe(7.25m);
+        contract.LocationId.ShouldBe(location.Value);
+        contract.LocationAvailable.ShouldBe(2.5m);
         contract.CorrelationId.ShouldBe(product.Value);
         contract.OccurredAt.ShouldBe(Raised);
         contract.MessageId.ShouldNotBe(Guid.Empty);

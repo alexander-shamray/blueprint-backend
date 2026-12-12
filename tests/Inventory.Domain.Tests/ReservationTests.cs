@@ -19,7 +19,8 @@ public class ReservationTests
 
     private static IReadOnlyList<ReservationLine> Lines() => [new(A, 2, Here), new(B, 1, Here)];
 
-    private static IReadOnlyList<ReservedLevel> Levels() => [new(A, 8, Now), new(B, 0, Now.AddTicks(1))];
+    private static IReadOnlyList<ReservedLevel> Levels() =>
+        [new(A, 8, Here, 8, Now), new(B, 0, Here, 0, Now.AddTicks(1))];
 
     [Fact]
     public void Reserve_holds_the_lines_and_raises_the_reservation_and_every_level()
@@ -36,9 +37,9 @@ public class ReservationTests
         reserved.Lines.ShouldBe(Lines(), "each line where it is held");
         reservation.DomainEvents
             .OfType<StockLevelChangedDomainEvent>()
-            .Select(e => (e.ProductId, e.Available, e.OccurredAt))
+            .Select(e => (e.ProductId, e.Available, e.LocationId, e.LocationAvailable, e.OccurredAt))
             .ShouldBe(
-                [(A, 8, Now), (B, 0, Now.AddTicks(1))],
+                [(A, 8, Here, 8, Now), (B, 0, Here, 0, Now.AddTicks(1))],
                 "each level carries the row's instant, not the command's");
     }
 
@@ -70,7 +71,7 @@ public class ReservationTests
         Reservation reservation = Reservation.Reserve(OrderId.New(), Lines(), Levels(), Now);
         reservation.ClearDomainEvents();
 
-        reservation.Release([new(A, 10, Now), new(B, 1, Now)], Now);
+        reservation.Release([new(A, 10, Here, 10, Now), new(B, 1, Here, 1, Now)], Now);
 
         reservation.Status.ShouldBe(ReservationStatus.Released);
         reservation.Lines.Count.ShouldBe(2, "the lines are kept for a later reinstatement");
@@ -146,14 +147,14 @@ public class ReservationTests
     {
         Should.Throw<DomainException>(() => Reservation.Reserve(OrderId.New(), [], [], Now));
         Should.Throw<DomainException>(() =>
-            Reservation.Reserve(OrderId.New(), [new(A, 1, Here), new(A, 1, Here)], [new(A, 1, Now)], Now));
+            Reservation.Reserve(OrderId.New(), [new(A, 1, Here), new(A, 1, Here)], [new(A, 1, Here, 1, Now)], Now));
     }
 
     [Fact]
     public void Reserve_refuses_a_line_held_nowhere()
     {
         DomainException thrown = Should.Throw<DomainException>(() =>
-            Reservation.Reserve(OrderId.New(), [new(A, 1, Here), new(B, 1)], [new(A, 1, Now)], Now));
+            Reservation.Reserve(OrderId.New(), [new(A, 1, Here), new(B, 1)], [new(A, 1, Here, 1, Now)], Now));
 
         thrown.Message.ShouldBe("A reserved line is held at a location.");
     }

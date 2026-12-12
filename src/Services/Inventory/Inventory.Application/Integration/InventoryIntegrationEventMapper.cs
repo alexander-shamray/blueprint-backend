@@ -41,7 +41,9 @@ internal sealed class InventoryIntegrationEventMapper : IIntegrationEventMapper
         CorrelationId = e.ProductId.Value,
         OccurredAt = e.OccurredAt,
         ProductId = e.ProductId.Value,
-        QuantityAvailable = e.Available
+        QuantityAvailable = e.Available,
+        LocationId = e.LocationId.Value,
+        LocationAvailable = e.LocationAvailable
     };
 
     // A reservation event correlates on its order, which §9.6's saga is keyed on.

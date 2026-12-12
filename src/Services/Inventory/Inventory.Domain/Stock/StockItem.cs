@@ -1,4 +1,5 @@
 using Common.Domain;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock.Events;
 
@@ -42,6 +43,12 @@ public sealed class StockItem : AggregateRoot<ProductId>
         if (level.ProductId != Id)
             throw new DomainException("A level is announced by its own product's stock.");
 
-        Raise(new StockLevelChangedDomainEvent(Id, level.Available, level.UpdatedAt));
+        Raise(
+            new StockLevelChangedDomainEvent(
+                Id,
+                level.Available,
+                level.LocationId,
+                level.LocationAvailable,
+                level.UpdatedAt));
     }
 }
