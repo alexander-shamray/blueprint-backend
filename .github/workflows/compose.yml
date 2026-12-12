@@ -219,7 +219,7 @@ jobs:
       MODEL: deploy/compose/docker-compose.yml
       BLUEPRINT_REGISTRY: ghcr.io/${{ github.repository }}
       BLUEPRINT_TAG: main
-      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      BASE: ${{ github.event_name == 'pull_request' && 'main' || github.event.before }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -238,7 +238,7 @@ jobs:
             name=${image##*/}
             if [ "$image" = pulled ]; then
               pull+=("$service")
-            elif [ "$image" != unnamed ] && git grep -qF "/${name%:*}:" "$BASE" -- deploy/compose/services; then
+            elif [ "$image" != unnamed ] && git grep -qF "/${name%:*}:" FETCH_HEAD -- deploy/compose/services; then
               pull+=("$service")
               published=$((published + 1))
             else
