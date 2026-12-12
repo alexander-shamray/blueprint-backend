@@ -23,7 +23,8 @@ VALUES ('{ORDER_ID}', NULL, N'EUR', SYSDATETIMEOFFSET(), 1.00, SYSDATETIMEOFFSET
 
 # The runbook's queries, verbatim apart from their layout and the order id it leaves as @OrderId.
 _FIND = """
-SELECT OrderId, FirstSeenAt, AsOf, AuthorisedAt, RefundedAt, DispatchedAt, DeliveredAt, TrackingNumber
+SELECT OrderId, FirstSeenAt, AsOf, AuthorisedAt, RefundedAt, Revision, PackedAt, DispatchedAt, DeliveredAt,
+    TrackingNumber
 FROM bff.Orders
 WHERE CustomerId IS NULL
 ORDER BY FirstSeenAt;

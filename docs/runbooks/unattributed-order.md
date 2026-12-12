@@ -11,9 +11,10 @@
 
 The BFF's order projection
 ([ADR-051](../backend-architecture/adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md))
-has a row for an order it has heard about from Payments or Shipping, and no
-event from Ordering has told it whose order it is. A row with no owner is
-returned by neither order route
+has a row for an order it has heard about from Payments or Shipping, or from
+an `OrderAmended` or `OrderPacked`, which name no customer, and no event from
+Ordering has told it whose order it is. A row with no owner is returned by
+neither order route
 ([§10.7](../backend-architecture/10-api-gateway.md)), so **one buyer's order
 history is missing an order**, and that is the whole of what anyone sees: no
 error, no 5xx and no lag goes with it, which is why this gauge exists.
@@ -31,10 +32,10 @@ and an unowned row waiting here is the price of refusing it.
 ## The lookalike: an Ordering event that is late, not lost
 
 §9.4 orders nothing between consumers, so a `PaymentAuthorised` or a
-`ShipmentDispatched` reaching `bff-order-events` before its `OrderPlaced` is
-ordinary, and creates exactly the row this gauge measures. It resolves when
-the Ordering event lands, inside §13.7's event end-to-end target on a healthy
-platform.
+`ShipmentDispatched` reaching `bff-order-events`, or an `OrderPacked` reaching
+`bff-packing-events`, before the order's `OrderPlaced` is handled is ordinary,
+and creates exactly the row this gauge measures. It resolves when the Ordering
+event lands, inside §13.7's event end-to-end target on a healthy platform.
 
 **Fifteen minutes is past every cause that resolves itself, and past the
 causes that raise their own alert first.** An Ordering broker-lane stall pages
@@ -70,6 +71,8 @@ SELECT
     AsOf,
     AuthorisedAt,
     RefundedAt,
+    Revision,
+    PackedAt,
     DispatchedAt,
     DeliveredAt,
     TrackingNumber
@@ -79,8 +82,8 @@ ORDER BY FirstSeenAt;
 ```
 
 `FirstSeenAt` is the BFF's clock when the row was created, which is what the
-gauge measures from. The non-null columns say which events have arrived; none
-of them can say whose order it is.
+gauge measures from. The non-null columns say which events have arrived, a
+`Revision` being an `OrderAmended`'s; none of them can say whose order it is.
 
 ## Where the Ordering event is
 
@@ -95,10 +98,11 @@ FROM ordering.Orders
 WHERE Id = @OrderId;
 ```
 
-**No row** means a payment or shipment event names an order Ordering never
-had: a publisher defect in Payments or Shipping, or traffic from another
-environment on a shared broker. Nothing here repairs that. Record the order id
-and file it against the publisher; then delete the row (below).
+**No row** means an event names an order Ordering never had: a publisher
+defect in Payments or Shipping, or traffic from another environment on a
+shared broker, the only one of the two that `Revision` or `PackedAt` alone can
+mean. Nothing here repairs that. Record the order id and file it against the
+publisher; then delete the row (below).
 
 **2. Did Ordering stage its event, and did it leave?**
 
@@ -162,7 +166,7 @@ WHERE MessageId = @MessageId;
   run without `--reset`, per
   [`tools/bff-replay/README.md`](../../tools/bff-replay/README.md). It sends
   every processed row in the window the BFF's inbox has not handled, not this
-  one alone, to the BFF's queue only. **Never
+  one alone, to the BFF's queues only. **Never
   republish the row to the exchange**, which would deliver it a second time to
   every other consumer of the event.
 - **It is gone**: nothing the platform still holds can attribute this order
@@ -171,14 +175,13 @@ WHERE MessageId = @MessageId;
 
 ## Delete a row nothing will attribute
 
-Safe for the buyer, for two reasons: no route returns the row, and it holds no
-lines, because lines arrive only with an Ordering event and that event brings
-the owner too.
+Safe for the buyer: no route returns the row. An `OrderAmended` may have left
+it lines, and they go with it, as `bff.OrderLines` cascades.
 
 **Weigh what it costs the projection before deleting.** If an Ordering event
 for the order ever does arrive, the projection inserts the row again with what
-that event carries and nothing more: the BFF's inbox still holds the payment
-and shipment events' ids, so a repair run drops their replays. Those facts
+that event carries and nothing more: the BFF's inbox still holds the ids of
+the events that made the row, so a repair run drops their replays. Those facts
 return only through a full `--reset` rebuild inside their publishers' window,
 which clears the inbox
 ([`tools/bff-replay/README.md`](../../tools/bff-replay/README.md)).
@@ -200,10 +203,10 @@ to 4 in the incident. A row deleted here is not recorded in
 an erased customer, so a replay of the order's events brings it back.
 
 **After a rebuild with `--reset`, expect a few of these.** An order whose
-payment or shipment events are inside the outbox window and whose `OrderPlaced`
-is not is the window's edge, not a fault: the tool prints the oldest instant it
-reached per publisher, and every unowned row whose order was placed before
-Ordering's is one to delete.
+later events are inside the outbox window and whose `OrderPlaced` is not is
+the window's edge, not a fault: the tool prints the oldest instant it reached
+per publisher, and every unowned row whose order was placed before Ordering's
+is one to delete.
 
 ## How to close it
 
@@ -211,7 +214,7 @@ The alert clears when the oldest unowned row is attributed or deleted. Run the
 find query again first: it is what says the rows are gone. Then read the gauge,
 which should be back to zero within a minute.
 
-**A gauge that does not clear on a quiet hour is not a recovery.** No payment
-or shipment events means no new unowned rows, but an old row still there keeps
-the age rising: it falls only when the oldest row is attributed or deleted.
-The find query is the answer, not the graph.
+**A gauge that does not clear on a quiet hour is not a recovery.** No events
+means no new unowned rows, but an old row still there keeps the age rising: it
+falls only when the oldest row is attributed or deleted. The find query is the
+answer, not the graph.
