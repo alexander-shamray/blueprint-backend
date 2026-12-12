@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Inventory.Infrastructure.Persistence.Migrations;
 
 /// <summary>
-/// A reservation line's settled mark, which a line fulfilled before it takes when its location's source changes; the
-/// snapshot that last named a batch; and what an import left a location short by, with its claim (ADR-332).
+/// A reservation line's settled mark, set on every line already fulfilled, whose commitment ended with its despatch;
+/// the snapshot that last named a batch; and what an import left a location short by, with its claim (ADR-332).
 /// </summary>
 public partial class SettleLinesByImport : Migration
 {
@@ -42,6 +42,16 @@ public partial class SettleLinesByImport : Migration
             type: "bit",
             nullable: false,
             defaultValue: false);
+
+        migrationBuilder.Sql(
+            """
+            UPDATE rl
+            SET Settled = 1
+            FROM inventory.ReservationLines rl
+                INNER JOIN inventory.Reservations r
+                    ON r.OrderId = rl.OrderId
+            WHERE r.Status = N'Fulfilled';
+            """);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)

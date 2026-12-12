@@ -5,6 +5,8 @@ using Inventory.Migrator;
 using Inventory.TestSupport;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shouldly;
@@ -46,5 +48,40 @@ public sealed class LocationMigrationTests(ServiceFixture fixture)
         first.Name.ShouldBe("Main");
         first.Rank.ShouldBe(0);
         first.Enabled.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task The_settled_mark_is_set_on_lines_already_fulfilled_and_on_no_other()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string database = new SqlConnectionStringBuilder(fixture.ConnectionString)
+        {
+            InitialCatalog = $"InventorySettled{Guid.CreateVersion7():N}"
+        }.ConnectionString;
+        await using InventoryDbContext db = new(
+            new DbContextOptionsBuilder<InventoryDbContext>().UseSqlServer(database).Options);
+        IMigrator migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("AddExpirySweep", ct);
+        Guid[] orders = [Guid.CreateVersion7(), Guid.CreateVersion7()];
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO inventory.Reservations (OrderId, Status, UnavailableProductIds, CreatedAt, UpdatedAt)
+            VALUES
+                ({orders[0]}, N'Fulfilled', N'[]', SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET()),
+                ({orders[1]}, N'Reserved', N'[]', SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET());
+
+            INSERT INTO inventory.ReservationLines (OrderId, ProductId, Quantity)
+            VALUES
+                ({orders[0]}, NEWID(), 2),
+                ({orders[1]}, NEWID(), 2);
+            """,
+            ct);
+
+        await migrator.MigrateAsync(cancellationToken: ct);
+
+        Guid[] settled = await db.Database
+            .SqlQuery<Guid>($"SELECT Value = OrderId FROM inventory.ReservationLines WHERE Settled = 1")
+            .ToArrayAsync(ct);
+        settled.ShouldBe([orders[0]], "its commitment ended with its despatch, and the held order's has not");
     }
 }
