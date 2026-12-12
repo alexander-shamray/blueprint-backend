@@ -85,7 +85,7 @@ public class OutboxSerialisationTests
         private static readonly Dictionary<Type, object> Samples = new()
         {
             [typeof(StockLevelChangedDomainEvent)] =
-                new StockLevelChangedDomainEvent(ProductId.New(), 7, Raised),
+                new StockLevelChangedDomainEvent(ProductId.New(), 7, LocationId.New(), 4, Raised),
             [typeof(StockReservedDomainEvent)] =
                 new StockReservedDomainEvent(
                     OrderId.New(),

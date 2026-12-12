@@ -25,7 +25,13 @@ public static class StockArithmetic
     /// A product's availability: over its enabled locations, sellable on hand less committed, none below zero.
     /// </summary>
     /// <param name="product">The SQL naming the product, a parameter or an outer column; never <c>s</c>'s.</param>
-    public static string Available(string product) =>
+    public static string Available(string product) => Sum($"s.ProductId = {product}");
+
+    /// <summary>One location's part of <see cref="Available"/>, nothing while it is disabled (ADR-332).</summary>
+    public static string AvailableAt(string product, string location) =>
+        Sum($"s.ProductId = {product} AND s.LocationId = {location}");
+
+    private static string Sum(string rows) =>
         $"""
         (
             SELECT COALESCE(SUM(CASE WHEN f.Free > 0 THEN f.Free ELSE 0 END), 0)
@@ -34,7 +40,7 @@ public static class StockArithmetic
                 FROM inventory.LocationStocks s
                     INNER JOIN inventory.Locations l
                         ON l.Id = s.LocationId
-                WHERE s.ProductId = {product}
+                WHERE {rows}
                     AND l.Enabled = 1
             ) f
         )

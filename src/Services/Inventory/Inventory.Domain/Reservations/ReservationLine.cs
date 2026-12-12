@@ -10,7 +10,13 @@ public sealed record ReservationLine(ProductId ProductId, decimal Quantity, Loca
 /// What §7.3's statements leave for one product: its level and the instant stamped under its row's lock, which is the
 /// level event's <c>OccurredAt</c>.
 /// </summary>
-public sealed record ReservedLevel(ProductId ProductId, decimal Available, DateTimeOffset UpdatedAt);
+/// <param name="LocationAvailable">The location's part of the level, nothing while it is disabled (ADR-332).</param>
+public sealed record ReservedLevel(
+    ProductId ProductId,
+    decimal Available,
+    LocationId LocationId,
+    decimal LocationAvailable,
+    DateTimeOffset UpdatedAt);
 
 /// <summary>What an amendment packed beyond what its line's location had free, by revision (ADR-320).</summary>
 public sealed record ReservationShortfall(int Revision, ProductId ProductId, decimal Quantity);

@@ -33,6 +33,8 @@
   },
   "Common.Contracts.Inventory.V2.StockLevelChanged": {
     "CorrelationId": "required System.Guid",
+    "LocationAvailable": "System.Decimal?",
+    "LocationId": "System.Guid?",
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "ProductId": "required System.Guid",
