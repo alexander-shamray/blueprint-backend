@@ -398,6 +398,9 @@ docker compose -f deploy/compose/docker-compose.yml up -d --wait
 application unit's healthcheck runs the host's own `HealthProbe`, which asks
 its [§13.5](13-observability.md) readiness endpoint over loopback, and a unit
 that waits on a peer with `service_healthy` waits on that same answer.
+A host that refuses its configuration at start exits 139 here: the runtime
+aborts on the unhandled exception, and as the container's first process it ends
+on SIGSEGV rather than SIGABRT's 134. The exception is in the container's log.
 
 | Endpoint | URL |
 |---|---|
