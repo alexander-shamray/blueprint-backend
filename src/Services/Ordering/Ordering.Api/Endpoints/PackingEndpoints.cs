@@ -4,6 +4,7 @@ using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.Packing.ClaimOrder;
+using Ordering.Application.Orders.Packing.FindPackingProducts;
 using Ordering.Application.Orders.Packing.GetPackingOrder;
 using Ordering.Application.Orders.Packing.GetPackingQueue;
 using Ordering.Application.Orders.Packing.ReleaseOrder;
@@ -11,17 +12,32 @@ using Ordering.Application.Orders.Packing.ReleaseOrder;
 namespace Ordering.Api.Endpoints;
 
 /// <summary>The packing workspace at <c>/v1/packing</c>: the queue, the claim and what a packer does under it
-/// (ADR-330).</summary>
+/// (ADR-330), and the product search (ADR-333).</summary>
 /// <remarks>The permission is the group's, so a later route inherits it; the claim is each command's to check, and
 /// the bound and the price are the order's (§11.4, ADR-319).</remarks>
 public static class PackingEndpoints
 {
     public static void MapPackingEndpoints(this IEndpointRouteBuilder app)
     {
-        RouteGroupBuilder group = app
-            .MapGroup("/v1/packing/orders")
+        RouteGroupBuilder packing = app
+            .MapGroup("/v1/packing")
             .WithTags("Packing")
             .RequireAuthorization(OrderingPermissions.Fulfil);
+        RouteGroupBuilder group = packing.MapGroup("/orders");
+
+        packing
+            .MapGet(
+                "/products",
+                async (string? query, string? cursor, int? limit, IDispatcher dispatcher, CancellationToken ct) =>
+                    Results.Ok(
+                        await dispatcher.QueryAsync(
+                            new FindPackingProductsQuery(
+                                query,
+                                cursor,
+                                limit ?? FindPackingProductsHandler.DefaultLimit),
+                            ct)))
+            .Produces<CursorPage<PackingProduct>>()
+            .WithName("FindPackingProducts");
 
         group
             .MapGet(

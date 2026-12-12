@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ordering.Api.Endpoints;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.AmendOrder;
+using Ordering.Application.Orders.Packing.FindPackingProducts;
 using Ordering.Application.Orders.Packing.GetPackingOrder;
 using Ordering.Application.Orders.Packing.GetPackingQueue;
 using Ordering.Domain.Common;
@@ -38,12 +39,13 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Theory]
-    [InlineData("GET", "")]
-    [InlineData("GET", "/{id}")]
-    [InlineData("POST", "/{id}/claim")]
-    [InlineData("DELETE", "/{id}/claim")]
-    [InlineData("POST", "/{id}/amendments")]
-    [InlineData("POST", "/{id}/packed")]
+    [InlineData("GET", "/orders")]
+    [InlineData("GET", "/orders/{id}")]
+    [InlineData("POST", "/orders/{id}/claim")]
+    [InlineData("DELETE", "/orders/{id}/claim")]
+    [InlineData("POST", "/orders/{id}/amendments")]
+    [InlineData("POST", "/orders/{id}/packed")]
+    [InlineData("GET", "/products")]
     public async Task Every_route_refuses_a_caller_without_the_permission_and_one_who_is_nobody(
         string method,
         string route)
@@ -51,12 +53,12 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
         Order order = await SeedAsync();
         string path = route.Replace("{id}", order.Id.Value.ToString(), StringComparison.Ordinal);
 
-        HttpResponseMessage another = await SendAsync(
+        HttpResponseMessage another = await SendToAsync(
             method,
             path,
             Alice,
             "orders:write orders:cancel orders:admin orders:list orders:saga-read orders:personal-data");
-        HttpResponseMessage nobody = await SendAsync(method, path, subject: null);
+        HttpResponseMessage nobody = await SendToAsync(method, path, subject: null);
 
         another.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         nobody.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -85,7 +87,10 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
         apples.Quantity.ShouldBe(1.9m);
         apples.UpperBound.ShouldBe(2.2m);
         apples.QuantityStep.ShouldBe(0.1m);
-        shown.Lines.Single(l => l.Unit != "KGM").QuantityStep.ShouldBeNull("nothing was published for it here");
+        apples.ProductName.ShouldBe("Apples");
+        PackingLine loaves = shown.Lines.Single(l => l.Unit != "KGM");
+        loaves.QuantityStep.ShouldBeNull("nothing was published for it here");
+        loaves.ProductName.ShouldBeNull("nor was its name");
 
         (await PackAsync(order, Alice)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await PackAsync(order, Alice)).StatusCode.ShouldBe(HttpStatusCode.NoContent, "a retry finds it packed");
@@ -323,6 +328,96 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
             .StatusCode.ShouldBeOneOf(HttpStatusCode.UnprocessableEntity, HttpStatusCode.Conflict);
     }
 
+    [Fact]
+    public async Task The_search_finds_what_can_be_ordered_by_every_word_of_its_query_in_any_order()
+    {
+        Guid rye = await ProductAsync("Rye bread, sliced", 2.50m, "EUR");
+        await ProductAsync("Wheat bread", 1.95m, "EUR");
+        await ProductAsync("Rye flour", 1.10m, "EUR");
+        await fixture.ExecuteAsync(
+            "INSERT INTO ordering.ProductUnits (ProductId, Unit, QuantityStep, QuantityTolerance) " +
+            "VALUES ({0}, 'KGM', 0.25, 0.1)",
+            rye);
+        await PriceAsync(rye, 1250m, "JPY");
+
+        PackingProduct found = (await SearchAsync("?query=BREAD%20rye")).Items.ShouldHaveSingleItem();
+
+        found.ProductId.ShouldBe(rye);
+        found.Name.ShouldBe("Rye bread, sliced");
+        found.Unit.ShouldBe("KGM");
+        found.QuantityStep.ShouldBe(0.25m);
+        found.Prices.ShouldBe([new PackingPrice(2.50m, "EUR"), new PackingPrice(1250m, "JPY")]);
+    }
+
+    [Fact]
+    public async Task The_search_leaves_out_what_no_order_could_be_placed_for()
+    {
+        Guid bread = await ProductAsync("Rye bread", 2.50m, "EUR");
+        await PriceAsync(bread, 2.10m, "GBP", available: false);
+        await ProductAsync("Withdrawn bread", 2.50m, "EUR", available: false);
+        await NameAsync(Guid.CreateVersion7(), "Unpriced bread");
+        Guid suspended = await ProductAsync("Suspended bread", 2.50m, "EUR");
+        await fixture.ExecuteAsync(
+            "INSERT INTO ordering.ProductSuspensions (ProductId, IsSuspended, ChangedAt) VALUES ({0}, 1, {1})",
+            suspended,
+            Placed);
+
+        PackingProduct found = (await SearchAsync("?query=bread")).Items.ShouldHaveSingleItem();
+
+        found.ProductId.ShouldBe(bread);
+        found.Unit.ShouldBe(UnitsOfMeasure.Piece, "a product with no unit row is a piece, as PlaceOrder has it");
+        found.QuantityStep.ShouldBe(1m);
+        found.Prices.ShouldBe([new PackingPrice(2.50m, "EUR")]);
+    }
+
+    [Theory]
+    [InlineData("%25", "Milk 3.5%")]
+    [InlineData("_", "Milk_powder")]
+    [InlineData("[a]", "Milk [a]")]
+    [InlineData("%5C", "Milk \\ cream")]
+    public async Task A_character_LIKE_gives_a_meaning_is_searched_for_as_itself(string query, string name)
+    {
+        await ProductAsync("Milk", 1m, "EUR");
+        await ProductAsync(name, 1m, "EUR");
+
+        (await SearchAsync($"?query={query}")).Items.ShouldHaveSingleItem().Name.ShouldBe(name);
+    }
+
+    // Two of one name, so a page boundary falls inside the tie, and one whose name holds the cursor's separator.
+    [Fact]
+    public async Task The_search_pages_by_name_and_a_blank_query_walks_everything()
+    {
+        foreach (string name in new[] { "Milk", "Bread: rye", "Apples", "Milk" })
+            await ProductAsync(name, 1m, "EUR");
+        Guid priced = await ProductAsync("Cheese", 1m, "EUR");
+        await PriceAsync(priced, 1m, "USD");
+
+        List<PackingProduct> walked = [];
+        string? cursor = null;
+        do
+        {
+            CursorPage<PackingProduct> page = await SearchAsync($"?query=%20&limit=1&cursor={cursor}");
+            walked.Add(page.Items.ShouldHaveSingleItem());
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null && walked.Count < 10);
+
+        walked.Select(p => p.Name).ShouldBe(["Apples", "Bread: rye", "Cheese", "Milk", "Milk"]);
+        walked.Select(p => p.ProductId).Distinct().Count().ShouldBe(5);
+        (await SearchAsync("?limit=100000&cursor=edited")).Items.Count.ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task A_query_longer_than_any_name_is_a_400()
+    {
+        HttpResponseMessage response = await SendToAsync(
+            "GET",
+            $"/products?query={new string('a', FindPackingProductsValidator.MaxQueryLength + 1)}",
+            Alice);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     // Apples by the kilogram at 4.00 with a tenth's tolerance, and three loaves at 2.50, for a buyer whose address
     // every read here must keep to itself.
     private async Task<Order> SeedAsync(
@@ -366,9 +461,39 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
             "INSERT INTO ordering.ProductUnits (ProductId, Unit, QuantityStep, QuantityTolerance) " +
             "VALUES ({0}, 'KGM', 0.1, 0.1)",
             apples.Value);
+        await NameAsync(apples.Value, "Apples");
 
         return order;
     }
+
+    private async Task<Guid> ProductAsync(string name, decimal amount, string currency, bool available = true)
+    {
+        Guid product = Guid.CreateVersion7();
+        await NameAsync(product, name);
+        await PriceAsync(product, amount, currency, available);
+
+        return product;
+    }
+
+    private Task NameAsync(Guid product, string name) =>
+        fixture.ExecuteAsync(
+            "INSERT INTO ordering.Products (ProductId, Name, NamedAt) VALUES ({0}, {1}, {2})",
+            product,
+            name,
+            Placed);
+
+    private Task PriceAsync(Guid product, decimal amount, string currency, bool available = true) =>
+        fixture.ExecuteAsync(
+            "INSERT INTO ordering.ProductPrices (ProductId, Currency, Amount, IsAvailable, UpdatedAt) " +
+            "VALUES ({0}, {1}, {2}, {3}, {4})",
+            product,
+            currency,
+            amount,
+            available,
+            Placed);
+
+    private async Task<CursorPage<PackingProduct>> SearchAsync(string query) =>
+        await ReadAsync<CursorPage<PackingProduct>>(await SendToAsync("GET", $"/products{query}", Alice));
 
     private async Task<Order> ReadAsync(Order order)
     {
@@ -431,7 +556,10 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
         return (await response.Content.ReadFromJsonAsync<T>(TestContext.Current.CancellationToken))!;
     }
 
-    private async Task<HttpResponseMessage> SendAsync(
+    private Task<HttpResponseMessage> SendAsync(string method, string path, Guid? subject, object? body = null) =>
+        SendToAsync(method, $"/orders{path}", subject, body: body);
+
+    private async Task<HttpResponseMessage> SendToAsync(
         string method,
         string path,
         Guid? subject,
@@ -439,7 +567,7 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
         object? body = null)
     {
         using HttpClient client = fixture.Factory.CreateClient();
-        using HttpRequestMessage request = new(new HttpMethod(method), $"/v1/packing/orders{path}");
+        using HttpRequestMessage request = new(new HttpMethod(method), $"/v1/packing{path}");
         if (subject is { } id)
         {
             request.Headers.Add(TestAuthHandler.UserHeader, id.ToString());
