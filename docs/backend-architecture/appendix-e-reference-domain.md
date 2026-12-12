@@ -2110,9 +2110,10 @@ then changes nothing
 A line it does not name keeps its quantity. No price travels: the order holds
 it.
 
-A write that succeeds is a 204. An amendment with no `amendmentId`, no `lines`
-or a `null` line is [§10.5](10-api-gateway.md)'s validation 400. One the order
-refuses is §10.5's problem, with one of these codes:
+A write that succeeds is a 204. An amendment with no `amendmentId`, no `lines`,
+a `null` line or a line with no `quantity` is [§10.5](10-api-gateway.md)'s
+validation 400. One the order refuses is §10.5's problem, with one of these
+codes:
 
 | `code` | Status | When |
 |---|---|---|
