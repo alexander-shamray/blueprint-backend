@@ -270,13 +270,14 @@ chapter already defines.
 > section without a paragraph would be visible here in a way a missing row in
 > a table is not.
 
-The first is the Compose file. A workflow path-filtered to the model, the
-observability files it mounts and itself (`.github/workflows/compose.yml`
-owns the list) runs `docker compose config -q`, then `up --wait` — which
-fails if any healthcheck never passes, or a container exits before the wait
-completes — then holds the local Grafana's loaded rules and dashboards to
-`deploy/observability/`, then `down -v`. It is what makes
+The first is the Compose file. A path-filtered workflow
+(`.github/workflows/compose.yml` owns the list) runs `docker compose config -q`,
+then `up --wait` — which fails if any healthcheck never passes, or a container
+exits before the wait completes — then holds the local Grafana's loaded rules
+and dashboards to `deploy/observability/`, then `down -v`. It is what makes
 [§14.2](14-local-development.md)'s "Compose runs in CI" true.
+A job beside it starts the same model on the published images, as a sibling's
+CI does ([§14.1](14-local-development.md)).
 
 The second is the Helm tree. `.github/workflows/helm.yml`, path-filtered to
 `deploy/helm/**`, runs `deploy/helm/smoke.sh`, which resolves the charts'

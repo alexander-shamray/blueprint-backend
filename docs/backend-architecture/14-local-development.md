@@ -312,6 +312,10 @@ name. A consumer that wants the platform running and not rebuilt sets
 `up --no-build`; the broker and Keycloak are the images it still builds, since
 no pipeline publishes the second
 ([ADR-303](adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)) ([ADR-134](adr/ADR-134-each-image-has-a-main-tag-that-names-its-newest-signed-build-and-compose-names-the-image-beside-its-build-1111-adding-to-adr-109.md)).
+That consumer runs today's model on images a publish may not have reached yet,
+so a line the published image refuses at start lands after that image does, and
+the Compose workflow's `published` job starts the model that way
+([ADR-331](adr/ADR-331-a-compose-model-starts-on-the-images-already-published-and-a-smoke-leg-holds-it-2720.md)).
 
 The migrator reads §7.1's migrator key, which may issue DDL, and the API reads
 the runtime key and never the migrator's. Locally both resolve to the one `sa`
@@ -331,7 +335,8 @@ service calls no peer synchronously — prices come from a local projection (§6
 and the rest goes over the broker. [§15.4](15-cicd-deployment.md) says which hosts hold client
 credentials (§11.5, ADR-052). An environment variable nothing reads is the
 container form of an unused registration, so each joins a unit with the change
-whose code first reads it. The unit carries both Redis connections because
+whose code first reads it, unless the image already published would refuse it,
+as above. The unit carries both Redis connections because
 `AddRedisConnections` is a single call by design (§8.2) and reads both eagerly,
 so a host given one key throws naming the other.
 

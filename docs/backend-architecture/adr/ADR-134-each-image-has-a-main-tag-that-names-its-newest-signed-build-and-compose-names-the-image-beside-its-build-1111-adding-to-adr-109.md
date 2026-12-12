@@ -66,6 +66,13 @@ Compose builds Keycloak from `deploy/keycloak/phone-sign-in/` as well, so a
 consumer builds two images, not the broker alone;
 [§14.1](../14-local-development.md) owns the procedure.
 
+**Amended by
+[ADR-331](ADR-331-a-compose-model-starts-on-the-images-already-published-and-a-smoke-leg-holds-it-2720.md)**,
+which holds the Compose model to the images already published, so a model line
+they refuse lands after them, and adds a job to `compose.yml` that pulls the
+`main` tags to prove it. The `smoke` job there still builds from source. This
+record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
