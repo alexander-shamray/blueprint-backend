@@ -1,4 +1,4 @@
-"""image_retry.sh: one retry, a record of it, and the command's own exit status."""
+"""image_retry.sh: bounded retries, a record of them, and the command's own exit status."""
 from __future__ import annotations
 
 import os
@@ -69,14 +69,14 @@ class ImageRetryTests(unittest.TestCase):
         self.record = self.temp / "image-retries.txt"
         self.calls = self.temp / "calls"
 
-    def helper(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+    def helper(self, *arguments: str, **env: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [BASH, HELPER.as_posix(), *arguments],
             capture_output=True,
             text=True,
             encoding="utf-8",
             check=False,
-            env={**os.environ, "RUNNER_TEMP": self.temp.as_posix(), "IMAGE_RETRY_WAIT_SECONDS": "0"},
+            env={**os.environ, "RUNNER_TEMP": self.temp.as_posix(), "IMAGE_RETRY_WAIT_SECONDS": "0", **env},
         )
 
     def failing(self, times: int, code: int = 7) -> tuple[str, ...]:
@@ -111,6 +111,42 @@ class ImageRetryTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 7)
         self.assertEqual(self.call_count(), 2)
+
+    def test_a_step_given_more_attempts_takes_them_and_no_more(self) -> None:
+        recovered = self.helper("run", "Sign", *self.failing(4), IMAGE_RETRY_ATTEMPTS="5")
+
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        self.assertEqual(self.call_count(), 5)
+        self.assertEqual(self.record.read_text(encoding="utf-8"), "Sign\n" * 4)
+
+        self.calls.unlink()
+        refused = self.helper("run", "Sign", *self.failing(9, code=7), IMAGE_RETRY_ATTEMPTS="5")
+
+        self.assertEqual(refused.returncode, 7)
+        self.assertEqual(self.call_count(), 5)
+
+    def test_an_attempt_count_that_is_no_count_runs_nothing(self) -> None:
+        """Read as a number it would be 0, and the step would lose its retry unsaid."""
+        for attempts in ("0", "five", "-1"):
+            with self.subTest(attempts=attempts):
+                result = self.helper("run", "Sign", *self.failing(0), IMAGE_RETRY_ATTEMPTS=attempts)
+
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(self.call_count(), 0)
+
+    def test_each_wait_for_one_step_is_longer_than_the_last(self) -> None:
+        """Counted by label from the record, since an action's attempts are steps that share nothing else."""
+        waits = self.temp / "waits"
+        # A function and not a stub on PATH, which Git for Windows' bash puts its own /usr/bin before.
+        stub = self.temp / "sleep.sh"
+        stub.write_text(f'sleep() {{ echo "$1" >> "{waits.as_posix()}"; }}\n', encoding="utf-8", newline="\n")
+        env = {"BASH_ENV": stub.as_posix(), "IMAGE_RETRY_WAIT_SECONDS": "60"}
+
+        for label in ("SBOM", "SBOM attestation", "SBOM attestation", "SBOM attestation"):
+            self.assertEqual(self.helper("note", label, **env).returncode, 0)
+        self.helper("run", "Sign", *self.failing(9), IMAGE_RETRY_ATTEMPTS="3", **env)
+
+        self.assertEqual(waits.read_text(encoding="utf-8").split(), ["60", "60", "120", "180", "60", "120"])
 
     def test_the_command_keeps_its_arguments_word_for_word(self) -> None:
         output = self.temp / "out"

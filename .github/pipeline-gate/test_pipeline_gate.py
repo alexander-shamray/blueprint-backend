@@ -793,6 +793,12 @@ def retried(step: str, step_id: str, label: str) -> str:
 RETRIED_SBOM = retried(SBOM_STEP, "sbom", "SBOM")
 
 
+def retried_twice() -> str:
+    """The retried SBOM step, its second attempt allowed to fail with a third behind it."""
+    head, second = RETRIED_SBOM.rsplit("      - name:", 1)
+    return head + retried("      - name:" + second, "sbom_2", "SBOM")
+
+
 def renamed(second_name: str) -> str:
     """The retried SBOM step, each attempt naming its artefact."""
     named = retried(SBOM_STEP + "          artifact-name: sbom-first\n", "sbom", "SBOM")
@@ -890,11 +896,27 @@ class RetryTests(Fixture):
 
     def test_a_second_attempt_that_may_fail_too_is_caught(self) -> None:
         head, second = RETRIED_SBOM.rsplit("        uses:", 1)
-        wrong = head + "        continue-on-error: true\n        uses:" + second
+        for step_id, missing in (("", "no `id`"), ("        id: sbom_2\n", "no note")):
+            with self.subTest(missing=missing):
+                wrong = head + step_id + "        continue-on-error: true\n        uses:" + second
 
-        problems = pipeline_gate.check_retries(WORKFLOW.replace(SBOM_STEP, wrong))
+                problems = pipeline_gate.check_retries(WORKFLOW.replace(SBOM_STEP, wrong))
 
-        self.assertTrue(any("fails the job when it fails too" in problem for problem in problems), problems)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(missing, problems[0])
+
+    def test_a_second_attempt_may_fail_with_a_noted_third_behind_it(self) -> None:
+        """Each attempt that may fail is judged as the first is, so only the last one may be bare."""
+        self.assertEqual(pipeline_gate.check_retries(WORKFLOW.replace(SBOM_STEP, retried_twice())), [])
+
+    def test_a_third_attempt_guarded_on_the_first_is_caught(self) -> None:
+        """The first's failure stands whatever the second did, so a third would run after a second that passed."""
+        head, third = retried_twice().rsplit("steps.sbom_2.outcome", 1)
+
+        problems = pipeline_gate.check_retries(WORKFLOW.replace(SBOM_STEP, head + "steps.sbom.outcome" + third))
+
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("steps.sbom_2.outcome", problems[0])
 
     def test_a_second_attempt_doing_something_else_is_caught(self) -> None:
         """What is signed or inventoried has to be the same whichever attempt ran."""
@@ -997,8 +1019,10 @@ class RetryTests(Fixture):
             self.assertTrue(all(run in step["run"] for step in builds), job)
             for action in actions:
                 attempts = [step for step in steps if step.get("uses", "").strip().startswith(action)]
-                self.assertEqual(len(attempts), 2, f"{job}: {action}")
-                self.assertIn("continue-on-error", attempts[0])
+                # What writes to Rekor has five, since its outages outlast one retry.
+                rekor = action in (pipeline_gate.PROVENANCE_ACTION, pipeline_gate.SBOM_ATTESTATION_ACTION)
+                self.assertEqual(len(attempts), 5 if rekor else 2, f"{job}: {action}")
+                self.assertTrue(all("continue-on-error" in step for step in attempts[:-1]), f"{job}: {action}")
             first, second = (s for s in steps if s.get("uses", "").strip().startswith(pipeline_gate.SBOM_ACTION))
             self.assertNotEqual(first["artifact-name"].strip(), second["artifact-name"].strip(), job)
             keep = [step for step in steps if "image-retries.txt" in step.get("path", "")]
@@ -1017,6 +1041,8 @@ class RetryTests(Fixture):
                 self.assertEqual(len(found), 1)
                 self.assertEqual(found[0].count(run), 1)
                 self.assertIn(under_the_helper, found[0])
+        sign = next(step for step in published if "cosign sign" in step.get("run", ""))
+        self.assertRegex(sign["env"], r"\bIMAGE_RETRY_ATTEMPTS: '5'")
 
     def test_what_a_retry_recovered_from_reaches_the_tracker(self) -> None:
         """The artifacts' names and the job that posts them agree only by text,
