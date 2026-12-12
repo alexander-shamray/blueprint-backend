@@ -84,7 +84,7 @@ WHERE ProcessedAt IS NULL
 ORDER BY OccurredAt;
 ```
 
-The three causes, in the order they occur:
+The causes, in the order they occur:
 
 - **Schema drift after a migration.** The handler writes a column the migration
   renamed or dropped. `SqlException` names it. This is the case where rolling
@@ -97,6 +97,10 @@ The three causes, in the order they occur:
 - **A genuine bug in the handler.** A null the projection did not expect, or a
   payload shape that changed. The `MessageType` column plus §9.4's
   `MessageTypeMap` tells you which type to read.
+- **The broker, for a row that arms a timer.** Ordering's
+  `OrderAmendmentProposedDomainEvent` sends to RabbitMQ from this lane
+  ([§9.6](../backend-architecture/09-messaging.md)), so it fails while the
+  broker does; work [`outbox-broker.md`](outbox-broker.md).
 
 ## A row that is stuck but not throwing
 
