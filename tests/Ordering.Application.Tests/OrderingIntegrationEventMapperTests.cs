@@ -206,6 +206,89 @@ public class OrderingIntegrationEventMapperTests
     }
 
     [Fact]
+    public void A_proposal_becomes_its_contract_with_each_line_as_it_is_and_as_it_would_be()
+    {
+        ProposalId proposal = new(Guid.CreateVersion7());
+        OrderLineId replaced = OrderLineId.New();
+        ProposedLineSnapshot line = new(Line, Product, "KGM", 2.5m, 2.25m, Money.Of(64.99m, "EUR"), replaced);
+
+        OrderAmendmentProposed contract = Mapper()
+            .Map(
+            [
+                new OrderAmendmentProposedDomainEvent(
+                    Order,
+                    proposal,
+                    Money.Of(146.23m, "EUR"),
+                    Money.Of(150m, "EUR"),
+                    [line],
+                    Raised.AddMinutes(5),
+                    Raised)
+            ])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<OrderAmendmentProposed>();
+
+        contract.OrderId.ShouldBe(Order.Value);
+        contract.CorrelationId.ShouldBe(Order.Value);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.ProposalId.ShouldBe(proposal.Value);
+        contract.TotalAmount.ShouldBe(146.23m);
+        contract.HeldAmount.ShouldBe(150m);
+        contract.Currency.ShouldBe("EUR");
+        contract.ExpiresAt.ShouldBe(Raised.AddMinutes(5));
+
+        var mapped = contract.Lines.ShouldHaveSingleItem();
+        mapped.LineId.ShouldBe(Line.Value);
+        mapped.ProductId.ShouldBe(Product.Value);
+        mapped.Unit.ShouldBe("KGM");
+        mapped.CurrentQuantity.ShouldBe(2.5m);
+        mapped.Quantity.ShouldBe(2.25m);
+        mapped.UnitPrice.ShouldBe(64.99m);
+        mapped.ReplacesLineId.ShouldBe(replaced.Value);
+    }
+
+    [Fact]
+    public void An_acceptance_becomes_its_contract()
+    {
+        ProposalId proposal = new(Guid.CreateVersion7());
+
+        OrderAmendmentAccepted contract = Mapper()
+            .Map([new OrderAmendmentAcceptedDomainEvent(Order, proposal, Money.Of(146.23m, "EUR"), Raised)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<OrderAmendmentAccepted>();
+
+        contract.OrderId.ShouldBe(Order.Value);
+        contract.CorrelationId.ShouldBe(Order.Value);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.ProposalId.ShouldBe(proposal.Value);
+        contract.TotalAmount.ShouldBe(146.23m);
+        contract.Currency.ShouldBe("EUR");
+    }
+
+    [Theory]
+    [InlineData(ProposalState.Declined, "declined")]
+    [InlineData(ProposalState.Expired, "expired")]
+    [InlineData(ProposalState.Withdrawn, "withdrawn")]
+    [InlineData(ProposalState.Cancelled, "cancelled")]
+    public void Every_other_ending_becomes_one_contract_with_its_wire_code(ProposalState outcome, string code)
+    {
+        ProposalId proposal = new(Guid.CreateVersion7());
+
+        OrderAmendmentClosed contract = Mapper()
+            .Map([new OrderAmendmentClosedDomainEvent(Order, proposal, outcome, Raised)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<OrderAmendmentClosed>();
+
+        contract.OrderId.ShouldBe(Order.Value);
+        contract.CorrelationId.ShouldBe(Order.Value);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.ProposalId.ShouldBe(proposal.Value);
+        contract.Outcome.ShouldBe(code);
+    }
+
+    [Fact]
     public void Each_of_the_three_events_carries_the_requests_the_order_was_placed_under()
     {
         Guid[] requests = [Guid.CreateVersion7(), Guid.CreateVersion7()];

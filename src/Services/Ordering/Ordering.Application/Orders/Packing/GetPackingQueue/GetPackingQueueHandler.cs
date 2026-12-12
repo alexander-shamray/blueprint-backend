@@ -28,6 +28,16 @@ public sealed class GetPackingQueueHandler(
                 SELECT COUNT(*)
                 FROM ordering.OrderLines l
                 WHERE l.OrderId = o.Id),
+            ProposalOpen = CAST(
+                CASE
+                    WHEN EXISTS (
+                        SELECT 1
+                        FROM ordering.OrderAmendmentProposals p
+                        WHERE p.OrderId = o.Id
+                            AND p.State = N'Open')
+                    THEN 1
+                    ELSE 0
+                END AS bit),
         {PackingClaimColumns.Select}
         FROM ordering.Orders o
         WHERE o.Status = N'Confirmed'
@@ -74,7 +84,8 @@ public sealed class GetPackingQueueHandler(
                 r.PlacedAt,
                 r.LineCount,
                 r.ClaimedBy,
-                r.ClaimedAt + fulfilment.ClaimTimeout))
+                r.ClaimedAt + fulfilment.ClaimTimeout,
+                r.ProposalOpen))
         ];
 
         return new CursorPage<PackingQueueOrder>(
@@ -91,6 +102,8 @@ public sealed class GetPackingQueueHandler(
         public DateTimeOffset PlacedAt { get; init; }
 
         public int LineCount { get; init; }
+
+        public bool ProposalOpen { get; init; }
 
         public string? ClaimedBy { get; init; }
 

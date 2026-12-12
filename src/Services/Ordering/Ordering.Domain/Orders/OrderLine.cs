@@ -26,8 +26,13 @@ public sealed class OrderLine : Entity<OrderLineId>
     // was ordered, which an amendment never moves (ADR-319).
     private decimal? _upperBound;
 
-    /// <summary>The most this line may be packed as, fixed when it was placed or added (ADR-315).</summary>
+    /// <summary>The most this line may be packed as without asking the customer, fixed when it was placed or added
+    /// (ADR-315, ADR-335).</summary>
     public decimal UpperBound => _upperBound ?? OrderedQuantity;
+
+    /// <summary>Whether the customer has agreed to this much: up to the bound, or to what they accepted since.
+    /// </summary>
+    public bool Covers(decimal quantity) => quantity <= Math.Max(UpperBound, Quantity);
 
     /// <summary>The line this one was packed in place of; null for one that replaced none (ADR-334).
     /// </summary>
@@ -56,12 +61,12 @@ public sealed class OrderLine : Entity<OrderLineId>
 
     /// <summary>A line the customer did not order, so it was ordered at zero; what was packed is its bound
     /// (ADR-334).</summary>
-    internal static OrderLine Added(OrderAddition addition) =>
-        new(OrderLineId.New(), addition.Product, addition.Unit, addition.Quantity, addition.UnitPrice)
+    internal static OrderLine Added(ProposedLine line, Money unitPrice) =>
+        new(line.LineId, line.ProductId, line.Unit, line.Quantity, unitPrice)
         {
             _orderedQuantity = 0m,
-            _upperBound = addition.Quantity,
-            Replaces = addition.Replaces
+            _upperBound = line.Quantity,
+            Replaces = line.Replaces
         };
 
     internal void IncreaseQuantity(decimal by)

@@ -359,6 +359,42 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("OutboxState", "ordering");
                 });
 
+            modelBuilder.Entity("Ordering.Domain.Orders.AmendmentProposal", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("ProposedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("State")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.HasKey("OrderId", "Id");
+
+                    b.ToTable("OrderAmendmentProposals", "ordering");
+                });
+
             modelBuilder.Entity("Ordering.Domain.Orders.Order", b =>
                 {
                     b.Property<Guid>("Id")
@@ -880,6 +916,15 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("MessageId", "ConsumerId");
                 });
 
+            modelBuilder.Entity("Ordering.Domain.Orders.AmendmentProposal", b =>
+                {
+                    b.HasOne("Ordering.Domain.Orders.Order", null)
+                        .WithMany("Proposals")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Ordering.Domain.Orders.OrderLine", b =>
                 {
                     b.HasOne("Ordering.Domain.Orders.Order", null)
@@ -892,6 +937,8 @@ namespace Ordering.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Ordering.Domain.Orders.Order", b =>
                 {
                     b.Navigation("Lines");
+
+                    b.Navigation("Proposals");
                 });
 #pragma warning restore 612, 618
         }

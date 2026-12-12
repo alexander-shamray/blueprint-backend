@@ -14,6 +14,7 @@ internal static class SampleValues
     internal static readonly Guid Amendment = new("99999999-9999-9999-9999-999999999999");
     internal static readonly Guid Location = new("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     internal static readonly Guid Replaced = new("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+    internal static readonly Guid Proposal = new("cccccccc-cccc-cccc-cccc-cccccccccccc");
 
     // A non-zero offset, so an options change that normalises the offset away is caught.
     internal static readonly DateTimeOffset Occurred =

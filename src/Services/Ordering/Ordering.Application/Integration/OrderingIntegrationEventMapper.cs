@@ -21,6 +21,9 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         [typeof(OrderConfirmedDomainEvent)] = e => ToContract((OrderConfirmedDomainEvent)e),
         [typeof(OrderPackedDomainEvent)] = e => ToContract((OrderPackedDomainEvent)e),
         [typeof(OrderAmendedDomainEvent)] = e => ToContract((OrderAmendedDomainEvent)e),
+        [typeof(OrderAmendmentProposedDomainEvent)] = e => ToContract((OrderAmendmentProposedDomainEvent)e),
+        [typeof(OrderAmendmentAcceptedDomainEvent)] = e => ToContract((OrderAmendmentAcceptedDomainEvent)e),
+        [typeof(OrderAmendmentClosedDomainEvent)] = e => ToContract((OrderAmendmentClosedDomainEvent)e),
         [typeof(OrderCancelledDomainEvent)] = e => ToContract((OrderCancelledDomainEvent)e)
     };
 
@@ -109,6 +112,48 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         {
             ReplacesLineId = l.Replaces?.Value
         })]
+    };
+
+    private static V2.OrderAmendmentProposed ToContract(OrderAmendmentProposedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        ProposalId = e.ProposalId.Value,
+        TotalAmount = e.Total.Amount,
+        HeldAmount = e.HeldAmount.Amount,
+        Currency = e.Total.Currency,
+        ExpiresAt = e.ExpiresAt,
+        Lines = [.. e.Lines.Select(l => new V2.ProposedLine(
+            l.LineId.Value,
+            l.ProductId.Value,
+            l.Unit,
+            l.CurrentQuantity,
+            l.Quantity,
+            l.UnitPrice.Amount,
+            l.Replaces?.Value))]
+    };
+
+    private static V2.OrderAmendmentAccepted ToContract(OrderAmendmentAcceptedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        ProposalId = e.ProposalId.Value,
+        TotalAmount = e.Total.Amount,
+        Currency = e.Total.Currency
+    };
+
+    private static V2.OrderAmendmentClosed ToContract(OrderAmendmentClosedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        ProposalId = e.ProposalId.Value,
+        Outcome = ProposalStates.ToCode(e.Outcome)
     };
 
     private static OrderCancelled ToContract(OrderCancelledDomainEvent e) => new()

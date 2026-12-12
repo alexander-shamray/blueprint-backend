@@ -167,7 +167,10 @@ public class MessagingRegistrationTests
                 typeof(CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>),
                 typeof(CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>),
                 typeof(CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>),
-                typeof(CommandConsumer<AmendOrder, AmendOrderCommand>)
+                typeof(CommandConsumer<AmendOrder, AmendOrderCommand>),
+
+                // ADR-335: a proposal's own timer, which no service sends this one, so §3.2 names it nowhere.
+                typeof(ProposalExpiredConsumer)
             ],
             ignoreOrder: true,
             "these are every event and command §3.2 gives Ordering a CONSUMER for — one more is a " +

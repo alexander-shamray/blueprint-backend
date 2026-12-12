@@ -131,6 +131,17 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderFulfilmentOptions>>().Value);
 
+        // How long a customer has to answer ADR-335's proposal, handed over the same way.
+        services
+            .AddOptions<OrderAmendmentOptions>()
+            .Bind(configuration.GetSection(OrderAmendmentOptions.SectionName))
+            .Validate(
+                o => o.ConsentTimeout > TimeSpan.Zero,
+                $"{OrderAmendmentOptions.SectionName}:{nameof(OrderAmendmentOptions.ConsentTimeout)} must be above " +
+                "zero, or no customer could accept a proposal.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderAmendmentOptions>>().Value);
+
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 

@@ -3,8 +3,8 @@ using Ordering.Application.Orders.CancelOrder;
 
 namespace Ordering.Application.Orders.AmendOrder;
 
-/// <summary>Move a confirmed order's lines to what was packed: the packer holding it says so, or a picking service
-/// on Ordering's queue (ADR-319, ADR-330).</summary>
+/// <summary>Move a confirmed order's lines to what was packed, or ask its customer where they have to agree: the
+/// packer holding it says so, or a picking service on Ordering's queue (ADR-319, ADR-330, ADR-335).</summary>
 /// <remarks>No <c>IIdempotentCommand</c>: the order keeps <paramref name="AmendmentId"/> itself (ADR-319).</remarks>
 /// <param name="Added">The products put on the order that the customer did not order (ADR-334).</param>
 public sealed record AmendOrderCommand(

@@ -37,12 +37,15 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
         // The floor: an offender list is as green over an empty selection.
         Names(WriteEndpointRule.Writes(Endpoints)).ShouldBe(
             [
+                "AcceptProposal",
                 "AmendOrder",
                 "CancelOrder",
                 "ClaimOrder",
+                "DeclineProposal",
                 "MarkOrderPacked",
                 "PlaceOrder",
                 "ReleaseOrder",
+                "WithdrawProposal",
                 "gRPC - /ordering.delivery.v1.DeliveryAddresses/Get"
             ]);
 
