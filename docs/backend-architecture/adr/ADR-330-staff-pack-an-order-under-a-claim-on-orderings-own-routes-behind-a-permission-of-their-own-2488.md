@@ -60,6 +60,11 @@ read gives a product's id and not its name, which Ordering does not hold.
 Ordering holds each product's name, so a line of the order read gives it
 beside the id, and the workspace has a product search.
 
+**Amended by
+[ADR-334](ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)**:
+the workspace's amendment takes such products too, and the order read shows
+what the customer said of them.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

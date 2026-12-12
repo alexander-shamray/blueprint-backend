@@ -52,6 +52,11 @@ since no contract carries the refusal; the sender reads the order. A summary
 row an amendment creates before its placement counts the placement at the
 amended total.
 
+**Amended by
+[ADR-334](ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)**:
+an amendment may also put products on the order that the customer did not
+order, where they allowed it at checkout.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
