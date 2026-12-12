@@ -15,5 +15,6 @@ public sealed class AmendOrderValidator : AbstractValidator<AmendOrderCommand>
             .NotNull()
             .Must(lines => lines.All(line => line is not null))
             .WithMessage("An amendment cannot contain a null line.");
+        RuleForEach(x => x.Lines).ChildRules(line => line.RuleFor(l => l.Quantity).NotNull());
     }
 }

@@ -41,7 +41,7 @@ public sealed class AmendOrderHandler(
         {
             order.Amend(
                 command.AmendmentId,
-                [.. command.Lines.Select(l => (new OrderLineId(l.LineId), l.Quantity))],
+                [.. command.Lines.Select(l => (new OrderLineId(l.LineId), Stated(l)))],
                 now);
 
             // The packer is still at work, so the claim runs on from here (ADR-330).
@@ -59,4 +59,9 @@ public sealed class AmendOrderHandler(
 
         return Result.Success();
     }
+
+    private static decimal Stated(AmendedQuantity line) =>
+        line.Quantity ??
+        throw new InvalidOperationException(
+            "AmendOrderCommand reached the handler with a line of no quantity; the validator refuses that (§6.4).");
 }

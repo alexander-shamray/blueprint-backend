@@ -13,4 +13,5 @@ public sealed record AmendOrderCommand(
     CommandOrigin InitiatedBy) : ICommand<Result>;
 
 /// <summary>A line of the order by its id, and the quantity it now holds.</summary>
-public sealed record AmendedQuantity(Guid LineId, decimal Quantity);
+/// <param name="Quantity">Nullable, so an omitted one is a field-keyed 400 rather than a line taken out.</param>
+public sealed record AmendedQuantity(Guid LineId, decimal? Quantity);
