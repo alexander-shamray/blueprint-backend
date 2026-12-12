@@ -966,8 +966,8 @@ resolve on read).
 
 A third case is owed for a different reason, and it is the one a suite reaches
 last: **a rename, and then a replay of the older event.** Neither case above
-delivers an older event after a newer one, so an implementation that dropped a
-watermark's guard passes them both while silently letting a stale
+brings `ordering.Products` an older event after a newer one, so an
+implementation that dropped a watermark's guard passes them both while silently letting a stale
 `ProductPublished` overwrite a newer value. The per-product watermark is the
 property the whole table shape was chosen for (ADR-027), and nothing above
 tests it. Publish, change **both** the name and the thumbnail, then redeliver
