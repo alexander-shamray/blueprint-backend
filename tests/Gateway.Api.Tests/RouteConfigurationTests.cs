@@ -22,7 +22,7 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["catalog"] = ["/v1/catalog/products"],
-            ["ordering"] = ["/v1/orders", "/v1/packing/orders"],
+            ["ordering"] = ["/v1/orders", "/v1/packing/orders", "/v1/packing/products"],
             ["inventory"] = ["/v1/inventory"],
             ["payments"] = ["/v1/payments"],
             ["privacy"] = ["/v1/privacy/erasure-requests"],

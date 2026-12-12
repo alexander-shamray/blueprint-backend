@@ -390,16 +390,17 @@ public sealed class ProxiedRouteTests(StubDestination stub) : IClassFixture<Stub
 
     /// <summary>ADR-330: the packing workspace is Ordering's, under a permission no customer holds.</summary>
     [Theory]
-    [InlineData("GET", "")]
-    [InlineData("DELETE", "/018f4c2e-0000-7000-8000-000000000002/claim")]
-    [InlineData("POST", "/018f4c2e-0000-7000-8000-000000000002/packed")]
+    [InlineData("GET", "/orders")]
+    [InlineData("DELETE", "/orders/018f4c2e-0000-7000-8000-000000000002/claim")]
+    [InlineData("POST", "/orders/018f4c2e-0000-7000-8000-000000000002/packed")]
+    [InlineData("GET", "/products")]
     public async Task The_packing_route_forwards_to_ordering_for_a_holder_of_orders_fulfil_alone(
         string method,
         string suffix)
     {
         using StubbedGatewayFactory factory = new(stub.Address);
         using HttpClient client = factory.CreateClient();
-        string path = $"/v1/packing/orders{suffix}";
+        string path = $"/v1/packing{suffix}";
 
         int before = stub.ReceivedPaths.Count;
         using HttpRequestMessage customer = new(new HttpMethod(method), $"/api{path}");
