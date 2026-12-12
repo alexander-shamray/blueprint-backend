@@ -340,6 +340,7 @@ decision looks wrong.
 | **ADR-331** | [A change's Compose model starts on the images already published, and a smoke leg holds it to that (#2720), amending ADR-134](adr/ADR-331-a-compose-model-starts-on-the-images-already-published-and-a-smoke-leg-holds-it-2720.md) |
 | **ADR-332** | [An external location's figures are an import's, whose final page settles the sales they count, and StockLevelChanged names the location whose figure moved (#2497, amending ADR-318, ADR-320, ADR-321 and ADR-328)](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md) |
 | **ADR-333** | [Ordering keeps each product's name, and a packer searches the products an order could be placed for (#2489), amending ADR-304 and ADR-330](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md) |
+| **ADR-334** | [A packer replaces or adds a product where the customer allowed it at checkout (#2490), amending ADR-319 and ADR-330](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md) |
 
 ---
 

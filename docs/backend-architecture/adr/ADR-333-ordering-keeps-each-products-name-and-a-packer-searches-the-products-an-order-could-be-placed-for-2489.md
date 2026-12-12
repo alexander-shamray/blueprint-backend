@@ -51,6 +51,10 @@ limit bound. Nothing yet takes what a packer finds: a replacement or an
 addition is
 [#2490](https://github.com/alexander-shamray/blueprint-backend/issues/2490)'s.
 
+**Amended by
+[ADR-334](ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)**:
+the workspace's amendment takes a product the search finds.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

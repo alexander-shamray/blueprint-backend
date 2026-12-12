@@ -155,6 +155,9 @@ public sealed class Order : AggregateRoot<OrderId>
     public Address ShippingAddress { get; private set; }
     public DateTimeOffset PlacedAt { get; private set; }
 
+    // What the customer said at checkout of a product they did not order (ADR-334).
+    public SubstitutionPolicy Substitution { get; private set; }
+
     // The erasure requests the customer was already under when the order was placed (ADR-099).
     public IReadOnlyList<Guid> ErasedUnder { get; private set; } = [];
     public IReadOnlyList<OrderLine> Lines => _lines.AsReadOnly();
@@ -179,8 +182,9 @@ public sealed class Order : AggregateRoot<OrderId>
             ? AuthorisationAmount
             : null;
 
-    // Zero until an amendment changes a quantity; the amendments applied, by
-    // id, so a repeat however late changes nothing (ADR-319).
+    // Zero until an amendment changes a quantity or adds a product; the
+    // amendments applied, by id, so a repeat however late changes nothing
+    // (ADR-319, ADR-334).
     public int Revision { get; private set; }
     public IReadOnlyList<Guid> Amendments { get; private set; } = [];
 
@@ -199,7 +203,14 @@ public sealed class Order : AggregateRoot<OrderId>
     /// </summary>
     private IReadOnlyList<OrderLineSnapshot> SnapshotLines() =>
         [.. _lines.Select(l =>
-            new OrderLineSnapshot(l.Id, l.ProductId, l.Quantity, l.UnitPrice, l.Unit, l.OrderedQuantity))];
+            new OrderLineSnapshot(
+                l.Id,
+                l.ProductId,
+                l.Quantity,
+                l.UnitPrice,
+                l.Unit,
+                l.OrderedQuantity,
+                l.Replaces))];
 
     private readonly string _currency;
 
@@ -222,7 +233,8 @@ public sealed class Order : AggregateRoot<OrderId>
         IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice, decimal Tolerance)> items,
         string currency,
         IReadOnlyList<Guid> erasedUnder,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        SubstitutionPolicy substitution = SubstitutionPolicy.Ask)
     {
         // Of rather than a bare assignment: the order's currency is what every
         // line is checked against, so an unvalidated one makes AddLine's
@@ -234,7 +246,8 @@ public sealed class Order : AggregateRoot<OrderId>
 
         var order = new Order(OrderId.New(), customerId, shippingAddress, normalised, now)
         {
-            ErasedUnder = [.. erasedUnder.Distinct()]
+            ErasedUnder = [.. erasedUnder.Distinct()],
+            Substitution = substitution
         };
 
         Dictionary<ProductId, decimal> tolerances = [];
@@ -277,15 +290,7 @@ public sealed class Order : AggregateRoot<OrderId>
 
     private void AddLine(ProductId product, string unit, decimal quantity, Money unitPrice)
     {
-        if (quantity <= 0)
-            throw new DomainException("Quantity must be positive.");
-        if (UnitsOfMeasure.DecimalPlacesOf(unit) is not { } places)
-            throw new DomainException("A line's unit must be one the platform lists.");
-        // The unit's places, which the column's cover: a finer one would be rounded without a word (ADR-268).
-        if (decimal.Round(quantity, places) != quantity)
-            throw new DomainException("A quantity has no more decimal places than its unit allows.");
-        if (unitPrice.Currency != _currency)
-            throw new DomainException("All lines must share the order currency.");
+        EnsureLine(unit, quantity, unitPrice);
 
         OrderLine? existing = _lines.SingleOrDefault(l => l.ProductId == product);
         if (existing is not null)
@@ -304,6 +309,20 @@ public sealed class Order : AggregateRoot<OrderId>
         {
             _lines.Add(OrderLine.For(product, unit, quantity, unitPrice));
         }
+    }
+
+    // What every new line is held to, at placement and in an amendment alike.
+    private void EnsureLine(string unit, decimal quantity, Money unitPrice)
+    {
+        if (quantity <= 0)
+            throw new DomainException("Quantity must be positive.");
+        if (UnitsOfMeasure.DecimalPlacesOf(unit) is not { } places)
+            throw new DomainException("A line's unit must be one the platform lists.");
+        // The unit's places, which the column's cover: a finer one would be rounded without a word (ADR-268).
+        if (decimal.Round(quantity, places) != quantity)
+            throw new DomainException("A quantity has no more decimal places than its unit allows.");
+        if (unitPrice.Currency != _currency)
+            throw new DomainException("All lines must share the order currency.");
     }
 
     public void ConfirmStock(DateTimeOffset now)
@@ -359,11 +378,13 @@ public sealed class Order : AggregateRoot<OrderId>
 
     // Moves the named lines to what was packed, while the order is confirmed
     // (ADR-319). Each is at most its upper bound, and the new total at most
-    // the amount held; above either, the customer has to agree first.
+    // the amount held; above either, the customer has to agree first. Gives
+    // each product added a line of its own, where the customer allowed it (ADR-334).
     public void Amend(
         Guid amendmentId,
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        IReadOnlyList<OrderAddition>? added = null)
     {
         // Before the status: a repeat behind a later amendment, or behind the packing, must not undo it.
         if (Amendments.Contains(amendmentId))
@@ -371,17 +392,22 @@ public sealed class Order : AggregateRoot<OrderId>
 
         EnsureStatus(OrderStatus.Confirmed);
 
-        // ... every named line exists once, at zero or more, within its unit's places and its bound;
-        // not every line is zero, which is a cancellation; and the new total is at most HeldAmount.
+        added ??= [];
+        // ... nothing is added unless Substitution is Allow; every named line exists once, at zero or more,
+        // within its unit's places and its bound; a replaced line goes to zero; no product is on two lines
+        // with a quantity; not every line is zero, which is a cancellation; and the new total is at most
+        // HeldAmount.
 
         Amendments = [.. Amendments, amendmentId];
 
         List<OrderLine> moved = [.. _lines.Where(l => next[l.Id] != l.Quantity)];
-        if (moved.Count == 0)
+        if (moved.Count == 0 && added.Count == 0)
             return;   // Changes nothing, so raises nothing.
 
         foreach (OrderLine line in moved)
             line.Amend(next[line.Id]);
+
+        _lines.AddRange(added.Select(OrderLine.Added));
 
         Revision++;
         Raise(new OrderAmendedDomainEvent(Id, Revision, Total, SnapshotLines(), now));
@@ -521,14 +547,16 @@ namespace Service.Domain.Orders.Events;
 
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
 /// <remarks>Unit defaulted: an outbox row written before it held a piece (ADR-311). OrderedQuantity
-/// last and defaulted: a row older than it was never amended, so null reads as Quantity (ADR-319).</remarks>
+/// defaulted: a row older than it was never amended, so null reads as Quantity (ADR-319). Replaces last
+/// and defaulted: no line of an older row replaced another (ADR-334).</remarks>
 public sealed record OrderLineSnapshot(
     OrderLineId LineId,
     ProductId ProductId,
     decimal Quantity,
     Money UnitPrice,
     string Unit = UnitsOfMeasure.Piece,
-    decimal? OrderedQuantity = null);
+    decimal? OrderedQuantity = null,
+    OrderLineId? Replaces = null);
 
 // The amount to authorise last and defaulted: an outbox row older than it
 // was placed when every bound was its quantity, so its amount is the total.
