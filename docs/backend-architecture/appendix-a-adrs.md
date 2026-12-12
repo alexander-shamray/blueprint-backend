@@ -337,6 +337,7 @@ decision looks wrong.
 | **ADR-328** | [A reservation line may name its location, StockReserved answers where each line is held, and a sweep on one replica republishes a product's level when a batch passes its sellable-until instant (#2497, amending ADR-318)](adr/ADR-328-a-reservation-line-names-its-location-and-a-sweep-on-one-replica-republishes-a-level-as-a-batch-passes-2497.md) |
 | **ADR-329** | [The buyer's order detail shows what was ordered, the unit, the amount to authorise and when it was packed (#2488), amending ADR-051 and ADR-324](adr/ADR-329-the-buyers-order-detail-shows-what-was-ordered-the-unit-the-amount-to-authorise-and-when-it-was-packed-2488.md) |
 | **ADR-330** | [Staff pack an order under a claim, on Ordering's own routes behind a permission of their own (#2488), amending ADR-314 and ADR-319](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md) |
+| **ADR-331** | [A change's Compose model starts on the images already published, and a smoke leg holds it to that (#2720), amending ADR-134](adr/ADR-331-a-compose-model-starts-on-the-images-already-published-and-a-smoke-leg-holds-it-2720.md) |
 
 ---
 
