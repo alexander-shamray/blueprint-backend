@@ -165,7 +165,7 @@ reviewable.
 ├── tools/
 │   ├── bff-replay/                     ADR-051's rebuild: a console that
 │   │                                   replays the publishers' outbox rows to
-│   │                                   the BFF's queue. Built with the
+│   │                                   the BFF's queues. Built with the
 │   │                                   solution; its suite is Web.Bff.Tests
 │   ├── dead-letters/                   Lists, inspects, replays or discards
 │   │                                   what §13.6's dead-letter alerts page

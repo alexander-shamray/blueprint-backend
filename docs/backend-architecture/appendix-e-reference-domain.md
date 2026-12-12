@@ -216,7 +216,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
-| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
+| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
 ## E.2 §4: the solution tree and the scaffold
 
@@ -1596,14 +1596,21 @@ that arrives as `OrderCancelled`.
   replaces the total and the lines, and only at a revision the row has not
   reached, as ADR-324 decides.
 
-The detail route adds the quantity and unit price each line was placed with,
-or packed to at the order's last amendment, and the payment outcome where
-there is one to give — an authorisation or a refund. A declined payment has
-none: `PaymentDeclined` carries only a reason that may not travel, so the
-order's own status is what says so. An order paid on delivery has no
-authorisation: its `payment` is null until the money is
-collected, and from then on is there with every member null until a refund,
-since what a capture took is not returned
+The detail route adds the unit price each line was placed with, the quantity
+it holds, as placed or as packed to at the order's last amendment, and beside
+it the `unit` and the `orderedQuantity`, which an amendment leaves. For the
+order it adds `authorisationAmount`, the most the buyer may be charged, fixed
+when they placed it, and `packedAt`, null until `OrderPacked` says the content
+is final; packing is no status, since the vocabulary above is closed. Each of
+these but the quantity and the price is null where the row cannot say
+([ADR-329](adr/ADR-329-the-buyers-order-detail-shows-what-was-ordered-the-unit-the-amount-to-authorise-and-when-it-was-packed-2488.md)).
+
+It adds too the payment outcome where there is one to give — an authorisation
+or a refund. A declined payment has none: `PaymentDeclined` carries only a
+reason that may not travel, so the order's own status is what says so. An
+order paid on delivery has no authorisation: its `payment` is null until the
+money is collected, and from then on is there with every member null until a
+refund, since what a capture took is not returned
 ([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 
 **A payment that waits on its customer is on the detail too**, as
@@ -1637,9 +1644,9 @@ projection on a queue of its own and replaces every locale's name at once
 
 Both shipment events and the payment events ADR-051 lists carry an order id
 and no customer, the payments by ADR-028's decision that a money movement
-carries no subject, and so does `OrderAmended`. They are attributed by joining
-to a row one of the order service's three events that name the customer
-created, and §9.4 does not promise that one did.
+carries no subject, and so do `OrderAmended` and `OrderPacked`. They are
+attributed by joining to a row one of the order service's three events that
+name the customer created, and §9.4 does not promise that one did.
 
 **§10.7's rule applies to both routes**: the projection inserts on a missing
 row rather than dropping the event, and a row with no owner is never returned.
@@ -1651,8 +1658,8 @@ ADR-051's rebuild replays the publishers' outboxes, so an order whose
 a row. RabbitMQ keeps
 nothing a consumer has acknowledged, so the last copy of a delivered event is
 its publisher's processed outbox row, kept for `RetentionPolicy.OutboxWindow`
-(§9.4), and `tools/bff-replay` replays those rows to this projection's queue
-alone.
+(§9.4), and `tools/bff-replay` replays each of those rows to the queue of this
+projection's that binds its event, and to no exchange.
 
 > **What Shipping settled, and what it was not asked for.** In the reference
 > domain ([Appendix E.6.4](appendix-e-reference-domain.md#e64-the-buyer-order-read))
