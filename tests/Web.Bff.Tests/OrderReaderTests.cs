@@ -223,6 +223,29 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_detail_shows_a_replaced_line_at_zero_and_its_replacement_as_never_ordered()
+    {
+        Guid order = Guid.CreateVersion7();
+        var lamp = Guid.CreateVersion7();
+        var candle = Guid.CreateVersion7();
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+
+        await fixture.DeliverAsync(OrderEvents.Amended(order, At.AddHours(1)) with
+        {
+            TotalAmount = 10m,
+            Lines =
+            [
+                new AmendedLine(lamp, OrderEvents.Lamp, "C62", 3, 0, 19.99m),
+                new AmendedLine(Guid.CreateVersion7(), candle, "C62", 0, 2, 5m) { ReplacesLineId = lamp }
+            ]
+        });
+
+        OrderDetail detail = (await Reader.FindAsync(_buyer, order, locale: null, Ct)).Value;
+        detail.Lines.Select(l => (l.ProductId, l.OrderedQuantity, l.Quantity))
+            .ShouldBe([(OrderEvents.Lamp, 3m, 0m), (candle, 0m, 2m)]);
+    }
+
+    [Fact]
     public async Task Both_reads_give_back_a_fractional_quantity_as_it_was_placed()
     {
         // ADR-282's column holds the thousandth a measured unit may have.

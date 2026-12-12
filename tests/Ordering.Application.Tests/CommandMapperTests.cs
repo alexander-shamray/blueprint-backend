@@ -1,10 +1,12 @@
 using System.Reflection;
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.FlagOrderForReview;
 using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Messaging;
+using AddedLine = Common.Contracts.Ordering.V2.AddedLine;
 using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
 using LineQuantity = Common.Contracts.Ordering.V2.LineQuantity;
 using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
@@ -29,6 +31,21 @@ public class CommandMapperTests
         new MarkOrderPackedMapper()
             .Map(new MarkOrderPacked(Order))
             .InitiatedBy.ShouldBe(CommandOrigin.System);
+    }
+
+    [Fact]
+    public void An_amendments_added_products_cross_with_the_line_each_replaces()
+    {
+        AddedLine added = new(Guid.CreateVersion7(), 1.5m, Guid.CreateVersion7());
+
+        new AmendOrderMapper()
+            .Map(new AmendOrder(Order, Guid.NewGuid(), []) { Added = [added] })
+            .Added.ShouldNotBeNull()
+            .ShouldHaveSingleItem()
+            .ShouldBe(new AddedProduct(added.ProductId, 1.5m, added.ReplacesLineId));
+        new AmendOrderMapper().Map(new AmendOrder(Order, Guid.NewGuid(), [])).Added.ShouldBeNull();
+        Should.Throw<ContractMappingException>(
+            () => new AmendOrderMapper().Map(new AmendOrder(Order, Guid.NewGuid(), []) { Added = [null!] }));
     }
 
     /// <summary>Read off the class, so this suite checks the mapper rather than keeping a third copy.</summary>

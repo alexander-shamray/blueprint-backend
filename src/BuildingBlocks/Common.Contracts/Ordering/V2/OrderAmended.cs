@@ -23,10 +23,15 @@ public sealed record OrderAmended : IIntegrationEvent
 }
 
 /// <summary>A line as amended: <c>OrderedQuantity</c> was asked for, <c>Quantity</c> is held now.</summary>
+/// <remarks><c>OrderedQuantity</c> is zero on a line an amendment added (ADR-334).</remarks>
 public sealed record AmendedLine(
     Guid LineId,
     Guid ProductId,
     string Unit,
     decimal OrderedQuantity,
     decimal Quantity,
-    decimal UnitPrice);
+    decimal UnitPrice)
+{
+    /// <summary>The line this one was packed in place of, if any (ADR-334).</summary>
+    public Guid? ReplacesLineId { get; init; }
+}
