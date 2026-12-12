@@ -1339,8 +1339,9 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
 > `PlacedAt <= @AfterPlacedAt AND (PlacedAt < @AfterPlacedAt OR Id < @AfterId)`,
 > as §6.6's cursor page is. And it needs an index keyed in the cursor's whole
 > order, which §6.6's projection carries and this level does not:
-> `ordering.Orders` is indexed on `CustomerId` alone ([§7.2](07-persistence.md)),
-> so a page here seeks the customer and sorts their orders past the cursor.
+> the only index of `ordering.Orders` this query can use is on `CustomerId`
+> ([§7.2](07-persistence.md)), so a page here seeks the customer and sorts their
+> orders past the cursor.
 > That is part of the level-1 bargain, bounded by one customer's history. The
 > two differ because §6.6's table is built: its projection writes it, and
 > [§7.4](07-persistence.md) has a read model take the chapter's shape, index

@@ -783,11 +783,12 @@ public sealed record CancelOrderCommand(
 /// <summary>Who asked, written as a literal at each entry point and never bound from a request (§11.4).</summary>
 public enum CommandOrigin
 {
-    /// <summary>An HTTP request with a principal; the ownership check applies.</summary>
+    /// <summary>An HTTP request with a principal; the command's resource-level check applies.</summary>
     /// <remarks>The zero value, so an origin nobody set fails closed (§11.4).</remarks>
     User,
 
-    /// <summary>§9.6's saga compensating, already authorised at the endpoint that started it.</summary>
+    /// <summary>A command off this service's queue, whose senders the broker's grants decide (ADR-036): §9.6's
+    /// saga compensating, or a picking service.</summary>
     System
 }
 ```
@@ -895,6 +896,17 @@ which path.
 > condition an attacker arranges rather than avoids. The origin makes the
 > trusted path a statement the caller cannot make, and the check fails closed
 > when neither an owner nor a stated system origin is present.
+
+**A resource-level check is not always ownership.** `orders:fulfil` admits staff
+to the packing workspace
+([E.6.16](appendix-e-reference-domain.md#e616-the-packing-workspace)). An
+amendment and a packing there ask of the loaded order whether the caller holds
+its claim; a claim and a release are refused only while another packer does
+([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)).
+The answer there is a 422 and not a 404, because the queue has already shown
+every packer the order. `AmendOrderCommand` and `MarkOrderPackedCommand` carry
+the same `CommandOrigin` for the same reason as the cancellation: a picking
+service sends each off the queue, and holds no claim.
 
 Where the second path is a *different operation* rather than the same one from
 elsewhere, prefer a second command type over a second origin — the trusted path
@@ -1103,10 +1115,12 @@ customer; and `CancelOrderHandler` above resolves ownership against the loaded
 aggregate rather than against anything the caller sent.
 
 **An owner's read, a write that answers 404 to a caller who does not own its
-resource, and a device sign-out, which answers one as
+resource, a device sign-out, which answers one as
 [ADR-121](adr/ADR-121-a-sign-out-above-a-cleared-device-row-moves-its-sequence-whoever-sends-it-and-an-invalid-token-answer-keeps-the-row-1034-474.md)
-decides, take the subject with `TryGetId`; any other write that needs the
-subject takes `Id`.** A subject that is not a GUID is an authenticated caller
+decides, and the check of a packing claim, which answers one as any other packer
+([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)),
+take the subject with `TryGetId`; any other write that needs the subject takes
+`Id`.** A subject that is not a GUID is an authenticated caller
 who owns nothing, so a read answers it as it answers any such caller, and never
 with a 500: [§10.7](10-api-gateway.md)'s 404 for one resource, an empty page for
 a list, and the defaults where a subject who has set nothing is shown them. Such

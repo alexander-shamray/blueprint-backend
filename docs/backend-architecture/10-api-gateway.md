@@ -132,9 +132,9 @@ without knowing a tolerance
 The route file is the `ReverseProxy` section of
 `src/Gateway/Gateway.Api/appsettings.json`. Four of its routes carry the
 rules below; `catalog-write` and `catalog-own` are described after them,
-`privacy-erase` has `inventory-admin`'s shape, `payments-admin` has it for
-`GET` alone, so that the one write under its path the edge forwards is
-`payments-refund`'s single path and method
+`privacy-erase` and `ordering-packing` have `inventory-admin`'s shape,
+`payments-admin` has it for `GET` alone, so that the one write under its path
+the edge forwards is `payments-refund`'s single path and method
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md),
 [ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)),
 and `payments-action` is one path and method under `authenticated`:
@@ -185,9 +185,8 @@ registered separately.
 are checked when YARP loads this configuration — `AuthorizationPolicy` through
 `IAuthorizationPolicyProvider`, `RateLimiterPolicy` through the limiter's
 options. `authenticated` comes from `AddCommonWebDefaults`
-([§13.2](13-observability.md)) and the permission policies,
-`inventory:admin`, `payments:admin` and `privacy:erase`, from the gateway's own
-`Program.cs` (§4.2).
+([§13.2](13-observability.md)) and the permission policies, one for each
+constant of `GatewayPermissions`, from the gateway's own `Program.cs` (§4.2).
 
 **A route a deployment adds names a permission the deployment adds.** Routes
 and clusters are configuration, and so is the policy that guards one: the

@@ -1453,7 +1453,7 @@ public sealed class CancelOrderMapper : ICommandMessageMapper<CancelOrder, Cance
                 $"Unknown cancellation reason '{message.Reason}' on {nameof(CancelOrder)}.");
         }
 
-        // CommandOrigin.System, written here and nowhere else. The message
+        // CommandOrigin.System, written by a mapper and nowhere else. The message
         // carries no origin field, so nothing a peer sends can forge one —
         // arriving on this service's command queue is what earns it (§11.4).
         return new CancelOrderCommand(message.OrderId, reason, CommandOrigin.System);
@@ -3316,10 +3316,11 @@ cannot arrive. The ADR carries the measurement.
 
 The saga sends its own service four commands and the Accepts column of
 [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
-lists those four, `MarkOrderPacked` and `AmendOrder`, which whoever packs the
-order sends and the saga never does
+lists those four, `MarkOrderPacked` and `AmendOrder`, which a picking service
+sends and the saga never does
 ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md),
-[ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md))
+[ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md),
+[ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md))
 — none of which advances the order out of `AwaitingStock`.
 §5.4's
 `Order.ConfirmStock` is that transition: `ConfirmOrder` arrives after payment,
