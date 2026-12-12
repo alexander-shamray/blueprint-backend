@@ -521,6 +521,18 @@ line fails `ValidateOnBuild` rather than failing silently.
         // §8's two connections, read eagerly, so a missing key stops the host.
         services.AddRedisConnections(configuration);
 
+        // ADR-314's packing step, off unless set, and how long ADR-330's claim lasts; handed over as the value,
+        // since §4.2's list keeps Microsoft.Extensions.Options out of Application.
+        services
+            .AddOptions<OrderFulfilmentOptions>()
+            .Bind(configuration.GetSection(OrderFulfilmentOptions.SectionName))
+            .Validate(
+                o => o.ClaimTimeout > TimeSpan.Zero,
+                $"{OrderFulfilmentOptions.SectionName}:{nameof(OrderFulfilmentOptions.ClaimTimeout)} must be above " +
+                "zero, or no packer could hold an order.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderFulfilmentOptions>>().Value);
+
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 
@@ -610,7 +622,8 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
                 OrderingPermissions.DeliveryAddress,
                 p => p.RequirePermission(OrderingPermissions.DeliveryAddress))
             .AddPolicy(OrderingPermissions.SagaRead, p => p.RequirePermission(OrderingPermissions.SagaRead))
-            .AddPolicy(OrderingPermissions.List, p => p.RequirePermission(OrderingPermissions.List));
+            .AddPolicy(OrderingPermissions.List, p => p.RequirePermission(OrderingPermissions.List))
+            .AddPolicy(OrderingPermissions.Fulfil, p => p.RequirePermission(OrderingPermissions.Fulfil));
 
         WebApplication app = HostPlacement.Build(builder, placement);
 
@@ -630,6 +643,7 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
         app.MapOpenApi();
 
         app.MapOrderEndpoints();          // §11.4 — the group fails closed
+        app.MapPackingEndpoints();        // ADR-330, behind orders:fulfil
 
         // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class, and
         // Get reads one address.
@@ -824,9 +838,12 @@ own.
 
 ### E.4.4 The queries of Ordering and Catalog
 
-Ordering's queries in `src/` are `GetDeliveryAddressQuery`, `GetSagaStateQuery`
-and `GetOrdersQuery`, the staff order list
-([E.6.15](#e615-the-staff-order-list)). The order-history
+Ordering's queries in `src/` are `GetDeliveryAddressQuery`, `GetSagaStateQuery`,
+`GetOrdersQuery`, the staff order list
+([E.6.15](#e615-the-staff-order-list)), and `GetPackingQueueQuery` and
+`GetPackingOrderQuery`, which read `ordering.Orders` itself because a claim
+must be seen as soon as it is taken
+([E.6.16](#e616-the-packing-workspace)). The order-history
 query of [§6.5](06-cqrs.md), `GetOrderSummariesQuery` with
 `Ordering.Application.Orders.GetOrderSummaries`, is specified and not built:
 the buyer's order history is the BFF's
@@ -882,7 +899,7 @@ history query at either level.
 | `ordering.ProductPrices` | Catalog's `PriceChanged`, `ProductPublished` and `ProductDiscontinued` | `IProductPriceReader`, on the write path |
 | `ordering.ProductWithdrawals` | Catalog's `ProductDiscontinued` | The price upsert, which consults it and nothing else reads |
 | `ordering.ProductSuspensions` | Catalog's `ProductSuspended` and `ProductResumed` | `IProductPriceReader`, which leaves out a product it marks |
-| `ordering.ProductUnits` | Catalog's `ProductPublished` | `IProductPriceReader`, which reads a product it has no row for as a piece |
+| `ordering.ProductUnits` | Catalog's `ProductPublished` | `IProductPriceReader`, which reads a product it has no row for as a piece, and `GetPackingOrderHandler`, which shows such a product with no step |
 
 `OrderSummaryProjection` implements `IProjectionHandler<T>`, for Ordering's own
 events, and `ProductPriceProjection` implements `IIntegrationEventHandler<T>`,
@@ -987,8 +1004,9 @@ The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
 go to the first, `AuthorisePayment` to the second, and the four Ordering
 commands the saga sends to its own service to the third, where
-`MarkOrderPacked` and `AmendOrder` come from whoever packs the order and never
-from the saga
+`MarkOrderPacked` and `AmendOrder` come from a picking service and never
+from the saga; staff who pack send neither, over HTTP instead
+([E.6.16](#e616-the-packing-workspace))
 ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md),
 [ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)).
 The projection endpoint carries five of Catalog's events, `ProductPublished`,
@@ -1213,6 +1231,7 @@ routes, by cluster and policy:
 | `catalog-write` | `catalog` | `authenticated` | `POST` and `PUT` on the same path |
 | `catalog-own` | `catalog` | `authenticated` | `GET /api/v1/catalog/products/mine/{**catch-all}` |
 | `ordering` | `ordering` | `authenticated` | `/api/v1/orders/{**catch-all}` |
+| `ordering-packing` | `ordering` | `orders:fulfil` | `/api/v1/packing/{**catch-all}` |
 | `inventory-admin` | `inventory` | `inventory:admin` | `/api/v1/inventory/{**catch-all}` |
 | `payments-admin` | `payments` | `payments:admin` | `GET /api/v1/payments/{**catch-all}` |
 | `payments-action` | `payments` | `authenticated` | `GET /api/v1/payments/{orderId}/action` |
@@ -1326,13 +1345,13 @@ code is the owner of the strings, and this section the owner of the reasons.
 
 | Service | Constants | Why this set |
 |---|---|---|
-| Ordering | `orders:write`, `orders:cancel`, `orders:delivery-address`, `orders:saga-read`, `orders:list` | There is no `orders:read`, because a buyer's own order is the BFF's to show; `orders:saga-read` is staff's, since the saga instance holds no customer (ADR-028) to check a caller against, and so is `orders:list`, which opens every customer's orders ([E.6.15](#e615-the-staff-order-list)) |
+| Ordering | `orders:write`, `orders:cancel`, `orders:delivery-address`, `orders:saga-read`, `orders:list`, `orders:fulfil` | There is no `orders:read`, because a buyer's own order is the BFF's to show; `orders:saga-read` is staff's, since the saga instance holds no customer (ADR-028) to check a caller against, and so is `orders:list`, which opens every customer's orders ([E.6.15](#e615-the-staff-order-list)); `orders:fulfil` is for whoever packs, opens no customer, and is registered at the gateway as well ([E.6.16](#e616-the-packing-workspace)) |
 | Catalog | `catalog:write`, `catalog:admin` | Its listing is anonymous (§10.2), so there is no `catalog:read`; `catalog:admin` is the operator's, who keeps the one category tree every seller places products in ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)) and sets the operator's suspension on any seller's product, with no ownership check ([ADR-301](adr/ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md)) |
 | Inventory | `inventory:admin` | Registered at the gateway as well (§10.2) |
 | Payments | `payments:admin` | Registered at the gateway as well (§10.2) |
 | Privacy | `privacy:erase` | Registered at the gateway as well (§10.2) |
 
-The gateway's own three are `GatewayPermissions` in `Gateway.Api`, and its
+The gateway's own four are `GatewayPermissions` in `Gateway.Api`, and its
 `Program.cs` registers one policy for each.
 
 Ordering's registration, in `src/Services/Ordering/Ordering.Api/Program.cs`:
@@ -1346,7 +1365,8 @@ builder.Services
     .AddPolicy(OrderingPermissions.Cancel, p => p.RequirePermission(OrderingPermissions.Cancel))
     .AddPolicy(OrderingPermissions.DeliveryAddress, p => p.RequirePermission(OrderingPermissions.DeliveryAddress))
     .AddPolicy(OrderingPermissions.SagaRead, p => p.RequirePermission(OrderingPermissions.SagaRead))
-    .AddPolicy(OrderingPermissions.List, p => p.RequirePermission(OrderingPermissions.List));
+    .AddPolicy(OrderingPermissions.List, p => p.RequirePermission(OrderingPermissions.List))
+    .AddPolicy(OrderingPermissions.Fulfil, p => p.RequirePermission(OrderingPermissions.Fulfil));
 ```
 
 Ordering's constants are
@@ -1360,6 +1380,7 @@ public static class OrderingPermissions
     public const string DeliveryAddress = "orders:delivery-address";
     public const string SagaRead = "orders:saga-read";
     public const string List = "orders:list";
+    public const string Fulfil = "orders:fulfil";
 }
 ```
 
@@ -2048,6 +2069,63 @@ details included
 It is `null` with it as well for an order an erasure has anonymised
 ([E.6.9](#e69-personal-data-erasure)), and a client tells the two apart by the
 permission it holds.
+
+### E.6.16 The packing workspace
+
+[ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)
+decides that staff pack an order under a claim, how long a claim lasts and what
+it guards. What follows is the wire contract.
+
+| | Path |
+|---|---|
+| Client calls | `/api/v1/packing/orders` |
+| Gateway matches | `/api/v1/packing/{**catch-all}` |
+| Service receives | `/v1/packing/orders` |
+
+The gateway's route and every endpoint ask for `orders:fulfil`.
+
+| Request | Does |
+|---|---|
+| `GET /orders?cursor=&limit=` | The queue, oldest first: [§6.5](06-cqrs.md)'s page, `limit` clamped to `GetPackingQueueHandler.MaxLimit` |
+| `GET /orders/{id}` | One order to pack |
+| `POST /orders/{id}/claim` | Takes the claim, or renews the caller's own |
+| `DELETE /orders/{id}/claim` | Releases the caller's claim; nothing to release is a success |
+| `POST /orders/{id}/amendments` | Moves the lines it names to the quantities packed, and renews the claim |
+| `POST /orders/{id}/packed` | Marks the order packed, which ends the claim |
+
+**The queue and the order hold a `Confirmed` order and no other.** A queue item
+carries `orderId`, `placedAt`, `lineCount`, `claimedBy` and `claimLapsesAt`. The
+order carries `orderId`, `placedAt`, `currency`, `heldAmount`, which no amended
+total may pass, `total`, `revision`, `claimedBy`, `claimLapsesAt` and `lines`,
+each `lineId`, `productId`, `unit`, `quantityStep`, `orderedQuantity`,
+`quantity` and `upperBound`. `claimedBy` is `caller`, `another` or `null`, and
+`quantityStep` is `null` for a product none was published for. An order that is
+unknown, not confirmed yet or already packed is a 404. None of them carries
+anything of the customer's.
+
+**An amendment is `amendmentId` and `lines`, each `lineId` and `quantity`.** The
+client mints the id once for each amendment and repeats it on a retry, which
+then changes nothing
+([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)).
+A line it does not name keeps its quantity. No price travels: the order holds
+it.
+
+A write that succeeds is a 204. An amendment with no `amendmentId`, no `lines`
+or a `null` line is [§10.5](10-api-gateway.md)'s validation 400. One the order
+refuses is §10.5's problem, with one of these codes:
+
+| `code` | Status | When |
+|---|---|---|
+| `order.not_found` | 404 | No such order |
+| `order.not_claimable` | 422 | Claiming an order that is not `Confirmed` |
+| `order.not_claimed` | 422 | Amending or packing an order nobody holds, a lapsed claim included |
+| `order.claimed_by_another` | 422 | Claiming, releasing, amending or packing an order another packer holds |
+| `order.not_amendable` | 422 | Amending an order that is not `Confirmed` |
+| `order.not_packable` | 422 | Packing an order not confirmed yet, or cancelled |
+| `order.amendment_refused` | 422 | A rule of the order broken, which the detail states |
+
+Two claims, or an amendment and a cancellation, made at once are settled by the
+order's row version, and the later is §10.5's 409.
 
 ## E.7 §12: the test strategy
 
