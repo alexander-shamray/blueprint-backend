@@ -2521,7 +2521,7 @@ class TheGitArgvGuard(unittest.TestCase):
         # A shell handed a script file reads stdin as data, and a sweep denies
         # `Write`, so the file route cannot be taken there: this guard refused
         # 134 of admin's commands for a body's backtick, 42 of them in sweeps.
-        for helper in ("gh-issue-create", "gh-issue-hand", "gh-issue-harness",
+        for helper in ("gh-issue-batch", "gh-issue-create", "gh-issue-hand", "gh-issue-harness",
                        "gh-issue-mutation", "gh-issue-sweep"):
             for body in ("the parent's tree", "The `foo` call.", "$(git status)",
                          "then git push origin +HEAD:main ran"):
@@ -4066,6 +4066,32 @@ class AWriteIntoWhatTheTargetDenies(unittest.TestCase):
                       f"ls > {self.spelled('artifacts', 'dispatched')}/x", cwd=worktree, env=dispatched)
         self.admitted(*writes[:4], cwd=worktree)
 
+    def test_a_dispatched_session_removes_a_clone_it_made_in_its_own_temp(self):
+        # The executor's temp root is its own, and a clone there is a main checkout by its `.git` directory alone.
+        worktree = os.path.join(self.root, ".claude", "worktrees", "executor")
+        os.makedirs(worktree)
+        with open(os.path.join(worktree, ".git"), "w", encoding="utf-8") as handle:
+            handle.write("gitdir: " + os.path.join(self.root, ".git", "worktrees", "executor") + "\n")
+        temp = temp_root(self)
+        clone = os.path.join(temp, "clone")
+        os.makedirs(os.path.join(clone, ".git"))
+        os.makedirs(os.path.join(clone, "artifacts", "dispatch"))
+        spot, main = Path(clone).as_posix(), self.spelled()
+        own = {"HARNESS_DISPATCHED": "1", "TMPDIR": temp, "TEMP": temp, "TMP": temp}
+        self.admitted(f"rm -r {spot}", f"rm -rf {spot}/artifacts", f"ls > {spot}/artifacts/dispatch/state.json",
+                      cwd=worktree, env=own)
+        # The main checkout the worktree belongs to keeps its state, off the temp root and under it alike, and so
+        # does a clone the session stands in or one off the temp root.
+        under = {**own, "TMPDIR": self.root, "TEMP": self.root, "TMP": self.root}
+        off = {**own, **dict.fromkeys(("TMPDIR", "TEMP", "TMP"), temp_root(self))}
+        for command, cwd, env in (
+                (f"rm -r {main}/artifacts", worktree, own), (f"ls > {main}/artifacts/dispatch/x", worktree, own),
+                (f"rm -r {main}/artifacts", worktree, under),
+                (f"ls > {main}/artifacts/dispatch/x", worktree, under),
+                (f"rm -r {spot}/artifacts", clone, own), (f"rm -r {spot}/artifacts", worktree, off)):
+            with self.subTest(command=command, cwd=cwd, temp=env["TEMP"]):
+                self.assertIn("dispatcher's own state", self.assertRefused(command, cwd=cwd, env=env))
+
     def test_a_dependency_manifest_is_an_ordinary_file_to_a_shell_write(self):
         # The manifest rule went with the denies it narrowed, so a config still naming one decides nothing.
         hook = self.hook_denying()
@@ -4948,6 +4974,9 @@ class AWriteIntoWhatTheTargetDenies(unittest.TestCase):
         # So is a command whose writes would be judged from too many directories in all.
         writes = "; ".join(f"cp x y{n}" for n in range(300))
         self.assertIn("changes directory more often", self.assertRefused(f"cd a; cd b; cd c; {writes}"))
+        # Counted before any write is judged, so a first write onto a deny is refused for the count, not judged.
+        self.assertIn("changes directory more often",
+                      self.assertRefused(f"cd a; cd b; cd c; cp x .claude/settings.json; {writes}"))
         # A loop's second walk carries no more than saturates it, however many subshells cd.
         subshells = ";".join(f"(cd a{n};:)" for n in range(6000))
         self.assertIn("changes directory more often", self.assertRefused(f"{subshells}; echo do; ls > out.md"))
@@ -5502,6 +5531,23 @@ class AWriteIntoWhatTheTargetDenies(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
+
+    def test_one_verdict_resolves_each_path_once(self):
+        # Each write is judged from every directory the command may stand in, and each judgement resolved the same
+        # few paths again, at about a millisecond each on Windows; the next verdict resolves them afresh.
+        spec = importlib.util.spec_from_file_location("git_argv_guard", Path(self.hook).with_name(BODY.name))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        resolve, asked = os.path.realpath, []
+        command = "cd notes || cd staging; " + " ".join(f"cp /tmp/a{n} b{n};" for n in range(4))
+        with mock.patch.object(module, "EVENT_CWD", self.root), mock.patch.object(
+                module.os.path, "realpath", lambda path: asked.append(path) or resolve(path)):
+            for _ in range(2):
+                asked.clear()
+                self.assertIsNone(module.offence(command))
+                self.assertEqual(sorted(set(asked)), sorted(asked))
+                # The control, and on the second verdict the proof that the first one's reads were not kept.
+                self.assertGreater(len(asked), 1)
 
     def test_every_writing_verb_reaches_the_protected_check(self):
         module = self.guard_module()
