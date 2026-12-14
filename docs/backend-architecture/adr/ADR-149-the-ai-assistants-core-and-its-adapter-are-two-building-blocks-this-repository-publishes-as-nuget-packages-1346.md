@@ -83,6 +83,11 @@ the two are no longer the only projects this repository publishes; the building
 blocks a service is built from are published beside them, as one set under a
 version of its own. This record is otherwise unchanged.
 
+**Amended by
+[ADR-351](ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)**:
+a tool may show the client part of its result, which `tool_finished` and the
+conversation read carry as `result`. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

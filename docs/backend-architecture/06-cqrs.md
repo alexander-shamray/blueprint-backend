@@ -1486,10 +1486,13 @@ Rules for the read side:
   paginate a set the caller already holds. What such a query owes instead is
   a **ceiling on the list**, enforced by `GetPricesValidator.MaxProductIds`,
   because an unbounded `IN` list is the same unbounded read wearing a
-  different hat. The third is a ranked answer read from memory and cut at
-  the read's own ceiling, whose rest no caller pages to: Catalog's
-  suggestions for a prefix, cut at `GetProductSuggestionsHandler.MaxLimit`
-  ([ADR-312](adr/ADR-312-the-listing-names-the-query-it-corrected-and-suggests-names-for-a-prefix-2500.md)).
+  different hat. The third is an answer found in memory and cut at the
+  read's own ceiling, whose rest no caller pages to: Catalog's suggestions
+  for a prefix, cut at `GetProductSuggestionsHandler.MaxLimit`
+  ([ADR-312](adr/ADR-312-the-listing-names-the-query-it-corrected-and-suggests-names-for-a-prefix-2500.md)),
+  and the priced search the assistant makes, cut at
+  `SearchPricesHandler.MaxLimit`
+  ([ADR-351](adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)).
 - `limit` is clamped server-side, to a ceiling each read owns. A client
   asking for 100000 rows gets that ceiling, not an error.
 - Avoid `COUNT(*)` alongside a page. Fetching `limit + 1` rows answers "is there

@@ -73,10 +73,13 @@ is designed and not running, or is off until a deployment turns it on, says so.
   [ADR-120](backend-architecture/adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md),
   [ADR-270](backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
 - An AI assistant for a signed-in customer, whose answers stream back. The
-  host's own tools, `CustomerReadTools`, only read, and a client may add tools
-  it runs itself and declares read-only. Email addresses, international phone
-  numbers and card numbers are redacted before the provider sees the text. It
-  is off until a provider is configured
+  host's own tools, `CustomerReadTools`, only read: one searches the products
+  on sale, and one shows the customer a priced proposal for their cart, which
+  changes only by the customer's own request
+  ([ADR-351](backend-architecture/adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)).
+  A client may add tools it runs itself and declares read-only. Email
+  addresses, international phone numbers and card numbers are redacted before
+  the provider sees the text. It is off until a provider is configured
   ([`CustomerReadTools`](../src/BFF/Web.Bff/Assistant/CustomerReadTools.cs),
   [ADR-151](backend-architecture/adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md),
   [ADR-153](backend-architecture/adr/ADR-153-the-deployed-bff-runs-the-assistant-on-a-single-replica-release-behind-its-own-gateway-route-1451-amending-adr-151-and-adr-065.md)).

@@ -955,7 +955,11 @@ Its level 1 form sums a total from `ordering.OrderLines` and
 [ADR-339](adr/ADR-339-an-order-has-charges-beside-its-lines-and-each-line-states-its-share-of-a-discount-2492.md)).
 
 Catalog's `GetPrices` is the one enumerating query exempt from pagination; its
-ceiling is `GetPricesValidator.MaxProductIds`. Catalog's one-product read,
+ceiling is `GetPricesValidator.MaxProductIds`. `SearchPricesQuery` answers the
+same rows for the products a few words find, cut at
+`SearchPricesHandler.MaxLimit`
+([ADR-351](adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)).
+Catalog's one-product read,
 `GET /v1/catalog/products/{id}`, is `GetProductQuery` and answers with
 `ProductPageDto`, whose `QuantityAvailable` is `null` for a level Inventory
 has never reported and whose `Localisations` carry the product's text per
@@ -2486,6 +2490,40 @@ with:
 
 The client then forgets the token. A merge sent again, or with a token that
 names no cart, answers the customer's cart unchanged with nothing left out.
+
+### E.6.19 The assistant's cart proposal
+
+[ADR-351](adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)
+decides that the assistant proposes products and never changes a cart. What
+follows is what a client reads and what it sends.
+
+The proposal is the result of the assistant's `propose_cart` tool. It reaches
+the client in the conversation it was made in, as the `result` of that call's
+`tool_finished` event, and again as the `result` of the call's item in
+`GET /bff/v1/assistant/conversations/{id}`, for a client that reloaded. A call
+whose `ok` is false carries none, and no other tool of this host has one.
+
+| Field | Holds |
+|---|---|
+| `currency` | What every amount is in |
+| `lines` | One for each product, in the order proposed: `productId`, `name`, `amount`, `quantity`, `lineTotal`, `unit` and `quantityStep`, as the checkout quote's lines have them |
+| `total` | The sum of the lines, as the quote's is: no charge and no discount |
+
+**A customer accepts by what their client then sends**, and nothing is sent to
+the assistant. For each line the customer keeps, the client sends
+[E.6.17](#e617-the-cart)'s `PUT /lines/{productId}` with the line's `quantity`
+and the proposal's `currency`, under the customer's own credential. The
+quantity is what the cart's line becomes, not what is added to it, so a request
+whose answer was lost is sent again, and a client shows the quantity it would
+replace. The currency becomes the whole cart's.
+
+**The cart's answer is the price.** A proposal is priced when it is made and
+holds nothing: no price, no stock and no place in the cart. One accepted later
+is priced then, as any change of the cart is.
+
+**The assistant does not read the cart.** A client that wants a proposal to fit
+what is already there puts the cart's lines in the turn's `context`, where the
+model reads them beside the customer's words.
 
 ## E.7 §12: the test strategy
 
