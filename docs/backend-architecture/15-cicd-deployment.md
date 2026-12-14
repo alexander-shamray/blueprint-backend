@@ -1115,10 +1115,10 @@ the library chart refuses a policy the API server would refuse only after the
 upgrade had begun.
 
 **A key joins a chart when a host's code reads it, and not before**, with the
-two exceptions below. That is §14.1's rule for Compose blocks — an environment
-variable nothing reads is the container form of an unused registration — and it
-is why a chart carries the two Redis connection strings only when its host calls
-`AddRedisConnections`.
+two standing exceptions below and any a record names for a key of its own. That
+is §14.1's rule for Compose blocks — an environment variable nothing reads is
+the container form of an unused registration — and it is why a chart carries the
+two Redis connection strings only when its host calls `AddRedisConnections`.
 
 **The charts whose host calls it carry them**, because §8.5's
 `IdempotencyBehavior` claims a `{service}:idem:` key before any protected
@@ -1170,7 +1170,8 @@ and
 [ADR-157](adr/ADR-157-the-gateways-budgets-and-the-workers-third-party-pacing-are-options-only-a-stress-override-raises-1488.md)
 are the part no chart gains: a Compose override alone sets them. A key only the
 deployment can answer, such as an address, a credential or a jurisdiction's
-table, is no part of the exception, even where the host starts without it.
+table, is no part of the exception, even where the host starts without it: until
+a chart renders one, the record that adds it names an exception of its own.
 
 **A worker gets a service chart with no Service and no Ingress.** It consumes
 from the broker and exposes no API, so its only listener is the health
@@ -1722,7 +1723,11 @@ third outcome, because a key that never varies has nothing to validate.
 > not a release. The types whose keys no chart renders yet pass on
 > [ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)'s
 > word: each holds a value a deployment may come to need otherwise, and takes a
-> chart change first when one does.
+> chart change first when one does. The section that prices what stands beside
+> an order's goods is the one that does not: only the deployment can say what
+> delivery costs, as only it can state a tax rate, and the record that adds it
+> names the exception
+> ([ADR-345](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)).
 
 Where the binding sits matters as much as the call itself. Binding beside the
 consumer is what makes "the gateway needs no client credentials" true *by

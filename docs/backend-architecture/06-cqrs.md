@@ -223,7 +223,7 @@ registration test, starts the service, and fails as *behaviour* — an empty
 Redis key prefix, a token request with no scope.
 
 Worked examples of each: `IProductPriceReader` unregistered fails
-`ValidateOnBuild`, because `PlaceOrderHandler` needs it.
+`ValidateOnBuild`, because `OrderPricer` needs it.
 `ProductPriceProjection` unregistered fails only the test — no constructor names
 it, so the container starts as happily as ever. `ServiceIdentityOptions` unbound
 fails only `ValidateOnStart` — the container resolves `IOptions<T>` happily and
@@ -895,7 +895,11 @@ public sealed record PlaceOrderCommand(
     IReadOnlyList<PlaceOrderItem> Items,
     AddressDto ShippingAddress,
     string Currency,
-    string? Substitution = null) : ICommand<Result<Guid>>, IIdempotentCommand
+    string? Substitution = null,
+    IReadOnlyList<string>? Codes = null,
+    decimal? Tip = null,
+    decimal? QuotedTotal = null,
+    decimal? QuotedUpperBound = null) : ICommand<Result<Guid>>, IIdempotentCommand, IOrderContent
 {
     // The key's operation segment, declared rather than read off the type name
     // (§8.5). Spelled in the domain's vocabulary so that copying the CLR name
@@ -908,8 +912,8 @@ public sealed record PlaceOrderItem(Guid ProductId, decimal Quantity);
 ```
 
 The validator's rules over the currency and the items, which
-`PlaceOrderValidator` holds beside its rules for the command id, the address
-and the substitution policy:
+`PlaceOrderValidator` takes from `OrderContentValidator` beside its own for the
+command id and the substitution policy:
 
 ```csharp
 RuleFor(x => x.Currency).NotEmpty().Matches(@"^[A-Za-z]{3}\z");
@@ -945,7 +949,7 @@ RuleFor(x => x.Items)
 - **A maximum, and the bounds are `OrderLimits`'** rather than this
   validator's: `Web.Bff` quotes for the order this command places, so the two
   must refuse exactly the same baskets (ADR-045). The smallest quantity is the
-  product's step, which only the price projection holds, so the handler judges
+  product's step, which only the price projection holds, so the pricer judges
   it and this rule asks only for a positive number
   ([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)).
   The reader expands the
@@ -957,7 +961,7 @@ RuleFor(x => x.Items)
   the `NotEmpty` records its failure and the size predicate then dereferences
   the null it just rejected.
 - **A null element has a rule of its own**, because `RuleForEach` skips one and
-  `PlaceOrderHandler` would dereference it for a 500 rather than this 400. It
+  `OrderPricer` would dereference it for a 500 rather than this 400. It
   follows the size predicate in the same chain, so it only runs on a list that
   is not null.
 - **The quantity is bounded again over the merged lines**, because the
@@ -967,53 +971,26 @@ RuleFor(x => x.Items)
   because a `decimal` sum past its range throws, and this rule runs before
   `RuleForEach` reports either item.
 
-The handler, less the two checks of each product's line amount
-`PlaceOrderHandler` makes between the step and the order, and its parse of
-the substitution policy the validator has admitted:
+The quoted total and upper bound have no rule of their own: any figure below
+the order's is refused by the handler. The content an order shares with
+its quote, the items, the address, the currency, the codes and the tip, has its
+rules in `OrderContentValidator`, as the quote's does. The handler, less its
+parse of the substitution policy the validator has admitted:
 
 ```csharp
 public sealed class PlaceOrderHandler(
     IOrderRepository orders,
-    IProductPriceReader prices,
+    OrderPricer pricer,
     IPersonalDataErasureRepository erasures,
-    TaxOptions tax,
     ICurrentUser currentUser,
     TimeProvider clock)
     : ICommandHandler<PlaceOrderCommand, Result<Guid>>
 {
     public async Task<Result<Guid>> HandleAsync(PlaceOrderCommand command, CancellationToken ct)
     {
-        ProductId[] productIds = [.. command.Items.Select(i => new ProductId(i.ProductId)).Distinct()];
-        IReadOnlyDictionary<ProductId, PricedProduct> priceList =
-            await prices.GetAsync(productIds, command.Currency, ct);
-
-        ProductId[] missing = [.. productIds.Where(id => !priceList.ContainsKey(id))];
-        if (missing.Length > 0)
-            return Result.Failure<Guid>(OrderErrors.ProductsUnavailable(missing));
-
-        ProductId[] offStep =
-        [
-            .. command.Items
-                .Where(i => i.Quantity % priceList[new ProductId(i.ProductId)].QuantityStep != 0)
-                .Select(i => new ProductId(i.ProductId))
-                .Distinct()
-        ];
-        if (offStep.Length > 0)
-            return Result.Failure<Guid>(OrderErrors.QuantitiesOffStep(offStep));
-
-        IEnumerable<OrderItem> items = command.Items.Select(i =>
-        {
-            var id = new ProductId(i.ProductId);
-            PricedProduct priced = priceList[id];
-            return new OrderItem(
-                id,
-                priced.Unit,
-                i.Quantity,
-                priced.UnitPrice,
-                priced.QuantityTolerance,
-                priced.Name,
-                tax.RateFor(priced.TaxCategory));
-        });
+        Result<PricedOrder> priced = await pricer.PriceAsync(command, ct);
+        if (priced.IsFailure)
+            return Result.Failure<Guid>(priced.Error);
 
         // Read in the unit that inserts the order, so a holder can tell an order placed after an erasure from the
         // one the erasure was for (ADR-099), and under the lock (ADR-137), so an erasure is read here or erases it.
@@ -1021,15 +998,19 @@ public sealed class PlaceOrderHandler(
         DateTimeOffset placedAt = clock.GetUtcNow();
         IReadOnlyList<Guid> erasedUnder = await erasures.RequestsErasingAsync(currentUser.Id, placedAt, ct);
 
-        var order = Order.Place(
+        Result<Order> placed = priced.Value.Place(
             new CustomerId(currentUser.Id),
             command.ShippingAddress.ToDomain(),
-            items,
-            command.Currency,
             erasedUnder,
             placedAt,
-            substitution,
-            tax.PricesIncludeTax);
+            substitution);
+        if (placed.IsFailure)
+            return Result.Failure<Guid>(placed.Error);
+
+        // Only a figure above what the customer was shown: a lower one is a price that fell since (ADR-345).
+        Order order = placed.Value;
+        if (command.QuotedTotal < order.Total.Amount || command.QuotedUpperBound < order.AuthorisationAmount.Amount)
+            return Result.Failure<Guid>(OrderErrors.TotalChanged(order.Total, order.AuthorisationAmount));
 
         orders.Add(order);
 
@@ -1041,17 +1022,21 @@ public sealed class PlaceOrderHandler(
 The handler is thin by design. It loads what the domain needs, calls one domain
 operation, and returns. The order's own rules — line merging, currency
 consistency, minimum one line, a quantity within its unit's places — live in
-`Order`. The handler checks what the aggregate cannot see. Each item's
-quantity is judged against its product's step, which is the product's and
-comes with its price, on its own as the quote judges it, so two halves of a
-piece merged into a whole one are still refused, as
-`order.quantity_off_step`, a 422 for the reason `order.products_unavailable`
-is one. Each product's line amount is then judged twice: a priced one that
-rounds to nothing is `order.quantity_below_minor_unit`, since it would be
-sold for nothing, and the order's amount to authorise, each line at its
-upper bound, against its ceiling
-([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md),
-[ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)).
+`Order`. `OrderPricer` checks what the aggregate cannot see, and the quote runs
+it too, then reads its figures off the same `Order` and adds none
+([ADR-345](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)).
+Each item's quantity is judged against its product's step, which is the
+product's and comes with its price, on its own, so two halves of a piece merged
+into a whole one are still refused, as `order.quantity_off_step`, a 422 for the
+reason `order.products_unavailable` is one. Each product's line amount is then
+judged: a priced one that rounds to nothing is
+`order.quantity_below_minor_unit`, since it would be sold for nothing
+([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)).
+The pricing step is asked last, for the charges beside the goods, and the
+customer's tip is added to what it answers.
+`PricedOrder.Place` judges the order's amount to authorise, each line at its
+upper bound beside the charges, against its ceiling
+([ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)).
 The tolerance travels with each item, since the bound is the aggregate's to
 fix, and so do the product's name and the rate it is taxed at, which the line
 keeps
@@ -1080,8 +1065,8 @@ that. And note `TimeProvider` — the .NET abstraction for the clock, which make
 
 ### Where the prices come from
 
-`IProductPriceReader` is the one part of this handler worth dwelling on, because
-the obvious implementation is wrong.
+`IProductPriceReader` is the one part of `OrderPricer` worth dwelling on,
+because the obvious implementation is wrong.
 
 Here, in the reference domain, prices are owned by **Catalog**
 ([E.4.3](appendix-e-reference-domain.md#e43-placeorder-and-where-its-prices-come-from)).
@@ -1192,9 +1177,11 @@ configured base the service builds the stored URL from
 
 ## 6.5 A query
 
-Queries bypass the domain model entirely. There is no benefit to loading an
-aggregate, enforcing its invariants, and mapping it to a DTO in order to display
-a list.
+A query over stored state bypasses the domain model entirely. There is no
+benefit to loading an aggregate, enforcing its invariants, and mapping it to a
+DTO in order to display a list. A quote reads no stored order: it answers what
+one would cost, so it builds the aggregate §6.4 would save and saves none
+([ADR-345](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)).
 
 Here, in the reference domain the query below is specified and not built, as
 §6.6's callout says of its escalation; the queries Ordering does have are
@@ -1592,7 +1579,7 @@ feeds each table and what reads it is [E.4.5](appendix-e-reference-domain.md#e45
 table; the shape the chapter argues from is a split in who reads. The tables for
 the history screen are read by the escalated query below, which replaces
 §6.5's, and the three for `PlaceOrder`, with the names, are read on the
-**write** path (§6.4).
+**write** path (§6.4), and by the quote that prices as it does.
 The packing reads
 ([E.6.16](appendix-e-reference-domain.md#e616-the-packing-workspace)) take the
 names from the first and, for the product search, the other three beside them.
