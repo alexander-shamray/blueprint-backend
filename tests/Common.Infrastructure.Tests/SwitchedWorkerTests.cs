@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Common.Application;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
@@ -37,11 +38,19 @@ public class SwitchedWorkerTests
         return services.BuildServiceProvider();
     }
 
-    private static async Task<int> StatementsAfterRunning(ServiceProvider provider, List<string> statements)
+    /// <summary>The loop's statements once it made one, or once <paramref name="limit"/> ended with none.</summary>
+    private static async Task<int> StatementsWithin(
+        TimeSpan limit,
+        ServiceProvider provider,
+        List<string> statements)
     {
         RetentionPurgeService worker = provider.GetRequiredService<RetentionPurgeService>();
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await Task.Delay(Observation, TestContext.Current.CancellationToken);
+
+        long started = Stopwatch.GetTimestamp();
+        while (statements.Count == 0 && Stopwatch.GetElapsedTime(started) < limit)
+            await Task.Delay(Tick, TestContext.Current.CancellationToken);
+
         await worker.StopAsync(TestContext.Current.CancellationToken);
 
         return statements.Count;
@@ -53,17 +62,18 @@ public class SwitchedWorkerTests
         List<string> statements = [];
         await using ServiceProvider provider = Build(statements, RetentionPurgeService.Name);
 
-        (await StatementsAfterRunning(provider, statements)).ShouldBe(0);
+        (await StatementsWithin(Observation, provider, statements)).ShouldBe(0);
     }
 
     [Fact]
     public async Task The_same_loop_runs_passes_when_its_switch_is_not_listed()
     {
-        // The control: without it the test above passes for a loop that never ticks.
+        // The control: without it the test above passes for a loop that never ticks. Its limit ends a broken run
+        // alone, since a starved machine may hold the first tick back for seconds.
         List<string> statements = [];
         await using ServiceProvider provider = Build(statements, "some-other-worker");
 
-        (await StatementsAfterRunning(provider, statements)).ShouldBeGreaterThan(0);
+        (await StatementsWithin(TimeSpan.FromMinutes(1), provider, statements)).ShouldBeGreaterThan(0);
     }
 
     [Fact]
