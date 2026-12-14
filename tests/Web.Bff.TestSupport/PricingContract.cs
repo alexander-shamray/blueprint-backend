@@ -18,7 +18,7 @@ public static class PricingContract
     private static readonly ContractProduct Desk = new("desk", "Desk", 120.50m, "GBP");
     private static readonly ContractProduct Lamp = new("lamp", "Lamp", 18.00m, "EUR");
 
-    /// <summary>Every expectation of the provider, each verified on both sides but the last (ADR-045).</summary>
+    /// <summary>Every expectation of <c>GetPrices</c>, each verified on both sides but the last (ADR-045).</summary>
     public static IReadOnlyList<PricingInteraction> Interactions { get; } =
     [
         new PricingInteraction(
