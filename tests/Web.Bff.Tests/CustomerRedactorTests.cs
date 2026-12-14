@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Common.Assistant;
 using Shouldly;
 using Web.Bff.Assistant;
@@ -31,19 +32,27 @@ public sealed class CustomerRedactorTests
         redacted.ShouldNotContain("5555-5555");
     }
 
-    // A client tool's result is redacted at up to the body limit, so a run of many groups must cost its length;
-    // the wait is bounded, so a walk that never returns fails here rather than hanging the run.
+    // A client tool's result is redacted at up to the body limit, so a run of many groups must cost its length. The
+    // same groups are timed as one run and as several, so a starved machine slows both alike and no deadline is set.
     [Fact]
-    public async Task A_long_run_of_groups_is_redacted_in_time_proportional_to_its_length()
+    public void A_long_run_of_groups_is_redacted_in_time_proportional_to_its_length()
     {
-        string run = string.Join(' ', Enumerable.Repeat("1", 65_000));
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        Task redacting = Task.Run(() => _redactor.Redact(run, Customer), ct);
+        const int groups = 500;
+        const int runs = 8;
+        string run = string.Join(' ', Enumerable.Repeat("1", groups));
+        string joined = string.Join(' ', Enumerable.Repeat(run, runs));
+        TimeSpan apart = TimeSpan.MaxValue;
+        TimeSpan together = TimeSpan.MaxValue;
 
-        Task first = await Task.WhenAny(redacting, Task.Delay(TimeSpan.FromSeconds(5), ct));
+        // The least of many rounds is the one the machine interrupted least.
+        for (int round = 0; round < 50; round++)
+        {
+            apart = Least(apart, run, runs);
+            together = Least(together, joined, 1);
+        }
 
-        first.ShouldBe(redacting, "redaction outran its bound");
-        await redacting;
+        // Between the 1 of a linear walk and the 8 of a quadratic one.
+        (together / apart).ShouldBeLessThan(3, $"{runs} runs took {apart}, and the same groups as one run {together}");
     }
 
     [Fact]
@@ -63,5 +72,17 @@ public sealed class CustomerRedactorTests
     public void An_order_s_ids_amounts_dates_and_a_number_that_fails_luhn_are_left_alone(string text)
     {
         _redactor.Redact(text, Customer).ShouldBe(text);
+    }
+
+    private TimeSpan Least(TimeSpan before, string run, int runs)
+    {
+        long started = Stopwatch.GetTimestamp();
+
+        for (int i = 0; i < runs; i++)
+            _redactor.Redact(run, Customer);
+
+        TimeSpan took = Stopwatch.GetElapsedTime(started);
+
+        return took < before ? took : before;
     }
 }
