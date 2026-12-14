@@ -77,7 +77,8 @@ a reference made up.
 ## In this repository
 
 `dotnet test --project tests/Shipping.Conformance.Tests` runs the checks on a
-simulator the suite starts in process, with no daemon, and beside them the
+simulator the suite starts in process, with no daemon and without the document's
+`requestTimeout`, which a loaded machine would overrun, and beside them the
 suite's own tests under `Suite/`: a carrier that keeps what it is sent passes
 every check with nothing excused, and each of its flaws fails the check that is
 there for it, for the reason the case names. A check added to

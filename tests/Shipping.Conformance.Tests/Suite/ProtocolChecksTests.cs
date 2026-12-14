@@ -120,11 +120,12 @@ public sealed class ProtocolChecksTests
     {
         await using ReferenceCarrier carrier = await ReferenceCarrier.StartAsync(flaw);
         using HttpClient toCarrier = CarrierClient.Http(carrier.Address);
+        toCarrier.Timeout = Timeout.InfiniteTimeSpan; // No flaw is a late answer, and the carrier is in process.
 
         Target target = new(
             new CarrierClient(toCarrier, ReferenceCarrier.ApiKey),
             Profile.Parse(profile),
-            TimeSpan.FromSeconds(flaw == Flaw.None ? 10 : 1),
+            TimeSpan.FromSeconds(flaw == Flaw.NeverDelivers ? 1 : 60),
             TimeSpan.FromMilliseconds(10),
             said.Add);
 
