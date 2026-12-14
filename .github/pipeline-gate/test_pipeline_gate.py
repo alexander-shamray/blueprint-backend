@@ -86,7 +86,7 @@ jobs:
           output-file: sbom-${{ matrix.image }}.spdx.json
 
   publish-images:
-    if: ${{ contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' }}
+    if: ${{ contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' && !inputs.ref }}
     permissions:
       packages: write
     strategy: *image-legs
@@ -543,7 +543,7 @@ class ImageTests(Fixture):
         off a pull request whatever each step's says (ADR-197)."""
         self.write(WORKFLOW.replace(
             "    if: ${{ contains(fromJSON('[\"push\",\"workflow_dispatch\"]'), github.event_name) "
-            "&& github.ref == 'refs/heads/main' }}\n",
+            "&& github.ref == 'refs/heads/main' && !inputs.ref }}\n",
             ""))
 
         problems = pipeline_gate.check_images(self.root)
@@ -551,13 +551,22 @@ class ImageTests(Fixture):
         self.assertEqual(len(problems), 1)
         self.assertIn("publish-images", problems[0])
 
+    def test_a_publish_job_the_merge_time_guard_can_reach_is_caught(self) -> None:
+        """The guard's call is a dispatch on main, so without the last term it would sign main's images again."""
+        self.write(WORKFLOW.replace(" && !inputs.ref }}\n", " }}\n"))
+
+        problems = pipeline_gate.check_images(self.root)
+
+        self.assertEqual(len(problems), 1)
+        self.assertIn("merge-time guard", problems[0])
+
     def test_a_publish_job_a_branch_dispatch_can_reach_is_caught(self) -> None:
         """Every word the right condition holds, joined so a dispatch from any branch builds."""
         self.write(WORKFLOW.replace(
             "    if: ${{ contains(fromJSON('[\"push\",\"workflow_dispatch\"]'), github.event_name) "
-            "&& github.ref == 'refs/heads/main' }}\n    permissions:",
+            "&& github.ref == 'refs/heads/main' && !inputs.ref }}\n    permissions:",
             "    if: ${{ contains(fromJSON('[\"push\",\"workflow_dispatch\"]'), github.event_name) "
-            "|| github.ref == 'refs/heads/main' }}\n    permissions:"))
+            "|| github.ref == 'refs/heads/main' && !inputs.ref }}\n    permissions:"))
 
         problems = pipeline_gate.check_images(self.root)
 

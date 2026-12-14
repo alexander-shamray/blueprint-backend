@@ -14,6 +14,16 @@ on:
   # verify. A dispatch from main builds, pushes and signs every image once, but
   # for ADR-279's, whose version only a push gives.
   workflow_dispatch:
+  # main-red-guard.yml's, on `main`, with a pull request's merge commit to test
+  # (ADR-340). Called, the event is the caller's dispatch: `code` is true, so the
+  # stages run, `!inputs.ref` skips `publish-images` and what no stage needs, and
+  # the group below is the caller's run's, never a push's.
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to test, a pull request's merge commit
+        required: true
+        type: string
 
 # Read-only by default. A job needing more says so, and none holds a write grant
 # beside a pull request's code (ADR-197).
@@ -40,7 +50,7 @@ concurrency:
   # A rerun has one too, so rerunning a stale head cannot cancel the required
   # checks of a newer head's run on the same ref.
   group: >-
-    ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || '' }}${{
+    ci-${{ inputs.ref && format('guard-{0}', github.run_id) || github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || '' }}${{
     github.run_attempt != '1' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -60,6 +70,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -101,6 +113,7 @@ jobs:
   # Python over text and a few `bash` fragments, so it needs no restore, no
   # Docker and no network — each suite that reaches `gh` stubs it on PATH.
   review-helpers:
+    if: ${{ !inputs.ref }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -190,6 +203,8 @@ jobs:
       issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -330,6 +345,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Install actionlint
         env:
@@ -365,6 +382,7 @@ jobs:
   # holding the build behind it would say otherwise; a red job is the whole
   # signal that is wanted.
   scaffold:
+    if: ${{ !inputs.ref }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -404,6 +422,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -520,6 +540,7 @@ jobs:
   # arithmetic drifted from what its suite pins. One job for both, because
   # each job bills at least a whole minute.
   token-usage:
+    if: ${{ !inputs.ref }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -539,6 +560,7 @@ jobs:
   # It gates nothing: the sets are read by a person's runs, and a red job is
   # the signal that a parser or the committed data drifted from the suite.
   quality-sets:
+    if: ${{ !inputs.ref }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -555,6 +577,7 @@ jobs:
   # operator runs it, so a red job is the signal that its dry-run default, a
   # refusal or a replay's id and headers drifted from what the suite pins.
   dead-letters:
+    if: ${{ !inputs.ref }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -615,6 +638,8 @@ jobs:
       code: ${{ github.event_name != 'pull_request' || steps.changes.outputs.code != 'false' || steps.changes.outputs.stage-inputs != 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Name the building blocks' version
         id: set
@@ -854,6 +879,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -882,6 +909,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.code != 'false'
+        with:
+          ref: ${{ inputs.ref }}
 
       # No version named here. global.json is the pin (§4.4), and a version in
       # two places is a version that drifts.
@@ -1182,6 +1211,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.code != 'false'
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -1336,7 +1366,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      REF_NAME: ${{ github.ref_name }}
+      REF_NAME: ${{ inputs.ref || github.ref_name }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
@@ -1415,6 +1445,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.code != 'false'
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: needs.changes.outputs.code != 'false'
@@ -1650,7 +1682,7 @@ jobs:
   # its build to the line above and asserts its push, signature and two
   # attestations. Unnamed, so the check a pull request sees skip names no expression.
   publish-images:
-    if: ${{ contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' }}
+    if: ${{ contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' && !inputs.ref }}
     needs: [changes, stage-gate]
     runs-on: ubuntu-latest
     # Above the ten minutes each of the three Rekor steps may spend waiting.
@@ -2058,6 +2090,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       # A second checkout and not a fetch, so this job holds no git credential

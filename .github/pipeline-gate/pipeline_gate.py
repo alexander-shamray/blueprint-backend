@@ -395,7 +395,7 @@ IMAGES_CONDITION = "${{ github.ref != 'refs/heads/main' }}"
 PUBLISH_JOB = "publish-images"
 PUBLISH_CONDITION = (
     "${{ contains(fromJSON('[\"push\",\"workflow_dispatch\"]'), github.event_name) "
-    "&& github.ref == 'refs/heads/main' }}"
+    "&& github.ref == 'refs/heads/main' && !inputs.ref }}"
 )
 # Both image jobs take one matrix, so neither inventory can drift from the other.
 IMAGE_LEGS_ALIAS = re.compile(r"^ {4}strategy: \*image-legs\s*$", flags=re.MULTILINE)
@@ -414,7 +414,8 @@ def _check_publish_job(workflow_text: str) -> list[str]:
     if condition != PUBLISH_CONDITION:
         problems.append(
             f"the {PUBLISH_JOB} job's own condition is {condition!r}, not {PUBLISH_CONDITION!r}, so it "
-            "is not kept to a push or dispatch on main. Its grants are held from the job's first step, whatever "
+            "is not kept to a push or dispatch on main, or runs on the merge-time guard's call, which would "
+            "push and sign main's images again (ADR-340). Its grants are held from the job's first step, whatever "
             "each step's own `if:` says, so a pull request's Dockerfiles build beside them (ADR-197)"
         )
 
