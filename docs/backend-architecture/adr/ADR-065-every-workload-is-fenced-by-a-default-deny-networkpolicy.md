@@ -131,6 +131,12 @@ which adds an edge where a deployment has an outside address reader:
 `ordering-api` admits that service's workload on `grpc` too, named in
 `networkPolicy.ingressFrom`. The chart ships without one.
 
+**Amended by
+[ADR-348](ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md)**,
+which adds an edge where a deployment has a pricing service: `ordering-api`
+reaches it by `networkPolicy.pricing` while `pricing.service.baseUrl` names one,
+on the port its address dials unless one is stated.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -74,6 +74,11 @@ places an untaxed order, and amends a taxed line without moving its tax.
 which adds `pricing.delivery.charges` on `ordering-api`: an earlier replica may
 add a charged order up without its charges.
 
+**Amended by
+[ADR-348](ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md)**,
+which adds `pricing.service.baseUrl` on `ordering-api`: an earlier replica
+asks no service, so it places the order without its charges and its discounts.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

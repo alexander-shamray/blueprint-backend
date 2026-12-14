@@ -121,11 +121,11 @@ gives a read of its own
 anti-corruption layer, `Carrier__ApiKey`, for Shipping's carrier behind the
 same, `Mail__Password`, for Notifications' relay, `Sms__ApiKey` and
 `Sms__Fallback__ApiKey`, for its SMS providers (ADR-270, ADR-296),
-`Fcm__PrivateKey` and `Apns__PrivateKey`, for its push providers, and
-`ANTHROPIC_API_KEY`, for the BFF's assistant release's model provider (ADR-153)
-([§15.4](backend-architecture/15-cicd-deployment.md)). `Ordering__Pricing__ApiKey`,
-for a pricing service (ADR-347), is another that no chart renders yet, so no
-deployed host holds one. The push keys are the
+`Fcm__PrivateKey` and `Apns__PrivateKey`, for its push providers,
+`Ordering__Pricing__ApiKey`, for Ordering's pricing service where a deployment
+names one (ADR-348), and `ANTHROPIC_API_KEY`, for the BFF's assistant release's
+model provider (ADR-153)
+([§15.4](backend-architecture/15-cicd-deployment.md)). The push keys are the
 worker's alone, and never the BFF's. Keycloak holds one of the same kind, the
 telephone sign-in's `sms-api-key` provider option
 ([ADR-303](backend-architecture/adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)), which no
@@ -239,10 +239,11 @@ that claims an idempotency key (§8.5).
 ### A provider, carrier or relay credential
 
 `Payments__Channels__default__ApiKey`, `Carrier__ApiKey`, `Mail__Password`,
-`Sms__ApiKey`, `Sms__Fallback__ApiKey`, `Fcm__PrivateKey`, `Apns__PrivateKey`
-and `ANTHROPIC_API_KEY`, each in a Secret its own chart names:
-`paymentProvider.apiKeySecretRef` in Payments' (`payments-provider` by
-default), `carrier.apiKeySecretRef` in Shipping's (`shipping-carrier`),
+`Sms__ApiKey`, `Sms__Fallback__ApiKey`, `Fcm__PrivateKey`, `Apns__PrivateKey`,
+`Ordering__Pricing__ApiKey` and `ANTHROPIC_API_KEY`, each in a Secret its own
+chart names: `paymentProvider.apiKeySecretRef` in Payments' (`payments-provider`
+by default), `carrier.apiKeySecretRef` in Shipping's (`shipping-carrier`),
+`pricing.service.apiKeySecretRef` in Ordering's (`ordering-pricing`),
 `mail.passwordSecretRef`, `sms.apiKeySecretRef`,
 `sms.fallback.apiKeySecretRef`, `fcm.privateKeySecretRef` and
 `apns.privateKeySecretRef` in Notifications' (`notifications-mail`,
@@ -265,9 +266,10 @@ repository's**, and it decides the procedure:
   host waits it out as it would an outage: Shipping's and Notifications'
   workers back the row off, and Payments' channel opens its circuit, so its
   messages are redelivered up to `ProviderChannelRedelivery.RedeliveryLimit`
-  times and then fault for a person to replay (ADR-247). Notifications alone
-  counts the refusal apart from an outage, as `cause=credential`. Keep that
-  gap short.
+  times and then fault for a person to replay (ADR-247). Ordering has nothing
+  to wait with: every quote and every order is refused with a 503 until the
+  restart (ADR-347). Notifications alone counts the refusal apart from an
+  outage, as `cause=credential`. Keep that gap short.
 - **The push keys take the first route.** A service account holds more than
   one key in Google's console, and a team holds two APNs keys in Apple's, so
   each is issued beside the old one. An APNs key comes with its own id, which
@@ -285,8 +287,10 @@ repository's**, and it decides the procedure:
 Confirm the same way for both. For Payments, `payments.provider.unavailable`
 stays flat while authorisations succeed; for Shipping,
 `shipping.carrier.unavailable` stays flat while shipments are booked; for
-Notifications, `notifications.mail.unavailable` with `cause=credential` stays
-flat while notifications leave `Pending`; for a push key,
+Ordering, `ordering.pricing.duration` counts under `outcome=quoted` and not
+under `outcome=unavailable`; for Notifications,
+`notifications.mail.unavailable` with `cause=credential` stays flat while
+notifications leave `Pending`; for a push key,
 `notifications.push.unavailable` with `cause=credential` and the key's
 `provider` stays flat while that platform's push deliveries leave `Pending`,
 since a clean start checks only that the key parses; and for the model
@@ -575,6 +579,7 @@ to be tidied away:
 | Payment notification secret | `local-dev-notification-secret` |
 | Carrier key | `local-dev-carrier` |
 | SMS provider key, Notifications' and the telephone sign-in's | `local-dev-sms` |
+| Pricing service key, in the override that names one | `local-dev-pricing` |
 | Shipping worker client secret | `${SHIPPING_CLIENT_SECRET:-local-dev-shipping-secret}` |
 | Notifications worker client secret | `${NOTIFICATIONS_CLIENT_SECRET:-local-dev-notifications-secret}` |
 
@@ -596,12 +601,13 @@ met the realm-check service account should not have to infer that from a
 silence. The object store's pairs have no seam on the same argument: the store
 reads them from `deploy/compose/object-store/s3.json`, so a variable would
 front the unit's half while the store still expected the file's. The payment
-provider, carrier and SMS provider keys have no seam because nothing checks
-them: each simulator ignores its key, so a variable would override a value no
-local party compares. Redis's per-service users have no seam on RabbitMQ's
-argument: both instances read them from `deploy/compose/redis/users.conf`, so
-a variable would front the unit's half while the server still expected the
-file's, and rotating one locally is an edit to that file and the unit.
+provider, carrier, SMS provider and pricing service keys have no seam because
+nothing checks them: each simulator ignores its key, so a variable would
+override a value no local party compares. Redis's per-service users have no seam
+on RabbitMQ's argument: both instances read them from
+`deploy/compose/redis/users.conf`, so a variable would front the unit's half
+while the server still expected the file's, and rotating one locally is an edit
+to that file and the unit.
 
 **The relay has no row, because Compose carries no relay credential at all.**
 Mailpit takes unauthenticated submission and the host allows that in
