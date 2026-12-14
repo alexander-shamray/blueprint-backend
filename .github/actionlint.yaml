@@ -1,0 +1,6 @@
+# actionlint 1.7.12 predates GitHub's `cache-mode` key, which keeps a pull request's
+# code from saving to `main`'s cache (ADR-340). Drop this once the pin knows the key.
+paths:
+  .github/workflows/main-red-guard.yml:
+    ignore:
+      - '^unexpected key "cache-mode" for "workflow" section'

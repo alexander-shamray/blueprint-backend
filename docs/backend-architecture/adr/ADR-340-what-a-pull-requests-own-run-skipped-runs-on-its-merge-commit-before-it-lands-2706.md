@@ -45,14 +45,19 @@ that checks the merge out holds one: `ci.yml` grants `contents: read` alone and
 a job that needs more names it, and the suite refuses a write grant beside such
 a checkout. `publish-images` checks out `main` and not the merge, and without
 its new term each guard run would build, push and sign `main`'s images again,
-which is why `pipeline-gate images` holds the term. The merge's code also runs
-under `main`'s cache scope, as it does not on the pull request; who may write a
-branch is the control, as in ADR-197, whose revisit trigger holds here. The
-guard tests the merge GitHub last built, so a pull request landing between its
-green and this one's landing is still first tested with it on `main`. Nothing
-but `/ship` starts it, so a landing by hand, and a Dependabot pull request's,
-skips it. A dispatch starts only a workflow the default branch holds, so its
-first live run follows the merge that brings it.
+which is why `pipeline-gate images` holds the term. The merge's code runs on
+`main`'s ref, where a job may by default save to the cache every later run
+restores. So the guard sets `cache-mode: read`, which caps the workflow it
+calls: GitHub gives those jobs a cache token that restores and does not save.
+CodeQL's `actions/cache-poisoning/poisonable-step` reads the trigger and not
+that key, so it reports the path all the same and its check stays red until the
+owner dismisses the alerts. Whose code the guard runs is still bounded by who
+may write a branch, as in ADR-197, whose revisit trigger holds here. The guard
+tests the merge GitHub last built, so a pull request landing between its green
+and this one's landing is still first tested with it on `main`. Nothing but
+`/ship` starts it, so a landing by hand, and a Dependabot pull request's, skips
+it. A dispatch starts only a workflow the default branch holds, so its first
+live run follows the merge that brings it.
 
 ---
 

@@ -293,6 +293,12 @@ class TheCallOfCi(unittest.TestCase):
         self.assertIn(f"python {here} merge ", GUARD)
         self.assertIn("    uses: ./.github/workflows/ci.yml\n", job_texts(GUARD)["ci"])
 
+    def test_nothing_it_runs_can_save_to_mains_cache(self) -> None:
+        """A job's own `cache-mode` would lift the workflow's, and one in ci.yml asking for more would not start."""
+        self.assertRegex(GUARD, r"(?m)^cache-mode: read$")
+        self.assertNotRegex(GUARD, r"(?m)^ +[\"']?cache-mode\b")
+        self.assertNotRegex(CI, r"(?m)^ *[\"']?cache-mode\b")
+
     def test_a_causes_check_fails_on_any_of_its_commands(self) -> None:
         """The inner shell takes none of the step's options, so a last command that passes would pass the check."""
         self.assertIn('        run: bash -eo pipefail -c "$CHECK"\n', job_texts(GUARD)["cause"])
