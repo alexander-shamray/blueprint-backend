@@ -1930,7 +1930,7 @@ would refuse every order for the product, and an unlisted unit means Catalog
 was released before this host.
 
 The same row holds the product's tax category, the one value a later copy of
-the event may fill, where the row was written before the column was. A
+the event may fill, wherever an earlier one was published without it. A
 category no table could name is kept as none and does not refuse the event,
 because an order is taxed at the deployment's default then
 ([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)).
