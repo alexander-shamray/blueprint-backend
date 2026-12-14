@@ -553,7 +553,10 @@ deploy must not change the running image.** It goes through the same
 `helm upgrade`, the same canary (§15.5) and the same migration hook ([§7.4](07-persistence.md))
 — the hook is a no-op when the migrator image and its migrations are unchanged,
 which is exactly why the hook has to be idempotent rather than merely correct
-once.
+once. A release's own overrides are the exception: the canary takes the ones the
+stable release holds, so a change to them is an upgrade of that release and
+climbs no rung
+([ADR-348](adr/ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md)).
 
 ## 15.2 Container images
 
