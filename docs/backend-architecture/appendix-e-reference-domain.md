@@ -2895,7 +2895,8 @@ section that no environment ever sets and nothing checks.
 §15.4's inventory holds the keys every host shares, the gateway's own and the
 identity grant of a host that calls out. These are the keys one service's code
 reads and §15.4 does not list, in the same columns. A key joins a chart when its
-host's code reads it, Ordering's tax table excepted until its chart can state one
+host's code reads it, Ordering's tax table excepted until its chart can state
+one
 ([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)),
 and the host refuses to start without a required one. A row whose source reads
 *no chart renders it* is a key a deployment sets on the container itself.
