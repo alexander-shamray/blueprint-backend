@@ -1,9 +1,10 @@
 using Common.TestSupport;
-using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
 using Shipping.Application.Carrier;
 using Shipping.Domain.Shipments;
 using Shipping.Infrastructure.Carrier;
@@ -29,7 +30,7 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
         {
             // Loopback, not WireMock's default of every interface, which a workstation firewall stops to ask about.
             Server = WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
-            Factory = new ShippingWorkerFactory(Unreachable.Sql, Unreachable.Rabbit, Server.Urls[0] + "/");
+            Factory = new PatientFactory(Server.Urls[0] + "/");
         }
 
         public WireMockServer Server { get; }
@@ -40,6 +41,26 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
         {
             Factory.Dispose();
             Server.Stop();
+        }
+
+        /// <summary>A host with no deadline on a hop, since a starved server past one is asked again (§9.7).</summary>
+        private sealed class PatientFactory(string carrierBaseUrl)
+            : ShippingWorkerFactory(Unreachable.Sql, Unreachable.Rabbit, carrierBaseUrl)
+        {
+            protected override void ConfigureWebHost(IWebHostBuilder builder)
+            {
+                base.ConfigureWebHost(builder);
+
+                // The generators, as Timeout is range-checked.
+                builder.ConfigureTestServices(services =>
+                    services.PostConfigureAll<HttpStandardResilienceOptions>(options =>
+                    {
+                        options.AttemptTimeout.TimeoutGenerator =
+                            _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+                        options.TotalRequestTimeout.TimeoutGenerator =
+                            _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+                    }));
+            }
         }
     }
 
@@ -69,30 +90,6 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
 
     private int Calls(string path) =>
         _server.LogEntries.Count(e => e.RequestMessage!.Path == path);
-
-    /// <summary>The unavailable count of a call that ran inside one attempt, made again if it did not.</summary>
-    /// <remarks>
-    /// A call past <see cref="CarrierHop.AttemptTimeout"/> counted the timed-out attempt and then the retry, so it
-    /// measured the host's load and not the adapter. Three stalled calls in a row fail rather than pass.
-    /// </remarks>
-    private async Task<long> UnavailableCountedWithinAnAttempt(Func<Task> call)
-    {
-        const int tries = 3;
-
-        for (int attempt = 0; attempt < tries; attempt++)
-        {
-            using OutboundCount counted = OutboundCounter.Unavailable(_factory.Services);
-            Stopwatch clock = Stopwatch.StartNew();
-
-            await call();
-
-            if (clock.Elapsed < CarrierHop.AttemptTimeout)
-                return counted.Value;
-        }
-
-        throw new InvalidOperationException(
-            $"Every one of {tries} calls ran past the {CarrierHop.AttemptTimeout.TotalSeconds}s attempt timeout.");
-    }
 
     [Fact]
     public async Task An_ordinary_address_books_and_the_key_is_the_shipments()
@@ -514,11 +511,12 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
                     .WithStatusCode(201)
                     .WithHeader("Content-Type", "application/json; charset=bogus")
                     .WithBody("{\"status\":\"booked\",\"reference\":\"crr_x\",\"trackingNumber\":\"t\"}"));
-        long counted = await UnavailableCountedWithinAnAttempt(() =>
-            Should.ThrowAsync<CarrierUnavailableException>(() =>
-                Carrier().BookAsync(Booking("050000"), TestContext.Current.CancellationToken)));
+        using OutboundCount counted = OutboundCounter.Unavailable(_factory.Services);
 
-        counted.ShouldBe(1, "one attempt, answered with a body this adapter cannot read");
+        await Should.ThrowAsync<CarrierUnavailableException>(() =>
+            Carrier().BookAsync(Booking("050000"), TestContext.Current.CancellationToken));
+
+        counted.Value.ShouldBe(1, "one attempt, answered with a body this adapter cannot read");
     }
 
     [Theory]
@@ -538,11 +536,12 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
                     .Create()
                     .WithStatusCode(201)
                     .WithBodyAsJson(new { status = "booked", reference = "crr_x", trackingNumber = tracking }));
-        long counted = await UnavailableCountedWithinAnAttempt(() =>
-            Should.ThrowAsync<CarrierUnavailableException>(() =>
-                Carrier().BookAsync(Booking("050000"), TestContext.Current.CancellationToken)));
+        using OutboundCount counted = OutboundCounter.Unavailable(_factory.Services);
 
-        counted.ShouldBe(1, "the despatch email carries it word for word, so only the alphabet passes (ADR-084)");
+        await Should.ThrowAsync<CarrierUnavailableException>(() =>
+            Carrier().BookAsync(Booking("050000"), TestContext.Current.CancellationToken));
+
+        counted.Value.ShouldBe(1, "the despatch email carries it word for word, so only the alphabet passes (ADR-084)");
     }
 
     [Theory]
