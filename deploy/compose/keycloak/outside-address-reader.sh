@@ -1,5 +1,5 @@
 #!/bin/bash
-# Creates the realm client of one service outside the platform that reads delivery addresses (ADR-343): the grant
+# Creates the realm client of one service outside the platform that reads delivery addresses (ADR-344): the grant
 # and the cap §11.5 gives shipping-worker, under a name of its own. Run it where kcadm.sh is logged in as an
 # administrator. It prints the secret Keycloak made and nothing else, and refuses a name the realm already has.
 set -euo pipefail

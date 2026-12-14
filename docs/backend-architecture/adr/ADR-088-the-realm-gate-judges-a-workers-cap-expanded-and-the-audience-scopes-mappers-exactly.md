@@ -48,7 +48,7 @@ holds. A renamed or reshaped `Audience` or `Grant` declaration stops the gate
 rather than defaulting.
 
 **Amended by
-[ADR-343](ADR-343-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)**:
+[ADR-344](ADR-344-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)**:
 the mappers of each outside address reader, and of the scopes it holds, are
 judged beside those of the five. This record is otherwise unchanged.
 

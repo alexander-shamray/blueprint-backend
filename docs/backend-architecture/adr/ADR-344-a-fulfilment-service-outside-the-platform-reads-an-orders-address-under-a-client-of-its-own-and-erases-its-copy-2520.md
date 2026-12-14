@@ -1,4 +1,4 @@
-# ADR-343 — A fulfilment service outside the platform reads an order's address from Ordering under a realm client of its own, and erases its copy as a responder (#2520), amending ADR-052, ADR-065, ADR-077 and ADR-088
+# ADR-344 — A fulfilment service outside the platform reads an order's address from Ordering under a realm client of its own, and erases its copy as a responder (#2520), amending ADR-052, ADR-065, ADR-077 and ADR-088
 
 **Decision.** A service outside the platform that plans a delivery when an
 order is confirmed takes `OrderConfirmed` on the broker account
