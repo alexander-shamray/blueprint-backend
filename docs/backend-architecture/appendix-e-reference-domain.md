@@ -933,7 +933,7 @@ level.
 | `ordering.ProductPrices` | Catalog's `PriceChanged`, `ProductPublished` and `ProductDiscontinued` | `IProductPriceReader`, on the write path, and `FindPackingProductsHandler` |
 | `ordering.ProductWithdrawals` | Catalog's `ProductDiscontinued` | The price upsert, which consults it and nothing else reads |
 | `ordering.ProductSuspensions` | Catalog's `ProductSuspended` and `ProductResumed` | `IProductPriceReader` and `FindPackingProductsHandler`, which leave out a product it marks |
-| `ordering.ProductUnits` | Catalog's `ProductPublished` | `IProductPriceReader`, which reads a product it has no row for as a piece with no tax category, `GetPackingOrderHandler`, which shows such a product with no step, and `FindPackingProductsHandler`, which reads it as the reader does |
+| `ordering.ProductUnits` | Catalog's `ProductPublished` | `IProductPriceReader`, which reads a product it has no row for as a piece with no tax category, `GetPackingOrderHandler`, which shows such a product with no step, `FindPackingProductsHandler`, which reads it as the reader does, and `OrderSummaryProjection`, which counts the lines taxed at the default by it ([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)) |
 
 `OrderSummaryProjection` implements `IProjectionHandler<T>`, for Ordering's own
 events, and `ProductPriceProjection` and `ProductNameProjection` implement

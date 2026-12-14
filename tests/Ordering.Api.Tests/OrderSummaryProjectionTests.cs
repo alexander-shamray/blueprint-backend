@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Common.Application;
 using Common.Infrastructure.Outbox;
+using Ordering.Application.Orders;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Domain.Orders.Events;
@@ -53,6 +54,59 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
         Recorded("orders.value").ShouldBe([(19.99d, "EUR")]);
         Recorded("orders.cancelled").ShouldBe([(1d, "payment_timeout")], "§13.3: the tag is the wire code");
         (await StatusAsync(order)).ShouldBe(nameof(OrderStatus.Cancelled));
+    }
+
+    [Fact]
+    public async Task A_line_taxed_at_the_default_category_is_counted_once_by_why_it_was()
+    {
+        OrderId order = new(Guid.CreateVersion7());
+        ProductId uncategorised = await ProductAsync(null);
+        ProductId unrated = await ProductAsync("books");
+        ProductId own = await ProductAsync("reduced");
+        ProductId namesTheDefault = await ProductAsync("standard");
+        OrderPlacedDomainEvent placed = PlacedEvent(order) with
+        {
+            Lines =
+            [
+                TaxedLine(uncategorised, "standard"),
+                TaxedLine(ProductId.New(), "standard"),
+                TaxedLine(unrated, "standard"),
+                TaxedLine(own, "reduced"),
+                TaxedLine(namesTheDefault, "standard")
+            ]
+        };
+
+        await ProjectAsync(order, placed, placed);
+
+        Recorded("orders.lines.taxed_by_default").ShouldBe(
+            [(2d, OrderMetrics.Uncategorised), (1d, OrderMetrics.Unrated)],
+            ignoreOrder: true,
+            "ADR-340: a product with no row names no category, and a redelivery counts nothing");
+    }
+
+    [Fact]
+    public async Task A_line_with_no_tax_counts_nothing_at_the_default()
+    {
+        OrderId order = new(Guid.CreateVersion7());
+        ProductId product = await ProductAsync("books");
+        OrderPlacedDomainEvent placed = PlacedEvent(order) with
+        {
+            Lines =
+            [
+                new OrderLineSnapshot(OrderLineId.New(), product, 1, Money.Of(9.99m, "EUR")),
+                new OrderLineSnapshot(
+                    OrderLineId.New(),
+                    product,
+                    1,
+                    Money.Of(10m, "EUR"),
+                    Tax: new LineTax(null, 0m, Money.Of(0m, "EUR")))
+            ]
+        };
+
+        await ProjectAsync(order, placed);
+
+        Recorded("orders.placed").ShouldNotBeEmpty();
+        Recorded("orders.lines.taxed_by_default").ShouldBeEmpty("ADR-340: no table, so nothing was defaulted");
     }
 
     [Fact]
@@ -223,6 +277,27 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
         fixture.ScalarAsync<string>(
             "SELECT Value = Status FROM ordering.OrderSummaries WHERE OrderId = {0}",
             order.Value);
+
+    private async Task<ProductId> ProductAsync(string? taxCategory)
+    {
+        ProductId product = ProductId.New();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO ordering.ProductUnits (ProductId, Unit, QuantityStep, QuantityTolerance, TaxCategory)
+            VALUES ({0}, 'pc', 1, 0, NULLIF({1}, ''))
+            """,
+            product.Value,
+            taxCategory ?? string.Empty);
+        return product;
+    }
+
+    private static OrderLineSnapshot TaxedLine(ProductId product, string category) =>
+        new(
+            OrderLineId.New(),
+            product,
+            1,
+            Money.Of(10m, "EUR"),
+            Tax: new LineTax(category, 0.2m, Money.Of(1.67m, "EUR")));
 
     private static CustomerId Customer(OrderId order) => new(order.Value);
 

@@ -138,6 +138,15 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
             AND FulfilmentCounted = 0;
         """;
 
+    /// <summary>What each taxed line's product says of itself, read before the write takes a lock.</summary>
+    private const string TaxCategoriesSql =
+        """
+        SELECT ProductId, TaxCategory
+        FROM ordering.ProductUnits
+        WHERE ProductId IN @Taxed;
+
+        """;
+
     // One round trip and one commit per write, not one per statement (ADR-166).
     // XACT_ABORT rolls back a batch that fails.
     private const string Begin = "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\n";
@@ -145,7 +154,7 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
     private const string ClaimsThenCommit =
         "\n" + ClaimPlacedSql + "\n" + ClaimCancelledSql + "\n" + ClaimFulfilmentSql + "\nCOMMIT TRANSACTION;";
 
-    private const string PlacedBatchSql = Begin + PlacedSql + ClaimsThenCommit;
+    private const string PlacedBatchSql = TaxCategoriesSql + Begin + PlacedSql + ClaimsThenCommit;
 
     private const string StatusBatchSql = Begin + StatusSql + ClaimsThenCommit;
 
@@ -153,6 +162,8 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
 
     public async Task HandleAsync(OrderPlacedDomainEvent domainEvent, CancellationToken ct)
     {
+        OrderLineSnapshot[] taxed = [.. domainEvent.Lines.Where(l => l.Tax?.Category is not null)];
+
         using IDbConnection connection = connections.Create();
         using SqlMapper.GridReader claims = await connection.QueryMultipleAsync(
             new CommandDefinition(
@@ -168,11 +179,17 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
                     LineCount = domainEvent.Lines.Count,
                     // Ids only: a name is Catalog's fact about the product, resolved on read (ADR-027).
                     Products = JsonSerializer.Serialize(domainEvent.Lines.Select(l => l.ProductId.Value)),
+                    Taxed = taxed.Select(l => l.ProductId.Value),
                     domainEvent.OccurredAt
                 },
                 cancellationToken: ct));
 
-        await RecordPendingFactsAsync(claims);
+        Dictionary<Guid, string?> categories = (await claims.ReadAsync<ProductCategory>())
+            .ToDictionary(c => c.ProductId, c => c.TaxCategory);
+
+        // Under the placement's own claim, so a redelivery counts no line twice (§13.3).
+        if (await RecordPendingFactsAsync(claims))
+            RecordLinesTaxedByDefault(taxed, categories);
     }
 
     public Task HandleAsync(OrderStockConfirmedDomainEvent domainEvent, CancellationToken ct) =>
@@ -258,8 +275,22 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
         await RecordPendingFactsAsync(claims);
     }
 
+    /// <summary>A line whose category is not its product's own was taxed at the table's default (ADR-340).</summary>
+    private void RecordLinesTaxedByDefault(OrderLineSnapshot[] taxed, Dictionary<Guid, string?> categories)
+    {
+        IEnumerable<IGrouping<string, OrderLineSnapshot>> byReason = taxed
+            .Where(l => categories.GetValueOrDefault(l.ProductId.Value) != l.Tax!.Category)
+            .GroupBy(l => categories.GetValueOrDefault(l.ProductId.Value) is null
+                ? OrderMetrics.Uncategorised
+                : OrderMetrics.Unrated);
+
+        foreach (IGrouping<string, OrderLineSnapshot> lines in byReason)
+            metrics.LinesTaxedByDefault(lines.Count(), lines.Key);
+    }
+
     /// <summary>Records every fact the row now supports and has not yet counted (§13.3).</summary>
-    private async Task RecordPendingFactsAsync(SqlMapper.GridReader claims)
+    /// <returns>Whether this write is the one that counted the placement.</returns>
+    private async Task<bool> RecordPendingFactsAsync(SqlMapper.GridReader claims)
     {
         PlacedFact? placed = await claims.ReadSingleOrDefaultAsync<PlacedFact>();
         string? cancelled = await claims.ReadSingleOrDefaultAsync<string>();
@@ -276,7 +307,11 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
 
         if (fulfilment is not null)
             metrics.Fulfilled(fulfilment.ConfirmedAt - fulfilment.PlacedAt);
+
+        return placed is not null;
     }
+
+    private sealed record ProductCategory(Guid ProductId, string? TaxCategory);
 
     private sealed record PlacedFact(decimal TotalAmount, string Currency);
 

@@ -330,10 +330,17 @@ namespace <Service>.Application.Orders;
 /// <remarks>Not in Common.Application, because <c>Placed</c> takes a domain <see cref="Money"/> (§13.3).</remarks>
 public sealed class OrderMetrics
 {
+    /// <summary>The product names no tax category (ADR-340).</summary>
+    public const string Uncategorised = "uncategorised";
+
+    /// <summary>The product names a tax category the deployment's table has no rate for (ADR-340).</summary>
+    public const string Unrated = "unrated";
+
     private readonly Counter<long> _placed;
     private readonly Counter<long> _cancelled;
     private readonly Histogram<double> _value;
     private readonly Histogram<double> _fulfilmentSeconds;
+    private readonly Counter<long> _linesTaxedByDefault;
 
     public OrderMetrics(IMeterFactory factory)
     {
@@ -351,6 +358,10 @@ public sealed class OrderMetrics
             "orders.fulfilment.duration",
             unit: "s",
             description: "Placed to confirmed.");
+        _linesTaxedByDefault = meter.CreateCounter<long>(
+            "orders.lines.taxed_by_default",
+            unit: "{line}",
+            description: "Lines placed at the default tax category, by why their product's own was not used.");
     }
 
     public void Placed(Money total)
@@ -365,11 +376,15 @@ public sealed class OrderMetrics
 
     public void Fulfilled(TimeSpan placedToConfirmed) =>
         _fulfilmentSeconds.Record(placedToConfirmed.TotalSeconds);
+
+    /// <param name="reason"><see cref="Uncategorised"/> or <see cref="Unrated"/>, never a category (§13.3).</param>
+    public void LinesTaxedByDefault(int lines, string reason) =>
+        _linesTaxedByDefault.Add(lines, new KeyValuePair<string, object?>("reason", reason));
 }
 ```
 
 An instrument with no call site is a metric that reads zero forever, which is
-indistinguishable from a system doing no work. All three call sites are in
+indistinguishable from a system doing no work. Every call site is in
 `OrderSummaryProjection` ([§6.6](06-cqrs.md)), and that is a rule rather than a
 coincidence:
 
@@ -411,12 +426,13 @@ cancellation's predicate carries `PlacedCounted = 1`, which is what orders the
 two counters, and `CancelReason` is written by the handler through
 `CancellationReasons.ToCode`, the same table the parse uses, which keeps the
 dimension a bounded, stable set. The placement's `Money` is reassembled from
-the row rather than taken from the event, because the event that triggers the
-call may be a cancellation:
+the row rather than taken from the event, because an amendment that outran the
+placement has already written the total the row keeps (§6.6):
 
 ```csharp
     /// <summary>Records every fact the row now supports and has not yet counted (§13.3).</summary>
-    private async Task RecordPendingFactsAsync(SqlMapper.GridReader claims)
+    /// <returns>Whether this write is the one that counted the placement.</returns>
+    private async Task<bool> RecordPendingFactsAsync(SqlMapper.GridReader claims)
     {
         PlacedFact? placed = await claims.ReadSingleOrDefaultAsync<PlacedFact>();
         string? cancelled = await claims.ReadSingleOrDefaultAsync<string>();
@@ -433,6 +449,29 @@ call may be a cancellation:
 
         if (fulfilment is not null)
             metrics.Fulfilled(fulfilment.ConfirmedAt - fulfilment.PlacedAt);
+
+        return placed is not null;
+    }
+```
+
+**A count of lines needs no flag of its own**, because the placement's claim is
+won once and by the placement's own write, which holds the lines as they were
+placed. `orders.lines.taxed_by_default` is recorded there and nowhere else, from
+the event's lines and what each line's product says of itself
+([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)):
+
+```csharp
+    /// <summary>A line whose category is not its product's own was taxed at the table's default (ADR-340).</summary>
+    private void RecordLinesTaxedByDefault(OrderLineSnapshot[] taxed, Dictionary<Guid, string?> categories)
+    {
+        IEnumerable<IGrouping<string, OrderLineSnapshot>> byReason = taxed
+            .Where(l => categories.GetValueOrDefault(l.ProductId.Value) != l.Tax!.Category)
+            .GroupBy(l => categories.GetValueOrDefault(l.ProductId.Value) is null
+                ? OrderMetrics.Uncategorised
+                : OrderMetrics.Unrated);
+
+        foreach (IGrouping<string, OrderLineSnapshot> lines in byReason)
+            metrics.LinesTaxedByDefault(lines.Count(), lines.Key);
     }
 ```
 

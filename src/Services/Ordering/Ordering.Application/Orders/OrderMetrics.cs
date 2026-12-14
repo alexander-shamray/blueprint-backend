@@ -7,10 +7,17 @@ namespace Ordering.Application.Orders;
 /// <remarks>Not in Common.Application, because <c>Placed</c> takes a domain <see cref="Money"/> (§13.3).</remarks>
 public sealed class OrderMetrics
 {
+    /// <summary>The product names no tax category (ADR-340).</summary>
+    public const string Uncategorised = "uncategorised";
+
+    /// <summary>The product names a tax category the deployment's table has no rate for (ADR-340).</summary>
+    public const string Unrated = "unrated";
+
     private readonly Counter<long> _placed;
     private readonly Counter<long> _cancelled;
     private readonly Histogram<double> _value;
     private readonly Histogram<double> _fulfilmentSeconds;
+    private readonly Counter<long> _linesTaxedByDefault;
 
     public OrderMetrics(IMeterFactory factory)
     {
@@ -28,6 +35,10 @@ public sealed class OrderMetrics
             "orders.fulfilment.duration",
             unit: "s",
             description: "Placed to confirmed.");
+        _linesTaxedByDefault = meter.CreateCounter<long>(
+            "orders.lines.taxed_by_default",
+            unit: "{line}",
+            description: "Lines placed at the default tax category, by why their product's own was not used.");
     }
 
     public void Placed(Money total)
@@ -42,4 +53,8 @@ public sealed class OrderMetrics
 
     public void Fulfilled(TimeSpan placedToConfirmed) =>
         _fulfilmentSeconds.Record(placedToConfirmed.TotalSeconds);
+
+    /// <param name="reason"><see cref="Uncategorised"/> or <see cref="Unrated"/>, never a category (§13.3).</param>
+    public void LinesTaxedByDefault(int lines, string reason) =>
+        _linesTaxedByDefault.Add(lines, new KeyValuePair<string, object?>("reason", reason));
 }
