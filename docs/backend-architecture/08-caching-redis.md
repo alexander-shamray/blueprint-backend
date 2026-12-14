@@ -535,9 +535,9 @@ Redis claim in different clothes. A behaviour ahead of the transaction may read
 it too, to spare work for a command that has committed: a marker it finds is
 final, and one it misses is left to the transaction's read
 ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
-The store takes no retention, because a marker is a row with no TTL: what deletes it is
-§9.5's purge, on a window the service chooses and only once the claim store has
-let the claim go.
+The store takes no retention, because a marker is a row with no TTL: what
+deletes it is §9.5's purge, on a window the service chooses and only once the
+claim store has let the claim go.
 
 `IdempotencyContext` carries the key to §6.3 rather than letting §6.3 rebuild
 it, because `TransactionBehavior` is constrained to neither
