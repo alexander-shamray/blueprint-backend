@@ -84,18 +84,23 @@ FROM catalog.Products
 WHERE Id = @ProductId;
 ```
 
-- **None there.** Its seller names one, which needs the `catalog:write`
-  permission and the seller's own token:
+- **None there.** Its seller names one through the gateway, which needs the
+  `catalog:write` permission and the seller's own token. A row whose `SellerId`
+  is null belongs to no caller and answers 404 to all of them, so an operator
+  first gives it its seller in SQL
+  ([ADR-074](../backend-architecture/adr/ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)):
 
   ```http
-  PUT /v1/catalog/products/{id}/tax-category
+  PUT /api/v1/catalog/products/{id}/tax-category
 
   { "commandId": "<a new id>", "taxCategory": "reduced" }
   ```
 
-  Ordering takes it from the event that follows. **Check the spelling first**:
-  on a published product a category is named once, and a wrong one is put
-  right only by withdrawing the product and publishing it again.
+  Ordering takes it from the event that follows. **Check it first**: on a
+  published product a category is named once, and a wrong one is put right only
+  by withdrawing the product and publishing it again, which a product with an
+  external identifier cannot do
+  ([ADR-283](../backend-architecture/adr/ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)).
 - **One there, and none in `ordering.ProductUnits`.** The event has not
   arrived. Work [`outbox-broker.md`](outbox-broker.md) if Catalog's outbox
   still holds it and [`error-queue.md`](error-queue.md) if Ordering refused it.
@@ -110,7 +115,8 @@ WHERE Id = @ProductId;
   The rate is a fraction, so twenty per cent is `0.2`.
 - **A misspelling.** The product's category is fixed, so either the table
   takes the misspelt name too, at the rate it should have had, or the product
-  is withdrawn and published again.
+  is withdrawn and published again. A product with an external identifier has
+  only the first, as above.
 
 ## The lines already placed
 
