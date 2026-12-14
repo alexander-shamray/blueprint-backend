@@ -45,16 +45,20 @@ compares the line with the product's own row rather than storing a flag on the
 line, which would be a column written for a metric alone. It is made after the
 commit because a handler's count includes orders that roll back.
 **Consequences.** A category named wrongly on a published product cannot be
-corrected: the product is withdrawn and published again. A category is checked
-for its spelling and not against any table, since Catalog serves deployments
-whose tables differ, so a misspelt one shows only as `unrated`. A deployment
-with one rate for everything, which gives its products no category, is told so
-for every order until it names the default on them or silences the alert. The
-reason is read when the placement is projected and not when the line was priced,
-so a category other than the default that arrives between the two is counted
-under `unrated`. A line an amendment adds is not counted: it has no claim of its
-own, and the next order for the same product is. The table is stated in a second
-rollout, once a release that reads it is the stable track, and
+corrected: the product is withdrawn and published again. A bound product cannot
+be, since its external identifier is never taken again
+([ADR-283](ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)),
+so its misspelt category is answered by a rate in the table under that name, and
+one that is known and wrong stays. A category is checked for its spelling and
+not against any table, since Catalog serves deployments whose tables differ, so
+a misspelt one shows only as `unrated`. A deployment with one rate for
+everything, which gives its products no category, is told so for every order
+until it names the default on them or silences the alert. The reason is read
+when the placement is projected and not when the line was priced, so a category
+other than the default that arrives between the two is counted under `unrated`.
+A line an amendment adds is not counted: it has no claim of its own, and the
+next order for the same product is. The table is stated in a second rollout,
+once a release that reads it is the stable track, and
 [ADR-127](ADR-127-a-release-does-not-roll-back-across-a-revision-its-descriptor-holds-a-value-empty-until-1060.md)
 then refuses a rollback across it; a category in the table is at most fifty
 characters and a rate has at most six decimal places, at the render as at start.
