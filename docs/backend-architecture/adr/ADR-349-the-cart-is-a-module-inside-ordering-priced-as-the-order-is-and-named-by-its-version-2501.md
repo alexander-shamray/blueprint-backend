@@ -64,9 +64,12 @@ one order.
 **Consequences.** Ordering holds more personal data, what a customer looked at
 and roughly where they live, on a row that is no record of anything and is
 deleted where an order is anonymised. A cart made after an erasure, on a token
-still valid, is a new row of the customer's own making, and a reissue of that
-request deletes it too. The window counts from the last change and not from a
-read, so a customer who only looks at a cart for that long loses it.
+still valid, is a new row of the customer's own making. A reissue deletes it too
+while that request is open, and after the close only the window or another
+request does
+([ADR-139](ADR-139-an-erasure-check-asks-no-request-that-closed-before-its-data-left-the-owner-882.md)).
+The window counts from the last change and not from a read, so a customer who
+only looks at a cart for that long loses it.
 
 A line is `available` on what Ordering knows: a price, no suspension and the
 step. Stock is Inventory's, asked for when the order is placed
@@ -84,7 +87,8 @@ One customer's changes wait for one another, and for their own order.
 While a release rolls out, the replica before this one knows neither the routes
 nor the table. It answers the cart's paths with a 404, ignores a `cartVersion`
 and places the order without reading the cart, and reports an erasure done
-while the subject's cart stands, until the window or a reissue deletes it.
+while the subject's cart stands. Such a request closes as any other does, so
+the cart stays until the window, or another request, deletes it.
 
 No chart renders `Ordering:Cart:AbandonedAfter`, which has a default in code
 ([ADR-343](ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)).
