@@ -55,7 +55,7 @@ public sealed class PlaceOrderHandler(
         if (command.QuotedTotal < order.Total.Amount || command.QuotedUpperBound < order.AuthorisationAmount.Amount)
             return Result.Failure<Guid>(OrderErrors.TotalChanged(order.Total, order.AuthorisationAmount));
 
-        // In this unit, so an order is never placed on a reservation already given back (ADR-351).
+        // In this unit, so an order is never placed on a reservation already given back (ADR-352).
         if (priced.ReservedFor is { } reserved && !await step.KeepAsync(reserved, ct))
             return Result.Failure<Guid>(OrderErrors.PricingUnavailable);
 

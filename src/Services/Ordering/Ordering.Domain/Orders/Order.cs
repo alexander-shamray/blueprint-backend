@@ -137,7 +137,7 @@ public sealed class Order : AggregateRoot<OrderId>
         Status = OrderStatus.Draft;
     }
 
-    /// <summary>Under <paramref name="id"/> where its discounts were reserved for one already (ADR-351).</summary>
+    /// <summary>Under <paramref name="id"/> where its discounts were reserved for one already (ADR-352).</summary>
     public static Order Place(
         CustomerId customerId,
         Address shippingAddress,
