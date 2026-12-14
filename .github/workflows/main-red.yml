@@ -124,7 +124,8 @@ jobs:
       (github.event.workflow_run.run_attempt == 1 ||
       github.event.workflow_run.triggering_actor.login != 'github-actions[bot]')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # The record reads each failed job's log, so above a filing's few seconds.
+    timeout-minutes: 10
     # One group per watched workflow, so two red runs never both see no open
     # issue and both file one. On the job, so only red push runs queue: a newer
     # run replaces a pending one whatever cancel-in-progress says, and a third
@@ -132,14 +133,20 @@ jobs:
     concurrency:
       group: main-red-${{ github.event.workflow_run.workflow_id }}
       cancel-in-progress: false
+    # The recorder reads the run's jobs and logs, the head's pull request and its
+    # own file.
     permissions:
+      actions: read
+      contents: read
       issues: write
+      pull-requests: read
     steps:
       # An issue rather than a notification, on realm.yml's reasoning: an issue
       # stays open until somebody closes it, and the next red run comments on it
       # rather than filing again. The body carries docs/change-locality.md's
       # revert-first rule, because whoever opens the issue is who acts on it.
       - name: A red main is an issue, not a notification
+        id: file
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -167,7 +174,7 @@ jobs:
 
           $RERUN"
           else
-            gh issue create --title "$TITLE" --label bug --label high --label code --body "$(cat <<EOF
+            URL=$(gh issue create --title "$TITLE" --label bug --label high --label code --body "$(cat <<EOF
           ## What happened
 
           The \`$WORKFLOW\` workflow ended \`$CONCLUSION\` on a push to main, at
@@ -192,5 +199,31 @@ jobs:
           push run of the same workflow comments here rather than filing again;
           close this issue on a green push run of it.
           EOF
-          )"
+          )")
+            echo "issue=${URL##*/}" | tee -a "$GITHUB_OUTPUT"
           fi
+
+      # A filing, not a comment on an open issue, is a new red main: that is the
+      # record the tracker counts (ADR-340).
+      - if: steps.file.outputs.issue != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/main-red
+          persist-credentials: false
+
+      # CODE_JOBS and CODE_TESTS are bash patterns. Everything outside `.claude/`
+      # is `code` (docs/change-locality.md), so the jobs are named by what they are
+      # not: the two that run `.claude/` suites, whose one `code` suite is a test.
+      - name: Record it on the red main tracker
+        if: steps.file.outputs.issue != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          ISSUE: ${{ steps.file.outputs.issue }}
+          CODE_JOBS: '!(review-helpers|edit-target-guard*)'
+          CODE_TESTS: 'test_suite_budget.*'
+        run: bash .github/main-red/record.sh "$ISSUE"
