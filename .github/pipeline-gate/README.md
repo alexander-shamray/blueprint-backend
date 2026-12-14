@@ -70,6 +70,12 @@ newer build can move the tag during the wait and only a second reading of it
 keeps the move forward
 ([ADR-134](../../docs/backend-architecture/adr/ADR-134-each-image-has-a-main-tag-that-names-its-newest-signed-build-and-compose-names-the-image-beside-its-build-1111-adding-to-adr-109.md)).
 
+`shard_images.sh` lives beside it too, and runs each pull through
+`image_retry.sh`: `pull` takes the images a job's suites start before they run,
+and `check` fails the job on one a suite pulled for itself. The integration
+shards and `scaffold-build` call both, for the reason
+[`docs/testing.md`](../../docs/testing.md) gives in *A hung run ends by itself*.
+
 ## What a pull request may skip
 
 `changes` answers `code` from two filters: everything but the trees and root
