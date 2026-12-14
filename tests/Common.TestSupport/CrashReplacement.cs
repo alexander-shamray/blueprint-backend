@@ -30,7 +30,16 @@ public sealed class CrashReplacement<T>(
 
                     T dead = Current;
                     Current = build();
-                    await dead.DisposeAsync();
+                    try
+                    {
+                        await dead.DisposeAsync();
+                    }
+                    catch (Exception e)
+                    {
+                        // The crash is the failure to report, and the resource reaper removes what is left behind.
+                        Console.WriteLine($"The dead {typeof(T).Name} was not disposed: {e.Message}");
+                    }
+
                     throw;
                 }
             },

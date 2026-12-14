@@ -392,13 +392,13 @@ _redisCoordination = new RedisBuilder(ComposeImage.Of("redis-coordination"))
     .Build();
 ```
 
-**A SQL Server that dies at start-up is replaced, not started again.** The 2025
-images crash there now and then
+**A SQL Server that dies at start-up is replaced, not started again.** The
+engine crashes there now and then, by the reports mostly on 2025
 ([microsoft/mssql-docker#974](https://github.com/microsoft/mssql-docker/issues/974)),
-and an engine killed in its first second leaves system files on which every
-later start of that container dies too. `SqlServerContainer` therefore builds a
-new container for the next attempt. That issue names CU12 as the fix, so a pin
-on it retires the class.
+and one killed in its first second, on 2022 as on 2025, leaves system files on
+which every later start of that container dies too. `SqlServerContainer`
+therefore builds a new container for the next attempt. That issue names 2022
+CU29 and 2025 CU12 as the fix, so a pin on either or later retires the class.
 
 **A service that schedules cannot use a tag at all.** §14.1 builds the broker
 rather than pulling it, and the delayed exchange lives in a plugin no official
