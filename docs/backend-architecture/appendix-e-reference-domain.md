@@ -395,6 +395,7 @@ Ordering's three, each with the comments that name the line's owner.
         // What an order costs, for the quote and the order alike, and the step its charges come from (ADR-345).
         services.AddScoped<OrderPricer>();
         services.AddSingleton<IPricingStep, BuiltInPricing>();
+        services.AddScoped<PricedOrderContext>();
 
         // The clock (§5.4) and the request histogram (§13.3), which LoggingBehavior injects.
         services.AddSingleton(TimeProvider.System);
@@ -407,6 +408,9 @@ Ordering's three, each with the comments that name the line's owner.
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(IdempotencyBehavior<,>));
+        // One command's own: outside the transaction, since it may wait on a third party, and inside the claim, so a
+        // replay asks nobody (ADR-347).
+        services.AddScoped<IPipelineBehavior<PlaceOrderCommand, Result<Guid>>, PlaceOrderPricing>();
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionBehavior<,>));
 
         // Scoped, as a command is; only open generics inject it, so a missing one fails the first command.
@@ -564,6 +568,9 @@ line fails `ValidateOnBuild` rather than failing silently.
         services.AddSingleton<IValidateOptions<PricingOptions>, PricingOptionsValidator>();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<PricingOptions>>().Value);
 
+        // Registered whoever prices, so the initialiser below can name it; the built-in rule records nothing.
+        services.AddSingleton<PricingMetrics>();
+
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 
@@ -616,8 +623,9 @@ which arrives with a `FrameworkReference` that among the building blocks only
 `Common.Web` has. `IIdempotencyStore` arrives with `AddRedisConnections`, which
 registers `RedisIdempotencyStore` (§8.5), because a service either has Redis or
 does not (§8.2). And there is no `ITokenCache`, `ClientCredentialsHandler` or
-`ServiceIdentityOptions`, because Ordering makes no synchronous outbound call
-and so holds no outbound identity of its own (§9.7, §11.5).
+`ServiceIdentityOptions`, because Ordering calls no peer synchronously and so
+holds no outbound identity of its own (§9.7, §11.5). `AddPricingStep` below
+registers the one call it may make, to a pricing service that takes a key.
 
 And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
 ([§4.2](04-solution-structure.md)):
@@ -635,6 +643,7 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
         builder.AddCommonWebDefaults();                 // §13.2
         builder.Services.AddOrderingApplication();       // §6.2
         builder.Services.AddOrderingInfrastructure(builder.Configuration);   // §4.2, §7.1
+        builder.Services.AddPricingStep(builder.Configuration, builder.Environment);   // ADR-055, ADR-347
         builder.Services.AddExceptionHandler<CustomerLockNotTakenExceptionHandler>();   // §10.5's 503 for a held lock
 
         // Appendix C's OpenAPI deliverable: document only, no UI.
@@ -707,7 +716,7 @@ which `InternalsVisibleTo` would have to list.
   `GetPricesValidator` holds, is the case to compare against
   [ADR-045](adr/ADR-045-the-checkout-quote-takes-quantities.md)'s shared
   `OrderLimits`, which the BFF's quote and Ordering's command both enforce.
-- **A host with no synchronous outbound call.** Ordering makes none, so it
+- **A host that calls no peer synchronously.** Ordering calls none, so it
   holds no `ITokenCache`, `ClientCredentialsHandler` or
   `ServiceIdentityOptions` (§9.7, §11.5).
 - **A readiness check the BFF leaves out.** The BFF's readiness set does
@@ -864,8 +873,15 @@ Under `ask` the product is put to the customer before it goes on
 `POST /v1/orders/quote` with the breakdown of the order that content would
 place. `OrderPricer`, in `Ordering.Application/Orders/Pricing/`, computes both,
 and `BuiltInPricing` beside it is the pricing step: a flat delivery charge for
-each currency, and every code refused as `order.code_unknown`. An order that
-costs more than its `quotedTotal`, or may come to more than its
+each currency, and every code refused as `order.code_unknown`. Where
+`Ordering:Pricing:Mode` is `External`, `HttpPricingStep`, in
+`Ordering.Infrastructure/Pricing/`, takes its place: it asks a pricing service
+over [the neutral protocol](../protocols/README.md) for the charges and the
+discounts, refuses a code as `order.code_refused` with the service's reason, or
+as `order.code_unknown` where that reason is `unknown`, and answers
+`order.pricing_unavailable` where the service does not
+([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
+An order that costs more than its `quotedTotal`, or may come to more than its
 `quotedUpperBound`, is refused as `order.total_changed`
 ([ADR-345](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)).
 
@@ -1197,6 +1213,7 @@ one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 | Contact | Notifications' worker | Keycloak's admin API | `Notifications.Infrastructure/Contacts/ContactHop.cs` |
 | Payment provider, one hop per channel ([ADR-234](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)) | Payments' consumers | the channel's provider, over [the neutral protocol](../protocols/README.md) | `Payments.Infrastructure/Provider/ProviderHop.cs`; a channel collected on delivery has no hop (ADR-271) |
 | Carrier ([ADR-275](adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)) | Shipping's worker | the carrier, over [the neutral protocol](../protocols/README.md) | `Shipping.Infrastructure/Carrier/CarrierHop.cs` |
+| Pricing service, where a deployment names one ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)) | Ordering, on the request of a quote or an order | the pricing service, over [the neutral protocol](../protocols/README.md) | `Ordering.Infrastructure/Pricing/ExternalPricingHop.cs` |
 | Mail relay | Notifications' worker | the relay | `Notifications.Infrastructure/Mail/MailHop.cs` |
 | SMS provider ([ADR-270](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)) | Notifications' worker | the provider, over [the neutral protocol](../protocols/README.md), and a second to fall back to on the same figures ([ADR-296](adr/ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)) | `Notifications.Infrastructure/Sms/SmsHop.cs` |
 | SMS provider, for a sign-in code ([ADR-303](adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)) | Keycloak's telephone sign-in, on the page's request | the provider, over [the neutral protocol](../protocols/README.md), and never a second | `deploy/keycloak/phone-sign-in/src/main/java/blueprint/phonesignin/SmsSender.java`, sized by the `sms-timeout` provider option |
@@ -1213,7 +1230,8 @@ whether a product is in stock and never how many; Notifications owns
 command path never calls Catalog: it reads
 Ordering's price projection. The deepest chains on a request path are
 `Client → Gateway → BFF → Catalog` and `Client → Gateway → BFF →
-Notifications.Api`, and neither callee calls anybody; the stock read runs
+Notifications.Api`, and neither callee calls anybody, beside `Client → Gateway →
+Ordering → the pricing service` where one is named; the stock read runs
 inside an assistant turn and is on no request path. The registration and the
 preferences carry the caller's own token and no client credentials
 ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md),
@@ -2496,7 +2514,7 @@ meter, and a service's own meters are `Catalog.*` by that rule.
 | §13.3, the business-metrics type | `src/Services/<Service>/<Service>.Application/Orders/OrderMetrics.cs`, `namespace <Service>.Application.Orders;`, `factory.Create("<Service>.Orders")` | `src/Services/Ordering/Ordering.Application/Orders/OrderMetrics.cs`, `namespace Ordering.Application.Orders;`, `factory.Create("Ordering.Orders")` |
 | §13.3, the projection that records it | `<Service>.Infrastructure/Projections/` | `Ordering.Infrastructure/Projections/` |
 | §13.5, the readiness registration | `Add<Service>Infrastructure` in `src/Services/<Service>/<Service>.Infrastructure/DependencyInjection.cs`, `GetConnectionString("<Service>")` | `AddOrderingInfrastructure` in `src/Services/Ordering/Ordering.Infrastructure/DependencyInjection.cs`, `GetConnectionString("Ordering")` |
-| §13.6, the outbox gauges' registration and the initialiser | `new OutboxMeter("<Service>.Outbox")` in the same `DependencyInjection.cs`, `src/Services/<Service>/<Service>.Infrastructure/Observability/` | `new OutboxMeter("Ordering.Outbox")` in Ordering's `DependencyInjection.cs`, `src/Services/Ordering/Ordering.Infrastructure/Observability/` |
+| §13.6, the outbox gauges' registration and the initialiser | `new OutboxMeter("<Service>.Outbox")` in the same `DependencyInjection.cs`, `src/Services/<Service>/<Service>.Infrastructure/Observability/` | `new OutboxMeter("Ordering.Outbox")` in Ordering's `DependencyInjection.cs`, `src/Services/Ordering/Ordering.Infrastructure/Observability/`, whose initialiser names `PricingMetrics` too ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)) |
 | §13.6, where `OrderMetrics` lives and its registration test | `<Service>.Application`, `tests/<Service>.Api.Tests/MetricsRegistrationTests.cs` | `Ordering.Application`, `tests/Ordering.Api.Tests/MetricsRegistrationTests.cs` |
 | §14.1, a service's migrator and API unit | `<service>-migrator`, `<service>-api`, `<Service>.Migrator`, `<Service>.Api`, `<SERVICE>_CONNECTION` | `deploy/compose/services/ordering.yml`, the unit below |
 | §14.1, running a host under the override | `<Service>.Api`, `ConnectionStrings__<Service>`, `<service>-svc` | `Ordering.Api`, `ConnectionStrings__Ordering`, `ordering-svc` |
@@ -2599,7 +2617,8 @@ worker whose wait is outside a consumer.
 - *The unit with no client credentials (§14.1).* Ordering's API carries the
   authority, to validate inbound tokens, and no `Identity__Client__*`:
   Ordering calls no peer synchronously, because prices come from a local
-  projection (§6.4) and the rest goes over the broker.
+  projection (§6.4) and the rest goes over the broker. The pricing service an
+  override names takes a key of its own.
 - *The mail relay (§14.1).* Mailpit runs in Notifications' own unit beside the
   worker that submits to it, which reaches it as `mailpit:1025`; both its ports
   bind loopback alone.
@@ -2800,7 +2819,8 @@ is `deploy/helm/<service>/`, and the Compose units are `deploy/compose/`.
 §15.1's sample filter is Ordering's: the shared anchor,
 `src/Services/Ordering/**` and `tests/Ordering.*/**`. Every other service
 repeats those three lines under its own key, and `.github/workflows/ci.yml`
-holds the entry of each.
+holds the entry of each. A service whose tests load a Compose simulator or a
+protocol document, Ordering among them, adds their paths there.
 
 The two filters that reach into another service's tree:
 
@@ -2919,7 +2939,8 @@ The options types that earn a binding in the reference domain beyond
 `Push` its apps, and `Fcm` and `Apns` each push provider and its signing key,
 `Jurisdiction` holds the statutory windows and, for Notifications, the
 language set and the time zone, `Ordering:Jurisdiction` holds the table of tax
-rates, `Ordering:Pricing` what delivery costs and how a tip is taxed,
+rates, `Ordering:Pricing` what delivery costs, how a tip is taxed and who prices
+what stands beside the goods,
 `Ordering:Fulfilment` the packing step and its claim,
 `Ordering:Amendment` the consent window and `Saga` §9.6's waits, and
 `Fulfilment` (Shipping) and `Delivery` (Notifications) each hold the give-up age
@@ -2943,7 +2964,10 @@ identity grant of a host that calls out. These are the keys one service's code
 reads and §15.4 does not list, in the same columns. A row whose source reads *no
 chart renders it* holds keys that each have a default in code, which §15.3
 excepts from its rule that a key joins a chart
-([ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)).
+([ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)),
+but for the pricing service's address and key, which have none and which
+[ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)
+excepts itself.
 Of those, the `Saga`, `CarrierPacing` and `SendPacing` rows are levers a Compose
 override alone sets, and no chart gains them. The host refuses to start without
 a required one.
@@ -2965,6 +2989,9 @@ a required one.
 | `Payments__NotificationLog__Retention` | Config | no chart renders it | **Payments' worker only**; how long the notification log keeps a row, defaulting in `NotificationLogOptions`, and the host refuses to start on one under its minimum (ADR-250) |
 | `Ordering__Jurisdiction__Tax__PricesIncludeTax`, `__DefaultCategory`, `__Rates__<category>` | Config | Helm `jurisdiction.tax` → ConfigMap, empty as shipped and held so by the rollout ([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)) | — **Ordering only**; the table each order line's tax rate is copied from ([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)), and absent, no line bears tax. The host refuses to start on a rate outside zero to one, or on rates with no default among them, and the render refuses the same tables |
 | `Ordering__Pricing__Delivery__Charges__<currency>__Amount`, `__WaivedAbove`, `Ordering__Pricing__Delivery__TaxCategory`, `Ordering__Pricing__TipTaxCategory` | Config | Helm `pricing` → ConfigMap, empty as shipped, and its charges held so by the rollout ([ADR-346](adr/ADR-346-what-an-order-is-charged-beside-its-goods-is-a-chart-value-the-rollout-holds-empty-2493.md)) | — **Ordering only**; what delivery costs in each currency, the goods' amount above which it costs nothing, and what delivery and a tip are taxed as ([ADR-345](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)). Absent, nothing is charged for delivery, and both are taxed at the table's default. The host refuses to start on an amount its currency cannot state, or on a category the tax table gives no rate |
+| `Ordering__Pricing__Mode` | Config | no chart renders it | — **Ordering only**; `BuiltIn`, the default in `PricingOptions`, or `External` for a pricing service behind the neutral protocol ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)). The host refuses to start on `External` beside any `Delivery` key above |
+| `Ordering__Pricing__BaseUrl` | Config | no chart renders it | Where the mode above is `External` — **Ordering only**; the pricing service's address, `https` outside Development |
+| `Ordering__Pricing__ApiKey` | Secret | no chart renders it | Where the mode above is `External` — **Ordering only**; sent to the pricing service as a bearer credential |
 | `Ordering__Fulfilment__PackingStep` | Config | no chart renders it | — **Ordering only**; whether a confirmed order waits in `Confirmed` for `MarkOrderPacked`, off by default in `OrderFulfilmentOptions` ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)) |
 | `Ordering__Fulfilment__ClaimTimeout` | Config | no chart renders it | — **Ordering only**; how long a packer's claim lasts ([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)), defaulting in `OrderFulfilmentOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__Amendment__ConsentTimeout` | Config | no chart renders it | — **Ordering only**; how long a customer has to answer a proposed amendment ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)), defaulting in `OrderAmendmentOptions`, and the host refuses to start on one that is not above zero |

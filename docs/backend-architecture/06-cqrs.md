@@ -329,6 +329,17 @@ Request
       → Handler
 ```
 
+**One command's own behaviour may sit between Idempotency and Transaction, and
+only to wait.**
+`PlaceOrderPricing` is the one there is: it prices the order §6.4 places, which
+may ask a third party, and hands the figures to the handler. Outside the
+transaction, so no unit is held open across the wire, and inside the claim, so
+a replayed command asks nobody. It reads §8.5's marker before it prices, so a
+retry that finds its claim gone and its order placed asks nobody either
+([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
+It is registered for its command alone, and the container returns the open and
+the closed registrations in the order they were made.
+
 **Two of those seats are load-bearing, and the order is not a preference.**
 Idempotency sits inside Validation so that a malformed command is refused
 before the store is asked for anything. The claim is a round trip to Redis
@@ -357,6 +368,7 @@ of the §6.2 convention scan:**
 services.AddScoped(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
 services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 services.AddScoped(typeof(IPipelineBehavior<,>), typeof(IdempotencyBehavior<,>));
+services.AddScoped<IPipelineBehavior<PlaceOrderCommand, Result<Guid>>, PlaceOrderPricing>();
 services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionBehavior<,>));
 ```
 
@@ -370,7 +382,7 @@ services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionBehavior<,>))
 > returns 200.
 >
 > That is the argument for the ordered-registration test below rather than
-> trusting four lines to survive a refactor.
+> trusting five lines to survive a refactor.
 
 ```csharp
 [Fact]
@@ -382,7 +394,8 @@ public void Command_behaviours_are_registered_in_the_documented_order()
     [
         .. scope.ServiceProvider
             .GetServices<IPipelineBehavior<PlaceOrderCommand, Result<Guid>>>()
-            .Select(b => b.GetType().GetGenericTypeDefinition())
+            .Select(b => b.GetType())
+            .Select(t => t.IsGenericType ? t.GetGenericTypeDefinition() : t)
     ];
 
     actual.ShouldBe(
@@ -390,6 +403,7 @@ public void Command_behaviours_are_registered_in_the_documented_order()
             typeof(LoggingBehavior<,>),
             typeof(ValidationBehavior<,>),
             typeof(IdempotencyBehavior<,>),
+            typeof(PlaceOrderPricing),
             typeof(TransactionBehavior<,>)
         ],
         "outermost first, as §6.3's pipeline diagram draws it");
@@ -643,10 +657,12 @@ and are not miscounted.
 > **The read is before `next()` and the write is after the guards, and neither
 > is a matter of taste.** Reading first means a command that already committed
 > does no work at all, rather than doing it and losing it to a constraint
-> violation on the way out. Writing after the failure guard and after the
-> aggregate count means a command *this* transaction is about to refuse leaves
-> no marker behind — otherwise a refused command would permanently refuse its
-> own retry, which is the opposite of what the mechanism is for.
+> violation on the way out. `PlaceOrderPricing`, whose work comes before this
+> behaviour, makes the same read first, and this one still decides. Writing
+> after the failure guard and after the aggregate count means a command *this*
+> transaction is about to refuse leaves no marker behind — otherwise a refused
+> command would permanently refuse its own retry, which is the opposite of what
+> the mechanism is for.
 >
 > **What this behaviour does not supply is the timestamp, and that is the one
 > thing about the row it deliberately leaves to somebody else.** `MarkAsync`
@@ -712,7 +728,9 @@ and are not miscounted.
 > grants, and
 > [ADR-218](adr/ADR-218-a-provider-call-inside-the-lock-is-bounded-against-the-connection-pool-2211-amending-adr-049.md)
 > is its bound. A call that can wait on a person is not one of these: it is
-> made between two units, by the marker above.
+> made between two units, by the marker above. Nor is one whose answer the unit
+> only reads: it is made before the unit opens, by a behaviour of the command's
+> own, as the pipeline above places it.
 
 ### One aggregate per transaction
 
@@ -980,7 +998,7 @@ parse of the substitution policy the validator has admitted:
 ```csharp
 public sealed class PlaceOrderHandler(
     IOrderRepository orders,
-    OrderPricer pricer,
+    PricedOrderContext pricing,
     IPersonalDataErasureRepository erasures,
     ICurrentUser currentUser,
     TimeProvider clock)
@@ -988,9 +1006,8 @@ public sealed class PlaceOrderHandler(
 {
     public async Task<Result<Guid>> HandleAsync(PlaceOrderCommand command, CancellationToken ct)
     {
-        Result<PricedOrder> priced = await pricer.PriceAsync(command, ct);
-        if (priced.IsFailure)
-            return Result.Failure<Guid>(priced.Error);
+        PricedOrder priced = pricing.Priced ?? throw new InvariantViolationException(
+            $"{nameof(PlaceOrderCommand)} reached its handler unpriced; {nameof(PlaceOrderPricing)} prices it (§6.3).");
 
         // Read in the unit that inserts the order, so a holder can tell an order placed after an erasure from the
         // one the erasure was for (ADR-099), and under the lock (ADR-137), so an erasure is read here or erases it.
@@ -998,7 +1015,7 @@ public sealed class PlaceOrderHandler(
         DateTimeOffset placedAt = clock.GetUtcNow();
         IReadOnlyList<Guid> erasedUnder = await erasures.RequestsErasingAsync(currentUser.Id, placedAt, ct);
 
-        Result<Order> placed = priced.Value.Place(
+        Result<Order> placed = priced.Place(
             new CustomerId(currentUser.Id),
             command.ShippingAddress.ToDomain(),
             erasedUnder,
@@ -1022,8 +1039,9 @@ public sealed class PlaceOrderHandler(
 The handler is thin by design. It loads what the domain needs, calls one domain
 operation, and returns. The order's own rules — line merging, currency
 consistency, minimum one line, a quantity within its unit's places — live in
-`Order`. `OrderPricer` checks what the aggregate cannot see, and the quote runs
-it too, then reads its figures off the same `Order` and adds none
+`Order`. `OrderPricer`, which `PlaceOrderPricing` runs before the transaction
+opens (§6.3), checks what the aggregate cannot see, and the quote runs it too,
+then reads its figures off the same `Order` and adds none
 ([ADR-345](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)).
 Each item's quantity is judged against its product's step, which is the
 product's and comes with its price, on its own, so two halves of a piece merged
@@ -1032,8 +1050,12 @@ reason `order.products_unavailable` is one. Each product's line amount is then
 judged: a priced one that rounds to nothing is
 `order.quantity_below_minor_unit`, since it would be sold for nothing
 ([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)).
-The pricing step is asked last, for the charges beside the goods, and the
-customer's tip is added to what it answers.
+The pricing step is asked last, for the charges beside the goods and for what is
+taken off, and the customer's tip is added to what it answers. The built-in step
+asks nobody. An external one is a third party behind a neutral protocol: where
+it does not answer, the quote and the order both fail as
+`order.pricing_unavailable`, a 503, and nothing is guessed
+([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
 `PricedOrder.Place` judges the order's amount to authorise, each line at its
 upper bound beside the charges, against its ceiling
 ([ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)).
@@ -1070,9 +1092,9 @@ because the obvious implementation is wrong.
 
 Here, in the reference domain, prices are owned by **Catalog**
 ([E.4.3](appendix-e-reference-domain.md#e43-placeorder-and-where-its-prices-come-from)).
-The tempting implementation calls Catalog over gRPC — and it would run inside
-the write transaction (§6.3), holding a database transaction open across a
-network call to another service.
+The tempting implementation calls Catalog over gRPC — and Ordering could then
+place no order while Catalog is down. A handler that made the call itself would
+also hold its transaction (§6.3) open across it.
 
 Instead, in the reference domain, `IProductPriceReader` reads a **local
 projection** in Ordering's own
@@ -1147,7 +1169,7 @@ no rows.
 
 Three consequences, and the middle one is the point:
 
-- **No network call inside the transaction.** The read is local, and a missing
+- **No network call to a peer.** The read is local, and a missing
   product is a domain rule rather than a timeout — `Error.Rule`, 422,
   `order.products_unavailable` (§10.5). Not a *validation* failure: the
   request was well-formed and the validator passed it, and §5.7 reserves that
@@ -1164,7 +1186,10 @@ Three consequences, and the middle one is the point:
 
 §9.7's gRPC pricing client is a different caller: the **BFF**, reading prices to
 render the order form before anything is submitted. A display read may be
-synchronous and may fail with a spinner. The write path may not.
+synchronous and may fail with a spinner. The write path may not wait on another
+of the platform's services. The one third party it may wait on is the pricing
+service a deployment names, asked before the transaction opens (§6.3), and never
+for what the goods cost.
 
 **What a seller publishes, every buyer reads, so the validator holds it to
 reading as it holds.** `PublishProductValidator` refuses a name with an

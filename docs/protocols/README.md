@@ -10,6 +10,7 @@ and bodies.
 |---|---|---|---|
 | Payment provider, version 2 | [`payment-provider-v2.yaml`](payment-provider-v2.yaml) | `HttpPaymentProvider` | [`deploy/compose/psp-simulator/`](../../deploy/compose/psp-simulator/README.md) |
 | Carrier, version 1 | [`carrier-v1.yaml`](carrier-v1.yaml) | `HttpCarrierGateway` | [`deploy/compose/carrier-simulator/`](../../deploy/compose/carrier-simulator/README.md) |
+| Pricing service, version 1 | [`pricing-v1.yaml`](pricing-v1.yaml) | `HttpPricingStep` | [`deploy/compose/pricing-simulator/`](../../deploy/compose/pricing-simulator/README.md) |
 | SMS provider, version 1 | [`sms-provider-v1.yaml`](sms-provider-v1.yaml) | `HttpSmsChannel` | [`deploy/compose/sms-simulator/`](../../deploy/compose/sms-simulator/README.md) |
 
 Whatever serves the payment protocol is held to it by the conformance
@@ -24,6 +25,23 @@ The SMS provider's is held the same way by
 [`tests/Notifications.Conformance.Tests/`](../../tests/Notifications.Conformance.Tests/README.md)
 ([ADR-285](../backend-architecture/adr/ADR-285-an-sms-provider-is-a-chart-value-and-a-conformance-image-holds-the-connector-2505.md)).
 A rule added to any of the three documents is a check added to its suite.
+The pricing protocol has no conformance suite: its simulator is held to it by
+the adapter's own tests, and a connector by nothing here
+([ADR-347](../backend-architecture/adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
+
+## Being Ordering's pricing service
+
+Ordering prices what stands beside an order's goods by a rule of its own until a
+deployment names a service: `Ordering__Pricing__Mode` as `External`, with
+`Ordering__Pricing__BaseUrl` and `Ordering__Pricing__ApiKey`. No chart takes
+them yet. The address and the key are held to what the carrier's are below:
+`https` outside the Development environment, a path kept, no user name, query or
+fragment, no redirect followed, and the key required and sent as
+`Authorization: Bearer <key>`.
+
+**A customer waits for each answer**, at the checkout and again as the order is
+placed, so a service that is slow or down stops orders rather than delaying
+them. How long Ordering waits is the document's `x-caller`.
 
 ## Being Shipping's carrier
 
