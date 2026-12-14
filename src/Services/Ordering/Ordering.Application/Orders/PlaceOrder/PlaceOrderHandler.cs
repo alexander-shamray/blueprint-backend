@@ -9,7 +9,7 @@ namespace Ordering.Application.Orders.PlaceOrder;
 /// <remarks><see cref="ICurrentUser"/> is the only source of the subject, on an HTTP-only path (§11.4).</remarks>
 public sealed class PlaceOrderHandler(
     IOrderRepository orders,
-    OrderPricer pricer,
+    PricedOrderContext pricing,
     IPersonalDataErasureRepository erasures,
     ICurrentUser currentUser,
     TimeProvider clock)
@@ -17,9 +17,8 @@ public sealed class PlaceOrderHandler(
 {
     public async Task<Result<Guid>> HandleAsync(PlaceOrderCommand command, CancellationToken ct)
     {
-        Result<PricedOrder> priced = await pricer.PriceAsync(command, ct);
-        if (priced.IsFailure)
-            return Result.Failure<Guid>(priced.Error);
+        PricedOrder priced = pricing.Priced ?? throw new InvariantViolationException(
+            $"{nameof(PlaceOrderCommand)} reached its handler unpriced; {nameof(PlaceOrderPricing)} prices it (§6.3).");
 
         if (!SubstitutionPolicies.TryParse(command.Substitution, out SubstitutionPolicy substitution))
         {
@@ -33,7 +32,7 @@ public sealed class PlaceOrderHandler(
         DateTimeOffset placedAt = clock.GetUtcNow();
         IReadOnlyList<Guid> erasedUnder = await erasures.RequestsErasingAsync(currentUser.Id, placedAt, ct);
 
-        Result<Order> placed = priced.Value.Place(
+        Result<Order> placed = priced.Place(
             new CustomerId(currentUser.Id),
             command.ShippingAddress.ToDomain(),
             erasedUnder,

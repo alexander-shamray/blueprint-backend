@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Domain;
+using Common.TestSupport;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.PlaceOrder;
 using Ordering.Application.Orders.Pricing;
@@ -185,6 +186,85 @@ public class OrderPricingTests
         _orders.Added.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task Discounts_come_off_what_they_name_and_the_quote_and_the_order_agree_on_them()
+    {
+        _step = new Step(
+            new PricingAnswer(
+                [new PricedCharge(ChargeKind.Delivery, Money.Of(6m, "EUR"), "ordinary")],
+                [
+                    new DiscountItem("promotion", Money.Of(2m, "EUR"), new ProductId(Cheese)),
+                    new DiscountItem("loyalty", Money.Of(6m, "EUR"), Charge: ChargeKind.Delivery),
+                    new DiscountItem("voucher", Money.Of(4m, "EUR"))
+                ]));
+        PlaceOrderItem[] items = [new(Cheese, 1m), new(Lamp, 1m)];
+
+        OrderQuote quote = (await QuoteAsync(new QuoteOrderQuery(items, Home, "EUR", ["SPRING"]))).Value;
+        (await PlaceAsync(
+            Command(items) with
+            {
+                Codes = ["SPRING"],
+                QuotedTotal = quote.Total,
+                QuotedUpperBound = quote.UpperBound
+            })).IsSuccess.ShouldBeTrue();
+
+        // 2 off the cheese, then 4 between the 10 and the 30 left: 1 and 3.
+        quote.Lines.Select(l => (l.ProductId, l.Discount)).ShouldBe([(Cheese, 3m), (Lamp, 3m)]);
+        quote.Charges.ShouldHaveSingleItem().Discount.ShouldBe(6m);
+        quote.Discount.ShouldBe(12m);
+        quote.Total.ShouldBe(36m);
+        Order order = _orders.Added.ShouldHaveSingleItem();
+        order.Total.Amount.ShouldBe(quote.Total);
+        order.DiscountTotal.Amount.ShouldBe(quote.Discount);
+        order.AuthorisationAmount.Amount.ShouldBe(quote.UpperBound);
+    }
+
+    [Fact]
+    public async Task The_step_is_told_the_customer_the_merged_lines_the_destination_and_each_code_once()
+    {
+        Step step = new(new PricingAnswer([], []));
+        _step = step;
+        AddressDto address = Home with { Country = "kz", Latitude = 43.25m, Longitude = 76.9m };
+
+        await QuoteAsync(
+            new QuoteOrderQuery([new(Cheese, 1.2m), new(Cheese, 0.3m)], address, "eur", ["A", "B", "A"], Tip: 5m));
+
+        PricingRequest asked = step.Asked.ShouldHaveSingleItem();
+        asked.Customer.ShouldBe(new CustomerId(Customer.Id));
+        asked.Lines.ShouldBe([new PricingLine(new ProductId(Cheese), 1.5m, "KGM", Money.Of(18m, "EUR"))]);
+        asked.Subtotal.ShouldBe(Money.Of(18m, "EUR"), "a tip is no part of what is priced");
+        asked.Destination.ShouldBe(new PricingDestination("050000", "Almaty", "KZ", 43.25m, 76.9m));
+        asked.Codes.ShouldBe(["A", "B"]);
+    }
+
+    [Fact]
+    public async Task A_caller_whose_subject_is_no_customer_id_is_still_quoted()
+    {
+        Step step = new(new PricingAnswer([], []));
+        _step = step;
+
+        (await QuoteAsync(new QuoteOrderQuery([new(Lamp, 1m)], Home, "EUR"), TestUser.Nobody))
+            .IsSuccess.ShouldBeTrue();
+
+        step.Asked.ShouldHaveSingleItem().Customer.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task An_order_that_reaches_its_handler_unpriced_is_a_fault_and_not_an_order()
+    {
+        PlaceOrderHandler handler = new(
+            _orders,
+            new PricedOrderContext(),
+            new NobodyErased(),
+            Customer,
+            TimeProvider.System);
+
+        await Should.ThrowAsync<InvariantViolationException>(
+            () => handler.HandleAsync(Command([new(Lamp, 1m)]), TestContext.Current.CancellationToken));
+
+        _orders.Added.ShouldBeEmpty();
+    }
+
     private readonly Dictionary<ProductId, PricedProduct> _prices = new()
     {
         [new ProductId(Cheese)] = new(Money.Of(12m, "EUR"), "KGM", 0.1m, 0.1m, "Moon cheese"),
@@ -194,19 +274,39 @@ public class OrderPricingTests
     private static PlaceOrderCommand Command(IReadOnlyList<PlaceOrderItem> items) =>
         new(Guid.CreateVersion7(), items, Home, "EUR");
 
-    private OrderPricer Pricer() => new(new Prices(_prices), new BuiltInPricing(_pricing), _tax, _pricing);
+    private static readonly TestUser Customer = new(Guid.CreateVersion7());
 
-    private Task<Result<OrderQuote>> QuoteAsync(QuoteOrderQuery query) =>
-        new QuoteOrderHandler(Pricer(), TimeProvider.System)
+    private IPricingStep? _step;
+
+    private OrderPricer Pricer(ICurrentUser? caller = null) =>
+        new(new Prices(_prices), _step ?? new BuiltInPricing(_pricing), caller ?? Customer, _tax, _pricing);
+
+    private Task<Result<OrderQuote>> QuoteAsync(QuoteOrderQuery query, ICurrentUser? caller = null) =>
+        new QuoteOrderHandler(Pricer(caller), TimeProvider.System)
             .HandleAsync(query, TestContext.Current.CancellationToken);
 
-    private Task<Result<Guid>> PlaceAsync(PlaceOrderCommand command) =>
-        new PlaceOrderHandler(
-            _orders,
-            Pricer(),
-            new NobodyErased(),
-            new TestUser(Guid.CreateVersion7()),
-            TimeProvider.System).HandleAsync(command, TestContext.Current.CancellationToken);
+    /// <summary>The handler behind the behaviour that prices for it, as the pipeline runs the two (§6.3).</summary>
+    private Task<Result<Guid>> PlaceAsync(PlaceOrderCommand command)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        PricedOrderContext pricing = new();
+        PlaceOrderHandler handler = new(_orders, pricing, new NobodyErased(), Customer, TimeProvider.System);
+
+        return new PlaceOrderPricing(Pricer(), pricing, new NoMarkers(), new IdempotencyContext())
+            .HandleAsync(command, () => handler.HandleAsync(command, ct), ct);
+    }
+
+    /// <summary>Answers what a test hands it, and keeps what it was asked.</summary>
+    private sealed class Step(PricingAnswer answer) : IPricingStep
+    {
+        public List<PricingRequest> Asked { get; } = [];
+
+        public Task<Result<PricingAnswer>> QuoteAsync(PricingRequest request, CancellationToken ct)
+        {
+            Asked.Add(request);
+            return Task.FromResult(Result.Success(answer));
+        }
+    }
 
     private sealed class Prices(Dictionary<ProductId, PricedProduct> prices) : IProductPriceReader
     {
