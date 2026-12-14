@@ -8,7 +8,7 @@ namespace Common.Web.Tests;
 /// <summary>When <see cref="CrashReplacement{T}"/> builds a new container, and when it keeps the one it has.</summary>
 public class CrashReplacementTests
 {
-    private sealed class Server(int number) : IAsyncDisposable
+    private sealed class Server(int number, Func<bool> refuseDisposal) : IAsyncDisposable
     {
         public int Number { get; } = number;
 
@@ -17,15 +17,17 @@ public class CrashReplacementTests
         public ValueTask DisposeAsync()
         {
             Disposed = true;
-            return ValueTask.CompletedTask;
+            return refuseDisposal() ? throw new TimeoutException("pipe busy") : ValueTask.CompletedTask;
         }
     }
 
     private readonly List<Server> _built = [];
 
+    private bool _refuseDisposal;
+
     private Server Build()
     {
-        _built.Add(new Server(_built.Count + 1));
+        _built.Add(new Server(_built.Count + 1, () => _refuseDisposal));
         return _built[^1];
     }
 
@@ -70,5 +72,17 @@ public class CrashReplacementTests
         await sql.DisposeAsync();
 
         _built.ShouldAllBe(server => server.Disposed);
+    }
+
+    [Fact]
+    public async Task A_disposal_the_daemon_refuses_does_not_hide_the_crash()
+    {
+        _refuseDisposal = true;
+        CrashReplacement<Server> sql = new(Build, (_, _) => throw Crashed(), TimeSpan.Zero);
+
+        await Should.ThrowAsync<ContainerNotRunningException>(
+            () => sql.StartAsync(TestContext.Current.CancellationToken));
+
+        _built.Count.ShouldBe(DaemonRetry.Attempts + 1);
     }
 }

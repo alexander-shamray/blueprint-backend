@@ -12,8 +12,7 @@
     <PackageReference Include="Shouldly" />
     <!-- WebApplicationFactory over each real Program (§12.4), named directly by the journey. -->
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
-    <!-- The one SQL Server, broker and Redis pair every journey host shares (§12.1), named directly by its world. -->
-    <PackageReference Include="Testcontainers.MsSql" />
+    <!-- The one broker and Redis pair every journey host shares (§12.1), named directly by its world. -->
     <PackageReference Include="Testcontainers.RabbitMq" />
     <PackageReference Include="Testcontainers.Redis" />
     <!-- The journey reads each service's rows with plain ADO, which no service's model should be loaded for. -->
