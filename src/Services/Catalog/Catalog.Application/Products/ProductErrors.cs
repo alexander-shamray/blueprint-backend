@@ -32,6 +32,10 @@ public static class ProductErrors
     public static readonly Error AlreadyPublished =
         Error.Rule("product.already_published", "The product is already published.");
 
+    /// <summary>Orders are already taxed in the category a published product names (ADR-340).</summary>
+    public static readonly Error TaxCategoryFixed =
+        Error.Rule("product.tax_category_fixed", "A published product's tax category cannot change once named.");
+
     /// <summary>A draft is published with a price, which its seller sets first (ADR-293).</summary>
     public static readonly Error PriceMissing =
         Error.Rule("product.price_missing", "The draft has no price, so it cannot be published.");

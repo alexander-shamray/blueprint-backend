@@ -188,6 +188,7 @@ public class PublishProductValidatorTests
         { nameof(PublishProductCommand.QuantityTolerance), Valid() with { QuantityTolerance = -0.1m } },
         { nameof(PublishProductCommand.QuantityTolerance), Valid() with { QuantityTolerance = 1.0001m } },
         { nameof(PublishProductCommand.QuantityTolerance), Valid() with { QuantityTolerance = 0.12345m } },
+        { nameof(PublishProductCommand.TaxCategory), Valid() with { TaxCategory = "Reduced" } },
         { nameof(PublishProductCommand.Description), Valid() with { Description = " " } },
         { nameof(PublishProductCommand.Description), Valid() with { Description = "Walnut\u200Bdesk" } },
         {

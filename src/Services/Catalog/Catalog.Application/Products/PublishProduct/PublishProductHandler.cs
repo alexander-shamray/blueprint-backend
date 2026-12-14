@@ -60,7 +60,8 @@ public sealed class PublishProductHandler(
             command.AccountingName,
             command.MinimumRemainingShelfLifeDays ?? 0,
             command.Description,
-            command.Localisations?.Select(l => new ProductLocalisation(l.Locale, l.Name, l.Description)).ToList());
+            command.Localisations?.Select(l => new ProductLocalisation(l.Locale, l.Name, l.Description)).ToList(),
+            command.TaxCategory);
 
         if (product.Seller is { } seller &&
             command.Barcodes is { } barcodes &&

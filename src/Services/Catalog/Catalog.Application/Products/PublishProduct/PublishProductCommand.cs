@@ -22,7 +22,9 @@ public sealed record PublishProductCommand(
     string? AccountingName = null,
     int? MinimumRemainingShelfLifeDays = null,
     string? Description = null,
-    IReadOnlyList<LocalisationInput>? Localisations = null) : ICommand<Result<Guid>>, IIdempotentCommand
+    IReadOnlyList<LocalisationInput>? Localisations = null,
+    // Null is the default category of the deployment's tax table, which a later write may name once (ADR-340).
+    string? TaxCategory = null) : ICommand<Result<Guid>>, IIdempotentCommand
 {
     /// <summary>Declared, never derived from the type name, so a rename cannot change a live key (§8.5).</summary>
     public static string OperationName => "catalog.product.publish";

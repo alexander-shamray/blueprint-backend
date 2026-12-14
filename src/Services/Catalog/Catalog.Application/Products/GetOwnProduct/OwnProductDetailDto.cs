@@ -13,6 +13,7 @@ public sealed record OwnProductDetailDto(
     string Unit,
     decimal QuantityStep,
     decimal QuantityTolerance,
+    string? TaxCategory,
     DateTimeOffset PublishedAt,
     DateTimeOffset? WithdrawnAt,
     string Status,
