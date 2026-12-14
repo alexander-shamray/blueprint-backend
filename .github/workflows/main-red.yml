@@ -204,7 +204,7 @@ jobs:
           fi
 
       # A filing, not a comment on an open issue, is a new red main: that is the
-      # record the tracker counts (ADR-340).
+      # record the tracker counts (ADR-342).
       - if: steps.file.outputs.issue != ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

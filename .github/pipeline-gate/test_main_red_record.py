@@ -1,4 +1,4 @@
-"""main-red.yml's filing step and the record it hands a new issue to (ADR-340)."""
+"""main-red.yml's filing step and the record it hands a new issue to (ADR-342)."""
 from __future__ import annotations
 
 import os

@@ -73,7 +73,7 @@ workflow is watched ahead of the harness sync that brings it. This record is
 otherwise unchanged.
 
 **Amended by
-[ADR-340](ADR-340-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)**:
+[ADR-342](ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)**:
 each `main is red` issue filed is also a record on the *Red main tracker*, and
 the stages a pull request's own run skipped run on its merge commit before
 `/ship` lands it. This record is otherwise unchanged.

@@ -110,7 +110,7 @@ be read is filed at once
 Each issue filed is also a record on one tracker, where a cause that recurs
 shows, and the stages a pull request's own run skipped are run on its merge
 commit just before `/ship` lands it, by `.github/workflows/main-red-guard.yml`
-([ADR-340](adr/ADR-340-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)).
+([ADR-342](adr/ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)).
 
 Only services whose files changed are built and deployed. Path filters are what
 make a monorepo practical at this size. They are the `changes` job's, in

@@ -1,4 +1,4 @@
-# ADR-340 — What a pull request's own run skipped runs on its merge commit before it lands, and each new red main is recorded on one tracker (#2706), amending ADR-155, ADR-196 and ADR-197
+# ADR-342 — What a pull request's own run skipped runs on its merge commit before it lands, and each new red main is recorded on one tracker (#2706), amending ADR-155, ADR-196 and ADR-197
 
 **Decision.** `.github/workflows/main-red-guard.yml` runs on a dispatch on
 `main`, and refuses another ref, for a pull request's reviewed head just before
