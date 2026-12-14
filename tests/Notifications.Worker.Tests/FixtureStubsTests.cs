@@ -1,13 +1,13 @@
+using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Notifications.Application.Contacts;
 using Notifications.Application.Mail;
 using Notifications.Application.Records;
 using Notifications.Application.Rendering;
-using Notifications.Infrastructure.Delivery;
 using Notifications.TestSupport;
 using Shouldly;
 using Xunit;
-using MessagingRegistration = Notifications.Infrastructure.Messaging.DependencyInjection;
 
 namespace Notifications.Worker.Tests;
 
@@ -22,26 +22,14 @@ public sealed class FixtureStubsTests(ServiceFixture fixture) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task A_second_host_takes_no_delivery_from_the_fixture_s_queues()
+    public void A_second_host_starts_no_bus_on_the_fixture_s_queues()
     {
-        // A consumer it held would take every other delivery out of the fixture's sight; its bus connects late, so
-        // the count is watched for a while rather than read once.
-        string[] queues =
-        [
-            MessagingRegistration.EventsQueue,
-            MessagingRegistration.AmendmentsQueue,
-            MessagingRegistration.PrivacyQueue
-        ];
-        await ServiceFixture.WaitUntilAsync(async () => await ConsumersAsync(queues) == queues.Length);
         using NotificationsWorkerFactory second = fixture.NewWorkerHost();
-        _ = second.Services.GetRequiredService<SendWorker>();
 
-        DateTimeOffset until = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
-        while (DateTimeOffset.UtcNow < until)
-        {
-            (await ConsumersAsync(queues)).ShouldBe(queues.Length, "one consumer a queue, the fixture's own");
-            await Task.Delay(TimeSpan.FromMilliseconds(250), Ct);
-        }
+        // Read from the host, since the broker lists a new consumer only seconds after its bus has started.
+        second.Services.GetServices<IHostedService>().ShouldNotContain(
+            service => service is MassTransitHostedService,
+            "its consumers would take every other delivery out of the fixture's sight");
     }
 
     [Fact]
@@ -97,9 +85,6 @@ public sealed class FixtureStubsTests(ServiceFixture fixture) : IAsyncLifetime
             """,
             staged.NotificationId)).ShouldBe(1);
     }
-
-    private async Task<int> ConsumersAsync(string[] queues) =>
-        (await Task.WhenAll(queues.Select(fixture.ConsumersAsync))).Sum();
 
     private async Task<ContactLookup> ReadAsync(Guid customer)
     {
