@@ -64,6 +64,11 @@ a worker's erasure request for a customer's.
 which adds `sms.fallback.baseUrl` on `notifications` as a third path: an
 earlier worker ends a text handed to the second provider on the first's word.
 
+**Amended by
+[ADR-340](ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)**,
+which adds `jurisdiction.tax.rates` on `ordering-api`: an earlier replica
+places an untaxed order, and amends a taxed line without moving its tax.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
