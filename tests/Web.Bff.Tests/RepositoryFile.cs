@@ -6,7 +6,7 @@ public static class RepositoryFile
     /// <summary>The shipped Keycloak realm (§14.1).</summary>
     public const string RealmExport = "deploy/compose/keycloak/realm-export.json";
 
-    /// <summary>What an adopter makes an outside address reader's client with (ADR-343).</summary>
+    /// <summary>What an adopter makes an outside address reader's client with (ADR-344).</summary>
     public const string AddressReaderScript = "deploy/compose/keycloak/outside-address-reader.sh";
 
     /// <summary>The BFF's own Compose unit (§14.1), not the index, which declares no environment.</summary>

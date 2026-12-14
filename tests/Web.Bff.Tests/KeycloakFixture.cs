@@ -113,7 +113,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
         return clientId;
     }
 
-    /// <summary>An outside address reader (ADR-343), made by the shipped script, and the secret it printed.</summary>
+    /// <summary>An outside address reader (ADR-344), made by the shipped script, and the secret it printed.</summary>
     public async Task<string> CreateAddressReaderAsync(string clientId)
     {
         await RunAsync(

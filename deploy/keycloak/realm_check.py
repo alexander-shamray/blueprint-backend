@@ -128,7 +128,7 @@ SCOPE_CAPS = {
     CONTACT_CLIENT: {"realm-management": ("view-users",)},
 }
 
-# The grant any other client that reads an address is capped at (ADR-343).
+# The grant any other client that reads an address is capped at (ADR-344).
 ADDRESS_CAP = SCOPE_CAPS[WORKER_CLIENT]
 
 # The scope whose mappers name the audience every service validates and write
@@ -784,7 +784,7 @@ def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_gr
             problems.append(
                 f"client {name!r} maps orders:delivery-address, itself or through a scope it holds. That "
                 "grant is Shipping's and an outside service's own client's, and no other client of the "
-                "platform reads an address (ADR-343)")
+                "platform reads an address (ADR-344)")
             continue
         problems += check_worker_client(client, name)
         problems += check_token_writers(realm, client, name)
@@ -1203,7 +1203,7 @@ def check_service_account_client(
 
 
 def address_readers(realm: dict) -> list[dict]:
-    """Each client but the capped workers whose scope holds the address grant: a service outside the platform (ADR-343).
+    """Each client but the capped workers whose scope holds the address grant: a service outside the platform (ADR-344).
 
     Found by its own mapping or a held scope's, since no file here names it. One whose full scope is on and
     that maps nothing holds the grant on its account alone, which this gate does not read (ADR-077)."""
@@ -1477,7 +1477,7 @@ def check_token_writers(realm: dict, client: dict, name: str) -> list[str]:
     """Only the commerce-api scope names the audience or writes the permission claim.
 
     Read from the mappers and other scopes of the five named clients (ADR-077, ADR-088) and each outside address reader
-    (ADR-343). The roles scope's resolve mapper names only clients whose roles the token carries, bounded by the cap on the
+    (ADR-344). The roles scope's resolve mapper names only clients whose roles the token carries, bounded by the cap on the
     workers; kc-admin-api's mapper, another type, writes the admin API's audience, validated by no service (ADR-207)."""
     problems: list[str] = []
     scopes = defined_scopes(realm)

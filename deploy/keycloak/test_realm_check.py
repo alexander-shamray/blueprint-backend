@@ -664,7 +664,7 @@ class TheContactClient(Fixture):
 
 
 class AnOutsideAddressReader(Fixture):
-    """A client the platform does not name, whose scope holds the address grant (ADR-343)."""
+    """A client the platform does not name, whose scope holds the address grant (ADR-344)."""
 
     READER = "routing-worker"
     GRANT = ["orders:delivery-address"]

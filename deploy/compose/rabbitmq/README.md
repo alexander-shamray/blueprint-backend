@@ -12,7 +12,7 @@ its Redis user, how one that holds personal data answers an erasure request
 how one that picks orders has them amended and packed
 ([ADR-338](../../../docs/backend-architecture/adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)),
 and how one that plans deliveries learns where an order goes
-([ADR-343](../../../docs/backend-architecture/adr/ADR-343-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)).
+([ADR-344](../../../docs/backend-architecture/adr/ADR-344-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)).
 
 ## Give a service outside the platform its account
 

@@ -308,7 +308,7 @@ class TheEffectiveScope(Stubbed):
         self.assertEqual(sorted(asked), sorted(expected))
 
     def test_an_outside_address_reader_s_view_is_read_and_no_other_client_s(self):
-        """Found by its mapping, since no list here names it (ADR-343)."""
+        """Found by its mapping, since no list here names it (ADR-344)."""
         clients = [{"clientId": "routing-worker", "id": "routing-id"}, {"clientId": "commerce-api", "id": "api-id"}]
         grant = [{"name": "orders:delivery-address"}]
         self.answers({"realm": "commerce"}, clients, [],
