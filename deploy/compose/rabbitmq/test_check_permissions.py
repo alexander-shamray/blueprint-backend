@@ -438,6 +438,27 @@ class ASendToAPeerExchangeBindsNothing(unittest.TestCase):
     def test_one_service_sending_by_queue_address_is_not_refused(self):
         self.assertFalse(any("services send to it" in f for f in run_against(real())))
 
+    def shipping_sends_to_orderings_queue(self, scheme: str) -> list[str]:
+        definitions = real()
+        entry = permission(definitions, "shipping-svc")
+        for verb in ("configure", "write"):
+            self.assertIn("|privacy-completions$|", entry[verb], "the case, not the gate")
+            entry[verb] = entry[verb].replace("privacy-completions", "ordering-commands")
+        return run_with_sources(definitions, 'new("exchange:privacy-completions")',
+                                f'new("{scheme}:ordering-commands")', under="/Shipping.Infrastructure/")
+
+    def test_a_peer_sending_by_exchange_beside_the_queues_owner_is_not_refused(self):
+        # Ordering sends to its own queue by `queue:`, and the read that takes is the one its endpoint runs on.
+        sends, consumes = gate.sends_and_consumes(gate.messaging_dirs()["Ordering"])
+        self.assertIn("ordering-commands", sends & consumes, "the case, not the gate")
+        self.assertEqual([], self.shipping_sends_to_orderings_queue("exchange"))
+
+    def test_a_peer_sending_by_queue_address_beside_the_queues_owner_is_refused(self):
+        self.assertIn(
+            "`ordering-commands`: 2 services send to it (ordering-svc, shipping-svc), and shipping-svc by "
+            "`queue:ordering-commands`, which binds it, so the read that bind takes consumes what the others "
+            "send. Send to `exchange:ordering-commands` instead", self.shipping_sends_to_orderings_queue("queue"))
+
 
 class ConfigureAndReadAreBoundedToo(unittest.TestCase):
     """Each account declares and binds its own context and the ones its Messaging code names, and no others."""
@@ -1859,7 +1880,6 @@ class APickingServiceOutsideThePlatform(OutsideThePlatform):
                       f"`{gate.PICKING}`", failures[0])
 
     def test_a_platform_service_may_send_there_beside_it(self):
-        # Ordering binds its other command queue by `queue:`, which leaves no second service able to send to that one.
         definitions = real()
         entry = permission(definitions, "shipping-svc")
         for verb in ("configure", "write"):

@@ -521,14 +521,15 @@ def main(given: Sequence[Path] = ()) -> int:
         return report()
 
     # A `queue:` send binds the queue, which takes read on the same-name exchange, and that read consumes the
-    # queue too, so a queue sent to that way has no other sender: one swallowing its own is ADR-036's residual.
+    # queue too, so a peer's queue sent to that way has no other sender: one swallowing its own is ADR-036's
+    # residual. The service that runs the queue reads it anyway, so its own `queue:` send takes nothing more.
     senders: dict[str, list[str]] = {}
     binders: dict[str, list[str]] = {}
     for key in sorted(code):
         account = f"{key.lower()}{USER_SUFFIX}"
         for queue in code[key][0] | exchanges[key]:
             senders.setdefault(queue, []).append(account)
-        for queue in code[key][0]:
+        for queue in code[key][0] - code[key][1]:
             binders.setdefault(queue, []).append(account)
     for queue, bound in sorted(binders.items()):
         if len(senders[queue]) > 1:

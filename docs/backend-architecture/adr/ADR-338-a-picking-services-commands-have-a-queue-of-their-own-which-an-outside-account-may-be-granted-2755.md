@@ -53,6 +53,13 @@ gate refuses a second sender to a queue that Ordering addresses by `queue:`, as
 it does that one. A refusal still tells its sender nothing (ADR-319), so an
 outside service learns the outcome from the events its grant names.
 
+> **The broker gate refuses less than this record says since #2742, and nothing
+> above has been edited.** A queue's own service sending to it by `queue:` no
+> longer keeps a second platform service off it, because that service reads the
+> queue anyway; a peer sending by `queue:` beside another sender is still
+> refused. Neither picking command is expected on `ordering-commands` even so,
+> since nothing sends one there.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
