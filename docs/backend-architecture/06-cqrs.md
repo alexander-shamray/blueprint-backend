@@ -1199,8 +1199,10 @@ Here, in the reference domain the query below is specified and not built, as
 §6.6's callout says of its escalation; the queries Ordering does have are
 [E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)'s.
 Its `Total` is the sum of each line's `LineAmount`
-([ADR-268](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md)),
-and of the tax each line stores where the order's prices exclude it
+([ADR-268](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md))
+and of the order's charges, less the discount each stores
+([ADR-339](adr/ADR-339-an-order-has-charges-beside-its-lines-and-each-line-states-its-share-of-a-discount-2492.md)),
+and plus the tax each stores where the order's prices exclude it
 ([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)),
 taken in the handler: a sum of price times quantity in SQL agrees with it only
 while every quantity is whole, and a measured quantity
@@ -1238,14 +1240,18 @@ internal sealed record OrderSummaryLine(
     DateTimeOffset PlacedAt,
     decimal UnitPriceAmount,
     decimal Quantity,
+    decimal DiscountAmount,
     decimal TaxAmount,
-    bool PricesIncludeTax);
+    bool PricesIncludeTax,
+    decimal ChargesAmount,
+    decimal ChargesDiscountAmount,
+    decimal ChargesTaxAmount);
 
 public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, ICurrentUser currentUser)
     : IQueryHandler<GetOrderSummariesQuery, CursorPage<OrderSummaryDto>>
 {
-    // The page's orders, then every line of each, since the total is
-    // LineAmount's sum and a sum in SQL does not reproduce it (ADR-268).
+    // The page's orders, then every line of each, since the subtotal
+    // is LineAmount's sum and a sum in SQL does not reproduce it (ADR-268).
     private const string Orders =
         """
         WITH Page AS
@@ -1267,11 +1273,24 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
             p.PlacedAt,
             l.UnitPriceAmount,
             l.Quantity,
+            l.DiscountAmount,
             l.TaxAmount,
-            p.PricesIncludeTax
+            p.PricesIncludeTax,
+            c.ChargesAmount,
+            c.ChargesDiscountAmount,
+            c.ChargesTaxAmount
         FROM Page p
         INNER JOIN ordering.OrderLines l
             ON l.OrderId = p.Id
+        CROSS APPLY
+        (
+            SELECT
+                ChargesAmount = COALESCE(SUM(oc.Amount), 0),
+                ChargesDiscountAmount = COALESCE(SUM(oc.DiscountAmount), 0),
+                ChargesTaxAmount = COALESCE(SUM(oc.TaxAmount), 0)
+            FROM ordering.OrderCharges oc
+            WHERE oc.OrderId = p.Id
+        ) c
         ORDER BY p.PlacedAt DESC, p.Id DESC;
         """;
 
@@ -1325,8 +1344,10 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
                     Money.Of(
                         order.Sum(l => LineAmount.Of(l.UnitPriceAmount, l.Quantity, first.Currency)),
                         first.Currency),
-                    Money.Of(order.Sum(l => l.TaxAmount), first.Currency),
-                    first.PricesIncludeTax);
+                    Money.Of(order.Sum(l => l.TaxAmount) + first.ChargesTaxAmount, first.Currency),
+                    first.PricesIncludeTax,
+                    Money.Of(order.Sum(l => l.DiscountAmount) + first.ChargesDiscountAmount, first.Currency),
+                    Money.Of(first.ChargesAmount, first.Currency));
                 return new OrderSummaryDto(
                     first.OrderId,
                     first.Status,
@@ -1348,13 +1369,13 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
 }
 ```
 
-> **The total is summed from the lines because the write model stores none.**
+> **The total is summed from its parts because the write model stores none.**
 > `Order.Total` is derived, and `OrderConfiguration` ignores it
 > ([§7.2](07-persistence.md)), so `ordering.Orders` has no
 > `TotalAmount` column and selecting one is `Invalid column name`, not a slow
-> query. The lines the page reads for `LineCount` are what supply it, which
-> is the level-1 bargain in one line: every read re-derives what the write
-> side chose not to keep.
+> query. The lines the page reads for `LineCount` and the order's charges are
+> what supply it, which is the level-1 bargain in one line: every read
+> re-derives what the write side chose not to keep.
 >
 > **A `TotalAmount` column does exist, one section down and on a different
 > table.** §6.6's `OrderSummaries` stores it, written at projection time and
@@ -1584,7 +1605,7 @@ inside a transaction.
 ```mermaid
 graph LR
     subgraph Ordering
-        CMD[Command handlers] --> WDB[(Write tables<br/>Orders, OrderLines)]
+        CMD[Command handlers] --> WDB[(Write tables<br/>Orders, OrderLines, OrderCharges)]
         CMD --> OB[(Outbox)]
         OB -.->|local lane, after commit| PROJ[OrderSummaryProjection]
         PUB[[ProductPublished]] --> PROJ
@@ -2585,8 +2606,8 @@ The benefit being bought is visible in the shape of both: no `GROUP BY` and no
 cross-service call. What bounds them is **not** the same quantity — the page
 clamp bounds the first, and the first multiplied by `OrderLimits.MaxLines`
 bounds the second, which is the whole reason the ids travel as one parameter.
-Level 1 aggregates `OrderLines` on every read and still cannot return a product
-name at any price.
+Level 1 aggregates `OrderLines` and `OrderCharges` on every read and still
+cannot return a product name at any price.
 
 The API must now expose the staleness rather than hide it — for example, by
 returning the write-model status on the order detail endpoint (strongly

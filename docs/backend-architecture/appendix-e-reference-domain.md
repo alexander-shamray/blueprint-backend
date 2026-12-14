@@ -876,9 +876,11 @@ query of [§6.5](06-cqrs.md), `GetOrderSummariesQuery` with
 `Ordering.Application.Orders.GetOrderSummaries`, is specified and not built:
 the buyer's order history is the BFF's
 ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)).
-Its level 1 form sums a total from `ordering.OrderLines`, tax included, because
-`ordering.Orders` has no `TotalAmount` column
-([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)).
+Its level 1 form sums a total from `ordering.OrderLines` and
+`ordering.OrderCharges`, tax included, because `ordering.Orders` has no
+`TotalAmount` column
+([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md),
+[ADR-339](adr/ADR-339-an-order-has-charges-beside-its-lines-and-each-line-states-its-share-of-a-discount-2492.md)).
 
 Catalog's `GetPrices` is the one enumerating query exempt from pagination; its
 ceiling is `GetPricesValidator.MaxProductIds`. Catalog's one-product read,
@@ -990,7 +992,10 @@ three, which are in version 2 alone
 `OrderPacked`'s by [ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)).
 `PlacedLine`, `ConfirmedLine`, `PackedLine`, `AmendedLine` and `ProposedLine`
 are each their own record, each with its line's name and tax
-([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)),
+([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md))
+and its discount, as `PlacedCharge`, `ConfirmedCharge`, `PackedCharge`,
+`AmendedCharge` and `ProposedCharge` are for the order's charges
+([ADR-339](adr/ADR-339-an-order-has-charges-beside-its-lines-and-each-line-states-its-share-of-a-discount-2492.md)),
 and `StockLine` and `LineQuantity` are the stock
 command's and `AmendOrder`'s, so that versioning an order event does not version
 a command. `AmendOrder` may carry an `AddedLine` for each product the customer

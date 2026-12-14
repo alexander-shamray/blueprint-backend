@@ -129,9 +129,10 @@ order rather than of the payer.** `OrderPlaced` carries `TotalAmount`,
 holding them is what lets Payments, in the reference domain ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)),
 *disagree* with the `AuthorisePayment` it is handed rather than merely obey it.
 The amount it is checked against is the authorisation amount, each line at its
-upper bound, and not the total: a line weighed after checkout may cost more
-than it was ordered at
-([ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)).
+upper bound beside the charges, and not the total: a line weighed after checkout
+may cost more than it was ordered at
+([ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md),
+[ADR-339](adr/ADR-339-an-order-has-charges-beside-its-lines-and-each-line-states-its-share-of-a-discount-2492.md)).
 A channel that holds and captures part of a hold is asked for that amount, and
 any other for the total. `OrderAmended` replaces the total at its revision, so
 despatch captures what was packed, or the whole hold with the rest refunded

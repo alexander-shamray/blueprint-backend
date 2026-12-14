@@ -261,8 +261,19 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
                 price.Property(m => m.Currency).HasColumnName("UnitPriceCurrency").HasMaxLength(3);
             });
 
-        // The tax on what the line holds now, at the rate it keeps, defaulted so
-        // that the release before may insert a line without it (§7.4, ADR-337).
+        // What was granted off the line as ordered, a JSON column read whole with
+        // it, and what that is off the line now, both defaulted so that the
+        // release before may insert a line without them (§7.4, ADR-339).
+        builder.Property(l => l.Discounts).HasGrantedDiscounts();
+        builder
+            .Property<decimal>("_discountAmount")
+            .HasColumnName("DiscountAmount")
+            .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale)
+            .HasDefaultValue(0m);
+        builder.Ignore(l => l.DiscountAmount);
+
+        // The tax on what is left, at the rate the line keeps, defaulted for the
+        // same release (ADR-337).
         builder
             .Property<decimal>("_taxAmount")
             .HasColumnName("TaxAmount")
@@ -360,7 +371,7 @@ shape each is:
 
 | Kind | Examples | Authored by |
 |---|---|---|
-| **Write model** | `Orders`, `OrderLines` | The EF model. `IEntityTypeConfiguration<T>` (§7.2) is the source of truth; `dotnet ef migrations add` produces the DDL. **One stated exception**: an index's include list naming a complex type's columns, which `IncludeProperties` cannot, is written by hand in a migration, the configuration says so beside the index, and a test holds the plan it is there for ([ADR-179](adr/ADR-179-a-listing-orders-index-covers-its-page-and-a-cursors-page-has-its-own-statement-1626.md)) |
+| **Write model** | `Orders`, `OrderLines`, `OrderCharges` | The EF model. `IEntityTypeConfiguration<T>` (§7.2) is the source of truth; `dotnet ef migrations add` produces the DDL. **One stated exception**: an index's include list naming a complex type's columns, which `IncludeProperties` cannot, is written by hand in a migration, the configuration says so beside the index, and a test holds the plan it is there for ([ADR-179](adr/ADR-179-a-listing-orders-index-covers-its-page-and-a-cursors-page-has-its-own-statement-1626.md)) |
 | **Read models and technical tables** | `OrderSummaries`, `ProductPrices`, `OutboxMessages`, `InboxMessages`, `IdempotencyMarkers`, `OrderReviews` | The EF model, though their shape is the chapters' rather than the aggregate's, because they are shaped for queries and index plans rather than for objects. **`ProductPrices` states the terms**: `ProductPriceConfiguration` maps it so `migrations add` emits it beside the aggregate's tables, and is written to produce §6.6's printed types — `char(3)`, `DEFAULT 1` — rather than EF's defaults for the CLR ones. Every table in this row is mapped on the same terms, each by its own configuration. `ordering.Products` (§6.6) is mapped by `ProductNameConfiguration` with its name and that name's stamp; its other two columns are not built, and the sample below is the hand-written route they could take. `IdempotencyMarkers` ([§8.5](08-caching-redis.md)) is mapped the same way and for a reason of its own: [ADR-037](adr/ADR-037-the-idempotency-marker-is-a-row-in-the-commands-own-transaction.md)'s store both reads and writes it through the service's `DbContext`, because that is what puts the write inside §6.3's transaction, so the entity has to be in the model whether or not the DDL is emitted from it. The rule is that the shape is the chapter's; which tool writes it is negotiable, and a generated table that drifts from the chapter's DDL is not |
 | **A library's own technical tables** | `ordering.InboxState`, `ordering.OutboxState`, `ordering.OutboxMessage` | The EF model, from `modelBuilder.AddTransactionalOutboxEntities()` — **the one stated exception to §7.2's rule that mapping lives in `IEntityTypeConfiguration<T>` classes**, and the exception is about ownership rather than about reach ([ADR-032](adr/ADR-032-the-sagas-outbox-is-masstransits-in-the-sagas-own-transaction.md)). The assembly scan would find a configuration for these entities perfectly well — it selects on the *configuration* type's assembly, not the entity's — but MassTransit maps them itself and queries them on that mapping, so writing one here would be a second definition of a schema the library has to agree with, drifting on its next bump. Their shape is not this blueprint's to specify either, which is the difference from the row above: the rule there is that the shape is the chapter's, and here it is the library's, all but the keys, indexes and columns §7.2's amendments to the call set ([ADR-167](adr/ADR-167-the-saga-outbox-is-clustered-on-its-inbox-message-index-1570-adding-to-adr-032-and-adr-112.md), [ADR-171](adr/ADR-171-inboxstate-is-clustered-on-its-message-key-1583-supersedes-adr-169s-identity-clustered-key.md), [ADR-178](adr/ADR-178-the-saga-outbox-is-keyed-on-its-inbox-message-index-and-the-inboxs-id-is-random-1624.md), [ADR-182](adr/ADR-182-masstransits-inbox-is-cleaned-up-by-this-service-bucket-by-bucket-1634-supersedes-adr-032s-library-cleanup.md)). **Singular, where §9.4's and §9.5's tables are plural** — `OutboxMessage` against `OutboxMessages`, so the two sets share the `ordering` schema without colliding, and a reader of the database sees more messaging tables than the chapters name. **No count on either side of that sentence**: whether §8.5's marker in the cell above is a *messaging* table is the question a numeral here would have to answer, and no chapter does. A service has any of them only if it holds a saga, and which one does, in the reference domain, is in [E.3.2](appendix-e-reference-domain.md#e32-7-persistence) |
 

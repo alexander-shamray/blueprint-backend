@@ -66,6 +66,11 @@ applied once they accept it.
 [ADR-338](ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)**:
 `AmendOrder` is accepted on `ordering-picking-commands`.
 
+**Amended by
+[ADR-339](ADR-339-an-order-has-charges-beside-its-lines-and-each-line-states-its-share-of-a-discount-2492.md)**:
+an amendment moves a line's discount with its quantity and leaves the order's
+charges as they are, and both are in the total it is judged on.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
