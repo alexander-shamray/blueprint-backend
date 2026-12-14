@@ -13,7 +13,7 @@ public sealed class Cart
     /// <summary>What the customer is shown prices in; a line holds none, so it may change under them.</summary>
     public string Currency { get; private set; } = null!;
 
-    /// <summary>Moves with every change and with nothing else, so two equal ones show the same cart.</summary>
+    /// <summary>Moves with every change and with nothing else, for as long as the row lasts.</summary>
     public long Version { get; private set; }
 
     /// <summary>What an abandoned cart's age is counted from.</summary>
