@@ -214,7 +214,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderAmended`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
-| **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
+| **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmendmentProposed`, `OrderPacked`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
 | **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
@@ -1029,7 +1029,7 @@ addresses for them are `Endpoints` in `Ordering.Infrastructure/Messaging`.
 | Inventory | `inventory-commands` | `inventory-events` |
 | Payments | `payments-commands` | `payments-events`, `payments-privacy` |
 | Shipping | | `shipping-events`, `shipping-packing-events`, `shipping-privacy` |
-| Notifications | | `notifications-events`, `notifications-privacy` |
+| Notifications | | `notifications-events`, `notifications-amendment-events`, `notifications-privacy` |
 | Catalog | | `catalog-inventory-events` |
 | Privacy | `privacy-completions` | |
 
@@ -2032,11 +2032,13 @@ follows is the wire contract.
 | Gateway matches | `/bff/v1/{**catch-all}` |
 | Service receives | `/v1/notification-preferences` and `/v1/notification-preferences/{topic}/{channel}` |
 
-It needs no gateway change. A topic is one of the eight order events, by its
-template key — `order-placed`, `order-confirmed`, `order-packed`,
-`order-cancelled`, `payment-declined`, `payment-refunded`,
-`shipment-dispatched` and `shipment-delivered`, `order-packed` an amended
-order's final total
+It needs no gateway change. A topic is one of the order events, by its
+template key — `order-placed`, `order-confirmed`, `order-amendment-proposed`,
+`order-packed`, `order-cancelled`, `payment-declined`, `payment-refunded`,
+`shipment-dispatched` and `shipment-delivered`, `order-amendment-proposed` an
+amendment waiting for the customer's answer
+([ADR-336](adr/ADR-336-a-customer-is-told-that-an-amendment-waits-for-their-answer-by-a-notice-no-preference-switches-off-2738.md))
+and `order-packed` an amended order's final total
 ([ADR-327](adr/ADR-327-an-amended-orders-final-total-is-an-eighth-notice-sent-on-orderpacked-above-revision-zero-2488.md))
 — and a channel is `email`, `push` or `sms`. The owning
 service's `ConsentVocabulary` holds the list, and `PreferenceRules` is the BFF's
@@ -2047,11 +2049,11 @@ routes.
 **A `GET` reads every pair**, topic by topic in that order and each topic's
 three channels, as `{ "preferences": [ … ] }`. A pair carries `topic`,
 `channel`, `optedIn` and `source`: `required` for a pair the deployment is
-obliged to send, `default` for one with no entry, and `set` for one the
-subject set. A set pair alone carries `setAt` and `version`, the id of its
-newest entry; any other carries both as `null`. A required pair is always
-opted in, and the read says so rather than offering a switch that would do
-nothing.
+obliged to send and for each of `order-amendment-proposed`'s, `default` for
+one with no entry, and `set` for one the subject set. A set pair alone
+carries `setAt` and `version`, the id of its newest entry; any other carries
+both as `null`. A required pair is always opted in, and the read says so
+rather than offering a switch that would do nothing.
 
 **A `PUT` sets one pair**, with a body of `{ "optedIn": <bool> }` and one
 precondition: `If-Match` carrying the pair's `version` as a strong entity tag,
@@ -2063,7 +2065,7 @@ write landed since this one's read, answers 412 with the `code`
 it now stands, so an opt-in made on one device never undoes a withdrawal made
 on another
 ([§10.11](10-api-gateway.md#1011-a-versioned-write-under-a-precondition)). A
-pair the deployment requires answers 422 with the `code`
+pair the read shows as `required` answers 422 with the `code`
 `preference.required`.
 
 **The BFF refuses a malformed request before the hop**, with 400: a topic or
@@ -2915,7 +2917,7 @@ hold can be written, and the host refuses to start without a required one.
 | `Jurisdiction__ContactRetention` | Config | Helm `jurisdiction.contactRetention` → ConfigMap | ✓ — **Notifications only**; ADR-052's contact row's window, refused at start when shorter than `ContactOptions.StaleCeiling` |
 | `Jurisdiction__OrderRetention` | Config | Helm `jurisdiction.orderRetention` → ConfigMap | ✓ — **Notifications only**; the order record's window, and the host refuses to start without it |
 | `Jurisdiction__ConsentRetention` | Config | Helm `jurisdiction.consentRetention` → ConfigMap | ✓ — **Notifications' worker only**; [ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)'s statutory window for a consent entry once it stops being current, kept longer while a kept send names it or the entry it ended, and the host refuses to start without it |
-| `Jurisdiction__Required__0…n` | Config | Helm `jurisdiction.required` → ConfigMap, in both Notifications charts | ✓ **in the chart** — **Notifications only, both hosts**; ADR-120's topic/channel pairs the deployment is obliged to send, which take no preference. The charts refuse it unstated and take `[]` as none; a host reads it absent as none, since configuration binds no key for an empty list, and refuses a pair outside the vocabulary or the service class at start, and the worker an SMS pair while no SMS provider is named. The reference values require the email of all eight topics |
+| `Jurisdiction__Required__0…n` | Config | Helm `jurisdiction.required` → ConfigMap, in both Notifications charts | ✓ **in the chart** — **Notifications only, both hosts**; ADR-120's topic/channel pairs the deployment is obliged to send, which take no preference. The charts refuse it unstated and take `[]` as none; a host reads it absent as none, since configuration binds no key for an empty list, and refuses a pair outside the vocabulary or the service class at start, and the worker an SMS pair while no SMS provider is named. The reference values require the email of every topic but `order-amendment-proposed`, which no preference switches off whatever this lists |
 | `Fcm__BaseUrl`, `__TokenUri` | Config | Helm `fcm.baseUrl`, `fcm.tokenUri` → ConfigMap, defaulted in the chart to Google's | ✓ **while an `fcm` app is named** — **Notifications' worker only**; FCM's API and the token endpoint the signed assertion is exchanged at, HTTPS outside Development |
 | `Fcm__ProjectId`, `__ClientEmail` | Config | Helm `fcm.projectId`, `fcm.clientEmail` → ConfigMap | ✓ **while an `fcm` app is named** — **Notifications' worker only**; the Firebase project sent to and the service account the assertion is issued by |
 | `Fcm__PrivateKey` | Secret | Helm `fcm.privateKeySecretRef` → External Secrets | ✓ **outside Development, while an `fcm` app is named** — **Notifications' worker only**; the service account's RSA key, generated by the worker in Development and absent in Compose |

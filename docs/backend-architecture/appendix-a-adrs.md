@@ -342,6 +342,7 @@ decision looks wrong.
 | **ADR-333** | [Ordering keeps each product's name, and a packer searches the products an order could be placed for (#2489), amending ADR-304 and ADR-330](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md) |
 | **ADR-334** | [A packer replaces or adds a product where the customer allowed it at checkout (#2490), amending ADR-319 and ADR-330](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md) |
 | **ADR-335** | [An amendment the customer must agree to is a proposal they accept or decline before it expires (#2490), amending ADR-319, ADR-330 and ADR-334](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md) |
+| **ADR-336** | [A customer is told that an amendment waits for their answer, by a notice no preference switches off (#2738), amending ADR-120, ADR-270 and ADR-335](adr/ADR-336-a-customer-is-told-that-an-amendment-waits-for-their-answer-by-a-notice-no-preference-switches-off-2738.md) |
 
 ---
 

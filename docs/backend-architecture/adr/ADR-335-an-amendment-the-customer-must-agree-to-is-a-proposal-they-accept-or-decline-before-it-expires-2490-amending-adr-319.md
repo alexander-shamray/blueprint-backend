@@ -81,6 +81,11 @@ for `added`. The broker holds one scheduled message for each proposal, beside
 the saga's. The buyer's view shows a proposal as open until its end arrives,
 which is why it carries `expiresAt` and the routes are what decide.
 
+**Amended by [ADR-336](ADR-336-a-customer-is-told-that-an-amendment-waits-for-their-answer-by-a-notice-no-preference-switches-off-2738.md)**:
+Notifications tells the customer that a proposal waits for them, so the order's
+page is no longer the only place they learn of it. Nothing promises the notice
+arrives before the proposal expires.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
