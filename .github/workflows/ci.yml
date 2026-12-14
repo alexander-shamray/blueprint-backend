@@ -847,8 +847,8 @@ jobs:
               - '**/NuGet.config'
               - '**/NuGet.Config'
             # What the build and the test stages read, named by what they do
-            # not, so a new path costs a build rather than skipping one. Only
-            # `pipeline-gate code` and commit_builds.py read these beside the job.
+            # not, so a new path costs a build rather than skipping one. What else
+            # reads these is .github/pipeline-gate/README.md's.
             code:
               - '**'
               - '!.claude/**'
