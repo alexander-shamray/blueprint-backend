@@ -29,9 +29,11 @@ public sealed class UpstreamRetryTests : IAsyncLifetime
         await _catalog.DisposeAsync();
     }
 
-    private HttpClient Caller()
+    private HttpClient Caller() => Caller(_factory);
+
+    private static HttpClient Caller(BffFactory factory)
     {
-        HttpClient client = _factory.CreateClient();
+        HttpClient client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "customer-1");
 
         return client;
@@ -72,7 +74,8 @@ public sealed class UpstreamRetryTests : IAsyncLifetime
         // Past the attempt timeout, so Polly's own timeout fires.
         _catalog.HangFor = TimeSpan.FromSeconds(2);
 
-        using HttpClient client = Caller();
+        await using BffFactory impatient = new() { PricingAddress = _catalog.Address, KeepsDeadlines = true };
+        using HttpClient client = Caller(impatient);
 
         HttpResponseMessage response = await client.PostQuote("GBP", TestContext.Current.CancellationToken, (Chair, 1));
 
