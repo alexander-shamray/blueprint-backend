@@ -34,7 +34,9 @@ main() {
     account=$(value "clients/$client/service-account-user" --fields id)
     "$kcadm" add-roles -r "$realm" --uid "$account" --cclientid commerce-api --rolename "$role"
 
-    value "clients/$client/client-secret" --fields value
+    # Assigned, since a failure inside value() itself leaves without this function's trap.
+    secret=$(value "clients/$client/client-secret" --fields value)
+    echo "$secret"
 }
 
 main "$@"
