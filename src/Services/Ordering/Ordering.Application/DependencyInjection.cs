@@ -1,6 +1,7 @@
 using Ordering.Application.Integration;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.PlaceOrder;
+using Ordering.Application.Orders.Pricing;
 using Common.Application;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +21,10 @@ public static class DependencyInjection
 
         // §9.3's allow-list, explicit so that what this service publishes is a decision, not a scan's finding.
         services.AddScoped<IIntegrationEventMapper, OrderingIntegrationEventMapper>();
+
+        // What an order costs, for the quote and the order alike, and the step its charges come from (ADR-345).
+        services.AddScoped<OrderPricer>();
+        services.AddSingleton<IPricingStep, BuiltInPricing>();
 
         // The clock (§5.4) and the request histogram (§13.3), which LoggingBehavior injects.
         services.AddSingleton(TimeProvider.System);

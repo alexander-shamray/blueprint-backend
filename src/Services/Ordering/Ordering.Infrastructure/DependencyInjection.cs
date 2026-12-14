@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Common.Infrastructure.Transport;
 using Ordering.Application.Orders;
+using Ordering.Application.Orders.Pricing;
 using Ordering.Application.Privacy;
 using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Messaging;
@@ -149,6 +150,14 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<OrderingJurisdictionOptions>, OrderingJurisdictionValidator>();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderingJurisdictionOptions>>().Value.Tax);
+
+        // ADR-345's charges beside the goods, none unless set, handed over the same way.
+        services
+            .AddOptions<PricingOptions>()
+            .Bind(configuration.GetSection(PricingOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PricingOptions>, PricingOptionsValidator>();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<PricingOptions>>().Value);
 
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);

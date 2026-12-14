@@ -1,3 +1,4 @@
+using System.Globalization;
 using Common.Contracts.Ordering.V1;
 using FluentValidation.Results;
 using Ordering.Application.Orders.PlaceOrder;
@@ -261,6 +262,50 @@ public class PlaceOrderValidatorTests
         };
 
         Validator.Validate(WithItems(1) with { ShippingAddress = address }).IsValid.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("EUR", null, true)]
+    [InlineData("EUR", "0", true)]
+    [InlineData("EUR", "1.50", true)]
+    [InlineData("KWD", "1.505", true)]
+    [InlineData("EUR", "1.505", false)]
+    [InlineData("JPY", "1.5", false)]
+    [InlineData("EUR", "-1", false)]
+    [InlineData("EUR", "1000000000000000", false)]
+    public void A_tip_is_an_amount_of_the_orders_currency_or_left_out(string currency, string? tip, bool valid)
+    {
+        PlaceOrderCommand command = WithItems(1) with
+        {
+            Currency = currency,
+            Tip = tip is null ? null : decimal.Parse(tip, CultureInfo.InvariantCulture)
+        };
+
+        ValidationResult result = Validator.Validate(command);
+
+        result.IsValid.ShouldBe(valid);
+        result.Errors.ShouldAllBe(e => e.PropertyName == nameof(PlaceOrderCommand.Tip));
+    }
+
+    [Fact]
+    public void A_tip_with_no_currency_is_the_currencys_failure_and_not_a_fault()
+    {
+        ValidationResult result = Validator.Validate(WithItems(1) with { Currency = null!, Tip = 1m });
+
+        result.Errors.ShouldAllBe(e => e.PropertyName == nameof(PlaceOrderCommand.Currency));
+        result.IsValid.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Codes_are_bounded_in_number_and_each_is_short_visible_text()
+    {
+        string[] full = [.. Enumerable.Repeat("SPRING", PlaceOrderValidator.MaxCodes)];
+
+        Validator.Validate(WithItems(1) with { Codes = full }).IsValid.ShouldBeTrue();
+        Validator.Validate(WithItems(1) with { Codes = [.. full, "ONE-MORE"] }).IsValid.ShouldBeFalse();
+        string?[] refused = [null, "", "two\nlines", new string('x', PlaceOrderValidator.CodeMaxLength + 1)];
+        foreach (string? code in refused)
+            Validator.Validate(WithItems(1) with { Codes = [code!] }).IsValid.ShouldBeFalse();
     }
 
     private static AddressDto WithDetail(string detail, string value) =>

@@ -1,0 +1,38 @@
+using Common.Application;
+using Ordering.Domain.Common;
+using Ordering.Domain.Orders;
+
+namespace Ordering.Application.Orders.Pricing;
+
+/// <summary>What <see cref="OrderPricer"/> found an order to be made of, before anybody places it.</summary>
+public sealed record PricedOrder(
+    IReadOnlyList<OrderItem> Items,
+    IReadOnlyList<ChargeItem> Charges,
+    string Currency,
+    bool PricesIncludeTax)
+{
+    /// <summary>The order itself, which a quote reads and drops and <c>PlaceOrderHandler</c> adds (ADR-345).</summary>
+    public Result<Order> Place(
+        CustomerId customer,
+        Address shippingAddress,
+        IReadOnlyList<Guid> erasedUnder,
+        DateTimeOffset now,
+        SubstitutionPolicy substitution = SubstitutionPolicy.Ask)
+    {
+        var order = Order.Place(
+            customer,
+            shippingAddress,
+            Items,
+            Currency,
+            erasedUnder,
+            now,
+            substitution,
+            PricesIncludeTax,
+            Charges);
+
+        // On the authorisation amount, the larger of the two and the one consumers record (ADR-315).
+        return order.AuthorisationAmount.Amount >= OrderAmounts.Ceiling
+            ? Result.Failure<Order>(OrderErrors.TotalBeyondCeiling)
+            : Result.Success(order);
+    }
+}
