@@ -24,6 +24,7 @@ on:
       - Phone sign-in
       - Realm
       - Setup site
+      - Setup tools
     types: [completed]
     branches: [main]
 
