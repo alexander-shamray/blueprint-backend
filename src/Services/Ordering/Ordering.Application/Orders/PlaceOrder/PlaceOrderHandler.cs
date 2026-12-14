@@ -12,6 +12,7 @@ public sealed class PlaceOrderHandler(
     IOrderRepository orders,
     IProductPriceReader prices,
     IPersonalDataErasureRepository erasures,
+    TaxOptions tax,
     ICurrentUser currentUser,
     TimeProvider clock)
     : ICommandHandler<PlaceOrderCommand, Result<Guid>>
@@ -39,7 +40,7 @@ public sealed class PlaceOrderHandler(
             return Result.Failure<Guid>(OrderErrors.QuantitiesOffStep(offStep));
 
         // One line a product, as Order.AddLine keeps them, so both checks below judge the amounts stored.
-        (ProductId Product, Money UnitPrice, Money Amount, Money UpperAmount)[] lines =
+        (ProductId Product, Money UnitPrice, Money Amount, Money UpperAmount, TaxRate Tax)[] lines =
         [
             .. command.Items
                 .GroupBy(i => new ProductId(i.ProductId))
@@ -48,7 +49,12 @@ public sealed class PlaceOrderHandler(
                     PricedProduct priced = priceList[g.Key];
                     decimal quantity = g.Sum(i => i.Quantity);
                     decimal bound = UnitsOfMeasure.UpperBound(quantity, priced.QuantityTolerance, priced.Unit);
-                    return (g.Key, priced.UnitPrice, priced.UnitPrice * quantity, priced.UnitPrice * bound);
+                    return (
+                        g.Key,
+                        priced.UnitPrice,
+                        priced.UnitPrice * quantity,
+                        priced.UnitPrice * bound,
+                        tax.RateFor(priced.TaxCategory));
                 })
         ];
 
@@ -60,16 +66,25 @@ public sealed class PlaceOrderHandler(
 
         // The last point before the order exists, on the authorisation amount, the larger one consumers record
         // (ADR-315).
-        if (lines.Sum(l => l.UpperAmount.Amount) >= OrderAmounts.Ceiling)
+        Money authorisation = OrderBreakdown
+            .Of(command.Currency, tax.PricesIncludeTax, lines.Select(l => (l.UpperAmount, l.Tax)))
+            .Total();
+        if (authorisation.Amount >= OrderAmounts.Ceiling)
             return Result.Failure<Guid>(OrderErrors.TotalBeyondCeiling);
 
-        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice, decimal Tolerance)> items =
-            command.Items.Select(i =>
-            {
-                var id = new ProductId(i.ProductId);
-                PricedProduct priced = priceList[id];
-                return (id, priced.Unit, i.Quantity, priced.UnitPrice, priced.QuantityTolerance);
-            });
+        IEnumerable<OrderItem> items = command.Items.Select(i =>
+        {
+            var id = new ProductId(i.ProductId);
+            PricedProduct priced = priceList[id];
+            return new OrderItem(
+                id,
+                priced.Unit,
+                i.Quantity,
+                priced.UnitPrice,
+                priced.QuantityTolerance,
+                priced.Name,
+                tax.RateFor(priced.TaxCategory));
+        });
 
         if (!SubstitutionPolicies.TryParse(command.Substitution, out SubstitutionPolicy substitution))
         {
@@ -90,7 +105,8 @@ public sealed class PlaceOrderHandler(
             command.Currency,
             erasedUnder,
             placedAt,
-            substitution);
+            substitution,
+            tax.PricesIncludeTax);
 
         orders.Add(order);
 

@@ -9,4 +9,6 @@ public sealed record OrderAddition(
     string Unit,
     decimal Quantity,
     Money UnitPrice,
-    OrderLineId? Replaces = null);
+    OrderLineId? Replaces = null,
+    string? ProductName = null,
+    TaxRate? Tax = null);

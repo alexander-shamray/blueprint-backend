@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Ordering.Application;
+using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 
 namespace Ordering.Infrastructure.Persistence;
@@ -54,7 +55,10 @@ internal sealed class AmendmentProposalConfiguration : IEntityTypeConfiguration<
                 l.Unit,
                 l.Quantity,
                 l.UnitPrice,
-                l.Replaces?.Value)));
+                l.Replaces?.Value,
+                l.ProductName,
+                l.Tax?.Category,
+                l.Tax?.Rate ?? 0m)));
 
     private static IReadOnlyList<ProposedLine> Read(string json) =>
     [
@@ -64,15 +68,21 @@ internal sealed class AmendmentProposalConfiguration : IEntityTypeConfiguration<
             l.Unit,
             l.Quantity,
             l.UnitPrice,
-            l.Replaces is { } replaced ? new OrderLineId(replaced) : null))
+            l.Replaces is { } replaced ? new OrderLineId(replaced) : null,
+            l.ProductName,
+            TaxRate.Of(l.TaxCategory, l.TaxRate)))
     ];
 
     /// <summary>The column's shape, which the packing read opens by these names.</summary>
+    /// <remarks>The last three defaulted: a proposal older than them names and taxes nothing (ADR-337).</remarks>
     private sealed record StoredLine(
         Guid LineId,
         Guid ProductId,
         string Unit,
         decimal Quantity,
         decimal UnitPrice,
-        Guid? Replaces);
+        Guid? Replaces,
+        string? ProductName = null,
+        string? TaxCategory = null,
+        decimal TaxRate = 0m);
 }

@@ -24,6 +24,7 @@ public sealed class GetPackingOrderHandler(
             HeldAmount = COALESCE(o.HeldAmount, o.AuthorisationAmount),
             Revision   = o.Revision,
             o.Substitution,
+            o.PricesIncludeTax,
         {PackingClaimColumns.Select}
         FROM ordering.Orders o
         WHERE o.Id = @OrderId
@@ -39,6 +40,7 @@ public sealed class GetPackingOrderHandler(
             Quantity        = l.Quantity,
             UpperBound      = COALESCE(l.UpperBound, l.OrderedQuantity, l.Quantity),
             UnitPrice       = l.UnitPriceAmount,
+            l.TaxAmount,
             l.ReplacesLineId
         FROM ordering.OrderLines l
         LEFT JOIN ordering.ProductUnits u
@@ -115,7 +117,11 @@ public sealed class GetPackingOrderHandler(
 
         // Summed here rather than in SQL, so each line is rounded as the aggregate rounds it (ADR-268).
         Money zero = Money.Zero(order.Currency);
-        Money total = lines.Aggregate(zero, (sum, l) => sum + Money.Of(l.UnitPrice, order.Currency) * l.Quantity);
+        Money total = new OrderBreakdown(
+                lines.Aggregate(zero, (sum, l) => sum + Money.Of(l.UnitPrice, order.Currency) * l.Quantity),
+                lines.Aggregate(zero, (sum, l) => sum + Money.Of(l.TaxAmount, order.Currency)),
+                order.PricesIncludeTax)
+            .Total();
         decimal held = order.HeldAmount
             ?? lines.Aggregate(zero, (sum, l) => sum + Money.Of(l.UnitPrice, order.Currency) * l.UpperBound).Amount;
 
@@ -167,6 +173,8 @@ public sealed class GetPackingOrderHandler(
 
         public SubstitutionPolicy Substitution { get; init; }
 
+        public bool PricesIncludeTax { get; init; }
+
         public string? ClaimedBy { get; init; }
 
         public DateTimeOffset? ClaimedAt { get; init; }
@@ -208,6 +216,8 @@ public sealed class GetPackingOrderHandler(
         public decimal UpperBound { get; init; }
 
         public decimal UnitPrice { get; init; }
+
+        public decimal TaxAmount { get; init; }
 
         public Guid? ReplacesLineId { get; init; }
     }

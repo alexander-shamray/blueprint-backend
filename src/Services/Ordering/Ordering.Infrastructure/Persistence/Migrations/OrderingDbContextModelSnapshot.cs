@@ -418,6 +418,11 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("PlacedAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<bool>("PricesIncludeTax")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<int>("Revision")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -571,6 +576,10 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ProductName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(19, 3)
                         .HasColumnType("decimal(19,3)");
@@ -590,6 +599,25 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 3)
                         .HasColumnType("decimal(19,3)")
                         .HasColumnName("OrderedQuantity");
+
+                    b.Property<decimal>("_taxAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("TaxAmount");
+
+                    b.Property<string>("_taxCategory")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("TaxCategory");
+
+                    b.Property<decimal>("_taxRate")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(7, 6)
+                        .HasColumnType("decimal(7,6)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("TaxRate");
 
                     b.Property<decimal?>("_upperBound")
                         .HasPrecision(19, 3)
@@ -879,6 +907,10 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("QuantityTolerance")
                         .HasPrecision(5, 4)
                         .HasColumnType("decimal(5,4)");
+
+                    b.Property<string>("TaxCategory")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("Unit")
                         .IsRequired()

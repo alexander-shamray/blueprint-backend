@@ -10,8 +10,8 @@ namespace Ordering.Infrastructure.Persistence;
 
 /// <summary>§6.4's price reader, over a local projection, so Catalog being down stops no order (ADR-002).</summary>
 /// <remarks>
-/// A product with no row in the asked-for currency is refused as unavailable, which §6.6 names, and so is a
-/// suspended one (ADR-291). One with no unit row is a piece, as every product before the table was (ADR-311).
+/// A product with no row in the asked-for currency is refused as unavailable (§6.6), and so is a suspended one
+/// (ADR-291). One with no unit row is a piece (ADR-311), and one with no name is priced all the same.
 /// </remarks>
 internal sealed class ProjectedPriceReader(IDbConnectionFactory connections) : IProductPriceReader
 {
@@ -23,10 +23,14 @@ internal sealed class ProjectedPriceReader(IDbConnectionFactory connections) : I
             p.Currency,
             Unit = COALESCE(u.Unit, @Piece),
             QuantityStep = COALESCE(u.QuantityStep, 1),
-            QuantityTolerance = COALESCE(u.QuantityTolerance, 0)
+            QuantityTolerance = COALESCE(u.QuantityTolerance, 0),
+            n.Name,
+            u.TaxCategory
         FROM ordering.ProductPrices AS p
             LEFT JOIN ordering.ProductUnits AS u
                 ON u.ProductId = p.ProductId
+            LEFT JOIN ordering.Products AS n
+                ON n.ProductId = p.ProductId
         WHERE p.ProductId IN @ProductIds
             AND p.Currency = @Currency
             AND p.IsAvailable = 1
@@ -62,7 +66,13 @@ internal sealed class ProjectedPriceReader(IDbConnectionFactory connections) : I
 
         return rows.ToDictionary(
             r => new ProductId(r.ProductId),
-            r => new PricedProduct(Money.Of(r.Amount, r.Currency), r.Unit, r.QuantityStep, r.QuantityTolerance));
+            r => new PricedProduct(
+                Money.Of(r.Amount, r.Currency),
+                r.Unit,
+                r.QuantityStep,
+                r.QuantityTolerance,
+                r.Name,
+                r.TaxCategory));
     }
 
     /// <summary>Dapper's target; <c>Money.Of</c> is where the row becomes a value object, or throws.</summary>
@@ -72,5 +82,7 @@ internal sealed class ProjectedPriceReader(IDbConnectionFactory connections) : I
         string Currency,
         string Unit,
         decimal QuantityStep,
-        decimal QuantityTolerance);
+        decimal QuantityTolerance,
+        string? Name,
+        string? TaxCategory);
 }
