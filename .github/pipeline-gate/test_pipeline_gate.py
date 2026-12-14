@@ -2614,6 +2614,20 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(len(watched) - len(awaited), pushed)
 
 
+class DependabotTests(unittest.TestCase):
+    def test_every_managed_workflow_that_pins_an_action_is_excluded(self) -> None:
+        """A bump there differs from the payload, which harness-drift refuses."""
+        root = pipeline_gate.ROOT
+        config = (root / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+        excluded = set(re.findall(r"^ +- \.github/workflows/(\S+)$", config, flags=re.MULTILINE))
+        paths = [root / ".github" / "workflows" / name for name in pipeline_gate.managed_workflows(root)]
+        pinning = {path.name for path in paths
+                   if path.is_file() and pipeline_gate.read_uses(path.read_text(encoding="utf-8"))}
+
+        self.assertTrue(pinning)
+        self.assertEqual(pinning - excluded, set())
+
+
 # The integration matrix at ci.yml's indentation, one value in the folded form.
 SHARDS = """\
   integration:
