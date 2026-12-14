@@ -813,9 +813,10 @@ public sealed class CorrelationIdHandler(IHttpContextAccessor context) : Delegat
 > and not the BFF's, so keeping the two halves side by side in `Common.Web` is
 > what stops them drifting — but a `DelegatingHandler` attaches to a *named
 > client*, and it has an ID to copy only when an inbound request stands behind
-> the call. A client called from a consumer or a worker has none, so no
-> service's outbound client carries this handler; a host registers it on the
-> client its own request path calls
+> the call. A client called from a consumer or a worker has none, and a client
+> of an outside system carries none, as above, so no service's outbound client
+> carries this handler; a host registers it on the client its own request path
+> calls a peer with
 > ([ADR-017](adr/ADR-017-one-synchronous-hop.md)).
 
 > **With no inbound ID it sends no header at all, which is deliberate.** The

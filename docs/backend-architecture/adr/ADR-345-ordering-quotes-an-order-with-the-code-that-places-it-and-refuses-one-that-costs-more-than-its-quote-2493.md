@@ -65,6 +65,12 @@ still answers while Catalog is down, on prices that go stale.
 Ordering's chart renders `Ordering:Pricing`, so the exception to §15.3's rule is
 over.
 
+**Amended by
+[ADR-347](ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)**:
+a pricing service behind a neutral protocol may take the built-in step's place,
+and `PlaceOrder` is priced before its transaction opens rather than by its
+handler.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

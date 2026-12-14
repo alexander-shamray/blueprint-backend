@@ -123,7 +123,9 @@ same, `Mail__Password`, for Notifications' relay, `Sms__ApiKey` and
 `Sms__Fallback__ApiKey`, for its SMS providers (ADR-270, ADR-296),
 `Fcm__PrivateKey` and `Apns__PrivateKey`, for its push providers, and
 `ANTHROPIC_API_KEY`, for the BFF's assistant release's model provider (ADR-153)
-([§15.4](backend-architecture/15-cicd-deployment.md)). The push keys are the
+([§15.4](backend-architecture/15-cicd-deployment.md)). `Ordering__Pricing__ApiKey`,
+for a pricing service (ADR-347), is another that no chart renders yet, so no
+deployed host holds one. The push keys are the
 worker's alone, and never the BFF's. Keycloak holds one of the same kind, the
 telephone sign-in's `sms-api-key` provider option
 ([ADR-303](backend-architecture/adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)), which no

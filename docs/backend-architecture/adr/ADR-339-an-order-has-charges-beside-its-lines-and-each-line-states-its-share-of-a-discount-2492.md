@@ -66,6 +66,11 @@ the buyer's order detail shows what the total is made of.
 a pricing step grants an order its charges, and the request carries a tip. No
 step grants a discount yet.
 
+**Amended by
+[ADR-347](ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)**:
+a pricing service may grant an order discounts, which the built-in rule does
+not. What it puts beside a discount's code is still not stored.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

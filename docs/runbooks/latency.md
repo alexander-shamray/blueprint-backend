@@ -70,11 +70,16 @@ shows first as that route's p99 and nowhere else; no other query reads one.
 
 ### A slow peer
 
-There are two synchronous hops on a request path, each its request's one —
+There are two synchronous hops between services on a request path, each its
+request's one —
 BFF → Catalog for pricing, and BFF → Notifications.Api for a device
 registration or a notification preference
 ([§9.7](../backend-architecture/09-messaging.md), ADR-017, ADR-117, ADR-120) —
-and they are the only ones that can make an HTTP request wait. If the BFF is
+and they are the only peers that can make an HTTP request wait. A deployment
+whose `Ordering:Pricing:Mode` is `External` adds a third party: a quote and an
+order wait on its pricing service
+([ADR-347](../backend-architecture/adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)),
+and `ordering.pricing.duration` says how long, by outcome. If the BFF is
 the service alerting, check which route is slow, then the callee's
 own p99, then the resilience handler's timeout hierarchy —
 `ServiceOptions.OperationTimeout` is 20 s and a request sitting near it is a
