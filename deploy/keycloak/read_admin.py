@@ -260,7 +260,7 @@ def scope_documents(base: str, realm: str, access_token: str, every_client: list
 
     The admin API answers a mapping per subject and an export lists them per
     role owner, so each answer is regrouped and nothing is dropped (ADR-077);
-    each capped worker's expanded scope is no export's, so it has a key of its own."""
+    each address reader's and the contact worker's expanded scope is no export's, so it has a key of its own."""
     admin = f"{base}/admin/realms/{realm}"
     scopes = get(f"{admin}/client-scopes", access_token)
     if not isinstance(scopes, list):
@@ -295,20 +295,22 @@ def scope_documents(base: str, realm: str, access_token: str, every_client: list
             own_roles[name] = [{"name": role} for role in role_names(
                 get(f"{path}/roles", access_token), f"client {name!r}'s own roles")]
 
-    return {"clientScopes": scopes, "scopeMappings": realm_side,
-            "clientScopeMappings": client_side, "roles": {"client": own_roles},
-            "effectiveScope": effective_scopes(admin, access_token, every_client)}
+    documents = {"clientScopes": scopes, "scopeMappings": realm_side,
+                 "clientScopeMappings": client_side, "roles": {"client": own_roles}}
+    readers = realm_check.address_readers({"clients": every_client, **documents})
+    capped = [*realm_check.SCOPE_CAPS, *(reader["clientId"] for reader in readers)]
+    return {**documents, "effectiveScope": effective_scopes(admin, access_token, every_client, capped)}
 
 
-def effective_scopes(admin: str, access_token: str, every_client: list) -> dict:
-    """Each capped worker's scope as Keycloak expands it, over the realm and every other client's roles.
+def effective_scopes(admin: str, access_token: str, every_client: list, capped: list[str]) -> dict:
+    """Each capped client's scope as Keycloak expands it, over the realm and every other client's roles.
 
     Every other client, not only the ones it maps from, because a composite can
     reach any client's role; its own roles are the gate's separate finding (ADR-088)."""
     named = {item["clientId"]: item["id"] for item in every_client if isinstance(item, dict)
              and isinstance(item.get("clientId"), str) and isinstance(item.get("id"), str)}
     effective: dict[str, dict] = {}
-    for name in realm_check.SCOPE_CAPS:
+    for name in capped:
         if name not in named:
             continue
         path = f"{admin}/clients/{urllib.parse.quote(named[name], safe='')}/scope-mappings"

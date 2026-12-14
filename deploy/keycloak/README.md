@@ -119,6 +119,13 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   contact worker is `GrantCheckedTokenCache.Grant`, **read out of the
   declaration** as the lifetime is. A deployed realm that widens what
   `view-users` composes fails (ADR-088).
+- **Every other client that reads an address is held to `shipping-worker`'s
+  terms**, in both realm kinds: the two bullets above and the token writers
+  below. It belongs to a service outside the platform, so no list here names
+  it: `address_readers` finds each client whose own scope mapping, or a client
+  scope it holds, maps `orders:delivery-address`
+  ([ADR-343](../../docs/backend-architecture/adr/ADR-343-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)).
+  A client of the platform's own that maps it is refused, whatever its shape.
 - **The `commerce-api` scope writes exactly the audience and the claim**:
   one audience mapper and one `permission` role mapper, each naming the
   client `AuthenticationExtensions.Audience` declares, and no other mapper
@@ -215,6 +222,11 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   is read, as the cap bullet says; what the account itself holds is not, and
   the contact worker refuses a token whose `realm-management` roles are not
   exactly the three.
+- **An address reader that maps nothing.** A client whose full scope is on puts
+  every role of its account in its token, and one nobody named here that holds
+  `orders:delivery-address` that way alone is not found, since accounts are
+  unread. Nor is one whose mapping is another role that composes it
+  (ADR-343).
 - **A realm with more clients than the ceiling.** The client list is read in
   one request asking for far more than any realm this platform will have, and a
   response *at* that ceiling stops the run rather than being truncated.

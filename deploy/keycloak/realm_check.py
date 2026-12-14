@@ -128,6 +128,9 @@ SCOPE_CAPS = {
     CONTACT_CLIENT: {"realm-management": ("view-users",)},
 }
 
+# The grant any other client that reads an address is capped at (ADR-343).
+ADDRESS_CAP = SCOPE_CAPS[WORKER_CLIENT]
+
 # The scope whose mappers name the audience every service validates and write
 # §11.4's permission claim; on a service-account client nothing else may.
 AUDIENCE_SCOPE = "commerce-api"
@@ -771,9 +774,21 @@ def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_gr
                         (contact, CONTACT_CLIENT), (bff, BFF_CLIENT)):
         if found:
             problems += check_token_writers(realm, found[0], name)
+    caps = expanded_caps(contact_grant)
     for found, name in ((worker, WORKER_CLIENT), (contact, CONTACT_CLIENT)):
         if found:
-            problems += check_scope_cap(realm, found[0], name, kind, expanded_caps(contact_grant)[name])
+            problems += check_scope_cap(realm, found[0], name, kind, caps[name])
+    for client in address_readers(realm):
+        name = client["clientId"]
+        if name in NAMED_CLIENTS:
+            problems.append(
+                f"client {name!r} maps orders:delivery-address, itself or through a scope it holds. That "
+                "grant is Shipping's and an outside service's own client's, and no other client of the "
+                "platform reads an address (ADR-343)")
+            continue
+        problems += check_worker_client(client, name)
+        problems += check_token_writers(realm, client, name)
+        problems += check_scope_cap(realm, client, name, kind, caps[WORKER_CLIENT])
     return problems
 
 
@@ -1187,20 +1202,36 @@ def check_service_account_client(
             optional if isinstance(optional, list) else [])
 
 
-def check_worker_client(client: dict) -> list[str]:
-    """ADR-052's ceiling on the address reader: the client's own shape, and the
+def address_readers(realm: dict) -> list[dict]:
+    """Each client but the capped workers whose scope holds the address grant: a service outside the platform (ADR-343).
+
+    Found by its own mapping or a held scope's, since no file here names it. One whose full scope is on and
+    that maps nothing holds the grant on its account alone, which this gate does not read (ADR-077)."""
+    def grants(side: str, subject: str) -> bool:
+        mapped = mapped_roles(realm, side, subject)[1]
+        return any(mapped.get(owner, set()) & set(roles) for owner, roles in ADDRESS_CAP.items())
+
+    return [client for client in clients_of(realm)
+            if isinstance(client, dict) and isinstance(client.get("clientId"), str)
+            and client["clientId"] not in SCOPE_CAPS
+            and (grants("client", client["clientId"])
+                 or any(grants("clientScope", scope) for scope in held_scopes(client)))]
+
+
+def check_worker_client(client: dict, name: str = WORKER_CLIENT) -> list[str]:
+    """ADR-052's ceiling on an address reader: the client's own shape, and the
     scope whose mapper writes the `permission` claim at all. Its grant lives on
     its service account's user, which this gate does not read; the cap on what
     reaches its token is `check_scope_cap`'s (ADR-077)."""
     problems, defaults, optional = check_service_account_client(
-        client, WORKER_CLIENT, "address",
+        client, name, "address",
         "Its secret is a deployment value, so the blast radius of that secret "
         "leaking has to stay one order's address and never a token for a "
         "person in this realm")
 
     if "commerce-api" not in defaults:
         problems.append(
-            f"client {WORKER_CLIENT!r} does not hold commerce-api as a default "
+            f"client {name!r} does not hold commerce-api as a default "
             "client scope. A client-credentials token requests no scope by "
             "name, so the audience mapper never runs and the permission claim "
             "is never written — the read is refused with nothing in this "
@@ -1208,7 +1239,7 @@ def check_worker_client(client: dict) -> list[str]:
 
     if "commerce-api" in optional:
         problems.append(
-            f"client {WORKER_CLIENT!r} also holds commerce-api as an OPTIONAL "
+            f"client {name!r} also holds commerce-api as an OPTIONAL "
             "scope. Keycloak's admin console will create that state and it "
             "resolves in the wrong direction for a grant that names no scope")
 
@@ -1445,8 +1476,8 @@ def defined_scopes(realm: dict) -> dict:
 def check_token_writers(realm: dict, client: dict, name: str) -> list[str]:
     """Only the commerce-api scope names the audience or writes the permission claim.
 
-    Read from the client's own mappers and every other scope it holds, on the five named clients (ADR-077, ADR-088).
-    The roles scope's resolve mapper names only clients whose roles the token carries, bounded by the cap on the
+    Read from the mappers and other scopes of the five named clients (ADR-077, ADR-088) and each outside address reader
+    (ADR-343). The roles scope's resolve mapper names only clients whose roles the token carries, bounded by the cap on the
     workers; kc-admin-api's mapper, another type, writes the admin API's audience, validated by no service (ADR-207)."""
     problems: list[str] = []
     scopes = defined_scopes(realm)
@@ -1634,7 +1665,7 @@ def check_scope_cap(realm: dict, client: dict, name: str, kind: str, expanded: d
             "and an over-grant on that account is in no document this gate reads "
             "(ADR-077)")
 
-    expected = {owner: set(roles) for owner, roles in SCOPE_CAPS[name].items()}
+    expected = {owner: set(roles) for owner, roles in SCOPE_CAPS.get(name, ADDRESS_CAP).items()}
     realm_roles, client_roles = mapped_roles(realm, "client", name)
     if realm_roles or client_roles != expected:
         problems.append(
