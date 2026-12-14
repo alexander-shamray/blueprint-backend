@@ -2913,10 +2913,13 @@ section that no environment ever sets and nothing checks.
 
 §15.4's inventory holds the keys every host shares, the gateway's own and the
 identity grant of a host that calls out. These are the keys one service's code
-reads and §15.4 does not list, in the same columns. A key joins a chart when its
-host's code reads it, excepting the keys of the rows whose source reads *no
-chart renders it*, each of which has a default in code. The host refuses to
-start without a required one.
+reads and §15.4 does not list, in the same columns. A row whose source reads *no
+chart renders it* holds keys that each have a default in code, which §15.3
+excepts from its rule that a key joins a chart
+([ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)).
+Of those, the `Saga`, `CarrierPacing` and `SendPacing` rows are levers a Compose
+override alone sets, and no chart gains them. The host refuses to start without
+a required one.
 
 | Key | Kind | Source | Required |
 |---|---|---|---|
