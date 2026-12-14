@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Common.TestSupport;
 using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
 using Testcontainers.Keycloak;
 using Xunit;
 
@@ -21,6 +22,8 @@ public sealed class KeycloakFixture : IAsyncLifetime
     private const string AdminUser = "admin";
     private const string AdminPassword = "admin";
 
+    private const string ScriptsDirectory = "/tmp/";
+
     /// <summary>The realm's built-in scopes alone, static because CA1861 is an error under ADR-019.</summary>
     private static readonly string[] BuiltInScopes =
         ["basic", "profile", "email", "roles", "acr", "web-origins"];
@@ -32,6 +35,9 @@ public sealed class KeycloakFixture : IAsyncLifetime
             .WithResourceMapping(
                 FilePath.Of(RepositoryFile.Locate(RepositoryFile.RealmExport)),
                 DirectoryPath.Of("/opt/keycloak/data/import/"))
+            .WithResourceMapping(
+                FilePath.Of(RepositoryFile.Locate(RepositoryFile.AddressReaderScript)),
+                DirectoryPath.Of(ScriptsDirectory))
             .WithCommand("--import-realm")
             .Build());
 
@@ -105,6 +111,33 @@ public sealed class KeycloakFixture : IAsyncLifetime
         response.EnsureSuccessStatusCode();
 
         return clientId;
+    }
+
+    /// <summary>An outside address reader (ADR-343), made by the shipped script, and the secret it printed.</summary>
+    public async Task<string> CreateAddressReaderAsync(string clientId)
+    {
+        await RunAsync(
+            "/opt/keycloak/bin/kcadm.sh", "config", "credentials", "--server", "http://localhost:8080",
+            "--realm", "master", "--user", AdminUser, "--password", AdminPassword);
+
+        string script = ScriptsDirectory + Path.GetFileName(RepositoryFile.AddressReaderScript);
+
+        return (await RunAsync("/bin/bash", script, clientId)).Trim();
+    }
+
+    /// <summary>Gives a service account a role its client's scope does not map (ADR-077).</summary>
+    public async Task OverGrantAsync(string clientId, string role) =>
+        await RunAsync(
+            "/opt/keycloak/bin/kcadm.sh", "add-roles", "-r", Realm,
+            "--uusername", $"service-account-{clientId}", "--cclientid", "commerce-api", "--rolename", role);
+
+    private async Task<string> RunAsync(params string[] command)
+    {
+        ExecResult result = await _keycloak.ExecAsync(command, TestContext.Current.CancellationToken);
+
+        return result.ExitCode == 0
+            ? result.Stdout
+            : throw new InvalidOperationException($"{command[0]} exited {result.ExitCode}: {result.Stderr}");
     }
 
     private async Task<string> AdminTokenAsync()
