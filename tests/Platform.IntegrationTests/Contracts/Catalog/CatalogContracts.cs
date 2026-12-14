@@ -25,7 +25,8 @@ internal sealed class CatalogContracts : ContractContext
             QuantityTolerance = 0.1m,
             ExternalId = "000-1742",
             Barcodes = ["4006381333931"],
-            Names = new Dictionary<string, string> { ["de-DE"] = "Espressomaschine" }
+            Names = new Dictionary<string, string> { ["de-DE"] = "Espressomaschine" },
+            TaxCategory = "standard"
         },
         [typeof(PriceChanged)] = () => new PriceChanged
         {
@@ -87,6 +88,8 @@ internal sealed class CatalogContracts : ContractContext
         "Common.Contracts.Catalog.V1.ProductPublished.ExternalId",
         "Common.Contracts.Catalog.V1.ProductPublished.Barcodes",
         // Absent means published before a product had a name per locale (ADR-284).
-        "Common.Contracts.Catalog.V1.ProductPublished.Names"
+        "Common.Contracts.Catalog.V1.ProductPublished.Names",
+        // Absent means no category, so a deployment's table prices it at its default (ADR-337).
+        "Common.Contracts.Catalog.V1.ProductPublished.TaxCategory"
     ];
 }

@@ -24,6 +24,15 @@ public sealed record OrderAmendmentProposed : IIntegrationEvent
 
     public required string Currency { get; init; }
 
+    /// <summary>The lines, before any tax added to them; absent from an older publisher, as the two below are
+    /// (ADR-337).</summary>
+    public decimal? SubtotalAmount { get; init; }
+
+    /// <summary>Every line's tax: part of the subtotal, or added to it to make the total.</summary>
+    public decimal? TaxAmount { get; init; }
+
+    public bool? PricesIncludeTax { get; init; }
+
     /// <summary>When the customer can no longer accept it.</summary>
     public required DateTimeOffset ExpiresAt { get; init; }
 
@@ -40,4 +49,17 @@ public sealed record ProposedLine(
     decimal CurrentQuantity,
     decimal Quantity,
     decimal UnitPrice,
-    Guid? ReplacesLineId);
+    Guid? ReplacesLineId)
+{
+    /// <summary>The name the product had when the line was priced (ADR-337).</summary>
+    public string? ProductName { get; init; }
+
+    /// <summary>Absent where the deployment taxes nothing, or from an older publisher.</summary>
+    public string? TaxCategory { get; init; }
+
+    /// <summary>The category's rate when the line was priced, from zero to one.</summary>
+    public decimal? TaxRate { get; init; }
+
+    /// <summary>The line's tax, on what it would cost and part of that where the order's prices include it.</summary>
+    public decimal? TaxAmount { get; init; }
+}
