@@ -699,6 +699,8 @@ jobs:
               - *shared
               - 'src/Services/Ordering/**'
               - 'tests/Ordering.*/**'
+              - 'deploy/compose/pricing-simulator/**'
+              - 'docs/protocols/**'
             inventory:
               - *shared
               - 'src/Services/Inventory/**'

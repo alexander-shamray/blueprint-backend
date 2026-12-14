@@ -7,6 +7,7 @@ using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Messaging;
 using Ordering.Infrastructure.Observability;
 using Ordering.Infrastructure.Persistence;
+using Ordering.Infrastructure.Pricing;
 using Common.Application;
 using Common.Contracts;
 using Common.Infrastructure.Idempotency;
@@ -158,6 +159,9 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<PricingOptions>, PricingOptionsValidator>();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<PricingOptions>>().Value);
+
+        // Registered whoever prices, so the initialiser below can name it; the built-in rule records nothing.
+        services.AddSingleton<PricingMetrics>();
 
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);

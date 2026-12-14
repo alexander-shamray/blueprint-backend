@@ -74,6 +74,17 @@ public class PricingOptionsTests
         Should.Throw<OptionsValidationException>(() => Bound((key, value)))
             .Message.ShouldContain($"{Pricing}:{named}");
 
+    [Theory]
+    [InlineData("Delivery:Charges:EUR:Amount", "4.95")]
+    [InlineData("Delivery:TaxCategory", "ordinary")]
+    public void The_built_in_rules_charges_beside_an_external_service_refuse_the_host(string key, string value) =>
+        Should.Throw<OptionsValidationException>(() => Bound(("Mode", "External"), (key, value)))
+            .Message.ShouldContain($"{Pricing}:Delivery");
+
+    [Fact]
+    public void A_mode_nobody_wrote_refuses_the_host() =>
+        Should.Throw<OptionsValidationException>(() => Bound(("Mode", "7"))).Message.ShouldContain($"{Pricing}:Mode");
+
     [Fact]
     public void A_threshold_no_total_could_equal_refuses_the_host() =>
         Should.Throw<OptionsValidationException>(

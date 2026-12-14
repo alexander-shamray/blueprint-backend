@@ -1,0 +1,25 @@
+{
+  "Guid": "5e1c7b40-0009-4000-8000-000000000009",
+  "Title": "Any other destination costs 500 minor units to reach",
+  "Priority": 5,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/quotes"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ]
+  },
+  "Response": {
+    "StatusCode": 200,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"charges\":[{\"kind\":\"delivery\",\"amountMinor\":500}],\"discounts\":[]}"
+  }
+}

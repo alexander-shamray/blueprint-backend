@@ -1,10 +1,23 @@
 namespace Ordering.Application.Orders.Pricing;
 
+/// <summary>Who prices an order beside its goods (ADR-347).</summary>
+public enum PricingMode
+{
+    /// <summary>The rule <see cref="PricingOptions.Delivery"/> states.</summary>
+    BuiltIn,
+
+    /// <summary>A pricing service behind the neutral protocol.</summary>
+    External
+}
+
 /// <summary>What the built-in pricing rule charges; empty, nothing beside the goods (ADR-345).</summary>
 public sealed class PricingOptions
 {
     public const string SectionName = "Ordering:Pricing";
 
+    public PricingMode Mode { get; set; }
+
+    /// <summary>The built-in rule's alone, so refused beside <see cref="PricingMode.External"/>.</summary>
     public DeliveryPricingOptions Delivery { get; set; } = new();
 
     /// <summary>What a tip is taxed as; null for the tax table's default, as a product's is (ADR-339).</summary>

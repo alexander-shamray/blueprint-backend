@@ -3,6 +3,7 @@ using Ordering.Api.Endpoints;
 using Ordering.Api.Grpc;
 using Ordering.Application;
 using Ordering.Infrastructure;
+using Ordering.Infrastructure.Pricing;
 using Common.Web;
 
 if (args is [HealthProbe.Argument]) Environment.Exit(await HealthProbe.RunAsync());   // §14.1's healthcheck
@@ -28,6 +29,7 @@ public partial class Program
         builder.AddCommonWebDefaults();                 // §13.2
         builder.Services.AddOrderingApplication();       // §6.2
         builder.Services.AddOrderingInfrastructure(builder.Configuration);   // §4.2, §7.1
+        builder.Services.AddPricingStep(builder.Configuration, builder.Environment);   // ADR-055, ADR-347
         builder.Services.AddExceptionHandler<CustomerLockNotTakenExceptionHandler>();   // §10.5's 503 for a held lock
 
         // Appendix C's OpenAPI deliverable: document only, no UI.

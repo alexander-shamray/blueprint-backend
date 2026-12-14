@@ -1,0 +1,32 @@
+{
+  "Guid": "5e1c7b40-0002-4000-8000-000000000002",
+  "Title": "SIM-SLOW answers after the adapter has stopped waiting",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/quotes"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"postalCode\"\\s*:\\s*\"SIM-SLOW\""
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 200,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"charges\":[],\"discounts\":[]}",
+    "Delay": 10000
+  }
+}

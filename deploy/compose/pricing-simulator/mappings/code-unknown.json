@@ -1,0 +1,32 @@
+{
+  "Guid": "5e1c7b40-0007-4000-8000-000000000007",
+  "Title": "Any other code is one the service does not have",
+  "Priority": 3,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/quotes"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"codes\"\\s*:\\s*\\[\\s*\""
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 422,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"code\":\"{{JsonPath.SelectToken request.bodyAsJson \"$.codes[0]\"}}\",\"reason\":\"unknown\"}",
+    "UseTransformer": true
+  }
+}

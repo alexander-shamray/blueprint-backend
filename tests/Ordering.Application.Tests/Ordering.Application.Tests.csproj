@@ -19,6 +19,10 @@
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <!-- The core package's in-memory harness for §12.5's saga suite; this project drives no broker. -->
     <PackageReference Include="MassTransit" />
+    <!-- The pricing service over real HTTP, on the simulator's own mappings (ADR-347). -->
+    <PackageReference Include="WireMock.Net" />
+    <!-- The pricing protocol's document, read as a client would read it. -->
+    <PackageReference Include="Microsoft.OpenApi.YamlReader" />
   </ItemGroup>
 
   <ItemGroup>
