@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Common.Application;
+using Common.TestSupport;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -296,6 +297,36 @@ public sealed class PricingReservationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_refused_order_wakes_the_worker_but_not_while_the_service_is_down()
+    {
+        HeldClock clock = new();
+        using ReservationWorker worker = ActivatorUtilities.CreateInstance<ReservationWorker>(_host.Services, clock);
+        await worker.StartAsync(Ct);
+
+        try
+        {
+            // The clock has not ticked, so this pass is the wake's.
+            _engine.Down = true;
+            (await PlaceAsync()).StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+            await UntilAsync(async () => await _fixture.ScalarAsync<int>(
+                "SELECT Value = COUNT(*) FROM ordering.PricingReservations WHERE Attempts = 1") == 1);
+            _engine.Down = false;
+            (await PlaceAsync(quotedTotal: 1m)).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+
+            // Long enough for a pass that the wake had started, as the one above was.
+            await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+            _engine.Holder.ShouldNotBeNull("the last pass settled nothing, so the next is the tick's");
+
+            clock.Tick();
+            await UntilAsync(() => Task.FromResult(_engine.Holder is null));
+        }
+        finally
+        {
+            await worker.StopAsync(Ct);
+        }
+    }
+
+    [Fact]
     public async Task The_settling_calls_have_a_circuit_of_their_own_that_a_worker_can_open()
     {
         // Off the built host, as the customers' own hop is checked (§9.7).
@@ -320,6 +351,15 @@ public sealed class PricingReservationTests : IAsyncLifetime
         (await PlaceAsync()).StatusCode.ShouldBe(
             HttpStatusCode.UnprocessableEntity,
             "the service is asked and refuses a used code, which an open circuit would have answered 503");
+    }
+
+    /// <summary>The budget's cancellation is the failure.</summary>
+    private static async Task UntilAsync(Func<Task<bool>> met)
+    {
+        using CancellationTokenSource bound = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        bound.CancelAfter(TimeSpan.FromSeconds(30));
+        while (!await met())
+            await Task.Delay(TimeSpan.FromMilliseconds(20), bound.Token);
     }
 
     private static void Confirm(Order order)
