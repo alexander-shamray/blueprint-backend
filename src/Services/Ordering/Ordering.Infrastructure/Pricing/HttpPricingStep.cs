@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Common.Application;
 using Common.Domain;
 using Microsoft.Extensions.Logging;
@@ -31,6 +32,12 @@ internal sealed class HttpPricingStep(
             LogLevel.Warning,
             new EventId(1, nameof(Unanswered)),
             "The pricing service priced nothing: {Why} ({Fault}).");
+
+    // The document's amounts are numbers, and the web defaults would read a quoted one.
+    private static readonly JsonSerializerOptions Strict = new(JsonSerializerDefaults.Web)
+    {
+        NumberHandling = JsonNumberHandling.Strict
+    };
 
     private sealed record LineBody(Guid ProductId, decimal Quantity, string Unit, long AmountMinor);
 
@@ -217,7 +224,7 @@ internal sealed class HttpPricingStep(
     {
         try
         {
-            return await response.Content.ReadFromJsonAsync<T>(ct);
+            return await response.Content.ReadFromJsonAsync<T>(Strict, ct);
         }
         // An undecodable charset surfaces as InvalidOperationException before the parser runs.
         catch (Exception e) when (e is JsonException or InvalidOperationException)

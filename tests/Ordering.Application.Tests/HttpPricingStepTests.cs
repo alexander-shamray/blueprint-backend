@@ -240,6 +240,7 @@ public sealed class HttpPricingStepTests : IDisposable
     [InlineData(200, """{"charges":[null],"discounts":[]}""")]
     [InlineData(200, """{"charges":[{"kind":"Delivery","amountMinor":5}],"discounts":[]}""")]
     [InlineData(200, """{"charges":[{"kind":"delivery"}],"discounts":[]}""")]
+    [InlineData(200, """{"charges":[{"kind":"delivery","amountMinor":"5"}],"discounts":[]}""")]
     [InlineData(200, """{"charges":[{"kind":"delivery","amountMinor":0}],"discounts":[]}""")]
     [InlineData(200, """{"charges":[{"kind":"delivery","amountMinor":-5}],"discounts":[]}""")]
     [InlineData(200, """{"charges":[{"kind":"delivery","amountMinor":4.5}],"discounts":[]}""")]
