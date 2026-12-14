@@ -180,6 +180,29 @@ public class WriteEndpointRuleTests
     }
 
     [Fact]
+    public void Only_an_anonymous_endpoint_may_leave_a_repeat_to_expire()
+    {
+        IReadOnlyList<Endpoint> endpoints = Map(app =>
+        {
+            app
+                .MapPost("/visitor", () => Results.NoContent())
+                .AllowAnonymous()
+                .RetrySafe(RetrySafety.Expiring)
+                .WithName("Visitor");
+            app
+                .MapPost("/customer", () => Results.NoContent())
+                .RequireAuthorization()
+                .RetrySafe(RetrySafety.Expiring)
+                .WithName("Customer");
+        });
+
+        WriteEndpointRule
+            .Offenders(endpoints)
+            .ShouldHaveSingleItem()
+            .ShouldStartWith("Customer declares Expiring and knows its caller");
+    }
+
+    [Fact]
     public void A_keyed_endpoint_that_allows_anonymous_callers_is_named()
     {
         IReadOnlyList<Endpoint> endpoints = Map(app =>

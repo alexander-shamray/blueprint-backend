@@ -96,6 +96,10 @@ An anonymous visitor has no cart yet, and nothing merges one at sign-in:
 stays open for both, and [the
 design](../../superpowers/specs/2026-12-14-server-cart-design.md) says how.
 
+**Amended by [ADR-350](ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)**:
+an anonymous visitor has a cart too, in a table of its own, and it is merged
+into the customer's at sign-in.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

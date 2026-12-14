@@ -210,7 +210,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
 | **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderAmended`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -394,6 +394,7 @@ Ordering's three, each with the comments that name the line's owner.
 
         // What an order costs, for the quote and the order alike, and the step its charges come from (ADR-345).
         services.AddScoped<OrderPricer>();
+        services.AddScoped<CartPricer>();   // ADR-349
         services.AddSingleton<IPricingStep, BuiltInPricing>();
         services.AddScoped<PricedOrderContext>();
 
@@ -459,6 +460,7 @@ line fails `ValidateOnBuild` rather than failing silently.
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3
         services.AddScoped<IOrderRepository, OrderRepository>();             // §5.6
         services.AddScoped<ICartRepository, CartRepository>();               // ADR-349
+        services.AddScoped<IVisitorCartRepository, VisitorCartRepository>(); // ADR-350
         services.AddScoped<ICartReader, SqlCartReader>();                    // §6.5
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
         services.AddScoped<IOrderPersonalDataStore, SqlOrderPersonalDataStore>();               // §11.7
@@ -554,7 +556,7 @@ line fails `ValidateOnBuild` rather than failing silently.
             .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderAmendmentOptions>>().Value);
 
-        // How long a cart nobody changes is kept (ADR-349).
+        // How long a cart nobody changes is kept (ADR-349, ADR-350).
         services
             .AddOptions<CartOptions>()
             .Bind(configuration.GetSection(CartOptions.SectionName))
@@ -562,6 +564,10 @@ line fails `ValidateOnBuild` rather than failing silently.
                 o => o.AbandonedAfter > TimeSpan.Zero,
                 $"{CartOptions.SectionName}:{nameof(CartOptions.AbandonedAfter)} must be above zero, or no cart " +
                 "would outlast the pass that reads it.")
+            .Validate(
+                o => o.VisitorAbandonedAfter > TimeSpan.Zero,
+                $"{CartOptions.SectionName}:{nameof(CartOptions.VisitorAbandonedAfter)} must be above zero, or no " +
+                "visitor's cart would outlast the pass that reads it.")
             .ValidateOnStart();
 
         // ADR-337's table of tax rates, none unless set, handed over the same way.
@@ -699,6 +705,7 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
 
         app.MapOrderEndpoints();          // §11.4 — the group fails closed
         app.MapCartEndpoints();           // ADR-349
+        app.MapVisitorCartEndpoints();    // ADR-350, anonymous: the caller's proof is the cart's token
         app.MapPackingEndpoints();        // ADR-330, behind orders:fulfil
 
         // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class, and
@@ -928,7 +935,9 @@ own.
 
 Ordering's queries in `src/` are `QuoteOrderQuery`
 ([E.4.3](#e43-placeorder-and-where-its-prices-come-from)), `GetCartQuery`
-([E.6.17](#e617-the-cart)), `GetDeliveryAddressQuery`, `GetSagaStateQuery`,
+([E.6.17](#e617-the-cart)), `GetVisitorCartQuery`
+([E.6.18](#e618-the-visitors-cart)), `GetDeliveryAddressQuery`,
+`GetSagaStateQuery`,
 `GetOrdersQuery`, the staff order list
 ([E.6.15](#e615-the-staff-order-list)), and `GetPackingQueueQuery` and
 `GetPackingOrderQuery`, which read `ordering.Orders` itself because a claim
@@ -1354,6 +1363,8 @@ routes, by cluster and policy:
 | `catalog-own` | `catalog` | `authenticated` | `GET /api/v1/catalog/products/mine/{**catch-all}` |
 | `ordering` | `ordering` | `authenticated` | `/api/v1/orders/{**catch-all}` |
 | `ordering-cart` | `ordering` | `authenticated` | `/api/v1/cart/{**catch-all}` |
+| `ordering-visitor-cart` | `ordering` | `anonymous` | `GET`, `PUT` and `DELETE` on `/api/v1/visitor-cart/{**catch-all}` |
+| `ordering-visitor-cart-open` | `ordering` | `anonymous`, under the limiter `visitor-cart` | `POST /api/v1/visitor-cart` |
 | `ordering-packing` | `ordering` | `orders:fulfil` | `/api/v1/packing/{**catch-all}` |
 | `inventory-admin` | `inventory` | `inventory:admin` | `/api/v1/inventory/{**catch-all}` |
 | `payments-admin` | `payments` | `payments:admin` | `GET /api/v1/payments/{**catch-all}` |
@@ -2372,8 +2383,10 @@ for `orders:write`. The cart is the principal's, and no request names another's.
 | `DELETE /lines/{productId}` | Takes the product out |
 | `PUT /terms` | Replaces `currency`, `codes` and `destination` whole; codes or a destination left out are cleared |
 | `DELETE /` | Empties the cart |
+| `POST /merge` | Folds in the cart the caller filled before they signed in ([E.6.18](#e618-the-visitors-cart)) |
 
-**Every one answers 200 with the whole cart**, a customer who has none included.
+**Every one answers 200 with the whole cart**, a customer who has none included;
+the merge answers it beside what was left out.
 Each change sets what it names, so one whose reply was lost is sent again, and a
 repeat moves no version. The answer holds:
 
@@ -2420,6 +2433,59 @@ another quantity. The client reads the cart again, shows it, and asks once more.
 **A cart is deleted** once nobody has changed it for
 `Ordering:Cart:AbandonedAfter`, and by the customer's erasure
 ([E.6.9](#e69-personal-data-erasure)).
+
+### E.6.18 The visitor's cart
+
+[ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)
+decides that a caller who has not signed in has a cart too, how it is named and
+what becomes of it at sign-in. What follows is the wire contract. Where it says
+nothing, [E.6.17](#e617-the-cart) holds: the view, its fields, the bounds of a
+change and the codes are the same.
+
+| | Path |
+|---|---|
+| Client calls | `/api/v1/visitor-cart` |
+| Gateway matches | `/api/v1/visitor-cart/{**catch-all}`, and the bare path for `POST` |
+| Service receives | `/v1/visitor-cart` |
+
+| Request | Does |
+|---|---|
+| `POST /` | Opens a cart with its first product, `productId`, `quantity` and `currency`, and answers `token` and `cart` |
+| `GET /` | Answers the cart as it stands |
+| `PUT /lines/{productId}` | As E.6.17's |
+| `DELETE /lines/{productId}` | As E.6.17's |
+| `PUT /terms` | As E.6.17's |
+| `DELETE /` | Empties the cart, whose token still names it |
+
+**The token is answered once, and the client sends it on every other request**
+in the header `X-Visitor-Cart`. It opens the cart to whoever holds it, so a
+client keeps it as it would a session. No path, log or table of the platform
+holds it.
+
+**A token that names no cart is answered as no token is.** A `GET` or a
+`DELETE` answers 200 with an empty cart, at version zero. A `PUT` answers a 404
+with the code `cart.not_found`, and the client opens another cart. One reason
+is that the cart was merged; another is that nobody had changed it for
+`Ordering:Cart:VisitorAbandonedAfter`.
+
+**A `POST` whose answer was lost is sent again** and opens a second cart. The
+first has no token anybody holds, and its window deletes it. Past
+`GatewayRateLimitOptions.VisitorCartPermitLimit` openings in a window, an
+address is answered [§10.3](10-api-gateway.md)'s 429.
+
+**An order is placed by a customer**, so no order names a visitor's version.
+At sign-in the client calls `POST /api/v1/cart/merge`, with no body, the
+customer's own credential and the visitor's token in the header. It answers 200
+with:
+
+| Field | Holds |
+|---|---|
+| `cart` | The customer's cart as E.6.17 answers it, with the visitor's folded in |
+| `productsLeftOut` | The ids of the visitor's products the cart had no room for |
+| `codesLeftOut` | The visitor's codes past the number an order may carry |
+
+The client then forgets the token. A merge sent again, or with a token that
+names no cart, answers the customer's cart unchanged with nothing left out.
 
 ## E.7 §12: the test strategy
 
@@ -3037,7 +3103,7 @@ rates, `Ordering:Pricing` what delivery costs, how a tip is taxed and who prices
 what stands beside the goods,
 `Ordering:Fulfilment` the packing step and its claim,
 `Ordering:Amendment` the consent window, `Ordering:Cart` how long an abandoned
-cart is kept and `Saga` §9.6's waits, and
+cart of each kind is kept and `Saga` §9.6's waits, and
 `Fulfilment` (Shipping) and `Delivery` (Notifications) each hold the give-up age
 of
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md).
@@ -3087,7 +3153,7 @@ a required one.
 | `Ordering__Fulfilment__PackingStep` | Config | no chart renders it | — **Ordering only**; whether a confirmed order waits in `Confirmed` for `MarkOrderPacked`, off by default in `OrderFulfilmentOptions` ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)) |
 | `Ordering__Fulfilment__ClaimTimeout` | Config | no chart renders it | — **Ordering only**; how long a packer's claim lasts ([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)), defaulting in `OrderFulfilmentOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__Amendment__ConsentTimeout` | Config | no chart renders it | — **Ordering only**; how long a customer has to answer a proposed amendment ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)), defaulting in `OrderAmendmentOptions`, and the host refuses to start on one that is not above zero |
-| `Ordering__Cart__AbandonedAfter` | Config | no chart renders it | — **Ordering only**; how long a cart is kept after its last change ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)), defaulting in `CartOptions`, and the host refuses to start on one that is not above zero |
+| `Ordering__Cart__AbandonedAfter`, `__VisitorAbandonedAfter` | Config | no chart renders it | — **Ordering only**; how long a customer's cart and a visitor's are kept after their last change ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md), [ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), defaulting in `CartOptions`, and the host refuses to start on one that is not above zero |
 | `Saga__StockTimeoutDelay`, `__PaymentTimeoutDelay`, `__ConfirmationTimeoutDelay`, `__ReleaseTimeoutDelay`, `__DespatchTimeoutDelay` | Config | no chart renders it | — **Ordering only**; §9.6's waits, defaulting in `OrderFulfilmentTimeouts`, and the host refuses to start on one outside its bounds ([ADR-128](adr/ADR-128-the-sagas-five-timeout-delays-are-options-bound-from-configuration-1072.md)) |
 | `CarrierPacing__*` | Config | no chart renders it | — **Shipping's worker only**; the pace of the loops that wait on the carrier, defaulting in `CarrierPacingOptions` and set by the stress run's override alone, and the host refuses to start on a lease a pass can outlive ([ADR-157](adr/ADR-157-the-gateways-budgets-and-the-workers-third-party-pacing-are-options-only-a-stress-override-raises-1488.md)) |
 | `SendPacing__*` | Config | no chart renders it | — **Notifications' worker only**; the pace of the send, push and SMS status loops, defaulting in `SendPacingOptions`, on the terms of the row above |

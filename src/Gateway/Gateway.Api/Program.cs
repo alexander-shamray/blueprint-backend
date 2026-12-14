@@ -78,6 +78,18 @@ public partial class Program
                         QueueLimit = Budgets(context).AnonymousQueueLimit
                     }));
 
+            // The same window on its own count, since a cart opened is a row kept for days (ADR-350).
+            options.AddPolicy(
+                GatewayRateLimiterPolicies.VisitorCart,
+                context => RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: RateLimitPartitionKey.ForAddress(context.Connection.RemoteIpAddress),
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = Budgets(context).VisitorCartPermitLimit,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+
             // The address fallback is for an anonymous caller on an authenticated route, not cover for pipeline order.
             options.AddPolicy(
                 GatewayRateLimiterPolicies.Authenticated,

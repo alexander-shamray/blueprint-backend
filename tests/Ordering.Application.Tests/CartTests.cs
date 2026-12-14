@@ -5,9 +5,17 @@ using Common.TestSupport;
 using Ordering.Application.Carts;
 using Ordering.Application.Carts.EmptyCart;
 using Ordering.Application.Carts.GetCart;
+using Ordering.Application.Carts.MergeVisitorCart;
 using Ordering.Application.Carts.RemoveCartLine;
 using Ordering.Application.Carts.SetCartLine;
 using Ordering.Application.Carts.SetCartTerms;
+using Ordering.Application.Carts.Visitors;
+using Ordering.Application.Carts.Visitors.EmptyVisitorCart;
+using Ordering.Application.Carts.Visitors.GetVisitorCart;
+using Ordering.Application.Carts.Visitors.OpenVisitorCart;
+using Ordering.Application.Carts.Visitors.RemoveVisitorCartLine;
+using Ordering.Application.Carts.Visitors.SetVisitorCartLine;
+using Ordering.Application.Carts.Visitors.SetVisitorCartTerms;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.PlaceOrder;
 using Ordering.Application.Orders.Pricing;
@@ -161,6 +169,126 @@ public class CartTests
     }
 
     [Fact]
+    public void A_token_is_256_random_bits_and_its_key_is_found_again_from_it_alone()
+    {
+        string token = VisitorToken.Mint();
+
+        token.ShouldMatch("^[A-Za-z0-9_-]{43}$");
+        VisitorToken.Mint().ShouldNotBe(token);
+        VisitorToken.KeyOf(token).ShouldBe(VisitorToken.KeyOf(token));
+        VisitorToken.KeyOf(token).ShouldNotBe(VisitorToken.KeyOf(token + "A"));
+        VisitorToken.KeyOf("abc").Hash.ShouldBe("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD");
+    }
+
+    [Fact]
+    public async Task A_visitors_cart_is_priced_for_nobody_even_where_the_caller_is_a_customer()
+    {
+        Step step = new();
+        _step = step;
+        string token = (await OpenAsync(Lamp, 2m)).Value;
+
+        CartView view = await VisitorViewAsync(token);
+
+        view.Quote.ShouldNotBeNull().Total.ShouldBe(60m);
+        step.Asked.ShouldHaveSingleItem().Customer.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_visitors_cart_changes_as_a_customers_does_under_its_own_token()
+    {
+        string token = (await OpenAsync(Cheese, 1m)).Value;
+        VisitorCartKey key = VisitorToken.KeyOf(token);
+
+        await VisitorSetAsync(key, Lamp, 1m);
+        await new RemoveVisitorCartLineHandler(_carts, TimeProvider.System)
+            .HandleAsync(new RemoveVisitorCartLineCommand(key, Cheese), Ct);
+        await new SetVisitorCartTermsHandler(_carts, TimeProvider.System)
+            .HandleAsync(new SetVisitorCartTermsCommand(key, "EUR", ["SPRING"], null), Ct);
+
+        CartView view = await VisitorViewAsync(token);
+        view.Version.ShouldBe(4);
+        view.Lines.ShouldHaveSingleItem().ProductId.ShouldBe(Lamp);
+        view.Codes.ShouldBe(["SPRING"]);
+
+        await new EmptyVisitorCartHandler(_carts, TimeProvider.System)
+            .HandleAsync(new EmptyVisitorCartCommand(key), Ct);
+        (await VisitorViewAsync(token)).Version.ShouldBe(5);
+        _erasures.Locked.ShouldBeEmpty("no customer's lock is anybody's to take for a visitor");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("no-such-token")]
+    public async Task An_unknown_token_and_none_at_all_are_answered_alike_and_open_no_cart(string? token)
+    {
+        VisitorCartKey? key = token is null ? null : VisitorToken.KeyOf(token);
+
+        (await VisitorSetAsync(key, Lamp, 1m)).Error.Code.ShouldBe("cart.not_found");
+        (await new SetVisitorCartTermsHandler(_carts, TimeProvider.System)
+            .HandleAsync(new SetVisitorCartTermsCommand(key, "EUR", null, null), Ct)).Error.Code
+            .ShouldBe("cart.not_found");
+        (await new RemoveVisitorCartLineHandler(_carts, TimeProvider.System)
+            .HandleAsync(new RemoveVisitorCartLineCommand(key, Lamp), Ct)).IsSuccess.ShouldBeTrue();
+        (await new EmptyVisitorCartHandler(_carts, TimeProvider.System)
+            .HandleAsync(new EmptyVisitorCartCommand(key), Ct)).IsSuccess.ShouldBeTrue();
+        CartView view = await new GetVisitorCartHandler(_carts, View()).HandleAsync(new GetVisitorCartQuery(key), Ct);
+
+        view.Version.ShouldBe(0);
+        view.Lines.ShouldBeEmpty();
+        _carts.Visitors.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_merge_folds_the_visitors_cart_in_under_the_customers_lock_and_a_repeat_changes_nothing()
+    {
+        await SetAsync(Cheese, 1.5m);
+        string token = (await OpenAsync(Cheese, 1m)).Value;
+        await VisitorSetAsync(VisitorToken.KeyOf(token), Lamp, 1m);
+        _erasures.Locked.Clear();
+
+        CartLeftOut left = (await MergeAsync(token)).Value;
+
+        left.Products.ShouldBeEmpty();
+        Cart cart = _carts.Held.ShouldNotBeNull();
+        cart.Lines.ShouldBe([new CartLine(new ProductId(Cheese), 1.5m), new CartLine(new ProductId(Lamp), 1m)]);
+        _carts.Visitors.ShouldBeEmpty("its token names nothing from here on");
+        long version = cart.Version;
+
+        (await MergeAsync(token)).IsSuccess.ShouldBeTrue();
+        (await MergeAsync(null)).IsSuccess.ShouldBeTrue();
+
+        cart.Version.ShouldBe(version);
+        _erasures.Locked.ShouldBe([Customer.Id, Customer.Id, Customer.Id]);
+    }
+
+    [Fact]
+    public async Task A_customer_with_no_cart_is_given_the_visitors_and_one_with_no_visitors_is_given_none()
+    {
+        await MergeAsync("no-such-token");
+        _carts.Held.ShouldBeNull();
+        string token = (await OpenAsync(Lamp, 2m)).Value;
+
+        await MergeAsync(token);
+
+        Cart cart = _carts.Held.ShouldNotBeNull();
+        cart.CustomerId.ShouldBe(new CustomerId(Customer.Id));
+        cart.Currency.ShouldBe("EUR");
+        cart.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(2m);
+    }
+
+    [Fact]
+    public async Task A_full_cart_names_the_products_a_merge_left_out()
+    {
+        for (int i = 0; i < OrderLimits.MaxLines; i++)
+            await SetAsync(Guid.CreateVersion7(), 1m);
+
+        CartLeftOut left = (await MergeAsync((await OpenAsync(Lamp, 1m)).Value)).Value;
+
+        left.Products.ShouldBe([new ProductId(Lamp)]);
+        _carts.Held.ShouldNotBeNull().Lines.Count.ShouldBe(OrderLimits.MaxLines);
+    }
+
+    [Fact]
     public async Task A_customer_with_no_cart_and_a_subject_that_is_no_guid_are_shown_an_empty_one()
     {
         (await ViewAsync()).Version.ShouldBe(0);
@@ -267,6 +395,19 @@ public class CartTests
     }
 
     [Fact]
+    public void A_visitors_change_is_held_to_the_same_bounds()
+    {
+        new OpenVisitorCartValidator().Validate(new OpenVisitorCartCommand(Lamp, 0m, "EUR")).IsValid.ShouldBeFalse();
+        new OpenVisitorCartValidator().Validate(new OpenVisitorCartCommand(Lamp, 1m, "EUR")).IsValid.ShouldBeTrue();
+        new SetVisitorCartLineValidator()
+            .Validate(new SetVisitorCartLineCommand(null, Lamp, 1m, "EURO"))
+            .IsValid.ShouldBeFalse();
+        new SetVisitorCartTermsValidator()
+            .Validate(new SetVisitorCartTermsCommand(null, "EUR", ["two\nlines"], null))
+            .IsValid.ShouldBeFalse();
+    }
+
+    [Fact]
     public void A_change_is_refused_for_what_no_order_could_hold()
     {
         SetCartLineValidator line = new();
@@ -298,9 +439,26 @@ public class CartTests
     private Task<Result> TermsAsync(SetCartTermsCommand command) =>
         new SetCartTermsHandler(_carts, _erasures, Customer, TimeProvider.System).HandleAsync(command, Ct);
 
+    private Task<Result<string>> OpenAsync(Guid product, decimal quantity) =>
+        new OpenVisitorCartHandler(_carts, TimeProvider.System)
+            .HandleAsync(new OpenVisitorCartCommand(product, quantity, "EUR"), Ct);
+
+    private Task<Result> VisitorSetAsync(VisitorCartKey? key, Guid product, decimal quantity) =>
+        new SetVisitorCartLineHandler(_carts, TimeProvider.System)
+            .HandleAsync(new SetVisitorCartLineCommand(key, product, quantity, "EUR"), Ct);
+
+    private Task<CartView> VisitorViewAsync(string token) =>
+        new GetVisitorCartHandler(_carts, View())
+            .HandleAsync(new GetVisitorCartQuery(VisitorToken.KeyOf(token)), Ct);
+
+    private Task<Result<CartLeftOut>> MergeAsync(string? token) =>
+        new MergeVisitorCartHandler(_carts, _carts, _erasures, Customer, TimeProvider.System)
+            .HandleAsync(new MergeVisitorCartCommand(token is null ? null : VisitorToken.KeyOf(token)), Ct);
+
     private Task<CartView> ViewAsync(ICurrentUser? caller = null) =>
-        new GetCartHandler(_carts, new Prices(_prices), Pricer(), caller ?? Customer, TimeProvider.System)
-            .HandleAsync(new GetCartQuery(), Ct);
+        new GetCartHandler(_carts, View(), caller ?? Customer).HandleAsync(new GetCartQuery(), Ct);
+
+    private CartPricer View() => new(new Prices(_prices), Pricer(), TimeProvider.System);
 
     private OrderPricer Pricer() =>
         new(new Prices(_prices), _step ?? new BuiltInPricing(_pricing), Customer, new TaxOptions(), _pricing);
@@ -325,20 +483,35 @@ public class CartTests
             .HandleAsync(command, () => handler.HandleAsync(command, Ct), Ct);
     }
 
-    /// <summary>One customer's cart, written through one port and read through the other, as the table is.</summary>
-    private sealed class Carts : ICartRepository, ICartReader
+    /// <summary>One customer's cart and any visitor's, written through the ports and read through another, as the
+    /// tables are.</summary>
+    private sealed class Carts : ICartRepository, IVisitorCartRepository, ICartReader
     {
+        public Dictionary<VisitorCartKey, VisitorCart> Visitors { get; } = [];
+
         public Cart? Held { get; private set; }
 
         Task<Cart?> ICartRepository.GetAsync(CustomerId customer, CancellationToken ct) => Task.FromResult(Held);
 
         Task<CartContents?> ICartReader.GetAsync(CustomerId customer, CancellationToken ct) =>
-            Task.FromResult(
-                Held is null
-                    ? null
-                    : new CartContents(Held.Version, Held.Currency, Held.Lines, Held.Codes, Held.Destination));
+            Task.FromResult(Contents(Held));
+
+        Task<CartContents?> ICartReader.GetAsync(VisitorCartKey visitor, CancellationToken ct) =>
+            Task.FromResult(Contents(Visitors.GetValueOrDefault(visitor)));
+
+        Task<VisitorCart?> IVisitorCartRepository.GetAsync(VisitorCartKey key, CancellationToken ct) =>
+            Task.FromResult(Visitors.GetValueOrDefault(key));
 
         public void Add(Cart cart) => Held = cart;
+
+        public void Add(VisitorCart cart) => Visitors.Add(cart.Key, cart);
+
+        public void Remove(VisitorCart cart) => Visitors.Remove(cart.Key);
+
+        private static CartContents? Contents(CartState? cart) =>
+            cart is null
+                ? null
+                : new CartContents(cart.Version, cart.Currency, cart.Lines, cart.Codes, cart.Destination);
     }
 
     private sealed class Step : IPricingStep

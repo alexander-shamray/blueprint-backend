@@ -648,8 +648,8 @@ authorization metadata, so authorization applies exactly where somebody wrote
 `RequireAuthorization()` and nowhere else — no compiler error, no
 `ValidateOnBuild` failure, no startup warning, and no test that would notice.
 The endpoint is then reachable from the internet rather than merely from
-inside the cluster, since [§10.2](10-api-gateway.md)'s public route is GET-only
-across a whole namespace.
+inside the cluster, since one of [§10.2](10-api-gateway.md)'s public routes is a
+GET across a whole namespace.
 
 `AddCommonWebDefaults` therefore sets a fallback
 ([§13.2](13-observability.md),

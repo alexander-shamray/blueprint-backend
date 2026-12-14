@@ -883,8 +883,10 @@ persistence concerns everywhere and makes the aggregate boundary unenforceable.
 against read models (section 6.5). Repositories exist only to load aggregates
 for the purpose of changing them. A record that is no aggregate root may have
 one all the same where a command loads it whole to change it, as the reference
-domain's cart has, which the order placed from it changes in its own transaction
-([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)).
+domain's carts have. An order changes the customer's in its own transaction
+([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)),
+and a merge changes that one and deletes the visitor's in another
+([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)).
 
 ## 5.7 Anti-patterns
 

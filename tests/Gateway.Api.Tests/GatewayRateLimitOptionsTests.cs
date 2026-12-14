@@ -23,6 +23,7 @@ public sealed partial class GatewayRateLimitOptionsTests(StubDestination stub) :
 
         budgets.AnonymousPermitLimit.ShouldBe(100);
         budgets.AnonymousQueueLimit.ShouldBe(0);
+        budgets.VisitorCartPermitLimit.ShouldBe(10);
         budgets.AuthenticatedTokenLimit.ShouldBe(300);
         budgets.AuthenticatedTokensPerPeriod.ShouldBe(300);
         budgets.AuthenticatedQueueLimit.ShouldBe(10);
@@ -34,6 +35,7 @@ public sealed partial class GatewayRateLimitOptionsTests(StubDestination stub) :
     public void A_budget_the_limiter_would_refuse_is_refused_here_first()
     {
         Validate(new GatewayRateLimitOptions { AnonymousPermitLimit = 0 }).Failed.ShouldBeTrue();
+        Validate(new GatewayRateLimitOptions { VisitorCartPermitLimit = 0 }).Failed.ShouldBeTrue();
         Validate(new GatewayRateLimitOptions { AuthenticatedTokenLimit = 0 }).Failed.ShouldBeTrue();
         Validate(new GatewayRateLimitOptions { AuthenticatedTokensPerPeriod = 0 }).Failed.ShouldBeTrue();
         Validate(new GatewayRateLimitOptions { AnonymousQueueLimit = -1 }).Failed.ShouldBeTrue();
@@ -92,6 +94,7 @@ public sealed partial class GatewayRateLimitOptionsTests(StubDestination stub) :
 
         Validate(stress).Succeeded.ShouldBeTrue();
         stress.AnonymousPermitLimit.ShouldBeGreaterThan(platform.AnonymousPermitLimit);
+        stress.VisitorCartPermitLimit.ShouldBeGreaterThan(platform.VisitorCartPermitLimit);
         stress.AuthenticatedTokenLimit.ShouldBeGreaterThan(platform.AuthenticatedTokenLimit);
         stress.AuthenticatedTokensPerPeriod.ShouldBeGreaterThan(platform.AuthenticatedTokensPerPeriod);
     }

@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3
         services.AddScoped<IOrderRepository, OrderRepository>();             // §5.6
         services.AddScoped<ICartRepository, CartRepository>();               // ADR-349
+        services.AddScoped<IVisitorCartRepository, VisitorCartRepository>(); // ADR-350
         services.AddScoped<ICartReader, SqlCartReader>();                    // §6.5
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
         services.AddScoped<IOrderPersonalDataStore, SqlOrderPersonalDataStore>();               // §11.7
@@ -149,7 +150,7 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderAmendmentOptions>>().Value);
 
-        // How long a cart nobody changes is kept (ADR-349).
+        // How long a cart nobody changes is kept (ADR-349, ADR-350).
         services
             .AddOptions<CartOptions>()
             .Bind(configuration.GetSection(CartOptions.SectionName))
@@ -157,6 +158,10 @@ public static class DependencyInjection
                 o => o.AbandonedAfter > TimeSpan.Zero,
                 $"{CartOptions.SectionName}:{nameof(CartOptions.AbandonedAfter)} must be above zero, or no cart " +
                 "would outlast the pass that reads it.")
+            .Validate(
+                o => o.VisitorAbandonedAfter > TimeSpan.Zero,
+                $"{CartOptions.SectionName}:{nameof(CartOptions.VisitorAbandonedAfter)} must be above zero, or no " +
+                "visitor's cart would outlast the pass that reads it.")
             .ValidateOnStart();
 
         // ADR-337's table of tax rates, none unless set, handed over the same way.

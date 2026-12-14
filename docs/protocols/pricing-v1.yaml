@@ -117,7 +117,8 @@ components:
           format: uuid
           description: >
             The customer's id, the same on every request of theirs. Null for a
-            caller who is no customer, whose quote becomes no order.
+            caller who is no customer, whose quote becomes no order, and for a
+            cart that is not yet a customer's, whoever looks at it.
         currency:
           type: string
           pattern: "^[A-Z]{3}$"
