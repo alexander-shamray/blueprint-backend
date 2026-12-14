@@ -3,6 +3,7 @@ using Common.Application;
 using Common.Contracts.Catalog.V1;
 using Common.Domain;
 using Dapper;
+using Ordering.Domain.Common;
 
 namespace Ordering.Infrastructure.Projections;
 
@@ -111,17 +112,21 @@ public sealed class ProductPriceProjection(IDbConnectionFactory connections)
         COMMIT;
         """;
 
-    /// <summary>The product's unit, step and tolerance, written once, as publication fixes them (ADR-311).</summary>
+    /// <summary>The product's unit, step, tolerance and tax category, written once, as publication fixes them
+    /// (ADR-311, ADR-337).</summary>
     private const string UnitSql =
         """
-        -- Insert only: every copy of the event carries the same three, so a
-        -- redelivery or a republish has nothing to change.
+        -- Every copy of the event carries the same values, so a redelivery or
+        -- a republish has nothing to change but a category the row was written
+        -- without, by a release older than the column.
         MERGE ordering.ProductUnits WITH (HOLDLOCK) AS target
         USING (SELECT ProductId = @ProductId) AS source
             ON target.ProductId = source.ProductId
         WHEN NOT MATCHED THEN
-            INSERT (ProductId, Unit, QuantityStep, QuantityTolerance)
-            VALUES (@ProductId, @Unit, @QuantityStep, @QuantityTolerance);
+            INSERT (ProductId, Unit, QuantityStep, QuantityTolerance, TaxCategory)
+            VALUES (@ProductId, @Unit, @QuantityStep, @QuantityTolerance, @TaxCategory)
+        WHEN MATCHED AND target.TaxCategory IS NULL AND @TaxCategory IS NOT NULL THEN
+            UPDATE SET TaxCategory = @TaxCategory;
         """;
 
     /// <summary>§6.6's suspended mark: the newest of the two events wins, and no price moves it (ADR-291).</summary>
@@ -167,7 +172,8 @@ public sealed class ProductPriceProjection(IDbConnectionFactory connections)
                 integrationEvent.ProductId,
                 Unit = unit,
                 QuantityStep = step,
-                QuantityTolerance = tolerance
+                QuantityTolerance = tolerance,
+                TaxCategory = TaxCategoryOf(integrationEvent)
             },
             ct);
 
@@ -178,6 +184,11 @@ public sealed class ProductPriceProjection(IDbConnectionFactory connections)
             integrationEvent.OccurredAt,
             ct);
     }
+
+    /// <summary>One no table could name is none: the default category prices it, where refusing the event would
+    /// make the product unorderable (ADR-337).</summary>
+    private static string? TaxCategoryOf(ProductPublished integrationEvent) =>
+        integrationEvent.TaxCategory is { } category && TaxRate.IsCategory(category) ? category : null;
 
     public Task HandleAsync(PriceChanged integrationEvent, CancellationToken ct) =>
         UpsertAsync(

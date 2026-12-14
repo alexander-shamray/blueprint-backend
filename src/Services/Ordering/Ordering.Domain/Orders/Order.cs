@@ -29,7 +29,19 @@ public sealed class Order : AggregateRoot<OrderId>
 
     public AmendmentProposal? OpenProposal => _proposals.SingleOrDefault(p => p.State is ProposalState.Open);
 
-    public Money Total => _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + line.LineTotal);
+    /// <summary>Whether a line's tax is part of its price, as the deployment's table said when the order was placed
+    /// (ADR-337).</summary>
+    public bool PricesIncludeTax { get; private set; } = true;
+
+    /// <summary>The lines, before any tax added to them.</summary>
+    public Money Subtotal => Sum(line => line.LineTotal);
+
+    /// <summary>Every line's tax, each rounded on its own.</summary>
+    public Money TaxTotal => Sum(line => line.TaxAmount);
+
+    /// <summary>What the order costs. Summed from what the lines store and never a column, which an amendment by a
+    /// replica older than it would leave stale (ADR-337).</summary>
+    public Money Total => Breakdown().Total();
 
     // Null on an order older than the column, placed when every tolerance was zero (ADR-311), so the amount is the
     // sum at each line's bound, which no amendment moves (ADR-319); stored, since lines may follow it (ADR-315).
@@ -39,7 +51,7 @@ public sealed class Order : AggregateRoot<OrderId>
     public Money AuthorisationAmount =>
         _authorisationAmount is { } amount
             ? Money.Of(amount, _currency)
-            : _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + line.UpperAmount);
+            : Sum(line => line.UpperAmount);
 
     private decimal? _heldAmount;
 
@@ -77,7 +89,14 @@ public sealed class Order : AggregateRoot<OrderId>
                 l.UnitPrice,
                 l.Unit,
                 l.OrderedQuantity,
-                l.Replaces))];
+                l.Replaces,
+                l.ProductName,
+                new LineTax(l.Tax.Category, l.Tax.Rate, l.TaxAmount)))];
+
+    private OrderBreakdown Breakdown() => new(Subtotal, TaxTotal, PricesIncludeTax);
+
+    private Money Sum(Func<OrderLine, Money> amount) =>
+        _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + amount(line));
 
     private readonly string _currency = null!;
 
@@ -97,11 +116,12 @@ public sealed class Order : AggregateRoot<OrderId>
     public static Order Place(
         CustomerId customerId,
         Address shippingAddress,
-        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice, decimal Tolerance)> items,
+        IEnumerable<OrderItem> items,
         string currency,
         IReadOnlyList<Guid> erasedUnder,
         DateTimeOffset now,
-        SubstitutionPolicy substitution = SubstitutionPolicy.Ask)
+        SubstitutionPolicy substitution = SubstitutionPolicy.Ask,
+        bool pricesIncludeTax = true)
     {
         // Of rather than a bare assignment: the order's currency is what every
         // line is checked against, so an unvalidated one would make AddLine's
@@ -112,17 +132,18 @@ public sealed class Order : AggregateRoot<OrderId>
         var order = new Order(OrderId.New(), customerId, shippingAddress, normalised, now)
         {
             ErasedUnder = [.. erasedUnder.Distinct()],
-            Substitution = substitution
+            Substitution = substitution,
+            PricesIncludeTax = pricesIncludeTax
         };
 
         Dictionary<ProductId, decimal> tolerances = [];
-        foreach (var (product, unit, quantity, unitPrice, tolerance) in items)
+        foreach (OrderItem item in items)
         {
-            if (tolerances.TryGetValue(product, out decimal held) && held != tolerance)
+            if (tolerances.TryGetValue(item.Product, out decimal held) && held != item.Tolerance)
                 throw new DomainException("A product cannot appear twice with different tolerances.");
 
-            tolerances[product] = tolerance;
-            order.AddLine(product, unit, quantity, unitPrice);
+            tolerances[item.Product] = item.Tolerance;
+            order.AddLine(item);
         }
 
         if (order._lines.Count == 0)
@@ -130,10 +151,15 @@ public sealed class Order : AggregateRoot<OrderId>
 
         // From the merged quantity, as the checkout ceiling judges it, and fixed here (ADR-315).
         foreach (OrderLine line in order._lines)
+        {
             line.FixUpperBound(tolerances[line.ProductId]);
+            line.ApplyTax(pricesIncludeTax);
+        }
 
-        order._authorisationAmount =
-            order._lines.Aggregate(Money.Zero(normalised), (sum, line) => sum + line.UpperAmount).Amount;
+        order._authorisationAmount = OrderBreakdown
+            .Of(normalised, pricesIncludeTax, order._lines.Select(l => (l.UpperAmount, l.Tax)))
+            .Total()
+            .Amount;
 
         order.Status = OrderStatus.AwaitingStock;
         // Lines travel with the event: the integration contract needs them so
@@ -147,31 +173,34 @@ public sealed class Order : AggregateRoot<OrderId>
                 order.SnapshotLines(),
                 order.ErasedUnder,
                 now,
-                order.AuthorisationAmount));
+                order.AuthorisationAmount,
+                order.Breakdown()));
 
         return order;
     }
 
-    private void AddLine(ProductId product, string unit, decimal quantity, Money unitPrice)
+    private void AddLine(OrderItem item)
     {
-        EnsureLine(unit, quantity, unitPrice);
+        EnsureLine(item.Unit, item.Quantity, item.UnitPrice);
 
-        OrderLine? existing = _lines.SingleOrDefault(l => l.ProductId == product);
+        OrderLine? existing = _lines.SingleOrDefault(l => l.ProductId == item.Product);
         if (existing is not null)
         {
             // The merge keeps the price already held, so a second line at a
             // different one would silently reprice the first line's quantity
             // as well — a Total no consumer could derive from the request.
-            if (existing.UnitPrice != unitPrice)
+            if (existing.UnitPrice != item.UnitPrice)
                 throw new DomainException("A product cannot appear twice at different prices.");
-            if (existing.Unit != unit)
+            if (existing.Unit != item.Unit)
                 throw new DomainException("A product cannot appear twice in different units.");
+            if (existing.Tax != (item.Tax ?? TaxRate.None))
+                throw new DomainException("A product cannot appear twice at different tax rates.");
 
-            existing.IncreaseQuantity(quantity);
+            existing.IncreaseQuantity(item.Quantity);
         }
         else
         {
-            _lines.Add(OrderLine.For(product, unit, quantity, unitPrice));
+            _lines.Add(OrderLine.For(item));
         }
     }
 
@@ -209,7 +238,7 @@ public sealed class Order : AggregateRoot<OrderId>
         // the mapper has only the event to work from.
         Raise(
             new OrderConfirmedDomainEvent(
-                Id, CustomerId, reference, ShippingAddress, Total, SnapshotLines(), ErasedUnder, now));
+                Id, CustomerId, reference, ShippingAddress, Total, SnapshotLines(), ErasedUnder, now, Breakdown()));
     }
 
     /// <summary>Holds a confirmed order for one packer, who may take it again to keep it (ADR-330).</summary>
@@ -241,7 +270,7 @@ public sealed class Order : AggregateRoot<OrderId>
         EnsureNoOpenProposal();
         Status = OrderStatus.Packed;
         ReleasePacking();
-        Raise(new OrderPackedDomainEvent(Id, Total, SnapshotLines(), ErasedUnder, now, Revision));
+        Raise(new OrderPackedDomainEvent(Id, Total, SnapshotLines(), ErasedUnder, now, Revision, Breakdown()));
     }
 
     /// <summary>Whether the customer has to agree to an amendment first: one that puts a product on the order under
@@ -284,7 +313,9 @@ public sealed class Order : AggregateRoot<OrderId>
         if (Amendments.Contains(amendmentId))
             return;
 
-        (IReadOnlyList<ProposedLine> changes, Money total) = Plan(quantities, added ?? [], consented: true);
+        (IReadOnlyList<ProposedLine> changes, OrderBreakdown breakdown) =
+            Plan(quantities, added ?? [], consented: true);
+        Money total = breakdown.Total();
 
         Amendments = [.. Amendments, amendmentId];
 
@@ -304,7 +335,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 HeldAmount!.Value,
                 SnapshotProposal(changes),
                 proposal.ExpiresAt,
-                now));
+                now,
+                breakdown));
     }
 
     /// <summary>The customer's yes, which applies what they were shown and nothing else (ADR-335).</summary>
@@ -354,9 +386,9 @@ public sealed class Order : AggregateRoot<OrderId>
             throw new DomainException("A proposal is waiting for the customer's answer.");
     }
 
-    /// <summary>The lines an amendment would leave changed and the total it would give, or a refusal.</summary>
+    /// <summary>The lines an amendment would leave changed and what it would come to, or a refusal.</summary>
     /// <param name="consented">Whether the customer is to be asked, so what they would be asked about passes.</param>
-    private (IReadOnlyList<ProposedLine> Changes, Money Total) Plan(
+    private (IReadOnlyList<ProposedLine> Changes, OrderBreakdown Breakdown) Plan(
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
         IReadOnlyList<OrderAddition> added,
         bool consented)
@@ -414,11 +446,15 @@ public sealed class Order : AggregateRoot<OrderId>
         if (held.Distinct().Count() != held.Length)
             throw new DomainException("A product is on one line with a quantity at a time.");
 
-        Money total = added.Aggregate(
-            _lines.Aggregate(Money.Zero(_currency), (sum, l) => sum + l.UnitPrice * next[l.Id]),
-            (sum, a) => sum + a.UnitPrice * a.Quantity);
+        OrderBreakdown breakdown = OrderBreakdown.Of(
+            _currency,
+            PricesIncludeTax,
+            [
+                .. _lines.Select(l => (l.UnitPrice * next[l.Id], l.Tax)),
+                .. added.Select(a => (a.UnitPrice * a.Quantity, a.Tax ?? TaxRate.None))
+            ]);
         // Asking the customer does not lift it: an order has one payment, and it is for this much (ADR-335).
-        if (total.Amount > HeldAmount!.Value.Amount)
+        if (breakdown.Total().Amount > HeldAmount!.Value.Amount)
             throw new DomainException("An amended total is at most the amount held.");
 
         return (
@@ -431,16 +467,20 @@ public sealed class Order : AggregateRoot<OrderId>
                         l.Unit,
                         next[l.Id],
                         l.UnitPrice.Amount,
-                        l.Replaces)),
+                        l.Replaces,
+                        l.ProductName,
+                        l.Tax)),
                 .. added.Select(a => new ProposedLine(
                     OrderLineId.New(),
                     a.Product,
                     a.Unit,
                     a.Quantity,
                     a.UnitPrice.Amount,
-                    a.Replaces))
+                    a.Replaces,
+                    a.ProductName,
+                    a.Tax))
             ],
-            total);
+            breakdown);
     }
 
     private void Apply(IReadOnlyList<ProposedLine> changes, DateTimeOffset now)
@@ -450,14 +490,17 @@ public sealed class Order : AggregateRoot<OrderId>
 
         foreach (ProposedLine change in changes)
         {
-            if (_lines.SingleOrDefault(l => l.Id == change.LineId) is { } line)
-                line.Amend(change.Quantity);
+            OrderLine? line = _lines.SingleOrDefault(l => l.Id == change.LineId);
+            if (line is null)
+                _lines.Add(line = OrderLine.Added(change, Money.Of(change.UnitPrice, _currency)));
             else
-                _lines.Add(OrderLine.Added(change, Money.Of(change.UnitPrice, _currency)));
+                line.Amend(change.Quantity);
+
+            line.ApplyTax(PricesIncludeTax);
         }
 
         Revision++;
-        Raise(new OrderAmendedDomainEvent(Id, Revision, Total, SnapshotLines(), now));
+        Raise(new OrderAmendedDomainEvent(Id, Revision, Total, SnapshotLines(), now, Breakdown()));
     }
 
     /// <summary>Every line as the order would hold it, beside what it holds now.</summary>
@@ -470,7 +513,9 @@ public sealed class Order : AggregateRoot<OrderId>
             l.Quantity,
             changes.SingleOrDefault(c => c.LineId == l.Id)?.Quantity ?? l.Quantity,
             l.UnitPrice,
-            l.Replaces)),
+            l.Replaces,
+            l.ProductName,
+            TaxedAt(l.Tax, l.UnitPrice * (changes.SingleOrDefault(c => c.LineId == l.Id)?.Quantity ?? l.Quantity)))),
         .. changes
             .Where(c => _lines.All(l => l.Id != c.LineId))
             .Select(c => new ProposedLineSnapshot(
@@ -480,8 +525,13 @@ public sealed class Order : AggregateRoot<OrderId>
                 0m,
                 c.Quantity,
                 Money.Of(c.UnitPrice, _currency),
-                c.Replaces))
+                c.Replaces,
+                c.ProductName,
+                TaxedAt(c.Tax ?? TaxRate.None, Money.Of(c.UnitPrice, _currency) * c.Quantity)))
     ];
+
+    private LineTax TaxedAt(TaxRate tax, Money amount) =>
+        new(tax.Category, tax.Rate, tax.On(amount, PricesIncludeTax));
 
     private void EnsureSubstitutionAllowed(bool consented)
     {

@@ -3,6 +3,7 @@ using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Ordering.Application;
+using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 
 namespace Ordering.Infrastructure.Persistence;
@@ -66,6 +67,26 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
                     .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale);
                 price.Property(m => m.Currency).HasColumnName("UnitPriceCurrency").HasMaxLength(3);
             });
+
+        // Nullable or defaulted, so a line older than the columns, or one the release beside this inserts, bears no
+        // tax and may have no name (ADR-337).
+        builder.Property(l => l.ProductName).HasMaxLength(Persistence.ProductName.MaxLength);
+        builder
+            .Property<string?>("_taxCategory")
+            .HasColumnName("TaxCategory")
+            .HasMaxLength(TaxRate.CategoryMaxLength);
+        builder
+            .Property<decimal>("_taxRate")
+            .HasColumnName("TaxRate")
+            .HasPrecision(TaxRate.DecimalPlaces + 1, TaxRate.DecimalPlaces)
+            .HasDefaultValue(0m);
+        builder
+            .Property<decimal>("_taxAmount")
+            .HasColumnName("TaxAmount")
+            .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale)
+            .HasDefaultValue(0m);
+        builder.Ignore(l => l.Tax);
+        builder.Ignore(l => l.TaxAmount);
 
         // Derived on read, not stored.
         builder.Ignore(l => l.LineTotal);

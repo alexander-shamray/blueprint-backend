@@ -509,8 +509,8 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
                 "FR",
                 DeliveryDetails.Of(null, null, null, "1234#", "Ring twice", false, null, null)),
             [
-                (apples, "KGM", 2m, Money.Of(4m, "EUR"), 0.1m),
-                (ProductId.New(), UnitsOfMeasure.Piece, 3m, Money.Of(2.50m, "EUR"), 0m)
+                new(apples, "KGM", 2m, Money.Of(4m, "EUR"), 0.1m),
+                new(ProductId.New(), UnitsOfMeasure.Piece, 3m, Money.Of(2.50m, "EUR"), 0m)
             ],
             "EUR",
             [],

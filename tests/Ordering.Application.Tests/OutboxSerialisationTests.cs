@@ -168,6 +168,8 @@ public class OutboxSerialisationTests
         private static readonly CustomerId Customer = new(Guid.CreateVersion7());
         private static readonly Money Total = Money.Of(19.99m, "EUR");
 
+        private static readonly LineTax Tax = new("standard", 0.2m, Money.Of(4.50m, "EUR"));
+
         private static readonly IReadOnlyList<OrderLineSnapshot> Lines =
             [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 2.5m, Money.Of(9.995m, "EUR"))];
 
@@ -181,13 +183,17 @@ public class OutboxSerialisationTests
                 Money.Of(9.995m, "EUR"),
                 "KGM",
                 2.5m,
-                OrderLineId.New())
+                OrderLineId.New(),
+                "Apples",
+                Tax)
         ];
+
+        private static readonly OrderBreakdown Breakdown = new(Total, Tax.Amount, PricesIncludeTax: false);
 
         private static readonly Dictionary<Type, object> Samples = new()
         {
             [typeof(OrderPlacedDomainEvent)] =
-                new OrderPlacedDomainEvent(Order, Customer, Total, Lines, [], Raised),
+                new OrderPlacedDomainEvent(Order, Customer, Total, Lines, [], Raised, Total, Breakdown),
             [typeof(OrderStockConfirmedDomainEvent)] =
                 new OrderStockConfirmedDomainEvent(Order, Total, Raised),
             [typeof(OrderConfirmedDomainEvent)] = new OrderConfirmedDomainEvent(
@@ -204,10 +210,12 @@ public class OutboxSerialisationTests
                 Total,
                 Lines,
                 [],
-                Raised),
+                Raised,
+                Breakdown),
             [typeof(OrderPackedDomainEvent)] =
-                new OrderPackedDomainEvent(Order, Total, Amended, [Guid.CreateVersion7()], Raised, 2),
-            [typeof(OrderAmendedDomainEvent)] = new OrderAmendedDomainEvent(Order, 2, Total, Amended, Raised),
+                new OrderPackedDomainEvent(Order, Total, Amended, [Guid.CreateVersion7()], Raised, 2, Breakdown),
+            [typeof(OrderAmendedDomainEvent)] =
+                new OrderAmendedDomainEvent(Order, 2, Total, Amended, Raised, Breakdown),
             [typeof(OrderAmendmentProposedDomainEvent)] = new OrderAmendmentProposedDomainEvent(
                 Order,
                 new ProposalId(Guid.CreateVersion7()),
@@ -221,10 +229,13 @@ public class OutboxSerialisationTests
                         2.5m,
                         2.25m,
                         Money.Of(9.995m, "EUR"),
-                        OrderLineId.New())
+                        OrderLineId.New(),
+                        "Apples",
+                        Tax)
                 ],
                 Raised.AddMinutes(5),
-                Raised),
+                Raised,
+                Breakdown),
             [typeof(OrderAmendmentAcceptedDomainEvent)] = new OrderAmendmentAcceptedDomainEvent(
                 Order,
                 new ProposalId(Guid.CreateVersion7()),

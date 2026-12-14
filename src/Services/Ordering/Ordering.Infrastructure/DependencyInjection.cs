@@ -142,6 +142,14 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderAmendmentOptions>>().Value);
 
+        // ADR-337's table of tax rates, none unless set, handed over the same way.
+        services
+            .AddOptions<OrderingJurisdictionOptions>()
+            .Bind(configuration.GetSection(OrderingJurisdictionOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<OrderingJurisdictionOptions>, OrderingJurisdictionValidator>();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderingJurisdictionOptions>>().Value.Tax);
+
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 

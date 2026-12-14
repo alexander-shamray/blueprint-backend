@@ -16,6 +16,21 @@ public sealed class OrderLine : Entity<OrderLineId>
     public decimal Quantity { get; private set; }
     public Money UnitPrice { get; private set; }
 
+    /// <summary>The name the product had when the line was priced; null where none had reached Ordering.</summary>
+    public string? ProductName { get; private set; }
+
+    private string? _taxCategory;
+
+    private decimal _taxRate;
+
+    /// <summary>Fixed when the line was priced, so a table changed since moves no order (ADR-337).</summary>
+    public TaxRate Tax => TaxRate.Of(_taxCategory, _taxRate);
+
+    private decimal _taxAmount;
+
+    /// <summary>The tax on <see cref="LineTotal"/>, part of it or beside it as the order's prices say.</summary>
+    public Money TaxAmount => Money.Of(_taxAmount, UnitPrice.Currency);
+
     // Null until the first amendment, which writes it: until then the line holds what was ordered (ADR-319).
     private decimal? _orderedQuantity;
 
@@ -46,23 +61,33 @@ public sealed class OrderLine : Entity<OrderLineId>
     // EF Core materialisation only (§5.4).
     private OrderLine() { }
 
-    private OrderLine(OrderLineId id, ProductId productId, string unit, decimal quantity, Money unitPrice)
+    private OrderLine(
+        OrderLineId id,
+        ProductId productId,
+        string unit,
+        decimal quantity,
+        Money unitPrice,
+        string? productName,
+        TaxRate? tax)
     {
         Id = id;
         ProductId = productId;
         Unit = unit;
         Quantity = quantity;
         UnitPrice = unitPrice;
+        ProductName = productName;
+        _taxCategory = tax?.Category;
+        _taxRate = tax?.Rate ?? 0m;
     }
 
     /// <summary>Internal: only <see cref="Order"/> creates a line, its quantity guarded by <c>EnsureLine</c>.</summary>
-    internal static OrderLine For(ProductId productId, string unit, decimal quantity, Money unitPrice) =>
-        new(OrderLineId.New(), productId, unit, quantity, unitPrice);
+    internal static OrderLine For(OrderItem item) =>
+        new(OrderLineId.New(), item.Product, item.Unit, item.Quantity, item.UnitPrice, item.ProductName, item.Tax);
 
     /// <summary>A line the customer did not order, so it was ordered at zero; what was packed is its bound
     /// (ADR-334).</summary>
     internal static OrderLine Added(ProposedLine line, Money unitPrice) =>
-        new(line.LineId, line.ProductId, line.Unit, line.Quantity, unitPrice)
+        new(line.LineId, line.ProductId, line.Unit, line.Quantity, unitPrice, line.ProductName, line.Tax)
         {
             _orderedQuantity = 0m,
             _upperBound = line.Quantity,
@@ -83,6 +108,10 @@ public sealed class OrderLine : Entity<OrderLineId>
         _orderedQuantity ??= Quantity;
         Quantity = quantity;
     }
+
+    /// <summary>Recomputes <see cref="TaxAmount"/> from the rate the line keeps, once its quantity is settled.
+    /// </summary>
+    internal void ApplyTax(bool pricesIncludeTax) => _taxAmount = Tax.On(LineTotal, pricesIncludeTax).Amount;
 
     /// <summary>Fixes the bound from the merged quantity at placement, so the line's later quantity cannot move it.
     /// </summary>

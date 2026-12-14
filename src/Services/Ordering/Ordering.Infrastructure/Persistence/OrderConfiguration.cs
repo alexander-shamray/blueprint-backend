@@ -147,7 +147,12 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         // Optimistic concurrency — SQL Server maintains this automatically.
         builder.Property(o => o.Version).IsRowVersion();
 
-        // Computed from the lines, not stored.
+        // The default is a row older than the column, or one the release beside this inserts: no line of it is taxed.
+        builder.Property(o => o.PricesIncludeTax).HasDefaultValue(true);
+
+        // Computed from the lines, not stored (ADR-337).
+        builder.Ignore(o => o.Subtotal);
+        builder.Ignore(o => o.TaxTotal);
         builder.Ignore(o => o.Total);
 
         // Stored, unlike the total, and nullable: a row older than them, or one the release beside this inserts,

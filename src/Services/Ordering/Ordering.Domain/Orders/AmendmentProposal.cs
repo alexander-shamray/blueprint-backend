@@ -1,4 +1,5 @@
 using Common.Domain;
+using Ordering.Domain.Common;
 
 namespace Ordering.Domain.Orders;
 
@@ -48,10 +49,14 @@ public sealed class AmendmentProposal : Entity<ProposalId>
 
 /// <summary>A line as an amendment leaves it: one the order has, or a new one under the id it will take.</summary>
 /// <param name="UnitPrice">In the order's currency, fixed when the amendment was made (ADR-334).</param>
+/// <param name="ProductName">As the line keeps it, or would.</param>
+/// <param name="Tax">Fixed with the price; null for <see cref="TaxRate.None"/>.</param>
 public sealed record ProposedLine(
     OrderLineId LineId,
     ProductId ProductId,
     string Unit,
     decimal Quantity,
     decimal UnitPrice,
-    OrderLineId? Replaces = null);
+    OrderLineId? Replaces = null,
+    string? ProductName = null,
+    TaxRate? Tax = null);

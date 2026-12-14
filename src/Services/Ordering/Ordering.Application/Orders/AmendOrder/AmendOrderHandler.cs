@@ -15,7 +15,8 @@ public sealed class AmendOrderHandler(
     ICurrentUser currentUser,
     TimeProvider clock,
     OrderFulfilmentOptions fulfilment,
-    OrderAmendmentOptions amendment)
+    OrderAmendmentOptions amendment,
+    TaxOptions tax)
     : ICommandHandler<AmendOrderCommand, Result>
 {
     public async Task<Result> HandleAsync(AmendOrderCommand command, CancellationToken ct)
@@ -78,8 +79,8 @@ public sealed class AmendOrderHandler(
         return Result.Success();
     }
 
-    /// <summary>What the order cannot see of a product it does not hold: its price now, its step, and the bounds an
-    /// order is placed within (ADR-334).</summary>
+    /// <summary>What the order cannot see of a product it does not hold: its price and tax now, its step, and the
+    /// bounds an order is placed within (ADR-334).</summary>
     private async Task<Result<IReadOnlyList<OrderAddition>>> PriceAsync(
         Order order,
         IReadOnlyList<AddedProduct> added,
@@ -115,7 +116,9 @@ public sealed class AmendOrderHandler(
                     priceList[id].Unit,
                     Stated(a.Quantity),
                     priceList[id].UnitPrice,
-                    replaces);
+                    replaces,
+                    priceList[id].Name,
+                    tax.RateFor(priceList[id].TaxCategory));
             })
         ];
 

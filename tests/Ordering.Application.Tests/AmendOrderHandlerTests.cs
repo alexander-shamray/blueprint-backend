@@ -21,6 +21,12 @@ public class AmendOrderHandlerTests
 
     private readonly Dictionary<ProductId, PricedProduct> _prices = [];
 
+    private readonly TaxOptions _tax = new()
+    {
+        DefaultCategory = "standard",
+        Rates = { ["standard"] = 0.2m, ["reduced"] = 0.05m }
+    };
+
     [Fact]
     public async Task A_confirmed_order_is_amended_at_the_handlers_clock()
     {
@@ -227,6 +233,19 @@ public class AmendOrderHandlerTests
         validator.Validate(With([null!])).IsValid.ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task An_added_product_takes_its_name_and_the_rate_the_table_has_now()
+    {
+        Order order = Confirmed();
+        ProductId candle = new(Priced(0.50m, UnitsOfMeasure.Piece, 1m));
+        _prices[candle] = _prices[candle] with { Name = "Candle", TaxCategory = "reduced" };
+
+        (await Add(order, new AddedProduct(candle.Value, 1m))).IsSuccess.ShouldBeTrue();
+
+        order.Lines[^1].ProductName.ShouldBe("Candle");
+        order.Lines[^1].Tax.ShouldBe(TaxRate.Of("reduced", 0.05m));
+    }
+
     private Task<Result> Add(Order order, params AddedProduct[] added) =>
         Add(order, Guid.CreateVersion7(), added);
 
@@ -259,7 +278,8 @@ public class AmendOrderHandlerTests
             TestUser.Nobody,
             new FixedClock(Now),
             new OrderFulfilmentOptions(),
-            new OrderAmendmentOptions { ConsentTimeout = TimeSpan.FromMinutes(7) });
+            new OrderAmendmentOptions { ConsentTimeout = TimeSpan.FromMinutes(7) },
+            _tax);
 
     // Two kilograms at 4.00, bound 2.2 by a tenth's tolerance.
     private Order Placed(SubstitutionPolicy substitution = SubstitutionPolicy.Allow)
@@ -267,7 +287,7 @@ public class AmendOrderHandlerTests
         Order order = Order.Place(
             new CustomerId(Guid.CreateVersion7()),
             Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
-            [(ProductId.New(), "KGM", 2m, Money.Of(4m, "EUR"), 0.1m)],
+            [new(ProductId.New(), "KGM", 2m, Money.Of(4m, "EUR"), 0.1m)],
             "EUR",
             [],
             Now,
