@@ -2,7 +2,7 @@ namespace Notifications.Application.Records;
 
 /// <summary>Ordering's word on one order: whose it is, and whether, why and by whom it was cancelled.</summary>
 /// <remarks>
-/// ADR-017's local projection, which four events naming only an order wait on for their customer; a cancellation is
+/// ADR-017's local projection, which the events naming only an order wait on for their customer; a cancellation is
 /// set once and never cleared, so it stays ADR-049's deciding fact.
 /// </remarks>
 public sealed class OrderRecord

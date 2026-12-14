@@ -6,7 +6,7 @@ using Notifications.Application.Rendering;
 
 namespace Notifications.Application.Intake;
 
-/// <summary>Writes the notice an event owes and, for Ordering's, the order record, in one transaction (§6.3).</summary>
+/// <summary>Writes the notice an event owes and, if it names a customer, the order record, at once (§6.3).</summary>
 /// <remarks>
 /// It calls nothing outside this service's database, so no fault it meets is a wait (ADR-052); a repeated arrival
 /// returns, and a value failing <see cref="InboundValues"/> is dropped and logged by member (§13.4).
