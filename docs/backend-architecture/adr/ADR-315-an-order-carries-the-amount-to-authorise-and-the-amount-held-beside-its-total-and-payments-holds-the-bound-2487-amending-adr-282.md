@@ -88,6 +88,13 @@ where a deployment's prices exclude tax, `AuthorisationAmount` is the lines at
 their upper bounds and the tax on each of them, as the total is the lines and
 their tax.
 
+**Amended by
+[ADR-339](ADR-339-an-order-has-charges-beside-its-lines-and-each-line-states-its-share-of-a-discount-2492.md)**:
+`AuthorisationAmount` is the lines at their upper bounds, each less its discount
+there, and the order's charges less theirs, with the tax on each where the
+prices exclude it.
+
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
