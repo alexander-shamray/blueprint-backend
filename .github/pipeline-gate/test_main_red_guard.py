@@ -157,7 +157,7 @@ class TheStages(Merge):
 
 
 class AMergeOfAnOlderMain(Merge):
-    """GitHub keeps the merge it built until the next push, though `main` has moved since."""
+    """`main` has moved since GitHub built the merge."""
 
     def main_moves(self, path: str, text: str) -> None:
         """Commits to `main` after the merge, and leaves the merge checked out as the workflow does."""
