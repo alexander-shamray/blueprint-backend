@@ -219,7 +219,8 @@ components:
       description: >
         Off one product's line, off one charge of this answer, or, naming
         neither, off the goods as a whole, which Ordering shares between the
-        lines in proportion to what they cost. It never names both.
+        lines in proportion to what each has left once its own discounts are
+        off. It never names both.
       properties:
         kind:
           allOf: [{ $ref: "#/components/schemas/OpenCode" }]
