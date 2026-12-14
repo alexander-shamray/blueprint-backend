@@ -126,6 +126,8 @@ set of products
 the order's authorisation amount beside its total, so the client says "up to"
 without knowing a tolerance
 ([ADR-316](adr/ADR-316-the-bffs-quote-returns-the-authorisation-amount-and-a-product-may-be-published-with-a-quantity-tolerance-2487.md)).
+Both lack the tax where a deployment's prices exclude it
+([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)).
 
 ## 10.2 YARP configuration
 
