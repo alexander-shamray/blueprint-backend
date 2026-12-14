@@ -21,11 +21,14 @@ internal sealed class OrderingContracts : ContractContext
             CustomerId = Customer,
             TotalAmount = 624.99m,
             AuthorisationAmount = 687.49m,
+            SubtotalAmount = 624.99m,
+            TaxAmount = 104.17m,
+            PricesIncludeTax = true,
             Currency = "EUR",
-            Lines = [new PlacedLine(Line, Product, "KGM", 1.25m, 499.99m)],
+            Lines = [SamplePlaced()],
             ErasedUnder = [Request]
         },
-        [typeof(PlacedLine)] = () => new PlacedLine(Line, Product, "KGM", 1.25m, 499.99m),
+        [typeof(PlacedLine)] = () => SamplePlaced(),
         [typeof(OrderConfirmed)] = () => new OrderConfirmed
         {
             MessageId = Message,
@@ -34,11 +37,14 @@ internal sealed class OrderingContracts : ContractContext
             OrderId = Order,
             CustomerId = Customer,
             TotalAmount = 624.99m,
+            SubtotalAmount = 624.99m,
+            TaxAmount = 104.17m,
+            PricesIncludeTax = true,
             Currency = "EUR",
-            Lines = [new ConfirmedLine(Line, Product, "KGM", 1.25m, 499.99m)],
+            Lines = [SampleConfirmed()],
             ErasedUnder = [Request]
         },
-        [typeof(ConfirmedLine)] = () => new ConfirmedLine(Line, Product, "KGM", 1.25m, 499.99m),
+        [typeof(ConfirmedLine)] = () => SampleConfirmed(),
         [typeof(OrderPacked)] = () => new OrderPacked
         {
             MessageId = Message,
@@ -47,11 +53,14 @@ internal sealed class OrderingContracts : ContractContext
             OrderId = Order,
             Revision = 0,
             TotalAmount = 624.99m,
+            SubtotalAmount = 624.99m,
+            TaxAmount = 104.17m,
+            PricesIncludeTax = true,
             Currency = "EUR",
-            Lines = [new PackedLine(Line, Product, "KGM", 1.25m, 1.25m, 499.99m)],
+            Lines = [SamplePacked()],
             ErasedUnder = [Request]
         },
-        [typeof(PackedLine)] = () => new PackedLine(Line, Product, "KGM", 1.25m, 1.25m, 499.99m),
+        [typeof(PackedLine)] = () => SamplePacked(),
         [typeof(OrderAmended)] = () => new OrderAmended
         {
             MessageId = Message,
@@ -60,11 +69,13 @@ internal sealed class OrderingContracts : ContractContext
             OrderId = Order,
             Revision = 1,
             TotalAmount = 599.99m,
+            SubtotalAmount = 599.99m,
+            TaxAmount = 104.17m,
+            PricesIncludeTax = true,
             Currency = "EUR",
-            Lines = [new AmendedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m) { ReplacesLineId = Replaced }]
+            Lines = [SampleAmended()]
         },
-        [typeof(AmendedLine)] = () =>
-            new AmendedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m) { ReplacesLineId = Replaced },
+        [typeof(AmendedLine)] = () => SampleAmended(),
         [typeof(OrderAmendmentProposed)] = () => new OrderAmendmentProposed
         {
             MessageId = Message,
@@ -74,11 +85,14 @@ internal sealed class OrderingContracts : ContractContext
             ProposalId = Proposal,
             TotalAmount = 599.99m,
             HeldAmount = 687.49m,
+            SubtotalAmount = 599.99m,
+            TaxAmount = 104.17m,
+            PricesIncludeTax = true,
             Currency = "EUR",
             ExpiresAt = Occurred.AddMinutes(5),
-            Lines = [new ProposedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m, Replaced)]
+            Lines = [SampleProposed()]
         },
-        [typeof(ProposedLine)] = () => new ProposedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m, Replaced),
+        [typeof(ProposedLine)] = () => SampleProposed(),
         [typeof(OrderAmendmentAccepted)] = () => new OrderAmendmentAccepted
         {
             MessageId = Message,
@@ -138,7 +152,44 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V2.AmendOrder.Added",
 
         // Absent means a line that was ordered, or one packed in place of nothing (ADR-334).
-        "Common.Contracts.Ordering.V2.AmendedLine.ReplacesLineId"
+        "Common.Contracts.Ordering.V2.AmendedLine.ReplacesLineId",
+
+        // Absent means published before an order knew its tax or a line its product's name (ADR-337).
+        "Common.Contracts.Ordering.V2.OrderPlaced.SubtotalAmount",
+        "Common.Contracts.Ordering.V2.OrderPlaced.TaxAmount",
+        "Common.Contracts.Ordering.V2.OrderPlaced.PricesIncludeTax",
+        "Common.Contracts.Ordering.V2.OrderConfirmed.SubtotalAmount",
+        "Common.Contracts.Ordering.V2.OrderConfirmed.TaxAmount",
+        "Common.Contracts.Ordering.V2.OrderConfirmed.PricesIncludeTax",
+        "Common.Contracts.Ordering.V2.OrderPacked.SubtotalAmount",
+        "Common.Contracts.Ordering.V2.OrderPacked.TaxAmount",
+        "Common.Contracts.Ordering.V2.OrderPacked.PricesIncludeTax",
+        "Common.Contracts.Ordering.V2.OrderAmended.SubtotalAmount",
+        "Common.Contracts.Ordering.V2.OrderAmended.TaxAmount",
+        "Common.Contracts.Ordering.V2.OrderAmended.PricesIncludeTax",
+        "Common.Contracts.Ordering.V2.OrderAmendmentProposed.SubtotalAmount",
+        "Common.Contracts.Ordering.V2.OrderAmendmentProposed.TaxAmount",
+        "Common.Contracts.Ordering.V2.OrderAmendmentProposed.PricesIncludeTax",
+        "Common.Contracts.Ordering.V2.PlacedLine.ProductName",
+        "Common.Contracts.Ordering.V2.PlacedLine.TaxCategory",
+        "Common.Contracts.Ordering.V2.PlacedLine.TaxRate",
+        "Common.Contracts.Ordering.V2.PlacedLine.TaxAmount",
+        "Common.Contracts.Ordering.V2.ConfirmedLine.ProductName",
+        "Common.Contracts.Ordering.V2.ConfirmedLine.TaxCategory",
+        "Common.Contracts.Ordering.V2.ConfirmedLine.TaxRate",
+        "Common.Contracts.Ordering.V2.ConfirmedLine.TaxAmount",
+        "Common.Contracts.Ordering.V2.PackedLine.ProductName",
+        "Common.Contracts.Ordering.V2.PackedLine.TaxCategory",
+        "Common.Contracts.Ordering.V2.PackedLine.TaxRate",
+        "Common.Contracts.Ordering.V2.PackedLine.TaxAmount",
+        "Common.Contracts.Ordering.V2.AmendedLine.ProductName",
+        "Common.Contracts.Ordering.V2.AmendedLine.TaxCategory",
+        "Common.Contracts.Ordering.V2.AmendedLine.TaxRate",
+        "Common.Contracts.Ordering.V2.AmendedLine.TaxAmount",
+        "Common.Contracts.Ordering.V2.ProposedLine.ProductName",
+        "Common.Contracts.Ordering.V2.ProposedLine.TaxCategory",
+        "Common.Contracts.Ordering.V2.ProposedLine.TaxRate",
+        "Common.Contracts.Ordering.V2.ProposedLine.TaxAmount"
     ];
 
     public override Type[] CommandRoots =>
@@ -184,4 +235,45 @@ internal sealed class OrderingContracts : ContractContext
         (typeof(FlagOrderForReview), "OrderId"),
         (typeof(FlagOrderForReview), "Reason")
     ];
+
+    private static PlacedLine SamplePlaced() => new PlacedLine(Line, Product, "KGM", 1.25m, 499.99m)
+    {
+        ProductName = "Coffee beans",
+        TaxCategory = "standard",
+        TaxRate = 0.2m,
+        TaxAmount = 104.17m
+    };
+
+    private static ConfirmedLine SampleConfirmed() => new ConfirmedLine(Line, Product, "KGM", 1.25m, 499.99m)
+    {
+        ProductName = "Coffee beans",
+        TaxCategory = "standard",
+        TaxRate = 0.2m,
+        TaxAmount = 104.17m
+    };
+
+    private static PackedLine SamplePacked() => new PackedLine(Line, Product, "KGM", 1.25m, 1.25m, 499.99m)
+    {
+        ProductName = "Coffee beans",
+        TaxCategory = "standard",
+        TaxRate = 0.2m,
+        TaxAmount = 104.17m
+    };
+
+    private static AmendedLine SampleAmended() => new AmendedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m)
+    {
+        ReplacesLineId = Replaced,
+        ProductName = "Coffee beans",
+        TaxCategory = "standard",
+        TaxRate = 0.2m,
+        TaxAmount = 104.17m
+    };
+
+    private static ProposedLine SampleProposed() => new(Line, Product, "KGM", 1.25m, 1.2m, 499.99m, Replaced)
+    {
+        ProductName = "Coffee beans",
+        TaxCategory = "standard",
+        TaxRate = 0.2m,
+        TaxAmount = 104.17m
+    };
 }
