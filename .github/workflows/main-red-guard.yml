@@ -68,7 +68,8 @@ jobs:
           [ "$head" = "$GITHUB_REPOSITORY" ] ||
             { echo "::error::the pull request's head is in another repository, whose code does not run here"; exit 1; }
 
-      # `main`'s copy decides, so no pull request edits its own guard away.
+      # `main`'s copy of the script decides, so no pull request edits it away; the
+      # list of causes is the merge's, where the diff shows an entry removed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
