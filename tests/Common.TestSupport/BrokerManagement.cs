@@ -123,11 +123,6 @@ public sealed class BrokerManagement : IDisposable
             .Select(row => (Text(row, "name"), row["messages"]!.GetValue<int>()))
     ];
 
-    /// <summary>How many consumers the broker holds on one queue, none before it is declared.</summary>
-    public async Task<int> ConsumersAsync(string queue, CancellationToken ct) =>
-        (await ListAsync($"consumers/{Vhost}", "consumers", ct))
-            .Count(row => row["queue"]!["name"]!.GetValue<string>() == queue);
-
     /// <summary>Every binding on the default vhost.</summary>
     public async Task<IReadOnlyList<(string Source, string Destination, string Kind)>> BindingsAsync(
         CancellationToken ct) =>
