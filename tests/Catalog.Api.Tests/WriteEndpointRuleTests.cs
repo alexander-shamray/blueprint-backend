@@ -52,7 +52,8 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "SetTaxCategory",
                 "SetText",
                 "WithdrawProduct",
-                "gRPC - /catalog.pricing.v1.Pricing/GetPrices"
+                "gRPC - /catalog.pricing.v1.Pricing/GetPrices",
+                "gRPC - /catalog.pricing.v1.Pricing/SearchPrices"
             ]);
 
         // What the selection leaves out by shape, named, so a route this host maps that way is not left out too.

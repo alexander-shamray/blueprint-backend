@@ -52,7 +52,7 @@ public class ArchitectureTests
         // Program's presence says the rule is looking at this host rather than at an empty list.
         exempted.ShouldContain("Program");
         exempted.Length.ShouldBeLessThanOrEqualTo(
-            4,
+            5,
             "the exemption should cover Program and its own generated helpers, nothing more");
     }
 

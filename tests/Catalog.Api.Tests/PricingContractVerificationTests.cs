@@ -24,6 +24,9 @@ public sealed class PricingContractVerificationTests(ServiceFixture fixture) : I
     /// <summary>The interactions the contract says are refused.</summary>
     public static TheoryData<string> Refused => [.. PricingContract.Refusals];
 
+    /// <summary>The searches the contract says are answered.</summary>
+    public static TheoryData<string> Searched => [.. PricingContract.Searches.Select(s => s.Description)];
+
     public async ValueTask InitializeAsync()
     {
         _client = fixture.Factory.CreateClient();
@@ -47,7 +50,7 @@ public sealed class PricingContractVerificationTests(ServiceFixture fixture) : I
     public async Task Catalog_answers_what_the_contract_promises(string description)
     {
         PricingInteraction interaction = PricingContract.Named(description);
-        IReadOnlyDictionary<string, Guid> published = await PublishAsync(interaction);
+        IReadOnlyDictionary<string, Guid> published = await PublishAsync(interaction.Given);
 
         GetPricesReply reply = await Pricing.GetPricesAsync(
             PricingContract.Request(interaction, published),
@@ -63,7 +66,7 @@ public sealed class PricingContractVerificationTests(ServiceFixture fixture) : I
     public async Task Catalog_refuses_what_the_contract_says_it_refuses(string description)
     {
         PricingInteraction interaction = PricingContract.Named(description);
-        IReadOnlyDictionary<string, Guid> published = await PublishAsync(interaction);
+        IReadOnlyDictionary<string, Guid> published = await PublishAsync(interaction.Given);
         PricingOutcome.Refusal refusal = (PricingOutcome.Refusal)interaction.Then;
 
         RpcException thrown = await Should.ThrowAsync<RpcException>(
@@ -78,6 +81,21 @@ public sealed class PricingContractVerificationTests(ServiceFixture fixture) : I
         thrown.StatusCode.ShouldBe(refusal.Status);
     }
 
+    [Theory]
+    [MemberData(nameof(Searched))]
+    public async Task Catalog_finds_what_the_contract_promises(string description)
+    {
+        SearchInteraction interaction = PricingContract.Search(description);
+        IReadOnlyDictionary<string, Guid> published = await PublishAsync(interaction.Given);
+
+        SearchPricesReply reply = await Pricing.SearchPricesAsync(
+            new SearchPricesRequest { Query = interaction.Query, Currency = interaction.Currency, Limit = 10 },
+            Authenticated(),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        PricingContract.Verify(interaction, published, reply);
+    }
+
     /// <summary>The BFF's service account (§11.3), since it is the BFF's contract being verified.</summary>
     private static Metadata Authenticated() =>
         [new Metadata.Entry(TestAuthHandler.UserHeader, "service-account-web-bff")];
@@ -85,11 +103,11 @@ public sealed class PricingContractVerificationTests(ServiceFixture fixture) : I
     private PricingGrpc.PricingClient Pricing => new(_channel);
 
     /// <summary>Publishes each <c>Given</c> product through the endpoint, as a customer would.</summary>
-    private async Task<IReadOnlyDictionary<string, Guid>> PublishAsync(PricingInteraction interaction)
+    private async Task<IReadOnlyDictionary<string, Guid>> PublishAsync(IReadOnlyList<ContractProduct> given)
     {
         Dictionary<string, Guid> published = [];
 
-        foreach (ContractProduct product in interaction.Given)
+        foreach (ContractProduct product in given)
         {
             HttpRequestMessage request = new(HttpMethod.Post, "/v1/catalog/products")
             {

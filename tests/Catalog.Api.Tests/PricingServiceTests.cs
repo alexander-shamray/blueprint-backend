@@ -283,6 +283,72 @@ public sealed class PricingServiceTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_search_prices_its_newest_matches_up_to_the_limit_and_no_other_product()
+    {
+        await PublishAsync("Walnut lamp", 30.00m, "GBP");
+        Guid chair = await PublishAsync("Walnut chair", 49.99m, "GBP");
+        await PublishAsync("Walnut shelf", 25.00m, "EUR");
+        Guid withdrawn = await PublishAsync("Walnut stool", 15.00m, "GBP");
+        await PublishAsync("Brass lamp", 20.00m, "GBP");
+        await fixture.ExecuteAsync(
+            "UPDATE catalog.Products SET WithdrawnAt = SYSDATETIMEOFFSET() WHERE Id = {0}",
+            withdrawn);
+
+        // Two newer matches are passed over, one priced in another currency and one withdrawn, before the limit counts.
+        SearchPricesReply first = await SearchAsync("walnut", "gbp", 1);
+        SearchPricesReply all = await SearchAsync(" Walnut ", "GBP", int.MaxValue);
+        SearchPricesReply unset = await SearchAsync("walnut", "GBP", 0);
+
+        first.Price.ShouldHaveSingleItem().ProductId.ShouldBe(chair.ToString());
+        first.Price[0].Amount.ShouldBe("49.9900");
+        all.Price.Select(p => p.Name).ShouldBe(["Walnut chair", "Walnut lamp"]);
+        all.HasCorrectedQuery.ShouldBeFalse();
+        unset.Price.ShouldHaveSingleItem("a limit is clamped and never refused");
+    }
+
+    [Fact]
+    public async Task A_search_names_the_query_it_corrected()
+    {
+        await PublishAsync("Walnut lamp", 30.00m, "GBP");
+
+        SearchPricesReply reply = await SearchAsync("wlanut", "GBP", 10);
+
+        reply.CorrectedQuery.ShouldBe("walnut");
+        reply.Price.ShouldHaveSingleItem();
+    }
+
+    [Theory]
+    [InlineData("", "GBP", "Search")]
+    [InlineData(" ", "GBP", "Search")]
+    [InlineData("lamp", "pounds", "Currency")]
+    public async Task A_search_out_of_bounds_is_InvalidArgument_and_names_its_field(
+        string query,
+        string currency,
+        string field)
+    {
+        RpcException thrown = await Should.ThrowAsync<RpcException>(() => SearchAsync(query, currency, 10));
+
+        thrown.StatusCode.ShouldBe(StatusCode.InvalidArgument);
+        thrown.Status.Detail.ShouldContain(field);
+    }
+
+    [Fact]
+    public async Task A_search_longer_than_a_name_is_InvalidArgument()
+    {
+        string query = new('a', Application.Products.GetProducts.GetProductsValidator.MaxSearchLength + 1);
+
+        RpcException thrown = await Should.ThrowAsync<RpcException>(() => SearchAsync(query, "GBP", 10));
+
+        thrown.StatusCode.ShouldBe(StatusCode.InvalidArgument);
+    }
+
+    private async Task<SearchPricesReply> SearchAsync(string query, string currency, int limit) =>
+        await Pricing.SearchPricesAsync(
+            new SearchPricesRequest { Query = query, Currency = currency, Limit = limit },
+            Authenticated(),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+    [Fact]
     public async Task An_anonymous_caller_is_refused()
     {
         GetPricesRequest request = new() { Currency = "GBP" };

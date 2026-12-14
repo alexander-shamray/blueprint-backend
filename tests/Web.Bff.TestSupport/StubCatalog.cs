@@ -44,6 +44,12 @@ public sealed class StubCatalog : IAsyncLifetime
     /// <summary>An amount string to answer with instead of formatting <see cref="Prices"/>.</summary>
     public string? RawAmount { get; set; }
 
+    /// <summary>The query each search names as the one it answered, as Catalog does where it read a typo.</summary>
+    public string? CorrectedQuery { get; set; }
+
+    /// <summary>Every search this stub has received, in order.</summary>
+    public ConcurrentQueue<SearchPricesRequest> Searches { get; } = new();
+
     /// <summary>A currency to answer with instead of the stored one.</summary>
     public string? RawCurrency { get; set; }
 
@@ -89,11 +95,14 @@ public sealed class StubCatalog : IAsyncLifetime
     }
 
     /// <summary>Realises an interaction's <c>Given</c> state and answers each alias's published id.</summary>
-    public IReadOnlyDictionary<string, Guid> Publish(PricingInteraction interaction)
+    public IReadOnlyDictionary<string, Guid> Publish(PricingInteraction interaction) => Publish(interaction.Given);
+
+    /// <summary>Holds each product under an id of its own and answers the ids by alias.</summary>
+    public IReadOnlyDictionary<string, Guid> Publish(IReadOnlyList<ContractProduct> given)
     {
         Dictionary<string, Guid> published = [];
 
-        foreach (ContractProduct product in interaction.Given)
+        foreach (ContractProduct product in given)
         {
             // Version 7, as Catalog mints them, which keeps these clear of PricingContract.UnknownId.
             Guid id = Guid.CreateVersion7();
@@ -172,31 +181,60 @@ public sealed class StubCatalog : IAsyncLifetime
                 if (!string.Equals(price.Currency, request.Currency, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                ProductPrice answer = new()
-                {
-                    ProductId = stub.BracedIds ? productId.ToString("B") : id,
-                    Name = price.Name,
-                    // "F4", as the column is decimal(19,4) (§7.2) and 49.99 leaves Catalog as "49.9900".
-                    Amount = stub.RawAmount ?? price.Amount.ToString("F4", CultureInfo.InvariantCulture),
-                    // The stored spelling, as Catalog answers a "gbp" request "GBP".
-                    Currency = stub.RawCurrency ?? price.Currency
-                };
-
-                if (stub.Units.TryGetValue(productId, out (string Unit, string Step) measure))
-                {
-                    answer.Unit = measure.Unit;
-                    answer.QuantityStep = measure.Step;
-                }
-
-                if (stub.Tolerances.TryGetValue(productId, out string? tolerance))
-                    answer.QuantityTolerance = tolerance;
-
-                reply.Price.Add(answer);
+                reply.Price.Add(Answer(productId, price));
             }
 
             stub._replies.Enqueue(reply);
 
             return reply;
+        }
+
+        // Catalog as PricingContract.Searches states it: the newest first, which here is the greatest version 7 id.
+        public override Task<SearchPricesReply> SearchPrices(SearchPricesRequest request, ServerCallContext context)
+        {
+            stub.Searches.Enqueue(request);
+
+            if (stub.FailNextWith.TryDequeue(out StatusCode failure))
+                throw new RpcException(new Status(failure, "stubbed failure"));
+
+            SearchPricesReply reply = new();
+            string words = stub.CorrectedQuery ?? request.Query;
+            reply.Price.AddRange(
+                stub.Prices
+                    .Where(p => p.Value.Name.Contains(words, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(p.Value.Currency, request.Currency, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(p => p.Key)
+                    .Take(request.Limit)
+                    .Select(p => Answer(p.Key, p.Value)));
+
+            if (stub.CorrectedQuery is not null)
+                reply.CorrectedQuery = stub.CorrectedQuery;
+
+            return Task.FromResult(reply);
+        }
+
+        private ProductPrice Answer(Guid productId, (string Name, decimal Amount, string Currency) price)
+        {
+            ProductPrice answer = new()
+            {
+                ProductId = productId.ToString(stub.BracedIds ? "B" : "D"),
+                Name = price.Name,
+                // "F4", as the column is decimal(19,4) (§7.2) and 49.99 leaves Catalog as "49.9900".
+                Amount = stub.RawAmount ?? price.Amount.ToString("F4", CultureInfo.InvariantCulture),
+                // The stored spelling, as Catalog answers a "gbp" request "GBP".
+                Currency = stub.RawCurrency ?? price.Currency
+            };
+
+            if (stub.Units.TryGetValue(productId, out (string Unit, string Step) measure))
+            {
+                answer.Unit = measure.Unit;
+                answer.QuantityStep = measure.Step;
+            }
+
+            if (stub.Tolerances.TryGetValue(productId, out string? tolerance))
+                answer.QuantityTolerance = tolerance;
+
+            return answer;
         }
     }
 }

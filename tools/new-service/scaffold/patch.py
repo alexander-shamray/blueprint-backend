@@ -348,7 +348,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        // gRPC needs HTTP/2, and mapping it says nothing about which port serves it.\n"
             "        // The [Authorize] is on the service class, not here, so it travels with the\n"
             "        // type rather than with this line.\n"
-            "        // §9.7 — GetPrices reads, and writes nothing.\n"
+            "        // §9.7 — both methods read, and write nothing.\n"
             "        app.MapGrpcService<PricingService>().RetrySafe(RetrySafety.ReadOnly);\n",
             "",
         ),
@@ -774,7 +774,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             '                "SetTaxCategory",\n'
             '                "SetText",\n'
             '                "WithdrawProduct",\n'
-            '                "gRPC - /catalog.pricing.v1.Pricing/GetPrices"\n'
+            '                "gRPC - /catalog.pricing.v1.Pricing/GetPrices",\n'
+            '                "gRPC - /catalog.pricing.v1.Pricing/SearchPrices"\n'
             "            ]);\n",
             "        Names(WriteEndpointRule.Writes(Endpoints)).ShouldBeEmpty(\n"
             '            "This host maps no write endpoint yet, so the rule above is '

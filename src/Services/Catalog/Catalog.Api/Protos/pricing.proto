@@ -21,6 +21,11 @@ service Pricing {
   // one request is the shape that turns a 1.4 s attempt timeout into N of
   // them.
   rpc GetPrices (GetPricesRequest) returns (GetPricesReply);
+
+  // Prices for the products a shopper's words find, for a caller that has no
+  // ids yet: the BFF's assistant, inside a turn and on no request path
+  // (ADR-351). The words are matched as the public listing's `q` is.
+  rpc SearchPrices (SearchPricesRequest) returns (SearchPricesReply);
 }
 
 message GetPricesRequest {
@@ -42,6 +47,30 @@ message GetPricesReply {
   // priced in another currency has no entry here at all. A zero-amount entry
   // would be a free product, which is a different fact.
   repeated ProductPrice price = 1;
+}
+
+message SearchPricesRequest {
+  // As the shopper wrote it. Blank, or past the listing's bound on `q`, is
+  // InvalidArgument.
+  string query = 1;
+
+  // As GetPricesRequest's, filtering and never converting.
+  string currency = 2;
+
+  // The most prices to answer. Clamped, never refused, to at least one and at
+  // most as many as GetPricesRequest may name ids.
+  int32 limit = 3;
+}
+
+message SearchPricesReply {
+  // The newest product first, and empty where the words find nothing sold in
+  // the currency. Catalog looks at no more of the matches than
+  // GetPricesRequest may name ids.
+  repeated ProductPrice price = 1;
+
+  // The query answered in place of the one sent, where Catalog read that as a
+  // typo or as the other keyboard layout (ADR-312); absent otherwise.
+  optional string corrected_query = 2;
 }
 
 message ProductPrice {
