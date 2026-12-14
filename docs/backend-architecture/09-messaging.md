@@ -3481,9 +3481,12 @@ this platform.
 `Web.Bff`'s pricing hop to Catalog (below) and its hop to Notifications, for
 the device registration and the preferences, are, in the reference domain
 ([E.5.4](appendix-e-reference-domain.md#e54-the-synchronous-hops)), the
-platform's two synchronous calls on a request path, each the one hop of its
-own request, and neither callee calls anybody, so the deepest chain is
-`Client → Gateway → BFF → Catalog`, or the same ending at Notifications.
+two synchronous calls between the platform's services on a request path, each
+the one hop of its own request, and neither callee calls anybody, so the deepest
+chain is `Client → Gateway → BFF → Catalog`, or the same ending at
+Notifications. Ordering's call to a pricing service, where a deployment names
+one, is as deep and ends at a third party
+([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
 There are two more synchronous calls between services and neither is on a
 request path:
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)
@@ -3566,12 +3569,16 @@ assert in a configuration-validation test at startup.
    — the attempts plus their backoff have to fit the client total. A third party
    sits outside the band, and `ProviderHop`, `CarrierHop`, `MailHop`,
    `SmsHop`, `FcmHop` and `ApnsHop` are each sized to theirs: a third party's
-   latency is not a peer's, and none of the six calls has a waiting caller — the
+   latency is not a peer's, and none of those six has a waiting caller — the
    provider's fits the saga's payment wait (§9.6), and the carrier's, the
    relay's, the SMS provider's and the push providers' a worker's leased row. So
    the hierarchy's "< service operation" does not bind them:
    `ServiceOptions.OperationTimeout` is a request's deadline, and a hop no
    request waits on answers to its own caller's budget instead.
+   `ExternalPricingHop` is the third party a request does wait on, so the band
+   and the hierarchy bind it as they bind a peer's: a pricing service too slow
+   for them is an outage to the customer waiting
+   ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
 2. **Circuit breaker.** After a threshold of failures, fail fast rather than
    queueing threads against a dead service. Each hop sizes its breaker to the
    rate it is really called at: one paced by a worker's tick or by a saga's
@@ -3620,8 +3627,9 @@ other kind call third parties — Payments' `ProviderHop`, behind the
 anti-corruption layer that, in the reference domain, [E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map) gives Payments,
 Shipping's `CarrierHop`, to the carrier, and Notifications' `MailHop`, to its
 relay, `SmsHop`, to its SMS provider, and `FcmHop` and `ApnsHop`, to the two
-push providers — and each is registered by the service that makes the call. The
-BFF's call to the AI
+push providers, and Ordering's `ExternalPricingHop`, to a pricing service where
+the deployment names one — and each is registered by the service that makes the
+call. The BFF's call to the AI
 assistant's model provider is none of these rules' subject: no request waits on
 a turn's call, which runs off the request that started it, and the status route
 waits only on the adapter's model probe, cached and bounded by its own timeout

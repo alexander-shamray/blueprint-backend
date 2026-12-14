@@ -631,6 +631,16 @@ A revoked session's 401 comes sooner under it only because its token
 expires sooner: no host asks Keycloak about a session, so nothing refuses
 that token before its expiry and the skew ([§10.1](10-api-gateway.md)).
 
+**A fifth override prices orders through a pricing service**:
+`docker-compose.external-pricing.yml` starts the simulator of the neutral
+pricing protocol and, in the reference domain
+([E.4.3](appendix-e-reference-domain.md#e43-placeorder-and-where-its-prices-come-from)),
+points Ordering at it in place of the built-in rule
+([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
+The stack is left on the built-in rule without it, so an order there costs its
+goods alone. `deploy/compose/pricing-simulator/README.md` has the command and
+the codes and postal codes that script an answer.
+
 **A host process reads none of the container `environment:` blocks, so every
 key a service throws without has to be supplied to it.** **Five** do that, each
 named by the registration that reads it — `ConnectionStrings__<Service>`
