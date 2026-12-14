@@ -52,8 +52,27 @@ public class ConsentRulesTests
             new PreferenceState(Dispatched.Topic, Dispatched.Channel, true, PreferenceSource.Required, null, null));
     }
 
+    [Theory]
+    [InlineData(ConsentVocabulary.Email)]
+    [InlineData(ConsentVocabulary.Push)]
+    [InlineData(ConsentVocabulary.Sms)]
+    public void A_proposal_is_on_by_every_channel_though_no_deployment_requires_it_and_an_entry_opts_out(string channel)
+    {
+        ConsentPair proposed = new(TemplateKeys.OrderAmendmentProposed, channel);
+
+        PreferenceState state = ConsentRules.StateOf(proposed, new RequiredPairs([]), Entry(false));
+
+        state.ShouldBe(new PreferenceState(proposed.Topic, channel, true, PreferenceSource.Required, null, null));
+    }
+
     [Fact]
-    public void The_vocabulary_is_the_eight_order_events_on_three_channels_each_a_service_topic()
+    public void A_proposal_is_the_only_topic_no_preference_switches_off()
+    {
+        ConsentVocabulary.Topics.Where(ConsentVocabulary.IsAlwaysSent).ShouldBe([TemplateKeys.OrderAmendmentProposed]);
+    }
+
+    [Fact]
+    public void The_vocabulary_is_the_order_events_on_three_channels_each_a_service_topic()
     {
         ConsentVocabulary.Topics.ShouldBe(TemplateKeys.Placeholders.Keys, ignoreOrder: true);
         ConsentVocabulary.Channels.ShouldBe(["email", "push", "sms"]);
@@ -64,6 +83,7 @@ public class ConsentRulesTests
     [InlineData("order-placed/email", true)]
     [InlineData("shipment-delivered/push", true)]
     [InlineData("order-packed/email", true)]
+    [InlineData("order-amendment-proposed/push", true)]
     [InlineData("order-placed", false)]
     [InlineData("order-placed/sms", true)]
     [InlineData("order-placed/fax", false)]

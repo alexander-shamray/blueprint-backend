@@ -12,7 +12,7 @@ using Xunit;
 namespace Notifications.Application.Tests;
 
 /// <summary>
-/// Each of §3.2's eight handlers maps its contract to the command and nothing else: commands built by hand would
+/// Each of §3.2's handlers maps its contract to the command and nothing else: commands built by hand would
 /// pass a handler that read the wrong member, of which three are Guids.
 /// </summary>
 public class IntakeMappingTests
@@ -280,6 +280,41 @@ public class IntakeMappingTests
     }
 
     [Fact]
+    public async Task OrderAmendmentProposed_owes_its_notice_with_the_total_the_order_would_come_to()
+    {
+        OrderAmendmentProposed proposed = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = Guid.CreateVersion7(),
+            OccurredAt = At,
+            OrderId = Guid.CreateVersion7(),
+            ProposalId = Guid.CreateVersion7(),
+            TotalAmount = 91.40m,
+            HeldAmount = 100m,
+            Currency = "GBP",
+            ExpiresAt = At.AddMinutes(5),
+            Lines = []
+        };
+
+        await new OrderAmendmentProposedHandler(_dispatcher)
+            .HandleAsync(proposed, TestContext.Current.CancellationToken);
+
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(
+            new RecordNotificationCommand(
+                proposed.MessageId,
+                proposed.CorrelationId,
+                TemplateKeys.OrderAmendmentProposed,
+                new NotificationParameters
+                {
+                    OrderId = proposed.OrderId,
+                    OccurredAt = At,
+                    Amount = 91.40m,
+                    Currency = "GBP"
+                },
+                Order: null));
+    }
+
+    [Fact]
     public async Task OrderPacked_at_revision_zero_owes_nothing_as_the_confirmation_stated_the_total()
     {
         await new OrderPackedHandler(_dispatcher)
@@ -291,7 +326,7 @@ public class IntakeMappingTests
     [Fact]
     public void Every_key_has_exactly_one_handler()
     {
-        // §3.2's eight, one each: a handler added without a key, or a key with none, fails here. The erasure
+        // One each: a handler added without a key, or a key with none, fails here. The erasure
         // handler is outside Intake, since it writes no notice (§11.7).
         Type[] handlers =
         [

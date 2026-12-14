@@ -1,6 +1,6 @@
 namespace Notifications.Application.Preferences;
 
-/// <summary>Where a pair's value comes from: a deployment's duty, the class's default, or the subject's act.</summary>
+/// <summary>Where a pair's value comes from: a requirement, the class's default, or the subject's act.</summary>
 public enum PreferenceSource
 {
     Required,

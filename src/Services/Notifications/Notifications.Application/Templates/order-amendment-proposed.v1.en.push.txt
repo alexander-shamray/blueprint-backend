@@ -1,0 +1,4 @@
+Title: A change to your order
+
+A change to your order was proposed. Open the order to answer.
+Order: {OrderId}
