@@ -71,9 +71,10 @@ is designed and not running, or is off until a deployment turns it on, says so.
   [`DeviceEndpoints`](../src/BFF/Web.Bff/Endpoints/DeviceEndpoints.cs),
   [ADR-120](backend-architecture/adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md),
   [ADR-270](backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
-- An AI assistant for a signed-in customer, whose answers stream back. It can
-  only read, through the tools `CustomerReadTools` declares, and contact and
-  card details a customer types are redacted before the provider sees them. It
+- An AI assistant for a signed-in customer, whose answers stream back. The
+  host's own tools, `CustomerReadTools`, only read, and a client may add tools
+  it runs itself and declares read-only. Email addresses, international phone
+  numbers and card numbers are redacted before the provider sees the text. It
   is off until a provider is configured
   ([`CustomerReadTools`](../src/BFF/Web.Bff/Assistant/CustomerReadTools.cs),
   [ADR-151](backend-architecture/adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md),
