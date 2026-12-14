@@ -262,8 +262,8 @@ repository's**, and it decides the procedure:
   commonly does, §15.3's order — restart before the old credential is
   revoked — cannot be met, because changing the key at the provider is the
   revocation. Change it there, update the vault, then reconcile and restart at
-  once. Every call between the change and the restart is refused, and each
-  host waits it out as it would an outage: Shipping's and Notifications'
+  once. Every call between the change and the restart is refused, and a host
+  that can wait does so as in an outage: Shipping's and Notifications'
   workers back the row off, and Payments' channel opens its circuit, so its
   messages are redelivered up to `ProviderChannelRedelivery.RedeliveryLimit`
   times and then fault for a person to replay (ADR-247). Ordering has nothing
