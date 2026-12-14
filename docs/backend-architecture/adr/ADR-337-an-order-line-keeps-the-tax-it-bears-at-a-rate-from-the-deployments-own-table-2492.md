@@ -80,6 +80,11 @@ rule is over.
 the buyer's order detail breaks the total down, and gives each line its tax and
 its rate.
 
+**Amended by
+[ADR-345](ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)**:
+Ordering's own quote has the tax in it, and the table rates the charges of the
+pricing step and the customer's tip.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
