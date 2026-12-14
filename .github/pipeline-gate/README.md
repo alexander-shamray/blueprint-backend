@@ -113,8 +113,8 @@ two things:
   request that adds or removes an entry is judged by it.
 
 Given the head it last passed on, it reads only what changed after that head,
-but for a cause listed since, and reads the whole again where `main` has moved
-past it or the clone lacks it.
+but for a cause listed since, and reads the whole again where `main` holds a
+commit that head lacks or the clone lacks that head.
 
 Left to `main`'s push run, because no leg of theirs tests what the pull request
 touched and skipped: CodeQL of a language it changes no file of, the jobs that
