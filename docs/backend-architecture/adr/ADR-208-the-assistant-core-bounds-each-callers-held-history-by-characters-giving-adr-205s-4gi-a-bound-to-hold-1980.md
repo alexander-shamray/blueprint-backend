@@ -58,6 +58,12 @@ conversation at the context budget still taking messages now sees each
 refused, and the minor version carries it. ADR-205 is otherwise unchanged and
 is read beside this record.
 
+**Amended by
+[ADR-351](ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)**:
+what a tool shows the client is counted too, as the conversation read holds it
+again. The tool that makes it bounds it per call, not
+`AssistantLimits.MaxToolResultChars`. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
