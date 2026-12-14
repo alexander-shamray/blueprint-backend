@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.Pricing;
 using Ordering.Domain.Common;
@@ -40,6 +41,8 @@ public sealed class HttpPricingStepTests : IDisposable
 
     private readonly List<string?> _outcomes = [];
 
+    private readonly List<string> _warnings = [];
+
     private readonly MeterListener _listener = new();
 
     public HttpPricingStepTests()
@@ -49,7 +52,9 @@ public sealed class HttpPricingStepTests : IDisposable
             Environments.Development,
             ("Mode", "External"),
             ("BaseUrl", _server.Urls[0]),
-            ("ApiKey", Key)).BuildServiceProvider();
+            ("ApiKey", Key))
+            .AddLogging(logging => logging.AddProvider(new Warnings(_warnings)))
+            .BuildServiceProvider();
 
         // This provider's instrument alone, since another test's meter has the same name.
         PricingMetrics metrics = _provider.GetRequiredService<PricingMetrics>();
@@ -270,6 +275,17 @@ public sealed class HttpPricingStepTests : IDisposable
         _outcomes.ShouldBe([PricingMetrics.Unavailable]);
     }
 
+    [Fact]
+    public async Task What_the_service_sent_reaches_no_log()
+    {
+        Answer(200, "{}", "application/json; charset=sent-by-the-service");
+
+        (await QuoteAsync(Request())).Error.ShouldBe(OrderErrors.PricingUnavailable);
+
+        _warnings.ShouldHaveSingleItem().ShouldContain("no JSON this reads");
+        _warnings[0].ShouldNotContain("sent-by-the-service");
+    }
+
     [Theory]
     [InlineData(1250, 1, false)]
     [InlineData(1251, 1, true)]
@@ -354,13 +370,13 @@ public sealed class HttpPricingStepTests : IDisposable
             .ShouldHaveSingleItem()
             .ImplementationType.ShouldBeNull("the typed client is built by its factory");
 
-    private void Answer(int status, string body) => _server
+    private void Answer(int status, string body, string contentType = "application/json") => _server
         .Given(WireMock.RequestBuilders.Request.Create().WithPath("/v1/quotes").UsingPost())
         .AtPriority(int.MinValue)
         .RespondWith(
             Response.Create()
                 .WithStatusCode(status)
-                .WithHeader("Content-Type", "application/json")
+                .WithHeader("Content-Type", contentType)
                 .WithHeader("Location", "/elsewhere")
                 .WithBody(body));
 
@@ -410,6 +426,32 @@ public sealed class HttpPricingStepTests : IDisposable
         services.AddSingleton<IPricingStep, BuiltInPricing>();
         services.AddPricingStep(configuration, new HostNamed(environment));
         return services;
+    }
+
+    /// <summary>Each warning as a sink would write it, its exception included.</summary>
+    private sealed class Warnings(List<string> written) : ILoggerProvider, ILogger
+    {
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Warning;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel) && eventId.Name == "Unanswered")
+                written.Add($"{formatter(state, exception)} {exception}");
+        }
+
+        public void Dispose()
+        {
+        }
     }
 
     private sealed class HostNamed(string environment) : IHostEnvironment
