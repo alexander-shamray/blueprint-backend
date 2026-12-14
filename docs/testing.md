@@ -354,6 +354,12 @@ The second reads the paginated files endpoint rather than
 against the checkout it runs in, so run it on the pull request's branch. What
 the first compares is [its README](../.github/closure-gate/README.md)'s.
 
+**The first run skips the red-main cause check**, so it can pass a pull request
+CI refuses: it hands the gate no issue title, and what hangs on one is
+[*A red main's cause*](../.github/closure-gate/README.md#a-red-mains-cause).
+The live run of that check is the closure step of
+[`gates.yml`](../.github/workflows/gates.yml).
+
 **The commit gate needs a pull request's number and a base**, and reads git
 rather than `gh`, so a branch can run it once its pull request exists, `pr`
 again its number:
