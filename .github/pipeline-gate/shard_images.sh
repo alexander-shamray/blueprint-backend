@@ -19,7 +19,7 @@ usage() {
 }
 
 # The two the stack builds are named by their own Dockerfile's last stage, as
-# ComposeImage reads them; the rest by the mirror test_images.py holds to Compose.
+# ComposeImage reads them; the rest by the mirror of Compose's pins.
 image_of() {
   case "$1" in
     rabbitmq) sed -n 's/^FROM \([^ ]*\).*/\1/p' "$ROOT/deploy/compose/rabbitmq/Dockerfile" | tail -n 1 ;;
