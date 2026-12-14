@@ -491,18 +491,8 @@ public sealed class OrderProjection(
                 integrationEvent.ChargesAmount,
                 integrationEvent.TaxAmount,
                 integrationEvent.PricesIncludeTax,
-                integrationEvent.Charges?.Select(c =>
-                    new StoredCharge(c.Kind, c.Amount, c.DiscountAmount, c.TaxAmount, c.TaxRate))),
-            integrationEvent.Lines.Select(l =>
-                new ProjectedLine(
-                    l.ProductId,
-                    l.Unit,
-                    l.Quantity,
-                    l.Quantity,
-                    l.UnitPrice,
-                    l.DiscountAmount,
-                    l.TaxAmount,
-                    l.TaxRate)),
+                integrationEvent.Charges?.Select(ChargeOf)),
+            integrationEvent.Lines.Select(LineOf),
             nameof(OrderPlaced),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
@@ -522,18 +512,8 @@ public sealed class OrderProjection(
                 integrationEvent.ChargesAmount,
                 integrationEvent.TaxAmount,
                 integrationEvent.PricesIncludeTax,
-                integrationEvent.Charges?.Select(c =>
-                    new StoredCharge(c.Kind, c.Amount, c.DiscountAmount, c.TaxAmount, c.TaxRate))),
-            integrationEvent.Lines.Select(l =>
-                new ProjectedLine(
-                    l.ProductId,
-                    l.Unit,
-                    l.Quantity,
-                    l.Quantity,
-                    l.UnitPrice,
-                    l.DiscountAmount,
-                    l.TaxAmount,
-                    l.TaxRate)),
+                integrationEvent.Charges?.Select(ChargeOf)),
+            integrationEvent.Lines.Select(LineOf),
             nameof(OrderConfirmed),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
@@ -558,22 +538,12 @@ public sealed class OrderProjection(
                     integrationEvent.ChargesAmount,
                     integrationEvent.TaxAmount,
                     integrationEvent.PricesIncludeTax,
-                    integrationEvent.Charges?.Select(c =>
-                        new StoredCharge(c.Kind, c.Amount, c.DiscountAmount, c.TaxAmount, c.TaxRate)),
+                    integrationEvent.Charges?.Select(ChargeOf),
                     integrationEvent.Revision),
                 integrationEvent.Revision,
                 Now = clock.GetUtcNow(),
                 Lines = LinesJson(
-                    integrationEvent.Lines.Select(l =>
-                        new ProjectedLine(
-                            l.ProductId,
-                            l.Unit,
-                            l.OrderedQuantity,
-                            l.Quantity,
-                            l.UnitPrice,
-                            l.DiscountAmount,
-                            l.TaxAmount,
-                            l.TaxRate)),
+                    integrationEvent.Lines.Select(LineOf),
                     nameof(OrderAmended),
                     integrationEvent.OrderId)
             },
@@ -930,6 +900,24 @@ public sealed class OrderProjection(
                     : (Guid?)null
             }));
     }
+
+    private static ProjectedLine LineOf(PlacedLine l) =>
+        new(l.ProductId, l.Unit, l.Quantity, l.Quantity, l.UnitPrice, l.DiscountAmount, l.TaxAmount, l.TaxRate);
+
+    private static ProjectedLine LineOf(ConfirmedLine l) =>
+        new(l.ProductId, l.Unit, l.Quantity, l.Quantity, l.UnitPrice, l.DiscountAmount, l.TaxAmount, l.TaxRate);
+
+    private static ProjectedLine LineOf(AmendedLine l) =>
+        new(l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice, l.DiscountAmount, l.TaxAmount, l.TaxRate);
+
+    private static StoredCharge ChargeOf(PlacedCharge c) =>
+        new(c.Kind, c.Amount, c.DiscountAmount, c.TaxAmount, c.TaxRate);
+
+    private static StoredCharge ChargeOf(ConfirmedCharge c) =>
+        new(c.Kind, c.Amount, c.DiscountAmount, c.TaxAmount, c.TaxRate);
+
+    private static StoredCharge ChargeOf(AmendedCharge c) =>
+        new(c.Kind, c.Amount, c.DiscountAmount, c.TaxAmount, c.TaxRate);
 
     /// <summary>What the three events whose lines are taken share, each in a line type of its own.</summary>
     private sealed record ProjectedLine(
