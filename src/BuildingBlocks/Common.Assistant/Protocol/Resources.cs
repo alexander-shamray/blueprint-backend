@@ -54,7 +54,7 @@ public sealed record ClientToolResult(string CallId, bool? Ok, string Content);
 
 /// <summary>
 /// <c>GET …/{id}</c>: the conversation as the client shows it, and the event id its stream continues from. No
-/// provider-opaque block and no tool result body.
+/// provider-opaque block, and no tool result body but what the tool's host chose to show.
 /// </summary>
 public sealed record ConversationView(
     string Id,
@@ -78,8 +78,15 @@ public sealed record OperatorItem(string Text) : ConversationItem;
 /// <summary>The text of one provider round of a reply.</summary>
 public sealed record ReplyItem(string Text) : ConversationItem;
 
-/// <summary>A tool call: its label's name and args, and its outcome once it has one.</summary>
-public sealed record ToolItem(string CallId, string Name, ToolSide Side, JsonObject Args, bool? Ok) : ConversationItem;
+/// <summary>A tool call: its label's name and args, and its outcome once it has one, as the event carried it.</summary>
+public sealed record ToolItem(
+    string CallId,
+    string Name,
+    ToolSide Side,
+    JsonObject Args,
+    bool? Ok,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    JsonObject? Result = null) : ConversationItem;
 
 /// <summary>Where a turn ended, by <see cref="TurnEndReason"/>.</summary>
 public sealed record EndItem(string Reason, string? Category) : ConversationItem;

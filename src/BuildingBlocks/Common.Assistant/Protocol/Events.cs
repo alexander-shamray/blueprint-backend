@@ -28,7 +28,12 @@ public sealed record ToolStartedEvent(string CallId, string Name, ToolSide Side,
     public override string EventName => "tool_started";
 }
 
-public sealed record ToolFinishedEvent(string CallId, bool Ok) : AssistantEvent
+/// <summary>A tool call ended, with what its host chose to show of the result; absent when it shows none.</summary>
+public sealed record ToolFinishedEvent(
+    string CallId,
+    bool Ok,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    JsonObject? Result = null) : AssistantEvent
 {
     [JsonIgnore]
     public override string EventName => "tool_finished";
