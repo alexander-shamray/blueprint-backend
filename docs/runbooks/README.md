@@ -46,6 +46,7 @@ clock.
 | [`payment-capture-failed.md`](payment-capture-failed.md) | `PaymentNotCaptured` | yes |
 | [`migration-failure.md`](migration-failure.md) | `MigrationJobFailed` | yes |
 | [`business-volume.md`](business-volume.md) | `BusinessVolumeDrop` | yes |
+| [`default-tax-category.md`](default-tax-category.md) | `LinesTaxedByDefault` | yes |
 | [`stuck-saga.md`](stuck-saga.md) | `StuckProcess` | yes |
 | [`order-review.md`](order-review.md) | `OrdersAwaitingReview` | **no — signal owed** |
 | [`redis-cold.md`](redis-cold.md) | `CacheHitRatioCollapse` | **no — signal owed** |
