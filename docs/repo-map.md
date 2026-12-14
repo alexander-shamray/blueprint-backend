@@ -171,10 +171,12 @@ Platform.slnx                the solution, and the only list of its projects
                              would cost every run. The job list is the file's
                              own. Unfiltered at its trigger, filtered per job
                              inside
-.github/workflows/compose.yml  path-filtered smoke on deploy/compose/** and the
-                             observability files it mounts — config -q,
+.github/workflows/compose.yml  smoke path-filtered by the file's own list, as
+                             §15.1 says — config -q, an image build,
                              up --wait, the local Grafana's loaded rules and
-                             dashboards, down -v, and an image build
+                             dashboards, down -v — and a `published` job that
+                             starts the same model on the images `main`
+                             publishes
 .github/workflows/compose-images.yml  text-only: the Dependabot mirror of
                              the third-party images, held equal to the
                              Compose files, and the broker's fixed hostname and
