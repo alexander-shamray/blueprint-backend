@@ -107,7 +107,7 @@ jobs:
 
       # GitHub does not rebuild the merge when `main` moves, so it may be of an older
       # one: the script judges the reviewed head merged into this run's `main`, and
-      # refuses where a job would have to test the older merge.
+      # refuses where the older merge lacks what is to run.
       - name: Decide what the pull request's own run skipped
         id: decide
         env:

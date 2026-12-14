@@ -167,12 +167,32 @@ class AMergeOfAnOlderMain(Merge):
         self.commit("main moves")
         self.git("switch", "--quiet", "--detach", merge)
 
-    def test_what_is_to_run_on_it_is_refused_with_the_rebase_it_needs(self) -> None:
+    def test_the_stages_run_on_it_and_the_run_says_so(self) -> None:
         self.head("docs/roadmap.md")
+        base = self.git("rev-parse", "main")
         self.merge()
         self.main_moves("src/A.cs", "main's\n")
-        with self.assertRaisesRegex(main_red_guard.GuardError, "rebase the branch onto main"):
+        with redirect_stderr(io.StringIO()) as err:
+            self.assertTrue(self.decide()["stages"])
+        self.assertIn(f"::notice::GitHub's merge is into {base}, older than main's {self.git('rev-parse', 'main')}",
+                      err.getvalue())
+
+    def test_stages_main_changed_since_are_refused_with_the_rebase_they_need(self) -> None:
+        """The call runs `main`'s ci.yml, whose new step may read a file the older merge lacks."""
+        self.head("docs/roadmap.md")
+        self.merge()
+        self.main_moves(main_red_guard.STAGES, CI + "# main's\n")
+        with self.assertRaisesRegex(main_red_guard.GuardError, "ci.yml it lacks: rebase the branch onto main"):
             self.decide()
+
+    def test_a_cause_it_holds_runs_on_it(self) -> None:
+        self.causes([CAUSE])
+        self.commit("a cause")
+        self.head("src/A.cs", "docs/runbooks/a.md")
+        self.merge()
+        self.main_moves("src/B.cs", "main's\n")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual({"stages": False, "causes": [CAUSE]}, self.decide())
 
     def test_one_from_before_the_guard_passes_where_nothing_is_to_run(self) -> None:
         self.git("rm", "--quiet", main_red_guard.CAUSES)
@@ -182,11 +202,11 @@ class AMergeOfAnOlderMain(Merge):
         self.main_moves(main_red_guard.CAUSES, json.dumps({"causes": []}))
         self.assertEqual({"stages": False, "causes": []}, self.decide())
 
-    def test_a_cause_main_gained_since_is_read(self) -> None:
+    def test_a_cause_main_gained_since_is_read_and_refused(self) -> None:
         self.head("src/A.cs", "docs/runbooks/a.md")
         self.merge()
         self.main_moves(main_red_guard.CAUSES, json.dumps({"causes": [CAUSE]}))
-        with self.assertRaisesRegex(main_red_guard.GuardError, "rebase the branch onto main"):
+        with self.assertRaisesRegex(main_red_guard.GuardError, "causes.json it lacks: rebase the branch onto main"):
             self.decide()
 
     def test_a_filter_main_gained_since_does_not_say_the_stages_ran(self) -> None:
