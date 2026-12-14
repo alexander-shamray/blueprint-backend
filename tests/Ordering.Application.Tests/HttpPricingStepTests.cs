@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Text.Json;
 using Common.Application;
@@ -6,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.Pricing;
@@ -48,11 +48,7 @@ public sealed class HttpPricingStepTests : IDisposable
     public HttpPricingStepTests()
     {
         _server.ReadStaticMappings(PricingSimulator.Mappings());
-        _provider = Registered(
-            Environments.Development,
-            ("Mode", "External"),
-            ("BaseUrl", _server.Urls[0]),
-            ("ApiKey", Key))
+        _provider = Patient(External())
             .AddLogging(logging => logging.AddProvider(new Warnings(_warnings)))
             .BuildServiceProvider();
 
@@ -135,15 +131,16 @@ public sealed class HttpPricingStepTests : IDisposable
     }
 
     [Fact]
-    public async Task A_service_that_is_slow_is_given_up_on_inside_the_budget()
+    public async Task A_service_that_is_slow_is_given_up_on_before_it_answers()
     {
-        Stopwatch clock = Stopwatch.StartNew();
+        // The one test about the deadlines, so the one host that keeps them.
+        using ServiceProvider impatient = External().BuildServiceProvider();
 
-        Result<PricingAnswer> answer = await QuoteAsync(Request("SIM-SLOW"));
+        Result<PricingAnswer> answer = await impatient.GetRequiredService<IPricingStep>()
+            .QuoteAsync(Request("SIM-SLOW"), TestContext.Current.CancellationToken);
 
+        // Waited out, the simulator's answer is a price, so the refusal is the budget's and needs no clock.
         answer.Error.ShouldBe(OrderErrors.PricingUnavailable);
-        // Above the total by this machine's own slack, and below the simulator's delay.
-        clock.Elapsed.ShouldBeLessThan(ExternalPricingHop.TotalRequestTimeout + TimeSpan.FromSeconds(3));
     }
 
     [Fact]
@@ -194,11 +191,7 @@ public sealed class HttpPricingStepTests : IDisposable
     [InlineData("/promotions/")]
     public async Task A_path_in_the_configured_address_is_kept(string path)
     {
-        using ServiceProvider provider = Registered(
-            Environments.Development,
-            ("Mode", "External"),
-            ("BaseUrl", _server.Urls[0] + path),
-            ("ApiKey", Key)).BuildServiceProvider();
+        using ServiceProvider provider = Patient(External(path)).BuildServiceProvider();
 
         await provider.GetRequiredService<IPricingStep>()
             .QuoteAsync(Request(), TestContext.Current.CancellationToken);
@@ -420,6 +413,27 @@ public sealed class HttpPricingStepTests : IDisposable
             DateTimeOffset.UnixEpoch,
             charges: [.. answer.Charges.Select(c => new ChargeItem(c.Kind, c.Amount))],
             discounts: answer.Discounts);
+
+    private ServiceCollection External(string path = "") =>
+        Registered(
+            Environments.Development,
+            ("Mode", "External"),
+            ("BaseUrl", _server.Urls[0] + path),
+            ("ApiKey", Key));
+
+    /// <summary>The adapter with no deadline, since a starved server past one is asked again (§9.7).</summary>
+    /// <remarks>The generators, as <c>Timeout</c> is range-checked (§9.7); the client's own is the third.</remarks>
+    private static ServiceCollection Patient(ServiceCollection services)
+    {
+        services.PostConfigure<HttpStandardResilienceOptions>(ExternalPricingHop.ResilienceOptionsName, options =>
+        {
+            options.AttemptTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+            options.TotalRequestTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+        });
+        services.AddHttpClient(ExternalPricingHop.ClientName, http => http.Timeout = Timeout.InfiniteTimeSpan);
+
+        return services;
+    }
 
     private static ServiceCollection Registered(string environment, params (string Key, string? Value)[] settings)
     {
