@@ -75,6 +75,11 @@ default, and Ordering's chart renders the table, so the exception to §15.3's
 rule is over.
 
 
+**Amended by
+[ADR-341](ADR-341-the-buyers-order-detail-says-what-its-total-is-made-of-as-ordering-added-it-up-2492.md)**:
+the buyer's order detail breaks the total down, and gives each line its tax and
+its rate.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
