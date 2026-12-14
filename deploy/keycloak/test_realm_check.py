@@ -663,6 +663,80 @@ class TheContactClient(Fixture):
         self.assertTrue(any("service accounts disabled" in problem for problem in found), found)
 
 
+class AnOutsideAddressReader(Fixture):
+    """A client the platform does not name, whose scope holds the address grant (ADR-343)."""
+
+    READER = "routing-worker"
+    GRANT = ["orders:delivery-address"]
+
+    def holding(self, *others, mapped=GRANT, effective=None, **overrides) -> dict:
+        """The compliant realm with one outside reader in it, its grant as its one scope mapping."""
+        document = realm(browser(), worker(**{"clientId": self.READER, **overrides}), worker(), *others)
+        if mapped:
+            document["clientScopeMappings"]["commerce-api"].append({"client": self.READER, "roles": list(mapped)})
+        document["effectiveScope"][self.READER] = effective or {"realm": [], "client": {"commerce-api": list(mapped)}}
+        return document
+
+    def test_one_on_the_address_reader_s_terms_passes_in_both_kinds(self):
+        self.assertEqual(self.problems(self.holding()), [])
+        document = self.holding()
+        document["clients"][0]["directAccessGrantsEnabled"] = True
+        self.assertEqual(self.problems(document, realm_check.LOCAL), [])
+
+    def test_each_part_of_the_client_s_shape_is_judged(self):
+        scopes = worker()["defaultClientScopes"]
+        for overrides, expected in (
+                ({"fullScopeAllowed": True}, "fullScopeAllowed=True"),
+                ({"serviceAccountsEnabled": False}, "service accounts disabled"),
+                ({"directAccessGrantsEnabled": True}, "a password grant"),
+                ({"defaultClientScopes": [s for s in scopes if s != "commerce-api"]}, "does not hold commerce-api"),
+                ({"protocolMappers": [mapper("extra", "oidc-audience-mapper", audience="account")]}, "mapper 'extra'"),
+        ):
+            with self.subTest(expected=expected):
+                found = self.problems(self.holding(**overrides))
+                self.assertTrue(found)
+                self.assertTrue(all(repr(self.READER) in problem for problem in found), found)
+                self.assertTrue(any(expected in problem for problem in found), found)
+
+    def test_a_second_permission_is_refused(self):
+        found = self.one(self.holding(mapped=[*self.GRANT, "inventory:import"]))
+        self.assertIn("inventory:import", found)
+        self.assertIn("not exactly", found)
+
+    def test_what_the_grant_is_made_to_compose_is_caught(self):
+        widened = {"realm": [], "client": {"commerce-api": [*self.GRANT, "orders:list"]}}
+        self.assertIn("orders:list", self.one(self.holding(effective=widened)))
+
+    def test_an_unread_effective_scope_is_not_a_pass(self):
+        document = self.holding()
+        del document["effectiveScope"][self.READER]
+        self.assertIn("no effective scope", self.one(document))
+
+    def test_the_grant_reached_through_a_client_scope_is_caught(self):
+        """The reader's own mapping is what the cap reads, so a shared scope is refused and not followed."""
+        document = self.holding(mapped=())
+        document["clientScopeMappings"]["commerce-api"].append({"clientScope": "profile", "roles": self.GRANT})
+        found = self.problems(document)
+        self.assertTrue(any(f"client {self.READER!r} maps nothing" in problem for problem in found), found)
+
+    def test_a_platform_client_mapping_it_is_refused_whatever_its_shape(self):
+        """The BFF with its full scope off is an outside reader in all but name."""
+        for client in (browser(), mobile(), bff(fullScopeAllowed=False)):
+            name = client["clientId"]
+            with self.subTest(client=name):
+                document = realm(*([client] if name == realm_check.BROWSER_CLIENT else [browser(), client]))
+                document["clientScopeMappings"]["commerce-api"].append({"client": name, "roles": self.GRANT})
+                document["effectiveScope"][name] = {"realm": [], "client": {"commerce-api": self.GRANT}}
+                self.assertIn(f"client {name!r} maps orders:delivery-address", self.one(document))
+
+    def test_a_client_mapping_another_permission_is_not_one(self):
+        """The control: the gate judges who reads an address, not every client an adopter adds."""
+        document = realm(browser(), worker(clientId="stock-import", fullScopeAllowed=True))
+        document["clientScopeMappings"]["commerce-api"].append(
+            {"client": "stock-import", "roles": ["inventory:import"]})
+        self.assertEqual(self.problems(document), [])
+
+
 class TheScopeCap(Fixture):
     """With fullScopeAllowed off, the client's mappings are its token's ceiling (ADR-077)."""
 
