@@ -23,8 +23,9 @@ is designed and not running, or is off until a deployment turns it on, says so.
   ([ADR-318](backend-architecture/adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md),
   [ADR-328](backend-architecture/adr/ADR-328-a-reservation-line-names-its-location-and-a-sweep-on-one-replica-republishes-a-level-as-a-batch-passes-2497.md)).
 - **Payments**: provider channels behind one neutral protocol, capture on
-  despatch, refunds, payment on delivery and a reconciliation worker
-  (`src/Services/Payments`, §3.2).
+  despatch, refunds, a reconciliation worker, and payment on delivery as a
+  channel a deployment adds (`src/Services/Payments`, §3.2,
+  [ADR-271](backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 - **Shipping**, **Notifications** (mail, push and SMS) and **Privacy**
   (erasure across every holder): `src/Services/`, §3.2.
 - **Web BFF**: the buyer's order view and its live stream, the checkout quote,
@@ -210,8 +211,10 @@ is designed and not running, or is off until a deployment turns it on, says so.
   ([§10](backend-architecture/10-api-gateway.md),
   [ADR-008](backend-architecture/adr/ADR-008-yarp-as-the-gateway.md),
   [ADR-280](backend-architecture/adr/ADR-280-the-gateways-chart-renders-a-deployments-own-routes-clusters-and-route-permissions-2530-amending-adr-269-and-adr-065.md)).
-- Keycloak as the identity provider, sign-in by telephone and a one-time code,
-  and permission-based authorisation that denies by default
+- Keycloak as the identity provider, and permission-based authorisation that
+  denies by default. Sign-in by telephone and a one-time code waits for a
+  deployment to name an SMS provider and put the authenticator in its own
+  Keycloak image
   ([§11](backend-architecture/11-identity-authorization.md),
   [ADR-009](backend-architecture/adr/ADR-009-keycloak-not-a-hand-built-identity-service.md),
   [ADR-303](backend-architecture/adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)).
