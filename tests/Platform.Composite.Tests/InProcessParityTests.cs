@@ -31,6 +31,7 @@ namespace Platform.Composite.Tests;
 public sealed class InProcessParityTests(CompositeWorld world)
 {
     public const string GetPrices = "/catalog.pricing.v1.Pricing/GetPrices";
+    public const string SearchPrices = "/catalog.pricing.v1.Pricing/SearchPrices";
     public const string GetAvailability = "/inventory.stock.v1.Stock/GetAvailability";
     public const string RegisterDevice = "/notifications.devices.v1.Devices/Register";
     public const string SignOutDevice = "/notifications.devices.v1.Devices/SignOut";
@@ -59,6 +60,22 @@ public sealed class InProcessParityTests(CompositeWorld world)
             "a currency the owner's validator refuses",
             "InvalidArgument: Currency",
             (world, seed, _) => PricesAsync(world, "EURO", seed.Product)),
+
+        new(
+            SearchPrices,
+            "a word of a name finds the product, priced",
+            "Walnut desk lamp",
+            (world, seed, _) => SearchAsync(world, seed.Currency, "walnut")),
+        new(
+            SearchPrices,
+            "a word no product carries finds nothing",
+            "SearchPricesReply { }",
+            (world, seed, _) => SearchAsync(world, seed.Currency, "zzyzx")),
+        new(
+            SearchPrices,
+            "a search the owner's validator refuses",
+            "InvalidArgument: Search",
+            (world, seed, _) => SearchAsync(world, seed.Currency, "")),
 
         new(
             GetAvailability,
@@ -322,6 +339,13 @@ public sealed class InProcessParityTests(CompositeWorld world)
         request.ProductId.AddRange(products.Select(product => product.ToString()));
 
         return Shown(await BffClient<PricingClient>(world, PricingHop.ClientName).GetPricesAsync(request));
+    }
+
+    private static async Task<string> SearchAsync(CompositeWorld world, string currency, string query)
+    {
+        SearchPricesRequest request = new() { Query = query, Currency = currency, Limit = 10 };
+
+        return Shown(await BffClient<PricingClient>(world, PricingHop.ClientName).SearchPricesAsync(request));
     }
 
     private static async Task<string> AvailabilityAsync(CompositeWorld world, params object[] products)
