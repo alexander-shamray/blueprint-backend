@@ -372,6 +372,7 @@ class EmptyUntilTests(unittest.TestCase):
     SMS_DELIVERIES = "75782b300f20eea340a233d92d7f4a10d23e3637"
     SMS_FALLBACK = "be39726f0344b9811641979de3487b2ca2799c81"
     SUBJECT_KIND = "31f75fd85396497e0bc64ebcfb8a92b0b3de0220"
+    LINE_TAX = "7b0d19954b854535e013fe026169d3ee1ac4bbe9"
 
     @property
     def workloads(self) -> dict:
@@ -401,6 +402,7 @@ class EmptyUntilTests(unittest.TestCase):
             descriptor_model.empty_until("notifications", plan))
         self.assertEqual(
             [("privacy.workerResponders", self.SUBJECT_KIND)], descriptor_model.empty_until("privacy-api", plan))
+        self.assertEqual([("jurisdiction.tax.rates", self.LINE_TAX)], descriptor_model.empty_until("ordering-api", plan))
         self.assertEqual([], descriptor_model.empty_until("web-bff", plan))
 
     def test_the_cli_prints_one_key_a_line_and_refuses_an_unknown_workload(self) -> None:
