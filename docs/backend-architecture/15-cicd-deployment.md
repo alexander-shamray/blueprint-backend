@@ -1724,10 +1724,9 @@ third outcome, because a key that never varies has nothing to validate.
 > [ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)'s
 > word: each holds a value a deployment may come to need otherwise, and takes a
 > chart change first when one does. The section that prices what stands beside
-> an order's goods is the one that does not: only the deployment can say what
-> delivery costs, as only it can state a tax rate, and the record that adds it
-> names the exception
-> ([ADR-345](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)).
+> an order's goods earns its type as the tax table does: only the deployment can
+> say what delivery costs
+> ([ADR-346](adr/ADR-346-what-an-order-is-charged-beside-its-goods-is-a-chart-value-the-rollout-holds-empty-2493.md)).
 
 Where the binding sits matters as much as the call itself. Binding beside the
 consumer is what makes "the gateway needs no client credentials" true *by

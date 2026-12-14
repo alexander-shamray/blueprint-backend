@@ -69,6 +69,11 @@ earlier worker ends a text handed to the second provider on the first's word.
 which adds `jurisdiction.tax.rates` on `ordering-api`: an earlier replica
 places an untaxed order, and amends a taxed line without moving its tax.
 
+**Amended by
+[ADR-346](ADR-346-what-an-order-is-charged-beside-its-goods-is-a-chart-value-the-rollout-holds-empty-2493.md)**,
+which adds `pricing.delivery.charges` on `ordering-api`: an earlier replica may
+add a charged order up without its charges.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
