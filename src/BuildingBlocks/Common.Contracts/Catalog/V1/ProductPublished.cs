@@ -29,6 +29,10 @@ public sealed record ProductPublished : IIntegrationEvent
     /// <summary>How far the packed quantity may pass the ordered one, from zero to one; absent means zero.</summary>
     public decimal? QuantityTolerance { get; init; }
 
+    /// <summary>The category a deployment's tax table rates the product under, in lower-case ASCII letters, digits
+    /// and hyphens; absent for the table's default (ADR-337).</summary>
+    public string? TaxCategory { get; init; }
+
     /// <summary>What an external system calls the product; absent for one that is not bound (ADR-283).</summary>
     public string? ExternalId { get; init; }
 

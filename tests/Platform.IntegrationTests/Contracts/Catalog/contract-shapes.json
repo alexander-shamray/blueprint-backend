@@ -34,6 +34,7 @@
     "ProductId": "required System.Guid",
     "QuantityStep": "System.Decimal?",
     "QuantityTolerance": "System.Decimal?",
+    "TaxCategory": "System.String?",
     "ThumbnailUrl": "required System.String?",
     "Unit": "System.String?"
   },
