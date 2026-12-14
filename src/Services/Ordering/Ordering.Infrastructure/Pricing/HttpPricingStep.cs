@@ -25,12 +25,12 @@ internal sealed class HttpPricingStep(
     /// <summary>The reason that says what <c>order.code_unknown</c> says, whoever prices the order.</summary>
     internal const string UnknownReason = "unknown";
 
-    // CA1848 (ADR-019). Why is this adapter's own words: a string the service supplied reaches no log (ADR-084).
-    private static readonly Action<ILogger, string, Exception?> Unanswered =
-        LoggerMessage.Define<string>(
+    // CA1848 (ADR-019). The fault is named by type alone, since its message may quote what the service sent (ADR-084).
+    private static readonly Action<ILogger, string, string, Exception?> Unanswered =
+        LoggerMessage.Define<string, string>(
             LogLevel.Warning,
             new EventId(1, nameof(Unanswered)),
-            "The pricing service priced nothing: {Why}.");
+            "The pricing service priced nothing: {Why} ({Fault}).");
 
     private sealed record LineBody(Guid ProductId, decimal Quantity, string Unit, long AmountMinor);
 
@@ -79,7 +79,7 @@ internal sealed class HttpPricingStep(
         catch (NotPricedException e)
         {
             metrics.Answered(PricingMetrics.Unavailable, clock.GetElapsedTime(started));
-            Unanswered(logger, e.Message, e.InnerException);
+            Unanswered(logger, e.Message, e.InnerException?.GetType().Name ?? "no exception", null);
             return Result.Failure<PricingAnswer>(OrderErrors.PricingUnavailable);
         }
     }
