@@ -211,6 +211,18 @@ held past the limit is a hang to the extension, and `-p:TestHangLimit=2h` gives
 that run longer. `--hangdump-timeout` on the command line is refused, since the
 project already passes one.
 
+**The limit counts a container image's pull, so CI makes the pulls first.** A
+suite that waits on a slow registry ends no test, and is ended as a hang that
+names none. Each integration shard, and the scaffold's job for the composite
+host, therefore pulls what its suites start in a step before them, each pull
+ended and tried again if it stalls, so a registry that stays slow fails that
+step and names the image. `pulls` in `ci.yml`'s `integration` matrix holds a
+shard's names, and a step after the suites fails the job if one of them pulled
+an image left out, so a fixture that starts a new image adds it there.
+Testcontainers' own reaper image is the exception.
+Locally, the first run after an image moves still pulls inside the limit, and
+`docker pull` beforehand avoids it.
+
 **A test starts and stops a bus through `BoundedBus`** in `Common.TestSupport`,
 never by the bus's own calls. A broker that refuses a declare leaves a start
 waiting for ever, and a cancelled token may not end it, because the bus then

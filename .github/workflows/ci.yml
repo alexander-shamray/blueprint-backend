@@ -514,6 +514,10 @@ jobs:
             exit 1
           fi
 
+      # Pulled first, and checked below, as the integration shards do it.
+      - name: Pull the composite fixture's images
+        run: bash .github/pipeline-gate/shard_images.sh pull sql redis rabbitmq mailpit
+
       # The one test that starts every row, the three among them, on SQL
       # Server, the broker and Redis: the runner has the daemon. A step of
       # its own, as ADR-236 has it, so it is the one to cut for the job's time.
@@ -529,6 +533,9 @@ jobs:
             echo "::error::Platform.Composite.Tests ran no $SELECTS"
             exit 1
           fi
+
+      - name: The fixture pulled no image
+        run: bash .github/pipeline-gate/shard_images.sh check
 
       # No cleanup step. The scaffold both creates untracked files and edits
       # tracked ones, so undoing it locally takes the commands
@@ -1192,23 +1199,30 @@ jobs:
       # Each shard's failures are its own to report, so one red shard cancels none.
       fail-fast: false
       matrix:
+        # `pulls` is what the shard's suites start, named as shard_images.sh reads it.
         include:
           - shard: payments
             selects: FullyQualifiedName~Payments.
+            pulls: sql rabbitmq
           - shard: ordering
             selects: FullyQualifiedName~Ordering.&FullyQualifiedName!~Payments.
+            pulls: sql redis rabbitmq
           - shard: notifications
             selects: >-
               FullyQualifiedName~Notifications.&FullyQualifiedName!~Payments.&FullyQualifiedName!~Ordering.
+            pulls: sql rabbitmq keycloak mailpit
           - shard: shipping
             selects: >-
               FullyQualifiedName~Shipping.&FullyQualifiedName!~Payments.&FullyQualifiedName!~Ordering.&FullyQualifiedName!~Notifications.
+            pulls: sql rabbitmq
           - shard: platform
             selects: >-
               FullyQualifiedName~Platform.IntegrationTests.&FullyQualifiedName!~Payments.&FullyQualifiedName!~Ordering.&FullyQualifiedName!~Notifications.&FullyQualifiedName!~Shipping.
+            pulls: sql redis rabbitmq seaweedfs nginx mailpit
           - shard: rest
             selects: >-
               FullyQualifiedName!~Payments.&FullyQualifiedName!~Ordering.&FullyQualifiedName!~Notifications.&FullyQualifiedName!~Shipping.&FullyQualifiedName!~Platform.IntegrationTests.
+            pulls: sql redis rabbitmq keycloak wiremock mailpit
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.code != 'false'
@@ -1267,6 +1281,16 @@ jobs:
             --load --tag "$image" "$context"
           echo "PHONE_SIGN_IN_IMAGE=$image" >> "$GITHUB_ENV"
 
+      # TestHangLimit counts a pull a suite makes, so a slow registry would end
+      # as a hung suite. Here it is retried, and fails under its own name.
+      - name: Pull the shard's images
+        if: needs.changes.outputs.code != 'false'
+        env:
+          PULLS: ${{ matrix.pulls }}
+        run: |
+          read -ra names <<< "$PULLS"
+          bash .github/pipeline-gate/shard_images.sh pull "${names[@]}"
+
       # ADR-010 already made real infrastructure non-optional, and a category
       # is not a skip: selected out, a test is not reported as passing;
       # selected in, it needs the daemon exactly as before. The runner has one.
@@ -1296,6 +1320,11 @@ jobs:
           echo "retried=true" >> "$GITHUB_OUTPUT"
           rm -rf ./TestResults/integration
           stage
+
+      # An image `pulls` does not name is one the stage pulled for itself.
+      - name: No suite pulled an image
+        if: needs.changes.outputs.code != 'false'
+        run: bash .github/pipeline-gate/shard_images.sh check
 
       - name: Hand the shard to the stage gate
         if: needs.changes.outputs.code != 'false'
