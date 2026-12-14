@@ -135,6 +135,16 @@ pricing:
   delivery:
     taxCategory: ""
     charges: {}
+  # ADR-347's pricing service, which answers with the charges and the discounts in
+  # place of `delivery` above: an address per cluster, empty as shipped, which asks
+  # nobody and renders no key. It is a processor (ADR-053), and every quote and
+  # order waits on it. The rollout holds it empty while either track predates it
+  # (ADR-348).
+  service:
+    baseUrl: ""
+    apiKeySecretRef:
+      name: ordering-pricing
+      key: api-key
 
 # The bus (§9). One Secret per service, never a shared one (§9.4): it carries a
 # connection string for the `ordering-svc` account, whose permissions
@@ -192,6 +202,8 @@ networkPolicy:
   database: { port: 1433, to: [] }
   redis: { port: 6379, to: [] }
   broker: { port: 5671, to: [] }   # amqps, as ADR-079 requires; a broker named plaintext dials 5672
+  # While pricing.service.baseUrl names a service, on the port that address dials unless one is stated here.
+  pricing: { to: [] }
 
 # ADR-079's opt-out: the connection names this deployment runs in plaintext,
 # such as RabbitMq. Empty, the host refuses every hop not encrypted and

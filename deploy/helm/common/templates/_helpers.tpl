@@ -493,6 +493,15 @@ Ordering__Pricing__Delivery__TaxCategory: {{ . | quote }}
 {{- end }}
 Ordering__Pricing__TipTaxCategory: {{ . | quote }}
 {{- end }}
+{{- /* ADR-347's pricing service, over HTTPS unconditionally, as `commerce.requireUrl` argues; its key is
+commerce.env's. Empty is the built-in rule above, whose settings the host refuses beside it. */}}
+{{- if (.Values.pricing.service).baseUrl }}
+{{- if or $charges $delivery.taxCategory }}
+{{- fail "pricing.service.baseUrl names a pricing service beside pricing.delivery, which is the built-in rule's: the service answers with its own charges, and the host refuses to start with both (ADR-347)." }}
+{{- end }}
+Ordering__Pricing__Mode: "External"
+Ordering__Pricing__BaseUrl: {{ include "commerce.requireUrl" (list .Values.pricing.service.baseUrl "pricing.service.baseUrl names the service every order's content and the key are sent to.") | quote }}
+{{- end }}
 {{- end }}
 {{- if (.Values.fulfilment).enabled }}
 {{- /* ADR-052's give-up age for a pending shipment; FulfilmentOptions owns its range. */}}
@@ -910,6 +919,13 @@ product service's reads it and writes products/, and neither lists or deletes (�
     secretKeyRef:
       name: {{ include "commerce.require" (list (.Values.apns.privateKeySecretRef).name "apns.privateKeySecretRef.name is required while push.apps names an apns app. The key is a reference, never a value (§15.3).") | quote }}
       key: {{ include "commerce.require" (list (.Values.apns.privateKeySecretRef).key "apns.privateKeySecretRef.key is required while push.apps names an apns app.") | quote }}
+{{- end }}
+{{- if ((.Values.pricing).service).baseUrl }}
+- name: Ordering__Pricing__ApiKey
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "commerce.require" (list (.Values.pricing.service.apiKeySecretRef).name "pricing.service.apiKeySecretRef.name is required while pricing.service.baseUrl names a service. The key is a reference, never a value (§15.3).") | quote }}
+      key: {{ include "commerce.require" (list (.Values.pricing.service.apiKeySecretRef).key "pricing.service.apiKeySecretRef.key is required while pricing.service.baseUrl names a service.") | quote }}
 {{- end }}
 {{- if (.Values.sms).baseUrl }}
 - name: Sms__ApiKey
