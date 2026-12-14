@@ -70,15 +70,20 @@ sitting on.
 **A newer major version of SQL Server upgrades the `sql-data` volume at its
 first start, and there is no way back.** The databases keep their rows and
 their compatibility level, and the version that wrote them no longer starts on
-the volume. After checking out a commit that pins the older one, run
-`docker compose -f deploy/compose/docker-compose.yml down -v`.
+the volume. After checking out a commit that pins the older one, remove that
+volume and the databases in it, and no other:
 
-**A `sql` container that exits during its very first start needs a new volume,
-not a restart.** The 2025 images crash there now and then
-([microsoft/mssql-docker#974](https://github.com/microsoft/mssql-docker/issues/974)),
-and a start on the half-written volume crashes again. The same `down -v`
-clears it, at no loss while the volume has never held a database; a server that
-has run before is not this case.
+```bash
+docker compose -f deploy/compose/docker-compose.yml down
+docker volume rm commerce_sql-data
+```
+
+**A `sql` container whose engine crashes during its very first start needs a
+new volume, not a restart**, since a start on the half-written files crashes
+again. The same two commands clear it, at no loss while the volume has never
+held a database; a server that has run before is not this case.
+[§12.4](../../docs/backend-architecture/12-test-strategy.md) names the fault
+and the images that end it.
 
 ## What the local Grafana loads
 
