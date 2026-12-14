@@ -127,6 +127,11 @@ host logs the failure's type. This record is otherwise unchanged.
 > §15.4's key table, `docs/secrets.md` and `docs/personal-data.md` name the
 > key, the release and the processor. §12.7's third-party row is still owed.
 
+**Amended by
+[ADR-341](ADR-341-the-buyers-order-detail-says-what-its-total-is-made-of-as-ordering-added-it-up-2492.md)**:
+the order the provider is shown also says what its total is made of, each
+charge's kind and each tax rate included. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
