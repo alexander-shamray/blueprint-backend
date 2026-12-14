@@ -2874,8 +2874,10 @@ The options types that earn a binding in the reference domain beyond
 `Push` its apps, and `Fcm` and `Apns` each push provider and its signing key,
 `Jurisdiction` holds the statutory windows and, for Notifications, the
 language set and the time zone, `Ordering:Jurisdiction` holds the table of tax
-rates, and `Fulfilment` (Shipping) and `Delivery`
-(Notifications) each hold the give-up age of
+rates, `Ordering:Fulfilment` the packing step and its claim,
+`Ordering:Amendment` the consent window and `Saga` §9.6's waits, and
+`Fulfilment` (Shipping) and `Delivery` (Notifications) each hold the give-up age
+of
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md).
 `CarrierPacing` (Shipping) and `SendPacing` (Notifications) hold the pace of
 the loops that wait on a third party, the SMS status reads among them
@@ -2893,10 +2895,10 @@ section that no environment ever sets and nothing checks.
 §15.4's inventory holds the keys every host shares, the gateway's own and the
 identity grant of a host that calls out. These are the keys one service's code
 reads and §15.4 does not list, in the same columns. A key joins a chart when its
-host's code reads it, the two `Privacy__Worker` keys excepted until ADR-276's
-hold can be written and Ordering's tax table until its chart can state one
+host's code reads it, Ordering's tax table excepted until its chart can state one
 ([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)),
-and the host refuses to start without a required one.
+and the host refuses to start without a required one. A row whose source reads
+*no chart renders it* is a key a deployment sets on the container itself.
 
 | Key | Kind | Source | Required |
 |---|---|---|---|
@@ -2908,12 +2910,16 @@ and the host refuses to start without a required one.
 | `Payments__Channels__default__ReturnUrl`, `Payments__Channels__default__Description`, `Payments__Channels__default__Locale` | Config | ConfigMap | **Payments only**; optional, told to the provider at a start (ADR-234) |
 | `Payments__Channels__<name>__Kind` | Config | ConfigMap | **Payments only**; `on-delivery` for a channel with no provider, which then requires `NotificationSecret` and refuses `BaseUrl`, `ApiKey` and the three optional keys above; unset for every other channel, and the host refuses to start on any other value ([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)) |
 | `Payments__Channels__<name>__*` | as the `default` rows above | as the `default` rows above | **Payments only**; every other channel carries the same keys under its own name, `BaseUrl` and `ApiKey` required for each that states no `Kind`, which the chart renders from `paymentProvider.channels` and the host reads as `Payments:Channels:<name>` ([ADR-251](adr/ADR-251-the-payments-chart-renders-every-configured-channel-from-paymentproviderchannels-amending-adr-234.md)) |
-| `Payments__Notifications__PermitLimit`, `Payments__Notifications__AddressPermitLimit`, `Payments__Notifications__WindowSeconds` | Config | ConfigMap | **Payments only**; the ingress's windows for one sending address and for one channel's signed requests, defaulting in `NotificationIngressOptions` ([ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)) |
-| `Payments__Reconciliation__PendingAge`, `Payments__Reconciliation__Tick`, `Payments__Reconciliation__ClaimBatchSize`, `Payments__Reconciliation__LeaseSeconds`, `Payments__Reconciliation__Interval`, `Payments__Reconciliation__MaxInterval`, `Payments__Reconciliation__CancelledGrace` | Config | ConfigMap | **Payments' worker only**; the pace a provider is asked at about payments it has not reported on, defaulting in `ReconciliationOptions`, and the host refuses to start on a pace it cannot run at (ADR-252) |
-| `Payments__Reconciliation__RefundOverdueAge` | Config | ConfigMap | **Payments' worker only**; how long a refund may stay accepted before it is counted as overdue, defaulting in `ReconciliationOptions`, and the host refuses to start on one outside its bounds (ADR-260) |
-| `Payments__Reconciliation__CollectionOverdueAge` | Config | ConfigMap | **Payments' worker only**; how long after its opening a payment due on delivery may go unreported before it is counted as overdue, defaulting in `ReconciliationOptions`, and the host refuses to start on one outside its bounds (ADR-281) |
-| `Payments__NotificationLog__Retention` | Config | ConfigMap | **Payments' worker only**; how long the notification log keeps a row, defaulting in `NotificationLogOptions`, and the host refuses to start on one under its minimum (ADR-250) |
+| `Payments__Notifications__PermitLimit`, `Payments__Notifications__AddressPermitLimit`, `Payments__Notifications__WindowSeconds` | Config | no chart renders it | **Payments only**; the ingress's windows for one sending address and for one channel's signed requests, defaulting in `NotificationIngressOptions` ([ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)) |
+| `Payments__Reconciliation__PendingAge`, `Payments__Reconciliation__Tick`, `Payments__Reconciliation__ClaimBatchSize`, `Payments__Reconciliation__LeaseSeconds`, `Payments__Reconciliation__Interval`, `Payments__Reconciliation__MaxInterval`, `Payments__Reconciliation__CancelledGrace` | Config | no chart renders it | **Payments' worker only**; the pace a provider is asked at about payments it has not reported on, defaulting in `ReconciliationOptions`, and the host refuses to start on a pace it cannot run at (ADR-252) |
+| `Payments__Reconciliation__RefundOverdueAge` | Config | no chart renders it | **Payments' worker only**; how long a refund may stay accepted before it is counted as overdue, defaulting in `ReconciliationOptions`, and the host refuses to start on one outside its bounds (ADR-260) |
+| `Payments__Reconciliation__CollectionOverdueAge` | Config | no chart renders it | **Payments' worker only**; how long after its opening a payment due on delivery may go unreported before it is counted as overdue, defaulting in `ReconciliationOptions`, and the host refuses to start on one outside its bounds (ADR-281) |
+| `Payments__NotificationLog__Retention` | Config | no chart renders it | **Payments' worker only**; how long the notification log keeps a row, defaulting in `NotificationLogOptions`, and the host refuses to start on one under its minimum (ADR-250) |
 | `Ordering__Jurisdiction__Tax__PricesIncludeTax`, `__DefaultCategory`, `__Rates__<category>` | Config | no chart renders it yet | — **Ordering only**; the table each order line's tax rate is copied from ([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)), and absent, no line bears tax. The host refuses to start on a rate outside zero to one, or on rates with no default among them; set it once every replica runs the release that reads it |
+| `Ordering__Fulfilment__PackingStep` | Config | no chart renders it | — **Ordering only**; whether a confirmed order waits in `Confirmed` for `MarkOrderPacked`, off by default in `OrderFulfilmentOptions` ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)) |
+| `Ordering__Fulfilment__ClaimTimeout` | Config | no chart renders it | — **Ordering only**; how long a packer's claim lasts ([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)), defaulting in `OrderFulfilmentOptions`, and the host refuses to start on one that is not above zero |
+| `Ordering__Amendment__ConsentTimeout` | Config | no chart renders it | — **Ordering only**; how long a customer has to answer a proposed amendment ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)), defaulting in `OrderAmendmentOptions`, and the host refuses to start on one that is not above zero |
+| `Saga__StockTimeoutDelay`, `__PaymentTimeoutDelay`, `__ConfirmationTimeoutDelay`, `__ReleaseTimeoutDelay`, `__DespatchTimeoutDelay` | Config | no chart renders it | — **Ordering only**; §9.6's waits, defaulting in `OrderFulfilmentTimeouts`, and the host refuses to start on one outside its bounds ([ADR-128](adr/ADR-128-the-sagas-five-timeout-delays-are-options-bound-from-configuration-1072.md)) |
 | `Carrier__BaseUrl` | Config | Helm `carrier.baseUrl` → ConfigMap | ✓ — **Shipping only**; the carrier's address, and the host refuses to start without it |
 | `Carrier__ApiKey` | Secret | Helm `carrier.apiKeySecretRef` → External Secrets | ✓ — **Shipping only**; the carrier's credential, and the host refuses to start without it |
 | `AddressSource__BaseUrl` | Config | Helm `addressSource.baseUrl` → ConfigMap | ✓ — **Shipping only**; the owner's address for [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s read, and the host refuses to start without it |
