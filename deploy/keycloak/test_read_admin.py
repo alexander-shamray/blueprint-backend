@@ -307,6 +307,16 @@ class TheEffectiveScope(Stubbed):
                     for target in (f"clients/{other}", "clients/rm-id", "clients/web-id", "realm")]
         self.assertEqual(sorted(asked), sorted(expected))
 
+    def test_an_outside_address_reader_s_view_is_read_and_no_other_client_s(self):
+        """Found by its mapping, since no list here names it (ADR-343)."""
+        clients = [{"clientId": "routing-worker", "id": "routing-id"}, {"clientId": "commerce-api", "id": "api-id"}]
+        grant = [{"name": "orders:delivery-address"}]
+        self.answers({"realm": "commerce"}, clients, [],
+                     {"routing-id": {"clientMappings": {"commerce-api": {"client": "commerce-api", "mappings": grant}}}},
+                     effective={("routing-id", "api-id"): grant})
+        self.assertEqual(read_admin.fetch(self.values)["effectiveScope"],
+                         {"routing-worker": {"realm": [], "client": {"commerce-api": ["orders:delivery-address"]}}})
+
     def test_a_worker_absent_from_the_realm_asks_nothing(self):
         self.answers({"realm": "commerce"}, self.CLIENTS[2:], [])
         seen = self.recording()
@@ -769,6 +779,29 @@ class WhatItWrites(Stubbed):
             realm_check.read_contact_grant())
         self.assertEqual(len(found), 1, found)
         self.assertIn("accessTokenLifespan", found[0])
+
+    def test_an_outside_address_reader_is_judged_on_what_the_fetch_read(self):
+        """One compliant and then one with its full scope on, through the deploy path's own two calls."""
+        import realm_check
+
+        grant = [{"name": "orders:delivery-address"}]
+        platform = self.clients()
+        worker = next(c for c in platform if c["clientId"] == realm_check.WORKER_CLIENT)
+        for full_scope, expected in ((False, 0), (True, 1)):
+            with self.subTest(full_scope=full_scope):
+                reader = {**worker, "clientId": "routing-worker", "id": "routing-id", "fullScopeAllowed": full_scope}
+                self.clients = lambda reader=reader: [*platform, reader]
+                self.serve({"realm": "commerce", "accessTokenLifespan": 300,
+                            "revokeRefreshToken": True, "refreshTokenMaxReuse": 0},
+                           {"routing-id": {"clientMappings": {"commerce-api": {
+                               "client": "commerce-api", "mappings": grant}}}},
+                           effective={("routing-id", "api-id"): grant})
+                self.run_main()
+                found = realm_check.check_realm(
+                    realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
+                    realm_check.read_contact_grant())
+                self.assertEqual(len(found), expected, found)
+                self.assertTrue(all("client 'routing-worker' has fullScopeAllowed=True" in one for one in found))
 
     def test_a_composite_widened_in_the_deployed_realm_reaches_the_judgement(self):
         """The mapping is unchanged and only the expanded view grew, so only that read can catch it."""
