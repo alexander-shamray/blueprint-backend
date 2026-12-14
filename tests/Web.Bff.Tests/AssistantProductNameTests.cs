@@ -63,13 +63,26 @@ public sealed class AssistantProductNameTests(BffServiceFixture fixture) : IAsyn
                 "product",
                 CustomerReadTools.GetProduct,
                 new JsonObject { ["product_id"] = OrderEvents.Lamp.ToString(), ["currency"] = OrderEvents.Currency }),
+            new ToolCall(
+                "search",
+                CustomerReadTools.SearchProducts,
+                new JsonObject { ["query"] = "Lamp", ["currency"] = OrderEvents.Currency }),
+            new ToolCall(
+                "propose",
+                CustomerReadTools.ProposeCart,
+                new JsonObject
+                {
+                    ["currency"] = OrderEvents.Currency,
+                    ["lines"] = new JsonArray(
+                        new JsonObject { ["product_id"] = OrderEvents.Lamp.ToString(), ["quantity"] = 1m })
+                }),
             new RoundEnd(ProviderStop.Done));
 
         await TurnAsync(factory, "What did I buy?");
 
         TurnRequest after = factory.Provider.Requests[^1];
         ToolResult[] results = [.. after.History.OfType<ToolResultsMessage>().ShouldHaveSingleItem().Results];
-        results.Select(r => r.CallId).ShouldBe(["list", "order", "product"]);
+        results.Select(r => r.CallId).ShouldBe(["list", "order", "product", "search", "propose"]);
         results.ShouldAllBe(r => r.Ok && r.Content.Contains(Hostile));
 
         // Third-party text is never promoted to the system text, the caller's words or the model's own reply.
@@ -81,13 +94,21 @@ public sealed class AssistantProductNameTests(BffServiceFixture fixture) : IAsyn
         using JsonDocument list = JsonDocument.Parse(results[0].Content);
         using JsonDocument detail = JsonDocument.Parse(results[1].Content);
         using JsonDocument product = JsonDocument.Parse(results[2].Content);
+        using JsonDocument search = JsonDocument.Parse(results[3].Content);
+        using JsonDocument proposal = JsonDocument.Parse(results[4].Content);
         list.RootElement.GetProperty("items").EnumerateArray().ShouldHaveSingleItem().GetProperty("lines")
             .EnumerateArray().ShouldHaveSingleItem().GetProperty(ProductNameField).GetString().ShouldBe(Hostile);
         detail.RootElement.GetProperty("lines").EnumerateArray().ShouldHaveSingleItem()
             .GetProperty(ProductNameField).GetString().ShouldBe(Hostile);
         product.RootElement.GetProperty(NameField).GetString().ShouldBe(Hostile);
+        search.RootElement.GetProperty("products").EnumerateArray().ShouldHaveSingleItem()
+            .GetProperty(NameField).GetString().ShouldBe(Hostile);
+        proposal.RootElement.GetProperty("lines").EnumerateArray().ShouldHaveSingleItem()
+            .GetProperty(NameField).GetString().ShouldBe(Hostile);
         after.System.ShouldContain(AssistantRuntime.Instructions);
-        AssistantRuntime.Instructions.ShouldContain($"{CustomerReadTools.GetProduct}'s `{NameField}`");
+        AssistantRuntime.Instructions.ReplaceLineEndings(" ").ShouldContain(
+            $"`{NameField}` in what {CustomerReadTools.GetProduct}, {CustomerReadTools.SearchProducts} and " +
+            $"{CustomerReadTools.ProposeCart} return");
         AssistantRuntime.Instructions.ShouldContain($"`{ProductNameField}`");
     }
 

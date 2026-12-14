@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Catalog.Pricing.V1;
 using Common.Application;
@@ -8,13 +6,14 @@ using Grpc.Core;
 using Grpc.Net.ClientFactory;
 using Inventory.Stock.V1;
 using Web.Bff.Orders;
+using static Web.Bff.Assistant.ToolAnswer;
 
 namespace Web.Bff.Assistant;
 
 /// <summary>The customer assistant's read tools, each scoped to the caller the core passes (ADR-151).</summary>
 /// <remarks>
-/// <c>list_orders</c> and <c>get_order</c> read ADR-051's projection by the caller's subject; <c>get_product</c> and
-/// <c>get_stock</c> use §9.7's hops (ADR-154). A refusal is a result the model reads, never an exception.
+/// The order tools read ADR-051's projection by the caller's subject; the others use §9.7's hops (ADR-154), and
+/// <c>propose_cart</c> prices and changes nothing (ADR-351). A refusal is a result the model reads, never an exception.
 /// </remarks>
 public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clients) : IToolSource
 {
@@ -26,10 +25,17 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
 
     public const string GetStock = "get_stock";
 
+    public const string SearchProducts = "search_products";
+
+    public const string ProposeCart = "propose_cart";
+
     /// <summary>The most recent orders <c>list_orders</c> returns; older ones are the web client's to page.</summary>
     public const int ListLimit = 10;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web);
+    /// <summary>The most products <c>search_products</c> answers, enough to choose from in one reply.</summary>
+    public const int SearchLimit = 10;
+
+    private const string ProductId = "The product's id, as search_products or an order line carries it.";
 
     private static readonly ToolAnnotations Reads = new(
         ReadOnlyHint: true,
@@ -58,18 +64,13 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
         new(
             GetProduct,
             "Get a product",
-            "A product's catalogue name and its price in one currency. Nothing comes back for a product that is " +
-            "withdrawn, unknown, or not sold in that currency.",
+            "A product's catalogue name, its price in one currency, and the unit and step it is sold in. Nothing " +
+            "comes back for a product that is withdrawn, unknown, or not sold in that currency.",
             Schema(
                 new JsonObject
                 {
-                    ["product_id"] = Uuid("The product's id, as an order line carries it."),
-                    ["currency"] = new JsonObject
-                    {
-                        ["type"] = "string",
-                        ["pattern"] = "^[A-Za-z]{3}$",
-                        ["description"] = "An ISO 4217 code, such as the currency of the customer's orders."
-                    }
+                    ["product_id"] = Uuid(ProductId),
+                    ["currency"] = Currency()
                 },
                 "product_id",
                 "currency"),
@@ -81,8 +82,62 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
             "Whether a product can be bought now: in stock or not, never how many. Nothing comes back for a " +
             "product Inventory holds no stock for, which is not the same as out of stock.",
             Schema(
-                new JsonObject { ["product_id"] = Uuid("The product's id, as an order line carries it.") },
+                new JsonObject { ["product_id"] = Uuid(ProductId) },
                 "product_id"),
+            Reads,
+            ToolSide.Server),
+        new(
+            SearchProducts,
+            "Search the shop's products",
+            $"At most {SearchLimit} products on sale in one currency whose names match a few words, the newest " +
+            "first: each one's id, name, price, unit and quantityStep. Typos are read as what they were meant to " +
+            "be, and correctedQuery says so. Search for one kind of product at a time.",
+            Schema(
+                new JsonObject
+                {
+                    ["query"] = new JsonObject
+                    {
+                        ["type"] = "string",
+                        ["description"] = "The words to look for in a product's name, such as oat milk."
+                    },
+                    ["currency"] = Currency()
+                },
+                "query",
+                "currency"),
+            Reads,
+            ToolSide.Server),
+        new(
+            ProposeCart,
+            "Suggest products for my cart",
+            $"Shows the customer 1 to {CartProposal.MaxLines} products with quantities, priced by the shop, for " +
+            "them to accept or ignore. It changes no cart. Nothing is shown when the result is an error, which " +
+            "names the products it is about.",
+            Schema(
+                new JsonObject
+                {
+                    ["currency"] = Currency(),
+                    ["lines"] = new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["description"] = "Each product once.",
+                        ["items"] = Schema(
+                            new JsonObject
+                            {
+                                ["product_id"] = Uuid(ProductId),
+                                ["quantity"] = new JsonObject
+                                {
+                                    ["type"] = "number",
+                                    ["description"] =
+                                        "How much of the product the cart holds once the customer accepts, whatever " +
+                                        "it holds now: above zero, and a multiple of the product's quantityStep."
+                                }
+                            },
+                            "product_id",
+                            "quantity")
+                    }
+                },
+                "currency",
+                "lines"),
             Reads,
             ToolSide.Server)
     ];
@@ -106,6 +161,8 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
                 GetOrder => await OrderAsync(customer, input, cancellationToken),
                 GetProduct => await ProductAsync(input, cancellationToken),
                 GetStock => await StockAsync(input, cancellationToken),
+                SearchProducts => await SearchAsync(input, cancellationToken),
+                ProposeCart => await CartProposal.AnswerAsync(PricingClient(), input, cancellationToken),
                 _ => Refused("unknown_tool")
             };
         }
@@ -166,51 +223,58 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
         if (!TryGuid(input, "product_id", out Guid product))
             return Refused("product_id_not_a_uuid");
 
-        if (input["currency"] is not JsonValue value ||
-            !value.TryGetValue(out string? currency) ||
-            currency.Length != 3 ||
-            !currency.All(char.IsAsciiLetter))
-        {
+        if (!TryCurrency(input, out string currency))
             return Refused("currency_not_an_iso_code");
-        }
 
-        Pricing.PricingClient pricing = clients.CreateClient<Pricing.PricingClient>(PricingHop.ClientName);
-        GetPricesRequest request = new() { Currency = currency.ToUpperInvariant() };
+        GetPricesRequest request = new() { Currency = currency };
         request.ProductId.Add(product.ToString());
 
-        GetPricesReply reply = await pricing.GetPricesAsync(request, cancellationToken: cancellationToken);
+        GetPricesReply reply = await PricingClient().GetPricesAsync(request, cancellationToken: cancellationToken);
 
         // An empty reply is the one answer that is no fault: withdrawn, unknown, or not sold in this currency.
         if (reply.Price.Count == 0)
             return Refused("product_not_offered");
 
         // §9.7's rule 6, as the quote checks it: a reply that breaks pricing.proto is Catalog's fault, not a price.
-        if (reply.Price is not [{ } price] ||
-            !Guid.TryParse(price.ProductId, out Guid priced) || priced != product ||
-            !string.Equals(price.Currency, request.Currency, StringComparison.OrdinalIgnoreCase) ||
-            !decimal.TryParse(
-                price.Amount,
-                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture,
-                out decimal amount) ||
-            amount < 0)
+        return reply.Price is [{ } price] && PricedProduct.Of(price, currency) is { } priced &&
+            priced.ProductId == product
+            ? Found(priced)
+            : Refused("catalog_unavailable");
+    }
+
+    private async Task<ToolOutcome> SearchAsync(JsonObject input, CancellationToken cancellationToken)
+    {
+        if (!TryText(input, "query", out string query) || string.IsNullOrWhiteSpace(query))
+            return Refused("query_missing");
+
+        if (!TryCurrency(input, out string currency))
+            return Refused("currency_not_an_iso_code");
+
+        SearchPricesReply reply;
+
+        try
         {
-            return Refused("catalog_unavailable");
+            reply = await PricingClient().SearchPricesAsync(
+                new SearchPricesRequest { Query = query, Currency = currency, Limit = SearchLimit },
+                cancellationToken: cancellationToken);
+        }
+        catch (RpcException e) when (e.StatusCode == StatusCode.InvalidArgument)
+        {
+            // The currency and the limit are in bounds here, so what Catalog refused is the length of the words.
+            return Refused("query_too_long");
         }
 
-        return Found(new { ProductId = product, price.Name, Price = new { Amount = amount, price.Currency } });
+        PricedProduct?[] products = [.. reply.Price.Select(p => PricedProduct.Of(p, currency))];
+
+        string? corrected = reply.HasCorrectedQuery ? reply.CorrectedQuery : null;
+
+        return products.Contains(null)
+            ? Refused("catalog_unavailable")
+            : Found(new { Products = products, CorrectedQuery = corrected });
     }
 
-    private static bool TryGuid(JsonObject input, string key, out Guid value)
-    {
-        value = Guid.Empty;
-
-        return input[key] is JsonValue node && node.TryGetValue(out string? text) && Guid.TryParse(text, out value);
-    }
-
-    private static ToolOutcome Found(object value) => new(true, JsonSerializer.Serialize(value, Json));
-
-    private static ToolOutcome Refused(string code) => new(false, JsonSerializer.Serialize(new { Error = code }, Json));
+    private Pricing.PricingClient PricingClient() =>
+        clients.CreateClient<Pricing.PricingClient>(PricingHop.ClientName);
 
     private static JsonObject Schema(JsonObject properties, params string[] required) =>
         new()
@@ -219,6 +283,14 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
             ["properties"] = properties,
             ["required"] = new JsonArray([.. required.Select(r => (JsonNode)r)]),
             ["additionalProperties"] = false
+        };
+
+    private static JsonObject Currency() =>
+        new()
+        {
+            ["type"] = "string",
+            ["pattern"] = "^[A-Za-z]{3}$",
+            ["description"] = "An ISO 4217 code, such as the currency of the customer's orders."
         };
 
     private static JsonObject Uuid(string description) =>
