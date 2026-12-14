@@ -41,6 +41,8 @@ internal sealed class ReservationWorker(
 
     private bool _filled;
 
+    private bool _stalled;
+
     public override string SwitchName => Name;
 
     protected override TimeSpan PassInterval => TimeSpan.FromSeconds(5);
@@ -49,6 +51,11 @@ internal sealed class ReservationWorker(
 
     protected override bool PassFilled => _filled;
 
+    // A service that is down is asked at the tick's pace, however many orders fail meanwhile (ADR-228).
+    protected override bool PassStalled => _stalled;
+
+    protected override TimeProvider TimerClock => clock;
+
     protected override Task RunPassAsync(CancellationToken stoppingToken) => RunOnceAsync(stoppingToken);
 
     protected override void OnPassFailed(Exception exception) => PassFailed(log, exception);
@@ -56,7 +63,7 @@ internal sealed class ReservationWorker(
     /// <summary>One pass, which tests drive rather than race a timer (§12.4).</summary>
     internal async Task<int> RunOnceAsync(CancellationToken ct)
     {
-        _filled = false;
+        _filled = _stalled = false;
         await claims.CloseAsync(ct);
 
         IReadOnlyList<ReservationWork> claimed = await claims.ClaimAsync(ct);
@@ -67,8 +74,8 @@ internal sealed class ReservationWorker(
                 settled++;
         }
 
-        // Not where a full batch all failed: a service that is down is asked at the tick's pace.
         _filled = claimed.Count == ReservationClaims.BatchSize && settled > 0;
+        _stalled = claimed.Count > 0 && settled == 0;
 
         return settled;
     }
