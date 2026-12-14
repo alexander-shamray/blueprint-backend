@@ -131,8 +131,10 @@ is designed and not running, or is off until a deployment turns it on, says so.
   ([`src/Services/Shipping/`](../src/Services/Shipping/),
   [ADR-275](backend-architecture/adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)).
 - An external service that prices delivery and discounts in place of the
-  built-in rule, off by default
-  ([ADR-347](backend-architecture/adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
+  built-in rule, and holds a code that may be used once for the order that
+  takes it, off by default
+  ([ADR-347](backend-architecture/adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md),
+  [ADR-351](backend-architecture/adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 
 ## Operators
 

@@ -1,0 +1,37 @@
+{
+  "Guid": "5e1c7b40-0012-4000-8000-000000000012",
+  "Title": "SIM-ONCE is refused from its first reservation on",
+  "Priority": 2,
+  "Scenario": "sim-once",
+  "WhenStateIs": "reserved",
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "RegexMatcher",
+          "Pattern": "^/v1/(quotes|reservations/[^/]+)$"
+        }
+      ]
+    },
+    "Methods": [
+      "POST",
+      "PUT"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"codes\"\\s*:\\s*\\[\\s*\"SIM-ONCE\"\\s*\\]"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 422,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "BodyAsJson": {
+      "code": "SIM-ONCE",
+      "reason": "already-used"
+    }
+  }
+}

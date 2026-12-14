@@ -23,6 +23,8 @@ NOT_ON_COMPOSE: dict[str, str] = {
     "business-volume.md": "its rule compares against `offset 1w`, which needs a week of history",
     "default-tax-category.md": "its rule counts lines a tax table defaulted, and Compose gives Ordering no table "
                                "(ADR-337), so no order placed there is taxed at all",
+    "pricing-reservation-unsettled.md": "its rule counts calls refused for ExternalPricingHop.GiveUpAge, a day no "
+                                        "run waits out, and Compose names a pricing service only in an override",
     "payment-notifications-missing.md": "its rule counts settled checks, and the simulator keeps no state (ADR-253): "
                                         "no read of a payment it left pending answers a verdict, and one planted to "
                                         "be read so settles an order no saga tracks, which faults to an error queue",

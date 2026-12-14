@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http.Resilience;
 using Ordering.Application.Orders.Pricing;
 using Polly;
 
@@ -37,8 +38,36 @@ public static class DependencyInjection
         }
 
         services.RemoveAll<IPricingStep>();
-        IHttpClientBuilder client =
-            services.AddHttpClient<IPricingStep, HttpPricingStep>(ExternalPricingHop.ClientName);
+        Budget(
+            services.AddHttpClient<IPricingStep, HttpPricingStep>(ExternalPricingHop.ClientName),
+            baseAddress,
+            apiKey);
+
+        // ADR-351's other half: what was reserved, and the worker that ends it.
+        services.AddSingleton<ReservationSignal>();
+        services.AddSingleton<ReservationClaims>();
+        services.AddScoped<IReservationLedger, ReservationLedger>();
+        Budget(
+            services.AddHttpClient<IReservationSettler, HttpReservationSettler>(
+                ExternalPricingHop.SettlementClientName),
+            baseAddress,
+            apiKey,
+            circuit =>
+            {
+                circuit.MinimumThroughput = ExternalPricingHop.SettlementMinimumThroughput;
+                circuit.SamplingDuration = ExternalPricingHop.SettlementSamplingDuration;
+            });
+        services.AddHostedService<ReservationWorker>();
+
+        return services;
+    }
+
+    private static void Budget(
+        IHttpClientBuilder client,
+        Uri baseAddress,
+        string apiKey,
+        Action<HttpCircuitBreakerStrategyOptions>? circuit = null)
+    {
         client.ConfigureHttpClient(http =>
         {
             http.BaseAddress = baseAddress;
@@ -68,9 +97,8 @@ public static class DependencyInjection
             options.CircuitBreaker.FailureRatio = ExternalPricingHop.CircuitBreakerFailureRatio;
             options.CircuitBreaker.MinimumThroughput = ExternalPricingHop.CircuitBreakerMinimumThroughput;
             options.CircuitBreaker.BreakDuration = ExternalPricingHop.CircuitBreakerBreakDuration;
+            circuit?.Invoke(options.CircuitBreaker);
         });
-
-        return services;
     }
 
     // No message echoes the configured value, since an address can carry user information.

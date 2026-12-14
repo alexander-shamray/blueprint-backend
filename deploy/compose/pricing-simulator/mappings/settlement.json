@@ -1,0 +1,21 @@
+{
+  "Guid": "5e1c7b40-0013-4000-8000-000000000013",
+  "Title": "Every commit and every release is taken",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "RegexMatcher",
+          "Pattern": "^/v1/reservations/[^/]+/(commit|release)$"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ]
+  },
+  "Response": {
+    "StatusCode": 204
+  }
+}

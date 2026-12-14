@@ -1,18 +1,19 @@
 {
   "Guid": "5e1c7b40-0007-4000-8000-000000000007",
   "Title": "Any other code is one the service does not have",
-  "Priority": 3,
+  "Priority": 4,
   "Request": {
     "Path": {
       "Matchers": [
         {
-          "Name": "ExactMatcher",
-          "Pattern": "/v1/quotes"
+          "Name": "RegexMatcher",
+          "Pattern": "^/v1/(quotes|reservations/[^/]+)$"
         }
       ]
     },
     "Methods": [
-      "POST"
+      "POST",
+      "PUT"
     ],
     "Body": {
       "Matcher": {

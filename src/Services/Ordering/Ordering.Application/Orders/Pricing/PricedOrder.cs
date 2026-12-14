@@ -12,12 +12,15 @@ public sealed record PricedGoods(
     Money Subtotal);
 
 /// <summary>What <see cref="OrderPricer"/> found an order to be made of, before anybody places it.</summary>
+/// <param name="ReservedFor">The id its discounts are held under, which the order takes; null for a quote (ADR-351).
+/// </param>
 public sealed record PricedOrder(
     IReadOnlyList<OrderItem> Items,
     IReadOnlyList<ChargeItem> Charges,
     IReadOnlyList<DiscountItem> Discounts,
     string Currency,
-    bool PricesIncludeTax)
+    bool PricesIncludeTax,
+    OrderId? ReservedFor = null)
 {
     /// <summary>The order itself, which a quote reads and drops and <c>PlaceOrderHandler</c> adds (ADR-345).</summary>
     public Result<Order> Place(
@@ -37,7 +40,8 @@ public sealed record PricedOrder(
             substitution,
             PricesIncludeTax,
             Charges,
-            Discounts);
+            Discounts,
+            ReservedFor);
 
         // On the authorisation amount, the larger of the two and the one consumers record (ADR-315).
         return order.AuthorisationAmount.Amount >= OrderAmounts.Ceiling

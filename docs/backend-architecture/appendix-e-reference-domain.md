@@ -646,7 +646,8 @@ registers `RedisIdempotencyStore` (§8.5), because a service either has Redis or
 does not (§8.2). And there is no `ITokenCache`, `ClientCredentialsHandler` or
 `ServiceIdentityOptions`, because Ordering calls no peer synchronously and so
 holds no outbound identity of its own (§9.7, §11.5). `AddPricingStep` below
-registers the one call it may make, to a pricing service that takes a key.
+registers the one third party it may call, a pricing service that takes a key,
+and the worker that ends what was reserved there.
 
 And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
 ([§4.2](04-solution-structure.md)):
@@ -905,6 +906,10 @@ discounts, refuses a code as `order.code_refused` with the service's reason, or
 as `order.code_unknown` where that reason is `unknown`, and answers
 `order.pricing_unavailable` where the service does not
 ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
+An order is reserved there and not only quoted, on a row in
+`ordering.PricingReservations` that `ReservationWorker`, beside the step,
+settles by the order's status
+([ADR-351](adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 An order that costs more than its `quotedTotal`, or may come to more than its
 `quotedUpperBound`, is refused as `order.total_changed`
 ([ADR-345](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)).
@@ -1247,7 +1252,7 @@ one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 | Contact | Notifications' worker | Keycloak's admin API | `Notifications.Infrastructure/Contacts/ContactHop.cs` |
 | Payment provider, one hop per channel ([ADR-234](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)) | Payments' consumers | the channel's provider, over [the neutral protocol](../protocols/README.md) | `Payments.Infrastructure/Provider/ProviderHop.cs`; a channel collected on delivery has no hop (ADR-271) |
 | Carrier ([ADR-275](adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)) | Shipping's worker | the carrier, over [the neutral protocol](../protocols/README.md) | `Shipping.Infrastructure/Carrier/CarrierHop.cs` |
-| Pricing service, where a deployment names one ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)) | Ordering, on the request of a quote, an order or a cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) | the pricing service, over [the neutral protocol](../protocols/README.md) | `Ordering.Infrastructure/Pricing/ExternalPricingHop.cs` |
+| Pricing service, where a deployment names one ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)) | Ordering, on the request of a quote, an order or a cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)), and its worker that ends a reservation ([ADR-351](adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)) | the pricing service, over [the neutral protocol](../protocols/README.md) | `Ordering.Infrastructure/Pricing/ExternalPricingHop.cs` |
 | Mail relay | Notifications' worker | the relay | `Notifications.Infrastructure/Mail/MailHop.cs` |
 | SMS provider ([ADR-270](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)) | Notifications' worker | the provider, over [the neutral protocol](../protocols/README.md), and a second to fall back to on the same figures ([ADR-296](adr/ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)) | `Notifications.Infrastructure/Sms/SmsHop.cs` |
 | SMS provider, for a sign-in code ([ADR-303](adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)) | Keycloak's telephone sign-in, on the page's request | the provider, over [the neutral protocol](../protocols/README.md), and never a second | `deploy/keycloak/phone-sign-in/src/main/java/blueprint/phonesignin/SmsSender.java`, sized by the `sms-timeout` provider option |
@@ -2788,6 +2793,7 @@ this table says whose signal each reads.
 | Stuck process | Ordering | `business.process.overdue` for `order-fulfilment`, with `FulfilmentProcessStats.Margin` |
 | Orders awaiting review | Ordering | the rows in `ordering.OrderReviews` |
 | Lines taxed by default | Ordering | `orders.lines.taxed_by_default`, by reason |
+| Pricing reservations given up | Ordering | `ordering.pricing.reservations.given_up`, by call |
 
 The Payments rows are
 [ADR-256](adr/ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)'s,

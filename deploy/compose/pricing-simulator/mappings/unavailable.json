@@ -6,13 +6,14 @@
     "Path": {
       "Matchers": [
         {
-          "Name": "ExactMatcher",
-          "Pattern": "/v1/quotes"
+          "Name": "RegexMatcher",
+          "Pattern": "^/v1/(quotes|reservations/[^/]+)$"
         }
       ]
     },
     "Methods": [
-      "POST"
+      "POST",
+      "PUT"
     ],
     "Body": {
       "Matcher": {

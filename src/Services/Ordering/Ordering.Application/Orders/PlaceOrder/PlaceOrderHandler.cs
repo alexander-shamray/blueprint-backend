@@ -11,6 +11,7 @@ namespace Ordering.Application.Orders.PlaceOrder;
 public sealed class PlaceOrderHandler(
     IOrderRepository orders,
     PricedOrderContext pricing,
+    IPricingStep step,
     IPersonalDataErasureRepository erasures,
     ICartRepository carts,
     ICurrentUser currentUser,
@@ -53,6 +54,10 @@ public sealed class PlaceOrderHandler(
         Order order = placed.Value;
         if (command.QuotedTotal < order.Total.Amount || command.QuotedUpperBound < order.AuthorisationAmount.Amount)
             return Result.Failure<Guid>(OrderErrors.TotalChanged(order.Total, order.AuthorisationAmount));
+
+        // In this unit, so an order is never placed on a reservation already given back (ADR-351).
+        if (priced.ReservedFor is { } reserved && !await step.KeepAsync(reserved, ct))
+            return Result.Failure<Guid>(OrderErrors.PricingUnavailable);
 
         orders.Add(order);
         cart?.Empty(placedAt);

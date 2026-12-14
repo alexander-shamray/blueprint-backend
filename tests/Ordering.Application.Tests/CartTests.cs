@@ -460,8 +460,10 @@ public class CartTests
 
     private CartPricer View() => new(new Prices(_prices), Pricer(), TimeProvider.System);
 
+    private IPricingStep Asked => _step ?? new BuiltInPricing(_pricing);
+
     private OrderPricer Pricer() =>
-        new(new Prices(_prices), _step ?? new BuiltInPricing(_pricing), Customer, new TaxOptions(), _pricing);
+        new(new Prices(_prices), Asked, Customer, new TaxOptions(), _pricing);
 
     private Task<Result<Guid>> PlaceAsync(
         IReadOnlyList<PlaceOrderItem> items,
@@ -477,9 +479,9 @@ public class CartTests
             CartVersion: version);
         PricedOrderContext pricing = new();
         PlaceOrderHandler handler =
-            new(_orders, pricing, _erasures, _carts, Customer, TimeProvider.System);
+            new(_orders, pricing, Asked, _erasures, _carts, Customer, TimeProvider.System);
 
-        return new PlaceOrderPricing(Pricer(), pricing, new NoMarkers(), new IdempotencyContext())
+        return new PlaceOrderPricing(Pricer(), Asked, pricing, new NoMarkers(), new IdempotencyContext())
             .HandleAsync(command, () => handler.HandleAsync(command, Ct), Ct);
     }
 

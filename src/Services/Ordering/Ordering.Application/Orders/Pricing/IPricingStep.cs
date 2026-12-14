@@ -10,6 +10,21 @@ public interface IPricingStep
 {
     /// <summary>Has no effect anywhere, so a quote may ask it as often as a client likes.</summary>
     Task<Result<PricingAnswer>> QuoteAsync(PricingRequest request, CancellationToken ct);
+
+    /// <summary>Prices the order and holds for it whatever its discounts consume, such as a code's one use, until
+    /// the order is confirmed or cancelled (ADR-351).</summary>
+    /// <remarks>The defaults here are a step whose answers consume nothing, as <see cref="BuiltInPricing"/>'s do.
+    /// </remarks>
+    Task<Result<PricingAnswer>> ReserveAsync(OrderId order, PricingRequest request, CancellationToken ct) =>
+        QuoteAsync(request, ct);
+
+    /// <summary>Ties the reservation to the order in the unit that inserts it; false where it was given back first,
+    /// so the order must not be placed on it.</summary>
+    Task<bool> KeepAsync(OrderId order, CancellationToken ct) => Task.FromResult(true);
+
+    /// <summary>Gives back what was reserved for an order that was not placed, and changes nothing for one that kept
+    /// it. Never throws, since the request has its own answer by then.</summary>
+    Task GiveBackAsync(OrderId order) => Task.CompletedTask;
 }
 
 /// <param name="Customer">Null for a caller whose subject is no GUID, who may quote and not place (§11.4).</param>

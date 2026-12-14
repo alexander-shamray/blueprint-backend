@@ -1,18 +1,19 @@
 {
   "Guid": "5e1c7b40-0009-4000-8000-000000000009",
   "Title": "Any other destination costs 500 minor units to reach",
-  "Priority": 5,
+  "Priority": 6,
   "Request": {
     "Path": {
       "Matchers": [
         {
-          "Name": "ExactMatcher",
-          "Pattern": "/v1/quotes"
+          "Name": "RegexMatcher",
+          "Pattern": "^/v1/(quotes|reservations/[^/]+)$"
         }
       ]
     },
     "Methods": [
-      "POST"
+      "POST",
+      "PUT"
     ]
   },
   "Response": {

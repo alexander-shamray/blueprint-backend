@@ -19,6 +19,7 @@ namespace Ordering.Infrastructure.Pricing;
 /// service said or is not placed.</remarks>
 internal sealed class HttpPricingStep(
     HttpClient http,
+    IReservationLedger ledger,
     PricingMetrics metrics,
     TimeProvider clock,
     ILogger<HttpPricingStep> logger) : IPricingStep
@@ -68,7 +69,23 @@ internal sealed class HttpPricingStep(
 
     private sealed class NotPricedException(string why, Exception? inner = null) : Exception(why, inner);
 
-    public async Task<Result<PricingAnswer>> QuoteAsync(PricingRequest request, CancellationToken ct)
+    /// <summary>Where one order's reservation is, from the configured address.</summary>
+    internal static string ReservationPath(Guid order) => $"v1/reservations/{order}";
+
+    public Task<Result<PricingAnswer>> QuoteAsync(PricingRequest request, CancellationToken ct) =>
+        PriceAsync(request, reserveFor: null, ct);
+
+    public Task<Result<PricingAnswer>> ReserveAsync(OrderId order, PricingRequest request, CancellationToken ct) =>
+        PriceAsync(request, order, ct);
+
+    public Task<bool> KeepAsync(OrderId order, CancellationToken ct) => ledger.KeepAsync(order, ct);
+
+    public Task GiveBackAsync(OrderId order) => ledger.GiveBackAsync(order);
+
+    private async Task<Result<PricingAnswer>> PriceAsync(
+        PricingRequest request,
+        OrderId? reserveFor,
+        CancellationToken ct)
     {
         if (request.Destination is not { } destination)
             return Result.Failure<PricingAnswer>(OrderErrors.DestinationNeeded);
@@ -77,12 +94,18 @@ internal sealed class HttpPricingStep(
         if (request.Subtotal.Amount >= OrderAmounts.Ceiling || !TryMinor(request.Subtotal, out long subtotal))
             return Result.Failure<PricingAnswer>(OrderErrors.TotalBeyondCeiling);
 
+        // Before the service is asked, so that whatever becomes of this request the worker ends what it held.
+        if (reserveFor is { } order)
+            await ledger.OpenAsync(order, ct);
+
         long started = clock.GetTimestamp();
         try
         {
-            Result<PricingAnswer> answer = await AskAsync(request, destination, subtotal, ct);
+            Result<PricingAnswer> answer = await AskAsync(request, reserveFor, destination, subtotal, ct);
             metrics.Answered(
-                answer.IsSuccess ? PricingMetrics.Quoted : PricingMetrics.Refused,
+                answer.IsFailure ? PricingMetrics.Refused
+                : reserveFor is null ? PricingMetrics.Quoted
+                : PricingMetrics.Reserved,
                 clock.GetElapsedTime(started));
             return answer;
         }
@@ -96,11 +119,15 @@ internal sealed class HttpPricingStep(
 
     private async Task<Result<PricingAnswer>> AskAsync(
         PricingRequest request,
+        OrderId? reserveFor,
         PricingDestination destination,
         long subtotal,
         CancellationToken ct)
     {
-        using HttpRequestMessage message = new(HttpMethod.Post, "v1/quotes")
+        // The one body for both, so an order is priced from what its quote was.
+        using HttpRequestMessage message = new(
+            reserveFor is null ? HttpMethod.Post : HttpMethod.Put,
+            reserveFor is { } order ? ReservationPath(order.Value) : "v1/quotes")
         {
             Content = JsonContent.Create(
                 new QuoteBody(

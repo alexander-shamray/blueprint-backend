@@ -14,7 +14,12 @@ public sealed class OrderPricer(
     TaxOptions tax,
     PricingOptions options)
 {
-    public async Task<Result<PricedOrder>> PriceAsync(IOrderContent content, CancellationToken ct)
+    /// <summary>Reserves the discounts for <paramref name="reserveFor"/>, or quotes alone where it is null (ADR-351).
+    /// </summary>
+    public async Task<Result<PricedOrder>> PriceAsync(
+        IOrderContent content,
+        OrderId? reserveFor,
+        CancellationToken ct)
     {
         // Distinct, since each id is a SQL parameter and Order.AddLine merges a repeated product anyway.
         ProductId[] productIds = [.. content.Items.Select(i => new ProductId(i.ProductId)).Distinct()];
@@ -55,6 +60,7 @@ public sealed class OrderPricer(
                 address.Longitude),
             content.Codes ?? [],
             content.Tip,
+            reserveFor,
             ct);
     }
 
@@ -107,17 +113,19 @@ public sealed class OrderPricer(
         PricingDestination? destination,
         IReadOnlyList<string> codes,
         decimal? tip,
+        OrderId? reserveFor,
         CancellationToken ct)
     {
         string currency = goods.Subtotal.Currency;
-        Result<PricingAnswer> answer = await pricing.QuoteAsync(
-            new PricingRequest(
-                customer,
-                goods.Lines,
-                goods.Subtotal,
-                destination,
-                [.. codes.Distinct(StringComparer.Ordinal)]),
-            ct);
+        PricingRequest request = new(
+            customer,
+            goods.Lines,
+            goods.Subtotal,
+            destination,
+            [.. codes.Distinct(StringComparer.Ordinal)]);
+        Result<PricingAnswer> answer = reserveFor is { } order
+            ? await pricing.ReserveAsync(order, request, ct)
+            : await pricing.QuoteAsync(request, ct);
         if (answer.IsFailure)
             return Result.Failure<PricedOrder>(answer.Error);
 
@@ -134,7 +142,13 @@ public sealed class OrderPricer(
         }
 
         return Result.Success(
-            new PricedOrder(goods.Items, charges, answer.Value.Discounts, currency, tax.PricesIncludeTax));
+            new PricedOrder(
+                goods.Items,
+                charges,
+                answer.Value.Discounts,
+                currency,
+                tax.PricesIncludeTax,
+                reserveFor));
     }
 
     /// <summary>The goods with nothing beside them, for a cart the pricing step priced nothing of (ADR-349).</summary>

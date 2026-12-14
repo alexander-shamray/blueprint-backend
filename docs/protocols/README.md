@@ -10,7 +10,7 @@ and bodies.
 |---|---|---|---|
 | Payment provider, version 2 | [`payment-provider-v2.yaml`](payment-provider-v2.yaml) | `HttpPaymentProvider` | [`deploy/compose/psp-simulator/`](../../deploy/compose/psp-simulator/README.md) |
 | Carrier, version 1 | [`carrier-v1.yaml`](carrier-v1.yaml) | `HttpCarrierGateway` | [`deploy/compose/carrier-simulator/`](../../deploy/compose/carrier-simulator/README.md) |
-| Pricing service, version 1 | [`pricing-v1.yaml`](pricing-v1.yaml) | `HttpPricingStep` | [`deploy/compose/pricing-simulator/`](../../deploy/compose/pricing-simulator/README.md) |
+| Pricing service, version 1 | [`pricing-v1.yaml`](pricing-v1.yaml) | `HttpPricingStep`, `HttpReservationSettler` | [`deploy/compose/pricing-simulator/`](../../deploy/compose/pricing-simulator/README.md) |
 | SMS provider, version 1 | [`sms-provider-v1.yaml`](sms-provider-v1.yaml) | `HttpSmsChannel` | [`deploy/compose/sms-simulator/`](../../deploy/compose/sms-simulator/README.md) |
 
 Whatever serves the payment protocol is held to it by the conformance
@@ -45,6 +45,12 @@ fragment, no redirect followed, and the key required and sent as
 **A customer waits for each answer**, at the checkout and again as the order is
 placed, so a service that is slow or down stops orders rather than delaying
 them. How long Ordering waits is the document's `x-caller`.
+
+**An order being placed is reserved, and every reservation is ended**, by a
+commit or a release that a worker sends and nobody waits on. The service
+therefore needs no timer to free what was never bought, and one that holds
+nothing still answers all three calls
+([ADR-351](../backend-architecture/adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 
 ## Being Shipping's carrier
 
@@ -154,6 +160,11 @@ Version 2 of the payment protocol gained the read by a start's key as an
 optional operation behind an optional capability, which a channel that does
 not state it is never asked for
 ([ADR-253](../backend-architecture/adr/ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)).
+
+Version 1 of the pricing protocol gained its three reservation operations in
+place, though a peer without them is refused every order: no peer was deployed
+to lack them
+([ADR-351](../backend-architecture/adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 
 ## Changing a key
 

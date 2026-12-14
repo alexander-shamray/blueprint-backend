@@ -2,26 +2,36 @@ openapi: 3.1.0
 info:
   title: Neutral pricing protocol
   version: "1"
-  summary: What Ordering speaks to a pricing service (ADR-347).
+  summary: What Ordering speaks to a pricing service (ADR-347, ADR-351).
   description: >
-    A pricing service is anything that serves this route: the simulator in this
-    repository, or an adopter's connector in front of a real promotion engine.
-    It says what an order costs beside its goods, and what is taken off.
+    A pricing service is anything that serves these routes: the simulator in
+    this repository, or an adopter's connector in front of a real promotion
+    engine. It says what an order costs beside its goods, and what is taken off, and it
+    holds for an order being placed whatever its discounts consume, such as the
+    one use of a code.
     Ordering prices the goods, taxes every line and charge, and adds it all up.
     README.md beside this file owns the address and key a pricing service needs
     outside development and the rules for changing a version.
 
 
-    A customer waits for the answer. A 408, a 429, a 5xx and no answer inside
-    x-caller requestTimeout are asked again after a moment, up to x-caller
-    requestsPerCall and inside callTimeout, and no Retry-After is read. After
-    that the customer is told to try again: no order is quoted or placed at a
-    price Ordering guessed.
+    A customer waits for a quote and for a reservation. A 408, a 429, a 5xx and
+    no answer inside x-caller requestTimeout are asked again after a moment, up
+    to x-caller requestsPerCall and inside callTimeout, and no Retry-After is
+    read. After that the customer is told to try again: no order is quoted or
+    placed at a price Ordering guessed.
 
 
     An answer this document does not give, a 3xx among them, and a body that
     breaks its schema or a rule stated here are faults. None is asked
     again, and the customer is told to try again all the same. A member this document does not name is ignored by both sides.
+
+
+    Nobody waits for a commit or a release, which a worker sends once the order
+    is confirmed, cancelled or known not to have been placed. For them anything
+    but the 204 is asked again, at growing intervals, until x-caller
+    settlementGiveUpAfter has passed since the call was first due. Then a person
+    is told. Either may come more than once, and the order's id in the path is
+    the key of every call: a repeat is answered as the first was.
 
 
     Amounts are whole minor units of the request's currency, with the number of
@@ -43,19 +53,19 @@ x-caller:
   requestsPerCall: 3
   # The largest answer read, in bytes.
   maxAnswerBytes: 131072
+  # How long one commit or one release is sent again before a person is told.
+  settlementGiveUpAfter: P1D
 paths:
   /v1/quotes:
     post:
       operationId: quoteOrder
       summary: Price one order's content, with no effect.
       description: >
-        Asked each time a customer looks at their cart or their checkout, and
-        once more when they place the order, whose figures are that last
-        answer's. So the same content is asked about many times, and most of it
-        is never ordered: an answer consumes nothing and reserves nothing. This
-        version has no call that says an order was placed, so a code that may be
-        used only once, or only so many times, is refused here rather than
-        granted to everyone who asks.
+        Asked each time a customer looks at their cart or their checkout. So the
+        same content is asked about many times, and most of it is never ordered:
+        an answer consumes nothing and reserves nothing. A code that may be used
+        only once, or only so many times, is priced here while a use of it is
+        left, and held by the reservation alone.
       requestBody:
         required: true
         content:
@@ -82,7 +92,111 @@ paths:
           description: Too many requests.
         "503":
           description: The service cannot answer now, as any 408 or other 5xx says.
+  /v1/reservations/{orderId}:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    put:
+      operationId: reserveOrder
+      summary: Price an order as it is placed, and hold what it consumes.
+      description: >
+        Asked once for each order being placed, in place of a quote, and the
+        order's figures are this answer's. What a discount consumes, such as a
+        code's one use or a customer's points, is held for this order from this
+        answer on, and a code whose last use another order holds is refused. A
+        repeat for the same order holds nothing more.
+
+
+        A reservation ends with the commit or the release, one of which follows
+        every reservation, a refused or an unanswered one included. It may wait
+        for as long as an order waits to be paid for, so a service that ends one
+        by itself does so well after that, and takes a commit that comes later
+        all the same: the order was placed at this price.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuoteRequest" }
+      responses:
+        "200":
+          description: Held, at these charges and discounts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Quote" }
+        "401":
+          description: No key, or one the service does not know. A fault.
+        "403":
+          description: The key may not do this. A fault.
+        "422":
+          description: >
+            One of the codes cannot be used, as in a quote, and nothing is held.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+        "429":
+          description: Too many requests.
+        "503":
+          description: The service cannot answer now, as any 408 or other 5xx says.
+  /v1/reservations/{orderId}/commit:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      operationId: commitReservation
+      summary: The order is confirmed, and what it held is spent.
+      description: >
+        The request has no body. A commit that comes after the order's release
+        changes nothing and is answered 204.
+      responses:
+        "204":
+          description: Spent.
+        "401":
+          description: No key, or one the service does not know. Sent again.
+        "403":
+          description: The key may not do this. Sent again.
+        "404":
+          description: >
+            The service never held anything for the order. Sent again, and in
+            the end a person is told.
+        "429":
+          description: Too many requests. Sent again.
+        "503":
+          description: >
+            The service cannot answer now, as any 408 or other 5xx says. Sent
+            again.
+  /v1/reservations/{orderId}/release:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      operationId: releaseReservation
+      summary: The order is cancelled, or was never placed.
+      description: >
+        The request has no body. It comes after a commit where a confirmed order
+        is cancelled, and what that gives back is the service's own rule. It may
+        overtake the reservation it ends, where that one was not answered: for
+        x-caller settlementGiveUpAfter a service remembers the release, and a
+        reservation for the order that arrives after it holds nothing.
+      responses:
+        "204":
+          description: Nothing is held for the order now, whether or not it was.
+        "401":
+          description: No key, or one the service does not know. Sent again.
+        "403":
+          description: The key may not do this. Sent again.
+        "429":
+          description: Too many requests. Sent again.
+        "503":
+          description: >
+            The service cannot answer now, as any 408 or other 5xx says. Sent
+            again.
 components:
+  parameters:
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      description: >
+        The order's id, made before the order is, so it may name one that is
+        never placed.
+      schema: { type: string, format: uuid }
   securitySchemes:
     pricingKey:
       type: http
@@ -246,5 +360,6 @@ components:
         reason:
           allOf: [{ $ref: "#/components/schemas/OpenCode" }]
           description: >
-            Why, for the customer's screen to have words for, such as expired or
-            below-minimum. The word unknown says the service has no such code.
+            Why, for the customer's screen to have words for, such as expired,
+            already-used or below-minimum. The word unknown says the service has
+            no such code.
