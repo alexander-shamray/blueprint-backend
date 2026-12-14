@@ -65,7 +65,7 @@ image's layers from Compose's registry cache; it is a read grant, so this
 record's rule on write grants is unchanged.
 
 **Amended by
-[ADR-340](ADR-340-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)**:
+[ADR-342](ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)**:
 `publish-images` does not run when the merge-time guard calls `ci.yml`, a
 dispatch on `main` whose checkout is a pull request's merge. This record is
 otherwise unchanged.

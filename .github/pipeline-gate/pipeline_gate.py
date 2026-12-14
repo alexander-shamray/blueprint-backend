@@ -415,7 +415,7 @@ def _check_publish_job(workflow_text: str) -> list[str]:
         problems.append(
             f"the {PUBLISH_JOB} job's own condition is {condition!r}, not {PUBLISH_CONDITION!r}, so it "
             "is not kept to a push or dispatch on main, or runs on the merge-time guard's call, which would "
-            "push and sign main's images again (ADR-340). Its grants are held from the job's first step, whatever "
+            "push and sign main's images again (ADR-342). Its grants are held from the job's first step, whatever "
             "each step's own `if:` says, so a pull request's Dockerfiles build beside them (ADR-197)"
         )
 

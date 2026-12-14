@@ -235,12 +235,12 @@ Platform.slnx                the solution, and the only list of its projects
                              `pipeline-gate alerts` holds that list to every
                              workflow a push to main runs. A new issue is also
                              a record on the Red main tracker, by the managed
-                             .github/main-red/record.sh (ADR-340)
+                             .github/main-red/record.sh (ADR-342)
 .github/workflows/main-red-guard.yml  `workflow_dispatch` ONLY, started by
                              /ship before it lands a pull request: the stages
                              that pull request's own run skipped, on its merge
                              commit, and the checks .github/main-red-guard/
-                             lists for causes that recur (ADR-340). The
+                             lists for causes that recur (ADR-342). The
                              pipeline gate's README owns what it runs
 .github/workflows/broker-permissions.yml  ADR-036's broker ACL, reaching
                              outside its own tree, over the paths
