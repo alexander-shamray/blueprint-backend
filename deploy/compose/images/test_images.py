@@ -82,7 +82,7 @@ class MirrorTests(unittest.TestCase):
         flagged = {"otel/opentelemetry-collector-contrib:0.163.2-386", "otel/c:0.163.2-arm64",
                    "otel/c:0.163.2-windows-2019-amd64", "registry:5000/otel/c:0.163.2-s390x"}
         kept = {"otel/opentelemetry-collector-contrib:0.163.2", "quay.io/keycloak/keycloak:26.8.1-1",
-                "redis:7.4.11-alpine", "mcr.microsoft.com/mssql/server:2022-CU26-ubuntu-22.04", "registry:5000/x"}
+                "redis:7.4.11-alpine", "mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04", "registry:5000/x"}
         self.assertEqual(single_platform(flagged | kept), flagged)
 
     def test_the_docker_ecosystem_is_given_the_mirror(self):
