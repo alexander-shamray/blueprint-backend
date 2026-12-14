@@ -33,10 +33,10 @@ public sealed class DeliveryAddressServiceTests(ServiceFixture fixture) : IAsync
 
     private DeliveryAddresses.DeliveryAddressesClient Addresses => new(_channel);
 
-    /// <summary>The principal a validated <c>shipping-worker</c> token becomes (§11.3), passed per call.</summary>
-    private static Metadata Worker() =>
+    /// <summary>The principal a validated worker's token becomes (§11.3), passed per call.</summary>
+    private static Metadata Worker(string client = "shipping-worker") =>
     [
-        new Metadata.Entry(TestAuthHandler.UserHeader, "service-account-shipping-worker"),
+        new Metadata.Entry(TestAuthHandler.UserHeader, $"service-account-{client}"),
         new Metadata.Entry(TestAuthHandler.PermissionsHeader, OrderingPermissions.DeliveryAddress)
     ];
 
@@ -144,6 +144,33 @@ public sealed class DeliveryAddressServiceTests(ServiceFixture fixture) : IAsync
         reply.LeaveAtDoor.ShouldBeTrue();
         reply.Latitude.ShouldBe("43.238949");
         reply.Longitude.ShouldBe("-76.945465");
+    }
+
+    [Theory]
+    [InlineData("Confirmed")]
+    [InlineData("Packed")]
+    [InlineData("Shipped")]
+    public async Task An_outside_service_reads_where_an_order_goes_from_the_moment_it_is_confirmed(string status)
+    {
+        // ADR-343: the permission admits the caller and not its name, and Shipping's timing is not the read's.
+        Guid order = await fixture.SeedOrderAsync(Guid.CreateVersion7());
+        await fixture.ExecuteAsync(
+            """
+            UPDATE ordering.Orders
+            SET Status = {1}, ShipToLatitude = 43.238949, ShipToLongitude = 76.945465
+            WHERE Id = {0};
+            """,
+            order,
+            status);
+
+        GetDeliveryAddressReply reply = await Addresses.GetAsync(
+            For(order),
+            Worker("routing-worker"),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        reply.Line1.ShouldBe("1 Test Street");
+        reply.Latitude.ShouldBe("43.238949");
+        reply.Longitude.ShouldBe("76.945465");
     }
 
     [Fact]
