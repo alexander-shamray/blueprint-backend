@@ -73,6 +73,13 @@ their compatibility level, and the version that wrote them no longer starts on
 the volume. After checking out a commit that pins the older one, run
 `docker compose -f deploy/compose/docker-compose.yml down -v`.
 
+**A `sql` container that exits during its very first start needs a new volume,
+not a restart.** The 2025 images crash there now and then
+([microsoft/mssql-docker#974](https://github.com/microsoft/mssql-docker/issues/974)),
+and a start on the half-written volume crashes again. The same `down -v`
+clears it, at no loss while the volume has never held a database; a server that
+has run before is not this case.
+
 ## What the local Grafana loads
 
 The `grafana` service starts with `deploy/observability/`'s loaded rule file
