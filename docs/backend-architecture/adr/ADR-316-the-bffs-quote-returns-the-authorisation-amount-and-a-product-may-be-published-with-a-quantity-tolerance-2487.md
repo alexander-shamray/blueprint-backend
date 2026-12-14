@@ -45,6 +45,11 @@ the order adds, until
 [#2493](https://github.com/alexander-shamray/blueprint-backend/issues/2493)
 moves the quote into Ordering.
 
+**Amended by
+[ADR-345](ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)**:
+Ordering answers a quote of its own, with the tax and the charges in it, and
+this one stays for a release of overlap.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -70,6 +70,13 @@ may switch off, in a row of this table's shape that is read with it. The
 row for Payments stands for its API, and "four of seven services may never
 be stopped" counts services, not hosts.
 
+**Amended by
+[ADR-345](ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)**,
+which gives a client a quote from Ordering, on the prices Ordering keeps.
+Catalog's absence ends the BFF's quote alone, so a customer whose client asks
+Ordering can still check out, on prices that go stale. Catalog's class stands:
+it may not be switched off.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

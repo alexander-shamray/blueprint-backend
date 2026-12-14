@@ -392,6 +392,10 @@ Ordering's three, each with the comments that name the line's owner.
         // §9.3's allow-list, explicit so that what this service publishes is a decision, not a scan's finding.
         services.AddScoped<IIntegrationEventMapper, OrderingIntegrationEventMapper>();
 
+        // What an order costs, for the quote and the order alike, and the step its charges come from (ADR-345).
+        services.AddScoped<OrderPricer>();
+        services.AddSingleton<IPricingStep, BuiltInPricing>();
+
         // The clock (§5.4) and the request histogram (§13.3), which LoggingBehavior injects.
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<RequestMetrics>();
@@ -551,6 +555,14 @@ line fails `ValidateOnBuild` rather than failing silently.
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<OrderingJurisdictionOptions>, OrderingJurisdictionValidator>();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderingJurisdictionOptions>>().Value.Tax);
+
+        // ADR-345's charges beside the goods, none unless set, handed over the same way.
+        services
+            .AddOptions<PricingOptions>()
+            .Bind(configuration.GetSection(PricingOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PricingOptions>, PricingOptionsValidator>();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<PricingOptions>>().Value);
 
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
@@ -813,7 +825,7 @@ that begin `Ordering.`, and carries a companion,
 set holds `Ordering.Application` and `Ordering.Infrastructure`.
 
 The three guards' worked examples: `IProductPriceReader` unregistered fails
-`ValidateOnBuild`, because `PlaceOrderHandler` needs it;
+`ValidateOnBuild`, because `OrderPricer` needs it;
 `ProductPriceProjection` unregistered fails only the registration test; and
 `ServiceIdentityOptions` unbound fails only `ValidateOnStart`. The queue
 `ordering-catalog-events` binds Catalog's product events
@@ -848,6 +860,15 @@ other code is a 400
 Under `ask` the product is put to the customer before it goes on
 ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
 
+`QuoteOrderQuery`, in `Ordering.Application/Orders/QuoteOrder/`, answers
+`POST /v1/orders/quote` with the breakdown of the order that content would
+place. `OrderPricer`, in `Ordering.Application/Orders/Pricing/`, computes both,
+and `BuiltInPricing` beside it is the pricing step: a flat delivery charge for
+each currency, and every code refused as `order.code_unknown`. An order that
+costs more than its `quotedTotal`, or may come to more than its
+`quotedUpperBound`, is refused as `order.total_changed`
+([ADR-345](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)).
+
 Prices are Catalog's. `IProductPriceReader` is implemented by
 `ProjectedPriceReader`, in `Ordering.Infrastructure/Persistence/`, over
 `ordering.ProductPrices`, which Catalog's `ProductPublished`, `PriceChanged`
@@ -868,7 +889,9 @@ own.
 
 ### E.4.4 The queries of Ordering and Catalog
 
-Ordering's queries in `src/` are `GetDeliveryAddressQuery`, `GetSagaStateQuery`,
+Ordering's queries in `src/` are `QuoteOrderQuery`
+([E.4.3](#e43-placeorder-and-where-its-prices-come-from)),
+`GetDeliveryAddressQuery`, `GetSagaStateQuery`,
 `GetOrdersQuery`, the staff order list
 ([E.6.15](#e615-the-staff-order-list)), and `GetPackingQueueQuery` and
 `GetPackingOrderQuery`, which read `ordering.Orders` itself because a claim
@@ -930,7 +953,7 @@ level.
 |---|---|---|
 | `ordering.OrderSummaries` | The lifecycle events above, on the local lane | `GetOrdersHandler`, the staff order list; and the escalated history query, which replaces the level 1 one |
 | `ordering.Products` | Catalog's `ProductPublished` and `ProductRenamed`, from the broker | `IProductPriceReader`, for the name an order line keeps; `GetPackingOrderHandler`, which shows a product it has no row for with no name, and `FindPackingProductsHandler`, which does not find one; and the same query, to resolve the ids a summary stores |
-| `ordering.ProductPrices` | Catalog's `PriceChanged`, `ProductPublished` and `ProductDiscontinued` | `IProductPriceReader`, on the write path, and `FindPackingProductsHandler` |
+| `ordering.ProductPrices` | Catalog's `PriceChanged`, `ProductPublished` and `ProductDiscontinued` | `IProductPriceReader`, for an order and for its quote, and `FindPackingProductsHandler` |
 | `ordering.ProductWithdrawals` | Catalog's `ProductDiscontinued` | The price upsert, which consults it and nothing else reads |
 | `ordering.ProductSuspensions` | Catalog's `ProductSuspended` and `ProductResumed` | `IProductPriceReader` and `FindPackingProductsHandler`, which leave out a product it marks |
 | `ordering.ProductUnits` | Catalog's `ProductPublished` | `IProductPriceReader`, which reads a product it has no row for as a piece with no tax category, `GetPackingOrderHandler`, which shows such a product with no step, `FindPackingProductsHandler`, which reads it as the reader does, and `OrderSummaryProjection`, which counts the lines taxed at the default by it ([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)) |
@@ -2893,7 +2916,8 @@ The options types that earn a binding in the reference domain beyond
 `Push` its apps, and `Fcm` and `Apns` each push provider and its signing key,
 `Jurisdiction` holds the statutory windows and, for Notifications, the
 language set and the time zone, `Ordering:Jurisdiction` holds the table of tax
-rates, `Ordering:Fulfilment` the packing step and its claim,
+rates, `Ordering:Pricing` what delivery costs and how a tip is taxed,
+`Ordering:Fulfilment` the packing step and its claim,
 `Ordering:Amendment` the consent window and `Saga` §9.6's waits, and
 `Fulfilment` (Shipping) and `Delivery` (Notifications) each hold the give-up age
 of
@@ -2916,7 +2940,8 @@ identity grant of a host that calls out. These are the keys one service's code
 reads and §15.4 does not list, in the same columns. A row whose source reads *no
 chart renders it* holds keys that each have a default in code, which §15.3
 excepts from its rule that a key joins a chart
-([ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)).
+([ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)),
+bar the `Ordering__Pricing` row, whose exception is its own record's.
 Of those, the `Saga`, `CarrierPacing` and `SendPacing` rows are levers a Compose
 override alone sets, and no chart gains them. The host refuses to start without
 a required one.
@@ -2937,6 +2962,7 @@ a required one.
 | `Payments__Reconciliation__CollectionOverdueAge` | Config | no chart renders it | **Payments' worker only**; how long after its opening a payment due on delivery may go unreported before it is counted as overdue, defaulting in `ReconciliationOptions`, and the host refuses to start on one outside its bounds (ADR-281) |
 | `Payments__NotificationLog__Retention` | Config | no chart renders it | **Payments' worker only**; how long the notification log keeps a row, defaulting in `NotificationLogOptions`, and the host refuses to start on one under its minimum (ADR-250) |
 | `Ordering__Jurisdiction__Tax__PricesIncludeTax`, `__DefaultCategory`, `__Rates__<category>` | Config | Helm `jurisdiction.tax` → ConfigMap, empty as shipped and held so by the rollout ([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)) | — **Ordering only**; the table each order line's tax rate is copied from ([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)), and absent, no line bears tax. The host refuses to start on a rate outside zero to one, or on rates with no default among them, and the render refuses the same tables |
+| `Ordering__Pricing__Delivery__Charges__<currency>__Amount`, `__WaivedAbove`, `Ordering__Pricing__Delivery__TaxCategory`, `Ordering__Pricing__TipTaxCategory` | Config | no chart renders it | — **Ordering only**; what delivery costs in each currency, the goods' amount above which it costs nothing, and what delivery and a tip are taxed as ([ADR-345](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)). Absent, nothing is charged for delivery, and both are taxed at the table's default. The host refuses to start on an amount its currency cannot state, or on a category the tax table gives no rate |
 | `Ordering__Fulfilment__PackingStep` | Config | no chart renders it | — **Ordering only**; whether a confirmed order waits in `Confirmed` for `MarkOrderPacked`, off by default in `OrderFulfilmentOptions` ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)) |
 | `Ordering__Fulfilment__ClaimTimeout` | Config | no chart renders it | — **Ordering only**; how long a packer's claim lasts ([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)), defaulting in `OrderFulfilmentOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__Amendment__ConsentTimeout` | Config | no chart renders it | — **Ordering only**; how long a customer has to answer a proposed amendment ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)), defaulting in `OrderAmendmentOptions`, and the host refuses to start on one that is not above zero |

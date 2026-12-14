@@ -61,6 +61,11 @@ buyer's order view shows the total and not yet what it is made of.
 [ADR-341](ADR-341-the-buyers-order-detail-says-what-its-total-is-made-of-as-ordering-added-it-up-2492.md)**:
 the buyer's order detail shows what the total is made of.
 
+**Amended by
+[ADR-345](ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)**:
+a pricing step grants an order its charges, and the request carries a tip. No
+step grants a discount yet.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
