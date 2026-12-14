@@ -49,10 +49,9 @@ leaves a moment in which a second submission, under a key of its own, finds the
 cart unmoved and places the order twice. So the cart is a table beside the
 aggregate, as `OrderReviews` is ([§6.3](../06-cqrs.md)), with its few rules on
 its own type and, unlike that one, a repository, since a change loads it whole
-and the unit of work must track it. [§5.6](../05-tactical-ddd.md) gives a
-repository to a root alone, and this is its one exception. Its lines and codes
-are JSON in that one row, because they are read and written whole and nothing
-queries into them.
+and the unit of work must track it, an exception [§5.6](../05-tactical-ddd.md)
+names. Its lines and codes are JSON in that one row, because they are read and
+written whole and nothing queries into them.
 
 The version alone would not do. A client may send items that are not the
 cart's, and an order of those would empty a cart nobody ordered.
