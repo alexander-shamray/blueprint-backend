@@ -443,6 +443,16 @@ lifetime. No host refuses a revoked session's token before it expires
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.short-access-token.yml up -d --wait
 ```
 
+To price orders through a pricing service instead of Ordering's built-in rule,
+add the override that starts its simulator and points Ordering at it (§14.1,
+ADR-347); never to a deployed release. `up` without it goes back to the rule.
+[`pricing-simulator/README.md`](pricing-simulator/README.md) has the codes and
+postal codes that script an answer:
+
+```bash
+docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.external-pricing.yml up -d --wait
+```
+
 For the stress run in
 [`deploy/observability/README.md`](../observability/README.md#the-stress-run),
 add the override that lifts the gateway's limits and the workers' pacing
