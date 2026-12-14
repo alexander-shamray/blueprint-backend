@@ -193,7 +193,7 @@ public sealed class StubCatalog : IAsyncLifetime
             return reply;
         }
 
-        // Catalog as PricingContract.Searches states it: the newest first, which here is the greatest version 7 id.
+        // The newest first, as pricing.proto states, which here is the greatest version 7 id.
         public override Task<SearchPricesReply> SearchPrices(SearchPricesRequest request, ServerCallContext context)
         {
             stub.Searches.Enqueue(request);
