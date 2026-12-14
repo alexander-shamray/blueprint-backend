@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.Packing.GetPackingOrder;
 using Ordering.Application.Orders.PlaceOrder;
+using Ordering.Application.Orders.Pricing;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Persistence;
@@ -157,9 +158,12 @@ public sealed class OrderTaxTests(ServiceFixture fixture) : IAsyncLifetime
         await using IDbContextTransaction unit = await db.Database.BeginTransactionAsync(Ct);
         Result<Guid> placed = await new PlaceOrderHandler(
             new OrderRepository(db),
-            new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),
+            new OrderPricer(
+                new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),
+                new BuiltInPricing(new PricingOptions()),
+                tax,
+                new PricingOptions()),
             new PersonalDataErasureRepository(db),
-            tax,
             new Caller(),
             TimeProvider.System).HandleAsync(
                 new PlaceOrderCommand(

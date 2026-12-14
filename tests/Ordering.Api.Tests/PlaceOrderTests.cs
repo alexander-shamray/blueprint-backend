@@ -10,6 +10,7 @@ using Common.Infrastructure.Outbox;
 using Ordering.Application;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.PlaceOrder;
+using Ordering.Application.Orders.QuoteOrder;
 using Ordering.TestSupport;
 using Shouldly;
 using Xunit;
@@ -589,6 +590,93 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
             "SELECT Value = COUNT(*) FROM ordering.Orders WHERE CustomerId = {0}",
             other))
             .ShouldBe(1, "the second order is the second caller's own");
+    }
+
+    [Fact]
+    public async Task A_quote_answers_what_the_order_then_costs_and_places_nothing()
+    {
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 10m, "EUR");
+        await SeedUnitAsync(product, "KGM", step: 0.1m, tolerance: 0.1m);
+        PlaceOrderItem[] items = [new(product, 1.5m)];
+        AddressDto address = new("1 Test Street", null, "Almaty", "050000", "KZ");
+
+        HttpResponseMessage response = await Authenticated().PostAsJsonAsync(
+            "/v1/orders/quote",
+            new QuoteOrderQuery(items, address, "EUR", Tip: 2m),
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        OrderQuote quote =
+            (await response.Content.ReadFromJsonAsync<OrderQuote>(TestContext.Current.CancellationToken))
+                .ShouldNotBeNull();
+        quote.Total.ShouldBe(17m);
+        quote.UpperBound.ShouldBe(18.5m);
+        (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM ordering.Orders")).ShouldBe(0);
+        (await fixture.OutboxAsync()).ShouldBeEmpty("a quote is no order, so nothing hears of one");
+
+        PlaceOrderCommand command = new(
+            Guid.CreateVersion7(),
+            items,
+            address,
+            "EUR",
+            Tip: 2m,
+            QuotedTotal: quote.Total - 0.01m,
+            QuotedUpperBound: quote.UpperBound);
+        HttpResponseMessage refused = await Authenticated().PostAsJsonAsync(
+            "/v1/orders",
+            command,
+            TestContext.Current.CancellationToken);
+        refused.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await refused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .ShouldContain("order.total_changed");
+
+        // Under the same id: a refusal holds no key, so the client sends the figures it has now agreed (§8.5).
+        HttpResponseMessage placed = await Authenticated().PostAsJsonAsync(
+            "/v1/orders",
+            command with { QuotedTotal = quote.Total },
+            TestContext.Current.CancellationToken);
+        placed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await fixture.ScalarAsync<decimal>(
+            "SELECT Value = Amount FROM ordering.OrderCharges WHERE OrderId = {0} AND Kind = 'tip'",
+            await IdOfAsync(placed))).ShouldBe(2m);
+    }
+
+    [Fact]
+    public async Task A_quote_takes_the_permission_placing_the_order_takes()
+    {
+        using HttpClient client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, Caller.ToString());
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            "/v1/orders/quote",
+            new QuoteOrderQuery(
+                [new PlaceOrderItem(Guid.CreateVersion7(), 1m)],
+                new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
+                "EUR"),
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task A_quote_answers_a_caller_whose_subject_is_no_guid()
+    {
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 10m, "EUR");
+        using HttpClient client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "not-a-guid");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, "orders:write");
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            "/v1/orders/quote",
+            new QuoteOrderQuery(
+                [new PlaceOrderItem(product, 1m)],
+                new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
+                "EUR"),
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, "a read never answers such a subject with a 500 (§11.4)");
     }
 
     private HttpClient Authenticated(Guid? caller = null)

@@ -1,4 +1,7 @@
+using System.Globalization;
 using Common.Application;
+using Common.Domain;
+using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 
 namespace Ordering.Application.Orders;
@@ -88,4 +91,23 @@ public static class OrderErrors
         Error.Rule(
             "order.quantity_below_minor_unit",
             $"{costless.Count} product(s) ordered in a quantity too small to cost anything.");
+
+    /// <summary>The customer's own text back to them, so they can tell which of several it was.</summary>
+    public static Error CodeUnknown(string code) =>
+        Error.Rule("order.code_unknown", $"The code {code} is not known.");
+
+    /// <summary>The deployment charges for delivery, and has not said what in this currency (ADR-345).</summary>
+    public static readonly Error DeliveryUnpriced =
+        Error.Rule("order.delivery_unpriced", "No delivery charge is set for that currency.");
+
+    /// <summary>Carries both figures, so a client can show them before it quotes again (ADR-345).</summary>
+    public static Error TotalChanged(Money total, Money upperBound) =>
+        Error.Rule(
+            "order.total_changed",
+            $"The order now costs {Written(total)}, and at most {Written(upperBound)}.");
+
+    /// <summary>Every place the currency has, whatever scale the amount arrived at (ADR-067).</summary>
+    private static string Written(Money money) =>
+        money.Amount.ToString("F" + CurrencyMinorUnits.Of(money.Currency), CultureInfo.InvariantCulture) +
+        " " + money.Currency;
 }
