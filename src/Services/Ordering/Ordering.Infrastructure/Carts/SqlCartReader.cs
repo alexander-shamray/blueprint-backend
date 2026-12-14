@@ -9,7 +9,7 @@ namespace Ordering.Infrastructure.Carts;
 
 internal sealed class SqlCartReader(IDbConnectionFactory connections) : ICartReader
 {
-    private const string Sql =
+    private const string CustomersSql =
         """
         SELECT
             Version,
@@ -20,15 +20,35 @@ internal sealed class SqlCartReader(IDbConnectionFactory connections) : ICartRea
             City = DestinationCity,
             Country = DestinationCountry
         FROM ordering.Carts
-        WHERE CustomerId = @CustomerId;
+        WHERE CustomerId = @Key;
         """;
 
-    public async Task<CartContents?> GetAsync(CustomerId customer, CancellationToken ct)
+    private const string VisitorsSql =
+        """
+        SELECT
+            Version,
+            Currency,
+            Lines,
+            Codes,
+            PostalCode = DestinationPostalCode,
+            City = DestinationCity,
+            Country = DestinationCountry
+        FROM ordering.VisitorCarts
+        WHERE TokenHash = @Key;
+        """;
+
+    public Task<CartContents?> GetAsync(CustomerId customer, CancellationToken ct) =>
+        ReadAsync(CustomersSql, customer.Value, ct);
+
+    public Task<CartContents?> GetAsync(VisitorCartKey visitor, CancellationToken ct) =>
+        ReadAsync(VisitorsSql, Convert.FromHexString(visitor.Hash), ct);
+
+    private async Task<CartContents?> ReadAsync(string sql, object key, CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
 
         CartRow? row = await connection.QuerySingleOrDefaultAsync<CartRow>(
-            new CommandDefinition(Sql, new { CustomerId = customer.Value }, cancellationToken: ct));
+            new CommandDefinition(sql, new { Key = key }, cancellationToken: ct));
 
         return row is null
             ? null

@@ -137,8 +137,9 @@ itself, and this quote stays beside its own for a release of overlap
 The route file is the `ReverseProxy` section of
 `src/Gateway/Gateway.Api/appsettings.json`. Four of its routes carry the
 rules below; `catalog-write` and `catalog-own` are described after them,
-`ordering-cart` has `ordering`'s shape, `privacy-erase` and `ordering-packing`
-have `inventory-admin`'s,
+`ordering-cart` has `ordering`'s shape, `ordering-visitor-cart` and
+`ordering-visitor-cart-open` are public, as described below, `privacy-erase`
+and `ordering-packing` have `inventory-admin`'s,
 `payments-admin` has it for `GET` alone, so that the one write under its path
 the edge forwards is `payments-refund`'s single path and method
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md),
@@ -215,8 +216,8 @@ a route file that is correct.
 **`catalog-public` names `anonymous`, and that is the only way to declare a
 route public.** `AddCommonWebDefaults` sets a fallback authorization policy
 ([§11.4](11-identity-authorization.md), [ADR-030](adr/ADR-030-authorization-is-deny-by-default-in-the-building-block.md)): a route
-with no `AuthorizationPolicy` key inherits the fallback, and the platform's one
-public path would answer 401. The key is also what makes the decision
+with no `AuthorizationPolicy` key inherits the fallback, and a public path
+would answer 401. The key is also what makes the decision
 legible — a public path by omission and a public path by decision read
 identically in a route file, and only one of them survives someone else's edit.
 
@@ -240,6 +241,17 @@ become a public publish by widening one line. The endpoint still requires its
 write permission (§11.4); the route's `authenticated` is the edge's coarser
 check. The reference domain's two routes, `catalog-own` and `catalog-write`,
 are in [Appendix E.6.1](appendix-e-reference-domain.md#e61-the-gateway-routes).
+
+**A public write is two routes, so that the one that makes a row has a limit of
+its own.** A caller who is nobody proves what they hold with a secret in a
+header, and the edge cannot tell a good secret from a bad one. So the request
+that creates is a path and method by itself, under its own limiter policy, and
+the other route names the methods it takes, with that one left out. In the
+reference domain these are the visitor's cart's, whose contract is
+[E.6.18](appendix-e-reference-domain.md#e618-the-visitors-cart)
+([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)).
+`The_public_routes_are_the_ones_named_here` in `Gateway.Api.Tests` lists every
+public route with its methods and its limiter.
 
 > **A name it cannot resolve stops the gateway.**
 > `ProxyConfigManager.InitialLoadAsync` throws out of `MapReverseProxy()` with
@@ -466,12 +478,15 @@ evidence.
 
 ## 10.3 Rate limiting
 
-`src/Gateway/Gateway.Api/Program.cs` registers two policies, under the names
+`src/Gateway/Gateway.Api/Program.cs` registers three policies, under the names
 `GatewayRateLimiterPolicies` holds. `anonymous` is a fixed window per address
-with no queue, for the routes that admit an anonymous caller; `authenticated`
-is a token bucket per subject. Each budget is a `GatewayRateLimitOptions`
-property whose default is the platform's number, and no deployment sets the
-section: only the stress run's override raises them
+with no queue, for the routes that admit an anonymous caller; `visitor-cart` is
+the same window on a smaller count of its own, for the one route on which such
+a caller makes a row that is kept
+([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md));
+`authenticated` is a token bucket per subject. Each budget is a
+`GatewayRateLimitOptions` property whose default is the platform's number, and
+no deployment sets the section: only the stress run's override raises them
 ([ADR-157](adr/ADR-157-the-gateways-budgets-and-the-workers-third-party-pacing-are-options-only-a-stress-override-raises-1488.md)).
 `Budgets(context)` reads the bound options per partition, which
 `ValidateOnStart` has already held to the limiter's own bounds, so a budget

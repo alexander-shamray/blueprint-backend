@@ -67,6 +67,12 @@ public static class WriteEndpointRule
                     "the other, and a declaration on its group reaches it (§8.5)");
             }
 
+            if (kinds.Contains(RetrySafety.Expiring) && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null)
+            {
+                offenders.Add(
+                    $"{name} declares Expiring and knows its caller, who can send a CommandId: key it instead (§8.5)");
+            }
+
             if (kinds.Length > 1)
                 offenders.Add($"{name} declares {string.Join(" and ", kinds)}: a repeat is harmless for one reason");
         }

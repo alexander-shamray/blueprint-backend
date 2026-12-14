@@ -30,7 +30,17 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
     {
         // The floor: an offender list is as green over an empty selection.
         Names(RequestExampleRule.Bodied(Endpoints)).ShouldBe(
-            ["AmendOrder", "CancelOrder", "PlaceOrder", "QuoteOrder", "SetCartLine", "SetCartTerms"]);
+            [
+                "AmendOrder",
+                "CancelOrder",
+                "OpenVisitorCart",
+                "PlaceOrder",
+                "QuoteOrder",
+                "SetCartLine",
+                "SetCartTerms",
+                "SetVisitorCartLine",
+                "SetVisitorCartTerms"
+            ]);
     }
 
     [Fact]

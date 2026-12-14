@@ -20,6 +20,7 @@ services:
     environment:
       <<: *trace-sampling
       Hosts__gateway__RateLimits__AnonymousPermitLimit: "1000000"
+      Hosts__gateway__RateLimits__VisitorCartPermitLimit: "1000000"
       Hosts__gateway__RateLimits__AuthenticatedTokenLimit: "1000000"
       Hosts__gateway__RateLimits__AuthenticatedTokensPerPeriod: "1000000"
       Hosts__gateway__Logging__LogLevel__Microsoft.AspNetCore.Hosting: "Warning"

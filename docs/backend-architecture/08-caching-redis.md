@@ -373,9 +373,12 @@ It is **keyed** — it dispatches one command
 carrying a client-generated `CommandId`, and the key is claimed atomically
 before any work happens — or it
 **declares why a repeat is harmless**: `RetrySafety.Convergent`, where the same
-request repeated leaves the state the first one left, or
-`RetrySafety.ReadOnly`, where the endpoint writes nothing. What a key buys is
-**at most one commit per key while the marker survives**.
+request repeated leaves the state the first one left,
+`RetrySafety.ReadOnly`, where the endpoint writes nothing, or
+`RetrySafety.Expiring`, where an anonymous caller's repeat makes another of
+something only the lost answer named and a window deletes
+([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)).
+What a key buys is **at most one commit per key while the marker survives**.
 
 **The claim excludes a concurrent duplicate; the marker answers what no Redis
 write can.** A Redis claim is a write to a different system from the one the
@@ -445,7 +448,7 @@ reason.
 A service that wants the REST convention can still have it: an endpoint may
 bind `Idempotency-Key` into `CommandId` at the boundary, which is the only
 layer permitted to know either name. Nothing in this document does, so no
-endpoint here reads a header — the request body carries the value.
+endpoint here reads the key from a header — the request body carries the value.
 
 The behaviour lives in `Common.Application`, so — exactly as with
 `IUnitOfWork` in §6.3 — it must not reference `StackExchange.Redis`. [§4.2](04-solution-structure.md)

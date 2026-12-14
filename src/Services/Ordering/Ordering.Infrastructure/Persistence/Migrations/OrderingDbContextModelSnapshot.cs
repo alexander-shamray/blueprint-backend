@@ -391,6 +391,41 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("Carts", "ordering");
                 });
 
+            modelBuilder.Entity("Ordering.Domain.Carts.VisitorCart", b =>
+                {
+                    b.Property<byte[]>("Key")
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .HasColumnName("TokenHash")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Codes")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Key");
+
+                    b.HasIndex("ChangedAt");
+
+                    b.ToTable("VisitorCarts", "ordering");
+                });
+
             modelBuilder.Entity("Ordering.Domain.Orders.AmendmentProposal", b =>
                 {
                     b.Property<Guid>("OrderId")
@@ -1081,6 +1116,42 @@ namespace Ordering.Infrastructure.Persistence.Migrations
 
                             b1.WithOwner()
                                 .HasForeignKey("CartCustomerId");
+                        });
+
+                    b.Navigation("Destination");
+                });
+
+            modelBuilder.Entity("Ordering.Domain.Carts.VisitorCart", b =>
+                {
+                    b.OwnsOne("Ordering.Domain.Carts.CartDestination", "Destination", b1 =>
+                        {
+                            b1.Property<byte[]>("VisitorCartKey")
+                                .HasColumnType("binary(32)");
+
+                            b1.Property<string>("City")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("nvarchar(100)")
+                                .HasColumnName("DestinationCity");
+
+                            b1.Property<string>("Country")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .HasColumnType("nvarchar(2)")
+                                .HasColumnName("DestinationCountry");
+
+                            b1.Property<string>("PostalCode")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("nvarchar(20)")
+                                .HasColumnName("DestinationPostalCode");
+
+                            b1.HasKey("VisitorCartKey");
+
+                            b1.ToTable("VisitorCarts", "ordering");
+
+                            b1.WithOwner()
+                                .HasForeignKey("VisitorCartKey");
                         });
 
                     b.Navigation("Destination");

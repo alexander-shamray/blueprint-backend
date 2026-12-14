@@ -89,6 +89,13 @@ gate refuse a second is ADR-061.
 `WriteEndpointRuleTests` too; the hosts named above were every one that held
 the suite when it was written.
 
+**Amended by [ADR-350](ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)**:
+an endpoint may be declared a third kind, `Expiring`, where a repeat makes
+another of what the first made, named by nothing but its lost answer and
+deleted by a window. Only an anonymous endpoint may, since any other has a
+subject to key on. The merge of a visitor's cart is `Convergent`, though its
+repeat no longer names what the first left out.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
