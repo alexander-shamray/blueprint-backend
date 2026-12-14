@@ -25,7 +25,8 @@ several**, each with an error queue of its own:
 |---|---|
 | `ordering-catalog-events` | Catalog's product events → the price projection and its marks, and the name projection (§6.6) |
 | `ordering-product-names` | `ProductRenamed` → the name projection (§6.6) |
-| `ordering-commands` | The four commands §9.6's saga sends to this service, `MarkOrderPacked` and `AmendOrder` from a picking service, and the Payments events that raise a review: `PaymentReportedAfterCancellation`, `PaymentCaptureFailed` and `PaymentRefundFailed` |
+| `ordering-commands` | The four commands §9.6's saga sends to this service, and the Payments events that raise a review: `PaymentReportedAfterCancellation`, `PaymentCaptureFailed` and `PaymentRefundFailed` |
+| `ordering-picking-commands` | `MarkOrderPacked` and `AmendOrder` from a picking service, which may be one outside the platform ([ADR-338](../backend-architecture/adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)); one left here was not applied, so the order waits unpacked or at its old quantities |
 | `ordering-stock-events` | `StockReserved` → `Order.ConfirmStock` |
 | `ordering-fulfilment-saga` | The saga's own correlated events and timeouts |
 | `ordering-proposal-timers` | The end of a customer's time to answer a proposed amendment ([ADR-335](../backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)); one left here keeps the order from being packed until the proposal is answered or withdrawn |

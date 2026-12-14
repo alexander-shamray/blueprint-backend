@@ -57,6 +57,11 @@ a service that calls `AddRedisConnections` has a Redis user of its own beside
 its broker account, on the same name, and never instances of its own. This
 record is otherwise unchanged.
 
+**Amended by
+[ADR-338](ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)**:
+an account may also be granted `ordering-picking-commands`, the queue that takes
+a picking service's two commands.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

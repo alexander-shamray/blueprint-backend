@@ -47,6 +47,10 @@ from confirmation
 ([§9.6](../09-messaging.md)), so an adopter that turns the step on sizes that
 timeout to cover packing.
 
+**Amended by
+[ADR-338](ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)**:
+`MarkOrderPacked` is accepted on `ordering-picking-commands`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

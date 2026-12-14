@@ -17,7 +17,7 @@ namespace Ordering.Infrastructure.Messaging;
 
 /// <summary>One mapper per command in §3.2's Accepts column: the wire-to-command boundary (§9.4).</summary>
 /// <remarks>
-/// A failed parse throws <see cref="ContractMappingException"/>, which <c>ordering-commands</c> does not retry
+/// A failed parse throws <see cref="ContractMappingException"/>, which neither command endpoint retries
 /// (§9.8). A command with a second way in, over HTTP, is given its origin here (§11.4).
 /// </remarks>
 public sealed class CancelOrderMapper : ICommandMessageMapper<CancelOrder, CancelOrderCommand>

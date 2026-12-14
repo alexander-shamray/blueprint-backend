@@ -1521,7 +1521,9 @@ public sealed class CancelOrderMapper : ICommandMessageMapper<CancelOrder, Cance
 > A service outside this repository authenticates as an account of its own too,
 > declared in its adopter's file: it publishes under its own namespace, hears
 > the platform events its grant names, and writes none of them
-> ([ADR-278](adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md);
+> ([ADR-278](adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md).
+> A command queue it may write takes nothing it must not send
+> ([ADR-338](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md);
 > the steps are in
 > [`deploy/compose/rabbitmq/README.md`](../../deploy/compose/rabbitmq/README.md)).
 >
@@ -1557,9 +1559,10 @@ the handler for a consumed event that dispatches a command. An origin read
 from a message, a header or a request body is the case that re-opens the
 failure §11.4 describes, because it moves the choice to the caller.
 
-The command endpoint is declared in the service's `AddMassTransitMessaging`,
-which holds each queue name once as a constant, and the consumers it binds are
-the service's Accepts column ([Appendix E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)),
+A command endpoint is declared in the service's `AddMassTransitMessaging`,
+which holds each queue name once as a constant, and the consumers a service's
+command endpoints bind are together its Accepts column
+([Appendix E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)),
 one line each. Here, in the reference domain, this is
 Ordering's (`Ordering.Infrastructure/Messaging/DependencyInjection.cs`,
 [Appendix E.5.2](appendix-e-reference-domain.md#e52-the-queues-and-broker-identities)):
@@ -1589,16 +1592,24 @@ cfg.ReceiveEndpoint(
         // costs, and why one call places both.
         e.UseInboxAndInMemoryOutbox(context);
 
-        // One per command in E.1.1's Accepts column. A type missing here is
-        // sent into a queue that ignores it.
+        // One per command in E.1.1's Accepts column that this queue takes. A
+        // type missing here is sent into a queue that ignores it.
         e.ConfigureConsumer<CommandConsumer<CancelOrder, CancelOrderCommand>>(context);
         e.ConfigureConsumer<CommandConsumer<ConfirmOrder, ConfirmOrderCommand>>(context);
         e.ConfigureConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>(context);
         e.ConfigureConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>(context);
-        e.ConfigureConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>(context);
-        e.ConfigureConsumer<CommandConsumer<AmendOrder, AmendOrderCommand>>(context);
     });
 ```
+
+**A queue takes only what all its senders may send**, because the broker's
+grant names the queue and not the message.
+
+Here, in the reference domain, a picking service outside the platform may send
+`MarkOrderPacked` and `AmendOrder` and must never send `ConfirmOrder`, so
+Ordering takes those two on a second command endpoint,
+`ordering-picking-commands`, declared the same way
+([Appendix E.5.2](appendix-e-reference-domain.md#e52-the-queues-and-broker-identities),
+[ADR-338](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)).
 
 Here, in the reference domain, Inventory and Payments declare
 `inventory-commands` and
@@ -4111,8 +4122,9 @@ cfg.ReceiveEndpoint(
 > queue, and the inbox is keyed on message id *and* endpoint — so each reader
 > records its own delivery and neither suppresses the other's.
 
-And the **command** endpoint, `ordering-commands` (§9.4), which is the one that
-does not apply `RetryPolicy.Standard` alone:
+And the **command** endpoints, `ordering-commands` and
+`ordering-picking-commands` (§9.4), which are the ones that do not apply
+`RetryPolicy.Standard` alone:
 
 ```csharp
 e.UseMessageRetry(r =>
@@ -4124,7 +4136,7 @@ e.UseMessageRetry(r =>
 ```
 
 The exclusion is the endpoint's and the ladder is not: which faults are
-terminal is a claim about what this queue carries, where how long to wait
+terminal is a claim about what a queue carries, where how long to wait
 between attempts is the same answer on every one. Folding the `Ignore` into
 `RetryPolicy` would apply one endpoint's exclusion to others that never raise
 it.
@@ -4149,8 +4161,8 @@ never have been.
 > which is the very definition two paragraphs down — it just arrives as a
 > returned value rather than a thrown one, which is what makes it easy to ack
 > by mistake. Over HTTP the ack is harmless because 503 tells a caller to try
-> again. Here there is no caller: the sender is a saga that has already moved
-> on (§9.7), so the ack is the last thing that ever happens to the command,
+> again. Here there is no caller: the sender has already moved on, as a saga
+> does (§9.7), so the ack is the last thing that ever happens to the command,
 > and the inbox row committed on the way out (§9.5) means a redelivery — or a
 > hand-driven replay of the same message — is dropped as already handled.
 > `CommandConsumer` throws `UnavailableResultException` instead, and the

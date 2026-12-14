@@ -38,8 +38,13 @@ public static class DependencyInjection
     /// <summary>ADR-333's renames, on an endpoint no earlier release listens on, so none skips one (ADR-283).</summary>
     public const string ProductNamesQueue = "ordering-product-names";
 
-    /// <summary>§3.2's Accepts column; <c>Endpoints.OrderingQueue</c> must name it too.</summary>
+    /// <summary>§3.2's Accepts column but for the picking commands; <c>Endpoints.OrderingQueue</c> must name it too.
+    /// </summary>
     public const string CommandsQueue = "ordering-commands";
+
+    /// <summary>A picking service's commands and nothing else, since an account outside the platform may be granted
+    /// this queue (ADR-338).</summary>
+    public const string PickingCommandsQueue = "ordering-picking-commands";
 
     /// <summary>§9.8's saga endpoint, for §9.6's fulfilment events.</summary>
     public const string FulfilmentSagaQueue = "ordering-fulfilment-saga";
@@ -125,7 +130,7 @@ public static class DependencyInjection
             x.AddConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>();
             x.AddConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>();
 
-            // A picking service's, never the saga's (ADR-314, ADR-330).
+            // A picking service's, never the saga's (ADR-314, ADR-338).
             x.AddConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>();
             x.AddConsumer<CommandConsumer<AmendOrder, AmendOrderCommand>>();
 
@@ -222,14 +227,30 @@ public static class DependencyInjection
                         e.ConfigureConsumer<CommandConsumer<ConfirmOrder, ConfirmOrderCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>(context);
-                        e.ConfigureConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>(context);
-                        e.ConfigureConsumer<CommandConsumer<AmendOrder, AmendOrderCommand>>(context);
 
                         // An event on the commands' queue, since all it does is raise the command above (ADR-241);
                         // off the saga's, whose instance for a cancelled order may be gone.
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentReportedAfterCancellation>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentCaptureFailed>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentRefundFailed>>(context);
+                    });
+
+                cfg.ReceiveEndpoint(
+                    PickingCommandsQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(r =>
+                        {
+                            r.Ignore<ContractMappingException>();
+
+                            RetryPolicy.Standard(r);
+                        });
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        // An outside service may send whatever is bound here (ADR-338).
+                        e.ConfigureConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>(context);
+                        e.ConfigureConsumer<CommandConsumer<AmendOrder, AmendOrderCommand>>(context);
                     });
 
                 cfg.ReceiveEndpoint(

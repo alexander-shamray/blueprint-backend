@@ -62,6 +62,10 @@ order, where they allowed it at checkout.
 an amendment that takes a line above its bound is put to the customer, and
 applied once they accept it.
 
+**Amended by
+[ADR-338](ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)**:
+`AmendOrder` is accepted on `ordering-picking-commands`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

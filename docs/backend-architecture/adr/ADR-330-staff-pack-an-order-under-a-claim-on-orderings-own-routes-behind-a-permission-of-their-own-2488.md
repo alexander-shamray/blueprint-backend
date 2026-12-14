@@ -70,6 +70,11 @@ what the customer said of them.
 while the customer is asked about an amendment the order is neither amended
 nor packed, and whoever holds the claim may withdraw the question.
 
+**Amended by
+[ADR-338](ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)**:
+a picking service sends to `ordering-picking-commands`, which an outside one's
+account may be granted.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
