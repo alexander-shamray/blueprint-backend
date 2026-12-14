@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Web.Bff.Tests;
 
-/// <summary>ADR-023's consumer half: each <see cref="PricingContract"/> entry driven through the screen.</summary>
+/// <summary>ADR-023's consumer half: each <see cref="PricingContract"/> basket driven through the screen.</summary>
 /// <remarks>The ceiling refusal stays as Catalog still owes it (ADR-045).</remarks>
 public sealed class PricingContractTests : IAsyncLifetime
 {

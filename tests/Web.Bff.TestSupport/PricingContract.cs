@@ -75,6 +75,15 @@ public static class PricingContract
             PricingOutcome.Refused(StatusCode.InvalidArgument))
     ];
 
+    /// <summary>What the assistant's <c>search_products</c> needs, verified on both sides (ADR-351).</summary>
+    public static IReadOnlyList<SearchInteraction> Searches { get; } =
+    [
+        new SearchInteraction("a word of a name finds its product, priced", [Chair, Desk], "chair", "GBP", ["chair"]),
+        new SearchInteraction("a match sold in another currency is absent", [Chair, Lamp], "lamp", "GBP", []),
+        new SearchInteraction("a currency in another case finds the same", [Chair], "chair", "gbp", ["chair"]),
+        new SearchInteraction("words that match nothing are an empty answer", [Chair], "piano", "GBP", [])
+    ];
+
     /// <summary>The answered interactions' descriptions, a serialisable datum for both suites' theories.</summary>
     public static IEnumerable<string> Answered =>
         Interactions
@@ -225,6 +234,33 @@ public static class PricingContract
         }
     }
 
+    /// <summary>The search with this description.</summary>
+    public static SearchInteraction Search(string description) =>
+        Searches.SingleOrDefault(i => i.Description == description) ??
+        throw new PricingContractException($"No search is described as '{description}'.");
+
+    /// <summary>Throws unless <paramref name="reply"/> holds the products expected and no other, each priced.</summary>
+    public static void Verify(
+        SearchInteraction interaction,
+        IReadOnlyDictionary<string, Guid> published,
+        SearchPricesReply reply)
+    {
+        // The search's reply held to the prices' own rules: it answers as if those products had been asked for.
+        GetPricesReply priced = new();
+        priced.Price.AddRange(reply.Price);
+
+        Verify(
+            new PricingInteraction(
+                interaction.Description,
+                interaction.Given,
+                interaction.Found,
+                0,
+                interaction.Currency,
+                PricingOutcome.Prices([.. interaction.Found])),
+            published,
+            priced);
+    }
+
     /// <summary>The product this interaction publishes under <paramref name="alias"/>.</summary>
     public static ContractProduct Product(PricingInteraction interaction, string alias) =>
         interaction.Given.SingleOrDefault(p => p.Alias == alias) ??
@@ -240,6 +276,14 @@ public sealed record PricingInteraction(
     int PlusUnknownIds,
     string Currency,
     PricingOutcome Then);
+
+/// <summary>One expectation of the provider's search: the aliases these words find in this currency.</summary>
+public sealed record SearchInteraction(
+    string Description,
+    IReadOnlyList<ContractProduct> Given,
+    string Query,
+    string Currency,
+    IReadOnlyList<string> Found);
 
 /// <summary>A product the provider holds when an interaction runs, named by alias as each side mints ids.</summary>
 public sealed record ContractProduct(string Alias, string Name, decimal Amount, string Currency);

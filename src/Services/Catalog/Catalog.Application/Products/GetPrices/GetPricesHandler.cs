@@ -11,7 +11,7 @@ namespace Catalog.Application.Products.GetPrices;
 public sealed class GetPricesHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetPricesQuery, IReadOnlyList<ProductPriceDto>>
 {
-    private const string Sql =
+    internal const string Sql =
         """
         SELECT
             ProductId         = p.Id,
