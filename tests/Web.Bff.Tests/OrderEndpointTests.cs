@@ -117,7 +117,7 @@ public sealed class OrderEndpointTests(BffServiceFixture fixture) : IAsyncLifeti
     public async Task The_wire_carries_section_10_7_s_names_and_the_list_carries_no_detail_members()
     {
         Guid order = Guid.CreateVersion7();
-        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+        await fixture.DeliverAsync(OrderEvents.PlacedInParts(order, _buyer, At));
         using HttpClient client = As(_buyer);
 
         using JsonDocument page = JsonDocument.Parse(await client.GetStringAsync("/v1/orders", Ct));
@@ -134,9 +134,23 @@ public sealed class OrderEndpointTests(BffServiceFixture fixture) : IAsyncLifeti
         Names(detail.RootElement).ShouldContain("payment");
         Names(detail.RootElement).ShouldContain("shipment");
         Names(detail.RootElement.GetProperty("lines")[0]).ShouldBe(
-            ["lineTotal", "orderedQuantity", "productId", "productName", "quantity", "unit", "unitPrice"]);
+            [
+                "discount",
+                "lineTotal",
+                "orderedQuantity",
+                "productId",
+                "productName",
+                "quantity",
+                "tax",
+                "taxRate",
+                "unit",
+                "unitPrice"
+            ]);
         Names(detail.RootElement).ShouldContain("authorisationAmount");
         Names(detail.RootElement).ShouldContain("packedAt");
+        JsonElement breakdown = detail.RootElement.GetProperty("breakdown");
+        Names(breakdown).ShouldBe(["charges", "chargesTotal", "discount", "pricesIncludeTax", "subtotal", "tax"]);
+        Names(breakdown.GetProperty("charges")[0]).ShouldBe(["amount", "discount", "kind", "tax", "taxRate"]);
         detail.RootElement.GetProperty("status").GetString().ShouldBe("placed");
     }
 

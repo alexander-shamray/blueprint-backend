@@ -94,7 +94,7 @@ public sealed class BffServiceFixture()
         return await db.Database
             .SqlQuery<ProjectedOrder>(
                 $"""
-                SELECT OrderId, CustomerId, Currency, TotalAmount, AuthorisationAmount, Revision, PlacedAt,
+                SELECT OrderId, CustomerId, Currency, TotalAmount, Breakdown, AuthorisationAmount, Revision, PlacedAt,
                     ConfirmedAt, PackedAt, DispatchedAt, DeliveredAt, CancelledAt, CancelOutcome, AuthorisedAt,
                     AuthorisedAmount, RefundedAt, RefundedAmount, PaymentCurrency, TrackingNumber,
                     PaymentActionKind, PaymentActionExpiresAt, CapturedAt, CapturedAmount, FirstSeenAt, AsOf
@@ -113,7 +113,8 @@ public sealed class BffServiceFixture()
         return await db.Database
             .SqlQuery<ProjectedLine>(
                 $"""
-                SELECT LineNumber, ProductId, Unit, OrderedQuantity, Quantity, UnitPrice
+                SELECT LineNumber, ProductId, Unit, OrderedQuantity, Quantity, UnitPrice, DiscountAmount, TaxAmount,
+                    TaxRate
                 FROM bff.OrderLines
                 WHERE OrderId = {orderId}
                 """)

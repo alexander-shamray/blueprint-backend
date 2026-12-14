@@ -20,6 +20,9 @@ internal sealed class OrderLineRowConfiguration : IEntityTypeConfiguration<Order
             .Property(l => l.OrderedQuantity)
             .HasPrecision(QuantityColumn.Precision, UnitsOfMeasure.MaxDecimalPlaces);
         builder.Property(l => l.Quantity).HasQuantityPrecision();
+        builder
+            .Property(l => l.TaxRate)
+            .HasPrecision(ProjectionLimits.TaxRateDecimalPlaces + 1, ProjectionLimits.TaxRateDecimalPlaces);
 
         // Cascade, so erasing a buyer's orders takes their lines in the same statement.
         builder

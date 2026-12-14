@@ -41,6 +41,29 @@ internal static class OrderEvents
             ErasedUnder = erasedUnder ?? []
         };
 
+    /// <summary>The placement with what its total is made of: five off the lamps, and a delivery charge.</summary>
+    public static OrderPlaced PlacedInParts(Guid order, Guid customer, DateTimeOffset at) =>
+        Placed(order, customer, at) with
+        {
+            TotalAmount = 59.47m,
+            SubtotalAmount = Total,
+            DiscountAmount = 5m,
+            ChargesAmount = 4.50m,
+            TaxAmount = 9.91m,
+            PricesIncludeTax = true,
+            Charges = [new PlacedCharge("delivery", 4.50m, 0m, "standard", 0.2m, 0.75m)],
+            Lines =
+            [
+                new PlacedLine(Guid.CreateVersion7(), Lamp, "C62", 3, 19.99m)
+                {
+                    DiscountAmount = 5m,
+                    TaxCategory = "standard",
+                    TaxRate = 0.2m,
+                    TaxAmount = 9.16m
+                }
+            ]
+        };
+
     public static OrderConfirmed Confirmed(
         Guid order,
         Guid customer,

@@ -11,6 +11,8 @@ public sealed record ProjectedOrder
 
     public decimal? TotalAmount { get; init; }
 
+    public string? Breakdown { get; init; }
+
     public decimal? AuthorisationAmount { get; init; }
 
     public int? Revision { get; init; }
@@ -71,4 +73,10 @@ public sealed record ProjectedLine
     public decimal Quantity { get; init; }
 
     public decimal UnitPrice { get; init; }
+
+    public decimal? DiscountAmount { get; init; }
+
+    public decimal? TaxAmount { get; init; }
+
+    public decimal? TaxRate { get; init; }
 }
