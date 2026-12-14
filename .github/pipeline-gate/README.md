@@ -108,9 +108,9 @@ two things:
   prefixes the pull request touches. An entry holds `issue`, the recurring
   cause's number; `paths`, a list of prefixes; `os`, one of the three hosted
   runners; and `run`, bash that any failing command ends, in a checkout of the
-  merge with .NET and Python set up. The cause's issue adds its entry where it has a check and
-  removes it once the cause is gone. The list is read from the merge, so a pull
-  request that adds or removes an entry is judged by it.
+  merge with .NET and Python set up. The cause's issue adds its entry where it
+  has a check and removes it once the cause is gone. The list is read from the
+  merge, so a pull request that adds or removes an entry is judged by it.
 
 Given the head it last passed on, it reads only what changed after that head,
 but for a cause listed since, and reads the whole again where `main` holds a
