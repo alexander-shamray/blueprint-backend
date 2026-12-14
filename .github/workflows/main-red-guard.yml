@@ -105,13 +105,16 @@ jobs:
             { echo "::error::the merge is of $merged, not the reviewed head $HEAD_OID"; exit 1; }
           echo "sha=$(git -C merge rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # GitHub does not rebuild the merge when `main` moves, so it may be of an older
+      # one: the script judges the reviewed head merged into this run's `main`, and
+      # refuses where a job would have to test the older merge.
       - name: Decide what the pull request's own run skipped
         id: decide
         env:
           SINCE: ${{ inputs.since }}
         run: |
           set -euo pipefail
-          python .github/pipeline-gate/main_red_guard.py merge --since "$SINCE" | tee -a "$GITHUB_OUTPUT"
+          python .github/pipeline-gate/main_red_guard.py merge --main "$GITHUB_SHA" --since "$SINCE" | tee -a "$GITHUB_OUTPUT"
 
   # `main`'s own ci.yml, so the stages are the ones its push run has. A called job
   # may ask for no more than its caller grants, or the run does not start, so this
