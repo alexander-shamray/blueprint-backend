@@ -59,8 +59,7 @@ and the order is.
 The protocol has no call that says an order was placed. So a service must refuse
 a code that may be used only once, and the document says so: the reservation the
 design gives such a code, and the reference it puts beside a discount's, are
-the next part of
-[#2493](https://github.com/alexander-shamray/blueprint-backend/issues/2493).
+[#2494](https://github.com/alexander-shamray/blueprint-backend/issues/2494)'s.
 There is no conformance suite, so an adopter's connector is held to the document
 by nobody here.
 
