@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Common.Application;
 using Common.Infrastructure.Persistence;
+using Common.TestSupport;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -187,27 +188,36 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
         }
     }
 
-    private Task<Result<Guid>> PlaceAsync(Guid product, PauseBefore? pause, CancellationToken ct) =>
-        InUnitAsync(
-            pause,
-            (db, token) => new PlaceOrderHandler(
-                    new OrderRepository(db),
-                    new OrderPricer(
-                        new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),
-                        new BuiltInPricing(new PricingOptions()),
-                        new TaxOptions(),
-                        new PricingOptions()),
-                    new PersonalDataErasureRepository(db),
-                    new Caller(),
-                    TimeProvider.System)
-                .HandleAsync(
-                    new PlaceOrderCommand(
-                        Guid.CreateVersion7(),
-                        [new PlaceOrderItem(product, 1)],
-                        new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
-                        "EUR"),
-                    token),
+    /// <summary>Priced before the unit opens, as the pipeline prices it (§6.3).</summary>
+    private Task<Result<Guid>> PlaceAsync(Guid product, PauseBefore? pause, CancellationToken ct)
+    {
+        PlaceOrderCommand command = new(
+            Guid.CreateVersion7(),
+            [new PlaceOrderItem(product, 1)],
+            new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
+            "EUR");
+        PricedOrderContext pricing = new();
+        OrderPricer pricer = new(
+            new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),
+            new BuiltInPricing(new PricingOptions()),
+            new Caller(),
+            new TaxOptions(),
+            new PricingOptions());
+
+        return new PlaceOrderPricing(pricer, pricing, new NoMarkers(), new IdempotencyContext()).HandleAsync(
+            command,
+            () => InUnitAsync(
+                pause,
+                (db, token) => new PlaceOrderHandler(
+                        new OrderRepository(db),
+                        pricing,
+                        new PersonalDataErasureRepository(db),
+                        new Caller(),
+                        TimeProvider.System)
+                    .HandleAsync(command, token),
+                ct),
             ct);
+    }
 
     private Task<Result<int>> EraseAsync(Guid request, PauseBefore? pause, CancellationToken ct) =>
         InUnitAsync(

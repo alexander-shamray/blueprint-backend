@@ -80,7 +80,8 @@ public sealed class RegistrationTests(ServiceFixture fixture)
         [
             .. scope.ServiceProvider
                 .GetServices<IPipelineBehavior<PlaceOrderCommand, Result<Guid>>>()
-                .Select(b => b.GetType().GetGenericTypeDefinition())
+                .Select(b => b.GetType())
+                .Select(t => t.IsGenericType ? t.GetGenericTypeDefinition() : t)
         ];
 
         actual.ShouldBe(
@@ -88,6 +89,7 @@ public sealed class RegistrationTests(ServiceFixture fixture)
                 typeof(LoggingBehavior<,>),
                 typeof(ValidationBehavior<,>),
                 typeof(IdempotencyBehavior<,>),
+                typeof(PlaceOrderPricing),
                 typeof(TransactionBehavior<,>)
             ],
             "outermost first, as §6.3's pipeline diagram draws it");

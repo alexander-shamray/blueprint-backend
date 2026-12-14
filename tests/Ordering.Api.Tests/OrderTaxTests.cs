@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Infrastructure.Persistence;
+using Common.TestSupport;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -156,22 +157,26 @@ public sealed class OrderTaxTests(ServiceFixture fixture) : IAsyncLifetime
         await using OrderingDbContext db = Context();
         // The customer's lock is the transaction's (ADR-137).
         await using IDbContextTransaction unit = await db.Database.BeginTransactionAsync(Ct);
-        Result<Guid> placed = await new PlaceOrderHandler(
+        PlaceOrderCommand command = new(
+            Guid.CreateVersion7(),
+            [.. items.Select(i => new PlaceOrderItem(i.Product, i.Quantity))],
+            new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
+            "EUR");
+        PricedOrderContext pricing = new();
+        PlaceOrderHandler handler = new(
             new OrderRepository(db),
-            new OrderPricer(
-                new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),
-                new BuiltInPricing(new PricingOptions()),
-                tax,
-                new PricingOptions()),
+            pricing,
             new PersonalDataErasureRepository(db),
             new Caller(),
-            TimeProvider.System).HandleAsync(
-                new PlaceOrderCommand(
-                    Guid.CreateVersion7(),
-                    [.. items.Select(i => new PlaceOrderItem(i.Product, i.Quantity))],
-                    new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
-                    "EUR"),
-                Ct);
+            TimeProvider.System);
+        OrderPricer pricer = new(
+            new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),
+            new BuiltInPricing(new PricingOptions()),
+            new Caller(),
+            tax,
+            new PricingOptions());
+        Result<Guid> placed = await new PlaceOrderPricing(pricer, pricing, new NoMarkers(), new IdempotencyContext())
+            .HandleAsync(command, () => handler.HandleAsync(command, Ct), Ct);
         await db.SaveChangesAsync(Ct);
         await unit.CommitAsync(Ct);
         return placed.Value;
