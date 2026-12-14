@@ -1,18 +1,19 @@
 {
   "Guid": "5e1c7b40-0008-4000-8000-000000000008",
   "Title": "SIM-REMOTE is a destination that costs more to reach",
-  "Priority": 4,
+  "Priority": 5,
   "Request": {
     "Path": {
       "Matchers": [
         {
-          "Name": "ExactMatcher",
-          "Pattern": "/v1/quotes"
+          "Name": "RegexMatcher",
+          "Pattern": "^/v1/(quotes|reservations/[^/]+)$"
         }
       ]
     },
     "Methods": [
-      "POST"
+      "POST",
+      "PUT"
     ],
     "Body": {
       "Matcher": {

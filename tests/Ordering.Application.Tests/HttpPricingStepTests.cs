@@ -3,6 +3,7 @@ using System.Text.Json;
 using Common.Application;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http.Resilience;
@@ -23,7 +24,7 @@ using PricingRegistration = Ordering.Infrastructure.Pricing.DependencyInjection;
 namespace Ordering.Application.Tests;
 
 /// <summary>The adapter over a real HTTP server loading the simulator's own mappings (§12.7, ADR-347).</summary>
-public sealed class HttpPricingStepTests : IDisposable
+public sealed class HttpPricingStepTests : IClassFixture<HttpPricingStepTests.WarmServer>, IDisposable
 {
     private const string Key = "not-a-real-key";
 
@@ -44,6 +45,8 @@ public sealed class HttpPricingStepTests : IDisposable
     private readonly List<string> _warnings = [];
 
     private readonly MeterListener _listener = new();
+
+    private readonly Ledger _ledger = new();
 
     public HttpPricingStepTests()
     {
@@ -184,6 +187,88 @@ public sealed class HttpPricingStepTests : IDisposable
             });
         using JsonDocument sent = JsonDocument.Parse(call.Body!);
         JsonElement.DeepEquals(sent.RootElement, expected).ShouldBeTrue(call.Body);
+    }
+
+    [Fact]
+    public async Task A_reservation_is_asked_under_the_orders_id_from_what_its_quote_was()
+    {
+        OrderId order = OrderId.New();
+
+        PricingAnswer quoted = (await QuoteAsync(Request(codes: "SIM-THREE"))).Value;
+        PricingAnswer reserved = (await ReserveAsync(order, Request(codes: "SIM-THREE"))).Value;
+
+        reserved.Charges.ShouldBe(quoted.Charges);
+        reserved.Discounts.ShouldBe(quoted.Discounts);
+        WireMock.IRequestMessage[] calls = [.. _server.LogEntries.Select(e => e.RequestMessage!)];
+        calls.Select(c => $"{c.Method} {c.Path}").Distinct()
+            .ShouldBe(["POST /v1/quotes", $"PUT /v1/reservations/{order}"]);
+        calls[^1].Body.ShouldBe(calls[0].Body);
+        _ledger.Opened.ShouldBe([order], "a quote reserves nothing");
+        _outcomes.ShouldBe([PricingMetrics.Quoted, PricingMetrics.Reserved]);
+    }
+
+    [Fact]
+    public async Task A_code_used_once_is_quoted_until_an_order_reserves_it_and_is_refused_to_the_next()
+    {
+        (await QuoteAsync(Request(codes: "SIM-ONCE"))).IsSuccess.ShouldBeTrue();
+        (await QuoteAsync(Request(codes: "SIM-ONCE"))).IsSuccess.ShouldBeTrue();
+
+        (await ReserveAsync(OrderId.New(), Request(codes: "SIM-ONCE"))).IsSuccess.ShouldBeTrue();
+        Result<PricingAnswer> second = await ReserveAsync(OrderId.New(), Request(codes: "SIM-ONCE"));
+
+        second.Error.Code.ShouldBe("order.code_refused");
+        second.Error.Description.ShouldContain("already-used");
+    }
+
+    [Fact]
+    public async Task A_reservation_is_on_record_before_the_service_is_asked_whatever_it_then_answers()
+    {
+        OrderId order = OrderId.New();
+        _ledger.Opening = () => _server.LogEntries.ShouldBeEmpty();
+
+        (await ReserveAsync(order, Request("SIM-DOWN"))).Error.ShouldBe(OrderErrors.PricingUnavailable);
+
+        _ledger.Opened.ShouldBe([order]);
+    }
+
+    [Fact]
+    public async Task An_order_the_service_is_not_asked_about_reserves_nothing()
+    {
+        (await ReserveAsync(OrderId.New(), Request() with { Destination = null })).IsFailure.ShouldBeTrue();
+
+        _ledger.Opened.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("commit")]
+    [InlineData("release")]
+    public async Task A_reservation_is_ended_by_a_call_with_the_key_and_no_body(string call)
+    {
+        Guid order = Guid.CreateVersion7();
+
+        await SettleAsync(order, call);
+
+        // The last, since a loaded machine may have had the client ask more than once.
+        WireMock.IRequestMessage sent = _server.LogEntries[^1].RequestMessage!;
+        $"{sent.Method} {sent.Path}".ShouldBe($"POST /v1/reservations/{order}/{call}");
+        sent.Headers!["Authorization"].Single().ShouldBe($"Bearer {Key}");
+        sent.Body.ShouldBeNullOrEmpty();
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(302)]
+    [InlineData(401)]
+    [InlineData(404)]
+    [InlineData(503)]
+    public async Task Any_answer_but_the_documents_leaves_the_reservation_to_be_ended(int status)
+    {
+        _server
+            .Given(WireMock.RequestBuilders.Request.Create().WithPath("/v1/reservations/*/commit").UsingPost())
+            .AtPriority(int.MinValue)
+            .RespondWith(Response.Create().WithStatusCode(status));
+
+        await Should.ThrowAsync<HttpRequestException>(() => SettleAsync(Guid.CreateVersion7(), "commit"));
     }
 
     [Theory]
@@ -388,6 +473,15 @@ public sealed class HttpPricingStepTests : IDisposable
     private Task<Result<PricingAnswer>> QuoteAsync(PricingRequest request) =>
         Step().QuoteAsync(request, TestContext.Current.CancellationToken);
 
+    private Task<Result<PricingAnswer>> ReserveAsync(OrderId order, PricingRequest request) =>
+        Step().ReserveAsync(order, request, TestContext.Current.CancellationToken);
+
+    private Task SettleAsync(Guid order, string call) =>
+        _provider.GetRequiredService<IReservationSettler>().SettleAsync(
+            order,
+            Enum.Parse<ReservationCall>(call, ignoreCase: true),
+            TestContext.Current.CancellationToken);
+
     private static PricingRequest Request(string postalCode = "050000", params string[] codes) =>
         new(
             Customer,
@@ -414,12 +508,17 @@ public sealed class HttpPricingStepTests : IDisposable
             charges: [.. answer.Charges.Select(c => new ChargeItem(c.Kind, c.Amount))],
             discounts: answer.Discounts);
 
-    private ServiceCollection External(string path = "") =>
-        Registered(
+    private ServiceCollection External(string path = "")
+    {
+        ServiceCollection services = Registered(
             Environments.Development,
             ("Mode", "External"),
             ("BaseUrl", _server.Urls[0] + path),
             ("ApiKey", Key));
+        services.Replace(ServiceDescriptor.Singleton<IReservationLedger>(_ledger));
+
+        return services;
+    }
 
     /// <summary>The adapter with no deadline, since a starved server past one is asked again (§9.7).</summary>
     /// <remarks>The generators, as <c>Timeout</c> is range-checked (§9.7); the client's own is the third.</remarks>
@@ -450,6 +549,43 @@ public sealed class HttpPricingStepTests : IDisposable
         services.AddSingleton<IPricingStep, BuiltInPricing>();
         services.AddPricingStep(configuration, new HostNamed(environment));
         return services;
+    }
+
+    /// <summary>The process's first answer from a WireMock server, which can outlast the budget the tests below call
+    /// with.</summary>
+    public sealed class WarmServer : IAsyncLifetime
+    {
+        public async ValueTask InitializeAsync()
+        {
+            using WireMockServer server =
+                WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
+            server.ReadStaticMappings(PricingSimulator.Mappings());
+            using HttpClient client = new();
+
+            using HttpResponseMessage answer =
+                await client.PostAsync($"{server.Urls[0]}/v1/quotes", new StringContent("{\"codes\":[]}"));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>The table's place, which a suite over SQL Server tests.</summary>
+    private sealed class Ledger : IReservationLedger
+    {
+        public List<OrderId> Opened { get; } = [];
+
+        public Action Opening { get; set; } = () => { };
+
+        public Task OpenAsync(OrderId order, CancellationToken ct)
+        {
+            Opening();
+            Opened.Add(order);
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> KeepAsync(OrderId order, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task GiveBackAsync(OrderId order) => throw new NotSupportedException();
     }
 
     /// <summary>Each warning as a sink would write it, its exception included.</summary>
