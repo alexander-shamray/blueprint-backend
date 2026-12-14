@@ -1094,7 +1094,9 @@ vocabulary either way.
 > publish it is itself scoped
 > ([ADR-036](adr/ADR-036-the-broker-has-a-per-service-identity.md)) —
 > `payments-commands` is writable by the services whose own source addresses
-> it, and by nobody else.
+> it, and by no other service. The operator who replays dead letters writes
+> it too
+> ([ADR-072](adr/ADR-072-a-person-replays-dead-letters-as-a-broker-account-of-its-own.md)).
 >
 > **Payer selection is not gone, and saying it was is the overclaim this
 > callout has to avoid.** In the reference domain
