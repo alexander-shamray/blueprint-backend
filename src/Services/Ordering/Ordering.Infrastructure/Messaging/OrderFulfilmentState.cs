@@ -16,7 +16,8 @@ public sealed class OrderFulfilmentState : SagaStateMachineInstance
     // No CustomerId, and its absence is load-bearing (ADR-028): no command this machine sends carries a subject.
     public decimal Total { get; set; }
 
-    /// <summary>What <c>AuthorisePayment</c> asks for, each line at its upper bound (ADR-315).</summary>
+    /// <summary>What <c>AuthorisePayment</c> asks for, each line at its upper bound beside the charges (ADR-315,
+    /// ADR-339).</summary>
     /// <remarks>Null on an instance an older release started, which asks for <see cref="Total"/>, its amount then.
     /// </remarks>
     public decimal? AuthorisationAmount { get; set; }

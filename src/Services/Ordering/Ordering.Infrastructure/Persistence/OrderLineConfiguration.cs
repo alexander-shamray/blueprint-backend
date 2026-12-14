@@ -85,6 +85,15 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
             .HasColumnName("TaxAmount")
             .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale)
             .HasDefaultValue(0m);
+        // Defaulted likewise: such a line was given no discount (ADR-339).
+        builder.Property(l => l.Discounts).HasGrantedDiscounts();
+        builder
+            .Property<decimal>("_discountAmount")
+            .HasColumnName("DiscountAmount")
+            .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale)
+            .HasDefaultValue(0m);
+        builder.Ignore(l => l.DiscountAmount);
+
         builder.Ignore(l => l.Tax);
         builder.Ignore(l => l.TaxAmount);
 

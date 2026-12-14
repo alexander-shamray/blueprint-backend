@@ -67,7 +67,11 @@ public sealed class PlaceOrderHandler(
         // The last point before the order exists, on the authorisation amount, the larger one consumers record
         // (ADR-315).
         Money authorisation = OrderBreakdown
-            .Of(command.Currency, tax.PricesIncludeTax, lines.Select(l => (l.UpperAmount, l.Tax)))
+            .Of(
+                command.Currency,
+                tax.PricesIncludeTax,
+                lines.Select(l => (l.UpperAmount, Money.Zero(command.Currency), l.Tax)),
+                [])
             .Total();
         if (authorisation.Amount >= OrderAmounts.Ceiling)
             return Result.Failure<Guid>(OrderErrors.TotalBeyondCeiling);

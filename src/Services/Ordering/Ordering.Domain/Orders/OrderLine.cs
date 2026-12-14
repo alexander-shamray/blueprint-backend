@@ -19,6 +19,15 @@ public sealed class OrderLine : Entity<OrderLineId>
     /// <summary>The name the product had when the line was priced; null where none had reached Ordering.</summary>
     public string? ProductName { get; private set; }
 
+    /// <summary>What was taken off the line as it was ordered, each with the code saying what it was (ADR-339).
+    /// </summary>
+    public IReadOnlyList<GrantedDiscount> Discounts { get; private set; } = [];
+
+    private decimal _discountAmount;
+
+    /// <summary>What is off <see cref="LineTotal"/> now.</summary>
+    public Money DiscountAmount => Money.Of(_discountAmount, UnitPrice.Currency);
+
     private string? _taxCategory;
 
     private decimal _taxRate;
@@ -28,7 +37,8 @@ public sealed class OrderLine : Entity<OrderLineId>
 
     private decimal _taxAmount;
 
-    /// <summary>The tax on <see cref="LineTotal"/>, part of it or beside it as the order's prices say.</summary>
+    /// <summary>The tax on <see cref="LineTotal"/> less its discount, part of it or beside it as the order's prices
+    /// say.</summary>
     public Money TaxAmount => Money.Of(_taxAmount, UnitPrice.Currency);
 
     // Null until the first amendment, which writes it: until then the line holds what was ordered (ADR-319).
@@ -109,9 +119,36 @@ public sealed class OrderLine : Entity<OrderLineId>
         Quantity = quantity;
     }
 
-    /// <summary>Recomputes <see cref="TaxAmount"/> from the rate the line keeps, once its quantity is settled.
-    /// </summary>
-    internal void ApplyTax(bool pricesIncludeTax) => _taxAmount = Tax.On(LineTotal, pricesIncludeTax).Amount;
+    /// <summary>Takes more off the line as ordered, at most what is left of it.</summary>
+    internal void Discount(string code, Money amount)
+    {
+        if (amount.Amount > LeftToDiscount.Amount)
+            throw new DomainException("A discount is at most what it is taken off.");
+
+        Discounts = [.. Discounts, new GrantedDiscount(code, amount.Amount)];
+    }
+
+    /// <summary>The line's discount at another <paramref name="amount"/>, in proportion to what was ordered.</summary>
+    /// <remarks>From what was granted and never from the last rescaling, so amendments do not add their roundings up
+    /// (ADR-339).</remarks>
+    internal Money DiscountOn(Money amount) =>
+        Discounts.Count == 0 ? Money.Zero(UnitPrice.Currency) : ProRata.Of(Granted, amount, OrderedAmount);
+
+    /// <summary>Recomputes the discount from what was granted, and <see cref="TaxAmount"/> on what is left at the rate
+    /// the line keeps, once its quantity is settled.</summary>
+    internal void Reprice(bool pricesIncludeTax)
+    {
+        Money discount = DiscountOn(LineTotal);
+        _discountAmount = discount.Amount;
+        _taxAmount = Tax.On(LineTotal - discount, pricesIncludeTax).Amount;
+    }
+
+    /// <summary>What was ordered less what has been granted: the most another discount may take.</summary>
+    internal Money LeftToDiscount => OrderedAmount - Granted;
+
+    private Money OrderedAmount => UnitPrice * OrderedQuantity;
+
+    private Money Granted => Money.Of(Discounts.Sum(d => d.Amount), UnitPrice.Currency);
 
     /// <summary>Fixes the bound from the merged quantity at placement, so the line's later quantity cannot move it.
     /// </summary>

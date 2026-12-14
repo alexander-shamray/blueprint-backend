@@ -122,8 +122,9 @@ public class OrderTaxTests
         order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 1m)], Now);
         order.MarkPacked(Now);
 
-        OrderBreakdown placed = new(Money.Of(17.99m, "EUR"), Money.Of(2.40m, "EUR"), false);
-        OrderBreakdown amended = new(Money.Of(13.99m, "EUR"), Money.Of(2.20m, "EUR"), false);
+        Money none = Money.Zero("EUR");
+        OrderBreakdown placed = new(Money.Of(17.99m, "EUR"), Money.Of(2.40m, "EUR"), false, none, none);
+        OrderBreakdown amended = new(Money.Of(13.99m, "EUR"), Money.Of(2.20m, "EUR"), false, none, none);
         Raised<OrderPlacedDomainEvent>(order).Breakdown.ShouldBe(placed);
         Raised<OrderConfirmedDomainEvent>(order).Breakdown.ShouldBe(placed);
         Raised<OrderAmendedDomainEvent>(order).Breakdown.ShouldBe(amended);
@@ -179,7 +180,8 @@ public class OrderTaxTests
         order.Propose(Guid.CreateVersion7(), [(apples.Id, 2.5m)], Now, TimeSpan.FromMinutes(5), [candle]);
 
         OrderAmendmentProposedDomainEvent proposed = Raised<OrderAmendmentProposedDomainEvent>(order);
-        proposed.Breakdown.ShouldBe(new OrderBreakdown(Money.Of(16m, "EUR"), Money.Of(1.70m, "EUR"), false));
+        proposed.Breakdown.ShouldBe(new OrderBreakdown(
+            Money.Of(16m, "EUR"), Money.Of(1.70m, "EUR"), false, Money.Zero("EUR"), Money.Zero("EUR")));
         proposed.Total.ShouldBe(Money.Of(17.70m, "EUR"));
         proposed.Lines.Select(l => (l.ProductName, l.Tax!.Amount.Amount))
             .ShouldBe([("Apples", 0.50m), ("Lamp", 0m), ("Candle", 1.20m)]);
