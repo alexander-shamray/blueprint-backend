@@ -1,3 +1,4 @@
+using Common.Domain;
 using Ordering.Domain.Common;
 
 namespace Ordering.Domain.Orders;
