@@ -1,0 +1,248 @@
+openapi: 3.1.0
+info:
+  title: Neutral pricing protocol
+  version: "1"
+  summary: What Ordering speaks to a pricing service (ADR-347).
+  description: >
+    A pricing service is anything that serves this route: the simulator in this
+    repository, or an adopter's connector in front of a real promotion engine.
+    It says what an order costs beside its goods, and what is taken off.
+    Ordering prices the goods, taxes every line and charge, and adds it all up.
+    README.md beside this file owns the address and key a pricing service needs
+    outside development and the rules for changing a version.
+
+
+    A customer waits for the answer. A 408, a 429, a 5xx and no answer inside
+    x-caller requestTimeout are asked again after a moment, up to x-caller
+    requestsPerCall and inside callTimeout, and no Retry-After is read. After
+    that the customer is told to try again: no order is quoted or placed at a
+    price Ordering guessed.
+
+
+    An answer this document does not give, a 3xx among them, and a body that
+    breaks its schema or a rule stated here are faults. None is asked
+    again, and the customer is told to try again all the same. A member this document does not name is ignored by both sides.
+
+
+    Amounts are whole minor units of the request's currency, with the number of
+    places ISO 4217 gives it: 4210 is EUR 42.10 and JPY 4210. x-caller holds the
+    figures Ordering calls with.
+servers:
+  - url: "{pricing}"
+    description: The pricing service's configured base address. A path in it is kept.
+    variables:
+      pricing:
+        default: http://pricing-simulator
+security:
+  - pricingKey: []
+# Durations are ISO 8601, and each figure is held to the constant Ordering runs on (ADR-347).
+x-caller:
+  # One request, and one call with its repeats.
+  requestTimeout: PT1.4S
+  callTimeout: PT5S
+  requestsPerCall: 3
+  # The largest answer read, in bytes.
+  maxAnswerBytes: 131072
+paths:
+  /v1/quotes:
+    post:
+      operationId: quoteOrder
+      summary: Price one order's content, with no effect.
+      description: >
+        Asked each time a customer looks at their checkout, and once more when
+        they place the order, whose figures are that last answer's. So the same
+        content is asked about many times, and most of it is never ordered: an
+        answer consumes nothing and reserves nothing. This version has no call
+        that says an order was placed, so a code that may be used only once, or
+        only so many times, is refused here rather than granted to everyone who
+        asks.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuoteRequest" }
+      responses:
+        "200":
+          description: Every charge and discount, and both lists empty for none.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Quote" }
+        "401":
+          description: No key, or one the service does not know. A fault.
+        "403":
+          description: The key may not do this. A fault.
+        "422":
+          description: >
+            One of the codes cannot be used. Nothing is priced without it: the
+            customer is told which and why, and takes it out or corrects it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+        "429":
+          description: Too many requests.
+        "503":
+          description: The service cannot answer now, as any 408 or other 5xx says.
+components:
+  securitySchemes:
+    pricingKey:
+      type: http
+      scheme: bearer
+      description: >
+        The service's configured key, on every request. A pricing service
+        refuses a request without it.
+  schemas:
+    OpenCode:
+      type: string
+      maxLength: 50
+      pattern: "^[a-z0-9-]+$"
+      description: >
+        A word the service names and Ordering does not list, in lower-case ASCII
+        letters, digits and hyphens.
+    Amount:
+      type: integer
+      format: int64
+      minimum: 1
+      description: >
+        Above zero: a charge or a discount of nothing is left out. Below
+        10^15 of the currency itself, the first amount an order cannot hold.
+    QuoteRequest:
+      type: object
+      required: [customerId, currency, subtotalMinor, lines, destination, codes]
+      description: >
+        All the service is told. It holds no name, contact or street, and not
+        the customer's tip, which is theirs to set and not a price.
+      properties:
+        customerId:
+          type: [string, "null"]
+          format: uuid
+          description: >
+            The customer's id, the same on every request of theirs. Null for a
+            caller who is no customer, whose quote becomes no order.
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        subtotalMinor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The lines' amounts together.
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/Line" }
+        destination: { $ref: "#/components/schemas/Destination" }
+        codes:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 50 }
+          description: What the customer typed, as they typed it.
+    Line:
+      type: object
+      required: [productId, quantity, unit, amountMinor]
+      properties:
+        productId:
+          type: string
+          format: uuid
+          description: The product's, on one line alone.
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 999
+          description: In the unit, and a fraction for goods sold by weight or measure.
+        unit:
+          type: string
+          description: A UN/ECE Recommendation 20 code, such as C62 for a piece and KGM for a kilogram.
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: What the line costs before anything below. Zero for a free product.
+    Destination:
+      type: object
+      required: [postalCode, city, country]
+      description: Where the order goes, as closely as a price may turn on it.
+      properties:
+        postalCode: { type: string, minLength: 1, maxLength: 20 }
+        city: { type: string, minLength: 1, maxLength: 100 }
+        country:
+          type: string
+          pattern: "^[A-Z]{2}$"
+          description: ISO 3166-1 alpha-2.
+        latitude:
+          type: [number, "null"]
+          minimum: -90
+          maximum: 90
+          description: Degrees, given with a longitude or not at all.
+        longitude:
+          type: [number, "null"]
+          minimum: -180
+          maximum: 180
+          description: Degrees, given with a latitude or not at all.
+    Quote:
+      type: object
+      required: [charges, discounts]
+      properties:
+        charges:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/Charge" }
+          description: What is added, and one of a kind at most.
+        discounts:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/Discount" }
+          description: >
+            What is taken off. Those off one line or one charge are together at
+            most its amount, and those off the lines and the order together at
+            most the subtotal.
+    Charge:
+      type: object
+      required: [kind, amountMinor]
+      properties:
+        kind:
+          allOf: [{ $ref: "#/components/schemas/OpenCode" }]
+          not: { const: tip }
+          description: What it is for, such as delivery. Never tip, which is the customer's own.
+        amountMinor: { $ref: "#/components/schemas/Amount" }
+        taxCategory:
+          anyOf:
+            - $ref: "#/components/schemas/OpenCode"
+            - type: "null"
+          description: >
+            A category of the deployment's own tax table, which gives the rate.
+            Null, absent, or one the table lacks, is taxed at its default.
+    Discount:
+      type: object
+      required: [kind, amountMinor]
+      description: >
+        Off one product's line, off one charge of this answer, or, naming
+        neither, off the goods as a whole, which Ordering shares between the
+        lines in proportion to what they cost. It never names both.
+      properties:
+        kind:
+          allOf: [{ $ref: "#/components/schemas/OpenCode" }]
+          description: What it is, such as promotion or loyalty. Kept with the order.
+        amountMinor: { $ref: "#/components/schemas/Amount" }
+        productId:
+          type: [string, "null"]
+          format: uuid
+          description: The product whose line it is off.
+        charge:
+          anyOf:
+            - $ref: "#/components/schemas/OpenCode"
+            - type: "null"
+          description: The kind of the charge it is off.
+    Refusal:
+      type: object
+      required: [code, reason]
+      properties:
+        code:
+          type: string
+          description: The refused code, exactly as the request gave it.
+        reason:
+          allOf: [{ $ref: "#/components/schemas/OpenCode" }]
+          description: >
+            Why, for the customer's screen to have words for, such as expired or
+            below-minimum. The word unknown says the service has no such code.

@@ -1,0 +1,31 @@
+{
+  "Guid": "5e1c7b40-0008-4000-8000-000000000008",
+  "Title": "SIM-REMOTE is a destination that costs more to reach",
+  "Priority": 4,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/quotes"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"postalCode\"\\s*:\\s*\"SIM-REMOTE\""
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 200,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"charges\":[{\"kind\":\"delivery\",\"amountMinor\":1500}],\"discounts\":[]}"
+  }
+}

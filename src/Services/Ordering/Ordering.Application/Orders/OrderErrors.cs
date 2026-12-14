@@ -96,6 +96,14 @@ public static class OrderErrors
     public static Error CodeUnknown(string code) =>
         Error.Rule("order.code_unknown", $"The code {code} is not known.");
 
+    /// <summary>The pricing service's own reason, an open code a client may have words for (ADR-347).</summary>
+    public static Error CodeRefused(string code, string reason) =>
+        Error.Rule("order.code_refused", $"The code {code} cannot be used: {reason}.");
+
+    /// <summary>Retryable, since a guess would charge what nobody agreed to (ADR-347).</summary>
+    public static readonly Error PricingUnavailable =
+        Error.Unavailable("order.pricing_unavailable", "The order cannot be priced now. Try again shortly.");
+
     /// <summary>The deployment charges for delivery, and has not said what in this currency (ADR-345).</summary>
     public static readonly Error DeliveryUnpriced =
         Error.Rule("order.delivery_unpriced", "No delivery charge is set for that currency.");

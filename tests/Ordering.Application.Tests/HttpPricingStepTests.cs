@@ -1,0 +1,425 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using System.Text.Json;
+using Common.Application;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Ordering.Application.Orders;
+using Ordering.Application.Orders.Pricing;
+using Ordering.Domain.Common;
+using Ordering.Domain.Orders;
+using Ordering.Infrastructure.Pricing;
+using Shouldly;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+using WireMock.Server;
+using WireMock.Settings;
+using Xunit;
+using PricingRegistration = Ordering.Infrastructure.Pricing.DependencyInjection;
+
+namespace Ordering.Application.Tests;
+
+/// <summary>The adapter over a real HTTP server loading the simulator's own mappings (§12.7, ADR-347).</summary>
+public sealed class HttpPricingStepTests : IDisposable
+{
+    private const string Key = "not-a-real-key";
+
+    private static readonly ProductId Cheese = new(Guid.CreateVersion7());
+
+    private static readonly ProductId Lamp = new(Guid.CreateVersion7());
+
+    private static readonly CustomerId Customer = new(Guid.CreateVersion7());
+
+    // Loopback, not WireMock's default of every interface, which a workstation firewall stops to ask about.
+    private readonly WireMockServer _server =
+        WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
+
+    private readonly ServiceProvider _provider;
+
+    private readonly List<string?> _outcomes = [];
+
+    private readonly MeterListener _listener = new();
+
+    public HttpPricingStepTests()
+    {
+        _server.ReadStaticMappings(PricingSimulator.Mappings());
+        _provider = Registered(
+            Environments.Development,
+            ("Mode", "External"),
+            ("BaseUrl", _server.Urls[0]),
+            ("ApiKey", Key)).BuildServiceProvider();
+
+        // This provider's instrument alone, since another test's meter has the same name.
+        PricingMetrics metrics = _provider.GetRequiredService<PricingMetrics>();
+        IMeterFactory factory = _provider.GetRequiredService<IMeterFactory>();
+        metrics.ShouldNotBeNull();
+        _listener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == PricingMetrics.MeterName && instrument.Meter.Scope == factory)
+                listener.EnableMeasurementEvents(instrument);
+        };
+        _listener.SetMeasurementEventCallback<double>((_, _, tags, _) => _outcomes.Add((string?)tags[0].Value));
+        _listener.Start();
+    }
+
+    public void Dispose()
+    {
+        _listener.Dispose();
+        _provider.Dispose();
+        _server.Dispose();
+    }
+
+    [Theory]
+    [InlineData("050000", 5)]
+    [InlineData("SIM-REMOTE", 15)]
+    public async Task A_charge_follows_the_destination(string postalCode, int amount)
+    {
+        PricingAnswer answer = (await QuoteAsync(Request(postalCode))).Value;
+
+        answer.Charges.ShouldBe([new PricedCharge(ChargeKind.Delivery, Money.Of(amount, "EUR"), null)]);
+        answer.Discounts.ShouldBeEmpty();
+        _outcomes.ShouldBe([PricingMetrics.Quoted]);
+    }
+
+    [Theory]
+    [InlineData("SIM-TENTH", "promotion", 4.25, null)]
+    [InlineData("SIM-THREE", "promotion", 3, null)]
+    [InlineData("SIM-FREE-DELIVERY", "loyalty", 5, "delivery")]
+    public async Task A_code_takes_off_what_the_service_says(string code, string kind, double amount, string? charge)
+    {
+        PricingAnswer answer = (await QuoteAsync(Request(codes: code))).Value;
+
+        answer.Discounts.ShouldBe(
+            [
+                new DiscountItem(
+                    kind,
+                    Money.Of((decimal)amount, "EUR"),
+                    null,
+                    charge is null ? null : ChargeKind.Of(charge))
+            ]);
+    }
+
+    [Theory]
+    [InlineData("SIM-EXPIRED", "order.code_refused", "expired")]
+    [InlineData("SPRING", "order.code_unknown", "SPRING")]
+    public async Task A_refused_code_is_the_customers_answer_and_is_asked_about_once(
+        string code,
+        string error,
+        string said)
+    {
+        Result<PricingAnswer> answer = await QuoteAsync(Request(codes: code));
+
+        answer.Error.Code.ShouldBe(error);
+        answer.Error.Type.ShouldBe(ErrorType.Rule);
+        answer.Error.Description.ShouldContain(said);
+        _server.LogEntries.Count.ShouldBe(1);
+        _outcomes.ShouldBe([PricingMetrics.Refused]);
+    }
+
+    [Fact]
+    public async Task An_outage_is_retried_and_then_retryable_by_the_customer()
+    {
+        Result<PricingAnswer> answer = await QuoteAsync(Request("SIM-DOWN"));
+
+        answer.Error.ShouldBe(OrderErrors.PricingUnavailable);
+        answer.Error.Type.ShouldBe(ErrorType.Unavailable);
+        _server.LogEntries.Count.ShouldBe(ExternalPricingHop.MaxRetryAttempts + 1);
+        _outcomes.ShouldBe([PricingMetrics.Unavailable]);
+    }
+
+    [Fact]
+    public async Task A_service_that_is_slow_is_given_up_on_inside_the_budget()
+    {
+        Stopwatch clock = Stopwatch.StartNew();
+
+        Result<PricingAnswer> answer = await QuoteAsync(Request("SIM-SLOW"));
+
+        answer.Error.ShouldBe(OrderErrors.PricingUnavailable);
+        // Above the total by this machine's own slack, and below the simulator's delay.
+        clock.Elapsed.ShouldBeLessThan(ExternalPricingHop.TotalRequestTimeout + TimeSpan.FromSeconds(3));
+    }
+
+    [Fact]
+    public async Task A_caller_who_goes_away_is_a_cancellation_and_no_outage()
+    {
+        using CancellationTokenSource gone = new(TimeSpan.FromMilliseconds(200));
+
+        await Should.ThrowAsync<OperationCanceledException>(() => Step().QuoteAsync(Request("SIM-SLOW"), gone.Token));
+
+        _outcomes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_service_is_told_what_the_document_names_and_nothing_else()
+    {
+        await QuoteAsync(Request());
+
+        WireMock.IRequestMessage call = _server.LogEntries.ShouldHaveSingleItem().RequestMessage!;
+        call.Path.ShouldBe("/v1/quotes");
+        call.Headers!["Authorization"].Single().ShouldBe($"Bearer {Key}");
+        JsonElement expected = JsonSerializer.SerializeToElement(
+            new
+            {
+                customerId = Customer.Value,
+                currency = "EUR",
+                subtotalMinor = 4250,
+                lines = (object[])
+                [
+                    new { productId = Cheese.Value, quantity = 1.25m, unit = "KGM", amountMinor = 1250 },
+                    new { productId = Lamp.Value, quantity = 1m, unit = "C62", amountMinor = 3000 }
+                ],
+                destination = new
+                {
+                    postalCode = "050000",
+                    city = "Almaty",
+                    country = "KZ",
+                    latitude = 43.25m,
+                    longitude = (decimal?)76.9m
+                },
+                codes = Array.Empty<string>()
+            });
+        using JsonDocument sent = JsonDocument.Parse(call.Body!);
+        JsonElement.DeepEquals(sent.RootElement, expected).ShouldBeTrue(call.Body);
+    }
+
+    [Theory]
+    [InlineData("/promotions")]
+    [InlineData("/promotions/")]
+    public async Task A_path_in_the_configured_address_is_kept(string path)
+    {
+        using ServiceProvider provider = Registered(
+            Environments.Development,
+            ("Mode", "External"),
+            ("BaseUrl", _server.Urls[0] + path),
+            ("ApiKey", Key)).BuildServiceProvider();
+
+        await provider.GetRequiredService<IPricingStep>()
+            .QuoteAsync(Request(), TestContext.Current.CancellationToken);
+
+        _server.LogEntries.ShouldHaveSingleItem().RequestMessage!.Path.ShouldBe("/promotions/v1/quotes");
+    }
+
+    [Theory]
+    [InlineData("JPY", 900, 900)]
+    [InlineData("KWD", 1.234, 1234)]
+    public async Task An_amount_travels_at_its_currencys_own_exponent(string currency, double subtotal, long minor)
+    {
+        Answer(200, $$"""{"charges":[{"kind":"delivery","amountMinor":{{minor}}}],"discounts":[]}""");
+        Money goods = Money.Of((decimal)subtotal, currency);
+
+        PricingAnswer answer = (await QuoteAsync(
+            Request() with { Subtotal = goods, Lines = [new PricingLine(Lamp, 1m, "C62", goods)] })).Value;
+
+        answer.Charges.ShouldHaveSingleItem().Amount.ShouldBe(goods);
+        using JsonDocument sent = JsonDocument.Parse(_server.LogEntries.Single().RequestMessage!.Body!);
+        sent.RootElement.GetProperty("subtotalMinor").GetInt64().ShouldBe(minor);
+    }
+
+    [Fact]
+    public async Task Goods_no_order_could_hold_are_refused_without_asking()
+    {
+        Result<PricingAnswer> answer = await QuoteAsync(
+            Request() with { Subtotal = Money.Of(OrderAmounts.Ceiling, "EUR") });
+
+        answer.Error.ShouldBe(OrderErrors.TotalBeyondCeiling);
+        _server.LogEntries.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(200, "not json")]
+    [InlineData(200, "null")]
+    [InlineData(200, "{}")]
+    [InlineData(200, """{"charges":[]}""")]
+    [InlineData(200, """{"charges":[null],"discounts":[]}""")]
+    [InlineData(200, """{"charges":[{"kind":"Delivery","amountMinor":5}],"discounts":[]}""")]
+    [InlineData(200, """{"charges":[{"kind":"delivery"}],"discounts":[]}""")]
+    [InlineData(200, """{"charges":[{"kind":"delivery","amountMinor":0}],"discounts":[]}""")]
+    [InlineData(200, """{"charges":[{"kind":"delivery","amountMinor":-5}],"discounts":[]}""")]
+    [InlineData(200, """{"charges":[{"kind":"delivery","amountMinor":4.5}],"discounts":[]}""")]
+    [InlineData(200, """{"charges":[{"kind":"delivery","amountMinor":100000000000000000}],"discounts":[]}""")]
+    [InlineData(200, """{"charges":[{"kind":"tip","amountMinor":5}],"discounts":[]}""")]
+    [InlineData(200, """{"charges":[{"kind":"delivery","amountMinor":5,"taxCategory":"A B"}],"discounts":[]}""")]
+    [InlineData(
+        200,
+        """{"charges":[{"kind":"fee","amountMinor":5},{"kind":"fee","amountMinor":5}],"discounts":[]}""")]
+    [InlineData(200, """{"charges":[],"discounts":[null]}""")]
+    [InlineData(200, """{"charges":[],"discounts":[{"kind":"a b","amountMinor":5}]}""")]
+    [InlineData(200, """{"charges":[],"discounts":[{"kind":"promotion","amountMinor":4251}]}""")]
+    [InlineData(200, """{"charges":[],"discounts":[{"kind":"promotion","amountMinor":5,"charge":"delivery"}]}""")]
+    [InlineData(
+        200,
+        """
+        {"charges":[],"discounts":[
+        {"kind":"promotion","amountMinor":5,"productId":"01980000-0000-7000-8000-000000000000"}]}
+        """)]
+    [InlineData(422, """{"code":"OTHER","reason":"expired"}""")]
+    [InlineData(422, """{"code":"SPRING","reason":"It has expired"}""")]
+    [InlineData(422, """{"code":"SPRING"}""")]
+    [InlineData(201, """{"charges":[],"discounts":[]}""")]
+    [InlineData(302, "")]
+    [InlineData(400, "{}")]
+    [InlineData(401, "")]
+    public async Task An_answer_the_document_does_not_give_prices_nothing(int status, string body)
+    {
+        Answer(status, body);
+
+        (await QuoteAsync(Request(codes: "SPRING"))).Error.ShouldBe(OrderErrors.PricingUnavailable);
+
+        _outcomes.ShouldBe([PricingMetrics.Unavailable]);
+    }
+
+    [Theory]
+    [InlineData(1250, 1, false)]
+    [InlineData(1251, 1, true)]
+    [InlineData(700, 2, true)]
+    public async Task Discounts_off_a_line_are_together_at_most_the_line(int minor, int times, bool fault)
+    {
+        string discount =
+            $$"""{"kind":"promotion","amountMinor":{{minor}},"productId":"{{Cheese.Value}}"}""";
+        Answer(200, $$"""{"charges":[],"discounts":[{{string.Join(',', Enumerable.Repeat(discount, times))}}]}""");
+
+        (await QuoteAsync(Request())).IsFailure.ShouldBe(fault);
+    }
+
+    [Theory]
+    [InlineData(3000, false)]
+    [InlineData(3001, true)]
+    public async Task A_discount_off_the_order_is_at_most_what_the_lines_have_left(int minor, bool fault)
+    {
+        // Listed before the line's own, which Ordering takes first whatever the order (ADR-339).
+        Answer(
+            200,
+            $$"""
+            {"charges":[],"discounts":[
+                {"kind":"voucher","amountMinor":{{minor}}},
+                {"kind":"promotion","amountMinor":1250,"productId":"{{Cheese.Value}}"}]}
+            """);
+
+        Result<PricingAnswer> answer = await QuoteAsync(Request());
+
+        answer.IsFailure.ShouldBe(fault);
+        if (!fault)
+            Should.NotThrow(() => Placed(answer.Value)).Total.Amount.ShouldBe(0m);
+    }
+
+    [Fact]
+    public async Task An_answer_too_large_to_be_a_quote_is_refused_unread()
+    {
+        Answer(200, """{"charges":[],"discounts":[]}""" + new string(' ', ExternalPricingHop.MaxAnswerBytes));
+
+        (await QuoteAsync(Request())).Error.ShouldBe(OrderErrors.PricingUnavailable);
+    }
+
+    [Theory]
+    [InlineData("Production", "http://pricing.example/", Key, "plain HTTP")]
+    [InlineData("Production", "https://pricing.example/", null, PricingRegistration.ApiKeyKey)]
+    [InlineData("Development", "http://pricing.example/", " ", PricingRegistration.ApiKeyKey)]
+    [InlineData("Production", null, Key, PricingRegistration.BaseUrlKey)]
+    [InlineData("Production", "pricing.example", Key, PricingRegistration.BaseUrlKey)]
+    [InlineData("Production", "ftp://pricing.example/", Key, PricingRegistration.BaseUrlKey)]
+    [InlineData("Production", "https://someone:not-a-real-password@pricing.example/", Key, "user information")]
+    [InlineData("Production", "https://pricing.example/?tenant=1", Key, "a query")]
+    public void A_service_the_host_could_not_ask_safely_refuses_the_host(
+        string environment,
+        string? baseUrl,
+        string? key,
+        string named)
+    {
+        string message = Should.Throw<InvalidOperationException>(
+            () => Registered(environment, ("Mode", "External"), ("BaseUrl", baseUrl), ("ApiKey", key))).Message;
+
+        message.ShouldContain(named);
+        message.ShouldNotContain("not-a-real");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("BuiltIn")]
+    public void A_host_that_names_no_service_keeps_the_built_in_rule(string? mode) =>
+        Registered(Environments.Production, ("Mode", mode))
+            .Where(d => d.ServiceType == typeof(IPricingStep))
+            .ShouldHaveSingleItem()
+            .ImplementationType.ShouldBe(typeof(BuiltInPricing));
+
+    [Fact]
+    public void An_external_service_takes_the_built_in_rules_place_and_not_a_place_beside_it() =>
+        Registered(
+                Environments.Production,
+                ("Mode", "External"),
+                ("BaseUrl", "https://pricing.example"),
+                ("ApiKey", Key))
+            .Where(d => d.ServiceType == typeof(IPricingStep))
+            .ShouldHaveSingleItem()
+            .ImplementationType.ShouldBeNull("the typed client is built by its factory");
+
+    private void Answer(int status, string body) => _server
+        .Given(WireMock.RequestBuilders.Request.Create().WithPath("/v1/quotes").UsingPost())
+        .AtPriority(int.MinValue)
+        .RespondWith(
+            Response.Create()
+                .WithStatusCode(status)
+                .WithHeader("Content-Type", "application/json")
+                .WithHeader("Location", "/elsewhere")
+                .WithBody(body));
+
+    private IPricingStep Step() => _provider.GetRequiredService<IPricingStep>();
+
+    private Task<Result<PricingAnswer>> QuoteAsync(PricingRequest request) =>
+        Step().QuoteAsync(request, TestContext.Current.CancellationToken);
+
+    private static PricingRequest Request(string postalCode = "050000", params string[] codes) =>
+        new(
+            Customer,
+            [
+                new PricingLine(Cheese, 1.25m, "KGM", Money.Of(12.5m, "EUR")),
+                new PricingLine(Lamp, 1m, "C62", Money.Of(30m, "EUR"))
+            ],
+            Money.Of(42.5m, "EUR"),
+            new PricingDestination(postalCode, "Almaty", "KZ", 43.25m, 76.9m),
+            codes);
+
+    /// <summary>The order itself over an answer the adapter passed, which is what its checks are for.</summary>
+    private static Order Placed(PricingAnswer answer) =>
+        Order.Place(
+            Customer,
+            Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
+            [
+                new OrderItem(Cheese, "KGM", 1.25m, Money.Of(10m, "EUR"), 0m),
+                new OrderItem(Lamp, "C62", 1m, Money.Of(30m, "EUR"), 0m)
+            ],
+            "EUR",
+            [],
+            DateTimeOffset.UnixEpoch,
+            charges: [.. answer.Charges.Select(c => new ChargeItem(c.Kind, c.Amount))],
+            discounts: answer.Discounts);
+
+    private static ServiceCollection Registered(string environment, params (string Key, string? Value)[] settings)
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                settings.Select(s => KeyValuePair.Create($"{PricingOptions.SectionName}:{s.Key}", s.Value)))
+            .Build();
+
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddMetrics();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<PricingMetrics>();
+        services.AddSingleton<IPricingStep, BuiltInPricing>();
+        services.AddPricingStep(configuration, new HostNamed(environment));
+        return services;
+    }
+
+    private sealed class HostNamed(string environment) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environment;
+
+        public string ApplicationName { get; set; } = "Ordering.Api";
+
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+}

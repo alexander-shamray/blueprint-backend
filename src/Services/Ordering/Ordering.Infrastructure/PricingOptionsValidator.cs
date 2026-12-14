@@ -15,6 +15,14 @@ internal sealed class PricingOptionsValidator(IOptions<OrderingJurisdictionOptio
     public ValidateOptionsResult Validate(string? name, PricingOptions options)
     {
         List<string> failures = [];
+        if (!Enum.IsDefined(options.Mode))
+            failures.Add($"{PricingOptions.SectionName}:{nameof(PricingOptions.Mode)} is not a mode.");
+
+        // Two owners of one charge, of which the customer would pay the service's alone (ADR-347).
+        DeliveryPricingOptions builtIn = options.Delivery;
+        if (options.Mode is PricingMode.External && (builtIn.Charges.Count > 0 || builtIn.TaxCategory is not null))
+            failures.Add($"{Delivery} is the built-in rule's; an external pricing service states its own charges.");
+
         foreach (var (currency, charge) in options.Delivery.Charges)
         {
             string key = $"{Delivery}:{nameof(DeliveryPricingOptions.Charges)}:{currency}";

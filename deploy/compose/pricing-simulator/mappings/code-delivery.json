@@ -1,0 +1,31 @@
+{
+  "Guid": "5e1c7b40-0005-4000-8000-000000000005",
+  "Title": "SIM-FREE-DELIVERY charges for delivery and takes the charge off",
+  "Priority": 2,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/quotes"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"codes\"\\s*:\\s*\\[\\s*\"SIM-FREE-DELIVERY\"\\s*\\]"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 200,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"charges\":[{\"kind\":\"delivery\",\"amountMinor\":500}],\"discounts\":[{\"kind\":\"loyalty\",\"amountMinor\":500,\"charge\":\"delivery\"}]}"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "Guid": "5e1c7b40-0003-4000-8000-000000000003",
+  "Title": "SIM-TENTH takes a tenth off the goods, rounded down",
+  "Priority": 2,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/quotes"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"codes\"\\s*:\\s*\\[\\s*\"SIM-TENTH\"\\s*\\]"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 200,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"charges\":[{\"kind\":\"delivery\",\"amountMinor\":500}],\"discounts\":[{\"amountMinor\":{{Math.Divide (Math.Subtract request.bodyAsJson.subtotalMinor (Math.Modulo request.bodyAsJson.subtotalMinor 10)) 10}},\"kind\":\"promotion\"}]}",
+    "UseTransformer": true
+  }
+}

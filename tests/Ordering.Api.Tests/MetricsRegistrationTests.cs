@@ -7,6 +7,7 @@ using Ordering.Application;
 using Ordering.Application.Orders;
 using Ordering.Infrastructure;
 using Ordering.Infrastructure.Observability;
+using Ordering.Infrastructure.Pricing;
 
 namespace Ordering.Api.Tests;
 
@@ -14,7 +15,7 @@ namespace Ordering.Api.Tests;
 public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsInitialiser>
 {
     protected override IReadOnlyCollection<Type> OwnMetrics =>
-        [typeof(OutboxMetrics), typeof(OrderMetrics), typeof(ProcessMetrics)];
+        [typeof(OutboxMetrics), typeof(OrderMetrics), typeof(PricingMetrics), typeof(ProcessMetrics)];
 
     /// <summary>Both halves of the service's registration, over configuration that reaches nothing (§12.4).</summary>
     protected override ServiceCollection BuildServices()

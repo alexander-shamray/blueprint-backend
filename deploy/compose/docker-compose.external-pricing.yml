@@ -1,0 +1,24 @@
+# §14.1's by-hand lever for ADR-347's external pricing service: Ordering asks
+# the simulator below in place of its built-in rule. Not part of `up`: add it
+# to the full-stack command deploy/compose/README.md gives, as
+# pricing-simulator/README.md spells out.
+services:
+  ordering-api:
+    environment:
+      Ordering__Pricing__Mode: "External"
+      Ordering__Pricing__BaseUrl: "http://pricing-simulator/"
+      # §14.1's local-development exception: the simulator ignores it.
+      Ordering__Pricing__ApiKey: "local-dev-pricing"
+    depends_on:
+      pricing-simulator: { condition: service_started }
+
+  # The tag is Directory.Packages.props' WireMock.Net pin, one engine and one
+  # set of mappings for this container and the adapter's tests.
+  pricing-simulator:
+    image: sheyenrath/wiremock.net:2.31.0
+    # Without this flag the image reads no static mapping and answers every
+    # request 404.
+    command: [ "--ReadStaticMappings", "true" ]
+    volumes:
+      - ./pricing-simulator/mappings:/app/__admin/mappings:ro
+    ports: [ "127.0.0.1:5197:80" ]
