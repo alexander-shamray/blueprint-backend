@@ -194,6 +194,13 @@ ordering:
     database: { to: [ { ipBlock: { cidr: "10.60.0.0/24" } } ] }
     redis:    { to: [ { ipBlock: { cidr: "10.61.0.0/24" } } ] }
     broker:   { to: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: messaging } } } ] }
+    pricing:  { to: [ { ipBlock: { cidr: "198.51.100.0/28" } } ] }   # the pricing service's published range
+  pricing:
+    service:
+      # ADR-347's pricing service, a connector serving the neutral protocol,
+      # where a deployment has one; its key is ordering-pricing. The rollout
+      # holds it empty while either track predates it (ADR-348).
+      baseUrl: https://pricing.staging.example.com/
 payments:
   paymentProvider:
     # §3.2's provider, per cluster. An absolute HTTPS address;

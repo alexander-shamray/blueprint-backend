@@ -374,6 +374,7 @@ class EmptyUntilTests(unittest.TestCase):
     SUBJECT_KIND = "31f75fd85396497e0bc64ebcfb8a92b0b3de0220"
     LINE_TAX = "7b0d19954b854535e013fe026169d3ee1ac4bbe9"
     DELIVERY_CHARGE = "d76fdcf2d547a225648ae6bf19f0305e3f3dd9c1"
+    PRICING_SERVICE = "77b00dd878936e451adbfcfaf1909178c82597f3"
 
     @property
     def workloads(self) -> dict:
@@ -404,7 +405,11 @@ class EmptyUntilTests(unittest.TestCase):
         self.assertEqual(
             [("privacy.workerResponders", self.SUBJECT_KIND)], descriptor_model.empty_until("privacy-api", plan))
         self.assertEqual(
-            [("jurisdiction.tax.rates", self.LINE_TAX), ("pricing.delivery.charges", self.DELIVERY_CHARGE)],
+            [
+                ("jurisdiction.tax.rates", self.LINE_TAX),
+                ("pricing.delivery.charges", self.DELIVERY_CHARGE),
+                ("pricing.service.baseUrl", self.PRICING_SERVICE),
+            ],
             descriptor_model.empty_until("ordering-api", plan))
         self.assertEqual([], descriptor_model.empty_until("web-bff", plan))
 
