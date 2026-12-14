@@ -57,6 +57,11 @@ or shipment fact, which the unattributed-order runbook's query now shows. With
 the packing step off, `packedAt` is the confirmation's own instant and tells
 the buyer nothing new.
 
+**Amended by
+[ADR-341](ADR-341-the-buyers-order-detail-says-what-its-total-is-made-of-as-ordering-added-it-up-2492.md)**:
+the detail also carries `breakdown`, and each line its `discount`, `tax` and
+`taxRate`, none of which the list carries.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
