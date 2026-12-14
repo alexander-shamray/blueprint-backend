@@ -13,7 +13,7 @@ public static class PreferenceEndpoints
     /// <summary>The 412's code: the pair changed since the client read it; the body carries it now.</summary>
     public const string PreconditionFailedCode = "preference.precondition_failed";
 
-    /// <summary>The 422's code: the deployment must send the pair, so it takes no preference (§10.5).</summary>
+    /// <summary>The 422's code: the pair must be sent, so it takes no preference (§10.5).</summary>
     public const string RequiredCode = "preference.required";
 
     public static void MapPreferenceEndpoints(this IEndpointRouteBuilder app)
@@ -102,8 +102,7 @@ public static class PreferenceEndpoints
 
             case SetPreferenceReply.Types.Outcome.Required:
                 return Results.Problem(
-                    detail: "This deployment is obliged to send this topic on this channel, so it takes no " +
-                            "preference.",
+                    detail: "This topic must be sent on this channel, so it takes no preference.",
                     statusCode: StatusCodes.Status422UnprocessableEntity,
                     extensions: new Dictionary<string, object?> { ["code"] = RequiredCode });
 

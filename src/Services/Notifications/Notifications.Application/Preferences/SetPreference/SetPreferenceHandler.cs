@@ -15,7 +15,7 @@ public sealed class SetPreferenceHandler(
     TimeProvider clock)
     : ICommandHandler<SetPreferenceCommand, Result<PreferenceWrite>>
 {
-    /// <summary>The 422's code: a duty the deployment has is not the subject's to switch (§10.5).</summary>
+    /// <summary>The 422's code: what must be sent is not the subject's to switch (§10.5).</summary>
     public const string RequiredCode = "preference.required";
 
     public async Task<Result<PreferenceWrite>> HandleAsync(SetPreferenceCommand command, CancellationToken ct)
@@ -27,7 +27,7 @@ public sealed class SetPreferenceHandler(
             return Result.Failure<PreferenceWrite>(
                 Error.Rule(
                     RequiredCode,
-                    "This deployment is obliged to send this topic on this channel, so it takes no preference."));
+                    "This topic must be sent on this channel, so it takes no preference."));
         }
 
         DateTimeOffset now = clock.GetUtcNow();

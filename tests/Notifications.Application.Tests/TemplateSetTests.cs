@@ -33,7 +33,7 @@ public class TemplateSetTests
     }
 
     [Fact]
-    public void The_shipped_set_is_eight_keys_in_three_languages_at_version_one()
+    public void The_shipped_set_is_every_key_in_three_languages_at_version_one()
     {
         TemplateSet shipped = TemplateSet.Embedded;
 
@@ -55,13 +55,15 @@ public class TemplateSetTests
     }
 
     [Fact]
-    public void The_assembly_holds_seventy_five_resources_under_the_folder_none_split_into_a_satellite()
+    public void The_assembly_holds_every_resource_under_the_folder_none_split_into_a_satellite()
     {
         int resources = typeof(TemplateSet).Assembly
             .GetManifestResourceNames()
             .Count(name => name.StartsWith(TemplateSet.Folder, StringComparison.Ordinal));
 
-        resources.ShouldBe(75, "twenty-four mail templates, as many push and SMS, and three maps, none in a satellite");
+        resources.ShouldBe(
+            ((TemplateKeys.Placeholders.Count * 3) + 1) * Shipped.Length,
+            "each key's mail, push and SMS and the cancellation's map, in each language, none in a satellite");
     }
 
     [Fact]

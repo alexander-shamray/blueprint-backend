@@ -17,8 +17,11 @@ namespace Notifications.Infrastructure.Messaging;
 /// <summary>§9's bus, per service because its consumers and receive endpoints are its own (§9.6).</summary>
 public static class DependencyInjection
 {
-    /// <summary>§3.2's Consumes column; one queue, as every event writes rows here and calls nothing.</summary>
+    /// <summary>§3.2's other events; one queue, as each writes rows here and calls nothing.</summary>
     public const string EventsQueue = "notifications-events";
+
+    /// <summary>ADR-336's proposals, on an endpoint no earlier release listens on (ADR-283).</summary>
+    public const string AmendmentsQueue = "notifications-amendment-events";
 
     /// <summary>§11.7's erasure request, on its own endpoint so no other consumer's failure holds it.</summary>
     public const string PrivacyQueue = "notifications-privacy";
@@ -47,6 +50,7 @@ public static class DependencyInjection
             // are needed; a consumer registered and never bound receives nothing.
             x.AddConsumer<IntegrationEventConsumer<OrderPlaced>>();
             x.AddConsumer<IntegrationEventConsumer<OrderConfirmed>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderAmendmentProposed>>();
             x.AddConsumer<IntegrationEventConsumer<OrderPacked>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentDeclined>>();
@@ -92,6 +96,18 @@ public static class DependencyInjection
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentRefunded>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<ShipmentDispatched>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<ShipmentDelivered>>(context);
+                    });
+
+                cfg.SwitchedReceiveEndpoint(
+                    context,
+                    AmendmentsQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(RetryPolicy.Standard);
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentProposed>>(context);
                     });
 
                 cfg.SwitchedReceiveEndpoint(

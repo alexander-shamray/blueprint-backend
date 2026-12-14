@@ -5,10 +5,11 @@ using Notifications.Application.Rendering;
 using Notifications.TestSupport;
 using Shouldly;
 using Xunit;
+using MessagingRegistration = Notifications.Infrastructure.Messaging.DependencyInjection;
 
 namespace Notifications.Worker.Tests;
 
-/// <summary>ADR-053 rule 2: all eight notices render under the fixture's invented languages and zone.</summary>
+/// <summary>ADR-053 rule 2: every notice renders under the fixture's invented languages and zone.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifetime
 {
@@ -27,6 +28,9 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
 
         await fixture.DeliverAsync(OrderEvents.Placed(order, customer, LateInTheDay));
         await fixture.DeliverAsync(OrderEvents.Confirmed(order, customer, LateInTheDay));
+        await fixture.DeliverAsync(
+            OrderEvents.Proposed(order, LateInTheDay),
+            MessagingRegistration.AmendmentsQueue);
         await fixture.DeliverAsync(OrderEvents.Packed(order, LateInTheDay));
         await fixture.DeliverAsync(
             OrderEvents.Cancelled(order, customer, LateInTheDay, CancelReasons.OutOfStock, CancelOrigins.Workflow));
@@ -37,7 +41,7 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
 
         TemplateRenderer renderer = fixture.Factory.Services.GetRequiredService<TemplateRenderer>();
         IReadOnlyList<Notification> owed = await fixture.NotificationsAsync(order);
-        owed.Count.ShouldBe(8);
+        owed.Count.ShouldBe(TemplateKeys.Placeholders.Count);
 
         foreach (Notification notice in owed)
         {
@@ -57,7 +61,7 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task All_eight_notices_send_under_the_invented_deployment_in_its_languages_and_its_zone()
+    public async Task Every_notice_sends_under_the_invented_deployment_in_its_languages_and_its_zone()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         Guid order = Guid.CreateVersion7();
@@ -68,6 +72,9 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
 
         await fixture.DeliverAsync(OrderEvents.Placed(order, customer, LateInTheDay));
         await fixture.DeliverAsync(OrderEvents.Confirmed(order, customer, LateInTheDay));
+        await fixture.DeliverAsync(
+            OrderEvents.Proposed(order, LateInTheDay),
+            MessagingRegistration.AmendmentsQueue);
         await fixture.DeliverAsync(OrderEvents.Packed(order, LateInTheDay));
         await fixture.DeliverAsync(
             OrderEvents.Cancelled(order, customer, LateInTheDay, CancelReasons.OutOfStock, CancelOrigins.Workflow));
@@ -79,10 +86,12 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
         await fixture.SendUntilSettledAsync();
 
         IReadOnlyList<Notification> rows = await fixture.NotificationsAsync(order);
-        rows.Count.ShouldBe(8, "the workflow's cancellation sends the decline beside it (ADR-049)");
+        rows.Count.ShouldBe(
+            TemplateKeys.Placeholders.Count,
+            "the workflow's cancellation sends the decline beside it (ADR-049)");
         rows.ShouldAllBe(n => n.Status == NotificationStatus.Sent && n.Languages == "kk,en");
 
-        foreach (MailpitSummary summary in await fixture.Relay.WaitForAsync(8, ct))
+        foreach (MailpitSummary summary in await fixture.Relay.WaitForAsync(rows.Count, ct))
         {
             summary.Subject.Split(TemplateRenderer.SubjectSeparator).Length.ShouldBe(2, summary.MessageId);
             (await fixture.Relay.HeadersAsync(summary.Id, ct))["Content-Language"]
