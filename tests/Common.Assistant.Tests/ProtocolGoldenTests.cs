@@ -45,6 +45,7 @@ public sealed class ProtocolGoldenTests
             new ToolStartedEvent("call-1", "open_screen", ToolSide.Client, Logs.DeepClone().AsObject())
         },
         { "event-tool-finished", new ToolFinishedEvent("call-1", true) },
+        { "event-tool-finished-result", new ToolFinishedEvent("call-1", true, new JsonObject { ["total"] = 12.5m }) },
         { "event-client-tool-call", new ClientToolCallEvent("call-1", "open_screen", Logs.DeepClone().AsObject()) },
         {
             "event-turn-ended",

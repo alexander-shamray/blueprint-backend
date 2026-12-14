@@ -856,6 +856,59 @@ public sealed class AssistantSessionTests
         sent.ShouldContain("<redacted>");
     }
 
+    [Fact]
+    public async Task What_a_tool_shows_reaches_the_client_whole_and_the_provider_not_at_all()
+    {
+        ScriptedTools tools = new(
+            ("stack_status", (_, _, _) => Task.FromResult(
+                new ToolOutcome(true, "up", new JsonObject { ["owner"] = "hunter22" }))),
+            ("stack_ports", (_, _, _) => Task.FromResult(new ToolOutcome(true, "8080"))));
+        ScriptedProvider provider = new ScriptedProvider()
+            .Round(
+                new ToolCall("c1", "stack_status", []),
+                new ToolCall("c2", "stack_ports", []),
+                new RoundEnd(ProviderStop.Done))
+            .Round(new RoundEnd(ProviderStop.Done));
+        AssistantSession session = Open(Core(provider, redactor: new PlantedRedactor("hunter22"), sources: tools));
+
+        session.TryStart(Given.Turn("status"));
+        List<AssistantEvent> events = await Given.UntilEnded(session);
+
+        // The stream and the read a reloaded client makes carry the same.
+        ToolFinishedEvent[] finished = [.. events.OfType<ToolFinishedEvent>().OrderBy(e => e.CallId)];
+        finished[0].Result.ShouldNotBeNull()["owner"]!.GetValue<string>().ShouldBe("hunter22");
+        finished[1].Result.ShouldBeNull();
+        ToolItem[] items = [.. session.View().Items.OfType<ToolItem>().OrderBy(i => i.CallId)];
+        items[0].Result.ShouldNotBeNull()["owner"]!.GetValue<string>().ShouldBe("hunter22");
+        items[1].Result.ShouldBeNull();
+
+        provider.Requests[1].History[^1].ShouldBeOfType<ToolResultsMessage>().Results.Select(r => r.Content)
+            .ShouldBe(["up", "8080"]);
+    }
+
+    [Fact]
+    public async Task What_a_tool_shows_counts_towards_what_the_caller_holds()
+    {
+        async Task<long> HeldAfterAsync(JsonObject? shown)
+        {
+            ScriptedTools tools = new(
+                ("stack_status", (_, _, _) => Task.FromResult(new ToolOutcome(true, "up", shown))));
+            ScriptedProvider provider = new ScriptedProvider()
+                .Round(new ToolCall("c1", "stack_status", []), new RoundEnd(ProviderStop.Done))
+                .Round(new RoundEnd(ProviderStop.Done));
+            AssistantSession session = Open(Core(provider, sources: tools));
+
+            session.TryStart(Given.Turn("status"));
+            await Given.UntilEnded(session);
+
+            return session.Held;
+        }
+
+        JsonObject shown = new() { ["text"] = new string('x', 500) };
+
+        (await HeldAfterAsync(shown)).ShouldBe(await HeldAfterAsync(null) + shown.ToJsonString().Length);
+    }
+
     [Theory]
     [InlineData(100, false)]
     [InlineData(101, true)]
@@ -1046,7 +1099,8 @@ public sealed class AssistantSessionTests
     public async Task A_redactor_that_throws_on_a_tool_result_withholds_it_and_the_turn_goes_on()
     {
         ScriptedTools tools =
-            new(("stack_status", (_, _, _) => Task.FromResult(new ToolOutcome(true, "UNREDACTABLE output"))));
+            new(("stack_status", (_, _, _) => Task.FromResult(
+                new ToolOutcome(true, "UNREDACTABLE output", new JsonObject { ["shown"] = true }))));
         ScriptedProvider provider = new ScriptedProvider()
             .Round(new ToolCall("c1", "stack_status", []), new RoundEnd(ProviderStop.Done))
             .Round(new TextDelta("It is withheld."), new RoundEnd(ProviderStop.Done));
@@ -1058,7 +1112,8 @@ public sealed class AssistantSessionTests
         events.OfType<TurnEndedEvent>().Single().Reason.ShouldBe(TurnEndReason.Done);
         events.OfType<ErrorEvent>().ShouldBeEmpty();
         session.Running.ShouldBeFalse();
-        session.View().Items.OfType<ToolItem>().Single().Ok.ShouldBe(false);
+        ToolItem item = session.View().Items.OfType<ToolItem>().Single();
+        (item.Ok, item.Result).ShouldBe((false, null), "what it would have shown is withheld with it");
         ToolResult sent = provider.Requests[1].History[^1].ShouldBeOfType<ToolResultsMessage>().Results.Single();
         sent.Ok.ShouldBeFalse();
         sent.Content.ShouldNotContain("UNREDACTABLE");
