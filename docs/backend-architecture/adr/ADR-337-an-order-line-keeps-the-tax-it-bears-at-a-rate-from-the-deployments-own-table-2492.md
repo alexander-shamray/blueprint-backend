@@ -55,8 +55,11 @@ order by the tax, and the order is right:
 [#2493](https://github.com/alexander-shamray/blueprint-backend/issues/2493)
 moves the quote into Ordering. The buyer's order read shows the total with the
 tax in it and does not break it down. Charges and discounts are not part of
-this record; they join `OrderBreakdown` when they come. An order placed before
-the columns bears no tax. Its lines take today's product name where the order
+this record; they join `OrderBreakdown` when they come. An order keeps the
+basis it was priced on, so once the deployment changes whether prices include
+tax, an amendment that would add a taxed product to an older order is refused,
+and the order is packed without it. An order placed before the columns was
+placed with no tax. Its lines take today's product name where the order
 is still to be packed, and have none otherwise. A rate has six decimal places
 at most, and a table with a finer one is refused.
 

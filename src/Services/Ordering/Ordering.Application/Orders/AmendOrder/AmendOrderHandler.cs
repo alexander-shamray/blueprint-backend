@@ -122,6 +122,13 @@ public sealed class AmendOrderHandler(
             })
         ];
 
+        // A price net of tax on an order whose prices include it is charged short (ADR-337).
+        if (order.PricesIncludeTax != tax.PricesIncludeTax && priced.Any(a => a.Tax is { Rate: > 0m }))
+        {
+            return Refused(OrderErrors.AmendmentRefused(
+                "The order was priced before the deployment changed whether its prices include tax."));
+        }
+
         ProductId[] offStep =
             [.. priced.Where(a => a.Quantity % priceList[a.Product].QuantityStep != 0).Select(a => a.Product)];
         if (offStep.Length > 0)

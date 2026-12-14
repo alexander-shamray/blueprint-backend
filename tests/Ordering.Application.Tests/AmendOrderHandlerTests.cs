@@ -39,6 +39,25 @@ public class AmendOrderHandlerTests
         order.DomainEvents.OfType<OrderAmendedDomainEvent>().ShouldHaveSingleItem().OccurredAt.ShouldBe(Now);
     }
 
+    [Theory]
+    [InlineData("standard", false)]
+    [InlineData("exempt", true)]
+    public async Task A_taxed_product_is_not_added_to_an_order_whose_prices_were_on_the_other_basis(
+        string category,
+        bool succeeds)
+    {
+        var pears = ProductId.New();
+        _prices[pears] = new PricedProduct(Money.Of(1m, "EUR"), "KGM", 0.1m, 0m, "Pears", category);
+        Order order = Confirmed(held: 100m);
+        _tax.PricesIncludeTax = false;
+        _tax.Rates["exempt"] = 0m;
+
+        Result result = await Add(order, new AddedProduct(pears.Value, 1m));
+
+        result.IsSuccess.ShouldBe(succeeds, "a price that bears no tax is the same on both");
+        order.Lines.Count.ShouldBe(succeeds ? 2 : 1);
+    }
+
     [Fact]
     public async Task A_repeat_after_the_packing_succeeds_and_changes_nothing()
     {
