@@ -134,7 +134,7 @@ is designed and not running, or is off until a deployment turns it on, says so.
   built-in rule, and holds a code that may be used once for the order that
   takes it, off by default
   ([ADR-347](backend-architecture/adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md),
-  [ADR-351](backend-architecture/adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
+  [ADR-352](backend-architecture/adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 
 ## Operators
 

@@ -35,7 +35,7 @@ internal sealed class ReservationClaims(IDbConnectionFactory connections)
     private const string Due =
         "NextAttemptAt <= SYSDATETIMEOFFSET() AND (LockedUntil IS NULL OR LockedUntil < SYSDATETIMEOFFSET())";
 
-    // What is owed is read off the order, so one confirmed or cancelled by any path is settled (ADR-351). The update
+    // What is owed is read off the order, so one confirmed or cancelled by any path is settled (ADR-352). The update
     // tests the row again under its lock, so one kept since the inner read is not given back. READPAST skips a row
     // another replica or a placement holds. A given-up commit claimed for its release is no longer a person's.
     private static readonly string ClaimSql =

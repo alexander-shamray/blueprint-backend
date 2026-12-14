@@ -12,7 +12,7 @@ public sealed record PricedGoods(
     Money Subtotal);
 
 /// <summary>What <see cref="OrderPricer"/> found an order to be made of, before anybody places it.</summary>
-/// <param name="ReservedFor">The id its discounts are held under, which the order takes; null for a quote (ADR-351).
+/// <param name="ReservedFor">The id its discounts are held under, which the order takes; null for a quote (ADR-352).
 /// </param>
 public sealed record PricedOrder(
     IReadOnlyList<OrderItem> Items,

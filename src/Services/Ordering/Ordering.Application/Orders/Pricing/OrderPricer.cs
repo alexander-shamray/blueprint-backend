@@ -14,7 +14,7 @@ public sealed class OrderPricer(
     TaxOptions tax,
     PricingOptions options)
 {
-    /// <summary>Reserves the discounts for <paramref name="reserveFor"/>, or quotes alone where it is null (ADR-351).
+    /// <summary>Reserves the discounts for <paramref name="reserveFor"/>, or quotes alone where it is null (ADR-352).
     /// </summary>
     public async Task<Result<PricedOrder>> PriceAsync(
         IOrderContent content,

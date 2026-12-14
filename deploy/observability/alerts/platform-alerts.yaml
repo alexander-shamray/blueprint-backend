@@ -503,7 +503,7 @@ groups:
           runbook_url: docs/runbooks/default-tax-category.md
 
       # Any reservation counts, since its call is not made again until a person
-      # sends it (ADR-351). The second branch is LinesTaxedByDefault's, for its reason.
+      # sends it (ADR-352). The second branch is LinesTaxedByDefault's, for its reason.
       - alert: PricingReservationsGivenUp
         expr: |
           sum by (service_name, call) (increase(ordering_pricing_reservations_given_up_total[1h])) > 0

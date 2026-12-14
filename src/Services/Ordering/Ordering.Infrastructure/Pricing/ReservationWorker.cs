@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace Ordering.Infrastructure.Pricing;
 
 /// <summary>Commits the reservation of an order that was confirmed, and releases that of one that was cancelled or
-/// never placed (ADR-351).</summary>
+/// never placed (ADR-352).</summary>
 /// <remarks>Each call is outside any transaction (§6.3) and is repeated after a crash, the order's id being its key.
 /// </remarks>
 internal sealed class ReservationWorker(

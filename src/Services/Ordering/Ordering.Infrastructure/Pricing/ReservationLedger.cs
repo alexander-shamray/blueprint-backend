@@ -23,7 +23,7 @@ internal interface IReservationLedger
 }
 
 /// <summary>Wakes <see cref="ReservationWorker"/> for a reservation given back, so that a customer who corrects an
-/// order soon finds their own code free (ADR-351).</summary>
+/// order soon finds their own code free (ADR-352).</summary>
 internal sealed class ReservationSignal : PassSignal;
 
 internal sealed class ReservationLedger(

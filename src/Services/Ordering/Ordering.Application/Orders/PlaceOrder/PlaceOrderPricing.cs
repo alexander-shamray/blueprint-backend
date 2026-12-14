@@ -5,7 +5,7 @@ using Ordering.Domain.Orders;
 namespace Ordering.Application.Orders.PlaceOrder;
 
 /// <summary>Prices an order and reserves its discounts before its transaction opens, which waits on no third party
-/// (§6.3, ADR-347, ADR-351).</summary>
+/// (§6.3, ADR-347, ADR-352).</summary>
 public sealed class PlaceOrderPricing(
     OrderPricer pricer,
     IPricingStep step,
@@ -41,7 +41,7 @@ public sealed class PlaceOrderPricing(
             // A scope may dispatch twice, so the figures live for this dispatch only, as §8.5's key does.
             pricing.Priced = null;
 
-            // On a refusal and a fault alike. A commit whose answer was lost has kept its own (ADR-351).
+            // On a refusal and a fault alike. A commit whose answer was lost has kept its own (ADR-352).
             if (!placed)
                 await step.GiveBackAsync(order);
         }

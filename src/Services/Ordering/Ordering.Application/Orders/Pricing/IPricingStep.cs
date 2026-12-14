@@ -12,7 +12,7 @@ public interface IPricingStep
     Task<Result<PricingAnswer>> QuoteAsync(PricingRequest request, CancellationToken ct);
 
     /// <summary>Prices the order and holds for it whatever its discounts consume, such as a code's one use, until
-    /// the order is confirmed or cancelled (ADR-351).</summary>
+    /// the order is confirmed or cancelled (ADR-352).</summary>
     /// <remarks>The defaults here are a step whose answers consume nothing, as <see cref="BuiltInPricing"/>'s do.
     /// </remarks>
     Task<Result<PricingAnswer>> ReserveAsync(OrderId order, PricingRequest request, CancellationToken ct) =>

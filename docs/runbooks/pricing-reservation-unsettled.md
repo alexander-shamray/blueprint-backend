@@ -14,7 +14,7 @@ somebody did use may be there to use again. The pricing service held something
 for an order, such as a code's one use or a customer's points. Ordering then
 asked it for `ExternalPricingHop.GiveUpAge` to spend that or to give it back,
 the service never agreed, and Ordering has stopped asking
-([ADR-351](../backend-architecture/adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
+([ADR-352](../backend-architecture/adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 
 The alert's `call` label says which call it was:
 
