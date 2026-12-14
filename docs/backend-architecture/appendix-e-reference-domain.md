@@ -1063,7 +1063,7 @@ and `dead-letter-operator` beside them, in
 `catalog-svc` therefore has no `write` matching `ordering-commands` or the
 Ordering contracts' exchanges, and
 `deploy/compose/rabbitmq/check_permissions.py` asserts that no service's `write`
-covers another's command endpoint.
+covers another's command endpoint unless its own source sends there.
 
 ### E.5.3 The fulfilment saga
 
