@@ -329,7 +329,10 @@ The order is the descriptors' `migratedBy` (`deploy/canary/deployables/`):
    lockstep as §15.3's two hosts on one database do (ADR-122). The values its
    `sharesValues` names equal the main release's (ADR-125).
 
-From then on every change to a workload is a dispatch of the rollout.
+From then on a new image or chart is a dispatch of the rollout. A change to the
+release's own values is not, since the rollout keeps the values it finds: it is
+a `helm upgrade` of the installed release at the tag it runs
+([ADR-348](../../docs/backend-architecture/adr/ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md)).
 
 ## A payment channel's notifications
 
