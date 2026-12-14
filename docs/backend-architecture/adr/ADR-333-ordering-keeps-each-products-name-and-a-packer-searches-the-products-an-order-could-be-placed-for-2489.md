@@ -55,6 +55,11 @@ addition is
 [ADR-334](ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)**:
 the workspace's amendment takes a product the search finds.
 
+**Amended by
+[ADR-337](ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)**:
+an order line keeps the name it was priced under. The packing read still shows
+today's.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

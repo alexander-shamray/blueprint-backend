@@ -976,6 +976,7 @@ public sealed class PlaceOrderHandler(
     IOrderRepository orders,
     IProductPriceReader prices,
     IPersonalDataErasureRepository erasures,
+    TaxOptions tax,
     ICurrentUser currentUser,
     TimeProvider clock)
     : ICommandHandler<PlaceOrderCommand, Result<Guid>>
@@ -1000,13 +1001,19 @@ public sealed class PlaceOrderHandler(
         if (offStep.Length > 0)
             return Result.Failure<Guid>(OrderErrors.QuantitiesOffStep(offStep));
 
-        IEnumerable<(ProductId Product, string Unit, decimal Quantity, Money UnitPrice, decimal Tolerance)> items =
-            command.Items.Select(i =>
-            {
-                var id = new ProductId(i.ProductId);
-                PricedProduct priced = priceList[id];
-                return (id, priced.Unit, i.Quantity, priced.UnitPrice, priced.QuantityTolerance);
-            });
+        IEnumerable<OrderItem> items = command.Items.Select(i =>
+        {
+            var id = new ProductId(i.ProductId);
+            PricedProduct priced = priceList[id];
+            return new OrderItem(
+                id,
+                priced.Unit,
+                i.Quantity,
+                priced.UnitPrice,
+                priced.QuantityTolerance,
+                priced.Name,
+                tax.RateFor(priced.TaxCategory));
+        });
 
         // Read in the unit that inserts the order, so a holder can tell an order placed after an erasure from the
         // one the erasure was for (ADR-099), and under the lock (ADR-137), so an erasure is read here or erases it.
@@ -1021,7 +1028,8 @@ public sealed class PlaceOrderHandler(
             command.Currency,
             erasedUnder,
             placedAt,
-            substitution);
+            substitution,
+            tax.PricesIncludeTax);
 
         orders.Add(order);
 
@@ -1045,7 +1053,9 @@ upper bound, against its ceiling
 ([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md),
 [ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)).
 The tolerance travels with each item, since the bound is the aggregate's to
-fix.
+fix, and so do the product's name and the rate it is taxed at, which the line
+keeps
+([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)).
 If a handler grows past about forty lines, logic has usually leaked out of
 the aggregate.
 
@@ -1089,7 +1099,8 @@ mark of their own beside it, which no price clears (§6.6;
 [ADR-291](adr/ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md)).
 `ProjectedPriceReader`, in
 `Ordering.Infrastructure/Persistence/ProjectedPriceReader.cs`, reads only the
-rows still on sale, each with the unit and step its product was published in:
+rows still on sale, each with its product's name and the unit, step, tolerance
+and tax category it was published with:
 
 ```sql
 SELECT
@@ -1097,10 +1108,15 @@ SELECT
     p.Amount,
     p.Currency,
     Unit = COALESCE(u.Unit, @Piece),
-    QuantityStep = COALESCE(u.QuantityStep, 1)
+    QuantityStep = COALESCE(u.QuantityStep, 1),
+    QuantityTolerance = COALESCE(u.QuantityTolerance, 0),
+    n.Name,
+    u.TaxCategory
 FROM ordering.ProductPrices AS p
     LEFT JOIN ordering.ProductUnits AS u
         ON u.ProductId = p.ProductId
+    LEFT JOIN ordering.Products AS n
+        ON n.ProductId = p.ProductId
 WHERE p.ProductId IN @ProductIds
     AND p.Currency = @Currency
     AND p.IsAvailable = 1
@@ -1184,6 +1200,8 @@ Here, in the reference domain the query below is specified and not built, as
 [E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)'s.
 Its `Total` is the sum of each line's `LineAmount`
 ([ADR-268](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md)),
+and of the tax each line stores where the order's prices exclude it
+([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)),
 taken in the handler: a sum of price times quantity in SQL agrees with it only
 while every quantity is whole, and a measured quantity
 ([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md))
@@ -1219,7 +1237,9 @@ internal sealed record OrderSummaryLine(
     string Currency,
     DateTimeOffset PlacedAt,
     decimal UnitPriceAmount,
-    decimal Quantity);
+    decimal Quantity,
+    decimal TaxAmount,
+    bool PricesIncludeTax);
 
 public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, ICurrentUser currentUser)
     : IQueryHandler<GetOrderSummariesQuery, CursorPage<OrderSummaryDto>>
@@ -1230,7 +1250,7 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
         """
         WITH Page AS
         (
-            SELECT TOP (@Take) o.Id, o.Status, o.Currency, o.PlacedAt
+            SELECT TOP (@Take) o.Id, o.Status, o.Currency, o.PlacedAt, o.PricesIncludeTax
             FROM ordering.Orders o
             WHERE o.CustomerId = @CustomerId
         """;
@@ -1240,7 +1260,15 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
 
             ORDER BY o.PlacedAt DESC, o.Id DESC
         )
-        SELECT OrderId = p.Id, p.Status, p.Currency, p.PlacedAt, l.UnitPriceAmount, l.Quantity
+        SELECT
+            OrderId = p.Id,
+            p.Status,
+            p.Currency,
+            p.PlacedAt,
+            l.UnitPriceAmount,
+            l.Quantity,
+            l.TaxAmount,
+            p.PricesIncludeTax
         FROM Page p
         INNER JOIN ordering.OrderLines l
             ON l.OrderId = p.Id
@@ -1292,10 +1320,17 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
             .. lines.GroupBy(l => l.OrderId).Select(order =>
             {
                 OrderSummaryLine first = order.First();
+                // The one place the parts are added (ADR-337).
+                var breakdown = new OrderBreakdown(
+                    Money.Of(
+                        order.Sum(l => LineAmount.Of(l.UnitPriceAmount, l.Quantity, first.Currency)),
+                        first.Currency),
+                    Money.Of(order.Sum(l => l.TaxAmount), first.Currency),
+                    first.PricesIncludeTax);
                 return new OrderSummaryDto(
                     first.OrderId,
                     first.Status,
-                    order.Sum(l => LineAmount.Of(l.UnitPriceAmount, l.Quantity, first.Currency)),
+                    breakdown.Total().Amount,
                     first.Currency,
                     order.Count(),
                     first.PlacedAt);
@@ -1314,8 +1349,8 @@ public sealed class GetOrderSummariesHandler(IDbConnectionFactory connections, I
 ```
 
 > **The total is summed from the lines because the write model stores none.**
-> `Order.Total` is derived — `builder.Ignore(o => o.Total); // Computed, not
-> stored.` in [§7.2](07-persistence.md) — so `ordering.Orders` has no
+> `Order.Total` is derived, and `OrderConfiguration` ignores it
+> ([§7.2](07-persistence.md)), so `ordering.Orders` has no
 > `TotalAmount` column and selecting one is `Invalid column name`, not a slow
 > query. The lines the page reads for `LineCount` are what supply it, which
 > is the level-1 bargain in one line: every read re-derives what the write
@@ -1491,8 +1526,10 @@ Level 1 stops working when one of these becomes true, and not before:
 
 Here, in the reference domain, **Ordering** is the service that escalates
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)). The
-trigger is the customer order history screen: it needs product names and
-images, which live in Catalog and are in no write table of Ordering's.
+trigger is the customer order history screen: it needs images, and each
+product's name as it is now, which live in Catalog and are in no write table
+of Ordering's. An order line keeps only the name it was priced under
+([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)).
 Joining across services is impossible; calling Catalog per row is an N+1 over
 the network.
 
@@ -1511,7 +1548,8 @@ the network.
 > lifecycle events, is §13.3's `OrderMetrics`' only call site, and gives
 > Ordering's `projection.lag` its first writer. `ordering.Products` holds each
 > product's name, which `ProductNameProjection` keeps for the packing reads
-> ([ADR-333](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md)).
+> ([ADR-333](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md))
+> and for the order line, which copies it when it is priced.
 > Its thumbnail, the handler below that writes one and the history query at
 > either level, §6.5's and the escalated one below, are not built:
 > the screen they serve is the BFF's. ADR-051 takes one screen, not the
@@ -1522,15 +1560,17 @@ the network.
 Here, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)) the
 upgrade adds denormalised tables inside Ordering's own database, kept
-current by projections. Two of them serve the history query, three serve
+current by projections. Two of them serve the history query; three serve
 `PlaceOrder` — the prices, `ordering.ProductSuspensions`, a mark the price
-reader consults, and `ordering.ProductUnits`, which it joins — and a sixth,
+reader consults, and `ordering.ProductUnits`, which it joins, as it joins
+`ordering.Products` for the name the line keeps — and a sixth,
 `ordering.ProductWithdrawals`, is a watermark the upsert below consults and
 nothing reads. What
 feeds each table and what reads it is [E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)'s
 table; the shape the chapter argues from is a split in who reads. The tables for
 the history screen are read by the escalated query below, which replaces
-§6.5's, and the three for `PlaceOrder` are read on the **write** path (§6.4).
+§6.5's, and the three for `PlaceOrder`, with the names, are read on the
+**write** path (§6.4).
 The packing reads
 ([E.6.16](appendix-e-reference-domain.md#e616-the-packing-workspace)) take the
 names from the first and, for the product search, the other three beside them.
@@ -1566,13 +1606,15 @@ graph LR
         PDB --> CMD
         PSD --> CMD
         PUD --> CMD
+        PRD --> CMD
     end
 ```
 
-Note the direction of the last three edges: `ProductPrices`, and the suspended
-mark and the units beside it, feed the **command** side. They are the only read
-models in this design that a write path depends on, which is why §6.4 treats its
-staleness as a business question rather than a display one.
+Note the direction of the last four edges: `ProductPrices`, and the suspended
+mark, the units and the names beside it, feed the **command** side. They are
+the only read models in this design that a write path depends on, which is why
+§6.4 treats the prices' staleness as a business question rather than a display
+one. A missing name refuses no order.
 
 Here, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)) the
@@ -1600,9 +1642,9 @@ CREATE TABLE ordering.OrderSummaries
     Currency          CHAR(3)          NULL,
     LineCount         INT              NULL,
     -- A JSON array of product ids, in the order the lines were placed, and
-    -- nothing else. The name and the image are Catalog's facts about a
-    -- PRODUCT rather than about this order, so they live once in
-    -- ordering.Products and are resolved on read.
+    -- nothing else. The image, and the name as it is now, are Catalog's
+    -- facts about a PRODUCT rather than about this order, so they live once
+    -- in ordering.Products and are resolved on read.
     Products          NVARCHAR(MAX)    NULL,
     PlacedAt          DATETIMEOFFSET   NULL,
 
@@ -1696,15 +1738,16 @@ CREATE TABLE ordering.ProductSuspensions
     ChangedAt    DATETIMEOFFSET   NOT NULL
 );
 
--- The unit, step and tolerance a product was published with, at product
--- level because a product has one of each in every currency, and written by
--- ProductPublished alone (ADR-311).
+-- The unit, step, tolerance and tax category a product was published with, at
+-- product level because a product has one of each in every currency, and
+-- written by ProductPublished alone (ADR-311, ADR-337).
 CREATE TABLE ordering.ProductUnits
 (
     ProductId          UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
     Unit               NVARCHAR(3)      NOT NULL,
     QuantityStep       DECIMAL(19,3)    NOT NULL,
-    QuantityTolerance  DECIMAL(5,4)     NOT NULL
+    QuantityTolerance  DECIMAL(5,4)     NOT NULL,
+    TaxCategory        NVARCHAR(50)     NULL
 );
 ```
 
@@ -1877,7 +1920,7 @@ Here, in the reference domain
 [ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md))
 a product's unit, step and tolerance are a fourth fact, and the simplest:
 they are fixed at publication, so `ProductPublished` inserts its row into
-`ordering.ProductUnits` before the price upsert runs and never updates it,
+`ordering.ProductUnits` before the price upsert runs and never updates them,
 and every copy of the event carries the same three. An absent member is
 [ADR-268](adr/ADR-268-a-product-is-sold-in-a-unit-held-once-and-one-function-computes-a-line-2484-adding-to-adr-067.md)'s
 default. The handler refuses a unit `UnitsOfMeasure` does not list, a step
@@ -1885,6 +1928,12 @@ that is not positive or is finer than the unit, and a tolerance outside zero
 to one, writing nothing: an order judges its quantities by them, so a bad one
 would refuse every order for the product, and an unlisted unit means Catalog
 was released before this host.
+
+The same row holds the product's tax category, the one value a later copy of
+the event may fill, where the row was written before the column was. A
+category no table could name is kept as none and does not refuse the event,
+because an order is taxed at the deployment's default then
+([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)).
 
 The currency is upper-cased in the projection, and in the reader (§6.4) as
 well. Nothing between the publisher's `Money` and this statement normalises
@@ -2321,7 +2370,8 @@ behind it, and nothing double-counts because every flag is already set.
 
 A projection nothing queries is cost without benefit. §6.5's handler is the
 level-1 version — it joins the write tables and returns no product data,
-because it has none to return. Escalating replaces it,
+because they hold neither an image nor a product's name as it is now.
+Escalating replaces it,
 here in the reference domain ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)):
 
 ```csharp
@@ -2331,7 +2381,7 @@ here in the reference domain ([E.4.5](appendix-e-reference-domain.md#e45-the-ord
 namespace Ordering.Application.Orders.GetOrderSummaries;
 
 // The fields §6.6 exists for. Level 1 could not return these at any price:
-// the names and images live in Catalog.
+// the images, and each name as it is now, live in Catalog.
 //
 // LineCount is the order's as placed, Products is what could be named. They
 // can differ: a product whose name has not reached ordering.Products, by a publication

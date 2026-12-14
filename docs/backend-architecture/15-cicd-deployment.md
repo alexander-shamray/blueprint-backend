@@ -1651,6 +1651,9 @@ holds what
 [ADR-053](adr/ADR-053-a-jurisdiction-is-a-value-the-deployment-is-given.md)
 makes values a deployment is given — the statutory windows, and for the
 service that writes to customers the language set and the time zone too —
+a service that prices an order takes its table of tax rates on the same terms,
+from the section
+[E.9.4](appendix-e-reference-domain.md#e94-the-options-a-worker-binds) names,
 and `Fulfilment` and `Delivery` each hold the give-up age
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)
 makes one — a deadline that decides whether a day's shipments, or a day's
@@ -1686,7 +1689,9 @@ third outcome, because a key that never varies has nothing to validate.
 > languages a customer is owed and the zone their dates are read in are facts
 > about where a deployment runs: a deployment is given them (ADR-053 rule 1),
 > so a developer's stack, which is no jurisdiction, carries invented ones, and
-> real ones belong in a values file. `Fulfilment` and `Delivery` pass
+> real ones belong in a values file. A table of tax rates earns one the same
+> way, and a developer's stack leaves it empty, which taxes nothing
+> ([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)). `Fulfilment` and `Delivery` pass
 > on ADR-052's word rather than on this test: each age is the same everywhere
 > until an outage makes an operator lengthen it, and that record makes the end
 > of waiting a value of the deployment so that the change is a values edit and

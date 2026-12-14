@@ -261,6 +261,15 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
                 price.Property(m => m.Currency).HasColumnName("UnitPriceCurrency").HasMaxLength(3);
             });
 
+        // The tax on what the line holds now, at the rate it keeps, defaulted so
+        // that the release before may insert a line without it (§7.4, ADR-337).
+        builder
+            .Property<decimal>("_taxAmount")
+            .HasColumnName("TaxAmount")
+            .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale)
+            .HasDefaultValue(0m);
+        builder.Ignore(l => l.TaxAmount);
+
         // Derived on read, not stored.
         builder.Ignore(l => l.LineTotal);
 

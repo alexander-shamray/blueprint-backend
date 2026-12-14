@@ -51,6 +51,12 @@ margin waits on the order storing each line's upper bound and the payment
 holding it; until then a weighed product is packed to exactly what was
 ordered.
 
+**Amended by
+[ADR-337](ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)**:
+a product's row in `ordering.ProductUnits` also holds its tax category, which
+a later copy of `ProductPublished` fills where it is empty. Nothing updates
+the other three.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -59,6 +59,12 @@ public sealed record OrderConfirmed : IIntegrationEvent
     public required Guid CustomerId { get; init; }
     public required decimal TotalAmount { get; init; }
     public required string Currency { get; init; }
+
+    // What the total is made of; absent from an older publisher (ADR-337).
+    public decimal? SubtotalAmount { get; init; }
+    public decimal? TaxAmount { get; init; }
+    public bool? PricesIncludeTax { get; init; }
+
     public required IReadOnlyList<ConfirmedLine> Lines { get; init; }
 
     // Required since version 2, so an empty list is the only absence (ADR-099, ADR-282).
@@ -66,7 +72,13 @@ public sealed record OrderConfirmed : IIntegrationEvent
 }
 
 public sealed record ConfirmedLine(
-    Guid LineId, Guid ProductId, string Unit, decimal Quantity, decimal UnitPrice);
+    Guid LineId, Guid ProductId, string Unit, decimal Quantity, decimal UnitPrice)
+{
+    public string? ProductName { get; init; }
+    public string? TaxCategory { get; init; }
+    public decimal? TaxRate { get; init; }
+    public decimal? TaxAmount { get; init; }
+}
 ```
 
 `OrderPlaced` — the event the fulfilment saga starts on (§9.6) and what
@@ -351,10 +363,19 @@ private static V2.OrderPlaced ToContract(OrderPlacedDomainEvent e) => new()
     TotalAmount = e.Total.Amount,
     AuthorisationAmount = (e.AuthorisationAmount ?? e.Total).Amount,
     Currency = e.Total.Currency,
+    SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+    TaxAmount = e.Breakdown?.Tax.Amount,
+    PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
     // PlacedLine, not ConfirmedLine — OrderPlaced owns its own line type
     // so the two contracts can version independently (§9.1).
     Lines = [.. e.Lines.Select(l => new V2.PlacedLine(
-        l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount))],
+        l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount)
+    {
+        ProductName = l.ProductName,
+        TaxCategory = l.Tax?.Category,
+        TaxRate = l.Tax?.Rate,
+        TaxAmount = l.Tax?.Amount.Amount
+    })],
     ErasedUnder = e.ErasedUnder
 };
 ```

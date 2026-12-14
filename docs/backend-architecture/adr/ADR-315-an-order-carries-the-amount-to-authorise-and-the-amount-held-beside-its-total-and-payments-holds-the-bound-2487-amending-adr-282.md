@@ -82,6 +82,12 @@ is the total and an amendment is bounded by it, so the note above describes
 a case that does not occur; an overweight line that takes the total above it
 is still the supplement's.
 
+**Amended by
+[ADR-337](ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)**:
+where a deployment's prices exclude tax, `AuthorisationAmount` is the lines at
+their upper bounds and the tax on each of them, as the total is the lines and
+their tax.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

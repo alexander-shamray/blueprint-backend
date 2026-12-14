@@ -38,6 +38,13 @@ is released unspent. A deployment made later starts from this release whole,
 with no older saga or Payments to compare the total with an authorisation
 amount.
 
+**Amended by
+[ADR-337](ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)**:
+where a deployment's prices exclude tax, the quote's two amounts lack the tax
+the order adds, until
+[#2493](https://github.com/alexander-shamray/blueprint-backend/issues/2493)
+moves the quote into Ordering.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
