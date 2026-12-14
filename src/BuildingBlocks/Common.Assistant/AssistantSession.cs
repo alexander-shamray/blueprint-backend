@@ -518,8 +518,9 @@ public sealed class AssistantSession : IDisposable
 
         lock (gate)
         {
-            items[at] = ((ToolItem)items[at]) with { Ok = outcome.Ok };
-            log.Append(new ToolFinishedEvent(call.Id, outcome.Ok));
+            items[at] = ((ToolItem)items[at]) with { Ok = outcome.Ok, Result = outcome.Shown };
+            Interlocked.Add(ref held, outcome.Shown?.ToJsonString().Length ?? 0);
+            log.Append(new ToolFinishedEvent(call.Id, outcome.Ok, outcome.Shown));
         }
 
         return new ToolResult(call.Id, outcome.Ok, content);

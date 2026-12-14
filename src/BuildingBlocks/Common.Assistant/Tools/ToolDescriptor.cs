@@ -32,7 +32,8 @@ public enum ToolSide
 /// <summary>
 /// What a tool call came back with: an error result is one the model reads, never an exception that ends the turn.
 /// </summary>
-public sealed record ToolOutcome(bool Ok, string Content);
+/// <param name="Shown">What the client is shown of the result, unredacted; null shows nothing (ADR-351).</param>
+public sealed record ToolOutcome(bool Ok, string Content, JsonObject? Shown = null);
 
 /// <summary>
 /// What a host's tool call knows (design §5.2): the caller and the conversation, so a source can scope its results,
