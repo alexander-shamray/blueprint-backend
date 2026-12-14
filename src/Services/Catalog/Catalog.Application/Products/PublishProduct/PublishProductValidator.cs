@@ -52,6 +52,8 @@ public sealed class PublishProductValidator : AbstractValidator<PublishProductCo
             .WithMessage($"'{{PropertyName}}' must have no more than {Product.ToleranceDecimalPlaces} decimal places.")
             .When(x => x.QuantityTolerance is not null);
 
+        TaxCategoryRules.TaxCategory(this, x => x.TaxCategory);
+
         IdentifierRules.Barcodes(this, x => x.Barcodes);
         IdentifierRules.AccountingName(this, x => x.AccountingName);
         IdentifierRules.ShelfLifeMargin(this, x => x.MinimumRemainingShelfLifeDays);

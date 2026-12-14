@@ -54,6 +54,7 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
             .OrderBy(e => e.ProductId)
             .Select(e => (e.Unit, e.QuantityStep, e.QuantityTolerance))
             .ShouldBe([("KGM", 0.25m, 0.1m), ("C62", 1m, 0m), ("C62", 1m, 0m)]);
+        published.OrderBy(e => e.ProductId).Select(e => e.TaxCategory).ShouldBe(["reduced", null, null]);
 
         PriceChanged change = rows.Select(r => r.Event).OfType<PriceChanged>().Single();
         change.ProductId.ShouldBe(PriceMoved);
@@ -281,7 +282,8 @@ public class CatalogRepublisherTests(ServiceFixture fixture)
             UPDATE catalog.Products
             SET Unit = 'KGM',
                 QuantityStep = 0.25,
-                QuantityTolerance = 0.1
+                QuantityTolerance = 0.1,
+                TaxCategory = N'reduced'
             WHERE Id = {Untouched};
 
             UPDATE catalog.Products

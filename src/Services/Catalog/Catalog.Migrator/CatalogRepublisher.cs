@@ -122,6 +122,7 @@ public sealed class CatalogRepublisher(
                         Unit              = p.Unit,
                         QuantityStep      = p.QuantityStep,
                         QuantityTolerance = p.QuantityTolerance,
+                        TaxCategory       = p.TaxCategory,
                         ExternalId        = p.ExternalId,
                         Barcodes          = JSON_QUERY(p.Barcodes),
                         Names             = JSON_QUERY(p.Names)
@@ -142,6 +143,7 @@ public sealed class CatalogRepublisher(
                     q.Unit,
                     q.QuantityStep,
                     q.QuantityTolerance,
+                    q.TaxCategory,
                     q.ExternalId,
                     b.Barcodes,
                     n.Names

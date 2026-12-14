@@ -75,6 +75,11 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasPrecision(5, Product.ToleranceDecimalPlaces)
             .HasDefaultValue(Product.DefaultQuantityTolerance);
 
+        // Nullable, so the release beside this one inserts without naming it (§7.4); null is the table's default.
+        builder
+            .Property(p => p.TaxCategory)
+            .HasMaxLength(OpenCode.MaxLength);
+
         // A binary collation, so the unique index and the aggregate's ordinal comparison agree on what is equal.
         builder
             .Property(p => p.ExternalId)

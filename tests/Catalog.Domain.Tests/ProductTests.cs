@@ -424,6 +424,62 @@ public class ProductTests
     }
 
     [Fact]
+    public void Publish_carries_its_tax_category_onto_the_event_and_a_published_products_is_named_once()
+    {
+        var named = Product.Publish("Lamp", null, Money.Of(5m, "EUR"), Now, taxCategory: "reduced");
+        named.TaxCategory.ShouldBe("reduced");
+        named.DomainEvents.ShouldHaveSingleItem()
+            .ShouldBeOfType<ProductPublishedDomainEvent>().TaxCategory.ShouldBe("reduced");
+        named.ClearDomainEvents();
+
+        named.SetTaxCategory("reduced", Now.AddDays(1));
+        named.DomainEvents.ShouldBeEmpty("the same category again announces nothing");
+        Should.Throw<DomainException>(() => named.SetTaxCategory("standard", Now.AddDays(1)));
+        Should.Throw<DomainException>(
+            () => Product.Publish("Lamp", null, Money.Of(5m, "EUR"), Now, taxCategory: "Reduced"));
+    }
+
+    [Fact]
+    public void A_category_named_after_publication_announces_the_product_as_it_stands_at_its_next_stamp()
+    {
+        var product = Product.Publish("Lamp", null, Money.Of(5m, "EUR"), Now);
+        product.ChangePrice(Money.Of(6m, "EUR"), Now.AddDays(1));
+        product.Identify("000-1742", null, ["1"], Now.AddDays(2));
+        DateTimeOffset stamped = product.LastEventAt;
+        product.ClearDomainEvents();
+
+        // A clock behind the last event's, as a skewed replica's is (ADR-075).
+        product.SetTaxCategory("reduced", Now.AddDays(1));
+
+        ProductPublishedDomainEvent again =
+            product.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProductPublishedDomainEvent>();
+        again.TaxCategory.ShouldBe("reduced");
+        again.OccurredAt.ShouldBe(stamped.AddTicks(1), "it is ordered after what it repeats");
+        again.Price.ShouldBe(Money.Of(6m, "EUR"));
+        again.ExternalId.ShouldBe("000-1742");
+        again.Barcodes.ShouldBe(["1"]);
+        product.LastEventAt.ShouldBe(again.OccurredAt);
+        product.PublishedAt.ShouldBe(Now, "the seller's list order does not move");
+    }
+
+    [Fact]
+    public void A_drafts_tax_category_moves_freely_and_rides_its_publication_and_a_withdrawn_products_is_refused()
+    {
+        var draft = Product.Draft("Lamp", Money.Of(5m, "EUR"), Now, new SellerId(Guid.CreateVersion7()));
+        draft.SetTaxCategory("reduced", Now);
+        draft.SetTaxCategory("standard", Now);
+        draft.DomainEvents.ShouldBeEmpty("nobody knows a draft (ADR-293)");
+        Should.Throw<DomainException>(() => draft.SetTaxCategory("no spaces", Now));
+
+        draft.PublishDraft(Now.AddDays(1));
+        draft.DomainEvents.ShouldHaveSingleItem()
+            .ShouldBeOfType<ProductPublishedDomainEvent>().TaxCategory.ShouldBe("standard");
+
+        draft.Withdraw(Now.AddDays(2));
+        Should.Throw<DomainException>(() => draft.SetTaxCategory("standard", Now.AddDays(3)));
+    }
+
+    [Fact]
     public void A_margin_not_shorter_than_the_stated_shelf_life_is_a_bug_either_write_refuses()
     {
         Product marginFirst = Sold();

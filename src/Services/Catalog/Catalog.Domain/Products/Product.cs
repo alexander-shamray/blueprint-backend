@@ -67,6 +67,10 @@ public sealed class Product : AggregateRoot<ProductId>
     /// <summary>How far above the ordered quantity the packed one may be, as a fraction from zero to one.</summary>
     public decimal QuantityTolerance { get; private set; }
 
+    /// <summary>The <see cref="OpenCode"/> a deployment's tax table rates the product under; null for its default.
+    /// </summary>
+    public string? TaxCategory { get; private set; }
+
     public DateTimeOffset PublishedAt { get; private set; }
 
     /// <summary>A draft from <see cref="Draft"/> until <see cref="PublishDraft"/> (ADR-293).</summary>
@@ -147,7 +151,8 @@ public sealed class Product : AggregateRoot<ProductId>
         decimal quantityTolerance,
         string? accountingName,
         int minimumRemainingShelfLifeDays,
-        string? description)
+        string? description,
+        string? taxCategory)
     {
         Id = id;
         Name = name;
@@ -163,6 +168,7 @@ public sealed class Product : AggregateRoot<ProductId>
         QuantityTolerance = quantityTolerance;
         AccountingName = accountingName;
         MinimumRemainingShelfLifeDays = minimumRemainingShelfLifeDays;
+        TaxCategory = taxCategory;
     }
 
     public static Product Publish(
@@ -178,7 +184,8 @@ public sealed class Product : AggregateRoot<ProductId>
         string? accountingName = null,
         int minimumRemainingShelfLifeDays = 0,
         string? description = null,
-        IReadOnlyCollection<ProductLocalisation>? localisations = null)
+        IReadOnlyCollection<ProductLocalisation>? localisations = null,
+        string? taxCategory = null)
     {
         // Bug guards, not input validation: the validator refuses each first (§5.7). The price check catches
         // default(Money), which Money's private constructor cannot prevent.
@@ -197,6 +204,8 @@ public sealed class Product : AggregateRoot<ProductId>
             throw new DomainException("A product's description is too long.");
         localisations ??= [];
         GuardLocalisations(localisations);
+        if (taxCategory is not null)
+            GuardTaxCategory(taxCategory);
 
         var product = new Product(
             ProductId.New(),
@@ -211,24 +220,13 @@ public sealed class Product : AggregateRoot<ProductId>
             quantityTolerance,
             accountingName,
             minimumRemainingShelfLifeDays,
-            description);
+            description,
+            taxCategory);
         product.ReplaceBarcodes(barcodes ?? []);
         product._localisations.AddRange(localisations);
 
         // Raised whether or not anything dispatches it (§5.5); §9.3's allow-list stages it on the Broker lane.
-        product.Raise(
-            new ProductPublishedDomainEvent(
-                product.Id,
-                name,
-                thumbnailUrl,
-                price,
-                unit,
-                quantityStep,
-                quantityTolerance,
-                null,
-                product.BarcodeValues(),
-                product.NamesByLocale(),
-                now));
+        product.Raise(product.Publication(now));
 
         return product;
     }
@@ -256,6 +254,7 @@ public sealed class Product : AggregateRoot<ProductId>
             DefaultQuantityTolerance,
             null,
             0,
+            null,
             null);
     }
 
@@ -268,24 +267,34 @@ public sealed class Product : AggregateRoot<ProductId>
             throw new DomainException("The product is already published.");
         if (WithdrawnAt is not null)
             throw new DomainException("A withdrawn product cannot be published.");
-        if (Price is not { } price)
+        if (Price is null)
             throw new DomainException("A product must have a price to be published.");
 
         Status = ProductStatus.Published;
         PublishedAt = NextStamp(now);
-        Raise(
-            new ProductPublishedDomainEvent(
-                Id,
-                Name,
-                ThumbnailUrl,
-                price,
-                Unit,
-                QuantityStep,
-                QuantityTolerance,
-                ExternalId,
-                BarcodeValues(),
-                NamesByLocale(),
-                PublishedAt));
+        Raise(Publication(PublishedAt));
+    }
+
+    /// <summary>Names the category the product is taxed in; a published product's is named once (ADR-340).</summary>
+    /// <remarks>
+    /// A published product announces its publication again, as it stands now and stamped as its next event, so a
+    /// subscriber orders it among the others (ADR-075) and one with no category takes this one.
+    /// </remarks>
+    public void SetTaxCategory(string taxCategory, DateTimeOffset now)
+    {
+        // Bug guards: the validator and the handler refuse each first (§5.7).
+        if (WithdrawnAt is not null)
+            throw new DomainException("A withdrawn product's tax category cannot change.");
+        GuardTaxCategory(taxCategory);
+
+        if (taxCategory == TaxCategory)
+            return;
+        if (Status == ProductStatus.Published && TaxCategory is not null)
+            throw new DomainException("A published product's tax category cannot change once named.");
+
+        TaxCategory = taxCategory;
+        if (Status == ProductStatus.Published)
+            Raise(Publication(NextStamp(now)));
     }
 
     /// <summary>Reprices the product in its own currency; the same price again raises nothing (§5.4).</summary>
@@ -532,6 +541,27 @@ public sealed class Product : AggregateRoot<ProductId>
         // A draft was never announced, so its withdrawal is not either (ADR-293).
         if (Status == ProductStatus.Published)
             Raise(new ProductDiscontinuedDomainEvent(Id, WithdrawnAt.Value));
+    }
+
+    private ProductPublishedDomainEvent Publication(DateTimeOffset occurredAt) =>
+        new(
+            Id,
+            Name,
+            ThumbnailUrl,
+            Price!.Value,
+            Unit,
+            QuantityStep,
+            QuantityTolerance,
+            TaxCategory,
+            ExternalId,
+            BarcodeValues(),
+            NamesByLocale(),
+            occurredAt);
+
+    private static void GuardTaxCategory(string taxCategory)
+    {
+        if (!OpenCode.Is(taxCategory))
+            throw new DomainException("A tax category is lower-case ASCII letters, digits and hyphens.");
     }
 
     private static void GuardShelfLifeMargin(int days)

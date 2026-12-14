@@ -165,6 +165,10 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("SuspensionChangedAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<string>("TaxCategory")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<string>("ThumbnailUrl")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");

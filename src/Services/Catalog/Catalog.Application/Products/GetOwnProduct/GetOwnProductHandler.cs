@@ -23,6 +23,7 @@ public sealed class GetOwnProductHandler(IDbConnectionFactory connections, ICurr
             Unit                          = p.Unit,
             QuantityStep                  = p.QuantityStep,
             QuantityTolerance             = p.QuantityTolerance,
+            TaxCategory                   = p.TaxCategory,
             PublishedAt                   = p.PublishedAt,
             WithdrawnAt                   = p.WithdrawnAt,
             Status                        = p.Status,

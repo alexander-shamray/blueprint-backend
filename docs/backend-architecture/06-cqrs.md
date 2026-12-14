@@ -1099,8 +1099,9 @@ mark of their own beside it, which no price clears (§6.6;
 [ADR-291](adr/ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md)).
 `ProjectedPriceReader`, in
 `Ordering.Infrastructure/Persistence/ProjectedPriceReader.cs`, reads only the
-rows still on sale, each with its product's name and the unit, step, tolerance
-and tax category it was published with:
+rows still on sale, each with its product's name, the unit, step and tolerance
+it was published with, and its tax category, which may have been named since
+([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)):
 
 ```sql
 SELECT
@@ -1759,9 +1760,9 @@ CREATE TABLE ordering.ProductSuspensions
     ChangedAt    DATETIMEOFFSET   NOT NULL
 );
 
--- The unit, step, tolerance and tax category a product was published with, at
--- product level because a product has one of each in every currency, and
--- written by ProductPublished alone (ADR-311, ADR-337).
+-- The unit, step and tolerance a product was published with, and its tax
+-- category, at product level because a product has one of each in every
+-- currency, and written by ProductPublished alone (ADR-311, ADR-340).
 CREATE TABLE ordering.ProductUnits
 (
     ProductId          UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
@@ -1955,6 +1956,9 @@ the event may fill, wherever an earlier one was published without it. A
 category no table could name is kept as none and does not refuse the event,
 because an order is taxed at the deployment's default then
 ([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)).
+A category named after publication arrives as that later copy, stamped as the
+product's next event
+([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)).
 
 The currency is upper-cased in the projection, and in the reader (§6.4) as
 well. Nothing between the publisher's `Money` and this statement normalises
