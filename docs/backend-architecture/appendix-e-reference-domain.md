@@ -2151,6 +2151,15 @@ when the customer has to agree first. What follows is the wire contract.
 
 The gateway's route and every endpoint ask for `orders:fulfil`.
 
+**The claim binds these routes and no other sender.** A picking service sends
+`AmendOrder` and `MarkOrderPacked` to `ordering-commands`
+([E.5.2](#e52-the-queues-and-broker-identities)) and claims nothing first: it
+has no subject to hold a claim with, and its command passes over one a packer
+holds. ADR-330 decides that, and that an adopter running both divides the
+orders between them. Only a platform service can be such a sender, since an
+outside service's account writes no such queue
+([ADR-278](adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md)).
+
 | Request | Does |
 |---|---|
 | `GET /orders?cursor=&limit=` | The queue, oldest first: [§6.5](06-cqrs.md)'s page, `limit` clamped to `GetPackingQueueHandler.MaxLimit` |
