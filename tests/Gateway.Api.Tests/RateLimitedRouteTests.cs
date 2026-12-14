@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Shouldly;
 using Xunit;
 
@@ -93,11 +95,13 @@ public sealed class RateLimitedRouteTests(StubDestination stub) : IClassFixture<
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        using StubbedGatewayFactory factory = new(stub.Address);
+        // No queue and next to no refill, which trickles in as requests are spent, so a shared bucket refuses
+        // subject-b at once and no clock tells the two apart (§10.3).
+        using StubbedGatewayFactory stubbed = new(stub.Address);
+        using WebApplicationFactory<Program> factory = stubbed.WithWebHostBuilder(builder => builder
+            .UseSetting(Budget(nameof(GatewayRateLimitOptions.AuthenticatedQueueLimit)), "0")
+            .UseSetting(Budget(nameof(GatewayRateLimitOptions.AuthenticatedTokensPerPeriod)), "1"));
         using HttpClient client = factory.CreateClient();
-
-        // Well under the minute a shared bucket would queue subject-b for, since QueueLimit is not zero.
-        client.Timeout = TimeSpan.FromSeconds(15);
 
         for (int i = 0; i < TokenLimit; i++)
         {
@@ -112,8 +116,10 @@ public sealed class RateLimitedRouteTests(StubDestination stub) : IClassFixture<
 
         other.StatusCode.ShouldBe(
             HttpStatusCode.NoContent,
-            "subject-b holds its own bucket — a shared one would queue this request until replenishment");
+            "subject-b holds its own bucket, where a shared one is spent");
     }
+
+    private static string Budget(string name) => $"{GatewayRateLimitOptions.SectionName}:{name}";
 
     private static async Task<HttpResponseMessage> Get(HttpClient client, string subject, CancellationToken ct)
     {
