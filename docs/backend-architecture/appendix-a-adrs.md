@@ -350,6 +350,7 @@ decision looks wrong.
 | **ADR-341** | [The buyer's order detail says what its total is made of, as Ordering added it up (#2492), amending ADR-151, ADR-329, ADR-337 and ADR-339](adr/ADR-341-the-buyers-order-detail-says-what-its-total-is-made-of-as-ordering-added-it-up-2492.md) |
 | **ADR-342** | [What a pull request's own run skipped runs on its merge commit before it lands, and each new red main is recorded on one tracker (#2706), amending ADR-155, ADR-196 and ADR-197](adr/ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md) |
 | **ADR-343** | [A key with a default in code may stay out of the charts until a deployment needs another value (#2766)](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md) |
+| **ADR-343** | [A fulfilment service outside the platform reads an order's address from Ordering under a realm client of its own, and erases its copy as a responder (#2520), amending ADR-052, ADR-065, ADR-077 and ADR-088](adr/ADR-343-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md) |
 
 ---
 

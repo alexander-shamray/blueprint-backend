@@ -178,7 +178,10 @@ and that the gate does read**
 each worker client is created with full scope off, its grant as its one scope
 mapping, `offline_access` taken out of its optional scopes, and no role of its
 own, so a role added to the account later is issued to nobody. Each worker
-also refuses a token wider than its grant at its first read.
+also refuses a token wider than its grant at its first read. A fulfilment
+service outside the platform that reads addresses has a client of its own on
+`shipping-worker`'s terms, and its secret is the adopter's to keep and rotate
+([ADR-343](backend-architecture/adr/ADR-343-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)).
 
 ### A database credential
 

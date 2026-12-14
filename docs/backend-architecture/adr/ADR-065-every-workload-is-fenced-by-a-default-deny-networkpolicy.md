@@ -125,6 +125,12 @@ which adds the second SMS provider to the worker's row: `notifications` reaches
 it by `networkPolicy.smsFallback` while `sms.fallback.baseUrl` names one, on
 the port its address dials unless one is stated.
 
+**Amended by
+[ADR-343](ADR-343-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)**,
+which adds an edge where a deployment has an outside address reader:
+`ordering-api` admits that service's workload on `grpc` too, named in
+`networkPolicy.ingressFrom`. The chart ships without one.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
