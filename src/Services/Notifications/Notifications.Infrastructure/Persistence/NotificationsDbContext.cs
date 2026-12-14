@@ -19,7 +19,7 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
     /// <summary>The push design's one row per push notice and installation, each sent and ended alone.</summary>
     public DbSet<PushDelivery> PushDeliveries => Set<PushDelivery>();
 
-    /// <summary>ADR-017's local projection of Ordering's events, which four notices wait on for a customer.</summary>
+    /// <summary>ADR-017's local projection of Ordering's events, which other notices wait on for a customer.</summary>
     public DbSet<OrderRecord> OrderRecords => Set<OrderRecord>();
 
     /// <summary>§9.5's inbox.</summary>
