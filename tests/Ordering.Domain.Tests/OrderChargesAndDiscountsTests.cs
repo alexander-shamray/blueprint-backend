@@ -222,7 +222,10 @@ public class OrderChargesAndDiscountsTests
     {
         Order order = AConfirmedOrder();
 
-        order.Propose(Guid.CreateVersion7(), [(order.Lines[0].Id, 2.2m), (order.Lines[1].Id, 0m)], Now,
+        order.Propose(
+            Guid.CreateVersion7(),
+            [(order.Lines[0].Id, 2.2m), (order.Lines[1].Id, 0m)],
+            Now,
             TimeSpan.FromMinutes(5),
             [new OrderAddition(ProductId.New(), UnitsOfMeasure.Piece, 1m, Eur(2m), null, "Candle", Standard)]);
 
