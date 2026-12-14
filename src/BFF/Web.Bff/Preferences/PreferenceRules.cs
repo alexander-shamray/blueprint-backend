@@ -7,11 +7,12 @@ namespace Web.Bff.Preferences;
 /// </remarks>
 public static class PreferenceRules
 {
-    /// <summary>The eight order events, each a service topic, named by its template key.</summary>
+    /// <summary>The order events, each a service topic, named by its template key.</summary>
     public static readonly IReadOnlyList<string> Topics =
     [
         "order-placed",
         "order-confirmed",
+        "order-amendment-proposed",
         "order-packed",
         "order-cancelled",
         "payment-declined",

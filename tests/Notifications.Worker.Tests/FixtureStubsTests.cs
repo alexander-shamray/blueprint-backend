@@ -26,15 +26,20 @@ public sealed class FixtureStubsTests(ServiceFixture fixture) : IAsyncLifetime
     {
         // A consumer it held would take every other delivery out of the fixture's sight; its bus connects late, so
         // the count is watched for a while rather than read once.
-        string[] queues = [MessagingRegistration.EventsQueue, MessagingRegistration.PrivacyQueue];
-        await ServiceFixture.WaitUntilAsync(async () => await ConsumersAsync(queues) == 2);
+        string[] queues =
+        [
+            MessagingRegistration.EventsQueue,
+            MessagingRegistration.AmendmentsQueue,
+            MessagingRegistration.PrivacyQueue
+        ];
+        await ServiceFixture.WaitUntilAsync(async () => await ConsumersAsync(queues) == queues.Length);
         using NotificationsWorkerFactory second = fixture.NewWorkerHost();
         _ = second.Services.GetRequiredService<SendWorker>();
 
         DateTimeOffset until = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
         while (DateTimeOffset.UtcNow < until)
         {
-            (await ConsumersAsync(queues)).ShouldBe(2, "one consumer a queue, the fixture's own");
+            (await ConsumersAsync(queues)).ShouldBe(queues.Length, "one consumer a queue, the fixture's own");
             await Task.Delay(TimeSpan.FromMilliseconds(250), Ct);
         }
     }

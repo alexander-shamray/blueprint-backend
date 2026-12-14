@@ -54,6 +54,7 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
         [
             "Common.Contracts.Ordering.V2:OrderPlaced",
             "Common.Contracts.Ordering.V2:OrderConfirmed",
+            "Common.Contracts.Ordering.V2:OrderPacked",
             "Common.Contracts.Ordering.V1:OrderCancelled",
             "Common.Contracts.Payments.V1:PaymentDeclined",
             "Common.Contracts.Payments.V1:PaymentRefunded",
@@ -64,6 +65,11 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
         {
             bound.ShouldContain(exchange, $"{exchange} is in §3.2's Consumes column and is not bound");
         }
+
+        // Its own queue, which a replica of the release before does not take from, so it skips no proposal (ADR-283).
+        const string proposed = "Common.Contracts.Ordering.V2:OrderAmendmentProposed";
+        (await fixture.BindingsAsync(MessagingRegistration.AmendmentsQueue)).ShouldContain(proposed);
+        bound.ShouldNotContain(proposed);
     }
 
     [Fact]
@@ -77,13 +83,14 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
     }
 
     [Fact]
-    public async Task Each_of_the_eight_events_owes_one_pending_notice_under_its_key()
+    public async Task Each_event_owes_one_pending_notice_under_its_key()
     {
         Guid order = Guid.CreateVersion7();
         Guid customer = Guid.CreateVersion7();
 
         await fixture.DeliverAsync(OrderEvents.Placed(order, customer, At));
         await fixture.DeliverAsync(OrderEvents.Confirmed(order, customer, At));
+        await fixture.DeliverAsync(OrderEvents.Proposed(order, At), MessagingRegistration.AmendmentsQueue);
         await fixture.DeliverAsync(OrderEvents.Packed(order, At));
         await fixture.DeliverAsync(OrderEvents.Declined(order, At));
         await fixture.DeliverAsync(

@@ -9,6 +9,9 @@ public static class TemplateKeys
 
     public const string OrderConfirmed = "order-confirmed";
 
+    /// <summary>An amendment waits for the customer to accept or decline it (ADR-336).</summary>
+    public const string OrderAmendmentProposed = "order-amendment-proposed";
+
     /// <summary>An amended order's final total, owed only above revision zero (ADR-327).</summary>
     public const string OrderPacked = "order-packed";
 
@@ -32,6 +35,11 @@ public static class TemplateKeys
                 PlaceholderNames.Amount,
                 PlaceholderNames.Currency),
             [OrderConfirmed] = Set(
+                PlaceholderNames.OrderId,
+                PlaceholderNames.Date,
+                PlaceholderNames.Amount,
+                PlaceholderNames.Currency),
+            [OrderAmendmentProposed] = Set(
                 PlaceholderNames.OrderId,
                 PlaceholderNames.Date,
                 PlaceholderNames.Amount,

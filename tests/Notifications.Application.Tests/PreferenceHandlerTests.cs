@@ -37,6 +37,19 @@ public class PreferenceHandlerTests
     }
 
     [Fact]
+    public async Task A_write_naming_a_proposal_is_refused_though_the_deployment_requires_nothing()
+    {
+        SetPreferenceHandler handler = new(_journal, _erasures, new RequiredPairs([]), new FixedClock(Now));
+
+        Result<PreferenceWrite> written = await handler.HandleAsync(
+            Write("order-amendment-proposed", "push"),
+            TestContext.Current.CancellationToken);
+
+        written.Error.Code.ShouldBe(SetPreferenceHandler.RequiredCode, "the question must reach them (ADR-336)");
+        _journal.Appended.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_write_is_answered_with_the_pair_as_the_journal_left_it()
     {
         ConsentEntry newest = new(Guid.CreateVersion7(), "order-placed", "push", false, Now, "commerce-app", null);
@@ -104,6 +117,8 @@ public class PreferenceHandlerTests
         states.Single(s => s is { Topic: "shipment-dispatched", Channel: "push" })
             .ShouldBe(new PreferenceState("shipment-dispatched", "push", false, PreferenceSource.Set, Now,
                 withdrawn.EntryId));
+        states.Where(s => s.Topic == "order-amendment-proposed").Select(s => s.Source)
+            .ShouldBe([PreferenceSource.Required, PreferenceSource.Required, PreferenceSource.Required]);
         states.Count(s => s.Source == PreferenceSource.Default).ShouldBe(22);
     }
 

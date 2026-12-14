@@ -1,0 +1,11 @@
+Subject: A change to your order was proposed
+
+Hello,
+
+We proposed a change to your order that needs your agreement. Open the order to see it and to accept or decline it. A proposal lasts a limited time: one that ends without your answer changes nothing.
+
+Order: {OrderId}
+Proposed: {Date}
+Total if you accept: {Amount} {Currency}
+
+This is a service message about an order you placed with us.
