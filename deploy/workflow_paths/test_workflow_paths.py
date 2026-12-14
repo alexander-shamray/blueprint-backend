@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import re
 import tempfile
 import unittest
@@ -16,6 +17,7 @@ import workflow_paths
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
+MANIFEST = ROOT / ".harness" / "manifest.json"
 
 # The workflows of the gates that import this module or call it from smoke.sh.
 GATES = ("broker-permissions.yml", "observability.yml", "realm.yml", "deploy.yml", "helm.yml")
@@ -33,6 +35,18 @@ def workflow(**triggers: list[str] | None) -> str:
         lines.extend(f"      - '{path}'" for path in paths)
     lines += ["jobs:", "  check:", "    steps:", "      - 'src/**'"]
     return "\n".join(lines) + "\n"
+
+
+def managed_workflows(manifest: Path) -> set[str]:
+    """The workflows a harness sync owns, whose triggers are the harness's to choose."""
+    files = json.loads(manifest.read_text(encoding="utf-8"))["files"]
+    return {Path(name).name for name in files if Path(name).parent == Path(".github/workflows")}
+
+
+def missing_filters(filtered: dict[str, str], managed: set[str]) -> list[tuple[str, str]]:
+    """Each local workflow and trigger the both-triggers rule finds no filter under."""
+    return [(name, trigger) for name, text in filtered.items() if name not in managed
+            for trigger in workflow_paths.TRIGGERS if not workflow_paths.trigger_paths(text, trigger)]
 
 
 class TheTriggerReader(unittest.TestCase):
@@ -202,6 +216,25 @@ class TheCommandLine(unittest.TestCase):
         self.assertEqual(self.run_main("undeclared", "src")[0], 2)
 
 
+class TheBothTriggersRule(unittest.TestCase):
+    """Made-up inputs, so the exemption holds before a sync brings its files."""
+
+    def managed(self, *paths: str) -> set[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "manifest.json"
+            manifest.write_text(json.dumps({"files": dict.fromkeys(paths, "0")}), encoding="utf-8")
+            return managed_workflows(manifest)
+
+    def test_a_push_only_managed_workflow_is_not_asked_for_a_pull_request_filter(self):
+        managed = self.managed(".github/workflows/setup.yml")
+        self.assertEqual(missing_filters({"setup.yml": workflow(push=["a/**"])}, managed), [])
+
+    def test_a_local_workflow_that_loses_a_trigger_is_still_named(self):
+        managed = self.managed(".github/workflows/setup.yml", "docs/gate.yml")
+        self.assertEqual(missing_filters({"gate.yml": workflow(push=["a/**"])}, managed),
+                         [("gate.yml", "pull_request")])
+
+
 class TheWorkflowFilesThemselves(unittest.TestCase):
     """The subject: the workflow files, counted without the reader.
 
@@ -230,11 +263,8 @@ class TheWorkflowFilesThemselves(unittest.TestCase):
                 self.assertGreater(counted, 0)
                 self.assertEqual(read, counted)
 
-    def test_every_filtered_workflow_filters_both_triggers(self):
-        for name, text in self.filtered().items():
-            for trigger in workflow_paths.TRIGGERS:
-                with self.subTest(workflow=name, trigger=trigger):
-                    self.assertTrue(workflow_paths.trigger_paths(text, trigger))
+    def test_every_filtered_local_workflow_filters_both_triggers(self):
+        self.assertEqual(missing_filters(self.filtered(), managed_workflows(MANIFEST)), [])
 
     def test_every_workflow_whose_gate_imports_this_module_watches_it(self):
         for name in GATES:
