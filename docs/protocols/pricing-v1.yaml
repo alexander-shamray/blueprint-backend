@@ -49,13 +49,13 @@ paths:
       operationId: quoteOrder
       summary: Price one order's content, with no effect.
       description: >
-        Asked each time a customer looks at their checkout, and once more when
-        they place the order, whose figures are that last answer's. So the same
-        content is asked about many times, and most of it is never ordered: an
-        answer consumes nothing and reserves nothing. This version has no call
-        that says an order was placed, so a code that may be used only once, or
-        only so many times, is refused here rather than granted to everyone who
-        asks.
+        Asked each time a customer looks at their cart or their checkout, and
+        once more when they place the order, whose figures are that last
+        answer's. So the same content is asked about many times, and most of it
+        is never ordered: an answer consumes nothing and reserves nothing. This
+        version has no call that says an order was placed, so a code that may be
+        used only once, or only so many times, is refused here rather than
+        granted to everyone who asks.
       requestBody:
         required: true
         content:

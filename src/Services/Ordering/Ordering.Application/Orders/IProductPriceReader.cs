@@ -26,4 +26,11 @@ public sealed record PricedProduct(
     decimal QuantityStep,
     decimal QuantityTolerance,
     string? Name = null,
-    string? TaxCategory = null);
+    string? TaxCategory = null)
+{
+    public bool IsOffStep(decimal quantity) => quantity % QuantityStep != 0;
+
+    /// <summary>A priced fraction that rounds to nothing would be sold for nothing; a free product stays free
+    /// (ADR-311).</summary>
+    public bool CostsNothingAt(decimal quantity) => UnitPrice.Amount > 0 && (UnitPrice * quantity).Amount == 0;
+}

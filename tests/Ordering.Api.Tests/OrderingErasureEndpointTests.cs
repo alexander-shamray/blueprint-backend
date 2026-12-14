@@ -117,6 +117,28 @@ public sealed class OrderingErasureEndpointTests(ServiceFixture fixture) : IAsyn
     }
 
     [Fact]
+    public async Task The_subjects_cart_is_deleted_and_counted_and_another_customers_is_kept()
+    {
+        Guid request = Guid.CreateVersion7();
+        foreach (Guid customer in new[] { Subject, Bystander })
+        {
+            await fixture.ExecuteAsync(
+                """
+                INSERT INTO ordering.Carts (CustomerId, Currency, Version, ChangedAt, Lines, Codes, DestinationCity)
+                VALUES ({0}, 'EUR', 1, SYSDATETIMEOFFSET(), N'[]', N'[]', N'Almaty');
+                """,
+                customer);
+        }
+
+        await PublishRequestAsync(request);
+
+        (await fixture.ScalarAsync<Guid>("SELECT Value = CustomerId FROM ordering.Carts")).ShouldBe(Bystander);
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = Count FROM ordering.PersonalDataErasures WHERE RequestId = {0}",
+            request)).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task The_audit_row_holds_a_count_and_a_hash_and_never_the_subject()
     {
         Guid request = Guid.CreateVersion7();

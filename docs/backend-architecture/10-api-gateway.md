@@ -137,7 +137,8 @@ itself, and this quote stays beside its own for a release of overlap
 The route file is the `ReverseProxy` section of
 `src/Gateway/Gateway.Api/appsettings.json`. Four of its routes carry the
 rules below; `catalog-write` and `catalog-own` are described after them,
-`privacy-erase` and `ordering-packing` have `inventory-admin`'s shape,
+`ordering-cart` has `ordering`'s shape, `privacy-erase` and `ordering-packing`
+have `inventory-admin`'s,
 `payments-admin` has it for `GET` alone, so that the one write under its path
 the edge forwards is `payments-refund`'s single path and method
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md),
@@ -1361,6 +1362,10 @@ reference domain that is the saved delivery address, whose contract is
 this section is the shape of any such resource, and of one of which a subject
 keeps several
 ([ADR-272](adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md)).
+A resource the dependent write checks and ends is not one of these, though each
+subject has one: in the reference domain that is the cart, whose contract is
+[E.6.17](appendix-e-reference-domain.md#e617-the-cart)
+([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)).
 
 **The path is singular, because a subject has one resource and no id to name.**
 The subject is the principal's (§11.4) and no request names one, so there is no

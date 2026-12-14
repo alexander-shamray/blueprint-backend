@@ -14,5 +14,7 @@ public sealed class PlaceOrderValidator : OrderContentValidator<PlaceOrderComman
         RuleFor(x => x.Substitution)
             .Must(code => SubstitutionPolicies.TryParse(code, out _))
             .WithMessage("Not a known substitution policy.");
+        // Zero is the version of no cart at all, which no order is placed from (ADR-349).
+        RuleFor(x => x.CartVersion).GreaterThan(0);
     }
 }

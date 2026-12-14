@@ -13,6 +13,7 @@ using Ordering.Application.Orders.PlaceOrder;
 using Ordering.Application.Orders.Pricing;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
+using Ordering.Infrastructure.Carts;
 using Ordering.Infrastructure.Persistence;
 using Ordering.TestSupport;
 using Shouldly;
@@ -167,6 +168,7 @@ public sealed class OrderTaxTests(ServiceFixture fixture) : IAsyncLifetime
             new OrderRepository(db),
             pricing,
             new PersonalDataErasureRepository(db),
+            new CartRepository(db),
             new Caller(),
             TimeProvider.System);
         OrderPricer pricer = new(
