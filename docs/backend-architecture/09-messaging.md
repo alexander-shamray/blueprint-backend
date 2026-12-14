@@ -1484,8 +1484,9 @@ public sealed class CancelOrderMapper : ICommandMessageMapper<CancelOrder, Cance
 > compromised Catalog can neither send `ConfirmOrder` nor forge an `OrderPlaced`
 > ([Appendix E.5.2](appendix-e-reference-domain.md#e52-the-queues-and-broker-identities)) — and
 > `deploy/compose/rabbitmq/check_permissions.py` asserts, from each service's
-> own source, that no service's `write` covers another's command endpoint or
-> contracts, so the property is gated rather than remembered. Nor can it
+> own source, that no service's `write` covers another's contracts, or a command
+> endpoint of another's that source does not send to, so the property is gated
+> rather than remembered. Nor can it
 > name `OrderPlaced` in an envelope sent to its own exchange, since a consumer
 > takes a delivery only through its type's exchange or its endpoint's own
 > ([ADR-191](adr/ADR-191-a-consumer-takes-a-delivery-only-through-its-types-exchange-or-its-endpoints-own-1684-amending-adr-036.md)).
