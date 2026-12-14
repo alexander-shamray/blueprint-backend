@@ -42,8 +42,9 @@ anything.
 
 `read_cancelled_run.py` and `rerun_red_run.py` live beside the gate and are
 not among its subcommands: `main-red.yml` runs them, and the suite here covers
-them and pins the path the workflow runs each by. The second reruns a red first
-attempt once and waits for the second
+them and pins the path the workflow runs each by, and covers the step that hands
+a new issue to the managed `.github/main-red/record.sh`. The second reruns a red
+first attempt once and waits for the second
 ([ADR-210](../../docs/backend-architecture/adr/ADR-210-a-red-first-attempt-of-a-push-run-on-main-is-rerun-once-and-files-only-when-the-second-attempt-is-red-too-2018-amending-adr-155.md)),
 reading a cancelled one with the first.
 
@@ -76,7 +77,8 @@ Markdown no stage reads, and what a stage reads inside those exclusions. A path
 nobody listed is code, so a new input costs a build rather than skipping one.
 The answer is false only on a pull request. A push run on `main` tests
 everything whatever it changed, so a test that starts reading an unlisted file
-in a way `code` cannot see goes red there, on the next push, under ADR-155.
+in a way `code` cannot see goes red there, on the next push, under ADR-155, or
+before it in the merge-time guard below.
 
 `commit_builds.py` lives beside the gate for the reason the two above do: the
 `commits` job runs it, and it reads the same two filters, so there is one list.
@@ -89,3 +91,34 @@ editing `docs/personal-data.md` builds although only a test reads that file,
 because a second list is what would drift. `test_commit_builds.py` runs the
 two steps' own text over a scratch repository with `dotnet` stubbed: the one
 that decides which commits build and which SDKs they pin, and the loop.
+
+## The merge-time guard
+
+`main_red_guard.py` lives beside the gate because it reads `code`'s two filters.
+`main-red-guard.yml`, which `/ship` step 6 starts once on the reviewed head
+([ADR-340](../../docs/backend-architecture/adr/ADR-340-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)),
+runs it from `main`'s copy over the pull request's merge commit, and it answers
+two things:
+
+- **`stages`**: whether `code` was false on the pull request's own run, asked of
+  the merge's own filters. Where it was, the workflow calls `ci.yml` on the
+  merge commit. The call skips the jobs every pull request runs, but for those
+  `stage-gate` needs, and whatever publishes.
+- **`causes`**: each entry of `.github/main-red-guard/causes.json` whose path
+  prefixes the pull request touches. An entry holds `issue`, the recurring
+  cause's number; `paths`, a list of prefixes; `os`, one of the three hosted
+  runners; and `run`, one bash command in a checkout of the merge with .NET and
+  Python set up. The cause's issue adds its entry where it has a check and
+  removes it once the cause is gone. The list is read from the merge, so a pull
+  request that adds or removes an entry is judged by it.
+
+Given the head it last passed on, it reads only what changed after that head,
+but for a cause listed since, and reads the whole again where `main` has moved
+past it or the clone lacks it.
+
+Left to `main`'s push run, because no leg of theirs tests what the pull request
+touched and skipped: CodeQL of a language it changes no file of, the jobs that
+write caches or publish, and the workflows `LEFT_TO_MAIN` names in
+`test_main_red_guard.py`, each with its reason. That suite fails on a workflow a
+push runs and a pull request does not, on a stage the call would skip or run on
+`main`'s tree, and on a grant the caller lacks.
