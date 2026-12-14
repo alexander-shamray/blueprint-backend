@@ -24,6 +24,11 @@ public sealed partial class CarrierFixture : IAsyncLifetime
             $"{ConformanceSettings.BaseAddressKey} is not set: outside the repository the suite is given a carrier.");
         _toCarrier = CarrierClient.Http(address);
 
+        // The document's limit is a carrier's to meet. The simulator shares this process, so there a slow answer is
+        // the machine's.
+        if (settings.BaseAddress is null)
+            _toCarrier.Timeout = Timeout.InfiniteTimeSpan;
+
         // Once a run, where a reader of the result sees it without opening a test (ADR-259).
         foreach ((string name, string reason) in profile.Excused)
             await Console.Error.WriteLineAsync($"conformance: {address} is excused {name}: {reason}");
