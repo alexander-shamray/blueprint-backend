@@ -1625,6 +1625,7 @@ graph LR
         PDB --> QRY
         PSD --> QRY
         PUD --> QRY
+        PUD --> PROJ
         PDB --> CMD
         PSD --> CMD
         PUD --> CMD
@@ -2218,6 +2219,20 @@ WHERE OrderId = @OrderId
     AND PlacedAt IS NOT NULL
     AND ConfirmedAt IS NOT NULL
     AND FulfilmentCounted = 0;
+```
+
+The placement's batch opens with one read more, before its transaction so that
+it does not lengthen the time the write's locks are held: what each taxed
+line's product says of itself. A line whose category is not its product's own
+was taxed at the deployment's default, and the placement counts those lines
+once its claim is won
+([§13.3](13-observability.md#133-domain-metrics),
+[ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)):
+
+```sql
+SELECT ProductId, TaxCategory
+FROM ordering.ProductUnits
+WHERE ProductId IN @Taxed;
 ```
 
 `PlacedAt` is the first claim's predicate, but `TotalAmount` and `Currency`
