@@ -3,7 +3,7 @@ using Common.Domain;
 
 namespace Ordering.Application.Privacy.ErasePersonalData;
 
-/// <summary>Anonymises the subject's orders and summaries and writes the audit row (ADR-092).</summary>
+/// <summary>Anonymises the subject's orders and summaries, deletes their cart and audits it (ADR-092).</summary>
 /// <remarks>
 /// A request already seen repeats rather than fails, so a reissue reports again (§11.7). An order placed under the
 /// request is not the request's to erase, however often it is run (ADR-099).
@@ -20,7 +20,8 @@ public sealed class ErasePersonalDataHandler(
         await erasures.LockSubjectAsync(command.SubjectId, ct);
 
         int count = await store.AnonymiseOrdersAsync(command.SubjectId, command.RequestId, ct) +
-            await store.AnonymiseSummariesAsync(command.SubjectId, command.RequestId, ct);
+            await store.AnonymiseSummariesAsync(command.SubjectId, command.RequestId, ct) +
+            await store.DeleteCartAsync(command.SubjectId, ct);
         DateTimeOffset now = clock.GetUtcNow();
 
         PersonalDataErasure? seen = await erasures.GetAsync(command.RequestId, ct);

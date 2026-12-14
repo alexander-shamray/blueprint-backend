@@ -917,7 +917,8 @@ public sealed record PlaceOrderCommand(
     IReadOnlyList<string>? Codes = null,
     decimal? Tip = null,
     decimal? QuotedTotal = null,
-    decimal? QuotedUpperBound = null) : ICommand<Result<Guid>>, IIdempotentCommand, IOrderContent
+    decimal? QuotedUpperBound = null,
+    long? CartVersion = null) : ICommand<Result<Guid>>, IIdempotentCommand, IOrderContent
 {
     // The key's operation segment, declared rather than read off the type name
     // (§8.5). Spelled in the domain's vocabulary so that copying the CLR name
@@ -931,7 +932,7 @@ public sealed record PlaceOrderItem(Guid ProductId, decimal Quantity);
 
 The validator's rules over the currency and the items, which
 `PlaceOrderValidator` takes from `OrderContentValidator` beside its own for the
-command id and the substitution policy:
+command id, the substitution policy and the cart version:
 
 ```csharp
 RuleFor(x => x.Currency).NotEmpty().Matches(@"^[A-Za-z]{3}\z");
@@ -992,14 +993,17 @@ RuleFor(x => x.Items)
 The quoted total and upper bound have no rule of their own: any figure below
 the order's is refused by the handler. The content an order shares with
 its quote, the items, the address, the currency, the codes and the tip, has its
-rules in `OrderContentValidator`, as the quote's does. The handler, less its
-parse of the substitution policy the validator has admitted:
+rules in `OrderContentValidator`, as the quote's does. A cart version, where
+one is sent, is above zero. The handler, less its parse of the substitution
+policy the validator has admitted and the merge of its items into the cart's
+lines:
 
 ```csharp
 public sealed class PlaceOrderHandler(
     IOrderRepository orders,
     PricedOrderContext pricing,
     IPersonalDataErasureRepository erasures,
+    ICartRepository carts,
     ICurrentUser currentUser,
     TimeProvider clock)
     : ICommandHandler<PlaceOrderCommand, Result<Guid>>
@@ -1012,6 +1016,12 @@ public sealed class PlaceOrderHandler(
         // Read in the unit that inserts the order, so a holder can tell an order placed after an erasure from the
         // one the erasure was for (ADR-099), and under the lock (ADR-137), so an erasure is read here or erases it.
         await erasures.LockSubjectAsync(currentUser.Id, ct);
+
+        // Read under the lock every change to a cart takes, so it cannot move before this unit commits (ADR-349).
+        Cart? cart = command.CartVersion is null ? null : await carts.GetAsync(new CustomerId(currentUser.Id), ct);
+        if (command.CartVersion is { } version && cart?.IsAt(version, Lines(command.Items)) != true)
+            return Result.Failure<Guid>(OrderErrors.CartChanged(cart?.Version ?? 0, command.Items, cart?.Lines ?? []));
+
         DateTimeOffset placedAt = clock.GetUtcNow();
         IReadOnlyList<Guid> erasedUnder = await erasures.RequestsErasingAsync(currentUser.Id, placedAt, ct);
 
@@ -1030,6 +1040,7 @@ public sealed class PlaceOrderHandler(
             return Result.Failure<Guid>(OrderErrors.TotalChanged(order.Total, order.AuthorisationAmount));
 
         orders.Add(order);
+        cart?.Empty(placedAt);
 
         return Result.Success(order.Id.Value);
     }
@@ -1065,6 +1076,11 @@ keeps
 ([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)).
 If a handler grows past about forty lines, logic has usually leaked out of
 the aggregate.
+
+The cart is loaded and emptied beside the order, and the transaction's one
+aggregate is still the order: `Cart` is no aggregate root, so that an order can
+end the cart it was placed from in the unit that inserts it
+([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)).
 
 `ICurrentUser` ([§11.4](11-identity-authorization.md)) is the only source of
 the subject on this path. A command that reaches here is HTTP-borne — nothing

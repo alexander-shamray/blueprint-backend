@@ -5,7 +5,8 @@ using Ordering.Domain.Orders;
 
 namespace Ordering.Application.Orders.Pricing;
 
-/// <summary>The one computation of an order's figures, behind the quote and <c>PlaceOrder</c> (ADR-345).</summary>
+/// <summary>The one computation of an order's figures, behind the quote, <c>PlaceOrder</c> and the cart (ADR-345).
+/// </summary>
 public sealed class OrderPricer(
     IProductPriceReader prices,
     IPricingStep pricing,
@@ -28,17 +29,44 @@ public sealed class OrderPricer(
         ProductId[] offStep =
         [
             .. content.Items
-                .Where(i => i.Quantity % priceList[new ProductId(i.ProductId)].QuantityStep != 0)
+                .Where(i => priceList[new ProductId(i.ProductId)].IsOffStep(i.Quantity))
                 .Select(i => new ProductId(i.ProductId))
                 .Distinct()
         ];
         if (offStep.Length > 0)
             return Result.Failure<PricedOrder>(OrderErrors.QuantitiesOffStep(offStep));
 
-        // One line a product, as Order.AddLine keeps them, so what is judged below is the amounts stored.
+        PricedGoods goods = Goods(content.Items, content.Currency, priceList);
+
+        ProductId[] costless =
+            [.. goods.Lines.Where(l => priceList[l.Product].CostsNothingAt(l.Quantity)).Select(l => l.Product)];
+        if (costless.Length > 0)
+            return Result.Failure<PricedOrder>(OrderErrors.QuantitiesBelowMinorUnit(costless));
+
+        AddressDto address = content.ShippingAddress;
+        return await PriceAsync(
+            goods,
+            new PricingDestination(
+                address.PostalCode,
+                address.City,
+                address.Country.ToUpperInvariant(),
+                address.Latitude,
+                address.Longitude),
+            content.Codes ?? [],
+            content.Tip,
+            ct);
+    }
+
+    /// <summary>What these come to at these prices, each of which the caller has judged an order could take.</summary>
+    public PricedGoods Goods(
+        IReadOnlyList<PlaceOrderItem> content,
+        string currency,
+        IReadOnlyDictionary<ProductId, PricedProduct> priceList)
+    {
+        // One line a product, as Order.AddLine keeps them, so what is judged is the amounts stored.
         PricingLine[] lines =
         [
-            .. content.Items
+            .. content
                 .GroupBy(i => new ProductId(i.ProductId))
                 .Select(g =>
                 {
@@ -48,46 +76,9 @@ public sealed class OrderPricer(
                 })
         ];
 
-        // A priced fraction that rounds to nothing would be sold for nothing; a free product stays free (ADR-311).
-        ProductId[] costless =
-            [.. lines.Where(l => priceList[l.Product].UnitPrice.Amount > 0 && l.Amount.Amount == 0)
-                .Select(l => l.Product)];
-        if (costless.Length > 0)
-            return Result.Failure<PricedOrder>(OrderErrors.QuantitiesBelowMinorUnit(costless));
-
-        Money subtotal = lines.Aggregate(Money.Zero(content.Currency), (sum, line) => sum + line.Amount);
-        AddressDto address = content.ShippingAddress;
-        Result<PricingAnswer> answer = await pricing.QuoteAsync(
-            new PricingRequest(
-                currentUser.TryGetId(out Guid customer) ? new CustomerId(customer) : null,
-                lines,
-                subtotal,
-                new PricingDestination(
-                    address.PostalCode,
-                    address.City,
-                    address.Country.ToUpperInvariant(),
-                    address.Latitude,
-                    address.Longitude),
-                [.. (content.Codes ?? []).Distinct(StringComparer.Ordinal)]),
-            ct);
-        if (answer.IsFailure)
-            return Result.Failure<PricedOrder>(answer.Error);
-
-        List<ChargeItem> charges =
-            [.. answer.Value.Charges.Select(c => new ChargeItem(c.Kind, c.Amount, tax.RateFor(c.TaxCategory)))];
-        // The customer's own amount, so never the pricing step's to answer (ADR-339).
-        if (content.Tip is > 0m and var tip)
-        {
-            charges.Add(
-                new ChargeItem(
-                    ChargeKind.Tip,
-                    Money.Of(tip, content.Currency),
-                    tax.RateFor(options.TipTaxCategory)));
-        }
-
         OrderItem[] items =
         [
-            .. content.Items.Select(i =>
+            .. content.Select(i =>
             {
                 var id = new ProductId(i.ProductId);
                 PricedProduct priced = priceList[id];
@@ -102,7 +93,49 @@ public sealed class OrderPricer(
             })
         ];
 
-        return Result.Success(
-            new PricedOrder(items, charges, answer.Value.Discounts, content.Currency, tax.PricesIncludeTax));
+        return new PricedGoods(
+            items,
+            lines,
+            lines.Aggregate(Money.Zero(currency), (sum, line) => sum + line.Amount));
     }
+
+    /// <summary>The goods with what the pricing step puts beside them, or why it answers nothing.</summary>
+    public async Task<Result<PricedOrder>> PriceAsync(
+        PricedGoods goods,
+        PricingDestination? destination,
+        IReadOnlyList<string> codes,
+        decimal? tip,
+        CancellationToken ct)
+    {
+        string currency = goods.Subtotal.Currency;
+        Result<PricingAnswer> answer = await pricing.QuoteAsync(
+            new PricingRequest(
+                currentUser.TryGetId(out Guid customer) ? new CustomerId(customer) : null,
+                goods.Lines,
+                goods.Subtotal,
+                destination,
+                [.. codes.Distinct(StringComparer.Ordinal)]),
+            ct);
+        if (answer.IsFailure)
+            return Result.Failure<PricedOrder>(answer.Error);
+
+        List<ChargeItem> charges =
+            [.. answer.Value.Charges.Select(c => new ChargeItem(c.Kind, c.Amount, tax.RateFor(c.TaxCategory)))];
+        // The customer's own amount, so never the pricing step's to answer (ADR-339).
+        if (tip is > 0m and var given)
+        {
+            charges.Add(
+                new ChargeItem(
+                    ChargeKind.Tip,
+                    Money.Of(given, currency),
+                    tax.RateFor(options.TipTaxCategory)));
+        }
+
+        return Result.Success(
+            new PricedOrder(goods.Items, charges, answer.Value.Discounts, currency, tax.PricesIncludeTax));
+    }
+
+    /// <summary>The goods with nothing beside them, for a cart the pricing step priced nothing of (ADR-349).</summary>
+    public PricedOrder Alone(PricedGoods goods) =>
+        new(goods.Items, [], [], goods.Subtotal.Currency, tax.PricesIncludeTax);
 }

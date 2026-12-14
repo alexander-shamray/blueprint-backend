@@ -42,6 +42,11 @@ between a request's commit and the insert's read now holds: the order is
 stamped when the erasure committed before the placement took the lock, and
 is erased by it otherwise.
 
+**Amended by [ADR-349](ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)**:
+a change of the customer's cart takes the same lock, so it too waits for that
+customer's placements and erasures, and they for it, and is refused as they
+are.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

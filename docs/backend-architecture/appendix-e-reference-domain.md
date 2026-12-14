@@ -210,7 +210,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
 | **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderAmended`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -458,6 +458,8 @@ line fails `ValidateOnBuild` rather than failing silently.
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3
         services.AddScoped<IOrderRepository, OrderRepository>();             // §5.6
+        services.AddScoped<ICartRepository, CartRepository>();               // ADR-349
+        services.AddScoped<ICartReader, SqlCartReader>();                    // §6.5
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
         services.AddScoped<IOrderPersonalDataStore, SqlOrderPersonalDataStore>();               // §11.7
         services.AddScoped<IErasureReporter, ErasureReporter>();                                // ADR-094
@@ -552,6 +554,16 @@ line fails `ValidateOnBuild` rather than failing silently.
             .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderAmendmentOptions>>().Value);
 
+        // How long a cart nobody changes is kept (ADR-349).
+        services
+            .AddOptions<CartOptions>()
+            .Bind(configuration.GetSection(CartOptions.SectionName))
+            .Validate(
+                o => o.AbandonedAfter > TimeSpan.Zero,
+                $"{CartOptions.SectionName}:{nameof(CartOptions.AbandonedAfter)} must be above zero, or no cart " +
+                "would outlast the pass that reads it.")
+            .ValidateOnStart();
+
         // ADR-337's table of tax rates, none unless set, handed over the same way.
         services
             .AddOptions<OrderingJurisdictionOptions>()
@@ -580,6 +592,9 @@ line fails `ValidateOnBuild` rather than failing silently.
         // §9.4's poll loop. The generic overload records the ImplementationType §12.4's fixture removes it by.
         // After the bus, since hosted services stop in reverse and the dispatcher drains into a live transport.
         services.AddHostedService<OutboxDispatcher>();
+
+        // The carts nobody returned to (ADR-349).
+        services.AddHostedService<AbandonedCartService>();
 
         // §9.4's, §9.5's and §8.5's retention. Last, so first stopped: an interrupted purge loses nothing.
         services.AddHostedService<RetentionPurgeService>();
@@ -683,6 +698,7 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
         app.MapOpenApi();
 
         app.MapOrderEndpoints();          // §11.4 — the group fails closed
+        app.MapCartEndpoints();           // ADR-349
         app.MapPackingEndpoints();        // ADR-330, behind orders:fulfil
 
         // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class, and
@@ -872,6 +888,7 @@ Under `ask` the product is put to the customer before it goes on
 `QuoteOrderQuery`, in `Ordering.Application/Orders/QuoteOrder/`, answers
 `POST /v1/orders/quote` with the breakdown of the order that content would
 place. `OrderPricer`, in `Ordering.Application/Orders/Pricing/`, computes both,
+and what a cart comes to,
 and `BuiltInPricing` beside it is the pricing step: a flat delivery charge for
 each currency, and every code refused as `order.code_unknown`. Where
 `Ordering:Pricing:Mode` is `External`, `HttpPricingStep`, in
@@ -884,6 +901,10 @@ as `order.code_unknown` where that reason is `unknown`, and answers
 An order that costs more than its `quotedTotal`, or may come to more than its
 `quotedUpperBound`, is refused as `order.total_changed`
 ([ADR-345](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md)).
+One that names a `cartVersion` the cart is no longer at, or items the cart does
+not hold, is refused as `order.cart_changed`, and one placed from its cart
+empties it ([E.6.17](#e617-the-cart),
+[ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)).
 
 Prices are Catalog's. `IProductPriceReader` is implemented by
 `ProjectedPriceReader`, in `Ordering.Infrastructure/Persistence/`, over
@@ -906,8 +927,8 @@ own.
 ### E.4.4 The queries of Ordering and Catalog
 
 Ordering's queries in `src/` are `QuoteOrderQuery`
-([E.4.3](#e43-placeorder-and-where-its-prices-come-from)),
-`GetDeliveryAddressQuery`, `GetSagaStateQuery`,
+([E.4.3](#e43-placeorder-and-where-its-prices-come-from)), `GetCartQuery`
+([E.6.17](#e617-the-cart)), `GetDeliveryAddressQuery`, `GetSagaStateQuery`,
 `GetOrdersQuery`, the staff order list
 ([E.6.15](#e615-the-staff-order-list)), and `GetPackingQueueQuery` and
 `GetPackingOrderQuery`, which read `ordering.Orders` itself because a claim
@@ -1213,7 +1234,7 @@ one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 | Contact | Notifications' worker | Keycloak's admin API | `Notifications.Infrastructure/Contacts/ContactHop.cs` |
 | Payment provider, one hop per channel ([ADR-234](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)) | Payments' consumers | the channel's provider, over [the neutral protocol](../protocols/README.md) | `Payments.Infrastructure/Provider/ProviderHop.cs`; a channel collected on delivery has no hop (ADR-271) |
 | Carrier ([ADR-275](adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)) | Shipping's worker | the carrier, over [the neutral protocol](../protocols/README.md) | `Shipping.Infrastructure/Carrier/CarrierHop.cs` |
-| Pricing service, where a deployment names one ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)) | Ordering, on the request of a quote or an order | the pricing service, over [the neutral protocol](../protocols/README.md) | `Ordering.Infrastructure/Pricing/ExternalPricingHop.cs` |
+| Pricing service, where a deployment names one ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)) | Ordering, on the request of a quote, an order or a cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) | the pricing service, over [the neutral protocol](../protocols/README.md) | `Ordering.Infrastructure/Pricing/ExternalPricingHop.cs` |
 | Mail relay | Notifications' worker | the relay | `Notifications.Infrastructure/Mail/MailHop.cs` |
 | SMS provider ([ADR-270](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)) | Notifications' worker | the provider, over [the neutral protocol](../protocols/README.md), and a second to fall back to on the same figures ([ADR-296](adr/ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)) | `Notifications.Infrastructure/Sms/SmsHop.cs` |
 | SMS provider, for a sign-in code ([ADR-303](adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)) | Keycloak's telephone sign-in, on the page's request | the provider, over [the neutral protocol](../protocols/README.md), and never a second | `deploy/keycloak/phone-sign-in/src/main/java/blueprint/phonesignin/SmsSender.java`, sized by the `sms-timeout` provider option |
@@ -1332,6 +1353,7 @@ routes, by cluster and policy:
 | `catalog-write` | `catalog` | `authenticated` | `POST` and `PUT` on the same path |
 | `catalog-own` | `catalog` | `authenticated` | `GET /api/v1/catalog/products/mine/{**catch-all}` |
 | `ordering` | `ordering` | `authenticated` | `/api/v1/orders/{**catch-all}` |
+| `ordering-cart` | `ordering` | `authenticated` | `/api/v1/cart/{**catch-all}` |
 | `ordering-packing` | `ordering` | `orders:fulfil` | `/api/v1/packing/{**catch-all}` |
 | `inventory-admin` | `inventory` | `inventory:admin` | `/api/v1/inventory/{**catch-all}` |
 | `payments-admin` | `payments` | `payments:admin` | `GET /api/v1/payments/{**catch-all}` |
@@ -1414,8 +1436,9 @@ its description is worded to be true of both.
 `PersonalDataErasureRepository.LockSubjectAsync`, answered 503 with
 `Retry-After` and `code` `order.customer_busy` by
 `CustomerLockNotTakenExceptionHandler`. The lock is the customer's, taken by
-a placement and an erasure alike
-([ADR-137](adr/ADR-137-a-placement-and-an-erasure-for-one-customer-take-one-application-lock-and-run-one-after-the-other-1191-amending-adr-099.md)).
+a placement, a change of the cart and an erasure alike
+([ADR-137](adr/ADR-137-a-placement-and-an-erasure-for-one-customer-take-one-application-lock-and-run-one-after-the-other-1191-amending-adr-099.md),
+[ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)).
 They are the only two services that take such a lock.
 
 ### E.6.3 Notice mail correlation
@@ -1549,7 +1572,7 @@ this case, and this table is the owner of what each edge of it erases:
 
 | Holder | Erases | Reports as |
 |---|---|---|
-| Ordering | `Orders.CustomerId` anonymised, address purged, `OrderSummaries.CustomerId` cleared, bar an order placed under the request, under the customer's lock a placement also takes (ADR-099, ADR-137) | `ordering` |
+| Ordering | `Orders.CustomerId` anonymised, address purged, `OrderSummaries.CustomerId` cleared, bar an order placed under the request, and the `Carts` row deleted whenever it was made (ADR-349), under the customer's lock a placement also takes (ADR-099, ADR-137) | `ordering` |
 | Notifications | ended `NotificationLog` and `PushDeliveries` rows anonymised, contacts, waiting notices, pending deliveries and `OrderRecords` deleted, device rows cleared to their installation id and sequence ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md)) and their key's hash ([ADR-225](adr/ADR-225-a-device-registration-moves-its-row-only-under-the-installations-key-2166-item-6.md)), keeping the last-seen time the retention pass deletes them by ([ADR-118](adr/ADR-118-notifications-gains-an-api-host-for-device-registration-and-preferences-and-the-push-adapters-stay-in-the-worker-474.md)), consent journal entries anonymised, keeping their topic, channel, opt-in, times, client and chain as the evidence that the sends before the erasure were lawful ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)), bar an order placed under the request with its notices and deliveries, and a device row or entry written under it (ADR-099, ADR-138) | `notifications` |
 | Shipping | `DeliveryAddresses` rows deleted (ADR-052), `Shipments.ErasedUnder` emptied (ADR-103), bar an order placed under the request ([ADR-140](adr/ADR-140-shippings-erasure-keeps-an-order-placed-under-its-request-1275-amending-adr-052.md)) | `shipping` |
 | Payments | `PaymentOrders.CustomerId` anonymised and `PaymentOrders.ErasedUnder` emptied, bar an order placed under the request ([ADR-141](adr/ADR-141-payments-keeps-the-erasure-requests-an-order-was-placed-under-and-its-erasure-spares-that-order-1322-amending-adr-092.md)) | `payments` |
@@ -2327,6 +2350,77 @@ Two claims, or an amendment and a cancellation, made at once are settled by the
 order's row version, and a withdrawal and the customer's answer by the
 proposal's state; the later is §10.5's 409.
 
+### E.6.17 The cart
+
+[ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)
+decides that Ordering keeps a signed-in customer's cart, what its version means
+and what an order does with it. What follows is the wire contract.
+
+| | Path |
+|---|---|
+| Client calls | `/api/v1/cart` |
+| Gateway matches | `/api/v1/cart/{**catch-all}` |
+| Service receives | `/v1/cart` |
+
+The gateway asks for a signed-in caller, and every endpoint, the read included,
+for `orders:write`. The cart is the principal's, and no request names another's.
+
+| Request | Does |
+|---|---|
+| `GET /` | Answers the cart as it stands |
+| `PUT /lines/{productId}` | Puts the product at `quantity`, whatever it was at, and the cart in `currency` |
+| `DELETE /lines/{productId}` | Takes the product out |
+| `PUT /terms` | Replaces `currency`, `codes` and `destination` whole; codes or a destination left out are cleared |
+| `DELETE /` | Empties the cart |
+
+**Every one answers 200 with the whole cart**, a customer who has none included.
+Each change sets what it names, so one whose reply was lost is sent again, and a
+repeat moves no version. The answer holds:
+
+| Field | Holds |
+|---|---|
+| `version` | What `PlaceOrder` takes back as `cartVersion`; zero for a customer who has no cart |
+| `currency` | What the prices are in, or `null` for a customer who has no cart |
+| `lines` | In the order they were added, each `productId`, `quantity`, `availability`, `productName`, `unit`, `quantityStep` and `unitPrice` |
+| `codes`, `destination` | As they were set; `destination` is `postalCode`, `city` and `country`, or `null` |
+| `quote` | What the available lines would come to as an order, in the shape `POST /v1/orders/quote` answers with, or `null` where no line is available |
+| `problem` | `null`, or the `code` and `detail` of what kept the available lines from being priced as an order |
+
+`availability` is one of four codes, and `quote` counts only the first:
+
+| `availability` | Means |
+|---|---|
+| `available` | An order would take the line. It says nothing of stock, which Inventory answers once the order is placed |
+| `unavailable` | No price in the cart's currency, withdrawn, or suspended; the line's last four fields are `null` |
+| `quantity_off_step` | Not a multiple of the product's step |
+| `quantity_below_minor_unit` | Too small a quantity to cost anything |
+
+**Where `problem` is set, `quote` is the goods alone**, with no charge and no
+discount, so a client that shows it says that delivery is still to be added.
+`order.total_beyond_ceiling` is the exception, whose `quote` is `null`: what the
+customer would pay is more than an order may come to. The codes are the order's
+own: `order.code_unknown`, `order.code_refused`,
+`order.delivery_unpriced`, `order.destination_needed`, where a pricing service
+needs a destination the cart has not got, `order.pricing_unavailable` and
+`order.total_beyond_ceiling`.
+
+A change outside an order's own bounds is [§10.5](10-api-gateway.md)'s
+validation 400. A product past `OrderLimits.MaxLines` is a 422 with the code
+`cart.full`. A change that waits too long for the customer's lock is
+[E.6.2](#e62-error-catalogue-and-refusals)'s 503.
+
+**An order is placed from a cart by sending `cartVersion` with the cart's own
+items.** The order request is otherwise unchanged and says everything itself,
+so the codes, the address and the currency are the request's and not the
+cart's. Placed, it leaves the cart empty. Where the cart has moved, or the items
+are not its own, the answer is a 422 with the code `order.cart_changed`, whose
+`detail` gives the version the cart is at and each product added, removed or at
+another quantity. The client reads the cart again, shows it, and asks once more.
+
+**A cart is deleted** once nobody has changed it for
+`Ordering:Cart:AbandonedAfter`, and by the customer's erasure
+([E.6.9](#e69-personal-data-erasure)).
+
 ## E.7 §12: the test strategy
 
 This section holds what [§12](12-test-strategy.md) no longer states: which
@@ -2942,7 +3036,8 @@ language set and the time zone, `Ordering:Jurisdiction` holds the table of tax
 rates, `Ordering:Pricing` what delivery costs, how a tip is taxed and who prices
 what stands beside the goods,
 `Ordering:Fulfilment` the packing step and its claim,
-`Ordering:Amendment` the consent window and `Saga` §9.6's waits, and
+`Ordering:Amendment` the consent window, `Ordering:Cart` how long an abandoned
+cart is kept and `Saga` §9.6's waits, and
 `Fulfilment` (Shipping) and `Delivery` (Notifications) each hold the give-up age
 of
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md).
@@ -2992,6 +3087,7 @@ a required one.
 | `Ordering__Fulfilment__PackingStep` | Config | no chart renders it | — **Ordering only**; whether a confirmed order waits in `Confirmed` for `MarkOrderPacked`, off by default in `OrderFulfilmentOptions` ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)) |
 | `Ordering__Fulfilment__ClaimTimeout` | Config | no chart renders it | — **Ordering only**; how long a packer's claim lasts ([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)), defaulting in `OrderFulfilmentOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__Amendment__ConsentTimeout` | Config | no chart renders it | — **Ordering only**; how long a customer has to answer a proposed amendment ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)), defaulting in `OrderAmendmentOptions`, and the host refuses to start on one that is not above zero |
+| `Ordering__Cart__AbandonedAfter` | Config | no chart renders it | — **Ordering only**; how long a cart is kept after its last change ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)), defaulting in `CartOptions`, and the host refuses to start on one that is not above zero |
 | `Saga__StockTimeoutDelay`, `__PaymentTimeoutDelay`, `__ConfirmationTimeoutDelay`, `__ReleaseTimeoutDelay`, `__DespatchTimeoutDelay` | Config | no chart renders it | — **Ordering only**; §9.6's waits, defaulting in `OrderFulfilmentTimeouts`, and the host refuses to start on one outside its bounds ([ADR-128](adr/ADR-128-the-sagas-five-timeout-delays-are-options-bound-from-configuration-1072.md)) |
 | `CarrierPacing__*` | Config | no chart renders it | — **Shipping's worker only**; the pace of the loops that wait on the carrier, defaulting in `CarrierPacingOptions` and set by the stress run's override alone, and the host refuses to start on a lease a pass can outlive ([ADR-157](adr/ADR-157-the-gateways-budgets-and-the-workers-third-party-pacing-are-options-only-a-stress-override-raises-1488.md)) |
 | `SendPacing__*` | Config | no chart renders it | — **Notifications' worker only**; the pace of the send, push and SMS status loops, defaulting in `SendPacingOptions`, on the terms of the row above |

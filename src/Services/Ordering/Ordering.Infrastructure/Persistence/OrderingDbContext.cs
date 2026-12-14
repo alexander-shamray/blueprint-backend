@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Ordering.Application;
+using Ordering.Domain.Carts;
 using Ordering.Domain.Orders;
 using SagaInboxState = MassTransit.EntityFrameworkCoreIntegration.InboxState;
 using SagaOutboxMessage = MassTransit.EntityFrameworkCoreIntegration.OutboxMessage;
@@ -19,6 +20,9 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
 {
     /// <summary>§5.4's aggregate root; <c>OrderLine</c> is reached through it, so it has no set of its own.</summary>
     public DbSet<Order> Orders => Set<Order>();
+
+    /// <summary>The customers' carts, on this context so an order empties one as it commits (ADR-349).</summary>
+    public DbSet<Cart> Carts => Set<Cart>();
 
     /// <summary>§9.4's outbox, on this context so the row enlists in the aggregate's transaction.</summary>
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();

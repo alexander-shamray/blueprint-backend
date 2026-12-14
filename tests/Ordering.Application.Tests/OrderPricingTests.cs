@@ -6,6 +6,7 @@ using Ordering.Application.Orders.PlaceOrder;
 using Ordering.Application.Orders.Pricing;
 using Ordering.Application.Orders.QuoteOrder;
 using Ordering.Application.Privacy;
+using Ordering.Domain.Carts;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Shouldly;
@@ -256,6 +257,7 @@ public class OrderPricingTests
             _orders,
             new PricedOrderContext(),
             new NobodyErased(),
+            new NoCarts(),
             Customer,
             TimeProvider.System);
 
@@ -290,7 +292,8 @@ public class OrderPricingTests
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         PricedOrderContext pricing = new();
-        PlaceOrderHandler handler = new(_orders, pricing, new NobodyErased(), Customer, TimeProvider.System);
+        PlaceOrderHandler handler =
+            new(_orders, pricing, new NobodyErased(), new NoCarts(), Customer, TimeProvider.System);
 
         return new PlaceOrderPricing(Pricer(), pricing, new NoMarkers(), new IdempotencyContext())
             .HandleAsync(command, () => handler.HandleAsync(command, ct), ct);
@@ -325,6 +328,14 @@ public class OrderPricingTests
         public Task<Order?> GetAsync(OrderId id, CancellationToken ct) => throw new NotSupportedException();
 
         public void Add(Order order) => Added.Add(order);
+    }
+
+    /// <summary>No order here names a cart, so none may be asked for.</summary>
+    private sealed class NoCarts : ICartRepository
+    {
+        public Task<Cart?> GetAsync(CustomerId customer, CancellationToken ct) => throw new NotSupportedException();
+
+        public void Add(Cart cart) => throw new NotSupportedException();
     }
 
     private sealed class NobodyErased : IPersonalDataErasureRepository

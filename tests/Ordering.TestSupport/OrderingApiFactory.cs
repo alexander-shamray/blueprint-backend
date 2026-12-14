@@ -4,6 +4,7 @@ using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Redis;
 using Common.Web;
+using Ordering.Infrastructure.Carts;
 using Ordering.Infrastructure.Messaging;
 using Ordering.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication;
@@ -78,6 +79,12 @@ public class OrderingApiFactory(
                 services.Remove(inboxCleanup);
 
                 services.AddSingleton<SagaInboxCleanupService>();
+
+                // ADR-349's deletion of abandoned carts, on the same terms, so a test that ages one drives the pass.
+                services.Remove(services.Single(d =>
+                    d.ServiceType == typeof(IHostedService) &&
+                    d.ImplementationType == typeof(AbandonedCartService)));
+                services.AddSingleton<AbandonedCartService>();
 
                 // §9.4: added to rather than replaced, so a test cannot stage a type the real host would refuse.
                 services

@@ -40,13 +40,18 @@ internal sealed class SqlOrderPersonalDataStore(OrderingDbContext db) : IOrderPe
                     AND u.value = @RequestId);
         """;
 
+    private const string DeleteCartSql = "DELETE FROM ordering.Carts WHERE CustomerId = @SubjectId;";
+
     public Task<int> AnonymiseOrdersAsync(Guid subjectId, Guid requestId, CancellationToken ct) =>
         ExecuteAsync(AnonymiseOrdersSql, subjectId, requestId, ct);
 
     public Task<int> AnonymiseSummariesAsync(Guid subjectId, Guid requestId, CancellationToken ct) =>
         ExecuteAsync(AnonymiseSummariesSql, subjectId, requestId, ct);
 
-    private async Task<int> ExecuteAsync(string sql, Guid subjectId, Guid requestId, CancellationToken ct)
+    public Task<int> DeleteCartAsync(Guid subjectId, CancellationToken ct) =>
+        ExecuteAsync(DeleteCartSql, subjectId, null, ct);
+
+    private async Task<int> ExecuteAsync(string sql, Guid subjectId, Guid? requestId, CancellationToken ct)
     {
         IDbContextTransaction? current = db.Database.CurrentTransaction;
 
@@ -62,7 +67,7 @@ internal sealed class SqlOrderPersonalDataStore(OrderingDbContext db) : IOrderPe
         return await connection.ExecuteAsync(
             new CommandDefinition(
                 sql,
-                new { SubjectId = subjectId, RequestId = requestId.ToString() },
+                new { SubjectId = subjectId, RequestId = requestId?.ToString() },
                 current.GetDbTransaction(),
                 cancellationToken: ct));
     }

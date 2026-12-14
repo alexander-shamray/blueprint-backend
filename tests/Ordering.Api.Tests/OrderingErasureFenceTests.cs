@@ -15,6 +15,7 @@ using Ordering.Application.Privacy.ErasePersonalData;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Domain.Orders.Events;
+using Ordering.Infrastructure.Carts;
 using Ordering.Infrastructure.Persistence;
 using Ordering.Infrastructure.Projections;
 using Ordering.TestSupport;
@@ -212,6 +213,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
                         new OrderRepository(db),
                         pricing,
                         new PersonalDataErasureRepository(db),
+                        new CartRepository(db),
                         new Caller(),
                         TimeProvider.System)
                     .HandleAsync(command, token),

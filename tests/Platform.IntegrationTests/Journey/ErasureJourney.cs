@@ -31,6 +31,7 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
     private static readonly string[] HoldersOfACustomer =
     [
         "Ordering.ordering.Orders",
+        "Ordering.ordering.Carts",
         "Payments.payments.PaymentOrders",
         "Shipping.shipping.DeliveryAddresses",
         "Notifications.notifications.ContactRecords",
@@ -61,6 +62,8 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
                     order.Customer),
             Deadlines.Journey,
             "the order delivered, its four notices sent and the buyer's list showing it delivered");
+
+        await FillCartAsync(order.Customer, product);
 
         string[] needles = [order.Customer.ToString("D"), order.Customer.ToString("N")];
 
@@ -135,6 +138,17 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
                 AND Counted = 1
             """,
             request)).ShouldBe(["bff", "notifications", "ordering", "payments", "shipping"], ignoreOrder: true);
+    }
+
+    /// <summary>The customer starting on a next order they never place.</summary>
+    private async Task FillCartAsync(Guid customer, Guid product)
+    {
+        using HttpClient ordering = JourneyWorld.ClientFor(world.OrderingHost, customer, "orders:write");
+
+        (await ordering.PutAsJsonAsync(
+            $"/v1/cart/lines/{product}",
+            new { quantity = 1, currency = world.Jurisdiction.Currency },
+            TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
     }
 
     /// <summary>A staff principal raising the request through Privacy's own route (§11.7).</summary>

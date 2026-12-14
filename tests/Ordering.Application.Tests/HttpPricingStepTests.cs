@@ -223,6 +223,15 @@ public sealed class HttpPricingStepTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cart_with_no_destination_yet_is_refused_without_asking()
+    {
+        Result<PricingAnswer> answer = await QuoteAsync(Request() with { Destination = null });
+
+        answer.Error.ShouldBe(OrderErrors.DestinationNeeded);
+        _server.LogEntries.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Goods_no_order_could_hold_are_refused_without_asking()
     {
         Result<PricingAnswer> answer = await QuoteAsync(

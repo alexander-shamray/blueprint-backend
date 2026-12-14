@@ -14,4 +14,8 @@ public interface IOrderPersonalDataStore
     /// delete would reset.
     /// </summary>
     Task<int> AnonymiseSummariesAsync(Guid subjectId, Guid requestId, CancellationToken ct);
+
+    /// <summary>Deletes the subject's cart, which is no record of anything, one made since the request included
+    /// (ADR-349).</summary>
+    Task<int> DeleteCartAsync(Guid subjectId, CancellationToken ct);
 }

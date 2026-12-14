@@ -1,6 +1,7 @@
 using System.Reflection;
 using Common.TestSupport;
 using Ordering.Application.Orders;
+using Ordering.Infrastructure.Carts;
 using Shouldly;
 using Xunit;
 
@@ -10,7 +11,12 @@ namespace Ordering.Api.Tests;
 public class RetentionMapTests
 {
     private static readonly Type[] Declared =
-        [.. RetentionMapRule.BuildingBlocks, typeof(OrderFulfilmentOptions), typeof(OrderAmendmentOptions)];
+    [
+        .. RetentionMapRule.BuildingBlocks,
+        typeof(OrderFulfilmentOptions),
+        typeof(OrderAmendmentOptions),
+        typeof(CartOptions)
+    ];
 
     private static readonly Assembly Host = typeof(RetentionMapTests).Assembly;
 

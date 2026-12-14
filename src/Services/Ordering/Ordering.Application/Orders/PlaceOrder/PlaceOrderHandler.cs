@@ -1,6 +1,7 @@
 using Common.Application;
 using Ordering.Application.Orders.Pricing;
 using Ordering.Application.Privacy;
+using Ordering.Domain.Carts;
 using Ordering.Domain.Orders;
 
 namespace Ordering.Application.Orders.PlaceOrder;
@@ -11,6 +12,7 @@ public sealed class PlaceOrderHandler(
     IOrderRepository orders,
     PricedOrderContext pricing,
     IPersonalDataErasureRepository erasures,
+    ICartRepository carts,
     ICurrentUser currentUser,
     TimeProvider clock)
     : ICommandHandler<PlaceOrderCommand, Result<Guid>>
@@ -29,6 +31,12 @@ public sealed class PlaceOrderHandler(
         // Read in the unit that inserts the order, so a holder can tell an order placed after an erasure from the
         // one the erasure was for (ADR-099), and under the lock (ADR-137), so an erasure is read here or erases it.
         await erasures.LockSubjectAsync(currentUser.Id, ct);
+
+        // Read under the lock every change to a cart takes, so it cannot move before this unit commits (ADR-349).
+        Cart? cart = command.CartVersion is null ? null : await carts.GetAsync(new CustomerId(currentUser.Id), ct);
+        if (command.CartVersion is { } version && cart?.IsAt(version, Lines(command.Items)) != true)
+            return Result.Failure<Guid>(OrderErrors.CartChanged(cart?.Version ?? 0, command.Items, cart?.Lines ?? []));
+
         DateTimeOffset placedAt = clock.GetUtcNow();
         IReadOnlyList<Guid> erasedUnder = await erasures.RequestsErasingAsync(currentUser.Id, placedAt, ct);
 
@@ -47,8 +55,15 @@ public sealed class PlaceOrderHandler(
             return Result.Failure<Guid>(OrderErrors.TotalChanged(order.Total, order.AuthorisationAmount));
 
         orders.Add(order);
+        cart?.Empty(placedAt);
 
         // No metric here: a count inside the transaction is repeated by a replay; the projection records it (§13.3).
         return Result.Success(order.Id.Value);
     }
+
+    /// <summary>One a product, as the cart and the order both keep them.</summary>
+    private static IEnumerable<CartLine> Lines(IReadOnlyList<PlaceOrderItem> items) =>
+        items
+            .GroupBy(i => i.ProductId)
+            .Select(g => new CartLine(new ProductId(g.Key), g.Sum(i => i.Quantity)));
 }

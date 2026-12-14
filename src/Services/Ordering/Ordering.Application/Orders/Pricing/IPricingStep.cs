@@ -15,12 +15,13 @@ public interface IPricingStep
 /// <param name="Customer">Null for a caller whose subject is no GUID, who may quote and not place (§11.4).</param>
 /// <param name="Lines">One a product, as the order keeps them.</param>
 /// <param name="Subtotal">The goods as ordered, before any charge and any tax added to them.</param>
+/// <param name="Destination">Null for a cart nobody has said the destination of, which a step may refuse.</param>
 /// <param name="Codes">What the customer typed in, each once.</param>
 public sealed record PricingRequest(
     CustomerId? Customer,
     IReadOnlyList<PricingLine> Lines,
     Money Subtotal,
-    PricingDestination Destination,
+    PricingDestination? Destination,
     IReadOnlyList<string> Codes);
 
 public sealed record PricingLine(ProductId Product, decimal Quantity, string Unit, Money Amount);

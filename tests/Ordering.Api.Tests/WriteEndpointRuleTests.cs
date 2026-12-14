@@ -42,10 +42,14 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "CancelOrder",
                 "ClaimOrder",
                 "DeclineProposal",
+                "EmptyCart",
                 "MarkOrderPacked",
                 "PlaceOrder",
                 "QuoteOrder",
                 "ReleaseOrder",
+                "RemoveCartLine",
+                "SetCartLine",
+                "SetCartTerms",
                 "WithdrawProposal",
                 "gRPC - /ordering.delivery.v1.DeliveryAddresses/Get"
             ]);
