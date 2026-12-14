@@ -68,6 +68,12 @@ at most, and a table with a finer one is refused.
 charges and discounts have joined `OrderBreakdown`, a line's or a charge's tax
 is on its amount less its discount, and the order's tax is the charges' too.
 
+**Amended by
+[ADR-340](ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)**:
+Catalog publishes a product's category, Ordering counts the lines taxed at the
+default, and Ordering's chart renders the table, so the exception to §15.3's
+rule is over.
+
 
 ---
 
