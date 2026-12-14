@@ -1,4 +1,5 @@
 using Common.Application;
+using Ordering.Application.Orders.PlaceOrder;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 
@@ -8,6 +9,7 @@ namespace Ordering.Application.Orders.Pricing;
 public sealed class OrderPricer(
     IProductPriceReader prices,
     IPricingStep pricing,
+    ICurrentUser currentUser,
     TaxOptions tax,
     PricingOptions options)
 {
@@ -34,26 +36,40 @@ public sealed class OrderPricer(
             return Result.Failure<PricedOrder>(OrderErrors.QuantitiesOffStep(offStep));
 
         // One line a product, as Order.AddLine keeps them, so what is judged below is the amounts stored.
-        (ProductId Product, Money UnitPrice, Money Amount)[] lines =
+        PricingLine[] lines =
         [
             .. content.Items
                 .GroupBy(i => new ProductId(i.ProductId))
                 .Select(g =>
                 {
-                    Money unitPrice = priceList[g.Key].UnitPrice;
-                    return (g.Key, unitPrice, unitPrice * g.Sum(i => i.Quantity));
+                    PricedProduct priced = priceList[g.Key];
+                    decimal quantity = g.Sum(i => i.Quantity);
+                    return new PricingLine(g.Key, quantity, priced.Unit, priced.UnitPrice * quantity);
                 })
         ];
 
         // A priced fraction that rounds to nothing would be sold for nothing; a free product stays free (ADR-311).
         ProductId[] costless =
-            [.. lines.Where(l => l.UnitPrice.Amount > 0 && l.Amount.Amount == 0).Select(l => l.Product)];
+            [.. lines.Where(l => priceList[l.Product].UnitPrice.Amount > 0 && l.Amount.Amount == 0)
+                .Select(l => l.Product)];
         if (costless.Length > 0)
             return Result.Failure<PricedOrder>(OrderErrors.QuantitiesBelowMinorUnit(costless));
 
         Money subtotal = lines.Aggregate(Money.Zero(content.Currency), (sum, line) => sum + line.Amount);
-        Result<PricingAnswer> answer =
-            await pricing.QuoteAsync(new PricingRequest(subtotal, content.Codes ?? []), ct);
+        AddressDto address = content.ShippingAddress;
+        Result<PricingAnswer> answer = await pricing.QuoteAsync(
+            new PricingRequest(
+                currentUser.TryGetId(out Guid customer) ? new CustomerId(customer) : null,
+                lines,
+                subtotal,
+                new PricingDestination(
+                    address.PostalCode,
+                    address.City,
+                    address.Country.ToUpperInvariant(),
+                    address.Latitude,
+                    address.Longitude),
+                [.. (content.Codes ?? []).Distinct(StringComparer.Ordinal)]),
+            ct);
         if (answer.IsFailure)
             return Result.Failure<PricedOrder>(answer.Error);
 
@@ -86,6 +102,7 @@ public sealed class OrderPricer(
             })
         ];
 
-        return Result.Success(new PricedOrder(items, charges, content.Currency, tax.PricesIncludeTax));
+        return Result.Success(
+            new PricedOrder(items, charges, answer.Value.Discounts, content.Currency, tax.PricesIncludeTax));
     }
 }

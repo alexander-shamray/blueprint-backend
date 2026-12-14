@@ -25,6 +25,7 @@ public static class DependencyInjection
         // What an order costs, for the quote and the order alike, and the step its charges come from (ADR-345).
         services.AddScoped<OrderPricer>();
         services.AddSingleton<IPricingStep, BuiltInPricing>();
+        services.AddScoped<PricedOrderContext>();
 
         // The clock (§5.4) and the request histogram (§13.3), which LoggingBehavior injects.
         services.AddSingleton(TimeProvider.System);
@@ -37,6 +38,9 @@ public static class DependencyInjection
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(IdempotencyBehavior<,>));
+        // One command's own: outside the transaction, since it may wait on a third party, and inside the claim, so a
+        // replay asks nobody (ADR-347).
+        services.AddScoped<IPipelineBehavior<PlaceOrderCommand, Result<Guid>>, PlaceOrderPricing>();
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionBehavior<,>));
 
         // Scoped, as a command is; only open generics inject it, so a missing one fails the first command.

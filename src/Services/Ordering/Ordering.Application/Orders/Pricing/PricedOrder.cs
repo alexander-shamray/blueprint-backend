@@ -8,6 +8,7 @@ namespace Ordering.Application.Orders.Pricing;
 public sealed record PricedOrder(
     IReadOnlyList<OrderItem> Items,
     IReadOnlyList<ChargeItem> Charges,
+    IReadOnlyList<DiscountItem> Discounts,
     string Currency,
     bool PricesIncludeTax)
 {
@@ -28,7 +29,8 @@ public sealed record PricedOrder(
             now,
             substitution,
             PricesIncludeTax,
-            Charges);
+            Charges,
+            Discounts);
 
         // On the authorisation amount, the larger of the two and the one consumers record (ADR-315).
         return order.AuthorisationAmount.Amount >= OrderAmounts.Ceiling
