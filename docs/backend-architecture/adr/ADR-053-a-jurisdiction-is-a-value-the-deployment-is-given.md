@@ -204,6 +204,14 @@ which ends ADR-296's exception: Notifications' chart names the second SMS
 provider by the chart value `sms.fallback.baseUrl`, as rule 3 asks. This record
 is otherwise unchanged.
 
+**Amended by
+[ADR-337](ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)**,
+under which Ordering holds the tax model. Rule 1's list of what a jurisdiction
+varies gains a table of tax rates, which may be absent and then means no tax;
+one with an impossible rate, or no default, is refused at start. The first of
+the four things an adopter must bring is now that table's values: an order's
+lines and contracts carry a rate, an inclusive flag and a breakdown.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -60,6 +60,11 @@ which records the consent a message is sent under on each channel. The
 consent record an adopter must bring is the lawful basis for holding the
 data, which that record does not supply.
 
+**Amended by
+[ADR-337](ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)**:
+the tax model an adopter brings is the values of one configured table, and no
+longer a change to the order and its contracts.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

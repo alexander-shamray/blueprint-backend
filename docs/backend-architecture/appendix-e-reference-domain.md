@@ -544,6 +544,14 @@ line fails `ValidateOnBuild` rather than failing silently.
             .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderAmendmentOptions>>().Value);
 
+        // ADR-337's table of tax rates, none unless set, handed over the same way.
+        services
+            .AddOptions<OrderingJurisdictionOptions>()
+            .Bind(configuration.GetSection(OrderingJurisdictionOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<OrderingJurisdictionOptions>, OrderingJurisdictionValidator>();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderingJurisdictionOptions>>().Value.Tax);
+
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 
@@ -868,8 +876,9 @@ query of [§6.5](06-cqrs.md), `GetOrderSummariesQuery` with
 `Ordering.Application.Orders.GetOrderSummaries`, is specified and not built:
 the buyer's order history is the BFF's
 ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)).
-Its level 1 form sums a total from `ordering.OrderLines` because
-`ordering.Orders` has no `TotalAmount` column.
+Its level 1 form sums a total from `ordering.OrderLines`, tax included, because
+`ordering.Orders` has no `TotalAmount` column
+([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)).
 
 Catalog's `GetPrices` is the one enumerating query exempt from pagination; its
 ceiling is `GetPricesValidator.MaxProductIds`. Catalog's one-product read,
@@ -915,11 +924,11 @@ level.
 | Table | Fed by | Read by |
 |---|---|---|
 | `ordering.OrderSummaries` | The lifecycle events above, on the local lane | `GetOrdersHandler`, the staff order list; and the escalated history query, which replaces the level 1 one |
-| `ordering.Products` | Catalog's `ProductPublished` and `ProductRenamed`, from the broker | `GetPackingOrderHandler`, which shows a product it has no row for with no name, and `FindPackingProductsHandler`, which does not find one; and the same query, to resolve the ids a summary stores |
+| `ordering.Products` | Catalog's `ProductPublished` and `ProductRenamed`, from the broker | `IProductPriceReader`, for the name an order line keeps; `GetPackingOrderHandler`, which shows a product it has no row for with no name, and `FindPackingProductsHandler`, which does not find one; and the same query, to resolve the ids a summary stores |
 | `ordering.ProductPrices` | Catalog's `PriceChanged`, `ProductPublished` and `ProductDiscontinued` | `IProductPriceReader`, on the write path, and `FindPackingProductsHandler` |
 | `ordering.ProductWithdrawals` | Catalog's `ProductDiscontinued` | The price upsert, which consults it and nothing else reads |
 | `ordering.ProductSuspensions` | Catalog's `ProductSuspended` and `ProductResumed` | `IProductPriceReader` and `FindPackingProductsHandler`, which leave out a product it marks |
-| `ordering.ProductUnits` | Catalog's `ProductPublished` | `IProductPriceReader`, which reads a product it has no row for as a piece, `GetPackingOrderHandler`, which shows such a product with no step, and `FindPackingProductsHandler`, which reads it as the reader does |
+| `ordering.ProductUnits` | Catalog's `ProductPublished` | `IProductPriceReader`, which reads a product it has no row for as a piece with no tax category, `GetPackingOrderHandler`, which shows such a product with no step, and `FindPackingProductsHandler`, which reads it as the reader does |
 
 `OrderSummaryProjection` implements `IProjectionHandler<T>`, for Ordering's own
 events, and `ProductPriceProjection` and `ProductNameProjection` implement
@@ -980,7 +989,9 @@ three, which are in version 2 alone
 ([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md);
 `OrderPacked`'s by [ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)).
 `PlacedLine`, `ConfirmedLine`, `PackedLine`, `AmendedLine` and `ProposedLine`
-are each their own record, and `StockLine` and `LineQuantity` are the stock
+are each their own record, each with its line's name and tax
+([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)),
+and `StockLine` and `LineQuantity` are the stock
 command's and `AmendOrder`'s, so that versioning an order event does not version
 a command. `AmendOrder` may carry an `AddedLine` for each product the customer
 did not order, and an `AmendedLine` names the line it was packed in place of;
@@ -2852,7 +2863,8 @@ The options types that earn a binding in the reference domain beyond
 `Identity:Client`: `Mail` holds Notifications' relay and its credential,
 `Push` its apps, and `Fcm` and `Apns` each push provider and its signing key,
 `Jurisdiction` holds the statutory windows and, for Notifications, the
-language set and the time zone, and `Fulfilment` (Shipping) and `Delivery`
+language set and the time zone, `Ordering:Jurisdiction` holds the table of tax
+rates, and `Fulfilment` (Shipping) and `Delivery`
 (Notifications) each hold the give-up age of
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md).
 `CarrierPacing` (Shipping) and `SendPacing` (Notifications) hold the pace of
@@ -2872,7 +2884,9 @@ section that no environment ever sets and nothing checks.
 identity grant of a host that calls out. These are the keys one service's code
 reads and §15.4 does not list, in the same columns. A key joins a chart when its
 host's code reads it, the two `Privacy__Worker` keys excepted until ADR-276's
-hold can be written, and the host refuses to start without a required one.
+hold can be written and Ordering's tax table until its chart can state one
+([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)),
+and the host refuses to start without a required one.
 
 | Key | Kind | Source | Required |
 |---|---|---|---|
@@ -2889,6 +2903,7 @@ hold can be written, and the host refuses to start without a required one.
 | `Payments__Reconciliation__RefundOverdueAge` | Config | ConfigMap | **Payments' worker only**; how long a refund may stay accepted before it is counted as overdue, defaulting in `ReconciliationOptions`, and the host refuses to start on one outside its bounds (ADR-260) |
 | `Payments__Reconciliation__CollectionOverdueAge` | Config | ConfigMap | **Payments' worker only**; how long after its opening a payment due on delivery may go unreported before it is counted as overdue, defaulting in `ReconciliationOptions`, and the host refuses to start on one outside its bounds (ADR-281) |
 | `Payments__NotificationLog__Retention` | Config | ConfigMap | **Payments' worker only**; how long the notification log keeps a row, defaulting in `NotificationLogOptions`, and the host refuses to start on one under its minimum (ADR-250) |
+| `Ordering__Jurisdiction__Tax__PricesIncludeTax`, `__DefaultCategory`, `__Rates__<category>` | Config | no chart renders it yet | — **Ordering only**; the table each order line's tax rate is copied from ([ADR-337](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)), and absent, no line bears tax. The host refuses to start on a rate outside zero to one, or on rates with no default among them; set it once every replica runs the release that reads it |
 | `Carrier__BaseUrl` | Config | Helm `carrier.baseUrl` → ConfigMap | ✓ — **Shipping only**; the carrier's address, and the host refuses to start without it |
 | `Carrier__ApiKey` | Secret | Helm `carrier.apiKeySecretRef` → External Secrets | ✓ — **Shipping only**; the carrier's credential, and the host refuses to start without it |
 | `AddressSource__BaseUrl` | Config | Helm `addressSource.baseUrl` → ConfigMap | ✓ — **Shipping only**; the owner's address for [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s read, and the host refuses to start without it |
