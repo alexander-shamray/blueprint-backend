@@ -132,8 +132,9 @@ and each Dockerfile, Compose file, `pom.xml` and workflow its own.
 - **xUnit v3**, **Shouldly** and **NSubstitute**, run on
   Microsoft.Testing.Platform
   ([ADR-254](backend-architecture/adr/ADR-254-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md)).
-- **Testcontainers** for SQL Server, Redis, RabbitMQ and Keycloak, never an
-  in-memory substitute, and **Respawn** to reset between tests
+- **Testcontainers** for SQL Server, Redis, RabbitMQ and Keycloak, with no
+  in-memory database or cache in their place, and **Respawn** to reset between
+  tests. **MassTransit's test harness** runs the saga's tests in memory
   ([ADR-010](backend-architecture/adr/ADR-010-testcontainers-not-in-memory-providers.md)).
 - **ASP.NET Core's test host**, **WireMock.Net** and a fake `TimeProvider`.
 - **NetArchTest** for the dependency rule, and **Stryker.NET** for mutation
