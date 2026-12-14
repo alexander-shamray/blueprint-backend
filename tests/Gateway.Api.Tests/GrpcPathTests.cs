@@ -13,6 +13,12 @@ public sealed class GrpcPathTests(GatewayFactory factory) : IClassFixture<Gatewa
     private static readonly string[] MethodPaths =
     [
         "/catalog.pricing.v1.Pricing/GetPrices",
+        "/catalog.pricing.v1.Pricing/SearchPrices",
+        "/inventory.stock.v1.Stock/GetAvailability",
+        "/notifications.devices.v1.Devices/Register",
+        "/notifications.devices.v1.Devices/SignOut",
+        "/notifications.preferences.v1.Preferences/Get",
+        "/notifications.preferences.v1.Preferences/Set",
         "/ordering.delivery.v1.DeliveryAddresses/Get"
     ];
 
