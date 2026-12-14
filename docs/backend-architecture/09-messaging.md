@@ -1521,7 +1521,7 @@ public sealed class CancelOrderMapper : ICommandMessageMapper<CancelOrder, Cance
 > A service outside this repository authenticates as an account of its own too,
 > declared in its adopter's file: it publishes under its own namespace, hears
 > the platform events its grant names, and writes none of them
-> ([ADR-278](adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md).
+> ([ADR-278](adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md)).
 > A command queue it may write takes nothing it must not send
 > ([ADR-338](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md);
 > the steps are in
