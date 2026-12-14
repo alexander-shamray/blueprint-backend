@@ -24,8 +24,10 @@ public sealed class CarrierFaultTests : IDisposable
 
     private WireMockServer Server => _host.Server;
 
-    private ICarrierGateway Carrier() =>
-        _host.Factory.Services.CreateScope().ServiceProvider.GetRequiredService<ICarrierGateway>();
+    private ICarrierGateway Carrier() => Carrier(_host.Factory);
+
+    private static ICarrierGateway Carrier(ShippingWorkerFactory factory) =>
+        factory.Services.CreateScope().ServiceProvider.GetRequiredService<ICarrierGateway>();
 
     private int Calls(string path) =>
         Server.LogEntries.Count(e => e.RequestMessage!.Path == path);
@@ -80,11 +82,14 @@ public sealed class CarrierFaultTests : IDisposable
     public async Task A_stalled_carrier_is_unavailable_within_the_total_budget_and_its_timeouts_count()
     {
         ShortenTheStall();
-        using OutboundCount counted = OutboundCounter.Unavailable(_host.Factory.Services);
+
+        // The one test about the deadlines, so the one host that keeps them.
+        using ShippingWorkerFactory impatient = new(Unreachable.Sql, Unreachable.Rabbit, Server.Urls[0] + "/");
+        using OutboundCount counted = OutboundCounter.Unavailable(impatient.Services);
         DateTimeOffset started = DateTimeOffset.UtcNow;
 
         await Should.ThrowAsync<CarrierUnavailableException>(() =>
-            Carrier().BookAsync(Booking("SIM-SLOW"), TestContext.Current.CancellationToken));
+            Carrier(impatient).BookAsync(Booking("SIM-SLOW"), TestContext.Current.CancellationToken));
 
         (DateTimeOffset.UtcNow - started).ShouldBeLessThan(CarrierHop.TotalRequestTimeout + TimeSpan.FromSeconds(2));
         counted.Value.ShouldBe(
