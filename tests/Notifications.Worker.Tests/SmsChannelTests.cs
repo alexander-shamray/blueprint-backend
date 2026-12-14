@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Time.Testing;
 using Notifications.Application.Sms;
 using Notifications.Infrastructure.Delivery;
@@ -29,6 +30,7 @@ public sealed class SmsChannelTests : IClassFixture<SmsSimulator>, IDisposable
         _simulator.Reset();
         _provider = SmsSettings
             .Registered(Environments.Development, SmsSettings.At(simulator.BaseUrl), _clock, _logs)
+            .PostConfigure<HttpStandardResilienceOptions>(SmsHop.ResilienceOptionsName, WaitForNoClock)
             .BuildServiceProvider();
         _channel = _provider.GetRequiredService<ISmsChannel>();
     }
@@ -109,9 +111,20 @@ public sealed class SmsChannelTests : IClassFixture<SmsSimulator>, IDisposable
     [Fact]
     public async Task A_provider_slower_than_an_attempt_is_a_transient_fault_counted_for_each_attempt()
     {
+        // A process's first request takes seconds, so one goes ahead and both attempts then reach the simulator.
+        await _channel.ReadAsync(Guid.CreateVersion7(), Ct);
+        _simulator.Server.ResetLogEntries();
         using OutboundCount unavailable = OutboundCounter.SmsUnavailable(_provider);
 
-        (await FaultAsync(SmsSettings.SlowNumber)).Cause.ShouldBe(SmsFault.Transient);
+        Task<SmsUnavailableException> faulting = FaultAsync(SmsSettings.SlowNumber);
+
+        while (!faulting.IsCompleted)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), Ct);
+            _clock.Advance(TimeSpan.FromMilliseconds(100));
+        }
+
+        (await faulting).Cause.ShouldBe(SmsFault.Transient);
 
         unavailable.Of("transient").ShouldBe(SmsHop.MaxRetryAttempts + 1, "each attempt timed out once");
         unavailable.Value.ShouldBe(SmsHop.MaxRetryAttempts + 1);
@@ -256,19 +269,16 @@ public sealed class SmsChannelTests : IClassFixture<SmsSimulator>, IDisposable
             "a provider that serves no read is no outage (ADR-294)");
     }
 
-    // Retries wait on the host's clock, which is the test's to move.
-    private async Task<SmsUnavailableException> FaultAsync(string number)
+    /// <summary>Retries at once and lifts the hop's total, so no case moves the clock to reach its retry.</summary>
+    /// <remarks>A clock moved for the retry spends §9.7's attempt timeout on a process's slow first request.</remarks>
+    private static void WaitForNoClock(HttpStandardResilienceOptions options)
     {
-        Task<SmsResult> sending = _channel.SendAsync(SmsSettings.To(number), Ct);
-
-        while (!sending.IsCompleted)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(20), Ct);
-            _clock.Advance(TimeSpan.FromMilliseconds(100));
-        }
-
-        return await Should.ThrowAsync<SmsUnavailableException>(() => sending);
+        options.Retry.DelayGenerator = _ => ValueTask.FromResult<TimeSpan?>(TimeSpan.Zero);
+        options.TotalRequestTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
     }
+
+    private Task<SmsUnavailableException> FaultAsync(string number) =>
+        Should.ThrowAsync<SmsUnavailableException>(() => _channel.SendAsync(SmsSettings.To(number), Ct));
 
     private async Task HeldUntilLoggedAsync(int requests)
     {
@@ -278,18 +288,8 @@ public sealed class SmsChannelTests : IClassFixture<SmsSimulator>, IDisposable
             await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
     }
 
-    private async Task<SmsUnavailableException> ReadFaultAsync()
-    {
-        Task<SmsStatus> reading = _channel.ReadAsync(Guid.CreateVersion7(), Ct);
-
-        while (!reading.IsCompleted)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(20), Ct);
-            _clock.Advance(TimeSpan.FromMilliseconds(100));
-        }
-
-        return await Should.ThrowAsync<SmsUnavailableException>(() => reading);
-    }
+    private Task<SmsUnavailableException> ReadFaultAsync() =>
+        Should.ThrowAsync<SmsUnavailableException>(() => _channel.ReadAsync(Guid.CreateVersion7(), Ct));
 
     private void AnswerRead(int status, string body) =>
         _simulator.Server
