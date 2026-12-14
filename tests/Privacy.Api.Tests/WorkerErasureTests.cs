@@ -32,7 +32,7 @@ public sealed class WorkerErasureTests(ServiceFixture fixture) : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await fixture.ResetAsync();
-        _privacy = fixture.Factory.WithWebHostBuilder(b => b
+        _privacy = fixture.DeriveHost(b => b
             .UseSetting("Privacy:WorkerResponders:0", "payroll")
             .UseSetting("Privacy:WorkerRetentionLimit", Limit.ToString()));
     }
@@ -152,7 +152,7 @@ public sealed class WorkerErasureTests(ServiceFixture fixture) : IAsyncLifetime
 
     private async Task AnswerAsync(Guid request, DateTimeOffset retainedUntil)
     {
-        ISendEndpoint endpoint = await _privacy.Services
+        ISendEndpoint endpoint = await fixture.Factory.Services
             .GetRequiredService<IBus>()
             .GetSendEndpoint(new Uri($"queue:{DependencyInjection.CompletionsQueue}"));
 
