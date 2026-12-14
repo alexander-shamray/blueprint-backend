@@ -219,6 +219,23 @@ def messaging_dirs() -> dict[str, Path]:
     return found
 
 
+def addressed(directory: Path, scheme: str) -> set[str]:
+    """Every endpoint a service addresses as `scheme:NAME`, the name a literal or one interpolated constant.
+
+    A constant is read from the same Messaging tree, and one it does not declare is refused: an address
+    nobody reads is a sender no check counts.
+    """
+    code = "\n".join(read(path) for path in sorted(directory.rglob("*.cs")))
+    found = set(re.findall(rf'new\("{scheme}:([A-Za-z0-9._-]+)"\)', code))
+    for constant in set(re.findall(rf'new\(\$"{scheme}:\{{(?:\w+\.)*(\w+)\}}"\)', code)):
+        values = set(re.findall(rf'\b{constant} = "([A-Za-z0-9._-]+)"', code))
+        if not values:
+            fail(f"{directory.parent.name}: an address interpolates `{constant}`, and its Messaging code "
+                 f"declares no such constant, so nothing here can tell which `{scheme}:` endpoint it sends to")
+        found |= values
+    return found
+
+
 def sends_and_consumes(directory: Path) -> tuple[set[str], set[str]]:
     """What a service SENDS to, and what it RUNS, from its own source.
 
@@ -226,13 +243,10 @@ def sends_and_consumes(directory: Path) -> tuple[set[str], set[str]]:
     `…Queue = "NAME"` constants are the receive endpoints it hosts. Both are
     read as text, because this gate runs before anything is restored.
     """
-    sends: set[str] = set()
     consumes: set[str] = set()
     for path in sorted(directory.rglob("*.cs")):
-        text = read(path)
-        sends |= set(re.findall(r'new\("queue:([A-Za-z0-9._-]+)"\)', text))
-        consumes |= set(re.findall(r'Queue = "([A-Za-z0-9._-]+)"', text))
-    return sends, consumes
+        consumes |= set(re.findall(r'Queue = "([A-Za-z0-9._-]+)"', read(path)))
+    return addressed(directory, "queue"), consumes
 
 
 def exchange_sends(directory: Path) -> set[str]:
@@ -241,8 +255,7 @@ def exchange_sends(directory: Path) -> set[str]:
     The endpoint's own receive side declares the queue and its binding, so the sender is owed configure and
     write on the name and never read: the queue shares it, and read on it is a consume of the owner's work.
     """
-    return {name for path in sorted(directory.rglob("*.cs"))
-            for name in re.findall(r'new\("exchange:([A-Za-z0-9._-]+)"\)', read(path))}
+    return addressed(directory, "exchange")
 
 
 def private_namespaces(directory: Path) -> set[str]:
