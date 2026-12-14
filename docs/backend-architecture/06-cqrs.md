@@ -341,7 +341,7 @@ A third party also holds what the order's discounts consume, under an order id
 this behaviour makes before it asks and on a row committed before it asks. Where
 no order comes of it, the behaviour gives that back, and a worker does where the
 host stopped first
-([ADR-351](adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
+([ADR-352](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 It is registered for its command alone, and the container returns the open and
 the closed registrations in the order they were made.
 
@@ -1045,7 +1045,7 @@ public sealed class PlaceOrderHandler(
         if (command.QuotedTotal < order.Total.Amount || command.QuotedUpperBound < order.AuthorisationAmount.Amount)
             return Result.Failure<Guid>(OrderErrors.TotalChanged(order.Total, order.AuthorisationAmount));
 
-        // In this unit, so an order is never placed on a reservation already given back (ADR-351).
+        // In this unit, so an order is never placed on a reservation already given back (ADR-352).
         if (priced.ReservedFor is { } reserved && !await step.KeepAsync(reserved, ct))
             return Result.Failure<Guid>(OrderErrors.PricingUnavailable);
 
@@ -1081,7 +1081,7 @@ The quote asks it for figures alone and the order asks it to reserve, so a code
 that may be used once is spent by one order. The handler keeps the reservation
 in the order's own transaction, and a worker commits or releases it by what
 becomes of the order
-([ADR-351](adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
+([ADR-352](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 `PricedOrder.Place` judges the order's amount to authorise, each line at its
 upper bound beside the charges, against its ceiling
 ([ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)).

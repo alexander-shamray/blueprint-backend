@@ -1,13 +1,13 @@
 namespace Ordering.Infrastructure.Pricing;
 
 /// <summary>The pricing service call's budget, which a customer's request waits on (§9.7, ADR-347).</summary>
-/// <remarks>A retry is safe: a quote has no effect, and the order's id keys the rest (ADR-351). Public as
+/// <remarks>A retry is safe: a quote has no effect, and the order's id keys the rest (ADR-352). Public as
 /// <c>Program</c> is (§4.2).</remarks>
 public static class ExternalPricingHop
 {
     public const string ClientName = "ordering-pricing-service";
 
-    /// <summary>The same timeouts and retries under a circuit of its own, for the calls a worker makes (ADR-351).
+    /// <summary>The same timeouts and retries under a circuit of its own, for the calls a worker makes (ADR-352).
     /// </summary>
     public const string SettlementClientName = "ordering-pricing-settlement";
 
@@ -47,7 +47,7 @@ public static class ExternalPricingHop
 
     public const int MaxDiscounts = 200;
 
-    /// <summary>How long the worker goes on with one commit or one release before it leaves it to a person (ADR-351).
+    /// <summary>How long the worker goes on with one commit or one release before it leaves it to a person (ADR-352).
     /// </summary>
     public static readonly TimeSpan GiveUpAge = TimeSpan.FromDays(1);
 }

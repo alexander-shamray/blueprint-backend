@@ -2,7 +2,7 @@ using System.Net;
 
 namespace Ordering.Infrastructure.Pricing;
 
-/// <summary>The two calls that end a reservation, which no request waits on (ADR-351).</summary>
+/// <summary>The two calls that end a reservation, which no request waits on (ADR-352).</summary>
 internal interface IReservationSettler
 {
     /// <summary>Returns once the service has taken the call, and throws for anything else.</summary>

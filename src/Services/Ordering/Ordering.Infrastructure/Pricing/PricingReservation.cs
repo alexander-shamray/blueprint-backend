@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Ordering.Infrastructure.Pricing;
 
-/// <summary>One reservation the pricing service was asked for, until it is released or its order ships (ADR-351).
+/// <summary>One reservation the pricing service was asked for, until it is released or its order ships (ADR-352).
 /// </summary>
 /// <remarks>A technical row and no domain type: the order's own status says which call is owed, so no handler that
-/// confirms or cancels an order writes here (ADR-351).</remarks>
+/// confirms or cancels an order writes here (ADR-352).</remarks>
 internal sealed class PricingReservation
 {
     public Guid OrderId { get; set; }

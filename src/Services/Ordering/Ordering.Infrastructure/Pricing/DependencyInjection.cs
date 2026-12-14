@@ -43,7 +43,7 @@ public static class DependencyInjection
             baseAddress,
             apiKey);
 
-        // ADR-351's other half: what was reserved, and the worker that ends it.
+        // ADR-352's other half: what was reserved, and the worker that ends it.
         services.AddSingleton<ReservationSignal>();
         services.AddSingleton<ReservationClaims>();
         services.AddScoped<IReservationLedger, ReservationLedger>();

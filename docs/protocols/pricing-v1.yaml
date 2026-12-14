@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Neutral pricing protocol
   version: "1"
-  summary: What Ordering speaks to a pricing service (ADR-347, ADR-351).
+  summary: What Ordering speaks to a pricing service (ADR-347, ADR-352).
   description: >
     A pricing service is anything that serves these routes: the simulator in
     this repository, or an adopter's connector in front of a real promotion

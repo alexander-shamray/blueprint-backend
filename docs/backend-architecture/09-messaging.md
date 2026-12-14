@@ -3583,7 +3583,7 @@ assert in a configuration-validation test at startup.
    ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
    The worker that ends an order's reservation keeps to the same timeouts and
    retries, through a client of its own whose circuit is sized to a worker
-   ([ADR-351](adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
+   ([ADR-352](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 2. **Circuit breaker.** After a threshold of failures, fail fast rather than
    queueing threads against a dead service. Each hop sizes its breaker to the
    rate it is really called at: one paced by a worker's tick or by a saga's

@@ -50,7 +50,7 @@ them. How long Ordering waits is the document's `x-caller`.
 commit or a release that a worker sends and nobody waits on. The service
 therefore needs no timer to free what was never bought, and one that holds
 nothing still answers all three calls
-([ADR-351](../backend-architecture/adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
+([ADR-352](../backend-architecture/adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 
 ## Being Shipping's carrier
 
@@ -164,7 +164,7 @@ not state it is never asked for
 Version 1 of the pricing protocol gained its three reservation operations in
 place, though a peer without them is refused every order: no peer was deployed
 to lack them
-([ADR-351](../backend-architecture/adr/ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
+([ADR-352](../backend-architecture/adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 
 ## Changing a key
 

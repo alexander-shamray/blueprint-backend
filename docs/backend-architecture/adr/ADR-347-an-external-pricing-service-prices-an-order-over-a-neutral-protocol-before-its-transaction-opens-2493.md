@@ -85,7 +85,7 @@ the step prices a cart as well, which may have no destination yet. The service
 is not asked then, and the answer is `order.destination_needed`. A cart is
 still shown, at what its goods cost, where the service refuses or is down.
 
-**Amended by [ADR-351](ADR-351-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)**:
+**Amended by [ADR-352](ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)**:
 the protocol has a call that says an order is being placed, and one that ends
 it. The service reserves what the order consumes, and a code that may be used
 once is no longer refused.

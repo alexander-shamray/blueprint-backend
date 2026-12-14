@@ -28,7 +28,7 @@ using PricingRegistration = Ordering.Infrastructure.Pricing.DependencyInjection;
 
 namespace Ordering.Api.Tests;
 
-/// <summary>A code that can be used once, from the order that reserves it to the call that ends it (ADR-351).</summary>
+/// <summary>A code that can be used once, from the order that reserves it to the call that ends it (ADR-352).</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class PricingReservationTests : IAsyncLifetime
 {

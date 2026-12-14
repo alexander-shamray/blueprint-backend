@@ -1,4 +1,4 @@
-# ADR-351 — A pricing service holds what an order consumes from its placing until it is confirmed or cancelled (#2494), amending ADR-347 and ADR-348
+# ADR-352 — A pricing service holds what an order consumes from its placing until it is confirmed or cancelled (#2494), amending ADR-347 and ADR-348
 
 **Decision.** Where
 [ADR-347](ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)'s

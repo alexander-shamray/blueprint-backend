@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Ordering.Infrastructure.Persistence.Migrations;
 
-/// <summary>A row for each reservation the pricing service was asked for (ADR-351).</summary>
+/// <summary>A row for each reservation the pricing service was asked for (ADR-352).</summary>
 public partial class AddPricingReservations : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder) =>
