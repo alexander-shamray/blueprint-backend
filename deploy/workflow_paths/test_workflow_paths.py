@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +18,10 @@ import workflow_paths
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-MANIFEST = ROOT / ".harness" / "manifest.json"
+
+# The pipeline gate already reads which workflows a harness sync owns.
+sys.path.append(str(ROOT / ".github" / "pipeline-gate"))
+from pipeline_gate import managed_workflows  # noqa: E402
 
 # The workflows of the gates that import this module or call it from smoke.sh.
 GATES = ("broker-permissions.yml", "observability.yml", "realm.yml", "deploy.yml", "helm.yml")
@@ -35,12 +39,6 @@ def workflow(**triggers: list[str] | None) -> str:
         lines.extend(f"      - '{path}'" for path in paths)
     lines += ["jobs:", "  check:", "    steps:", "      - 'src/**'"]
     return "\n".join(lines) + "\n"
-
-
-def managed_workflows(manifest: Path) -> set[str]:
-    """The workflows a harness sync owns, whose triggers are the harness's to choose."""
-    files = json.loads(manifest.read_text(encoding="utf-8"))["files"]
-    return {Path(name).name for name in files if Path(name).parent == Path(".github/workflows")}
 
 
 def missing_filters(filtered: dict[str, str], managed: set[str]) -> list[tuple[str, str]]:
@@ -221,9 +219,10 @@ class TheBothTriggersRule(unittest.TestCase):
 
     def managed(self, *paths: str) -> set[str]:
         with tempfile.TemporaryDirectory() as directory:
-            manifest = Path(directory) / "manifest.json"
+            manifest = Path(directory) / ".harness" / "manifest.json"
+            manifest.parent.mkdir()
             manifest.write_text(json.dumps({"files": dict.fromkeys(paths, "0")}), encoding="utf-8")
-            return managed_workflows(manifest)
+            return managed_workflows(Path(directory))
 
     def test_a_push_only_managed_workflow_is_not_asked_for_a_pull_request_filter(self):
         managed = self.managed(".github/workflows/setup.yml")
@@ -264,7 +263,7 @@ class TheWorkflowFilesThemselves(unittest.TestCase):
                 self.assertEqual(read, counted)
 
     def test_every_filtered_local_workflow_filters_both_triggers(self):
-        self.assertEqual(missing_filters(self.filtered(), managed_workflows(MANIFEST)), [])
+        self.assertEqual(missing_filters(self.filtered(), managed_workflows(ROOT)), [])
 
     def test_every_workflow_whose_gate_imports_this_module_watches_it(self):
         for name in GATES:
