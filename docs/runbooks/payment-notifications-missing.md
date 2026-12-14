@@ -65,9 +65,10 @@ sum by (channel) (increase(payments_reconciliation_total{outcome="settled"}[30m]
   out of it is refused before the host sees a request.
 - **`limited`.** Read the window against the channel's real rate. A provider
   that delivers in bursts, or several channels' deliveries leaving one
-  address, needs a larger `Payments:Notifications` window, which is
-  configuration and a restart
-  ([ADR-245](../backend-architecture/adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)).
+  address, needs a larger `Payments:Notifications` window. The host reads it
+  at start, and no chart renders it until a change adds it to `payments`'
+  ([ADR-343](../backend-architecture/adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md),
+  [ADR-245](../backend-architecture/adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)).
 - **`unknown_reference`.** One answer of `409` to an event that overtook
   its payment's record is ordinary and the resend applies it. A steady run
   is a provider reporting payments this deployment never opened: its

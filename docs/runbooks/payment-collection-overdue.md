@@ -119,7 +119,7 @@ happened.
 |---|---|
 | The money was collected | `captured`, with the amount collected, once the cause above is cleared |
 | The customer refused, or the parcel came back or was lost | `declined`, which raises a `capture_failed` review to work |
-| It is still on its way | Nothing yet. Where deliveries ordinarily take this long, raise `Payments:Reconciliation:CollectionOverdueAge` |
+| It is still on its way | Nothing yet. Where deliveries ordinarily take this long, raise `Payments:Reconciliation:CollectionOverdueAge`, which no chart renders until a change adds it to `payments-worker`'s ([ADR-343](../backend-architecture/adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)) |
 | It never left, as whoever carries the parcels confirms, and will not | Nothing: cancel the order, as [`order-review.md`](order-review.md) does for `not_despatched` |
 
 - **A report is sent again under a new event id where the log holds the first.**
