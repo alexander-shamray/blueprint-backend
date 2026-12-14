@@ -67,6 +67,12 @@ defaults — `localhost` is what each recipe in this file already types, so the
 bind costs them nothing and keeps the stack off the network the laptop is
 sitting on.
 
+**A newer major version of SQL Server upgrades the `sql-data` volume at its
+first start, and there is no way back.** The databases keep their rows and
+their compatibility level, and the version that wrote them no longer starts on
+the volume. After checking out a commit that pins the older one, run
+`docker compose -f deploy/compose/docker-compose.yml down -v`.
+
 ## What the local Grafana loads
 
 The `grafana` service starts with `deploy/observability/`'s loaded rule file

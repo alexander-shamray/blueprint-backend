@@ -1,7 +1,7 @@
 # Never built. Dependabot's docker ecosystem reads FROM lines and does not follow Compose's `include`, so this
 # mirrors the third-party images the Compose files pin, and a bump here is a red pull request until the files
 # that hold the image move with it.
-FROM mcr.microsoft.com/mssql/server:2022-CU26-ubuntu-22.04 AS sql
+FROM mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04 AS sql
 FROM redis:8.12.1-alpine AS redis
 FROM chrislusf/seaweedfs:4.56 AS seaweedfs
 FROM nginx:1.31.10-alpine AS nginx
