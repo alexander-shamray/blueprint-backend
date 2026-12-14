@@ -125,6 +125,17 @@ jurisdiction:
     defaultCategory: ""
     rates: {}
 
+# What an order is charged beside its goods (ADR-345), nothing as shipped: a charge
+# per currency, as in EUR: { amount: 4.90, waivedAbove: 50 }, free above that much of
+# goods. Once one currency is named an order in any other is refused, so free delivery
+# is stated at 0. A category is one `jurisdiction.tax.rates` rates, and a blank one its
+# default. The rollout holds the charges empty (ADR-346).
+pricing:
+  tipTaxCategory: ""
+  delivery:
+    taxCategory: ""
+    charges: {}
+
 # The bus (§9). One Secret per service, never a shared one (§9.4): it carries a
 # connection string for the `ordering-svc` account, whose permissions
 # deploy/compose/rabbitmq/definitions.json declares and `check_permissions.py`

@@ -455,6 +455,45 @@ Ordering__Jurisdiction__Tax__Rates__{{ $category }}: {{ $text | quote }}
 Jurisdiction__{{ upper (substr 0 1 $key) }}{{ substr 1 (len $key) $key }}: {{ $value | quote }}
 {{- end }}
 {{- end }}
+{{- if .Values.pricing }}
+{{- /* ADR-345's charges beside the goods: nothing stated renders no key, and an order costs its goods. What the
+host refuses at start is refused here, but for an amount of up to four decimal places that is finer than its
+currency's minor unit, whose one table is the host's (ADR-067). */}}
+{{- $delivery := .Values.pricing.delivery | default dict }}
+{{- $charges := $delivery.charges | default dict }}
+{{- $rated := ((.Values.jurisdiction).tax).rates | default dict }}
+{{- if not (kindIs "map" $charges) }}
+{{- fail "pricing.delivery.charges is not a map of currency to charge, as in {EUR: {amount: 4.90}} (ADR-345)." }}
+{{- end }}
+{{- range $currency, $charge := $charges }}
+{{- $path := printf "pricing.delivery.charges.%s" $currency }}
+{{- if not (regexMatch "^[A-Z]{3}$" $currency) }}
+{{- fail (printf "pricing.delivery.charges names %q, which is not a currency: three upper-case letters, or the host finds the charge for no order (ADR-345)." $currency) }}
+{{- end }}
+{{- if not (kindIs "map" $charge) }}
+{{- fail (printf "%s is not a map of amount and waivedAbove, as in {amount: 4.90, waivedAbove: 50} (ADR-345)." $path) }}
+{{- end }}
+{{- if kindIs "invalid" $charge.amount }}
+{{- fail (printf "%s.amount is required: a currency delivered to for nothing is stated at 0 (ADR-345)." $path) }}
+{{- end }}
+Ordering__Pricing__Delivery__Charges__{{ $currency }}__Amount: {{ include "commerce.amount" (list $charge.amount (printf "%s.amount" $path)) | quote }}
+{{- if not (kindIs "invalid" $charge.waivedAbove) }}
+Ordering__Pricing__Delivery__Charges__{{ $currency }}__WaivedAbove: {{ include "commerce.amount" (list $charge.waivedAbove (printf "%s.waivedAbove" $path)) | quote }}
+{{- end }}
+{{- end }}
+{{- with $delivery.taxCategory }}
+{{- if not (hasKey $rated (toString .)) }}
+{{- fail (printf "pricing.delivery.taxCategory is %q, which jurisdiction.tax.rates gives no rate; the host refuses that at start (ADR-345)." (toString .)) }}
+{{- end }}
+Ordering__Pricing__Delivery__TaxCategory: {{ . | quote }}
+{{- end }}
+{{- with .Values.pricing.tipTaxCategory }}
+{{- if not (hasKey $rated (toString .)) }}
+{{- fail (printf "pricing.tipTaxCategory is %q, which jurisdiction.tax.rates gives no rate; the host refuses that at start (ADR-345)." (toString .)) }}
+{{- end }}
+Ordering__Pricing__TipTaxCategory: {{ . | quote }}
+{{- end }}
+{{- end }}
 {{- if (.Values.fulfilment).enabled }}
 {{- /* ADR-052's give-up age for a pending shipment; FulfilmentOptions owns its range. */}}
 Fulfilment__GiveUpAge: {{ include "commerce.timeSpan" (list .Values.fulfilment.giveUpAge "fulfilment.giveUpAge" "fulfilment.giveUpAge is required when fulfilment.enabled: ADR-052 makes the give-up age a value the deployment is given, and FulfilmentOptions refuses to boot without it." "FulfilmentOptions binds it at start (ADR-052).") | quote }}
@@ -625,6 +664,16 @@ days, silently. */}}
 ^([0-9]+\.)?([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]{1,7})?)?$
 {{- end -}}
 
+{{- /* An amount of money as text, since `--set` and YAML may each hand one over as a string or a number: below the
+ceiling and no finer than the scale of the host's money columns (§7.2). Arguments: the value and its values path. */}}
+{{- define "commerce.amount" -}}
+{{- $text := index . 0 | toString -}}
+{{- if not (regexMatch "^[0-9]{1,15}(\\.[0-9]{1,4})?$" $text) -}}
+{{- fail (printf "%s is %s, which is not an amount this chart will accept: zero or more, with at most four decimal places. Quote one YAML would print with an exponent (ADR-345)." (index . 1) $text) -}}
+{{- end -}}
+{{- $text -}}
+{{- end -}}
+
 {{- /* A TimeSpan setting, required and shaped, because `3 days` renders and fails
 binding in the new pod. The range is the host's, whose options type owns its
 bounds. Arguments: the value, its values path, the message for a blank one,
@@ -721,6 +770,9 @@ has two: its worker asks the provider what it has not reported (ADR-252). */}}
 {{- end }}
 {{- if and .Values.sms (ne .Chart.Name "notifications") }}
 {{- fail (printf "sms is set on the %s chart, and only notifications sends an SMS (ADR-270). This would mount the provider's key into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
+{{- end }}
+{{- if and .Values.pricing (ne .Chart.Name "ordering") }}
+{{- fail (printf "pricing is set on the %s chart, and only ordering prices what stands beside an order's goods (ADR-345): it would be a charge nothing reads." .Chart.Name) }}
 {{- end }}
 {{- if and (.Values.mail).enabled (ne .Chart.Name "notifications") }}
 {{- fail (printf "mail.enabled is true on the %s chart, and only notifications submits to a relay (§3.2). This would mount the relay's Secret into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}

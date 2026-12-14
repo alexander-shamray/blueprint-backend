@@ -1447,6 +1447,55 @@ refuses_foreign shipping 'a tax table is refused on a chart that is not Ordering
     'jurisdiction.tax is set on the shipping chart' $TAXED --set jurisdiction.tax.rates.standard=0.2
 
 # --------------------------------------------------------------------------
+section "Ordering's chart renders what stands beside the goods, and only where it is stated"
+# --------------------------------------------------------------------------
+# The render refuses what the host refuses at start (ADR-345), and a spelling of
+# an amount it might misread. No block is nothing charged, so none renders a key.
+PRICING="$OUT/ordering-pricing.yaml"
+PRICING_KEY='^ *Ordering__Pricing__'
+RATED="$TAXED --set jurisdiction.tax.rates.standard=0.2"
+EUR=pricing.delivery.charges.EUR
+ordering_tax >"$PRICING"
+check 'ordering: the chart as shipped renders no pricing key' outside_configmap "$PRICING" "$PRICING_KEY"
+ordering_tax $RATED --set pricing.tipTaxCategory=standard --set pricing.delivery.taxCategory=standard \
+    --set $EUR.amount=4.90 --set-json "$EUR.waivedAbove=50.5" --set pricing.delivery.charges.KZT.amount=0 >"$PRICING"
+check "ordering: a charge handed over as text is in the ConfigMap" \
+    in_configmap "$PRICING" "${PRICING_KEY}Delivery__Charges__EUR__Amount: \"4[.]90\"\$"
+check 'ordering: a threshold handed over as a number is in the ConfigMap' \
+    in_configmap "$PRICING" "${PRICING_KEY}Delivery__Charges__EUR__WaivedAbove: \"50[.]5\"\$"
+check 'ordering: a currency delivered to for nothing is stated, not dropped' \
+    in_configmap "$PRICING" "${PRICING_KEY}Delivery__Charges__KZT__Amount: \"0\"\$"
+check 'ordering: a charge with no threshold renders none' \
+    outside_configmap "$PRICING" "${PRICING_KEY}Delivery__Charges__KZT__WaivedAbove"
+check "ordering: delivery's tax category is in the ConfigMap" \
+    in_configmap "$PRICING" "${PRICING_KEY}Delivery__TaxCategory: \"standard\"\$"
+check "ordering: a tip's tax category is in the ConfigMap" \
+    in_configmap "$PRICING" "${PRICING_KEY}TipTaxCategory: \"standard\"\$"
+
+refuses_chart ordering 'a charge with no amount fails the render' \
+    "$EUR.amount is required" --set $EUR.waivedAbove=50
+refuses_chart ordering 'a negative charge fails the render' \
+    "$EUR.amount is -1, which is not an amount" --set $EUR.amount=-1
+refuses_chart ordering 'a charge finer than the host stores fails the render' \
+    "$EUR.amount is 4.90001, which is not an amount" --set $EUR.amount=4.90001
+refuses_chart ordering 'a charge YAML prints with an exponent fails the render' \
+    "$EUR.amount is 1e+06, which is not an amount" --set-json $EUR.amount=1000000
+refuses_chart ordering 'a blank threshold fails the render' \
+    "$EUR.waivedAbove is , which is not an amount" --set $EUR.amount=5 --set-string $EUR.waivedAbove=
+refuses_chart ordering 'a charge that is not a map fails the render' \
+    "$EUR is not a map" --set $EUR=5
+refuses_chart ordering 'charges that are not a map fail the render' \
+    'pricing.delivery.charges is not a map' --set-string pricing.delivery.charges=EUR
+refuses_chart ordering 'a currency in lower case fails the render' \
+    'which is not a currency' --set pricing.delivery.charges.eur.amount=5
+refuses_chart ordering 'a delivery category the tax table lacks fails the render' \
+    'pricing.delivery.taxCategory is "reduced"' $RATED --set pricing.delivery.taxCategory=reduced
+refuses_chart ordering 'a tip category with no tax table fails the render' \
+    'pricing.tipTaxCategory is "standard"' --set pricing.tipTaxCategory=standard
+refuses_foreign shipping 'a delivery charge is refused on a chart that is not Ordering' \
+    'pricing is set on the shipping chart' --set $EUR.amount=5
+
+# --------------------------------------------------------------------------
 section "Privacy's chart declares its holders and service level, and both are required"
 # --------------------------------------------------------------------------
 # PrivacyOptions is validated at start (ADR-092), so each state that renders
