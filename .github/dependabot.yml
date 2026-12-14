@@ -117,12 +117,14 @@ updates:
   # A managed workflow's pins move only with a harness sync: a bump here differs
   # from the payload and harness-drift refuses it (.harness/agent-rules.md, Working
   # in a target). Listed are those that pin an action, by paths read from the root,
-  # setup-site.yml ahead of the sync that brings it (ADR-310).
+  # the setup workflows ahead of the sync that brings them (ADR-310).
   - package-ecosystem: github-actions
     directory: /
     exclude-paths:
       - .github/workflows/gates.yml
+      - .github/workflows/setup-links.yml
       - .github/workflows/setup-site.yml
+      - .github/workflows/setup-tools.yml
     schedule:
       interval: weekly
     commit-message:
