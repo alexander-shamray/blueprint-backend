@@ -221,7 +221,8 @@ is called `routing` below.
    [`delivery_addresses.proto`](../../../src/Services/Ordering/Ordering.Api/Protos/delivery_addresses.proto),
    at the version whose images you run, and generate a client from it. A later
    version only adds fields. Send a client-credentials token of the client from
-   step 2 as `authorization: Bearer <token>`.
+   step 2 as `authorization: Bearer <token>`. Keycloak itself refuses a wrong
+   secret, when the token is asked for.
 
 5. **Read once per order**, after `OrderConfirmed` and from a row of your own
    and not inside the consumer, so that an Ordering that is down holds up no
@@ -231,7 +232,8 @@ is called `routing` below.
    |---|---|---|
    | `OK` | The address | Save it with the reply's `customer_id` and the event's `ErasedUnder` and `OccurredAt` |
    | `NOT_FOUND` | No such order, a cancelled one, or a customer who has been erased | Stop, and delete any copy you have |
-   | `UNAUTHENTICATED`, `PERMISSION_DENIED` | The client's secret, its scope or its permission is wrong | Tell somebody; a retry does not change it |
+   | `UNAUTHENTICATED` | The token has expired, or it is not for `commerce-api` | Ask Keycloak for a new token and try once more; if that is refused too, tell somebody |
+   | `PERMISSION_DENIED` | The client lacks the permission, in its scope or on its account | Tell somebody; a retry does not change it |
    | `INVALID_ARGUMENT` | `order_id` is not a GUID with its hyphens | Fix the caller |
    | Anything else | Ordering is down or slow | Try again later |
 
