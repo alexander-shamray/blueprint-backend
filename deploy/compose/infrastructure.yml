@@ -5,7 +5,7 @@
 # including file sits there too.
 services:
   sql:
-    image: mcr.microsoft.com/mssql/server:2022-CU26-ubuntu-22.04
+    image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: "${SQL_PASSWORD:-Local_Dev_Pa55w0rd!}"
