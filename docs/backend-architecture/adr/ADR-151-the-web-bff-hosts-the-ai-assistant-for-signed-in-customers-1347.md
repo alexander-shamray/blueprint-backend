@@ -132,6 +132,12 @@ host logs the failure's type. This record is otherwise unchanged.
 the order the provider is shown also says what its total is made of, each
 charge's kind and each tax rate included. This record is otherwise unchanged.
 
+**Amended by
+[ADR-351](ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)**:
+the assistant also searches the products on sale and proposes a cart, so what
+the provider is shown gains the products a search finds and the proposal
+itself. It still changes nothing. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

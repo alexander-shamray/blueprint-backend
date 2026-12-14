@@ -2046,14 +2046,17 @@ publishes through `POST /v1/catalog/products` and is given them back. Each side
 realises the state its own way and binds the alias.
 
 **What the contract builds once is the *question*, not the message**, and the
-difference is deliberate. The ids and the currency come from
-`PricingContract.RequestedIds` on both sides, so the stub and the real service
-are asked about the same products in the same currency. Only the provider suite
+difference is deliberate. The ids come from
+`PricingContract.RequestedIds` and the currency from the interaction, on both
+sides, so the stub and the real service are asked about the same products in the
+same currency. Only the provider suite
 then sends that as a `GetPricesRequest`; the consumer suite hands it to the
 screen as a basket and lets `CheckoutEndpoints` build the gRPC message
 itself. Having the contract build it there would verify the contract against
 itself — the consumer's half exists precisely to establish that the request the
-*endpoint* constructs is the one the contract describes.
+*endpoint* constructs is the one the contract describes. A search interaction
+names words in place of ids, and the assistant's tool is what builds its
+message ([ADR-351](adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)).
 
 The per-field tolerance is stated once and applied to every answered
 interaction, on both sides. It is the **consumer's** tolerance and not the

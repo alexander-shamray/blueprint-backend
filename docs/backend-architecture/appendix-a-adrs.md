@@ -357,6 +357,7 @@ decision looks wrong.
 | **ADR-348** | [The pricing service is a chart value the rollout holds empty until both tracks ask it (#2493), amending ADR-065, ADR-126, ADR-346 and ADR-347](adr/ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md) |
 | **ADR-349** | [The cart is a module inside Ordering, priced by the order's own code and named by its version when an order is placed (#2501), amending ADR-137 and ADR-347](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md) |
 | **ADR-350** | [A visitor's cart is named by a secret its client holds, opened under a limit of its own and merged into the customer's at sign-in (#2501), amending ADR-020, ADR-058, ADR-157 and ADR-349](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md) |
+| **ADR-351** | [The assistant proposes a cart and the host prices it, and only the customer's own request changes one (#2509), amending ADR-149, ADR-151 and ADR-208](adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md) |
 
 ---
 
