@@ -17,6 +17,7 @@ public sealed class StubCatalog : IAsyncLifetime
 {
     private readonly ConcurrentQueue<Call> _calls = new();
     private readonly ConcurrentQueue<GetPricesReply> _replies = new();
+    private readonly ConcurrentQueue<SearchPricesReply> _searchReplies = new();
 
     private WebApplication? _app;
 
@@ -49,6 +50,9 @@ public sealed class StubCatalog : IAsyncLifetime
 
     /// <summary>Every search this stub has received, in order.</summary>
     public ConcurrentQueue<SearchPricesRequest> Searches { get; } = new();
+
+    /// <summary>Every search reply this stub has actually sent, in order.</summary>
+    public IReadOnlyCollection<SearchPricesReply> SearchReplies => _searchReplies;
 
     /// <summary>A currency to answer with instead of the stored one.</summary>
     public string? RawCurrency { get; set; }
@@ -209,6 +213,8 @@ public sealed class StubCatalog : IAsyncLifetime
 
             if (stub.CorrectedQuery is not null)
                 reply.CorrectedQuery = stub.CorrectedQuery;
+
+            stub._searchReplies.Enqueue(reply);
 
             return Task.FromResult(reply);
         }

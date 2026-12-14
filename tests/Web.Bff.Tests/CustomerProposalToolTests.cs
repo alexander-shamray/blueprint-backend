@@ -63,6 +63,9 @@ public sealed class CustomerProposalToolTests : IAsyncLifetime
         body.RootElement.GetProperty("products").EnumerateArray()
             .Select(p => p.GetProperty("productId").GetGuid())
             .ShouldBe(interaction.Found.Select(alias => published[alias]));
+
+        // The provider run's own verification, so the stub is a Catalog the real one could be (ADR-023).
+        PricingContract.Verify(interaction, published, _catalog.SearchReplies.ShouldHaveSingleItem());
     }
 
     [Fact]
