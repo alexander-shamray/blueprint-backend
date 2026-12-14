@@ -96,7 +96,7 @@ that decides which commits build and which SDKs they pin, and the loop.
 
 `main_red_guard.py` lives beside the gate because it reads `code`'s two filters.
 `main-red-guard.yml`, which `/ship` step 6 starts once on the reviewed head
-([ADR-340](../../docs/backend-architecture/adr/ADR-340-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)),
+([ADR-342](../../docs/backend-architecture/adr/ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)),
 runs it from `main`'s copy over the pull request's merge commit, and it answers
 two things:
 

@@ -1,6 +1,6 @@
 name: Main red guard
 
-# What turns `main` red, run once at merge time (ADR-340): `/ship` step 6 starts it
+# What turns `main` red, run once at merge time (ADR-342): `/ship` step 6 starts it
 # on `main` through `main-red-guard.sh` for the reviewed head and lands only on its
 # green. On the merge commit it runs the stages the pull request's own run skipped,
 # and each recurring cause's check whose paths it touches.
@@ -116,7 +116,7 @@ jobs:
   # `main`'s own ci.yml, so the stages are the ones its push run has. A called job
   # may ask for no more than its caller grants, or the run does not start, so this
   # is the union of that file's grants, skipped jobs' included; each job there
-  # still holds only its own, and those that publish are skipped (ADR-340).
+  # still holds only its own, and those that publish are skipped (ADR-342).
   ci:
     needs: decide
     if: needs.decide.outputs.stages == 'true'
