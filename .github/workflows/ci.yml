@@ -16,8 +16,8 @@ on:
   workflow_dispatch:
   # main-red-guard.yml's, on `main`, with a pull request's merge commit to test
   # (ADR-342). Called, the event is the caller's dispatch: `code` is true, so the
-  # stages run, `!inputs.ref` skips `publish-images` and what no stage needs, and
-  # the group below is the caller's run's, never a push's.
+  # stages run, `!inputs.ref` skips `publish-images` and the jobs every pull
+  # request runs that no stage needs, and the group below is the caller's run's.
   workflow_call:
     inputs:
       ref:
