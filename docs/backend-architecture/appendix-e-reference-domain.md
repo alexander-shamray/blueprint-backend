@@ -2530,6 +2530,7 @@ this table says whose signal each reads.
 | Payment capture failed | Payments' API | `payments.captures`, by outcome |
 | Stuck process | Ordering | `business.process.overdue` for `order-fulfilment`, with `FulfilmentProcessStats.Margin` |
 | Orders awaiting review | Ordering | the rows in `ordering.OrderReviews` |
+| Lines taxed by default | Ordering | `orders.lines.taxed_by_default`, by reason |
 
 The Payments rows are
 [ADR-256](adr/ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)'s,

@@ -21,6 +21,8 @@ NOT_ON_COMPOSE: dict[str, str] = {
     "redis-cold.md": "its rule is in awaiting-signal.yaml, which the Compose Prometheus does not load (§13.6)",
     "migration-failure.md": "its rule reads kube_job_*, and Compose has no kube-state-metrics",
     "business-volume.md": "its rule compares against `offset 1w`, which needs a week of history",
+    "default-tax-category.md": "its rule counts lines a tax table defaulted, and Compose gives Ordering no table "
+                               "(ADR-337), so no order placed there is taxed at all",
     "payment-notifications-missing.md": "its rule counts settled checks, and the simulator keeps no state (ADR-253): "
                                         "no read of a payment it left pending answers a verdict, and one planted to "
                                         "be read so settles an order no saga tracks, which faults to an error queue",

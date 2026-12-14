@@ -510,9 +510,11 @@ bounded sets. **Never tag a metric with an order ID, customer ID or URL with an
 embedded ID.** Each distinct tag combination is a separate time series, and
 unbounded cardinality is the standard way to take down a Prometheus instance.
 
-> **Only one of these four is alerted on, and that is deliberate.**
+> **Only two of these are alerted on, and that is deliberate.**
 > `orders.placed` backs the business-volume alert (§13.6) because a drop in it
-> is a symptom nothing else shows. `orders.cancelled`, `orders.value` and
+> is a symptom nothing else shows, and `orders.lines.taxed_by_default` backs
+> one because a line at the wrong tax is an order that succeeded.
+> `orders.cancelled`, `orders.value` and
 > `orders.fulfilment.duration` are dashboard metrics: they answer *"how is the
 > business doing"*, a question with no threshold that should wake anyone.
 >
@@ -1482,6 +1484,7 @@ actionable — if the response is "acknowledge and ignore", delete it.
 | Migration job failed | Helm `pre-install,pre-upgrade` hook non-zero, or a release stuck pending | The deploy stopped before any pod rolled ([§7.4](07-persistence.md)). On an **upgrade** the previous version is still serving, which is why nothing else fires — so this alert is the only signal. On a first **install** there is no previous version and no pod at all, so nothing else fires for the opposite reason: check which before promising availability | `migration-failure.md` |
 | Cache hit ratio collapse | hits ÷ (hits + misses) < 50% over 10 min. **The expression lives in the rule file, not here** — see below | Redis lost its working set; every miss becomes a database read, and the databases are sized for a warm cache (ADR-006) | `redis-cold.md` |
 | Business volume | `orders.placed` per hour drops > 50% vs the same hour last week | The most valuable alert here — it catches failures no technical metric detects. §6.6's worked case: `ordering.ProductPrices` has no row for a product, every order containing it is **refused by the domain**, and the result is a 422 `order.products_unavailable` the customer sees, no exception, no 5xx and no lag. **Not a 400, and the difference is where the on-call looks**: the request is well-formed and the validator passed it (§10.5 maps `Error.Rule` to 422, `ValidationException` to 400), so a 400 dashboard shows a path this request never took. Week-over-week rather than a fixed floor, because a volume alert without a seasonality model is the first pager people mute | `business-volume.md` |
+| Lines taxed by default | any `orders.lines.taxed_by_default` in the last hour | Orders are placed with lines taxed at the deployment's default category, because the product names none or names one the table has no rate for ([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)). **Nothing else shows it**: the order is placed, the payment is taken, and the customer may have been charged the wrong tax. Any one counts, since the line keeps its rate and no later correction reaches it; a ticket, because the next order is no worse than the last (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) | `default-tax-category.md` |
 
 **`shipping.shipments.overdue` carries no rule yet, by decision.** A threshold
 on how long a due shipment has waited wants a baseline under load, and none
@@ -2259,6 +2262,7 @@ attached is a page to somebody who will have to reason from scratch.
 | `docs/runbooks/error-rate.md` | Triaging a 5xx spike: which service, which endpoint, correlating to a deploy or a dependency |
 | `docs/runbooks/latency.md` | p99 regression: reading the trace waterfall, the usual suspects — a lost index, a cold cache, a slow peer |
 | `docs/runbooks/business-volume.md` | Orders stopped: checking the gateway, auth, the outbox and the client before assuming it is real demand |
+| `docs/runbooks/default-tax-category.md` | Order lines taxed at the default category: telling a product that names no category from one whose category the table has no rate for, finding the products, and the lines already placed, which keep their rate (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) |
 | `docs/runbooks/error-queue.md` | Inspecting a poison message, deciding replay vs discard, replaying safely |
 | `docs/runbooks/skipped-queue.md` | A message an endpoint has no consumer for: reading the type off the headers, telling a producer that shipped ahead of its consumer from a binding that was never written, and why replay is right here and wrong one queue over |
 | `docs/runbooks/queue-backlog.md` | A queue growing: telling arrival from service, the consumer that is not running at all, and what the alert cannot see — the worker whose wait is outside a consumer |

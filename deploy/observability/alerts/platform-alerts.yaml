@@ -477,6 +477,31 @@ groups:
             lag anywhere.
           runbook_url: docs/runbooks/business-volume.md
 
+      # Any line counts, whatever its reason (ADR-340). The second branch is a
+      # series born inside the window, as PaymentNeedsAPerson's is.
+      - alert: LinesTaxedByDefault
+        expr: |
+          sum by (service_name, reason) (increase(orders_lines_taxed_by_default_total[1h])) > 0
+          or
+          sum by (service_name, reason) (
+            orders_lines_taxed_by_default_total
+            unless
+            orders_lines_taxed_by_default_total offset 1h
+          ) > 0
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "Order lines taxed at the default category: {{ $labels.reason }}"
+          description: >-
+            Orders are placed with lines whose tax rate is the table's default
+            and not one their product asked for: the product names no category
+            (uncategorised), or names one the table has no rate for (unrated).
+            No order is refused and nothing fails, so this count is the only
+            sign that customers may be charged the wrong tax. Each such line
+            keeps its rate for good.
+          runbook_url: docs/runbooks/default-tax-category.md
+
   - name: platform-payments
     rules:
       # The highest bucket a check filled, read at ReconciliationMetrics.Overdue,
