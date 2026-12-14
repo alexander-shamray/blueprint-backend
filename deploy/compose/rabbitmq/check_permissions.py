@@ -137,10 +137,14 @@ OPERATOR = "dead-letter-operator"
 OPERATOR_TAGS = ["management"]
 
 # A service outside the platform has no source here to derive a grant from, so its grant says what it does, and what
-# that takes is stated: an event consumed, a context of its own published, an erasure request answered (ADR-278).
+# that takes is stated: an event consumed, a context of its own published, an erasure request answered (ADR-278), an
+# order amended and packed (ADR-338).
 OUTSIDE_EXAMPLES = [HERE / "outside-responder.json", HERE / "outside-service.json"]
 OUTSIDE_ACCOUNT = re.compile(rf"[a-z][a-z0-9-]*{USER_SUFFIX}")
 COMPLETIONS = "privacy-completions"
+PICKING_EXAMPLE = HERE / "outside-picking.json"
+# The one other queue an outside account may write, since it takes a picking service's commands alone (ADR-338).
+PICKING = "ordering-picking-commands"
 PRIVACY_CONTRACTS = "Common.Contracts.Privacy.V1:"
 # The request about a customer and the one about a worker (ADR-276), and the close both end in.
 ERASURE_REQUESTS = ("PersonalDataDeleteRequested", "WorkerPersonalDataDeleteRequested")
@@ -736,9 +740,9 @@ def main(given: Sequence[Path] = ()) -> int:
     check_operator(definitions, permissions, code, prefixes, private, names)
 
     # Each example apart from the other and from the files given, which may be copies of it under the same name.
-    # Both answer an erasure request, so they go with Privacy.
-    privacy = any(COMPLETIONS in sends | consumes for sends, consumes in code.values())
-    examples = [[path] for path in OUTSIDE_EXAMPLES if privacy or path.exists()]
+    # Two answer an erasure request, so they go with Privacy, and the third goes with Ordering's picking queue.
+    goes_with = [*((path, COMPLETIONS) for path in OUTSIDE_EXAMPLES), (PICKING_EXAMPLE, PICKING)]
+    examples = [[path] for path, queue in goes_with if queue in every_endpoint or path.exists()]
     for paths in filter(None, (*examples, given)):
         check_outside(paths, users, code, prefixes, private, names)
 
@@ -804,6 +808,11 @@ def answers(entry: dict) -> bool:
     return any(first_covered(entry.get(verb) or "", erasure) for verb in VERBS)
 
 
+def sends_picking(entry: dict) -> bool:
+    """Whether a grant is a picking service's: any verb reaches the queue its commands go to."""
+    return any(matches(entry.get(verb) or "", PICKING) for verb in VERBS)
+
+
 def outside_grant(name: str, entry: dict, events: set[str]) -> dict[str, dict[str, str]]:
     """Every resource each verb is owed and what owes it, from what the grant itself says the service does.
 
@@ -837,6 +846,10 @@ def outside_grant(name: str, entry: dict, events: set[str]) -> dict[str, dict[st
             hear("answering an erasure request", event)
     for event in filter(named, events - erasure):
         hear(f"consuming `{event}`", event)
+
+    # Never read: the queue shares the exchange's name, and read there consumes what another picking service sent.
+    if sends_picking(entry):
+        owe("sending a picking service's commands", ("configure", "write"), [PICKING])
 
     # The interface exchange with it: the outbox stages an IIntegrationEvent alone, and its publish binds to that.
     own = f"{own_namespace(name)}Anything:Anything"
@@ -903,6 +916,10 @@ def check_outside(paths: Sequence[Path], platform: set[str], code: dict, prefixe
             if missing and answers(grants[user]):
                 fail(f"{path.name}: {user} answers erasure requests, and no source declares {sorted(missing)}. Move "
                      f"this gate's constants with the rename, or drop that part of the grant with Privacy")
+                continue
+            if PICKING not in endpoints and sends_picking(grants[user]):
+                fail(f"{path.name}: {user} sends a picking service's commands, and no source declares `{PICKING}`. Move "
+                     f"this gate's constant with the rename, or drop that part of the grant with Ordering")
                 continue
             others = {f"{other}-{queue}" for other in (taken | given) - {name} for queue in ("anything", "privacy")}
             for other in given - {name}:
