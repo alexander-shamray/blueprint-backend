@@ -344,6 +344,7 @@ decision looks wrong.
 | **ADR-335** | [An amendment the customer must agree to is a proposal they accept or decline before it expires (#2490), amending ADR-319, ADR-330 and ADR-334](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md) |
 | **ADR-336** | [A customer is told that an amendment waits for their answer, by a notice no preference switches off (#2738), amending ADR-120, ADR-270 and ADR-335](adr/ADR-336-a-customer-is-told-that-an-amendment-waits-for-their-answer-by-a-notice-no-preference-switches-off-2738.md) |
 | **ADR-337** | [An order line keeps the tax it bears, at a rate from the deployment's own table (#2492), amending ADR-053, ADR-062, ADR-311, ADR-315, ADR-316 and ADR-333](adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md) |
+| **ADR-338** | [A picking service's commands have a queue of their own, which an account outside the platform may be granted (#2755), amending ADR-278, ADR-314, ADR-319 and ADR-330](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md) |
 
 ---
 
