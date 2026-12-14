@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http.Resilience;
 using Payments.Application;
 using Payments.Application.Provider;
 using Payments.Infrastructure.Provider;
@@ -289,6 +290,14 @@ public sealed class PaymentChannelsTests : IDisposable
         ServiceCollection services = new();
         services.AddMetrics();
         services.AddPaymentChannels(configuration, new Environment(environment));
+
+        // No test here is about a deadline, and a starved server past one is asked again and counted (§9.7). The
+        // generators, as Timeout is range-checked.
+        services.PostConfigureAll<HttpStandardResilienceOptions>(options =>
+        {
+            options.AttemptTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+            options.TotalRequestTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+        });
         return services.BuildServiceProvider();
     }
 
