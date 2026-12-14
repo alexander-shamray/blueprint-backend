@@ -290,6 +290,14 @@ public sealed class PricingReservationTests : IAsyncLifetime
             "OwedSince = DATEADD(day, -2, SYSDATETIMEOFFSET())");
 
         await ChangeAsync(order, Cancel);
+        _engine.Down = true;
+        await PassAsync();
+        (await StateAsync(order)).ShouldBe(
+            nameof(PricingReservationState.Kept),
+            "it is being asked for again, and is not a person's to settle");
+
+        _engine.Down = false;
+        await DueAsync();
         await PassAsync();
 
         _engine.Ended.ShouldBe([$"release {order}"], "the release has an age of its own");

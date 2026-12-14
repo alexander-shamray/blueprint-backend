@@ -37,7 +37,7 @@ internal sealed class ReservationClaims(IDbConnectionFactory connections)
 
     // What is owed is read off the order, so one confirmed or cancelled by any path is settled (ADR-351). The update
     // tests the row again under its lock, so one kept since the inner read is not given back. READPAST skips a row
-    // another replica or a placement holds.
+    // another replica or a placement holds. A given-up commit claimed for its release is no longer a person's.
     private static readonly string ClaimSql =
         $"""
         UPDATE r
@@ -45,6 +45,8 @@ internal sealed class ReservationClaims(IDbConnectionFactory connections)
             State       = CASE r.State
                               WHEN '{nameof(PricingReservationState.Asked)}'
                                   THEN '{nameof(PricingReservationState.GivenBack)}'
+                              WHEN '{nameof(PricingReservationState.CommitGivenUp)}'
+                                  THEN '{nameof(PricingReservationState.Kept)}'
                               ELSE r.State
                           END,
             Attempts    = CASE WHEN r.Owed = d.Owed THEN r.Attempts ELSE 0 END,
