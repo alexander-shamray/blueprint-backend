@@ -223,6 +223,26 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_detail_says_what_the_total_is_made_of_as_the_event_gave_it()
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.DeliverAsync(OrderEvents.PlacedInParts(order, _buyer, At));
+
+        OrderDetail detail = (await Reader.FindAsync(_buyer, order, locale: null, Ct)).Value;
+
+        BreakdownFacts parts = detail.Breakdown.ShouldNotBeNull();
+        (parts.Subtotal, parts.Discount, parts.ChargesTotal, parts.Tax, parts.PricesIncludeTax)
+            .ShouldBe((Of(OrderEvents.Total), Of(5m), Of(4.50m), Of(9.91m), true));
+        parts.Charges.ShouldHaveSingleItem()
+            .ShouldBe(new ChargeFacts("delivery", Of(4.50m), Of(0m), Of(0.75m), 0.2m));
+        OrderLineDetail line = detail.Lines.ShouldHaveSingleItem();
+        (line.LineTotal, line.Discount, line.Tax, line.TaxRate)
+            .ShouldBe((Of(OrderEvents.Total), Of(5m), Of(9.16m), 0.2m));
+
+        static Money Of(decimal amount) => new(amount, OrderEvents.Currency);
+    }
+
+    [Fact]
     public async Task The_detail_shows_a_replaced_line_at_zero_and_its_replacement_as_never_ordered()
     {
         Guid order = Guid.CreateVersion7();

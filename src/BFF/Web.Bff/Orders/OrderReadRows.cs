@@ -45,6 +45,9 @@ public sealed record OrderReadRow
 
     public int? Revision { get; init; }
 
+    /// <summary>A <see cref="StoredBreakdown"/> as JSON, or null where the row cannot say.</summary>
+    public string? Breakdown { get; init; }
+
     public DateTimeOffset FirstSeenAt { get; init; }
 
     public DateTimeOffset AsOf { get; init; }
@@ -59,7 +62,7 @@ public sealed record OrderLineReadRow
 
     public Guid ProductId { get; init; }
 
-    /// <summary>Selected by the detail alone, with the quantity ordered; the list reads both as null.</summary>
+    /// <summary>Selected by the detail alone, as every nullable amount here is; the list reads each as null.</summary>
     public string? Unit { get; init; }
 
     public decimal? OrderedQuantity { get; init; }
@@ -67,6 +70,12 @@ public sealed record OrderLineReadRow
     public decimal Quantity { get; init; }
 
     public decimal UnitPrice { get; init; }
+
+    public decimal? DiscountAmount { get; init; }
+
+    public decimal? TaxAmount { get; init; }
+
+    public decimal? TaxRate { get; init; }
 
     public string? ProductName { get; init; }
 }

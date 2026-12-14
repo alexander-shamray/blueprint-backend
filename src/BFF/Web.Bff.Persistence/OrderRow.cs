@@ -15,6 +15,10 @@ public sealed class OrderRow
 
     public decimal? TotalAmount { get; private set; }
 
+    /// <summary>What the total is made of, as JSON, written with it; null where its event did not say (ADR-341).
+    /// </summary>
+    public string? Breakdown { get; private set; }
+
     /// <summary>The most the buyer was told they may be charged, which no amendment moves (ADR-315).</summary>
     public decimal? AuthorisationAmount { get; private set; }
 

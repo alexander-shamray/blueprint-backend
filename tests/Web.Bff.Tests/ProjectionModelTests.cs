@@ -82,6 +82,7 @@ public sealed class ProjectionModelTests
             [
                 "CK_Orders_Authorisation",
                 "CK_Orders_AuthorisationAmount",
+                "CK_Orders_Breakdown",
                 "CK_Orders_CancelOutcome",
                 "CK_Orders_Cancellation",
                 "CK_Orders_Capture",

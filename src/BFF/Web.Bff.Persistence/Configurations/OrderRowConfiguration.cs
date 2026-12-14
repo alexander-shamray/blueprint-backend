@@ -20,6 +20,7 @@ internal sealed class OrderRowConfiguration : IEntityTypeConfiguration<OrderRow>
                 table.HasCheckConstraint(
                     "CK_Orders_AuthorisationAmount",
                     "[AuthorisationAmount] IS NULL OR [Currency] IS NOT NULL");
+                table.HasCheckConstraint("CK_Orders_Breakdown", "[Breakdown] IS NULL OR [Currency] IS NOT NULL");
                 table.HasCheckConstraint("CK_Orders_Cancellation", Together("CancelledAt", "CancelOutcome"));
                 table.HasCheckConstraint("CK_Orders_Authorisation", Together("AuthorisedAt", "AuthorisedAmount"));
                 table.HasCheckConstraint("CK_Orders_Capture", Together("CapturedAt", "CapturedAmount"));
@@ -54,6 +55,7 @@ internal sealed class OrderRowConfiguration : IEntityTypeConfiguration<OrderRow>
         builder.Property(o => o.OrderId).ValueGeneratedNever();
 
         builder.Property(o => o.Currency).HasMaxLength(ProjectionLimits.CurrencyLength);
+        builder.Property(o => o.Breakdown).HasColumnType("nvarchar(max)");
         builder.Property(o => o.PaymentCurrency).HasMaxLength(ProjectionLimits.CurrencyLength);
         builder.Property(o => o.CancelOutcome).HasMaxLength(ProjectionLimits.CancelOutcomeMaxLength);
         builder.Property(o => o.TrackingNumber).HasMaxLength(ProjectionLimits.TrackingNumberMaxLength);

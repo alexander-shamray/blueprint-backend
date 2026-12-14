@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Common.Domain;
 
 namespace Web.Bff.Orders;
@@ -45,7 +46,10 @@ public static class OrderView
                         l.Quantity,
                         new Money(l.UnitPrice, row.Currency!),
                         l.Unit,
-                        OrderedOf(l, row)))
+                        OrderedOf(l, row),
+                        l.DiscountAmount is { } discount ? new Money(discount, row.Currency!) : null,
+                        l.TaxAmount is { } tax ? new Money(tax, row.Currency!) : null,
+                        l.TaxRate))
             ],
             row.AsOf,
             PaymentOf(row),
@@ -53,7 +57,8 @@ public static class OrderView
             ActionOf(row, status),
             row.AuthorisationAmount is { } authorisation ? new Money(authorisation, row.Currency!) : null,
             row.PackedAt,
-            ProposalOf(proposal));
+            ProposalOf(proposal),
+            BreakdownOf(row));
     }
 
     /// <summary><c>Order.Cancel</c>'s rule from a projection that lags it: a hint, not an authority (§10.7).</summary>
@@ -90,6 +95,32 @@ public static class OrderView
     // A line the release before wrote kept no ordered quantity; with no amendment since, it is the quantity (ADR-329).
     private static decimal? OrderedOf(OrderLineReadRow line, OrderReadRow row) =>
         line.OrderedQuantity ?? (row.Revision is null ? line.Quantity : null);
+
+    // A replica of the release before takes an amendment and leaves this column, so parts of another revision than the
+    // row's are not shown beside its total (ADR-341).
+    private static BreakdownFacts? BreakdownOf(OrderReadRow row)
+    {
+        if (row is not { Breakdown: { } json, Currency: { } currency } ||
+            JsonSerializer.Deserialize<StoredBreakdown>(json) is not { } stored ||
+            stored.Revision != row.Revision)
+            return null;
+
+        return new BreakdownFacts(
+            new Money(stored.Subtotal, currency),
+            new Money(stored.Discount, currency),
+            new Money(stored.Charges, currency),
+            new Money(stored.Tax, currency),
+            stored.PricesIncludeTax,
+            [
+                .. stored.ChargeLines.Select(c =>
+                    new ChargeFacts(
+                        c.Kind,
+                        new Money(c.Amount, currency),
+                        new Money(c.Discount, currency),
+                        new Money(c.Tax, currency),
+                        c.TaxRate))
+            ]);
+    }
 
     private static PaymentFacts? PaymentOf(OrderReadRow row) =>
         row.PaymentCurrency is null

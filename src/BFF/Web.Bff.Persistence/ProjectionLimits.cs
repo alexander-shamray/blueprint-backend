@@ -9,6 +9,10 @@ public static class ProjectionLimits
     /// <summary>A UN/CEFACT Recommendation 20 code's length, as Ordering's line holds it.</summary>
     public const int UnitMaxLength = 3;
 
+    /// <summary><c>TaxRate.DecimalPlaces</c>'s value, copied because §4.2 lets the BFF reach no Ordering type.
+    /// </summary>
+    public const int TaxRateDecimalPlaces = 6;
+
     /// <summary>Catalog's product-name column width, copied because §4.2 lets the BFF reach no Catalog type.</summary>
     public const int ProductNameMaxLength = 200;
 

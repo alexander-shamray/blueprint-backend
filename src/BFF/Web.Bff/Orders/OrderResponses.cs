@@ -29,7 +29,9 @@ public sealed record OrderSummary(
     DateTimeOffset AsOf);
 
 /// <summary>One line as the detail carries it: what was asked for, and what it holds now (E.6.10).</summary>
+/// <param name="LineTotal">At the unit price, before <paramref name="Discount"/> and any tax added to it.</param>
 /// <param name="OrderedQuantity">Null where the row cannot say, as <paramref name="Unit"/> is (ADR-329).</param>
+/// <param name="TaxRate">From zero to one; null where the row cannot say, as the two before it are.</param>
 public sealed record OrderLineDetail(
     Guid ProductId,
     string? ProductName,
@@ -37,7 +39,26 @@ public sealed record OrderLineDetail(
     decimal Quantity,
     Money UnitPrice,
     string? Unit,
-    decimal? OrderedQuantity);
+    decimal? OrderedQuantity,
+    Money? Discount,
+    Money? Tax,
+    decimal? TaxRate);
+
+/// <summary>An amount the order costs beside its lines (E.6.10).</summary>
+/// <param name="Kind">Ordering's open code for what it is, such as <c>delivery</c> or <c>tip</c>.</param>
+/// <param name="Amount">Before <paramref name="Discount"/>, as a line's total is.</param>
+public sealed record ChargeFacts(string Kind, Money Amount, Money Discount, Money Tax, decimal TaxRate);
+
+/// <summary>What the total is made of, as Ordering added it up; the client only shows it (ADR-341).</summary>
+/// <param name="Discount">Off the lines and the charges together, a positive amount.</param>
+/// <param name="Tax">Already in the prices where <paramref name="PricesIncludeTax"/>, and added to them else.</param>
+public sealed record BreakdownFacts(
+    Money Subtotal,
+    Money Discount,
+    Money ChargesTotal,
+    Money Tax,
+    bool PricesIncludeTax,
+    IReadOnlyList<ChargeFacts> Charges);
 
 /// <summary>The payment outcome there is to give; a decline has none, and the status says so (E.6.10).</summary>
 public sealed record PaymentFacts(DateTimeOffset? AuthorisedAt, Money? Amount, Money? RefundedAmount);
@@ -74,6 +95,7 @@ public sealed record ProposalFacts(
 /// <summary>One order as the detail route carries it: the summary's members and what it adds (E.6.10).</summary>
 /// <param name="AuthorisationAmount">The most the buyer may be charged, fixed when they placed it (ADR-315).</param>
 /// <param name="PackedAt">Null until the content is final; no status, since the status vocabulary is closed.</param>
+/// <param name="Breakdown">Null where the row cannot say what makes up the total it shows (ADR-341).</param>
 public sealed record OrderDetail(
     Guid OrderId,
     string Status,
@@ -89,4 +111,5 @@ public sealed record OrderDetail(
     PaymentActionFacts? PaymentAction,
     Money? AuthorisationAmount,
     DateTimeOffset? PackedAt,
-    ProposalFacts? Proposal);
+    ProposalFacts? Proposal,
+    BreakdownFacts? Breakdown);

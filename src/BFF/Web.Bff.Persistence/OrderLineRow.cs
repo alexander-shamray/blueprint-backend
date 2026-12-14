@@ -19,4 +19,12 @@ public sealed class OrderLineRow
     public decimal Quantity { get; private set; }
 
     public decimal UnitPrice { get; private set; }
+
+    /// <summary>What is off the line, and the two that say its tax; null where its event did not say (ADR-341).
+    /// </summary>
+    public decimal? DiscountAmount { get; private set; }
+
+    public decimal? TaxAmount { get; private set; }
+
+    public decimal? TaxRate { get; private set; }
 }

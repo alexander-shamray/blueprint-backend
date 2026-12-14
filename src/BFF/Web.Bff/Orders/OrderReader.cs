@@ -74,13 +74,14 @@ public sealed class OrderReader(IDbConnectionFactory connections)
     /// (ADR-248, ADR-329).</remarks>
     private const string DetailSql =
         $"""
-        SELECT {Columns}, o.PaymentActionKind, o.PaymentActionExpiresAt, o.AuthorisationAmount, o.PackedAt, o.Revision
+        SELECT {Columns}, o.PaymentActionKind, o.PaymentActionExpiresAt, o.AuthorisationAmount, o.PackedAt, o.Revision,
+            o.Breakdown
         FROM bff.Orders o
         WHERE o.OrderId = @OrderId
             AND o.CustomerId = @CustomerId;
 
         SELECT l.OrderId, l.LineNumber, l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice,
-            ProductName = COALESCE(n.Name, p.Name)
+            l.DiscountAmount, l.TaxAmount, l.TaxRate, ProductName = COALESCE(n.Name, p.Name)
         FROM bff.OrderLines l
         INNER JOIN bff.Orders o
             ON o.OrderId = l.OrderId
