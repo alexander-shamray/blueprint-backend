@@ -2280,7 +2280,7 @@ def check_code(root: Path = ROOT, workflow_text: str | None = None) -> list[str]
 LINT_JOB = "workflow-lint"
 LINT_FILTER = "workflows"
 LINT_GATE = "needs.changes.outputs.workflows != 'false'"
-# What actionlint reads, each a file no tree holds yet so a narrowed pattern cannot pass on today's names.
+# What actionlint reads, a workflow and an action under names no tree holds so a narrowed pattern cannot pass.
 LINT_READS = (
     ".github/workflows/new.yml",
     ".github/workflows/new.yaml",

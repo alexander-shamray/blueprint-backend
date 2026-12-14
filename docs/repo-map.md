@@ -332,6 +332,8 @@ Platform.slnx                the solution, and the only list of its projects
                              job requires to fail. Laid out like a gate and
                              not one: the fixture is its case, though
                              `stage-gate` in ci.yml waits on the job
+.github/actionlint.yaml      what that check is told to pass: a key GitHub
+                             added after the pinned version, in one file
 .github/coverage/            the domain-coverage reporter, laid out like a
                              gate — script, suite, README — and not one: it
                              reports and never fails on a figure
