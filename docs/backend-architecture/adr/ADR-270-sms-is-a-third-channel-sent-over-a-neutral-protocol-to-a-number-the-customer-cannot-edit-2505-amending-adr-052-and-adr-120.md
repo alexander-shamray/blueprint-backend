@@ -153,6 +153,11 @@ with no mailbox ends `no_mailbox`.
 an amended order's final total is an eighth order event sent by SMS, its
 text the order's reference alone.
 
+**Amended by [ADR-336](ADR-336-a-customer-is-told-that-an-amendment-waits-for-their-answer-by-a-notice-no-preference-switches-off-2738.md)**:
+an amendment waiting for the customer's answer is an order event sent by SMS
+as the others are, its text the order's reference alone, and a subject cannot
+withdraw it.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
