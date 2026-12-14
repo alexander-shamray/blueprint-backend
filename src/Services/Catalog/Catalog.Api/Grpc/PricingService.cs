@@ -1,5 +1,6 @@
 using System.Globalization;
 using Catalog.Application.Products.GetPrices;
+using Catalog.Application.Products.SearchPrices;
 using Catalog.Pricing.V1;
 using Common.Application;
 using Grpc.Core;
@@ -37,22 +38,37 @@ internal sealed class PricingService(IDispatcher dispatcher) : PricingGrpc.Prici
             context.CancellationToken);
 
         GetPricesReply reply = new();
-
-        foreach (ProductPriceDto price in prices)
-        {
-            reply.Price.Add(new ProductPrice
-            {
-                ProductId = price.ProductId.ToString(),
-                Name = price.Name,
-                // InvariantCulture on both sides of the wire, or a German locale's "12,50" parses as 1250.
-                Amount = price.Amount.ToString(CultureInfo.InvariantCulture),
-                Currency = price.Currency,
-                Unit = price.Unit,
-                QuantityStep = price.QuantityStep.ToString(CultureInfo.InvariantCulture),
-                QuantityTolerance = price.QuantityTolerance.ToString(CultureInfo.InvariantCulture)
-            });
-        }
+        reply.Price.AddRange(prices.Select(Wire));
 
         return reply;
     }
+
+    public override async Task<SearchPricesReply> SearchPrices(SearchPricesRequest request, ServerCallContext context)
+    {
+        FoundPrices found = await dispatcher.QueryAsync(
+            new SearchPricesQuery(request.Query, request.Currency, request.Limit),
+            context.CancellationToken);
+
+        SearchPricesReply reply = new();
+        reply.Price.AddRange(found.Prices.Select(Wire));
+
+        // Set only where there is one: a generated setter refuses null.
+        if (found.CorrectedQuery is { } corrected)
+            reply.CorrectedQuery = corrected;
+
+        return reply;
+    }
+
+    private static ProductPrice Wire(ProductPriceDto price) =>
+        new()
+        {
+            ProductId = price.ProductId.ToString(),
+            Name = price.Name,
+            // InvariantCulture on both sides of the wire, or a German locale's "12,50" parses as 1250.
+            Amount = price.Amount.ToString(CultureInfo.InvariantCulture),
+            Currency = price.Currency,
+            Unit = price.Unit,
+            QuantityStep = price.QuantityStep.ToString(CultureInfo.InvariantCulture),
+            QuantityTolerance = price.QuantityTolerance.ToString(CultureInfo.InvariantCulture)
+        };
 }
