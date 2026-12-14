@@ -4,10 +4,12 @@ using Common.Web;
 using Grpc.Net.ClientFactory;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http.Resilience;
 using Web.Bff.Devices;
 using Web.Bff.ProductImages;
 
@@ -46,6 +48,10 @@ public class BffFactory : WebApplicationFactory<Program>
     public Uri? StockAddress { get; set; }
 
     public Uri? NotificationsAddress { get; set; }
+
+    /// <summary>Keeps §9.7's deadlines over a stub, for the test that is about one of them.</summary>
+    /// <remarks>Otherwise a stub a loaded machine starves is retried or given up on (§9.7).</remarks>
+    public bool KeepsDeadlines { get; init; }
 
     /// <summary>The runtime key (§7.1), which <c>BffServiceFixture</c> points at its container.</summary>
     public string DatabaseConnectionString { get; set; } = UnreachableDatabase;
@@ -127,7 +133,22 @@ public class BffFactory : WebApplicationFactory<Program>
                     NotificationsHop.PreferencesClientName,
                     o => o.Address = NotificationsAddress);
             }
+
+            if (!KeepsDeadlines && (PricingAddress ?? StockAddress ?? NotificationsAddress) is not null)
+                LiftDeadlines(services);
         });
+    }
+
+    /// <summary>Lifts every hop's attempt and total, and the host's own request deadline.</summary>
+    /// <remarks>The generators, as <c>Timeout</c> is range-checked and stays readable (§9.7).</remarks>
+    private static void LiftDeadlines(IServiceCollection services)
+    {
+        services.PostConfigureAll<HttpStandardResilienceOptions>(options =>
+        {
+            options.AttemptTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+            options.TotalRequestTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+        });
+        services.PostConfigure<RequestTimeoutOptions>(options => options.DefaultPolicy = null);
     }
 
     /// <summary>Swaps the JWT scheme for <see cref="TestAuthHandler"/> (§12.4), fetching no OIDC metadata.</summary>
