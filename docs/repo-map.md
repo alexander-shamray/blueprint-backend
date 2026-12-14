@@ -293,8 +293,9 @@ Platform.slnx                the solution, and the only list of its projects
 .github/dependabot.yml       weekly version updates for NuGet, the Dockerfiles'
                              images and Actions, bar the managed
                              gates.yml, whose pins move with a sync, and
-                             setup-site.yml, excluded ahead of the sync that
-                             brings it (ADR-310); the two gates it cannot
+                             setup-links.yml, setup-site.yml and
+                             setup-tools.yml, excluded ahead of the sync that
+                             brings them (ADR-310); the two gates it cannot
                              satisfy skip its pull requests, and
                              harness/working-rules.md, Pull requests,
                              says why
