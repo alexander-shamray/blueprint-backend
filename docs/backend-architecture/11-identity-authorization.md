@@ -1110,9 +1110,14 @@ vocabulary either way.
 > customer about an order they never placed. **Per-service broker identity is
 > what closes it, and
 > [ADR-036](adr/ADR-036-the-broker-has-a-per-service-identity.md)
-> is that**: forging the seeding `OrderPlaced` needs `write` on
-> `Common.Contracts.Ordering.V2:OrderPlaced`, which only Ordering's account
-> holds. This rule does not close it, and does not have to.
+> is that**: between services, forging the seeding `OrderPlaced` needs `write`
+> on `Common.Contracts.Ordering.V2:OrderPlaced`, which only Ordering's account
+> holds. The replay operator is outside that: it writes Payments' own
+> exchanges, where a forged `OrderPlaced` reaches Payments alone
+> ([ADR-191](adr/ADR-191-a-consumer-takes-a-delivery-only-through-its-types-exchange-or-its-endpoints-own-1684-amending-adr-036.md)),
+> the residual
+> [ADR-072](adr/ADR-072-a-person-replays-dead-letters-as-a-broker-account-of-its-own.md)
+> accepts. This rule does not close it, and does not have to.
 
 This is one rule with three consequences, and the worked slices show all three:
 `PlaceOrderCommand` ([§6.4](06-cqrs.md)) carries no `CustomerId` and its handler
