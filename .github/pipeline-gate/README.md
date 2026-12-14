@@ -107,8 +107,8 @@ two things:
 - **`causes`**: each entry of `.github/main-red-guard/causes.json` whose path
   prefixes the pull request touches. An entry holds `issue`, the recurring
   cause's number; `paths`, a list of prefixes; `os`, one of the three hosted
-  runners; and `run`, one bash command in a checkout of the merge with .NET and
-  Python set up. The cause's issue adds its entry where it has a check and
+  runners; and `run`, bash that any failing command ends, in a checkout of the
+  merge with .NET and Python set up. The cause's issue adds its entry where it has a check and
   removes it once the cause is gone. The list is read from the merge, so a pull
   request that adds or removes an entry is judged by it.
 
