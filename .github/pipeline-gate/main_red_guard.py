@@ -80,8 +80,8 @@ def skipped_stages(root: Path, paths: list[str]) -> bool:
 
 
 def _after(root: Path, since: str) -> list[str] | None:
-    """What the head changed after `since`, or None where that is unknown: `main` holds a commit the guard's
-    last pass did not see, or this clone lacks `since`, as after a rebase."""
+    """What the head changed after `since`, or None to read the whole: the merge's `main` holds a commit
+    `since` lacks, or this clone lacks `since`, as after a rebase."""
     if _git(root, "merge-base", "--is-ancestor", "HEAD^1", since) is None:
         return None
     return _changed(root, since, "HEAD^2")
