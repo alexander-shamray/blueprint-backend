@@ -17,7 +17,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Respawn;
-using Testcontainers.MsSql;
 using Testcontainers.RabbitMq;
 using Testcontainers.Redis;
 using Xunit;
@@ -49,9 +48,7 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
     private readonly string _schema;
     private readonly bool _schedules;
 
-    private readonly MsSqlContainer _sql = TestcontainersWarmUp.Build(() =>
-        new MsSqlBuilder(ComposeImage.Of("sql"))
-            .Build());
+    private readonly SqlServerContainer _sql = new();
 
     /// <summary>§8.1's two servers, so a coordination key written to the evicting one is caught (§12.4).</summary>
     private readonly RedisContainer? _redisCache;
@@ -227,7 +224,7 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
         CancellationToken ct = TestContext.Current.CancellationToken;
         Task[] starting =
         [
-            DaemonRetry.StartAsync(_sql, ct),
+            _sql.StartAsync(ct),
             DaemonRetry.StartAsync(_rabbit, ct),
             _redisCache is null ? Task.CompletedTask : DaemonRetry.StartAsync(_redisCache, ct),
             _redisCoordination is null ? Task.CompletedTask : DaemonRetry.StartAsync(_redisCoordination, ct)

@@ -27,7 +27,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
-using Testcontainers.MsSql;
 using Testcontainers.RabbitMq;
 using Testcontainers.Redis;
 using WireMock.RequestBuilders;
@@ -75,8 +74,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     /// <summary>Replaces what <paramref name="host"/>'s service account is granted, from its next token on.</summary>
     public static void Grant(string host, params string[] permissions) => Granted[host] = permissions;
 
-    private readonly MsSqlContainer _sql = TestcontainersWarmUp.Build(
-        () => new MsSqlBuilder(ComposeImage.Of("sql")).Build());
+    private readonly SqlServerContainer _sql = new();
 
     private readonly RedisContainer _cache = new RedisBuilder(ComposeImage.Of("redis-cache"))
         .WithCommand("--maxmemory-policy", "allkeys-lru")
@@ -146,7 +144,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         await DaemonRetry.CreateAsync(image, ct);
         await Task.WhenAll(
-            DaemonRetry.StartAsync(_sql, ct),
+            _sql.StartAsync(ct),
             DaemonRetry.StartAsync(_broker, ct),
             DaemonRetry.StartAsync(_cache, ct),
             DaemonRetry.StartAsync(_coordination, ct),

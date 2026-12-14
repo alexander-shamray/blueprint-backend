@@ -381,9 +381,7 @@ on Redis (§8.5) gets two servers, matching §8.1's split, because otherwise the
 suite cannot catch a coordination key written to the evicting instance:
 
 ```csharp
-private readonly MsSqlContainer _sql = TestcontainersWarmUp.Build(() =>
-    new MsSqlBuilder(ComposeImage.Of("sql"))
-        .Build());
+private readonly SqlServerContainer _sql = new();
 
 _redisCache = new RedisBuilder(ComposeImage.Of("redis-cache"))
     .WithCommand("--maxmemory-policy", "allkeys-lru")
@@ -393,6 +391,14 @@ _redisCoordination = new RedisBuilder(ComposeImage.Of("redis-coordination"))
     .WithCommand("--maxmemory-policy", "noeviction")
     .Build();
 ```
+
+**A SQL Server that dies at start-up is replaced, not started again.** The 2025
+images crash there now and then
+([microsoft/mssql-docker#974](https://github.com/microsoft/mssql-docker/issues/974)),
+and an engine killed in its first second leaves system files on which every
+later start of that container dies too. `SqlServerContainer` therefore builds a
+new container for the next attempt. That issue names CU12 as the fix, so a pin
+on it retires the class.
 
 **A service that schedules cannot use a tag at all.** §14.1 builds the broker
 rather than pulling it, and the delayed exchange lives in a plugin no official

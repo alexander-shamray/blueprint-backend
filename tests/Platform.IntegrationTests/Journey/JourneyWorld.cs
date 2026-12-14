@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Notifications.TestSupport;
-using Testcontainers.MsSql;
 using Testcontainers.RabbitMq;
 using Testcontainers.Redis;
 using WireMock.RequestBuilders;
@@ -62,8 +61,7 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
 
     public const string Bff = "Bff";
 
-    private readonly MsSqlContainer _sql = TestcontainersWarmUp.Build(
-        () => new MsSqlBuilder(ComposeImage.Of("sql")).Build());
+    private readonly SqlServerContainer _sql = new();
 
     private readonly RedisContainer _cache = new RedisBuilder(ComposeImage.Of("redis-cache"))
         .WithCommand("--maxmemory-policy", "allkeys-lru")
@@ -143,7 +141,7 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
 
         await DaemonRetry.CreateAsync(image, ct);
         await Task.WhenAll(
-            DaemonRetry.StartAsync(_sql, ct),
+            _sql.StartAsync(ct),
             DaemonRetry.StartAsync(_broker, ct),
             DaemonRetry.StartAsync(_cache, ct),
             DaemonRetry.StartAsync(_coordination, ct),
