@@ -15,12 +15,12 @@ ARGUMENTS = COMMANDS.parent.parent / "docs" / "commands"
 # each at most about a tenth over its landed size: a runbook past it has regrown its argument.
 # The payload's split commands; a target declares its own in `CEILINGS` in its `local_commands.py`.
 CEILINGS = {
-    "ship.md": 56700,
+    "ship.md": 59000,
     "bug-sweep.md": 19000,
-    "security-sweep.md": 14900,
+    "security-sweep.md": 15000,
     "branch.md": 9300,
     "team.md": 6300,
-    "dispatch.md": 24300,
+    "dispatch.md": 24600,
     "deps.md": 2900,
 }
 
@@ -30,7 +30,7 @@ ROOT = COMMANDS.parent.parent
 # exit counts these beside ship.md and branch.md, and none was split. A target's
 # own `CLAUDE.md` is resident too, and its ceiling is that target's.
 RESIDENT = {
-    ".claude/commands/pr.md": 11800,
+    ".claude/commands/pr.md": 12000,
     ".claude/commands/commit.md": 5400,
 }
 
@@ -196,6 +196,35 @@ class ShipStopsAndContinuesWhereTheHelpersSay(unittest.TestCase):
         ship = collapsed(COMMANDS / "ship.md")
         ceiling = ship[ship.index("The seventh round is the ceiling"):ship.index("Each that stays open is filed")]
         self.assertRegex(ceiling, r"no further round beyond step 6's one recheck")
+
+    def test_the_batch_is_drained_by_ticks_and_never_closed_by_the_pull_request(self):
+        # A closing keyword would close it over an item another session added while the run worked.
+        ship = collapsed(COMMANDS / "ship.md")
+        drain = ship[ship.index("- **An issue titled `Low findings batch`**"):ship.index("- **A dispatched issue too large")]
+        for said in ("the PR names it `Refs #<n>`, never closing it", "filed as an issue of its own at its severity",
+                     "at once, as is one found fixed on `main`, with no number",
+                     "those its PR fixes are ticked once step 6's line 1 reads `MERGED`", "gh-issue-batch.sh tick <n> [<issue>]",
+                     "The last tick closes the batch", "`#<n> left open: <why>`"):
+            with self.subTest(said=said):
+                self.assertIn(said, drain)
+
+    def test_a_low_inside_the_touch_set_is_fixed_and_one_outside_it_goes_on_the_batch(self):
+        # A low filed alone cost a whole executor for a few lines.
+        ship = collapsed(COMMANDS / "ship.md")
+        ceiling = ship[ship.index("The seventh round is the ceiling"):ship.index("6. **Merge, then tear")]
+        self.assertIn("whose fix stays inside the touch set is fixed and committed as in 2", ceiling)
+        self.assertIn("a `low` whatever its size, any other at about twenty lines or fewer", ceiling)
+        self.assertIn("A `low` left open, its fix outside the touch set, is a checklist item on the repository's "
+                      "one open `Low findings batch`", ceiling)
+        self.assertIn("bash .claude/scripts/gh-issue-batch.sh here <area>", ceiling)
+        self.assertNotIn("in one issue for the PR", ceiling)
+        # Its exit 4 is no stop, and row one of the stop table, which stops on any other non-zero exit, says so.
+        self.assertIn("its exit 4, an item already there, is reported and is not a stop", ceiling)
+        row = ship[ship.index("| A helper or a guarded git command exits non-zero"):ship.index("| This branch's PR was closed")]
+        self.assertIn("`gh-issue-batch.sh`'s 4", row)
+        self.assertIn("any of its `tick`", row)
+        hand = ceiling[ceiling.index("gh-issue-hand.sh"):]
+        self.assertTrue(hand.startswith("gh-issue-hand.sh <bug|security> <high|medium> <area>"), hand[:80])
 
     def test_row_one_names_the_rebase_continuations_among_its_exceptions(self):
         ship = collapsed(COMMANDS / "ship.md")
