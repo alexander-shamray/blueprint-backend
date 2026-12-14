@@ -40,6 +40,7 @@ public sealed class GetPackingOrderHandler(
             Quantity        = l.Quantity,
             UpperBound      = COALESCE(l.UpperBound, l.OrderedQuantity, l.Quantity),
             UnitPrice       = l.UnitPriceAmount,
+            l.DiscountAmount,
             l.TaxAmount,
             l.ReplacesLineId
         FROM ordering.OrderLines l
@@ -49,6 +50,13 @@ public sealed class GetPackingOrderHandler(
             ON p.ProductId = l.ProductId
         WHERE l.OrderId = @OrderId
         ORDER BY l.Id;
+
+        SELECT
+            c.Amount,
+            c.DiscountAmount,
+            c.TaxAmount
+        FROM ordering.OrderCharges c
+        WHERE c.OrderId = @OrderId;
 
         SELECT TOP (1)
             ProposalId = a.Id,
@@ -90,6 +98,7 @@ public sealed class GetPackingOrderHandler(
         using IDbConnection connection = connections.Create();
         OrderRow? order;
         List<LineRow> lines;
+        List<ChargeRow> charges;
         ProposalRow? proposal;
         using (SqlMapper.GridReader results = await connection.QueryMultipleAsync(
             new CommandDefinition(
@@ -107,6 +116,7 @@ public sealed class GetPackingOrderHandler(
                 return null;
 
             lines = (await results.ReadAsync<LineRow>()).AsList();
+            charges = (await results.ReadAsync<ChargeRow>()).AsList();
             proposal = await results.ReadSingleOrDefaultAsync<ProposalRow>();
         }
 
@@ -119,8 +129,10 @@ public sealed class GetPackingOrderHandler(
         Money zero = Money.Zero(order.Currency);
         Money total = new OrderBreakdown(
                 lines.Aggregate(zero, (sum, l) => sum + Money.Of(l.UnitPrice, order.Currency) * l.Quantity),
-                lines.Aggregate(zero, (sum, l) => sum + Money.Of(l.TaxAmount, order.Currency)),
-                order.PricesIncludeTax)
+                Money.Of(lines.Sum(l => l.TaxAmount) + charges.Sum(c => c.TaxAmount), order.Currency),
+                order.PricesIncludeTax,
+                Money.Of(lines.Sum(l => l.DiscountAmount) + charges.Sum(c => c.DiscountAmount), order.Currency),
+                Money.Of(charges.Sum(c => c.Amount), order.Currency))
             .Total();
         decimal held = order.HeldAmount
             ?? lines.Aggregate(zero, (sum, l) => sum + Money.Of(l.UnitPrice, order.Currency) * l.UpperBound).Amount;
@@ -217,8 +229,19 @@ public sealed class GetPackingOrderHandler(
 
         public decimal UnitPrice { get; init; }
 
+        public decimal DiscountAmount { get; init; }
+
         public decimal TaxAmount { get; init; }
 
         public Guid? ReplacesLineId { get; init; }
+    }
+
+    private sealed record ChargeRow
+    {
+        public decimal Amount { get; init; }
+
+        public decimal DiscountAmount { get; init; }
+
+        public decimal TaxAmount { get; init; }
     }
 }
