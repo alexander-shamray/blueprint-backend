@@ -69,6 +69,7 @@ public partial class Program
         app.MapOpenApi();
 
         app.MapOrderEndpoints();          // §11.4 — the group fails closed
+        app.MapCartEndpoints();           // ADR-349
         app.MapPackingEndpoints();        // ADR-330, behind orders:fulfil
 
         // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class, and

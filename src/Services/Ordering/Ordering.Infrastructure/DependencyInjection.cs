@@ -1,9 +1,12 @@
 using System.Text.Json.Serialization;
 using Common.Infrastructure.Transport;
+using Ordering.Application.Carts;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.Pricing;
 using Ordering.Application.Privacy;
+using Ordering.Domain.Carts;
 using Ordering.Domain.Orders;
+using Ordering.Infrastructure.Carts;
 using Ordering.Infrastructure.Messaging;
 using Ordering.Infrastructure.Observability;
 using Ordering.Infrastructure.Persistence;
@@ -50,6 +53,8 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3
         services.AddScoped<IOrderRepository, OrderRepository>();             // §5.6
+        services.AddScoped<ICartRepository, CartRepository>();               // ADR-349
+        services.AddScoped<ICartReader, SqlCartReader>();                    // §6.5
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
         services.AddScoped<IOrderPersonalDataStore, SqlOrderPersonalDataStore>();               // §11.7
         services.AddScoped<IErasureReporter, ErasureReporter>();                                // ADR-094
@@ -144,6 +149,16 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<OrderAmendmentOptions>>().Value);
 
+        // How long a cart nobody changes is kept (ADR-349).
+        services
+            .AddOptions<CartOptions>()
+            .Bind(configuration.GetSection(CartOptions.SectionName))
+            .Validate(
+                o => o.AbandonedAfter > TimeSpan.Zero,
+                $"{CartOptions.SectionName}:{nameof(CartOptions.AbandonedAfter)} must be above zero, or no cart " +
+                "would outlast the pass that reads it.")
+            .ValidateOnStart();
+
         // ADR-337's table of tax rates, none unless set, handed over the same way.
         services
             .AddOptions<OrderingJurisdictionOptions>()
@@ -172,6 +187,9 @@ public static class DependencyInjection
         // §9.4's poll loop. The generic overload records the ImplementationType §12.4's fixture removes it by.
         // After the bus, since hosted services stop in reverse and the dispatcher drains into a live transport.
         services.AddHostedService<OutboxDispatcher>();
+
+        // The carts nobody returned to (ADR-349).
+        services.AddHostedService<AbandonedCartService>();
 
         // §9.4's, §9.5's and §8.5's retention. Last, so first stopped: an interrupted purge loses nothing.
         services.AddHostedService<RetentionPurgeService>();

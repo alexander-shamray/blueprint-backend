@@ -70,6 +70,9 @@ internal sealed class HttpPricingStep(
 
     public async Task<Result<PricingAnswer>> QuoteAsync(PricingRequest request, CancellationToken ct)
     {
+        if (request.Destination is not { } destination)
+            return Result.Failure<PricingAnswer>(OrderErrors.DestinationNeeded);
+
         // Every line is at most the subtotal, so this bounds them all.
         if (request.Subtotal.Amount >= OrderAmounts.Ceiling || !TryMinor(request.Subtotal, out long subtotal))
             return Result.Failure<PricingAnswer>(OrderErrors.TotalBeyondCeiling);
@@ -77,7 +80,7 @@ internal sealed class HttpPricingStep(
         long started = clock.GetTimestamp();
         try
         {
-            Result<PricingAnswer> answer = await AskAsync(request, subtotal, ct);
+            Result<PricingAnswer> answer = await AskAsync(request, destination, subtotal, ct);
             metrics.Answered(
                 answer.IsSuccess ? PricingMetrics.Quoted : PricingMetrics.Refused,
                 clock.GetElapsedTime(started));
@@ -91,9 +94,12 @@ internal sealed class HttpPricingStep(
         }
     }
 
-    private async Task<Result<PricingAnswer>> AskAsync(PricingRequest request, long subtotal, CancellationToken ct)
+    private async Task<Result<PricingAnswer>> AskAsync(
+        PricingRequest request,
+        PricingDestination destination,
+        long subtotal,
+        CancellationToken ct)
     {
-        PricingDestination destination = request.Destination;
         using HttpRequestMessage message = new(HttpMethod.Post, "v1/quotes")
         {
             Content = JsonContent.Create(

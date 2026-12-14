@@ -5,10 +5,10 @@ using Ordering.Domain.Common;
 namespace Ordering.Application.Orders.PlaceOrder;
 
 /// <summary>Place an order (§6.4), returning its id.</summary>
-/// <remarks>No <c>CustomerId</c>: the subject is bound from the principal, never the request (§11.4). Idempotent,
-/// since a duplicate is a second order, reservation and payment (§8.5).</remarks>
+/// <remarks>No <c>CustomerId</c>: the subject is the principal's (§11.4). Idempotent, as §8.5 says why.</remarks>
 /// <param name="Substitution">A <see cref="SubstitutionPolicies"/> code, or null for its default (ADR-334).</param>
 /// <param name="QuotedTotal">What the customer was shown; an order that costs more is refused (ADR-345).</param>
+/// <param name="CartVersion">The cart these items are; refused if it has moved, and emptied if not (ADR-349).</param>
 public sealed record PlaceOrderCommand(
     Guid CommandId,
     IReadOnlyList<PlaceOrderItem> Items,
@@ -18,7 +18,8 @@ public sealed record PlaceOrderCommand(
     IReadOnlyList<string>? Codes = null,
     decimal? Tip = null,
     decimal? QuotedTotal = null,
-    decimal? QuotedUpperBound = null) : ICommand<Result<Guid>>, IIdempotentCommand, IOrderContent
+    decimal? QuotedUpperBound = null,
+    long? CartVersion = null) : ICommand<Result<Guid>>, IIdempotentCommand, IOrderContent
 {
     /// <summary>Declared rather than read off the type name, so a rename cannot change a live key (§8.5).</summary>
     public static string OperationName => "ordering.order.place";

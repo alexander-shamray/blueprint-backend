@@ -881,7 +881,10 @@ persistence concerns everywhere and makes the aggregate boundary unenforceable.
 
 **Reads do not go through repositories.** Query handlers use Dapper directly
 against read models (section 6.5). Repositories exist only to load aggregates
-for the purpose of changing them.
+for the purpose of changing them. One table that is no aggregate has a
+repository all the same, the reference domain's cart, which the order placed
+from it changes in its own transaction
+([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)).
 
 ## 5.7 Anti-patterns
 

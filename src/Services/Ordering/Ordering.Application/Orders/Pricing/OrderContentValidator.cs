@@ -56,29 +56,29 @@ public abstract class OrderContentValidator<TContent> : AbstractValidator<TConte
             x => x.ShippingAddress is not null,
             () =>
             {
-                RuleFor(x => x.ShippingAddress.Line1).NotEmpty().MaximumLength(200).Must(BeVisibleText);
-                RuleFor(x => x.ShippingAddress.Line2).MaximumLength(200).Must(BeVisibleText);
-                RuleFor(x => x.ShippingAddress.City).NotEmpty().MaximumLength(100).Must(BeVisibleText);
-                RuleFor(x => x.ShippingAddress.PostalCode).NotEmpty().MaximumLength(20).Must(BeVisibleText);
+                RuleFor(x => x.ShippingAddress.Line1).NotEmpty().MaximumLength(200).Must(CustomerText.IsVisible);
+                RuleFor(x => x.ShippingAddress.Line2).MaximumLength(200).Must(CustomerText.IsVisible);
+                RuleFor(x => x.ShippingAddress.City).NotEmpty().MaximumLength(100).Must(CustomerText.IsVisible);
+                RuleFor(x => x.ShippingAddress.PostalCode).NotEmpty().MaximumLength(20).Must(CustomerText.IsVisible);
 
                 RuleFor(x => x.ShippingAddress.Country).NotEmpty().Matches(@"^[A-Za-z]{2}\z");
 
                 // Each detail optional, on the BFF's rules for a saved one, so a saved address prefills (ADR-286).
                 RuleFor(x => x.ShippingAddress.Apartment)
                     .MaximumLength(DeliveryDetails.UnitMaxLength)
-                    .Must(BeVisibleText);
+                    .Must(CustomerText.IsVisible);
                 RuleFor(x => x.ShippingAddress.Entrance)
                     .MaximumLength(DeliveryDetails.UnitMaxLength)
-                    .Must(BeVisibleText);
+                    .Must(CustomerText.IsVisible);
                 RuleFor(x => x.ShippingAddress.Floor)
                     .MaximumLength(DeliveryDetails.UnitMaxLength)
-                    .Must(BeVisibleText);
+                    .Must(CustomerText.IsVisible);
                 RuleFor(x => x.ShippingAddress.EntryCode)
                     .MaximumLength(DeliveryDetails.EntryCodeMaxLength)
-                    .Must(BeVisibleText);
+                    .Must(CustomerText.IsVisible);
                 RuleFor(x => x.ShippingAddress.CourierComment)
                     .MaximumLength(DeliveryDetails.CourierCommentMaxLength)
-                    .Must(BeVisibleText);
+                    .Must(CustomerText.IsVisible);
 
                 // Must, not InclusiveBetween, whose message repeats the value.
                 RuleFor(x => x.ShippingAddress.Latitude)
@@ -94,7 +94,7 @@ public abstract class OrderContentValidator<TContent> : AbstractValidator<TConte
         RuleFor(x => x.Codes)
             .Must(codes => codes is null || codes.Count <= MaxCodes)
             .WithMessage($"An order cannot carry more than {MaxCodes} codes.");
-        RuleForEach(x => x.Codes).NotEmpty().MaximumLength(CodeMaxLength).Must(BeVisibleText);
+        RuleForEach(x => x.Codes).NotEmpty().MaximumLength(CodeMaxLength).Must(CustomerText.IsVisible);
 
         // Refused rather than rounded: the customer is charged the tip they typed or is asked again (ADR-067).
         RuleFor(x => x.Tip)
@@ -104,10 +104,4 @@ public abstract class OrderContentValidator<TContent> : AbstractValidator<TConte
                 || decimal.Round(tip.Value, CurrencyMinorUnits.Of(content.Currency)) == tip.Value)
             .WithMessage("A tip is in whole minor units of the currency.");
     }
-
-    // A carrier's label, a screen and a log line all print the address, so a line break or a bidirectional
-    // override would forge or hide part of it (ADR-213). Null and blank pass: NotEmpty refuses a required part, and a
-    // blank line2 is stored as none.
-    private static bool BeVisibleText(string? part) =>
-        string.IsNullOrWhiteSpace(part) || ThirdPartyText.Recordable(part, int.MaxValue);
 }

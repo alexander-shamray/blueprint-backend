@@ -4,6 +4,13 @@ using Ordering.Domain.Orders;
 
 namespace Ordering.Application.Orders.Pricing;
 
+/// <summary>An order's goods at their prices, before anything is asked of the pricing step.</summary>
+/// <param name="Lines">One a product, as the order keeps them, where <paramref name="Items"/> may repeat one.</param>
+public sealed record PricedGoods(
+    IReadOnlyList<OrderItem> Items,
+    IReadOnlyList<PricingLine> Lines,
+    Money Subtotal);
+
 /// <summary>What <see cref="OrderPricer"/> found an order to be made of, before anybody places it.</summary>
 public sealed record PricedOrder(
     IReadOnlyList<OrderItem> Items,

@@ -80,6 +80,11 @@ override, so the stack's totals do not move.
 Ordering's chart renders the three keys, from an address the rollout holds
 empty.
 
+**Amended by [ADR-349](ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)**:
+the step prices a cart as well, which may have no destination yet. The service
+is not asked then, and the answer is `order.destination_needed`. A cart is
+still shown, at what its goods cost, where the service refuses or is down.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

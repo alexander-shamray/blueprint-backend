@@ -1,6 +1,9 @@
 using System.Globalization;
 using Common.Application;
+using Common.Contracts.Ordering.V1;
 using Common.Domain;
+using Ordering.Application.Orders.PlaceOrder;
+using Ordering.Domain.Carts;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 
@@ -104,6 +107,11 @@ public static class OrderErrors
     public static readonly Error PricingUnavailable =
         Error.Unavailable("order.pricing_unavailable", "The order cannot be priced now. Try again shortly.");
 
+    /// <summary>A cart may have no destination yet, and the pricing service's protocol requires one (ADR-349).
+    /// </summary>
+    public static readonly Error DestinationNeeded =
+        Error.Rule("order.destination_needed", "Say where it is going to see what is charged beside the goods.");
+
     /// <summary>The deployment charges for delivery, and has not said what in this currency (ADR-345).</summary>
     public static readonly Error DeliveryUnpriced =
         Error.Rule("order.delivery_unpriced", "No delivery charge is set for that currency.");
@@ -113,6 +121,33 @@ public static class OrderErrors
         Error.Rule(
             "order.total_changed",
             $"The order now costs {Written(total)}, and at most {Written(upperBound)}.");
+
+    /// <summary>The order's own bound, so a full cart can still be ordered (ADR-045).</summary>
+    public static readonly Error CartFull =
+        Error.Rule("cart.full", $"A cart cannot hold more than {OrderLimits.MaxLines} products.");
+
+    /// <summary>Says each line the request and the cart differ in, as the cart now has it (ADR-349).</summary>
+    public static Error CartChanged(long version, IReadOnlyList<PlaceOrderItem> ordered, IReadOnlyList<CartLine> held)
+    {
+        Dictionary<Guid, decimal> had =
+            ordered.GroupBy(i => i.ProductId).ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
+        Dictionary<Guid, decimal> has = held.ToDictionary(l => l.Product.Value, l => l.Quantity);
+
+        string[] changes =
+        [
+            .. has.Where(l => !had.ContainsKey(l.Key)).Select(l => $"{l.Key} was added at {Written(l.Value)}"),
+            .. had.Where(i => !has.ContainsKey(i.Key)).Select(i => $"{i.Key} was removed"),
+            .. has.Where(l => had.TryGetValue(l.Key, out decimal quantity) && quantity != l.Value)
+                .Select(l => $"{l.Key} is now at {Written(l.Value)}")
+        ];
+
+        return Error.Rule(
+            "order.cart_changed",
+            $"The cart is now at version {version}: " +
+            (changes.Length > 0 ? string.Join(", ", changes) : "its lines are the order's") + ".");
+    }
+
+    private static string Written(decimal quantity) => quantity.ToString("0.####", CultureInfo.InvariantCulture);
 
     /// <summary>Every place the currency has, whatever scale the amount arrived at (ADR-067).</summary>
     private static string Written(Money money) =>
