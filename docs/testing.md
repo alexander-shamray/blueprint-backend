@@ -425,7 +425,11 @@ py -3.12 -m unittest discover -s .github/duplication-gate
 ```
 
 The lines that install, measure, check and record, and what the gate claims,
-are [its README](../.github/duplication-gate/README.md)'s.
+are [its README](../.github/duplication-gate/README.md)'s. Its baseline holds
+the contracts and the mappers that fill them in a slice of their own, measured
+and unbounded:
+[§9.1](backend-architecture/09-messaging.md#91-integration-events) has each
+contract own its types, so a member every order event gains is repeated by rule.
 
 **The issue-form gate needs the repository's labels**, which a `gh` session
 reads and pipes in:

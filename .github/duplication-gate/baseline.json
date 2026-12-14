@@ -6,9 +6,18 @@
         "tools/**/*.cs"
       ],
       "except": [
-        "src/**/Migrations/*.cs"
+        "src/**/Migrations/*.cs",
+        "src/BuildingBlocks/Common.Contracts/**/*.cs",
+        "src/Services/*/*.Application/Integration/*IntegrationEventMapper.cs"
       ],
-      "duplicated_lines": 1247
+      "duplicated_lines": 1096
+    },
+    "contracts": {
+      "files": [
+        "src/BuildingBlocks/Common.Contracts/**/*.cs",
+        "src/Services/*/*.Application/Integration/*IntegrationEventMapper.cs"
+      ],
+      "duplicated_lines": null
     },
     "tests": {
       "files": [
