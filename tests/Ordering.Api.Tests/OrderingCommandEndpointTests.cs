@@ -25,7 +25,7 @@ using MessagingRegistration = Ordering.Infrastructure.Messaging.DependencyInject
 
 namespace Ordering.Api.Tests;
 
-/// <summary><c>ordering-commands</c> (§9.4) and <c>ordering-stock-events</c> (§9.8), over the real broker.</summary>
+/// <summary>Ordering's command queues (§9.4) and <c>ordering-stock-events</c> (§9.8), over the real broker.</summary>
 /// <remarks>
 /// The harness in <see cref="MessagingRegistrationTests"/> replaces the callback these endpoints live in, so
 /// their bindings are asserted here over a real broker.
@@ -264,8 +264,8 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
     [Fact]
     public async Task A_packing_reaches_the_aggregate_through_the_command_queue_and_repeats_nothing()
     {
-        // ordering-commands, MarkOrderPackedMapper and MarkOrderPackedHandler; the step is off, so the confirmation
-        // packed the order and the command finds it so (ADR-314).
+        // ordering-picking-commands, MarkOrderPackedMapper and MarkOrderPackedHandler; the step is off, so the
+        // confirmation packed the order and the command finds it so (ADR-314).
         Guid orderId = await fixture.SeedOrderAsync(Customer);
         await PublishStockReservedAsync(orderId, Guid.CreateVersion7());
         await EventuallyStatus(orderId, "AwaitingPayment", because: "the arrange half");
@@ -275,7 +275,7 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         Guid messageId = await SendAsync(new MarkOrderPacked(orderId));
 
         await Eventually(
-            async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+            async () => (await InboxRowsAsync(messageId, MessagingRegistration.PickingCommandsQueue)).Count,
             expected: 1,
             because: "the queue binds the command, so it is consumed rather than skipped");
         (await StatusAsync(orderId)).ShouldBe("Packed");
@@ -288,14 +288,14 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
     [Fact]
     public async Task An_amendment_reaches_the_aggregate_through_the_command_queue_and_stages_one_OrderAmended()
     {
-        // ordering-commands, AmendOrderMapper and AmendOrderHandler, and the columns the order keeps (ADR-319).
+        // ordering-picking-commands, AmendOrderMapper and AmendOrderHandler, and the order's own columns (ADR-319).
         (Guid orderId, Guid lineId) = await SeedConfirmedOrderAsync();
         Guid amendment = Guid.CreateVersion7();
 
         Guid messageId = await SendAsync(new AmendOrder(orderId, amendment, [new LineQuantity(lineId, 1.95m)]));
 
         await Eventually(
-            async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+            async () => (await InboxRowsAsync(messageId, MessagingRegistration.PickingCommandsQueue)).Count,
             expected: 1,
             because: "the queue binds the command, so it is consumed rather than skipped");
         (await LineAsync<decimal>("Quantity", lineId)).ShouldBe(1.95m);
@@ -321,7 +321,7 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
             new AmendOrder(orderId, Guid.CreateVersion7(), []) { Added = [new AddedLine(pears, 2m, lineId)] });
 
         await Eventually(
-            async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+            async () => (await InboxRowsAsync(messageId, MessagingRegistration.PickingCommandsQueue)).Count,
             expected: 1,
             because: "the command is consumed rather than refused");
         (await LineAsync<decimal>("Quantity", lineId)).ShouldBe(0m);
@@ -347,7 +347,7 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
             Guid messageId = await SendAsync(
                 new AmendOrder(orderId, Guid.CreateVersion7(), [new LineQuantity(lineId, quantity)]));
             await Eventually(
-                async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+                async () => (await InboxRowsAsync(messageId, MessagingRegistration.PickingCommandsQueue)).Count,
                 expected: 1,
                 because: "each amendment lands before the next is sent");
         }
@@ -368,12 +368,12 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         // A later amendment, then the first one again as a sender's retry would send it, under a new transport id.
         Guid later = await SendAsync(new AmendOrder(orderId, Guid.CreateVersion7(), [new LineQuantity(lineId, 2.05m)]));
         await Eventually(
-            async () => (await InboxRowsAsync(later, MessagingRegistration.CommandsQueue)).Count,
+            async () => (await InboxRowsAsync(later, MessagingRegistration.PickingCommandsQueue)).Count,
             expected: 1,
             because: "the later amendment must land first");
         Guid resent = await SendAsync(first);
         await Eventually(
-            async () => (await InboxRowsAsync(resent, MessagingRegistration.CommandsQueue)).Count,
+            async () => (await InboxRowsAsync(resent, MessagingRegistration.PickingCommandsQueue)).Count,
             expected: 1,
             because: "the resend is consumed, and the order keeps the amendment's id");
 
@@ -616,15 +616,15 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         where T : class
     {
         await Eventually(
-            async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+            async () => (await InboxRowsAsync(messageId, QueueOf<T>())).Count,
             expected: 1,
             because: "the first delivery's row is written once its command has committed");
 
-        await fixture.ForgetInboxAsync(messageId, MessagingRegistration.CommandsQueue);
+        await fixture.ForgetInboxAsync(messageId, QueueOf<T>());
         await SendAsync(command, id: messageId);
 
         await Eventually(
-            async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+            async () => (await InboxRowsAsync(messageId, QueueOf<T>())).Count,
             expected: 1,
             because: "the row comes back once the second run has returned, refused or not");
     }
@@ -845,7 +845,14 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
                 TestContext.Current.CancellationToken);
     }
 
-    /// <summary>Sends to <c>ordering-commands</c> by address, as §9.6's saga does.</summary>
+    /// <summary>The queue a command's sender addresses: a picking service's two have one of their own (ADR-338).
+    /// </summary>
+    private static string QueueOf<T>() =>
+        typeof(T) == typeof(AmendOrder) || typeof(T) == typeof(MarkOrderPacked)
+            ? MessagingRegistration.PickingCommandsQueue
+            : MessagingRegistration.CommandsQueue;
+
+    /// <summary>Sends to the command's queue by address, as §9.6's saga and a picking service do.</summary>
     /// <param name="drain">False only where the mapper throws, so the inbox row is never written.</param>
     /// <param name="id">An earlier delivery's id, for a redelivery; a fresh one otherwise.</param>
     private async Task<Guid> SendAsync<T>(T command, bool drain = true, Guid? id = null)
@@ -853,12 +860,12 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
     {
         ISendEndpoint endpoint = await fixture.Factory.Services
             .GetRequiredService<IBus>()
-            .GetSendEndpoint(new Uri($"queue:{MessagingRegistration.CommandsQueue}"));
+            .GetSendEndpoint(new Uri($"queue:{QueueOf<T>()}"));
 
         Guid messageId = id ?? Guid.CreateVersion7();
 
         if (drain)
-            _published.Add((messageId, MessagingRegistration.CommandsQueue));
+            _published.Add((messageId, QueueOf<T>()));
 
         await endpoint.Send(command, c => c.MessageId = messageId, TestContext.Current.CancellationToken);
 

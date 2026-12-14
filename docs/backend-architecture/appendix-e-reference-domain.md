@@ -1036,7 +1036,7 @@ addresses for them are `Endpoints` in `Ordering.Infrastructure/Messaging`.
 
 | Service | Command queue | Event queues it declares |
 |---|---|---|
-| Ordering | `ordering-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-proposal-timers`, `ordering-privacy` |
+| Ordering | `ordering-commands`, `ordering-picking-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-proposal-timers`, `ordering-privacy` |
 | Inventory | `inventory-commands` | `inventory-events` |
 | Payments | `payments-commands` | `payments-events`, `payments-privacy` |
 | Shipping | | `shipping-events`, `shipping-packing-events`, `shipping-privacy` |
@@ -1047,9 +1047,12 @@ addresses for them are `Endpoints` in `Ordering.Infrastructure/Messaging`.
 The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
 go to the first, `AuthorisePayment` to the second, and the four Ordering
-commands the saga sends to its own service to the third, where
-`MarkOrderPacked` and `AmendOrder` come from a picking service and never
-from the saga; staff who pack send neither, over HTTP instead
+commands the saga sends to its own service to the third. `MarkOrderPacked` and
+`AmendOrder` come from a picking service and never from the saga, on
+`ordering-picking-commands`, which takes nothing else because an account
+outside the platform may be granted it
+([ADR-338](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md));
+staff who pack send neither, over HTTP instead
 ([E.6.16](#e616-the-packing-workspace))
 ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md),
 [ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)).
@@ -1234,7 +1237,7 @@ reports failed is handed to it, and a refusal or a fault is not
 
 Every service has a `RetryPolicy` in `*.Infrastructure/Messaging`; the values
 are each file's. In Ordering the ladder applies to every receive endpoint its
-own `DependencyInjection` declares, `ordering-commands` adding the
+own `DependencyInjection` declares, its two command queues adding the
 `ContractMappingException` exclusion and `ordering-fulfilment-saga` swapping the
 in-memory outbox for MassTransit's. Inventory's applies to every endpoint its
 own `DependencyInjection` declares, and Catalog's to `catalog-inventory-events`.
@@ -2165,13 +2168,15 @@ when the customer has to agree first. What follows is the wire contract.
 The gateway's route and every endpoint ask for `orders:fulfil`.
 
 **The claim binds these routes and no other sender.** A picking service sends
-`AmendOrder` and `MarkOrderPacked` to `ordering-commands`
+`AmendOrder` and `MarkOrderPacked` to `ordering-picking-commands`
 ([E.5.2](#e52-the-queues-and-broker-identities)) and claims nothing first: it
 has no subject to hold a claim with, and its command passes over one a packer
 holds. ADR-330 decides that, and that an adopter running both divides the
-orders between them. Only a platform service can be such a sender, since an
-outside service's account writes no such queue
-([ADR-278](adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md)).
+orders between them. The sender may be a service outside the platform, whose
+account is granted that queue and no other of Ordering's
+([ADR-338](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md);
+the steps are in
+[`deploy/compose/rabbitmq/README.md`](../../deploy/compose/rabbitmq/README.md)).
 
 | Request | Does |
 |---|---|
