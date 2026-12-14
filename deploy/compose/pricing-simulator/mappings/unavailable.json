@@ -1,0 +1,27 @@
+{
+  "Guid": "5e1c7b40-0001-4000-8000-000000000001",
+  "Title": "SIM-DOWN is a service that cannot answer",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/quotes"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"postalCode\"\\s*:\\s*\"SIM-DOWN\""
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 503
+  }
+}

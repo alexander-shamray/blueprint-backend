@@ -1,0 +1,34 @@
+{
+  "Guid": "5e1c7b40-0006-4000-8000-000000000006",
+  "Title": "SIM-EXPIRED is a code whose time has passed",
+  "Priority": 2,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/quotes"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"codes\"\\s*:\\s*\\[\\s*\"SIM-EXPIRED\"\\s*\\]"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 422,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "BodyAsJson": {
+      "code": "SIM-EXPIRED",
+      "reason": "expired"
+    }
+  }
+}
