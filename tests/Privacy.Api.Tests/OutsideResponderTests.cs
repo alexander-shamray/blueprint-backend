@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using Common.Contracts.Privacy.V1;
-using Common.Infrastructure.Outbox;
 using Common.TestSupport;
 using MassTransit;
 using Microsoft.AspNetCore.Hosting;
@@ -36,7 +35,7 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
     {
         await fixture.ResetAsync();
         _broker = await fixture.ImportBrokerAccountAsync("outside-responder.json");
-        _privacy = fixture.Factory.WithWebHostBuilder(b =>
+        _privacy = fixture.DeriveHost(b =>
             b.UseSetting($"Privacy:Responders:{Holders.Length}", Responder));
     }
 
@@ -52,7 +51,7 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
             foreach (string holder in Holders)
                 await AnswerAsPrivacyAsync(request, holder);
 
-            await DispatchAsync();
+            await fixture.ProcessOutboxBatchAsync();
 
             await EventuallyAsync(async () => await StatusAsync(request) == "Closed", "the last answer closes it");
             (await fixture.ScalarAsync<int>(
@@ -81,7 +80,7 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
         try
         {
             Guid request = await RaiseAsync();
-            await DispatchAsync();
+            await fixture.ProcessOutboxBatchAsync();
 
             (await faulted.Task.WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken)).ShouldBe(request);
         }
@@ -95,7 +94,7 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
     public async Task Absent_it_leaves_the_request_overdue_in_its_name_and_a_reissue_reaches_it()
     {
         Guid request = await RaiseAsync();
-        await DispatchAsync();
+        await fixture.ProcessOutboxBatchAsync();
         foreach (string holder in Holders)
             await AnswerAsPrivacyAsync(request, holder);
 
@@ -118,7 +117,7 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
         try
         {
             await ReissueAsync(request);
-            await DispatchAsync();
+            await fixture.ProcessOutboxBatchAsync();
 
             await EventuallyAsync(async () => await StatusAsync(request) == "Closed", "the reissue reached it");
         }
@@ -174,7 +173,7 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
 
     private async Task AnswerAsPrivacyAsync(Guid request, string holder)
     {
-        ISendEndpoint endpoint = await _privacy.Services
+        ISendEndpoint endpoint = await fixture.Factory.Services
             .GetRequiredService<IBus>()
             .GetSendEndpoint(new Uri($"queue:{DependencyInjection.CompletionsQueue}"));
 
@@ -182,11 +181,6 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
             new PersonalDataDeleteCompleted(request, holder, 1),
             TestContext.Current.CancellationToken);
     }
-
-    private Task<int> DispatchAsync() =>
-        _privacy.Services
-            .GetRequiredService<OutboxDispatcher>()
-            .ProcessBatchAsync(TestContext.Current.CancellationToken);
 
     private async Task<Guid> RaiseAsync()
     {
