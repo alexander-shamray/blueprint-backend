@@ -55,12 +55,17 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         AuthorisationAmount = (e.AuthorisationAmount ?? e.Total).Amount,
         Currency = e.Total.Currency,
         SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+        DiscountAmount = e.Breakdown?.Discounts?.Amount,
+        ChargesAmount = e.Breakdown?.Charges?.Amount,
         TaxAmount = e.Breakdown?.Tax.Amount,
         PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
+        Charges = e.Charges?.Select(c => new V2.PlacedCharge(
+            c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
         Lines = [.. e.Lines.Select(l => new V2.PlacedLine(
             l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount)
         {
             ProductName = l.ProductName,
+            DiscountAmount = l.Discount?.Amount,
             TaxCategory = l.Tax?.Category,
             TaxRate = l.Tax?.Rate,
             TaxAmount = l.Tax?.Amount.Amount
@@ -78,13 +83,18 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         TotalAmount = e.Total.Amount,
         Currency = e.Total.Currency,
         SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+        DiscountAmount = e.Breakdown?.Discounts?.Amount,
+        ChargesAmount = e.Breakdown?.Charges?.Amount,
         TaxAmount = e.Breakdown?.Tax.Amount,
         PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
+        Charges = e.Charges?.Select(c => new V2.ConfirmedCharge(
+            c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
         // No shipping address, which stays inside the service that owns it (§11.7, ADR-035).
         Lines = [.. e.Lines.Select(l => new V2.ConfirmedLine(
             l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount)
         {
             ProductName = l.ProductName,
+            DiscountAmount = l.Discount?.Amount,
             TaxCategory = l.Tax?.Category,
             TaxRate = l.Tax?.Rate,
             TaxAmount = l.Tax?.Amount.Amount
@@ -102,8 +112,12 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         TotalAmount = e.Total.Amount,
         Currency = e.Total.Currency,
         SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+        DiscountAmount = e.Breakdown?.Discounts?.Amount,
+        ChargesAmount = e.Breakdown?.Charges?.Amount,
         TaxAmount = e.Breakdown?.Tax.Amount,
         PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
+        Charges = e.Charges?.Select(c => new V2.PackedCharge(
+            c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
         Lines = [.. e.Lines.Select(l => new V2.PackedLine(
             l.LineId.Value,
             l.ProductId.Value,
@@ -113,6 +127,7 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
             l.UnitPrice.Amount)
         {
             ProductName = l.ProductName,
+            DiscountAmount = l.Discount?.Amount,
             TaxCategory = l.Tax?.Category,
             TaxRate = l.Tax?.Rate,
             TaxAmount = l.Tax?.Amount.Amount
@@ -130,8 +145,12 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         TotalAmount = e.Total.Amount,
         Currency = e.Total.Currency,
         SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+        DiscountAmount = e.Breakdown?.Discounts?.Amount,
+        ChargesAmount = e.Breakdown?.Charges?.Amount,
         TaxAmount = e.Breakdown?.Tax.Amount,
         PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
+        Charges = e.Charges?.Select(c => new V2.AmendedCharge(
+            c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
         Lines = [.. e.Lines.Select(l => new V2.AmendedLine(
             l.LineId.Value,
             l.ProductId.Value,
@@ -142,6 +161,7 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         {
             ReplacesLineId = l.Replaces?.Value,
             ProductName = l.ProductName,
+            DiscountAmount = l.Discount?.Amount,
             TaxCategory = l.Tax?.Category,
             TaxRate = l.Tax?.Rate,
             TaxAmount = l.Tax?.Amount.Amount
@@ -159,8 +179,12 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         HeldAmount = e.HeldAmount.Amount,
         Currency = e.Total.Currency,
         SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+        DiscountAmount = e.Breakdown?.Discounts?.Amount,
+        ChargesAmount = e.Breakdown?.Charges?.Amount,
         TaxAmount = e.Breakdown?.Tax.Amount,
         PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
+        Charges = e.Charges?.Select(c => new V2.ProposedCharge(
+            c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
         ExpiresAt = e.ExpiresAt,
         Lines = [.. e.Lines.Select(l => new V2.ProposedLine(
             l.LineId.Value,
@@ -172,6 +196,7 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
             l.Replaces?.Value)
         {
             ProductName = l.ProductName,
+            DiscountAmount = l.Discount?.Amount,
             TaxCategory = l.Tax?.Category,
             TaxRate = l.Tax?.Rate,
             TaxAmount = l.Tax?.Amount.Amount

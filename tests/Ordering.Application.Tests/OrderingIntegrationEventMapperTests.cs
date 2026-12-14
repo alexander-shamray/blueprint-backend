@@ -77,16 +77,38 @@ public class OrderingIntegrationEventMapperTests
     [Fact]
     public void Every_order_contract_carries_how_its_total_is_made_up_and_what_each_line_bears()
     {
-        OrderBreakdown breakdown = new(Money.Of(10m, "EUR"), Money.Of(2m, "EUR"), PricesIncludeTax: false);
+        OrderBreakdown breakdown = new(
+            Money.Of(10m, "EUR"),
+            Money.Of(2m, "EUR"),
+            PricesIncludeTax: false,
+            Money.Of(1.5m, "EUR"),
+            Money.Of(3m, "EUR"));
         LineTax tax = new("standard", 0.2m, Money.Of(2m, "EUR"));
+        IReadOnlyList<OrderChargeSnapshot> charges =
+        [
+            new OrderChargeSnapshot(
+                "delivery",
+                Money.Of(3m, "EUR"),
+                Money.Of(0.5m, "EUR"),
+                new LineTax("reduced", 0.05m, Money.Of(0.13m, "EUR")))
+        ];
         IReadOnlyList<OrderLineSnapshot> lines =
-            [new OrderLineSnapshot(Line, Product, 1m, Money.Of(10m, "EUR"), ProductName: "Lamp", Tax: tax)];
+        [
+            new OrderLineSnapshot(
+                Line,
+                Product,
+                1m,
+                Money.Of(10m, "EUR"),
+                ProductName: "Lamp",
+                Tax: tax,
+                Discount: Money.Of(1m, "EUR"))
+        ];
         Address address = Address.Of("1 Test Street", null, "Almaty", "050000", "KZ");
 
         IReadOnlyList<object> mapped = Mapper().Map(
         [
             new OrderPlacedDomainEvent(
-                Order, Customer, breakdown.Total(), lines, [], Raised, breakdown.Total(), breakdown),
+                Order, Customer, breakdown.Total(), lines, [], Raised, breakdown.Total(), breakdown, charges),
             new OrderConfirmedDomainEvent(
                 Order,
                 Customer,
@@ -96,9 +118,10 @@ public class OrderingIntegrationEventMapperTests
                 lines,
                 [],
                 Raised,
-                breakdown),
-            new OrderPackedDomainEvent(Order, breakdown.Total(), lines, [], Raised, 0, breakdown),
-            new OrderAmendedDomainEvent(Order, 1, breakdown.Total(), lines, Raised, breakdown),
+                breakdown,
+                charges),
+            new OrderPackedDomainEvent(Order, breakdown.Total(), lines, [], Raised, 0, breakdown, charges),
+            new OrderAmendedDomainEvent(Order, 1, breakdown.Total(), lines, Raised, breakdown, charges),
             new OrderAmendmentProposedDomainEvent(
                 Order,
                 new ProposalId(Guid.CreateVersion7()),
@@ -106,11 +129,21 @@ public class OrderingIntegrationEventMapperTests
                 breakdown.Total(),
                 [
                     new ProposedLineSnapshot(
-                        Line, Product, UnitsOfMeasure.Piece, 1m, 1m, Money.Of(10m, "EUR"), null, "Lamp", tax)
+                        Line,
+                        Product,
+                        UnitsOfMeasure.Piece,
+                        1m,
+                        1m,
+                        Money.Of(10m, "EUR"),
+                        null,
+                        "Lamp",
+                        tax,
+                        Money.Of(1m, "EUR"))
                 ],
                 Raised,
                 Raised,
-                breakdown)
+                breakdown,
+                charges)
         ]);
 
         // Read off the JSON, since the five contracts share no type and each owns its own line's.
@@ -118,16 +151,27 @@ public class OrderingIntegrationEventMapperTests
         {
             JsonElement json = JsonSerializer.SerializeToElement(contract, contract.GetType());
             string name = contract.GetType().Name;
-            json.GetProperty("TotalAmount").GetDecimal().ShouldBe(12m, name);
+            json.GetProperty("TotalAmount").GetDecimal().ShouldBe(13.5m, name);
             json.GetProperty("SubtotalAmount").GetDecimal().ShouldBe(10m, name);
+            json.GetProperty("DiscountAmount").GetDecimal().ShouldBe(1.5m, name);
+            json.GetProperty("ChargesAmount").GetDecimal().ShouldBe(3m, name);
             json.GetProperty("TaxAmount").GetDecimal().ShouldBe(2m, name);
             json.GetProperty("PricesIncludeTax").GetBoolean().ShouldBeFalse(name);
 
             JsonElement line = json.GetProperty("Lines")[0];
             line.GetProperty("ProductName").GetString().ShouldBe("Lamp", name);
+            line.GetProperty("DiscountAmount").GetDecimal().ShouldBe(1m, name);
             line.GetProperty("TaxCategory").GetString().ShouldBe("standard", name);
             line.GetProperty("TaxRate").GetDecimal().ShouldBe(0.2m, name);
             line.GetProperty("TaxAmount").GetDecimal().ShouldBe(2m, name);
+
+            JsonElement charge = json.GetProperty("Charges")[0];
+            charge.GetProperty("Kind").GetString().ShouldBe("delivery", name);
+            charge.GetProperty("Amount").GetDecimal().ShouldBe(3m, name);
+            charge.GetProperty("DiscountAmount").GetDecimal().ShouldBe(0.5m, name);
+            charge.GetProperty("TaxCategory").GetString().ShouldBe("reduced", name);
+            charge.GetProperty("TaxRate").GetDecimal().ShouldBe(0.05m, name);
+            charge.GetProperty("TaxAmount").GetDecimal().ShouldBe(0.13m, name);
         }
 
         mapped.Count.ShouldBe(5);

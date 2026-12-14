@@ -40,6 +40,13 @@ public readonly record struct Money
         return new Money(left.Amount + right.Amount, left.Currency);
     }
 
+    /// <summary>Refuses a larger <paramref name="right"/>, so a discount never turns an amount negative.</summary>
+    public static Money operator -(Money left, Money right)
+    {
+        EnsureSameCurrency(left, right);
+        return Of(left.Amount - right.Amount, left.Currency);
+    }
+
     public static Money operator *(Money money, decimal quantity)
     {
         // Otherwise a back door past Of: a negative quantity would construct negative Money.

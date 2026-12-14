@@ -8,7 +8,7 @@ public sealed record TaxRate
     /// <summary>The most decimal places a rate has, which its column holds.</summary>
     public const int DecimalPlaces = 6;
 
-    public const int CategoryMaxLength = 50;
+    public const int CategoryMaxLength = OpenCode.MaxLength;
 
     /// <summary>What every line bears where the deployment configures no table.</summary>
     public static readonly TaxRate None = new(null, 0m);
@@ -36,13 +36,10 @@ public sealed record TaxRate
         return new TaxRate(category, rate);
     }
 
-    /// <summary>Lower case alone, so a table and a product cannot spell one category two ways.</summary>
-    public static bool IsCategory(string code) =>
-        code.Length is > 0 and <= CategoryMaxLength
-        && code.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
+    public static bool IsCategory(string code) => OpenCode.Is(code);
 
     /// <summary>The platform's one tax amount, rounded per line by <see cref="Money"/> (ADR-067, ADR-337).</summary>
-    /// <param name="amount">What the line costs, tax in it or not.</param>
+    /// <param name="amount">What the line or the charge costs less its discount, tax in it or not.</param>
     /// <param name="included">Whether the tax is part of that amount rather than added to it.</param>
     public Money On(Money amount, bool included) =>
         Money.Of(included ? amount.Amount * Rate / (1m + Rate) : amount.Amount * Rate, amount.Currency);

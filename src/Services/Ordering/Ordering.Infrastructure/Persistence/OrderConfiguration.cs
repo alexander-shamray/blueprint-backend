@@ -150,8 +150,10 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         // The default is a row older than the column, or one the release beside this inserts: no line of it is taxed.
         builder.Property(o => o.PricesIncludeTax).HasDefaultValue(true);
 
-        // Computed from the lines, not stored (ADR-337).
+        // Computed from the lines and the charges, not stored (ADR-337).
         builder.Ignore(o => o.Subtotal);
+        builder.Ignore(o => o.DiscountTotal);
+        builder.Ignore(o => o.ChargesTotal);
         builder.Ignore(o => o.TaxTotal);
         builder.Ignore(o => o.Total);
 
@@ -195,6 +197,19 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder
             .Navigation(o => o.Lines)
             .HasField("_lines")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // On the lines' argument, and keyed under the order by its kind, which is one of a kind there (ADR-339).
+        builder
+            .HasMany(o => o.Charges)
+            .WithOne()
+            .HasForeignKey(OrderChargeConfiguration.OrderKey)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder
+            .Navigation(o => o.Charges)
+            .HasField("_charges")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // On the lines' argument, and keyed under the order, since a proposal's id is its sender's (ADR-335).
