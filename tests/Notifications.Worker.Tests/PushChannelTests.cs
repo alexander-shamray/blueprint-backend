@@ -29,7 +29,8 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     {
         _simulator = simulator;
         _simulator.Reset();
-        _provider = PushSettings.Registered(Environments.Development, PushSettings.Both(simulator.BaseUrl))
+        _provider = PushSettings
+            .Registered(Environments.Development, PushSettings.Both(simulator.BaseUrl), new PatientClock())
             .BuildServiceProvider();
         _channel = _provider.GetRequiredService<IPushChannel>();
     }
@@ -99,10 +100,15 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     [InlineData(ApnsPushProvider.Name)]
     public async Task An_attempt_that_times_out_once_sent_is_unconfirmed_and_not_retried(string platform)
     {
+        // The one test about a deadline, so the one channel over the real clock.
+        using ServiceProvider provider = PushSettings
+            .Registered(Environments.Development, PushSettings.Both(_simulator.BaseUrl))
+            .BuildServiceProvider();
+        IPushChannel channel = provider.GetRequiredService<IPushChannel>();
         Stopwatch elapsed = Stopwatch.StartNew();
 
         PushUnavailableException thrown = await Should.ThrowAsync<PushUnavailableException>(() =>
-            _channel.SendAsync(PushSettings.To(platform, "slow-1"), Ct));
+            channel.SendAsync(PushSettings.To(platform, "slow-1"), Ct));
 
         thrown.Cause.ShouldBe(PushFault.Unconfirmed);
 
@@ -240,7 +246,11 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     {
         using CapturedLogs logs = new();
         using ServiceProvider provider = PushSettings
-            .Registered(Environments.Development, PushSettings.Both(_simulator.BaseUrl), logs: logs)
+            .Registered(
+                Environments.Development,
+                PushSettings.Both(_simulator.BaseUrl),
+                new PatientClock(),
+                logs)
             .BuildServiceProvider();
         IPushChannel channel = provider.GetRequiredService<IPushChannel>();
 
@@ -351,4 +361,34 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     }
 
     private int Exchanges() => _simulator.Server.LogEntries.Count(e => e.RequestMessage!.Path == "/token");
+
+    /// <summary>The hop's retry waits and none of its deadlines or windows, which a starved machine overruns.</summary>
+    /// <remarks>A retry's wait is under <see cref="FcmHop.AttemptTimeout"/>, and no deadline is (§9.7).</remarks>
+    private sealed class PatientClock : TimeProvider
+    {
+        private readonly DateTimeOffset _now = DateTimeOffset.UtcNow;
+
+        // Still, so the breaker's sampling window holds every send however long each took.
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public override ITimer CreateTimer(
+            TimerCallback callback,
+            object? state,
+            TimeSpan dueTime,
+            TimeSpan period) =>
+            new PatientTimer(base.CreateTimer(callback, state, Wait(dueTime), period));
+
+        private static TimeSpan Wait(TimeSpan dueTime) =>
+            dueTime < FcmHop.AttemptTimeout ? dueTime : Timeout.InfiniteTimeSpan;
+
+        // A cancellation source creates its timer idle and arms it here.
+        private sealed class PatientTimer(ITimer timer) : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => timer.Change(Wait(dueTime), period);
+
+            public void Dispose() => timer.Dispose();
+
+            public ValueTask DisposeAsync() => timer.DisposeAsync();
+        }
+    }
 }
