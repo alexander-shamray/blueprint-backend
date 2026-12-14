@@ -49,7 +49,7 @@ writes the admin API's audience: beside the `roles` scope's resolve mapper,
 the other writer of `aud` outside `commerce-api` a worker may hold. This
 record is otherwise unchanged.
 **Amended by
-[ADR-343](ADR-343-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)**:
+[ADR-344](ADR-344-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)**:
 any client but the platform's own whose scope maps `orders:delivery-address` is
 judged and capped as `shipping-worker` is. This record is otherwise unchanged.
 

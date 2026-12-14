@@ -91,7 +91,7 @@ public sealed class KeycloakIdentityTests(KeycloakFixture keycloak)
         (await StatusOfAsync(client, bff)).ShouldBe(HttpStatusCode.Forbidden);
     }
 
-    /// <summary>ADR-343's client as the shipped script makes it, its account then given a role it was never owed.
+    /// <summary>ADR-344's client as the shipped script makes it, its account then given a role it was never owed.
     /// </summary>
     [Fact]
     public async Task An_outside_address_reader_is_issued_the_address_grant_and_no_role_added_to_its_account()

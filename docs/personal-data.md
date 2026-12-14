@@ -92,7 +92,7 @@ records, and a request about a worker does not reach it.
 Ordering keeps a copy of what `shipping.DeliveryAddresses` holds. An adopter
 that runs one adds it as a row of its own above, with its window, and names it
 in `Privacy:Responders`
-([ADR-343](backend-architecture/adr/ADR-343-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)).
+([ADR-344](backend-architecture/adr/ADR-344-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)).
 
 ## Stores the platform writes to and does not run
 

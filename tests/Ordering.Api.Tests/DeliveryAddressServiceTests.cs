@@ -152,7 +152,7 @@ public sealed class DeliveryAddressServiceTests(ServiceFixture fixture) : IAsync
     [InlineData("Shipped")]
     public async Task An_outside_service_reads_where_an_order_goes_from_the_moment_it_is_confirmed(string status)
     {
-        // ADR-343: the permission admits the caller and not its name, and Shipping's timing is not the read's.
+        // ADR-344: the permission admits the caller and not its name, and Shipping's timing is not the read's.
         Guid order = await fixture.SeedOrderAsync(Guid.CreateVersion7());
         await fixture.ExecuteAsync(
             """
