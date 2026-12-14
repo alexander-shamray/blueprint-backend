@@ -1114,10 +1114,11 @@ back by where the other pods sit. The skew and both choices are values, and
 the library chart refuses a policy the API server would refuse only after the
 upgrade had begun.
 
-**A key joins a chart when a host's code reads it, and not before.** That is
-§14.1's rule for Compose blocks — an environment variable nothing reads is the
-container form of an unused registration — and it is why a chart carries the
-two Redis connection strings only when its host calls `AddRedisConnections`.
+**A key joins a chart when a host's code reads it, and not before**, with the
+two exceptions below. That is §14.1's rule for Compose blocks — an environment
+variable nothing reads is the container form of an unused registration — and it
+is why a chart carries the two Redis connection strings only when its host calls
+`AddRedisConnections`.
 
 **The charts whose host calls it carry them**, because §8.5's
 `IdempotencyBehavior` claims a `{service}:idem:` key before any protected
@@ -1149,11 +1150,27 @@ the migrator connection string of §7.1 — and no template here sets an
 environment name for any workload, so every deployed migrator runs as
 `Production`. Turning seeding on in a cluster would therefore take a new entry
 in the library chart's Job template as well as a `seed.enabled: true` in a
-values file, both of them lines somebody reviews. That is an exception to
-this section's rule that a key joins a chart when a host's code reads it:
+values file, both of them lines somebody reviews. That is the first exception
+to this section's rule that a key joins a chart when a host's code reads it:
 `CatalogSeeder` and `InventorySeeder` sit behind a gate that reads the flag,
 and the workload running with DDL rights is where the key stays out, which
-`deploy/helm/smoke.sh` asserts of every render.
+`deploy/helm/smoke.sh` asserts of every render. A migrator's `Republish` flag
+stays out on the same terms: an operator sets it on a Job of its own, started by
+hand, and never on the hook's
+([ADR-090](adr/ADR-090-catalog-republishes-the-facts-it-still-holds-from-the-migrator-image-with-their-original-stamps.md)).
+
+**A key with a default in code may stay out of the charts until a deployment
+needs another value**, and that is the second exception
+([ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)).
+The host runs on the default, and a chart value repeating it would be a second
+owner of it. The change that first needs another value adds the key to the
+chart. The levers of
+[ADR-128](adr/ADR-128-the-sagas-five-timeout-delays-are-options-bound-from-configuration-1072.md)
+and
+[ADR-157](adr/ADR-157-the-gateways-budgets-and-the-workers-third-party-pacing-are-options-only-a-stress-override-raises-1488.md)
+are the part no chart gains: a Compose override alone sets them. A key only the
+deployment can answer, such as an address, a credential or a jurisdiction's
+table, is no part of the exception, even where the host starts without it.
 
 **A worker gets a service chart with no Service and no Ingress.** It consumes
 from the broker and exposes no API, so its only listener is the health
@@ -1702,7 +1719,10 @@ third outcome, because a key that never varies has nothing to validate.
 > on ADR-052's word rather than on this test: each age is the same everywhere
 > until an outage makes an operator lengthen it, and that record makes the end
 > of waiting a value of the deployment so that the change is a values edit and
-> not a release.
+> not a release. The types whose keys no chart renders yet pass on
+> [ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)'s
+> word: each holds a value a deployment may come to need otherwise, and takes a
+> chart change first when one does.
 
 Where the binding sits matters as much as the call itself. Binding beside the
 consumer is what makes "the gateway needs no client credentials" true *by
