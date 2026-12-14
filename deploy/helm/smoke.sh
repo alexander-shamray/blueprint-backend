@@ -1393,6 +1393,60 @@ check 'a retention window in days-and-time form still renders' \
     $(overlay_for shipping) --set-string 'jurisdiction.addressRetention=1.12:30'
 
 # --------------------------------------------------------------------------
+section "Ordering's chart renders a tax table whole, and only where one is stated"
+# --------------------------------------------------------------------------
+# The host refuses at start each table refused here (ADR-337), and reads no
+# table at all as no tax, so the chart as shipped must render no key of it.
+ordering_tax() {
+    "$HELM" template ordering "$CHARTS_DIR/ordering" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+        $(overlay_for ordering) "$@"
+}
+TAX="$OUT/ordering-tax.yaml"
+TAX_KEY='^ *Ordering__Jurisdiction__Tax__'
+ordering_tax >"$TAX"
+check 'ordering: the chart as shipped renders no tax key' outside_configmap "$TAX" "$TAX_KEY"
+ordering_tax --set jurisdiction.tax.defaultCategory=standard --set jurisdiction.tax.pricesIncludeTax=false \
+    --set jurisdiction.tax.rates.standard=0.2 --set jurisdiction.tax.rates.zero-rated=0 \
+    --set-json 'jurisdiction.tax.rates.reduced=0.055' >"$TAX"
+check 'ordering: the price basis is in the ConfigMap' in_configmap "$TAX" "${TAX_KEY}PricesIncludeTax: \"false\"\$"
+check 'ordering: the default category is in the ConfigMap' \
+    in_configmap "$TAX" "${TAX_KEY}DefaultCategory: \"standard\"\$"
+check 'ordering: a rate handed over as text is in the ConfigMap' \
+    in_configmap "$TAX" "${TAX_KEY}Rates__standard: \"0[.]2\"\$"
+check 'ordering: a rate of zero is stated, not dropped' \
+    in_configmap "$TAX" "${TAX_KEY}Rates__zero-rated: \"0\"\$"
+check 'ordering: a rate handed over as a number is in the ConfigMap' \
+    in_configmap "$TAX" "${TAX_KEY}Rates__reduced: \"0[.]055\"\$"
+
+TAXED='--set jurisdiction.tax.defaultCategory=standard'
+refuses_chart ordering 'rates with no default category fail the render' \
+    'jurisdiction.tax.defaultCategory is required' --set jurisdiction.tax.rates.standard=0.2
+refuses_chart ordering 'a default category with no rate fails the render' \
+    'jurisdiction.tax.rates gives no rate' $TAXED --set jurisdiction.tax.rates.reduced=0.1
+refuses_chart ordering 'a default category with no rates at all fails the render' \
+    'jurisdiction.tax.rates gives no rate' $TAXED
+refuses_chart ordering 'a rate written as a percentage fails the render' \
+    'jurisdiction.tax.rates.standard is 20, which is not a rate' $TAXED --set jurisdiction.tax.rates.standard=20
+refuses_chart ordering 'a negative rate fails the render' \
+    'which is not a rate this chart will accept' $TAXED --set jurisdiction.tax.rates.standard=-0.1
+refuses_chart ordering 'a rate finer than the host stores fails the render' \
+    'which is not a rate this chart will accept' $TAXED --set jurisdiction.tax.rates.standard=0.1234567
+refuses_chart ordering 'a blank rate fails the render' \
+    'which is not a rate this chart will accept' $TAXED --set-string jurisdiction.tax.rates.standard=
+refuses_chart ordering 'a category with a capital fails the render' \
+    'which is not a tax category the host will accept' $TAXED \
+    --set jurisdiction.tax.rates.standard=0.2 --set jurisdiction.tax.rates.Reduced=0.1
+refuses_chart ordering 'rates that are not a map fail the render' \
+    'jurisdiction.tax.rates is not a map' $TAXED --set-string jurisdiction.tax.rates=standard
+refuses_chart ordering 'a price basis that is not a boolean fails the render' \
+    'jurisdiction.tax.pricesIncludeTax is yes' $TAXED --set jurisdiction.tax.rates.standard=0.2 \
+    --set jurisdiction.tax.pricesIncludeTax=yes
+refuses_chart ordering 'a tax table with the capability off fails the render' \
+    'but a jurisdiction setting is set' $TAXED --set jurisdiction.enabled=false
+refuses_foreign shipping 'a tax table is refused on a chart that is not Ordering' \
+    'jurisdiction.tax is set on the shipping chart' $TAXED --set jurisdiction.tax.rates.standard=0.2
+
+# --------------------------------------------------------------------------
 section "Privacy's chart declares its holders and service level, and both are required"
 # --------------------------------------------------------------------------
 # PrivacyOptions is validated at start (ADR-092), so each state that renders

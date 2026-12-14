@@ -113,6 +113,18 @@ database:
     name: ordering-migrator-secret
     key: connection-string
 
+# ADR-337's tax table, the one member of `jurisdiction` a deployment may leave
+# unstated: no rate, and no order line bears tax. A rate is a fraction, so twenty
+# per cent is 0.2, under the category Catalog's products name; the default is
+# the one for a product that names none, or one this table lacks, and each such
+# line is counted (ADR-340). The rollout holds the rates empty (ADR-126).
+jurisdiction:
+  enabled: true
+  tax:
+    pricesIncludeTax: true
+    defaultCategory: ""
+    rates: {}
+
 # The bus (§9). One Secret per service, never a shared one (§9.4): it carries a
 # connection string for the `ordering-svc` account, whose permissions
 # deploy/compose/rabbitmq/definitions.json declares and `check_permissions.py`

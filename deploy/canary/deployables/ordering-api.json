@@ -3,6 +3,9 @@
   "chart": "ordering",
   "source": "src/Services/Ordering",
   "signals": ["http", "consume", "saga"],
+  "emptyUntil": {
+    "jurisdiction.tax.rates": "7b0d19954b854535e013fe026169d3ee1ac4bbe9"
+  },
   "smoke": {
     "migrator": true,
     "database": true,
