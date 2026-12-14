@@ -17,6 +17,9 @@ import pipeline_gate
 CAUSES = ".github/main-red-guard/causes.json"
 CAUSE_KEYS = {"issue", "paths", "os", "run"}
 RUNNERS = ("ubuntu-latest", "macos-latest", "windows-latest")
+# The merge built here is read and never pushed, so its author is nobody.
+NOBODY = ("-c", "user.name=main-red-guard", "-c", "user.email=main-red-guard@example.invalid")
+REBASE = "rebase the branch onto main, whose push has GitHub build the merge again"
 
 
 class GuardError(Exception):
@@ -87,8 +90,23 @@ def _after(root: Path, since: str) -> list[str] | None:
     return _changed(root, since, "HEAD^2")
 
 
-def decide(root: Path, since: str = "") -> dict:
-    """Whether the stages run, and the causes whose checks do, for the merge commit checked out at `root`."""
+def _stale_base(root: Path, main: str) -> str | None:
+    """The commit the merge at `root` is into where that lacks `main`, the same head's merge into `main` then
+    checked out in its place; None where the merge is current."""
+    if _git(root, "merge-base", "--is-ancestor", main, "HEAD^1") is not None:
+        return None
+    base, head = (_git(root, "rev-parse", f"HEAD^{parent}").strip() for parent in (1, 2))
+    if _git(root, "checkout", "--quiet", "--detach", main) is None:
+        raise GuardError(f"this clone lacks main's {main}")
+    if _git(root, *NOBODY, "merge", "--quiet", "--no-ff", "--no-gpg-sign", "--message", "merge", head) is None:
+        raise GuardError(f"the head does not merge with main's {main}: {REBASE}")
+    return base
+
+
+def decide(root: Path, main: str, since: str = "") -> dict:
+    """Whether the stages run, and the causes whose checks do, for the merge commit checked out at `root`.
+
+    Refused where either is to run and GitHub's merge is not of `main`: the jobs can check out no other."""
     if _git(root, "rev-parse", "--verify", "--quiet", "HEAD^2") is None:
         raise GuardError("HEAD is no merge commit, so it is not a pull request's merge")
     whole = _changed(root, "HEAD^1", "HEAD")
@@ -96,22 +114,29 @@ def decide(root: Path, since: str = "") -> dict:
         raise GuardError("git could not say what the merge changes")
     # The pull request's run decided over the whole merge, so `since` narrows what runs, not whether it skipped.
     skipped = skipped_stages(root, whole)
+    stale = _stale_base(root, main)
+    if stale and (whole := _changed(root, "HEAD^1", "HEAD")) is None:
+        raise GuardError("git could not say what the merge into main changes")
     after = _after(root, since) if since else None
     paths = whole if after is None else after
     # A cause listed after `since` passed was never checked against what came before it.
     same = not since or _git(root, "show", f"{since}:{CAUSES}") == _git(root, "show", f"HEAD:{CAUSES}")
     reach = paths if same else whole
     causes = [cause for cause in load_causes(root) if any(path.startswith(tuple(cause["paths"])) for path in reach)]
-    return {"stages": skipped and bool(paths), "causes": causes}
+    stages = skipped and bool(paths)
+    if stale and (stages or causes):
+        raise GuardError(f"GitHub's merge is into {stale}, which lacks main's {main}: {REBASE}")
+    return {"stages": stages, "causes": causes}
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="a checkout of the pull request's merge commit, with its history")
+    parser.add_argument("--main", required=True, help="the commit of `main` the merge must hold")
     parser.add_argument("--since", default="", help="the head the guard last passed on")
     arguments = parser.parse_args(argv[1:])
     try:
-        decision = decide(arguments.root, arguments.since)
+        decision = decide(arguments.root, arguments.main, arguments.since)
     except GuardError as error:
         print(f"main-red-guard: {error}", file=sys.stderr)
         return 1
