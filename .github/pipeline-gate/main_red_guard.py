@@ -23,7 +23,7 @@ REBASE = "rebase the branch onto main, whose push has GitHub build the merge aga
 
 
 class GuardError(Exception):
-    """The merge, its filters or its causes could not be read, so nothing is decided."""
+    """The guard refuses, so no output is printed."""
 
 
 def _git(root: Path, *arguments: str) -> str | None:
