@@ -112,18 +112,24 @@ two things:
   has a check and removes it once the cause is gone. The list is read from the
   merge, so a pull request that adds or removes an entry is judged by it.
 
-It answers for the `main` its run was dispatched on. GitHub builds a pull
-request's merge again on a push to the branch, on a new merge base or after
+What runs is decided for the `main` the run was dispatched on. GitHub builds a
+pull request's merge again on a push to the branch, on a new merge base or after
 twelve hours, and not when `main` moves
 ([its changelog](https://github.blog/changelog/2026-02-19-changes-to-test-merge-commit-generation-for-pull-requests/)),
 so that merge may be of an older `main`. Where it is, the script merges the
 reviewed head into `main` in its own clone and judges that, asking the older
 merge only whether the pull request's run skipped the stages, since its filters
-are nearer the ones that run read. With nothing to run, it passes. With a stage
-or a cause to run it fails, saying that the branch is to be rebased onto
-`main`: the jobs check out a commit GitHub holds, and publishing the one built
-here would take a write grant. A head that does not merge with `main` fails the
-same way.
+are nearer the ones that run read. With nothing to run, it passes.
+
+What is to run then runs on the older merge, since the jobs check out a commit
+GitHub holds and publishing the one built here would take a write grant. A
+notice on the run names the `main` it was built on, and what `main` gained since
+is first tested with the change by the push run, as
+[§15.1](../../docs/backend-architecture/15-cicd-deployment.md#151-pipeline)
+has it. The guard fails, saying that the branch is to be rebased onto `main`, in
+two cases alone: the head no longer merges, or `main` has since changed the
+`ci.yml` or the list of causes that is to run, which the older merge may lack
+the files for.
 
 Given the head it last passed on, it reads only what changed after that head,
 but for a cause listed since, and reads the whole again where `main` holds a
