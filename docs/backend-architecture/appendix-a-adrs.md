@@ -352,6 +352,7 @@ decision looks wrong.
 | **ADR-343** | [A key with a default in code may stay out of the charts until a deployment needs another value (#2766)](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md) |
 | **ADR-344** | [A fulfilment service outside the platform reads an order's address from Ordering under a realm client of its own, and erases its copy as a responder (#2520), amending ADR-052, ADR-065, ADR-077 and ADR-088](adr/ADR-344-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md) |
 | **ADR-345** | [Ordering quotes an order with the code that places it, the charges beside its goods come from one pricing step, and an order that costs more than its quote is refused (#2493), amending ADR-104, ADR-316, ADR-337 and ADR-339](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md) |
+| **ADR-346** | [What an order is charged beside its goods is a chart value the rollout holds empty (#2493), amending ADR-126 and ADR-345](adr/ADR-346-what-an-order-is-charged-beside-its-goods-is-a-chart-value-the-rollout-holds-empty-2493.md) |
 
 ---
 

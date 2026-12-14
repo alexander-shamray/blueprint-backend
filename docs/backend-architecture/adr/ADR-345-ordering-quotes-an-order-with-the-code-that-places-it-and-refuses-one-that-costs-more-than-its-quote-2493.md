@@ -60,6 +60,11 @@ with none yet cannot ask it. It refuses a basket with a product it cannot price,
 where the BFF's names the product and prices the rest. It calls no peer, so it
 still answers while Catalog is down, on prices that go stale.
 
+**Amended by
+[ADR-346](ADR-346-what-an-order-is-charged-beside-its-goods-is-a-chart-value-the-rollout-holds-empty-2493.md)**:
+Ordering's chart renders `Ordering:Pricing`, so the exception to §15.3's rule is
+over.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
