@@ -198,6 +198,10 @@ for it unchanged.
 which adds `order-packed`, an amended order's final total, as an eighth
 service topic. The rest of this record holds for it unchanged.
 
+**Amended by [ADR-336](ADR-336-a-customer-is-told-that-an-amendment-waits-for-their-answer-by-a-notice-no-preference-switches-off-2738.md)**,
+which adds `order-amendment-proposed`, a service topic no preference switches
+off in any deployment. The rest of this record holds for it unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
