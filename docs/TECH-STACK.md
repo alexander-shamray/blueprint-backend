@@ -18,8 +18,9 @@ and each Dockerfile, Compose file, `pom.xml` and workflow its own.
   ([`deploy/observability/`](../deploy/observability/README.md)).
 - **Java**, for the Keycloak telephone sign-in authenticator, built with Maven
   ([`deploy/keycloak/phone-sign-in/`](../deploy/keycloak/phone-sign-in/README.md)).
-- **SQL** (T-SQL), for Dapper reads and the SQL a migration carries, held to
-  one style by a gate ([`.github/sql-style-gate/`](../.github/sql-style-gate/README.md)).
+- **SQL** (T-SQL), for Dapper reads and the SQL a migration carries, its
+  joins held to the style guide by a gate
+  ([`.github/sql-style-gate/`](../.github/sql-style-gate/README.md)).
 - **Bash** and a little **PowerShell**, for smoke scripts, the harness's
   helpers and machine setup.
 
