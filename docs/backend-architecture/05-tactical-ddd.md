@@ -99,6 +99,13 @@ public readonly record struct Money
         return new Money(left.Amount + right.Amount, left.Currency);
     }
 
+    // Of, so that taking off more than there is throws.
+    public static Money operator -(Money left, Money right)
+    {
+        EnsureSameCurrency(left, right);
+        return Of(left.Amount - right.Amount, left.Currency);
+    }
+
     public static Money operator *(Money money, decimal quantity)
     {
         // Without this guard the operator is a back door past Of: a negative
@@ -149,6 +156,7 @@ namespace Service.Domain.Orders;
 public sealed class Order : AggregateRoot<OrderId>
 {
     private readonly List<OrderLine> _lines = [];
+    private readonly List<OrderCharge> _charges = [];
     private readonly List<AmendmentProposal> _proposals = [];
 
     public CustomerId CustomerId { get; private set; }
@@ -163,6 +171,9 @@ public sealed class Order : AggregateRoot<OrderId>
     public IReadOnlyList<Guid> ErasedUnder { get; private set; } = [];
     public IReadOnlyList<OrderLine> Lines => _lines.AsReadOnly();
 
+    // What the order costs beside its lines, one of a kind at most (ADR-339).
+    public IReadOnlyList<OrderCharge> Charges => _charges.AsReadOnly();
+
     // Every amendment the customer was asked about, at most one of them open (ADR-335).
     public IReadOnlyList<AmendmentProposal> Proposals => _proposals.AsReadOnly();
     public AmendmentProposal? OpenProposal => _proposals.SingleOrDefault(p => p.State is ProposalState.Open);
@@ -171,10 +182,13 @@ public sealed class Order : AggregateRoot<OrderId>
     // when the order was placed (ADR-337).
     public bool PricesIncludeTax { get; private set; } = true;
 
-    // Summed from what the lines store, tax included, and never columns
-    // (ADR-337). OrderBreakdown holds the one rule that makes a total of them.
+    // Summed from what the lines and the charges store, tax included, and
+    // never columns (ADR-337, ADR-339). OrderBreakdown holds the one rule that
+    // makes a total of them.
     public Money Subtotal => Sum(line => line.LineTotal);
-    public Money TaxTotal => Sum(line => line.TaxAmount);
+    public Money DiscountTotal => Sum(line => line.DiscountAmount) + SumCharges(charge => charge.DiscountAmount);
+    public Money ChargesTotal => SumCharges(charge => charge.Amount);
+    public Money TaxTotal => Sum(line => line.TaxAmount) + SumCharges(charge => charge.TaxAmount);
     public Money Total => Breakdown().Total();
 
     // Stored, unlike the total, since each line's upper bound is fixed at
@@ -225,12 +239,18 @@ public sealed class Order : AggregateRoot<OrderId>
                 l.OrderedQuantity,
                 l.Replaces,
                 l.ProductName,
-                new LineTax(l.Tax.Category, l.Tax.Rate, l.TaxAmount)))];
+                new LineTax(l.Tax.Category, l.Tax.Rate, l.TaxAmount),
+                l.DiscountAmount))];
 
-    private OrderBreakdown Breakdown() => new(Subtotal, TaxTotal, PricesIncludeTax);
+    // SnapshotCharges copies the charges the same way.
+
+    private OrderBreakdown Breakdown() => new(Subtotal, TaxTotal, PricesIncludeTax, DiscountTotal, ChargesTotal);
 
     private Money Sum(Func<OrderLine, Money> amount) =>
         _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + amount(line));
+
+    private Money SumCharges(Func<OrderCharge, Money> amount) =>
+        _charges.Aggregate(Money.Zero(_currency), (sum, charge) => sum + amount(charge));
 
     private readonly string _currency;
 
@@ -255,7 +275,9 @@ public sealed class Order : AggregateRoot<OrderId>
         IReadOnlyList<Guid> erasedUnder,
         DateTimeOffset now,
         SubstitutionPolicy substitution = SubstitutionPolicy.Ask,
-        bool pricesIncludeTax = true)
+        bool pricesIncludeTax = true,
+        IReadOnlyList<ChargeItem>? charges = null,
+        IReadOnlyList<DiscountItem>? discounts = null)
     {
         // Of rather than a bare assignment: the order's currency is what every
         // line is checked against, so an unvalidated one makes AddLine's
@@ -285,16 +307,31 @@ public sealed class Order : AggregateRoot<OrderId>
         if (order._lines.Count == 0)
             throw new DomainException("An order must contain at least one line.");
 
+        foreach (ChargeItem charge in charges ?? [])
+            order.AddCharge(charge);
+
+        // Off the line or the charge each names, and the order's own off the
+        // lines in proportion to what is left of them, so that every line
+        // states its share and the shares sum to it exactly (ADR-339).
+        order.Discount(discounts ?? []);
+
         // From the merged quantity, as the checkout ceiling judges it, and
         // fixed here: the amount the customer is told they may be charged.
         foreach (OrderLine line in order._lines)
         {
             line.FixUpperBound(tolerances[line.ProductId]);
-            line.ApplyTax(pricesIncludeTax);
+            line.Reprice(pricesIncludeTax);
         }
 
+        foreach (OrderCharge charge in order._charges)
+            charge.ApplyTax(pricesIncludeTax);
+
         order._authorisationAmount = OrderBreakdown
-            .Of(normalised, pricesIncludeTax, order._lines.Select(l => (l.UpperAmount, l.Tax)))
+            .Of(
+                normalised,
+                pricesIncludeTax,
+                order._lines.Select(l => (l.UpperAmount, l.DiscountOn(l.UpperAmount), l.Tax)),
+                order._charges)
             .Total()
             .Amount;
 
@@ -311,7 +348,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 order.ErasedUnder,
                 now,
                 order.AuthorisationAmount,
-                order.Breakdown()));
+                order.Breakdown(),
+                order.SnapshotCharges()));
 
         return order;
     }
@@ -373,7 +411,16 @@ public sealed class Order : AggregateRoot<OrderId>
         // the mapper has only the event to work from.
         Raise(
             new OrderConfirmedDomainEvent(
-                Id, CustomerId, reference, ShippingAddress, Total, SnapshotLines(), ErasedUnder, now, Breakdown()));
+                Id,
+                CustomerId,
+                reference,
+                ShippingAddress,
+                Total,
+                SnapshotLines(),
+                ErasedUnder,
+                now,
+                Breakdown(),
+                SnapshotCharges()));
     }
 
     // Holds a confirmed order for one packer, who may take it again to keep it (ADR-330).
@@ -404,7 +451,9 @@ public sealed class Order : AggregateRoot<OrderId>
         EnsureNoOpenProposal();   // The answer may change the content this makes final (ADR-335).
         Status = OrderStatus.Packed;
         ReleasePacking();   // Nobody holds an order whose content is final (ADR-330).
-        Raise(new OrderPackedDomainEvent(Id, Total, SnapshotLines(), ErasedUnder, now, Revision, Breakdown()));
+        Raise(
+            new OrderPackedDomainEvent(
+                Id, Total, SnapshotLines(), ErasedUnder, now, Revision, Breakdown(), SnapshotCharges()));
     }
 
     // Moves the named lines to what was packed, while the order is confirmed
@@ -476,10 +525,12 @@ public sealed class Order : AggregateRoot<OrderId>
             return;   // Changes nothing, so raises nothing.
 
         // ... each change moves the line it names, or adds one under the id it
-        // carries, and that line's tax is computed again at the rate it keeps.
+        // carries. That line's discount is computed again from what it was
+        // granted, and its tax at the rate it keeps. No charge moves (ADR-339).
 
         Revision++;
-        Raise(new OrderAmendedDomainEvent(Id, Revision, Total, SnapshotLines(), now, Breakdown()));
+        Raise(
+            new OrderAmendedDomainEvent(Id, Revision, Total, SnapshotLines(), now, Breakdown(), SnapshotCharges()));
     }
 
     public void MarkShipped(TrackingNumber tracking, DateTimeOffset now)
@@ -620,8 +671,8 @@ namespace Service.Domain.Orders.Events;
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
 /// <remarks>Unit defaulted: an outbox row written before it held a piece (ADR-311). OrderedQuantity
 /// defaulted: a row older than it was never amended, so null reads as Quantity (ADR-319). Replaces
-/// defaulted: no line of an older row replaced another (ADR-334). ProductName and Tax last and
-/// defaulted: an older row says neither (ADR-337).</remarks>
+/// defaulted: no line of an older row replaced another (ADR-334). ProductName, Tax and Discount last
+/// and defaulted: an older row says none of them (ADR-337, ADR-339).</remarks>
 public sealed record OrderLineSnapshot(
     OrderLineId LineId,
     ProductId ProductId,
@@ -631,15 +682,19 @@ public sealed record OrderLineSnapshot(
     decimal? OrderedQuantity = null,
     OrderLineId? Replaces = null,
     string? ProductName = null,
-    LineTax? Tax = null);
+    LineTax? Tax = null,
+    Money? Discount = null);
 
-// What a line bears, as it stood when the event was raised (ADR-337).
+// What a line or a charge bears, as it stood when the event was raised (ADR-337).
 public sealed record LineTax(string? Category, decimal Rate, Money Amount);
+
+// Immutable copy of a charge, which nothing changes once the order is placed (ADR-339).
+public sealed record OrderChargeSnapshot(string Kind, Money Amount, Money Discount, LineTax Tax);
 
 // The amount to authorise defaulted: an outbox row older than it
 // was placed when every bound was its quantity, so its amount is the total.
-// The breakdown last and defaulted on each event that has it: an older row
-// says none (ADR-337).
+// The breakdown and the charges last and defaulted on each event that has
+// them: an older row says none (ADR-337, ADR-339).
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,
     CustomerId CustomerId,
@@ -648,7 +703,8 @@ public sealed record OrderPlacedDomainEvent(
     IReadOnlyList<Guid> ErasedUnder,
     DateTimeOffset OccurredAt,
     Money? AuthorisationAmount = null,
-    OrderBreakdown? Breakdown = null) : IDomainEvent;
+    OrderBreakdown? Breakdown = null,
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
 
 public sealed record OrderConfirmedDomainEvent(
     OrderId OrderId,
@@ -659,7 +715,8 @@ public sealed record OrderConfirmedDomainEvent(
     IReadOnlyList<OrderLineSnapshot> Lines,
     IReadOnlyList<Guid> ErasedUnder,
     DateTimeOffset OccurredAt,
-    OrderBreakdown? Breakdown = null) : IDomainEvent;
+    OrderBreakdown? Breakdown = null,
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
 
 // The revision defaulted: a row older than it was packed unamended.
 public sealed record OrderPackedDomainEvent(
@@ -669,7 +726,8 @@ public sealed record OrderPackedDomainEvent(
     IReadOnlyList<Guid> ErasedUnder,
     DateTimeOffset OccurredAt,
     int Revision = 0,
-    OrderBreakdown? Breakdown = null) : IDomainEvent;
+    OrderBreakdown? Breakdown = null,
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
 
 public sealed record OrderAmendedDomainEvent(
     OrderId OrderId,
@@ -677,7 +735,8 @@ public sealed record OrderAmendedDomainEvent(
     Money Total,
     IReadOnlyList<OrderLineSnapshot> Lines,
     DateTimeOffset OccurredAt,
-    OrderBreakdown? Breakdown = null) : IDomainEvent;
+    OrderBreakdown? Breakdown = null,
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
 
 // The whole order as it would stand, beside what it holds now (ADR-335).
 public sealed record OrderAmendmentProposedDomainEvent(
@@ -688,7 +747,8 @@ public sealed record OrderAmendmentProposedDomainEvent(
     IReadOnlyList<ProposedLineSnapshot> Lines,
     DateTimeOffset ExpiresAt,
     DateTimeOffset OccurredAt,
-    OrderBreakdown? Breakdown = null) : IDomainEvent;
+    OrderBreakdown? Breakdown = null,
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
 
 // The OrderAmendedDomainEvent of the same unit of work carries the lines.
 public sealed record OrderAmendmentAcceptedDomainEvent(
@@ -731,7 +791,7 @@ call site hides completely.
 Two rules these illustrate:
 
 **Carry everything the contract needs.** `OrderConfirmedDomainEvent` holds
-`Total`, `Lines` and `Breakdown` it makes no domain use of, because
+`Total`, `Lines`, `Breakdown` and `Charges` it makes no domain use of, because
 `V2.OrderConfirmed` carries them and the mapper ([§9.3](09-messaging.md)) sees
 only the event. An event missing a field its contract declares is a mapper that
 cannot be written. **The rule reaches those fields and stops there** —
@@ -765,7 +825,7 @@ event (§9.1) — the mapper is where they are flattened to primitives.
 > changed between the two. **A field is not dead because no contract wants
 > one**: the domain event and the contract are separate artefacts by design,
 > and this record is where that separation is visible in both directions at
-> once — `Total`, `Lines` and `Breakdown` carried for the contract,
+> once — `Total`, `Lines`, `Breakdown` and `Charges` carried for the contract,
 > `ShippingAddress` carried for the domain alone.
 
 Events accumulate on the aggregate. Raising one does not publish it, and the

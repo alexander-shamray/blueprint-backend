@@ -63,6 +63,12 @@ placed with no tax. Its lines take today's product name where the order
 is still to be packed, and have none otherwise. A rate has six decimal places
 at most, and a table with a finer one is refused.
 
+**Amended by
+[ADR-339](ADR-339-an-order-has-charges-beside-its-lines-and-each-line-states-its-share-of-a-discount-2492.md)**:
+charges and discounts have joined `OrderBreakdown`, a line's or a charge's tax
+is on its amount less its discount, and the order's tax is the charges' too.
+
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -60,10 +60,13 @@ public sealed record OrderConfirmed : IIntegrationEvent
     public required decimal TotalAmount { get; init; }
     public required string Currency { get; init; }
 
-    // What the total is made of; absent from an older publisher (ADR-337).
+    // What the total is made of; absent from an older publisher (ADR-337, ADR-339).
     public decimal? SubtotalAmount { get; init; }
+    public decimal? DiscountAmount { get; init; }
+    public decimal? ChargesAmount { get; init; }
     public decimal? TaxAmount { get; init; }
     public bool? PricesIncludeTax { get; init; }
+    public IReadOnlyList<ConfirmedCharge>? Charges { get; init; }
 
     public required IReadOnlyList<ConfirmedLine> Lines { get; init; }
 
@@ -77,13 +80,22 @@ public sealed record ConfirmedLine(
     public string? ProductName { get; init; }
     public string? TaxCategory { get; init; }
     public decimal? TaxRate { get; init; }
+    public decimal? DiscountAmount { get; init; }
     public decimal? TaxAmount { get; init; }
 }
+
+public sealed record ConfirmedCharge(
+    string Kind,
+    decimal Amount,
+    decimal DiscountAmount,
+    string? TaxCategory,
+    decimal TaxRate,
+    decimal TaxAmount);
 ```
 
 `OrderPlaced` — the event the fulfilment saga starts on (§9.6) and what
 `ReserveStock` draws its lines from — has the same shape with its own
-`PlacedLine` and an `AuthorisationAmount`
+`PlacedLine` and `PlacedCharge`, and an `AuthorisationAmount`
 ([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)),
 and every other contract of the reference domain
 ([Appendix E.5.1](appendix-e-reference-domain.md#e51-the-contracts)) repeats
@@ -105,7 +117,8 @@ three properties is a cheaper price than that.
 > their `MessageId` is the transport's.
 
 > **Each contract owns its line type.** `PlacedLine` and `ConfirmedLine` have
-> identical shapes today, and sharing one record would be the obvious economy.
+> identical shapes today, as `PlacedCharge` and `ConfirmedCharge` do, and
+> sharing one record would be the obvious economy.
 > It is the wrong one: a field added to `OrderConfirmed`'s lines would silently
 > change `OrderPlaced`'s payload, and the two contracts would have to version
 > together — the coupling §9.2 exists to prevent. Duplication between published
@@ -364,14 +377,19 @@ private static V2.OrderPlaced ToContract(OrderPlacedDomainEvent e) => new()
     AuthorisationAmount = (e.AuthorisationAmount ?? e.Total).Amount,
     Currency = e.Total.Currency,
     SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+    DiscountAmount = e.Breakdown?.Discounts?.Amount,
+    ChargesAmount = e.Breakdown?.Charges?.Amount,
     TaxAmount = e.Breakdown?.Tax.Amount,
     PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
+    Charges = e.Charges?.Select(c => new V2.PlacedCharge(
+        c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
     // PlacedLine, not ConfirmedLine — OrderPlaced owns its own line type
     // so the two contracts can version independently (§9.1).
     Lines = [.. e.Lines.Select(l => new V2.PlacedLine(
         l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount)
     {
         ProductName = l.ProductName,
+        DiscountAmount = l.Discount?.Amount,
         TaxCategory = l.Tax?.Category,
         TaxRate = l.Tax?.Rate,
         TaxAmount = l.Tax?.Amount.Amount
@@ -2473,7 +2491,8 @@ Initially(
         {
             ctx.Saga.OrderId = ctx.Message.OrderId;
             ctx.Saga.Total = ctx.Message.TotalAmount;
-            // What AuthorisePayment asks for: each line at its upper bound (ADR-315).
+            // What AuthorisePayment asks for: each line at its upper bound, beside the
+            // charges (ADR-315, ADR-339).
             ctx.Saga.AuthorisationAmount = ctx.Message.AuthorisationAmount;
             ctx.Saga.Currency = ctx.Message.Currency;
             ctx.Saga.StartedAt = ctx.Message.OccurredAt;
