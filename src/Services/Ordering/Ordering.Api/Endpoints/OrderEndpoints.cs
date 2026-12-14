@@ -6,6 +6,7 @@ using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.GetOrders;
 using Ordering.Application.Orders.GetSagaState;
 using Ordering.Application.Orders.PlaceOrder;
+using Ordering.Application.Orders.QuoteOrder;
 using Ordering.Domain.Orders;
 
 namespace Ordering.Api.Endpoints;
@@ -43,6 +44,27 @@ public static class OrderEndpoints
                     new AddressDto("1 Example Street", null, "Sampleton", "1234 AB", "NL", Apartment: "12", Floor: "3"),
                     "EUR"))
             .WithName("PlaceOrder");
+
+        // Behind orders:write, as placing is: it prices what that caller is about to place (ADR-345).
+        group
+            .MapPost(
+                "/quote",
+                async (QuoteOrderQuery query, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result<OrderQuote> result = await dispatcher.QueryAsync(query, ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(OrderingPermissions.Write)
+            .RetrySafe(RetrySafety.ReadOnly)
+            .WithRequestExample(
+                new QuoteOrderQuery(
+                    [new PlaceOrderItem(Guid.Parse("0199b0c4-6f2e-7a31-8c5d-2e4f6a7b8c9d"), 2)],
+                    new AddressDto("1 Example Street", null, "Sampleton", "1234 AB", "NL"),
+                    "EUR",
+                    Tip: 1.5m))
+            .Produces<OrderQuote>()
+            .WithName("QuoteOrder");
 
         // Staff's list over every customer's orders, so a permission of its own stands where the buyer's list has an
         // owner; what it shows of a buyer takes a second one, which the handler reads (ADR-274).

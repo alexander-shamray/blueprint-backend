@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.PlaceOrder;
+using Ordering.Application.Orders.Pricing;
 using Ordering.Application.Privacy;
 using Ordering.Application.Privacy.ErasePersonalData;
 using Ordering.Domain.Common;
@@ -191,9 +192,12 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
             pause,
             (db, token) => new PlaceOrderHandler(
                     new OrderRepository(db),
-                    new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),
+                    new OrderPricer(
+                        new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),
+                        new BuiltInPricing(new PricingOptions()),
+                        new TaxOptions(),
+                        new PricingOptions()),
                     new PersonalDataErasureRepository(db),
-                    new TaxOptions(),
                     new Caller(),
                     TimeProvider.System)
                 .HandleAsync(

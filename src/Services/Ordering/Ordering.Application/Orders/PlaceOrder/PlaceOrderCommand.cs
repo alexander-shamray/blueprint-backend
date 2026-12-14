@@ -1,4 +1,5 @@
 using Common.Application;
+using Ordering.Application.Orders.Pricing;
 using Ordering.Domain.Common;
 
 namespace Ordering.Application.Orders.PlaceOrder;
@@ -7,18 +8,23 @@ namespace Ordering.Application.Orders.PlaceOrder;
 /// <remarks>No <c>CustomerId</c>: the subject is bound from the principal, never the request (§11.4). Idempotent,
 /// since a duplicate is a second order, reservation and payment (§8.5).</remarks>
 /// <param name="Substitution">A <see cref="SubstitutionPolicies"/> code, or null for its default (ADR-334).</param>
+/// <param name="QuotedTotal">What the customer was shown; an order that costs more is refused (ADR-345).</param>
 public sealed record PlaceOrderCommand(
     Guid CommandId,
     IReadOnlyList<PlaceOrderItem> Items,
     AddressDto ShippingAddress,
     string Currency,
-    string? Substitution = null) : ICommand<Result<Guid>>, IIdempotentCommand
+    string? Substitution = null,
+    IReadOnlyList<string>? Codes = null,
+    decimal? Tip = null,
+    decimal? QuotedTotal = null,
+    decimal? QuotedUpperBound = null) : ICommand<Result<Guid>>, IIdempotentCommand, IOrderContent
 {
     /// <summary>Declared rather than read off the type name, so a rename cannot change a live key (§8.5).</summary>
     public static string OperationName => "ordering.order.place";
 }
 
-/// <summary>A quantity in the product's unit, a multiple of its step the handler judges (ADR-311).</summary>
+/// <summary>A quantity in the product's unit, a multiple of its step the pricer judges (ADR-311).</summary>
 public sealed record PlaceOrderItem(Guid ProductId, decimal Quantity);
 
 /// <summary>The wire shape of an address, since <see cref="Address"/>'s factory throws on bad input.</summary>

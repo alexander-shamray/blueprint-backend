@@ -44,6 +44,7 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "DeclineProposal",
                 "MarkOrderPacked",
                 "PlaceOrder",
+                "QuoteOrder",
                 "ReleaseOrder",
                 "WithdrawProposal",
                 "gRPC - /ordering.delivery.v1.DeliveryAddresses/Get"
