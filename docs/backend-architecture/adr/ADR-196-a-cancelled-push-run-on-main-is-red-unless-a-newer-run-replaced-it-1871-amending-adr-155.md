@@ -44,6 +44,13 @@ a run read as red here, a job at its time limit included, is no longer filed
 when a newer push run of its workflow on `main` exists; the newer run is the
 one heard. How a cancelled run is read is otherwise unchanged.
 
+**Amended by
+[ADR-340](ADR-340-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)**:
+`file` now checks out the red-main recorder and holds an `actions` read grant
+for it, so of what the read needs it lacks `checks` alone. The read stays a job
+of its own for this record's other reason, the concurrency group. This record is
+otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
