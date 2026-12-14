@@ -22,11 +22,11 @@ one. A replica from before
 [ADR-339](ADR-339-an-order-has-charges-beside-its-lines-and-each-line-states-its-share-of-a-discount-2492.md)
 knows no charge: it adds an order up from its lines, so the total it states of a
 charged order, and the one it publishes when it amends it, leave the delivery
-out. The commit named is later than that record's, since it is the first that
-reads the section, and a later one only refuses more. The two categories are not
-held: delivery's is read only beside a charge, and a replica that does not know
-the tip's does not know the tip, which needs no configuration to be sent. The
-minor units stay the host's because their table is held once
+out. The commit named is later than that record's, since its pull request is the
+first that reads the section, and a later commit only refuses more. The two
+categories are not held: delivery's is read only beside a charge, and a replica
+that does not know the tip's does not know the tip, which needs no configuration
+to be sent. The minor units stay the host's because their table is held once
 ([ADR-067](ADR-067-a-currencys-minor-unit-is-iso-4217s-held-once.md)), and a
 copy in a template would be the second.
 **Consequences.** ADR-345's exception to [§15.3](../15-cicd-deployment.md) is
