@@ -88,6 +88,12 @@ past the erasure, for no longer than `PrivacyOptions.WorkerRetentionLimit` after
 the request (ADR-276). A staff user's id in the rows above is not one of those
 records, and a request about a worker does not reach it.
 
+**A fulfilment service outside the platform** that reads addresses from
+Ordering keeps a copy of what `shipping.DeliveryAddresses` holds. An adopter
+that runs one adds it as a row of its own above, with its window, and names it
+in `Privacy:Responders`
+([ADR-343](backend-architecture/adr/ADR-343-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)).
+
 ## Stores the platform writes to and does not run
 
 | Holding | Owner | Holds | Kept for | Erasure | Runs in |

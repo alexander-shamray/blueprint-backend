@@ -317,6 +317,12 @@ ends it with the waiting reason like any other.
 while an SMS provider is named, a user with no email but a proved number is a
 contact, not one that does not exist; a disabled user still is.
 
+**Amended by
+[ADR-343](ADR-343-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)**:
+a fulfilment service outside the platform may hold a client with Shipping's
+grant on the address read, on that client's terms, and its copy is erased as
+Shipping's is.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
