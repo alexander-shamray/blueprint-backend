@@ -4,10 +4,10 @@ using Ordering.Domain.Common;
 namespace Ordering.Domain.Orders.Events;
 
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
-/// <remarks><paramref name="Unit"/> defaulted: an outbox row older than it held a piece (ADR-311).
-/// <paramref name="OrderedQuantity"/> defaulted: a row older than it was never amended, so null reads as
-/// <paramref name="Quantity"/> (ADR-319). <paramref name="Replaces"/> last and defaulted: no line of an older row
-/// replaced another (ADR-334).</remarks>
+/// <remarks>Each default is what an older outbox row means: <paramref name="Unit"/> a piece (ADR-311),
+/// <paramref name="OrderedQuantity"/> <paramref name="Quantity"/>, never amended (ADR-319),
+/// <paramref name="Replaces"/> no line (ADR-334), and <paramref name="ProductName"/> and <paramref name="Tax"/>
+/// nothing said (ADR-337).</remarks>
 public sealed record OrderLineSnapshot(
     OrderLineId LineId,
     ProductId ProductId,
@@ -15,10 +15,16 @@ public sealed record OrderLineSnapshot(
     Money UnitPrice,
     string Unit = UnitsOfMeasure.Piece,
     decimal? OrderedQuantity = null,
-    OrderLineId? Replaces = null);
+    OrderLineId? Replaces = null,
+    string? ProductName = null,
+    LineTax? Tax = null);
 
-/// <remarks><paramref name="AuthorisationAmount"/> last and defaulted: an outbox row older than it was placed when
-/// every bound was its quantity, so its amount is <paramref name="Total"/> (ADR-315).</remarks>
+/// <summary>What a line bears, as it stood when the event was raised (ADR-337).</summary>
+public sealed record LineTax(string? Category, decimal Rate, Money Amount);
+
+/// <remarks><paramref name="AuthorisationAmount"/> defaulted: an outbox row older than it was placed when
+/// every bound was its quantity, so its amount is <paramref name="Total"/> (ADR-315). <paramref name="Breakdown"/> is
+/// last and defaulted on each event that has it: an older row says none (ADR-337).</remarks>
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,
     CustomerId CustomerId,
@@ -26,7 +32,8 @@ public sealed record OrderPlacedDomainEvent(
     IReadOnlyList<OrderLineSnapshot> Lines,
     IReadOnlyList<Guid> ErasedUnder,
     DateTimeOffset OccurredAt,
-    Money? AuthorisationAmount = null) : IDomainEvent;
+    Money? AuthorisationAmount = null,
+    OrderBreakdown? Breakdown = null) : IDomainEvent;
 
 public sealed record OrderConfirmedDomainEvent(
     OrderId OrderId,
@@ -36,9 +43,10 @@ public sealed record OrderConfirmedDomainEvent(
     Money Total,
     IReadOnlyList<OrderLineSnapshot> Lines,
     IReadOnlyList<Guid> ErasedUnder,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    OrderBreakdown? Breakdown = null) : IDomainEvent;
 
-/// <remarks><paramref name="Revision"/> last and defaulted: a row older than it was packed unamended (ADR-319).
+/// <remarks><paramref name="Revision"/> defaulted: a row older than it was packed unamended (ADR-319).
 /// </remarks>
 public sealed record OrderPackedDomainEvent(
     OrderId OrderId,
@@ -46,14 +54,16 @@ public sealed record OrderPackedDomainEvent(
     IReadOnlyList<OrderLineSnapshot> Lines,
     IReadOnlyList<Guid> ErasedUnder,
     DateTimeOffset OccurredAt,
-    int Revision = 0) : IDomainEvent;
+    int Revision = 0,
+    OrderBreakdown? Breakdown = null) : IDomainEvent;
 
 public sealed record OrderAmendedDomainEvent(
     OrderId OrderId,
     int Revision,
     Money Total,
     IReadOnlyList<OrderLineSnapshot> Lines,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    OrderBreakdown? Breakdown = null) : IDomainEvent;
 
 /// <summary>A line as a proposal would leave it, beside what it holds now; zero for one not on the order yet.</summary>
 public sealed record ProposedLineSnapshot(
@@ -63,7 +73,9 @@ public sealed record ProposedLineSnapshot(
     decimal CurrentQuantity,
     decimal Quantity,
     Money UnitPrice,
-    OrderLineId? Replaces = null);
+    OrderLineId? Replaces = null,
+    string? ProductName = null,
+    LineTax? Tax = null);
 
 /// <param name="Total">What the order would come to, not what it comes to now.</param>
 public sealed record OrderAmendmentProposedDomainEvent(
@@ -73,7 +85,8 @@ public sealed record OrderAmendmentProposedDomainEvent(
     Money HeldAmount,
     IReadOnlyList<ProposedLineSnapshot> Lines,
     DateTimeOffset ExpiresAt,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    OrderBreakdown? Breakdown = null) : IDomainEvent;
 
 /// <remarks>The <see cref="OrderAmendedDomainEvent"/> of the same unit of work carries the lines (ADR-335).</remarks>
 public sealed record OrderAmendmentAcceptedDomainEvent(

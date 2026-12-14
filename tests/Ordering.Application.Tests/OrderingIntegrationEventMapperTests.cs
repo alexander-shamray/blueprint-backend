@@ -75,6 +75,65 @@ public class OrderingIntegrationEventMapperTests
     }
 
     [Fact]
+    public void Every_order_contract_carries_how_its_total_is_made_up_and_what_each_line_bears()
+    {
+        OrderBreakdown breakdown = new(Money.Of(10m, "EUR"), Money.Of(2m, "EUR"), PricesIncludeTax: false);
+        LineTax tax = new("standard", 0.2m, Money.Of(2m, "EUR"));
+        IReadOnlyList<OrderLineSnapshot> lines =
+            [new OrderLineSnapshot(Line, Product, 1m, Money.Of(10m, "EUR"), ProductName: "Lamp", Tax: tax)];
+        Address address = Address.Of("1 Test Street", null, "Almaty", "050000", "KZ");
+
+        IReadOnlyList<object> mapped = Mapper().Map(
+        [
+            new OrderPlacedDomainEvent(
+                Order, Customer, breakdown.Total(), lines, [], Raised, breakdown.Total(), breakdown),
+            new OrderConfirmedDomainEvent(
+                Order,
+                Customer,
+                PaymentReference.Of("pay_1"),
+                address,
+                breakdown.Total(),
+                lines,
+                [],
+                Raised,
+                breakdown),
+            new OrderPackedDomainEvent(Order, breakdown.Total(), lines, [], Raised, 0, breakdown),
+            new OrderAmendedDomainEvent(Order, 1, breakdown.Total(), lines, Raised, breakdown),
+            new OrderAmendmentProposedDomainEvent(
+                Order,
+                new ProposalId(Guid.CreateVersion7()),
+                breakdown.Total(),
+                breakdown.Total(),
+                [
+                    new ProposedLineSnapshot(
+                        Line, Product, UnitsOfMeasure.Piece, 1m, 1m, Money.Of(10m, "EUR"), null, "Lamp", tax)
+                ],
+                Raised,
+                Raised,
+                breakdown)
+        ]);
+
+        // Read off the JSON, since the five contracts share no type and each owns its own line's.
+        foreach (object contract in mapped)
+        {
+            JsonElement json = JsonSerializer.SerializeToElement(contract, contract.GetType());
+            string name = contract.GetType().Name;
+            json.GetProperty("TotalAmount").GetDecimal().ShouldBe(12m, name);
+            json.GetProperty("SubtotalAmount").GetDecimal().ShouldBe(10m, name);
+            json.GetProperty("TaxAmount").GetDecimal().ShouldBe(2m, name);
+            json.GetProperty("PricesIncludeTax").GetBoolean().ShouldBeFalse(name);
+
+            JsonElement line = json.GetProperty("Lines")[0];
+            line.GetProperty("ProductName").GetString().ShouldBe("Lamp", name);
+            line.GetProperty("TaxCategory").GetString().ShouldBe("standard", name);
+            line.GetProperty("TaxRate").GetDecimal().ShouldBe(0.2m, name);
+            line.GetProperty("TaxAmount").GetDecimal().ShouldBe(2m, name);
+        }
+
+        mapped.Count.ShouldBe(5);
+    }
+
+    [Fact]
     public void A_placed_order_from_an_outbox_row_older_than_the_bound_authorises_its_total()
     {
         IReadOnlyList<object> mapped = Mapper().Map(

@@ -18,4 +18,12 @@ public interface IProductPriceReader
 
 /// <summary>A product's price, the unit and step a quantity of it is judged in, and how far above it a line may be
 /// packed (ADR-268, ADR-311, ADR-315).</summary>
-public sealed record PricedProduct(Money UnitPrice, string Unit, decimal QuantityStep, decimal QuantityTolerance);
+/// <param name="Name">Null where no event that names it has arrived (ADR-333).</param>
+/// <param name="TaxCategory">As Catalog published it, whether or not the table has it; null for none.</param>
+public sealed record PricedProduct(
+    Money UnitPrice,
+    string Unit,
+    decimal QuantityStep,
+    decimal QuantityTolerance,
+    string? Name = null,
+    string? TaxCategory = null);

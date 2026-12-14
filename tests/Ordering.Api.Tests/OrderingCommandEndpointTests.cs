@@ -640,7 +640,7 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         Order order = Order.Place(
             new CustomerId(Customer),
             Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
-            [(ProductId.New(), "KGM", 2m, Money.Of(4m, "EUR"), 0.1m)],
+            [new(ProductId.New(), "KGM", 2m, Money.Of(4m, "EUR"), 0.1m)],
             "EUR",
             [],
             DateTimeOffset.UtcNow,

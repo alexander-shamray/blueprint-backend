@@ -15,10 +15,10 @@ public class OrderTests
     private static Address AnAddress() =>
         Address.Of("1 Test Street", null, "Almaty", "050000", "KZ");
 
-    private static (ProductId Product, string Unit, decimal Quantity, Money UnitPrice, decimal Tolerance) AnItem(
+    private static OrderItem AnItem(
         decimal price = 10m,
         decimal quantity = 1) =>
-        (ProductId.New(), UnitsOfMeasure.Piece, quantity, Money.Of(price, "EUR"), 0m);
+        new(ProductId.New(), UnitsOfMeasure.Piece, quantity, Money.Of(price, "EUR"), 0m);
 
     // Each line a piece, but for the tests whose subject is the unit and which call Order.Place themselves.
     private static Order AnOrder(params (ProductId Product, decimal Quantity, Money UnitPrice)[] items) =>
@@ -27,7 +27,7 @@ public class OrderTests
             AnAddress(),
             items.Length == 0
                 ? [AnItem()]
-                : items.Select(i => (i.Product, UnitsOfMeasure.Piece, i.Quantity, i.UnitPrice, 0m)),
+                : items.Select(i => new OrderItem(i.Product, UnitsOfMeasure.Piece, i.Quantity, i.UnitPrice, 0m)),
             "EUR",
             [],
             Now);
@@ -88,7 +88,7 @@ public class OrderTests
             Order.Place(
                 new CustomerId(Guid.CreateVersion7()),
                 AnAddress(),
-                [(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(1m, "USD"), 0m)],
+                [new(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(1m, "USD"), 0m)],
                 "EUR",
                 [],
                 Now));
@@ -195,7 +195,7 @@ public class OrderTests
         Order.Place(
             new CustomerId(Guid.CreateVersion7()),
             AnAddress(),
-            items.Select(i => (i.Product, i.Unit, i.Quantity, i.UnitPrice, tolerance)),
+            items.Select(i => new OrderItem(i.Product, i.Unit, i.Quantity, i.UnitPrice, tolerance)),
             "EUR",
             [],
             Now);
@@ -238,8 +238,8 @@ public class OrderTests
                 new CustomerId(Guid.CreateVersion7()),
                 AnAddress(),
                 [
-                    (product, "KGM", 1m, Money.Of(10m, "EUR"), 0.1m),
-                    (product, "KGM", 1m, Money.Of(10m, "EUR"), 0.2m)
+                    new(product, "KGM", 1m, Money.Of(10m, "EUR"), 0.1m),
+                    new(product, "KGM", 1m, Money.Of(10m, "EUR"), 0.2m)
                 ],
                 "EUR",
                 [],

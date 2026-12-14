@@ -54,8 +54,17 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         TotalAmount = e.Total.Amount,
         AuthorisationAmount = (e.AuthorisationAmount ?? e.Total).Amount,
         Currency = e.Total.Currency,
+        SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+        TaxAmount = e.Breakdown?.Tax.Amount,
+        PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
         Lines = [.. e.Lines.Select(l => new V2.PlacedLine(
-            l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount))],
+            l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount)
+        {
+            ProductName = l.ProductName,
+            TaxCategory = l.Tax?.Category,
+            TaxRate = l.Tax?.Rate,
+            TaxAmount = l.Tax?.Amount.Amount
+        })],
         ErasedUnder = e.ErasedUnder
     };
 
@@ -68,9 +77,18 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         CustomerId = e.CustomerId.Value,
         TotalAmount = e.Total.Amount,
         Currency = e.Total.Currency,
+        SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+        TaxAmount = e.Breakdown?.Tax.Amount,
+        PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
         // No shipping address, which stays inside the service that owns it (§11.7, ADR-035).
         Lines = [.. e.Lines.Select(l => new V2.ConfirmedLine(
-            l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount))],
+            l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount)
+        {
+            ProductName = l.ProductName,
+            TaxCategory = l.Tax?.Category,
+            TaxRate = l.Tax?.Rate,
+            TaxAmount = l.Tax?.Amount.Amount
+        })],
         ErasedUnder = e.ErasedUnder
     };
 
@@ -83,13 +101,22 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         Revision = e.Revision,
         TotalAmount = e.Total.Amount,
         Currency = e.Total.Currency,
+        SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+        TaxAmount = e.Breakdown?.Tax.Amount,
+        PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
         Lines = [.. e.Lines.Select(l => new V2.PackedLine(
             l.LineId.Value,
             l.ProductId.Value,
             l.Unit,
             l.OrderedQuantity ?? l.Quantity,
             l.Quantity,
-            l.UnitPrice.Amount))],
+            l.UnitPrice.Amount)
+        {
+            ProductName = l.ProductName,
+            TaxCategory = l.Tax?.Category,
+            TaxRate = l.Tax?.Rate,
+            TaxAmount = l.Tax?.Amount.Amount
+        })],
         ErasedUnder = e.ErasedUnder
     };
 
@@ -102,6 +129,9 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         Revision = e.Revision,
         TotalAmount = e.Total.Amount,
         Currency = e.Total.Currency,
+        SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+        TaxAmount = e.Breakdown?.Tax.Amount,
+        PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
         Lines = [.. e.Lines.Select(l => new V2.AmendedLine(
             l.LineId.Value,
             l.ProductId.Value,
@@ -110,7 +140,11 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
             l.Quantity,
             l.UnitPrice.Amount)
         {
-            ReplacesLineId = l.Replaces?.Value
+            ReplacesLineId = l.Replaces?.Value,
+            ProductName = l.ProductName,
+            TaxCategory = l.Tax?.Category,
+            TaxRate = l.Tax?.Rate,
+            TaxAmount = l.Tax?.Amount.Amount
         })]
     };
 
@@ -124,6 +158,9 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         TotalAmount = e.Total.Amount,
         HeldAmount = e.HeldAmount.Amount,
         Currency = e.Total.Currency,
+        SubtotalAmount = e.Breakdown?.Subtotal.Amount,
+        TaxAmount = e.Breakdown?.Tax.Amount,
+        PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
         ExpiresAt = e.ExpiresAt,
         Lines = [.. e.Lines.Select(l => new V2.ProposedLine(
             l.LineId.Value,
@@ -132,7 +169,13 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
             l.CurrentQuantity,
             l.Quantity,
             l.UnitPrice.Amount,
-            l.Replaces?.Value))]
+            l.Replaces?.Value)
+        {
+            ProductName = l.ProductName,
+            TaxCategory = l.Tax?.Category,
+            TaxRate = l.Tax?.Rate,
+            TaxAmount = l.Tax?.Amount.Amount
+        })]
     };
 
     private static V2.OrderAmendmentAccepted ToContract(OrderAmendmentAcceptedDomainEvent e) => new()

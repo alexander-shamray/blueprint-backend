@@ -370,6 +370,29 @@ public sealed class ProductPriceProjectionTests(ServiceFixture fixture) : IAsync
     }
 
     [Fact]
+    public async Task A_published_tax_category_reaches_the_reader_and_a_republish_fills_one_the_row_lacks()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 12.40m, "EUR", Published));
+        (await ReadPricedAsync(product, "EUR")).ShouldNotBeNull().TaxCategory.ShouldBeNull();
+
+        await HandleAsync(Publish(product, 12.40m, "EUR", Later) with { TaxCategory = "moon-cheese" });
+        await HandleAsync(Publish(product, 12.40m, "EUR", Published));
+
+        (await ReadPricedAsync(product, "EUR")).ShouldNotBeNull().TaxCategory.ShouldBe("moon-cheese");
+    }
+
+    [Fact]
+    public async Task A_tax_category_no_table_could_name_leaves_the_product_orderable_and_uncategorised()
+    {
+        Guid product = Guid.CreateVersion7();
+
+        await HandleAsync(Publish(product, 12.40m, "EUR", Published) with { TaxCategory = "Zero Rated" });
+
+        (await ReadPricedAsync(product, "EUR")).ShouldNotBeNull().TaxCategory.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task A_redelivered_publication_keeps_the_unit_it_first_wrote()
     {
         Guid product = Guid.CreateVersion7();

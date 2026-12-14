@@ -166,7 +166,7 @@ public class ProposalHandlerTests
         Order order = Order.Place(
             new CustomerId(Buyer),
             Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
-            [(ProductId.New(), UnitsOfMeasure.Piece, 2m, Money.Of(2.50m, "EUR"), 0m)],
+            [new(ProductId.New(), UnitsOfMeasure.Piece, 2m, Money.Of(2.50m, "EUR"), 0m)],
             "EUR",
             [],
             Now,
