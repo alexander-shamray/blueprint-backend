@@ -173,20 +173,20 @@ slow enough to hold every pass to its request timeout does the same, so read
 the carrier healthy, the answer is `replicaCount`, as the paragraph on a
 worker's replica count above says.
 
-**Notifications is the same shape, and its lag ends even earlier.** Its seven
+**Notifications is the same shape, and its lag ends even earlier.** Its event
 consumers write a `Pending` row in `NotificationLog` for each channel the
-deployment sends on — and, for Ordering's three events, the order record —
-and acknowledge. Everything that leaves the service is a worker's: the
-contact read, the mail and the SMS are the send worker's, which also fans a
-push notice out into one `PushDeliveries` row per device, and each push is
-the push send worker's. So `messaging.delivery.lag` for `Notifications.Worker`
-stops when a consumer starts and never sees a wait on Keycloak, the relay, the
-SMS provider or a push provider, and `notifications-events` stays shallow while
-every notification waits behind a relay that is down: its breaker parks the
-queue of rows rather than the messages, so nothing piles up on the broker and
-nothing reaches `_error`. The relay's breaker parks mail notices alone, the SMS
-provider's parks SMS notices alone, and a push provider's parks its own
-platform's deliveries alone.
+deployment sends on — and, for an Ordering event that names its customer, the
+order record — and acknowledge. Everything that leaves the service is a
+worker's: the contact read, the mail and the SMS are the send worker's, which
+also fans a push notice out into one `PushDeliveries` row per device, and each
+push is the push send worker's. So `messaging.delivery.lag` for
+`Notifications.Worker` stops when a consumer starts and never sees a wait on
+Keycloak, the relay, the SMS provider or a push provider, and
+`notifications-events` stays shallow while every notification waits behind a
+relay that is down: its breaker parks the queue of rows rather than the
+messages, so nothing piles up on the broker and nothing reaches `_error`. The
+relay's breaker parks mail notices alone, the SMS provider's parks SMS notices
+alone, and a push provider's parks its own platform's deliveries alone.
 
 Its signal is `notifications.waiting`, the gauge of `Pending` notices and
 deliveries past their first backoff, by the `step` they wait on. Read the step
