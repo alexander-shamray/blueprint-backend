@@ -90,10 +90,11 @@ so holds back no job, only the merge
 **`main` is tested after a merge as well as before it.** A pull request lands
 by rebase without first being brought up to date with `main`, so two that are
 green on their own can be red together, and the push run on `main` is the first
-run that tests them together. `.github/workflows/main-red.yml` watches every
-workflow a push to `main` runs, files a tracker issue when a push run goes red
-or comments on the open one, and `pipeline-gate alerts` holds its list to those
-workflows, and to one a harness sync has yet to bring
+run that tests them together, but for what the guard below runs.
+`.github/workflows/main-red.yml` watches every workflow a push to `main` runs,
+files a tracker issue when a push run goes red or comments on the open one, and
+`pipeline-gate alerts` holds its list to those workflows, and to one a harness
+sync has yet to bring
 ([ADR-310](adr/ADR-310-the-managed-gates-job-posts-commit-statuses-and-the-alert-watches-a-workflow-ahead-of-its-sync-2647-2648.md)).
 A red `main` is reverted before it is fixed forward
 ([ADR-155](adr/ADR-155-a-red-push-run-on-main-files-a-tracker-issue-and-is-reverted-before-it-is-fixed-1450.md),
@@ -106,6 +107,10 @@ jobs rerun once and noted on the flaky tests tracker, and is filed unless the
 second attempt passes or a newer run replaced it; one whose newer runs cannot
 be read is filed at once
 ([ADR-210](adr/ADR-210-a-red-first-attempt-of-a-push-run-on-main-is-rerun-once-and-files-only-when-the-second-attempt-is-red-too-2018-amending-adr-155.md)).
+Each issue filed is also a record on one tracker, where a cause that recurs
+shows, and the stages a pull request's own run skipped are run on its merge
+commit just before `/ship` lands it, by `.github/workflows/main-red-guard.yml`
+([ADR-340](adr/ADR-340-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)).
 
 Only services whose files changed are built and deployed. Path filters are what
 make a monorepo practical at this size. They are the `changes` job's, in
