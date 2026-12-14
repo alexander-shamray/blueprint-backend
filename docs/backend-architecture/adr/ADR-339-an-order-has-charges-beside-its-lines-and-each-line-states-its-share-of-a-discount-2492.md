@@ -57,6 +57,10 @@ belongs to is #2493's. A proportional discount grows with a line packed above
 what was ordered, which a pricing rule that meant a fixed sum pays for. The
 buyer's order view shows the total and not yet what it is made of.
 
+**Amended by
+[ADR-341](ADR-341-the-buyers-order-detail-says-what-its-total-is-made-of-as-ordering-added-it-up-2492.md)**:
+the buyer's order detail shows what the total is made of.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

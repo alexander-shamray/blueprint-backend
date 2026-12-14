@@ -1690,6 +1690,21 @@ is final; packing is no status, since the vocabulary above is closed. Each of
 these but the quantity and the price is null where the row cannot say
 ([ADR-329](adr/ADR-329-the-buyers-order-detail-shows-what-was-ordered-the-unit-the-amount-to-authorise-and-when-it-was-packed-2488.md)).
 
+**What the total is made of is there as `breakdown`**
+([ADR-341](adr/ADR-341-the-buyers-order-detail-says-what-its-total-is-made-of-as-ordering-added-it-up-2492.md)):
+`subtotal`, the lines at their unit prices, `discount`, what is off the lines
+and the charges together, `chargesTotal`, `tax`, `pricesIncludeTax`, and
+`charges`, each with its `kind`, `amount`, `discount`, `tax` and `taxRate`. The
+total is the subtotal less the discount and with the charges, and with the tax
+too where the prices do not include it. `kind` is the order service's open code,
+so a client shows one it does not know under a name of its own. Each line adds
+its `discount`, its `tax` and its `taxRate`, a fraction, while `lineTotal` stays
+what the quantity costs at the unit price, before the discount and any tax added
+to it. `breakdown` is null where the row cannot say what makes up the total
+beside it, and so is each of the line's three, so a client that finds it null
+shows the total alone and never a sum it would make itself. A `proposal` states
+its total and no breakdown.
+
 It adds too the payment outcome where there is one to give — an authorisation
 or a refund. A declined payment has none: `PaymentDeclined` carries only a
 reason that may not travel, so the order's own status is what says so. An
