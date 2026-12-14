@@ -66,6 +66,7 @@ internal sealed class CatalogIntegrationEventMapper : IIntegrationEventMapper
         Unit = e.Unit,
         QuantityStep = e.QuantityStep,
         QuantityTolerance = e.QuantityTolerance,
+        TaxCategory = e.TaxCategory,
         ExternalId = e.ExternalId,
         Barcodes = e.Barcodes,
         Names = e.Names

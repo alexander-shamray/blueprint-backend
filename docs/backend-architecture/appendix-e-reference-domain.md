@@ -854,7 +854,10 @@ Prices are Catalog's. `IProductPriceReader` is implemented by
 and `ProductDiscontinued` keep current, less each product whose row in
 `ordering.ProductSuspensions` says suspended, a mark only `ProductSuspended`
 and `ProductResumed` move ([ADR-291](adr/ADR-291-a-product-may-be-suspended-by-either-of-two-sides-and-ordering-keeps-a-mark-no-price-clears-2521.md)),
-each with the unit and step `ordering.ProductUnits` holds for it.
+each with the unit, the step and the tax category `ordering.ProductUnits`
+holds for it. A seller names that category when publishing, or once afterwards
+with `SetTaxCategoryCommand`
+([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)).
 The gRPC pricing client of
 [§9.7](09-messaging.md) is a different caller, the BFF's.
 `PublishProductValidator` and its rule for a name are

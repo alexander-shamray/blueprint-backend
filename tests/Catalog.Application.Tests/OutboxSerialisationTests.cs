@@ -105,6 +105,7 @@ public class OutboxSerialisationTests
                 "KGM",
                 0.25m,
                 0.1m,
+                "reduced",
                 "erp-1",
                 new List<string> { "4006381333931" },
                 new Dictionary<string, string> { ["de-DE"] = "Schreibtisch aus Nussbaum" },

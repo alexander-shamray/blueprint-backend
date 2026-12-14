@@ -571,7 +571,8 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         string? ExternalId,
         string? AccountingName,
         int MinimumRemainingShelfLifeDays,
-        string[] Barcodes);
+        string[] Barcodes,
+        string? TaxCategory);
 
     /// <summary>A body put under the product, as <paramref name="caller"/> holding those permissions.</summary>
     private async Task<HttpResponseMessage> PutAsync(
@@ -611,7 +612,17 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
             id,
             "minimum-remaining-shelf-life",
             new { CommandId = Guid.CreateVersion7(), Days = 5 });
+        HttpResponseMessage taxed = await PutAsync(
+            id,
+            "tax-category",
+            new { CommandId = Guid.CreateVersion7(), TaxCategory = "reduced" });
+        HttpResponseMessage retaxed = await PutAsync(
+            id,
+            "tax-category",
+            new { CommandId = Guid.CreateVersion7(), TaxCategory = "standard" });
 
+        taxed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        retaxed.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         identified.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         margin.StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
@@ -627,6 +638,7 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         detail.AccountingName.ShouldBe("DESK WAL");
         detail.MinimumRemainingShelfLifeDays.ShouldBe(5);
         detail.Barcodes.ShouldBe(["1", "2"]);
+        detail.TaxCategory.ShouldBe("reduced");
 
         string everyone = await _client.GetStringAsync(
             $"/v1/catalog/products/{id}",
@@ -753,6 +765,7 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
     [Theory]
     [InlineData("identifiers")]
     [InlineData("minimum-remaining-shelf-life")]
+    [InlineData("tax-category")]
     public async Task A_body_that_omits_what_it_sets_is_a_400_and_not_an_empty_value(string path)
     {
         HttpResponseMessage published = await PublishAsync("Walnut desk");

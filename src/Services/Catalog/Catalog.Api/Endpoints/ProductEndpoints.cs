@@ -13,6 +13,7 @@ using Catalog.Application.Products.SetAttributes;
 using Catalog.Application.Products.SetGallery;
 using Catalog.Application.Products.SetShelfLifeMargin;
 using Catalog.Application.Products.SetSuspension;
+using Catalog.Application.Products.SetTaxCategory;
 using Catalog.Application.Products.SetText;
 using Catalog.Application.Products.WithdrawProduct;
 using Catalog.Domain.Products;
@@ -71,7 +72,8 @@ public static class ProductEndpoints
                     "LAMP DESK WALNUT 40W",
                     0,
                     "A desk lamp on a turned walnut base.\nTakes one E27 bulb, not included.",
-                    SampleLocalisations))
+                    SampleLocalisations,
+                    "standard"))
             .WithName("PublishProduct");
 
         // ADR-293's draft, which PUT price, identifiers and the margin then complete before its publication below.
@@ -180,6 +182,26 @@ public static class ProductEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("SetShelfLifeMargin");
+
+        // ADR-340's category, a draft's as often as it changes and a published product's once.
+        group
+            .MapPut(
+                "/{id:guid}/tax-category",
+                async (Guid id, SetTaxCategoryRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new SetTaxCategoryCommand(request.CommandId, id, request.TaxCategory),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Write)
+            .Idempotent<SetTaxCategoryCommand>()
+            .WithRequestExample(
+                new SetTaxCategoryRequest(Guid.Parse("0199b0c4-3b4c-7d5e-9f60-718293a4b5c6"), "standard"))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("SetTaxCategory");
 
         // ADR-295's attributes, each member whole as the identifiers' are; a draft's as well as a published one's.
         group
@@ -426,6 +448,9 @@ public sealed record IdentifyProductRequest(
 
 // int? for the same reason: `{}` must be a 400, not a margin of none.
 public sealed record SetShelfLifeMarginRequest(Guid CommandId, int? Days);
+
+// Nullable for the reason SetTaxCategoryCommand gives: `{}` must be a 400.
+public sealed record SetTaxCategoryRequest(Guid CommandId, string? TaxCategory);
 
 // Every member optional, since a null clears it (ADR-295).
 public sealed record SetAttributesRequest(

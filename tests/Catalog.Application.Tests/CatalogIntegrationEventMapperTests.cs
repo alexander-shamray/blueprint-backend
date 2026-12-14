@@ -41,6 +41,7 @@ public class CatalogIntegrationEventMapperTests
                     "KGM",
                     0.25m,
                     0.1m,
+                    "reduced",
                     "erp-1",
                     ["4006381333931"],
                     new Dictionary<string, string> { ["de-DE"] = "Schreibtisch aus Nussbaum" },
@@ -61,6 +62,7 @@ public class CatalogIntegrationEventMapperTests
         contract.Unit.ShouldBe("KGM");
         contract.QuantityStep.ShouldBe(0.25m);
         contract.QuantityTolerance.ShouldBe(0.1m);
+        contract.TaxCategory.ShouldBe("reduced");
         contract.Barcodes.ShouldBe(["4006381333931"]);
         contract.ExternalId.ShouldBe("erp-1", "a bound draft's publication carries its identifier (ADR-293)");
         contract.Names.ShouldBe(new Dictionary<string, string> { ["de-DE"] = "Schreibtisch aus Nussbaum" });
@@ -82,6 +84,7 @@ public class CatalogIntegrationEventMapperTests
                         "C62",
                         1m,
                         0m,
+                        null,
                         null,
                         [],
                         new Dictionary<string, string>(),
