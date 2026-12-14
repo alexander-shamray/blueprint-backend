@@ -375,8 +375,8 @@ AddressSource__BaseUrl: {{ $addressSource | quote }}
 {{- if (.Values.jurisdiction).enabled }}
 {{- /* ADR-053 rule 1's kinds, none defaulted: a language set, the zone dates are
 rendered in, ADR-120's required pairs, and every other member a statutory
-window. Which members a host binds is its chart's to say, in capabilities.yaml,
-since a member removed outright renders nothing here. */}}
+window, beside ADR-337's tax table, which may be left unstated. Which members a host binds is its chart's to say, in
+capabilities.yaml, since a member removed outright renders nothing here. */}}
 {{- $jurisdiction := .Values.jurisdiction }}
 {{- if hasKey $jurisdiction "languages" }}
 {{- $languages := $jurisdiction.languages | default list }}
@@ -418,7 +418,39 @@ key for an empty list, so null is what this chart refuses as unstated. */}}
 Jurisdiction__Required__{{ $i }}: {{ $named | quote }}
 {{- end }}
 {{- end }}
-{{- range $key, $window := omit $jurisdiction "enabled" "languages" "timeZone" "required" }}
+{{- $tax := $jurisdiction.tax | default dict }}
+{{- $rates := $tax.rates | default dict }}
+{{- if or $rates $tax.defaultCategory }}
+{{- /* ADR-337's table, the one member a deployment may leave unstated: no rate
+and no default render no key, and no line bears tax. `--set` and YAML may each hand
+over a rate as a string or a number, so the text is what is checked. */}}
+{{- if ne .Chart.Name "ordering" }}
+{{- fail (printf "jurisdiction.tax is set on the %s chart, and only ordering taxes a line (ADR-337): it would be a table nothing reads." .Chart.Name) }}
+{{- end }}
+{{- if not (kindIs "map" $rates) }}
+{{- fail "jurisdiction.tax.rates is not a map of tax category to rate, as in {standard: 0.2} (ADR-337)." }}
+{{- end }}
+{{- if not (or (kindIs "bool" $tax.pricesIncludeTax) (has $tax.pricesIncludeTax (list "true" "false"))) }}
+{{- fail (printf "jurisdiction.tax.pricesIncludeTax is %v, which is not a boolean. It decides whether tax is inside a price or on top of it, so a deployment that states a rate states this too (ADR-337)." $tax.pricesIncludeTax) }}
+{{- end }}
+{{- $standard := include "commerce.require" (list $tax.defaultCategory "jurisdiction.tax.defaultCategory is required once jurisdiction.tax.rates names a category: a product that names none, or one the table lacks, is taxed at it, and the host refuses a table without one at start (ADR-337).") }}
+{{- if not (hasKey $rates $standard) }}
+{{- fail (printf "jurisdiction.tax.defaultCategory is %q, which jurisdiction.tax.rates gives no rate; the host refuses that at start (ADR-337)." $standard) }}
+{{- end }}
+Ordering__Jurisdiction__Tax__PricesIncludeTax: {{ $tax.pricesIncludeTax | toString | quote }}
+Ordering__Jurisdiction__Tax__DefaultCategory: {{ $standard | quote }}
+{{- range $category, $rate := $rates }}
+{{- if not (regexMatch "^[a-z0-9-]{1,50}$" $category) }}
+{{- fail (printf "jurisdiction.tax.rates names %q, which is not a tax category the host will accept: one to fifty lower-case letters, digits and hyphens (ADR-337)." $category) }}
+{{- end }}
+{{- $text := $rate | toString }}
+{{- if not (regexMatch "^(0(\\.[0-9]{1,6})?|1(\\.0{1,6})?)$" $text) }}
+{{- fail (printf "jurisdiction.tax.rates.%s is %v, which is not a rate this chart will accept: from 0 to 1 with at most six decimal places, so twenty per cent is 0.2. Quote a rate YAML would print with an exponent (ADR-337)." $category $rate) }}
+{{- end }}
+Ordering__Jurisdiction__Tax__Rates__{{ $category }}: {{ $text | quote }}
+{{- end }}
+{{- end }}
+{{- range $key, $window := omit $jurisdiction "enabled" "languages" "timeZone" "required" "tax" }}
 {{- $value := include "commerce.timeSpan" (list $window (printf "jurisdiction.%s" $key) (printf "jurisdiction.%s is required when jurisdiction.enabled: ADR-053 makes every window a value the deployment is given, and the host's jurisdiction options refuse to boot without it." $key) "The host's jurisdiction options bind it at start (ADR-053).") }}
 Jurisdiction__{{ upper (substr 0 1 $key) }}{{ substr 1 (len $key) $key }}: {{ $value | quote }}
 {{- end }}
