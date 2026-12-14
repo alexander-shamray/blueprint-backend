@@ -46,6 +46,12 @@ it with an exponent and the render refuses it. The BFF's quote still shows no
 charge, so a deployment moves its clients to Ordering's quote before it states
 one.
 
+**Amended by
+[ADR-348](ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md)**:
+a charge is first stated by an upgrade of the installed release's values, so
+the replicas that charge it stand beside those that do not during that upgrade,
+and not as a canary beside the stable track.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

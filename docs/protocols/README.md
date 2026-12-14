@@ -33,8 +33,11 @@ the adapter's own tests, and a connector by nothing here
 
 Ordering prices what stands beside an order's goods by a rule of its own until a
 deployment names a service: `Ordering__Pricing__Mode` as `External`, with
-`Ordering__Pricing__BaseUrl` and `Ordering__Pricing__ApiKey`. No chart takes
-them yet. The address and the key are held to what the carrier's are below:
+`Ordering__Pricing__BaseUrl` and `Ordering__Pricing__ApiKey`. Its chart renders
+all three from `pricing.service.baseUrl` and the Secret
+`pricing.service.apiKeySecretRef` names
+([ADR-348](../backend-architecture/adr/ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md)).
+The address and the key are held to what the carrier's are below:
 `https` outside the Development environment, a path kept, no user name, query or
 fragment, no redirect followed, and the key required and sent as
 `Authorization: Bearer <key>`.

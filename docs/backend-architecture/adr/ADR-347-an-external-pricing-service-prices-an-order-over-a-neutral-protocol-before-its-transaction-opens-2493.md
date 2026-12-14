@@ -75,6 +75,11 @@ and the chart that states the mode needs the service named as a processor, its
 key's Secret, an egress rule and a rollout hold. Compose takes the mode from an
 override, so the stack's totals do not move.
 
+**Amended by
+[ADR-348](ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md)**:
+Ordering's chart renders the three keys, from an address the rollout holds
+empty.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

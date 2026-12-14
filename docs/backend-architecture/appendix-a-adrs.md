@@ -354,6 +354,7 @@ decision looks wrong.
 | **ADR-345** | [Ordering quotes an order with the code that places it, the charges beside its goods come from one pricing step, and an order that costs more than its quote is refused (#2493), amending ADR-104, ADR-316, ADR-337 and ADR-339](adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md) |
 | **ADR-346** | [What an order is charged beside its goods is a chart value the rollout holds empty (#2493), amending ADR-126 and ADR-345](adr/ADR-346-what-an-order-is-charged-beside-its-goods-is-a-chart-value-the-rollout-holds-empty-2493.md) |
 | **ADR-347** | [An external pricing service prices an order over a neutral protocol, asked before the order's transaction opens (#2493), amending ADR-339 and ADR-345](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md) |
+| **ADR-348** | [The pricing service is a chart value the rollout holds empty until both tracks ask it (#2493), amending ADR-065, ADR-126, ADR-346 and ADR-347](adr/ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md) |
 
 ---
 
