@@ -680,10 +680,6 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
     public Task<int> QueueDepthAsync(string queue) =>
         _management!.QueueDepthAsync(queue, TestContext.Current.CancellationToken);
 
-    /// <summary>How many consumers the broker holds on one queue, none before it is declared.</summary>
-    public Task<int> ConsumersAsync(string queue) =>
-        _management!.ConsumersAsync(queue, TestContext.Current.CancellationToken);
-
     /// <summary>The exchanges bound to one queue, read from the broker itself.</summary>
     public async Task<string[]> BindingsAsync(string queue) =>
     [
