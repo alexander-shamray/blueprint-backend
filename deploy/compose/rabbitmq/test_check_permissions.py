@@ -459,6 +459,19 @@ class ASendToAPeerExchangeBindsNothing(unittest.TestCase):
             "`queue:ordering-commands`, which binds it, so the read that bind takes consumes what the others "
             "send. Send to `exchange:ordering-commands` instead", self.shipping_sends_to_orderings_queue("queue"))
 
+    def test_every_address_in_the_source_is_read(self):
+        # The subject, counted by a pattern wider than the gate's: an address it cannot read is a sender nobody counts.
+        for name, path in gate.messaging_dirs().items():
+            for scheme in ("queue", "exchange"):
+                written = sum(len(re.findall(rf'"{scheme}:', gate.read(file))) for file in path.rglob("*.cs"))
+                self.assertEqual(written, len(gate.addressed(path, scheme)), f"{name}: {scheme}:")
+        self.assertIn("ordering-proposal-timers", gate.addressed(gate.messaging_dirs()["Ordering"], "queue"))
+
+    def test_an_interpolated_address_no_constant_answers_is_refused(self):
+        failures = run_with_sources(real(), "{DependencyInjection.ProposalTimersQueue}", "{Elsewhere.NoSuchQueue}")
+        self.assertEqual(1, len(failures), failures)
+        self.assertIn("Ordering.Infrastructure: an address interpolates `NoSuchQueue`", failures[0])
+
 
 class ConfigureAndReadAreBoundedToo(unittest.TestCase):
     """Each account declares and binds its own context and the ones its Messaging code names, and no others."""
