@@ -37,7 +37,16 @@
     "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.LineQuantity>",
     "OrderId": "required System.Guid"
   },
+  "Common.Contracts.Ordering.V2.AmendedCharge": {
+    "Amount": "required System.Decimal",
+    "DiscountAmount": "required System.Decimal",
+    "Kind": "required System.String",
+    "TaxAmount": "required System.Decimal",
+    "TaxCategory": "required System.String?",
+    "TaxRate": "required System.Decimal"
+  },
   "Common.Contracts.Ordering.V2.AmendedLine": {
+    "DiscountAmount": "System.Decimal?",
     "LineId": "required System.Guid",
     "OrderedQuantity": "required System.Decimal",
     "ProductId": "required System.Guid",
@@ -50,7 +59,16 @@
     "Unit": "required System.String",
     "UnitPrice": "required System.Decimal"
   },
+  "Common.Contracts.Ordering.V2.ConfirmedCharge": {
+    "Amount": "required System.Decimal",
+    "DiscountAmount": "required System.Decimal",
+    "Kind": "required System.String",
+    "TaxAmount": "required System.Decimal",
+    "TaxCategory": "required System.String?",
+    "TaxRate": "required System.Decimal"
+  },
   "Common.Contracts.Ordering.V2.ConfirmedLine": {
+    "DiscountAmount": "System.Decimal?",
     "LineId": "required System.Guid",
     "ProductId": "required System.Guid",
     "ProductName": "System.String?",
@@ -69,8 +87,11 @@
     "OrderId": "required System.Guid"
   },
   "Common.Contracts.Ordering.V2.OrderAmended": {
+    "Charges": "System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.AmendedCharge>?",
+    "ChargesAmount": "System.Decimal?",
     "CorrelationId": "required System.Guid",
     "Currency": "required System.String",
+    "DiscountAmount": "System.Decimal?",
     "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.AmendedLine>",
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
@@ -99,8 +120,11 @@
     "ProposalId": "required System.Guid"
   },
   "Common.Contracts.Ordering.V2.OrderAmendmentProposed": {
+    "Charges": "System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.ProposedCharge>?",
+    "ChargesAmount": "System.Decimal?",
     "CorrelationId": "required System.Guid",
     "Currency": "required System.String",
+    "DiscountAmount": "System.Decimal?",
     "ExpiresAt": "required System.DateTimeOffset",
     "HeldAmount": "required System.Decimal",
     "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.ProposedLine>",
@@ -114,9 +138,12 @@
     "TotalAmount": "required System.Decimal"
   },
   "Common.Contracts.Ordering.V2.OrderConfirmed": {
+    "Charges": "System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.ConfirmedCharge>?",
+    "ChargesAmount": "System.Decimal?",
     "CorrelationId": "required System.Guid",
     "Currency": "required System.String",
     "CustomerId": "required System.Guid",
+    "DiscountAmount": "System.Decimal?",
     "ErasedUnder": "required System.Collections.Generic.IReadOnlyList<System.Guid>",
     "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.ConfirmedLine>",
     "MessageId": "required System.Guid",
@@ -128,8 +155,11 @@
     "TotalAmount": "required System.Decimal"
   },
   "Common.Contracts.Ordering.V2.OrderPacked": {
+    "Charges": "System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.PackedCharge>?",
+    "ChargesAmount": "System.Decimal?",
     "CorrelationId": "required System.Guid",
     "Currency": "required System.String",
+    "DiscountAmount": "System.Decimal?",
     "ErasedUnder": "required System.Collections.Generic.IReadOnlyList<System.Guid>",
     "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.PackedLine>",
     "MessageId": "required System.Guid",
@@ -143,9 +173,12 @@
   },
   "Common.Contracts.Ordering.V2.OrderPlaced": {
     "AuthorisationAmount": "required System.Decimal",
+    "Charges": "System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.PlacedCharge>?",
+    "ChargesAmount": "System.Decimal?",
     "CorrelationId": "required System.Guid",
     "Currency": "required System.String",
     "CustomerId": "required System.Guid",
+    "DiscountAmount": "System.Decimal?",
     "ErasedUnder": "required System.Collections.Generic.IReadOnlyList<System.Guid>",
     "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.PlacedLine>",
     "MessageId": "required System.Guid",
@@ -156,7 +189,16 @@
     "TaxAmount": "System.Decimal?",
     "TotalAmount": "required System.Decimal"
   },
+  "Common.Contracts.Ordering.V2.PackedCharge": {
+    "Amount": "required System.Decimal",
+    "DiscountAmount": "required System.Decimal",
+    "Kind": "required System.String",
+    "TaxAmount": "required System.Decimal",
+    "TaxCategory": "required System.String?",
+    "TaxRate": "required System.Decimal"
+  },
   "Common.Contracts.Ordering.V2.PackedLine": {
+    "DiscountAmount": "System.Decimal?",
     "LineId": "required System.Guid",
     "OrderedQuantity": "required System.Decimal",
     "ProductId": "required System.Guid",
@@ -168,7 +210,16 @@
     "Unit": "required System.String",
     "UnitPrice": "required System.Decimal"
   },
+  "Common.Contracts.Ordering.V2.PlacedCharge": {
+    "Amount": "required System.Decimal",
+    "DiscountAmount": "required System.Decimal",
+    "Kind": "required System.String",
+    "TaxAmount": "required System.Decimal",
+    "TaxCategory": "required System.String?",
+    "TaxRate": "required System.Decimal"
+  },
   "Common.Contracts.Ordering.V2.PlacedLine": {
+    "DiscountAmount": "System.Decimal?",
     "LineId": "required System.Guid",
     "ProductId": "required System.Guid",
     "ProductName": "System.String?",
@@ -179,8 +230,17 @@
     "Unit": "required System.String",
     "UnitPrice": "required System.Decimal"
   },
+  "Common.Contracts.Ordering.V2.ProposedCharge": {
+    "Amount": "required System.Decimal",
+    "DiscountAmount": "required System.Decimal",
+    "Kind": "required System.String",
+    "TaxAmount": "required System.Decimal",
+    "TaxCategory": "required System.String?",
+    "TaxRate": "required System.Decimal"
+  },
   "Common.Contracts.Ordering.V2.ProposedLine": {
     "CurrentQuantity": "required System.Decimal",
+    "DiscountAmount": "System.Decimal?",
     "LineId": "required System.Guid",
     "ProductId": "required System.Guid",
     "ProductName": "System.String?",

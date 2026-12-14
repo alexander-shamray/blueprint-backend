@@ -24,6 +24,9 @@ internal sealed class OrderingContracts : ContractContext
             SubtotalAmount = 624.99m,
             TaxAmount = 104.17m,
             PricesIncludeTax = true,
+            DiscountAmount = 12.50m,
+            ChargesAmount = 12.50m,
+            Charges = [SamplePlacedCharge()],
             Currency = "EUR",
             Lines = [SamplePlaced()],
             ErasedUnder = [Request]
@@ -40,6 +43,9 @@ internal sealed class OrderingContracts : ContractContext
             SubtotalAmount = 624.99m,
             TaxAmount = 104.17m,
             PricesIncludeTax = true,
+            DiscountAmount = 12.50m,
+            ChargesAmount = 12.50m,
+            Charges = [SampleConfirmedCharge()],
             Currency = "EUR",
             Lines = [SampleConfirmed()],
             ErasedUnder = [Request]
@@ -56,6 +62,9 @@ internal sealed class OrderingContracts : ContractContext
             SubtotalAmount = 624.99m,
             TaxAmount = 104.17m,
             PricesIncludeTax = true,
+            DiscountAmount = 12.50m,
+            ChargesAmount = 12.50m,
+            Charges = [SamplePackedCharge()],
             Currency = "EUR",
             Lines = [SamplePacked()],
             ErasedUnder = [Request]
@@ -72,6 +81,9 @@ internal sealed class OrderingContracts : ContractContext
             SubtotalAmount = 599.99m,
             TaxAmount = 104.17m,
             PricesIncludeTax = true,
+            DiscountAmount = 12.50m,
+            ChargesAmount = 12.50m,
+            Charges = [SampleAmendedCharge()],
             Currency = "EUR",
             Lines = [SampleAmended()]
         },
@@ -88,11 +100,19 @@ internal sealed class OrderingContracts : ContractContext
             SubtotalAmount = 599.99m,
             TaxAmount = 104.17m,
             PricesIncludeTax = true,
+            DiscountAmount = 12.50m,
+            ChargesAmount = 12.50m,
+            Charges = [SampleProposedCharge()],
             Currency = "EUR",
             ExpiresAt = Occurred.AddMinutes(5),
             Lines = [SampleProposed()]
         },
         [typeof(ProposedLine)] = () => SampleProposed(),
+        [typeof(PlacedCharge)] = () => SamplePlacedCharge(),
+        [typeof(ConfirmedCharge)] = () => SampleConfirmedCharge(),
+        [typeof(PackedCharge)] = () => SamplePackedCharge(),
+        [typeof(AmendedCharge)] = () => SampleAmendedCharge(),
+        [typeof(ProposedCharge)] = () => SampleProposedCharge(),
         [typeof(OrderAmendmentAccepted)] = () => new OrderAmendmentAccepted
         {
             MessageId = Message,
@@ -189,7 +209,29 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V2.ProposedLine.ProductName",
         "Common.Contracts.Ordering.V2.ProposedLine.TaxCategory",
         "Common.Contracts.Ordering.V2.ProposedLine.TaxRate",
-        "Common.Contracts.Ordering.V2.ProposedLine.TaxAmount"
+        "Common.Contracts.Ordering.V2.ProposedLine.TaxAmount",
+
+        // Absent means published before an order had charges and discounts (ADR-339).
+        "Common.Contracts.Ordering.V2.OrderPlaced.DiscountAmount",
+        "Common.Contracts.Ordering.V2.OrderPlaced.ChargesAmount",
+        "Common.Contracts.Ordering.V2.OrderPlaced.Charges",
+        "Common.Contracts.Ordering.V2.OrderConfirmed.DiscountAmount",
+        "Common.Contracts.Ordering.V2.OrderConfirmed.ChargesAmount",
+        "Common.Contracts.Ordering.V2.OrderConfirmed.Charges",
+        "Common.Contracts.Ordering.V2.OrderPacked.DiscountAmount",
+        "Common.Contracts.Ordering.V2.OrderPacked.ChargesAmount",
+        "Common.Contracts.Ordering.V2.OrderPacked.Charges",
+        "Common.Contracts.Ordering.V2.OrderAmended.DiscountAmount",
+        "Common.Contracts.Ordering.V2.OrderAmended.ChargesAmount",
+        "Common.Contracts.Ordering.V2.OrderAmended.Charges",
+        "Common.Contracts.Ordering.V2.OrderAmendmentProposed.DiscountAmount",
+        "Common.Contracts.Ordering.V2.OrderAmendmentProposed.ChargesAmount",
+        "Common.Contracts.Ordering.V2.OrderAmendmentProposed.Charges",
+        "Common.Contracts.Ordering.V2.PlacedLine.DiscountAmount",
+        "Common.Contracts.Ordering.V2.ConfirmedLine.DiscountAmount",
+        "Common.Contracts.Ordering.V2.PackedLine.DiscountAmount",
+        "Common.Contracts.Ordering.V2.AmendedLine.DiscountAmount",
+        "Common.Contracts.Ordering.V2.ProposedLine.DiscountAmount"
     ];
 
     public override Type[] CommandRoots =>
@@ -210,7 +252,12 @@ internal sealed class OrderingContracts : ContractContext
         typeof(ConfirmedLine),      // OrderConfirmed — the same
         typeof(PackedLine),         // OrderPacked — the same
         typeof(AmendedLine),        // OrderAmended — the same
-        typeof(ProposedLine)        // OrderAmendmentProposed — the same
+        typeof(ProposedLine),       // OrderAmendmentProposed — the same
+        typeof(PlacedCharge),
+        typeof(ConfirmedCharge),
+        typeof(PackedCharge),
+        typeof(AmendedCharge),
+        typeof(ProposedCharge)
     ];
 
     public override (Type Contract, string Member)[] ApprovedCommandMembers =>
@@ -236,9 +283,20 @@ internal sealed class OrderingContracts : ContractContext
         (typeof(FlagOrderForReview), "Reason")
     ];
 
+    private static PlacedCharge SamplePlacedCharge() => new("delivery", 12.50m, 2.50m, "standard", 0.2m, 1.67m);
+
+    private static ConfirmedCharge SampleConfirmedCharge() => new("delivery", 12.50m, 2.50m, "standard", 0.2m, 1.67m);
+
+    private static PackedCharge SamplePackedCharge() => new("delivery", 12.50m, 2.50m, "standard", 0.2m, 1.67m);
+
+    private static AmendedCharge SampleAmendedCharge() => new("delivery", 12.50m, 2.50m, "standard", 0.2m, 1.67m);
+
+    private static ProposedCharge SampleProposedCharge() => new("delivery", 12.50m, 2.50m, "standard", 0.2m, 1.67m);
+
     private static PlacedLine SamplePlaced() => new PlacedLine(Line, Product, "KGM", 1.25m, 499.99m)
     {
         ProductName = "Coffee beans",
+        DiscountAmount = 10m,
         TaxCategory = "standard",
         TaxRate = 0.2m,
         TaxAmount = 104.17m
@@ -247,6 +305,7 @@ internal sealed class OrderingContracts : ContractContext
     private static ConfirmedLine SampleConfirmed() => new ConfirmedLine(Line, Product, "KGM", 1.25m, 499.99m)
     {
         ProductName = "Coffee beans",
+        DiscountAmount = 10m,
         TaxCategory = "standard",
         TaxRate = 0.2m,
         TaxAmount = 104.17m
@@ -255,6 +314,7 @@ internal sealed class OrderingContracts : ContractContext
     private static PackedLine SamplePacked() => new PackedLine(Line, Product, "KGM", 1.25m, 1.25m, 499.99m)
     {
         ProductName = "Coffee beans",
+        DiscountAmount = 10m,
         TaxCategory = "standard",
         TaxRate = 0.2m,
         TaxAmount = 104.17m
@@ -264,6 +324,7 @@ internal sealed class OrderingContracts : ContractContext
     {
         ReplacesLineId = Replaced,
         ProductName = "Coffee beans",
+        DiscountAmount = 10m,
         TaxCategory = "standard",
         TaxRate = 0.2m,
         TaxAmount = 104.17m
@@ -272,6 +333,7 @@ internal sealed class OrderingContracts : ContractContext
     private static ProposedLine SampleProposed() => new(Line, Product, "KGM", 1.25m, 1.2m, 499.99m, Replaced)
     {
         ProductName = "Coffee beans",
+        DiscountAmount = 10m,
         TaxCategory = "standard",
         TaxRate = 0.2m,
         TaxAmount = 104.17m
