@@ -6,8 +6,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${SHARD_IMAGES_ROOT:-$HERE/../..}"
-# A pull that stalls is ended and tried again: a whole one takes under a minute.
-PULL_SECONDS="${SHARD_IMAGES_PULL_SECONDS:-240}"
+# A pull that stalls is ended and tried again. One that moves takes seconds, and
+# near four minutes from a slow registry, so the limit stands clear of that.
+PULL_SECONDS="${SHARD_IMAGES_PULL_SECONDS:-300}"
 export IMAGE_RETRY_ATTEMPTS="${IMAGE_RETRY_ATTEMPTS:-3}"
 export IMAGE_RETRY_WAIT_SECONDS="${IMAGE_RETRY_WAIT_SECONDS:-15}"
 
