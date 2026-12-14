@@ -157,7 +157,7 @@ jobs:
       - name: The cause's own check
         env:
           CHECK: ${{ matrix.run }}
-        run: bash -c "$CHECK"
+        run: bash -eo pipefail -c "$CHECK"
 
   # One verdict for the caller: a job its condition skipped is no failure, and
   # one that failed or was cancelled is.

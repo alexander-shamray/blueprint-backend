@@ -293,6 +293,10 @@ class TheCallOfCi(unittest.TestCase):
         self.assertIn(f"python {here} merge ", GUARD)
         self.assertIn("    uses: ./.github/workflows/ci.yml\n", job_texts(GUARD)["ci"])
 
+    def test_a_causes_check_fails_on_any_of_its_commands(self) -> None:
+        """The inner shell takes none of the step's options, so a last command that passes would pass the check."""
+        self.assertIn('        run: bash -eo pipefail -c "$CHECK"\n', job_texts(GUARD)["cause"])
+
 
 class WhatMainRunsBeside(unittest.TestCase):
     def test_a_pull_request_runs_it_too_or_it_is_named_here(self) -> None:
