@@ -347,8 +347,8 @@ decision looks wrong.
 | **ADR-338** | [A picking service's commands have a queue of their own, which an account outside the platform may be granted (#2755), amending ADR-278, ADR-314, ADR-319 and ADR-330](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md) |
 | **ADR-339** | [An order has charges beside its lines, and each line states its share of a discount (#2492), amending ADR-315, ADR-319 and ADR-337](adr/ADR-339-an-order-has-charges-beside-its-lines-and-each-line-states-its-share-of-a-discount-2492.md) |
 | **ADR-340** | [A product names its tax category once, and each line taxed at the default is counted and alerted on (#2492), amending ADR-126 and ADR-337](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md) |
-| **ADR-342** | [What a pull request's own run skipped runs on its merge commit before it lands, and each new red main is recorded on one tracker (#2706), amending ADR-155, ADR-196 and ADR-197](adr/ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md) |
 | **ADR-341** | [The buyer's order detail says what its total is made of, as Ordering added it up (#2492), amending ADR-151, ADR-329, ADR-337 and ADR-339](adr/ADR-341-the-buyers-order-detail-says-what-its-total-is-made-of-as-ordering-added-it-up-2492.md) |
+| **ADR-342** | [What a pull request's own run skipped runs on its merge commit before it lands, and each new red main is recorded on one tracker (#2706), amending ADR-155, ADR-196 and ADR-197](adr/ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md) |
 
 ---
 
