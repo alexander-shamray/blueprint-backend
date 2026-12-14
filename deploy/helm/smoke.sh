@@ -44,6 +44,7 @@ objectStore=10.99.0.0/16
 assistant=10.89.0.0/16
 sms=10.88.0.0/16
 smsFallback=10.87.0.0/16
+pricing=10.86.0.0/16
 "
 NETPOL_OVERLAY=''
 for pair in $NETPOL_PEERS; do
@@ -1494,6 +1495,45 @@ refuses_chart ordering 'a tip category with no tax table fails the render' \
     'pricing.tipTaxCategory is "standard"' --set pricing.tipTaxCategory=standard
 refuses_foreign shipping 'a delivery charge is refused on a chart that is not Ordering' \
     'pricing is set on the shipping chart' --set $EUR.amount=5
+
+# ADR-347's pricing service: the chart ships no address, so it renders no key, no Secret reference and no egress, and
+# one stated renders all three. The rollout holds the address empty (ADR-348), which canary.py's own suite reads.
+SERVICE='--set-string pricing.service.baseUrl=https://pricing.example.invalid/'
+PRICED="$OUT/ordering-pricing-service.yaml"
+ordering_tax >"$PRICING"
+check 'ordering: the chart as shipped mounts no pricing key' sh -c '! grep -q "Ordering__Pricing__ApiKey" "$0"' "$PRICING"
+check 'ordering: the chart as shipped opens no egress to a pricing service' \
+    sh -c '! grep -q "10.86.0.0/16" "$0"' "$PRICING"
+ordering_tax $SERVICE $RATED --set pricing.tipTaxCategory=standard >"$PRICED"
+check 'ordering: a pricing service renders the mode that asks it' \
+    in_configmap "$PRICED" "${PRICING_KEY}Mode: \"External\"\$"
+check 'ordering: a pricing service renders its address' \
+    in_configmap "$PRICED" "${PRICING_KEY}BaseUrl: \"https://pricing.example.invalid/\"\$"
+check "ordering: a tip's tax category stands beside a pricing service" \
+    in_configmap "$PRICED" "${PRICING_KEY}TipTaxCategory: \"standard\"\$"
+check "ordering: the pricing service's key is a Secret reference" \
+    sh -c 'grep -q "name: Ordering__Pricing__ApiKey" "$0" && grep -q "name: \"ordering-pricing\"" "$0"' "$PRICED"
+check "ordering: no ConfigMap carries the pricing service's key" outside_configmap "$PRICED" "${PRICING_KEY}ApiKey"
+policy_of "$PRICED" >"$OUT/ordering-pricing-service.policy.yaml"
+check 'ordering: the pricing service is an egress rule to the stated peer on 443' \
+    test "$(egress_ports "$OUT/ordering-pricing-service.policy.yaml" 'cidr: 10.86.0.0/16$')" = 443
+ordering_tax --set-string pricing.service.baseUrl=https://pricing.example.invalid:8443/ >"$PRICED"
+policy_of "$PRICED" >"$OUT/ordering-pricing-service.policy.yaml"
+check 'ordering: a pricing service on another port opens that port' \
+    test "$(egress_ports "$OUT/ordering-pricing-service.policy.yaml" 'cidr: 10.86.0.0/16$')" = 8443
+refuses_chart ordering 'a plain-HTTP pricing service fails the render' \
+    'HTTPS address this chart will accept' --set-string pricing.service.baseUrl=http://pricing.example.invalid/
+refuses_chart ordering 'a pricing service beside a delivery charge fails the render' \
+    'pricing.service.baseUrl names a pricing service beside pricing.delivery' $SERVICE --set $EUR.amount=5
+refuses_chart ordering "a pricing service beside delivery's tax category fails the render" \
+    'pricing.service.baseUrl names a pricing service beside pricing.delivery' $SERVICE $RATED \
+    --set pricing.delivery.taxCategory=standard
+refuses_chart ordering 'a pricing service with no egress peer stated fails the render' \
+    'networkPolicy.pricing.to is required' $SERVICE --set networkPolicy.pricing.to=null
+refuses_chart ordering 'a pricing service with no Secret named fails the render' \
+    'pricing.service.apiKeySecretRef.name is required' $SERVICE --set pricing.service.apiKeySecretRef=null
+refuses_foreign shipping 'a pricing service is refused on a chart that is not Ordering' \
+    'pricing is set on the shipping chart' $SERVICE
 
 # --------------------------------------------------------------------------
 section "Privacy's chart declares its holders and service level, and both are required"

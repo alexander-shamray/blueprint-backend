@@ -5,7 +5,8 @@
   "signals": ["http", "consume", "saga"],
   "emptyUntil": {
     "jurisdiction.tax.rates": "7b0d19954b854535e013fe026169d3ee1ac4bbe9",
-    "pricing.delivery.charges": "d76fdcf2d547a225648ae6bf19f0305e3f3dd9c1"
+    "pricing.delivery.charges": "d76fdcf2d547a225648ae6bf19f0305e3f3dd9c1",
+    "pricing.service.baseUrl": "77b00dd878936e451adbfcfaf1909178c82597f3"
   },
   "smoke": {
     "migrator": true,
