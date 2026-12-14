@@ -112,7 +112,7 @@ class Merge(unittest.TestCase):
         self.git("merge", "--quiet", "--no-ff", "--message", "merge", "change")
 
     def decide(self, since: str = "") -> dict:
-        return main_red_guard.decide(self.root, since)
+        return main_red_guard.decide(self.root, self.git("rev-parse", "main"), since)
 
 
 CAUSE = {"issue": 7, "paths": ["docs/runbooks/"], "os": "ubuntu-latest", "run": "true"}
@@ -154,6 +154,72 @@ class TheStages(Merge):
         self.merge()
         with self.assertRaises(main_red_guard.GuardError):
             self.decide()
+
+
+class AMergeOfAnOlderMain(Merge):
+    """GitHub keeps the merge it built until the next push, though `main` has moved since."""
+
+    def main_moves(self, path: str, text: str) -> None:
+        """Commits to `main` after the merge, and leaves the merge checked out as the workflow does."""
+        merge = self.git("rev-parse", "HEAD")
+        self.git("switch", "--quiet", "main")
+        self.write(path, text)
+        self.commit("main moves")
+        self.git("switch", "--quiet", "--detach", merge)
+
+    def test_what_is_to_run_on_it_is_refused_with_the_rebase_it_needs(self) -> None:
+        self.head("docs/roadmap.md")
+        self.merge()
+        self.main_moves("src/A.cs", "main's\n")
+        with self.assertRaisesRegex(main_red_guard.GuardError, "rebase the branch onto main"):
+            self.decide()
+
+    def test_one_from_before_the_guard_passes_where_nothing_is_to_run(self) -> None:
+        self.git("rm", "--quiet", main_red_guard.CAUSES)
+        self.commit("no guard yet")
+        self.head("src/A.cs")
+        self.merge()
+        self.main_moves(main_red_guard.CAUSES, json.dumps({"causes": []}))
+        self.assertEqual({"stages": False, "causes": []}, self.decide())
+
+    def test_a_cause_main_gained_since_is_read(self) -> None:
+        self.head("src/A.cs", "docs/runbooks/a.md")
+        self.merge()
+        self.main_moves(main_red_guard.CAUSES, json.dumps({"causes": [CAUSE]}))
+        with self.assertRaisesRegex(main_red_guard.GuardError, "rebase the branch onto main"):
+            self.decide()
+
+    def test_a_filter_main_gained_since_does_not_say_the_stages_ran(self) -> None:
+        """The pull request's own run read the older filters, by which it skipped them."""
+        self.head("docs/roadmap.md")
+        self.merge()
+        read = "              - 'docs/personal-data.md'\n"
+        self.assertIn(read, CI)
+        self.main_moves(".github/workflows/ci.yml", CI.replace(read, read + "              - 'docs/roadmap.md'\n"))
+        with self.assertRaisesRegex(main_red_guard.GuardError, "rebase the branch onto main"):
+            self.decide()
+
+    def test_a_head_that_no_longer_merges_is_refused_as_that(self) -> None:
+        self.head("src/A.cs")
+        self.merge()
+        self.main_moves("src/A.cs", "main's\n")
+        with self.assertRaisesRegex(main_red_guard.GuardError, "does not merge.*rebase the branch onto main"):
+            self.decide()
+
+    def test_a_main_this_clone_lacks_is_refused(self) -> None:
+        self.head("src/A.cs")
+        self.merge()
+        with self.assertRaisesRegex(main_red_guard.GuardError, "lacks main's"):
+            main_red_guard.decide(self.root, "0" * 39 + "1")
+
+    def test_a_merge_of_a_newer_main_than_the_runs_is_current(self) -> None:
+        started = self.git("rev-parse", "main")
+        self.head("docs/roadmap.md")
+        self.git("switch", "--quiet", "main")
+        self.write("src/A.cs", "main's\n")
+        self.commit("main moves")
+        self.merge()
+        self.assertTrue(main_red_guard.decide(self.root, started)["stages"])
 
 
 class AfterAPass(Merge):
@@ -248,14 +314,14 @@ class TheOutputs(Merge):
         self.commit("a cause")
         self.head("docs/runbooks/a.md")
         self.merge()
-        code, out, _ = self.run_main(str(self.root), "--since", "")
+        code, out, _ = self.run_main(str(self.root), "--main", self.git("rev-parse", "main"), "--since", "")
         self.assertEqual(0, code)
         stages, causes = out.splitlines()
         self.assertEqual("stages=true", stages)
         self.assertEqual([CAUSE | {"run": "a\nb"}], json.loads(causes.removeprefix("causes=")))
 
     def test_a_refusal_prints_no_output(self) -> None:
-        code, out, err = self.run_main(str(self.root))
+        code, out, err = self.run_main(str(self.root), "--main", self.git("rev-parse", "main"))
         self.assertEqual((1, ""), (code, out))
         self.assertIn("no merge commit", err)
 
@@ -290,7 +356,7 @@ class TheCallOfCi(unittest.TestCase):
 
     def test_the_guard_calls_it_and_runs_this_file(self) -> None:
         here = Path(main_red_guard.__file__).resolve().relative_to(ROOT).as_posix()
-        self.assertIn(f"python {here} merge ", GUARD)
+        self.assertIn(f'python {here} merge --main "$GITHUB_SHA" ', GUARD)
         self.assertIn("    uses: ./.github/workflows/ci.yml\n", job_texts(GUARD)["ci"])
 
     def test_nothing_it_runs_can_save_to_mains_cache(self) -> None:

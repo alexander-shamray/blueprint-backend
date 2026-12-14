@@ -112,6 +112,19 @@ two things:
   has a check and removes it once the cause is gone. The list is read from the
   merge, so a pull request that adds or removes an entry is judged by it.
 
+It answers for the `main` its run was dispatched on. GitHub builds a pull
+request's merge again on a push to the branch, on a new merge base or after
+twelve hours, and not when `main` moves
+([its changelog](https://github.blog/changelog/2026-02-19-changes-to-test-merge-commit-generation-for-pull-requests/)),
+so that merge may be of an older `main`. Where it is, the script merges the
+reviewed head into `main` in its own clone and judges that, asking the older
+merge only whether the pull request's run skipped the stages, since its filters
+are nearer the ones that run read. With nothing to run, it passes. With a stage
+or a cause to run it fails, saying that the branch is to be rebased onto
+`main`: the jobs check out a commit GitHub holds, and publishing the one built
+here would take a write grant. A head that does not merge with `main` fails the
+same way.
+
 Given the head it last passed on, it reads only what changed after that head,
 but for a cause listed since, and reads the whole again where `main` holds a
 commit that head lacks or the clone lacks that head.
