@@ -116,8 +116,7 @@ updates:
 
   # A managed workflow's pins move only with a harness sync: a bump here differs
   # from the payload and harness-drift refuses it (.harness/agent-rules.md, Working
-  # in a target). Listed are those that pin an action, by paths read from the root,
-  # the setup workflows ahead of the sync that brings them (ADR-310).
+  # in a target). Listed are those that pin an action, by paths read from the root.
   - package-ecosystem: github-actions
     directory: /
     exclude-paths:
