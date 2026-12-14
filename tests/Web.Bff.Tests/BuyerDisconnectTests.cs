@@ -1,6 +1,10 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
 using Shouldly;
 using Web.Bff.TestSupport;
@@ -38,15 +42,18 @@ public sealed class BuyerDisconnectTests : IAsyncLifetime
     [Fact]
     public async Task A_buyer_who_leaves_mid_pricing_is_an_aborted_request_rather_than_a_logged_500()
     {
-        // Longer than PricingHop's timeouts, so only the buyer, leaving well inside AttemptTimeout, ends the call.
-        _catalog.HangFor = TimeSpan.FromSeconds(30);
+        // Longer than any run of this test, so Catalog never answers and only the buyer ends the call.
+        _catalog.HangFor = TimeSpan.FromHours(1);
 
         await using WebApplicationFactory<Program> host = _factory.WithWebHostBuilder(builder =>
+        {
             builder.ConfigureLogging(logging =>
             {
                 logging.AddProvider(_logs);
                 logging.AddFilter<LogRecorder>(Hosting, LogLevel.Information);
-            }));
+            });
+            builder.ConfigureTestServices(LiftDeadlines);
+        });
         using HttpClient client = host.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "customer-1");
         using CancellationTokenSource buyer =
@@ -62,6 +69,18 @@ public sealed class BuyerDisconnectTests : IAsyncLifetime
 
         _logs.Finished().ShouldHaveSingleItem().ShouldContain(" - 499 ", Case.Sensitive, "the host's aborted request");
         _logs.RequestErrors().ShouldBeEmpty("a buyer leaving is no upstream fault, so nothing is logged as one");
+    }
+
+    /// <summary>Lifts every deadline that could end the call before the buyer does on a loaded machine.</summary>
+    /// <remarks>The generators, as <c>Timeout</c> is range-checked; the host's deadline is a third (§9.7).</remarks>
+    private static void LiftDeadlines(IServiceCollection services)
+    {
+        services.PostConfigure<HttpStandardResilienceOptions>(PricingHop.ResilienceOptionsName, options =>
+        {
+            options.AttemptTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+            options.TotalRequestTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+        });
+        services.PostConfigure<RequestTimeoutOptions>(options => options.DefaultPolicy = null);
     }
 
     private static async Task Until(Func<bool> condition)
