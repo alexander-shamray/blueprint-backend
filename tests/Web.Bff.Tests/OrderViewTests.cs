@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Shouldly;
 using Web.Bff.Orders;
 using Xunit;
@@ -165,6 +166,33 @@ public sealed class OrderViewTests
     [Fact]
     public void An_order_placed_before_the_column_has_no_authorisation_amount() =>
         Detail(Placed(), [Line()]).AuthorisationAmount.ShouldBeNull();
+
+    [Theory]
+    [InlineData(null, null, true)]
+    [InlineData(null, 1, false)]
+    [InlineData(1, 1, true)]
+    [InlineData(1, 2, false)]
+    public void The_parts_are_shown_only_at_the_revision_they_came_with(int? written, int? held, bool shown)
+    {
+        // ADR-341: a replica of the release before takes an amendment and leaves the parts of the total before it.
+        StoredBreakdown stored = new(59.97m, 1m, 1m, 3m, true, [new StoredCharge("tip", 1m, 0m, 0m, 0m)], written);
+
+        BreakdownFacts? parts = Detail(
+            Placed() with { Revision = held, Breakdown = JsonSerializer.Serialize(stored) },
+            [Line()]).Breakdown;
+
+        (parts is not null).ShouldBe(shown);
+    }
+
+    [Fact]
+    public void An_order_whose_events_did_not_say_has_no_parts_and_its_lines_no_tax()
+    {
+        OrderDetail order = Detail(Placed(), [Line()]);
+
+        order.Breakdown.ShouldBeNull();
+        OrderLineDetail line = order.Lines.ShouldHaveSingleItem();
+        (line.Discount, line.Tax, line.TaxRate).ShouldBe((null, null, null));
+    }
 
     [Fact]
     public void The_detail_has_no_payment_and_no_shipment_until_their_events()

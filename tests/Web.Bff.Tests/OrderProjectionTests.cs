@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
@@ -89,6 +90,53 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         });
         row.AuthorisationAmount.ShouldBe(OrderEvents.AuthorisationAmount, "fixed when the order was placed (ADR-315)");
     }
+
+    [Fact]
+    public async Task What_the_total_is_made_of_is_written_with_it_and_an_amendment_replaces_or_clears_it()
+    {
+        Guid order = Guid.CreateVersion7();
+        await ApplyAsync(OrderEvents.PlacedInParts(order, _customer, At));
+        await ApplyAsync(OrderEvents.Confirmed(order, _customer, At.AddMinutes(1)));
+
+        StoredBreakdown parts =
+            (await StoredAsync(order)).ShouldNotBeNull("the confirmation finds a total and moves neither");
+        (parts.Subtotal, parts.Discount, parts.Charges, parts.Revision).ShouldBe((59.97m, 5m, 4.50m, null));
+        ProjectedLine placed = (await fixture.LinesAsync(order)).ShouldHaveSingleItem();
+        (placed.DiscountAmount, placed.TaxAmount, placed.TaxRate).ShouldBe((5m, 9.16m, 0.2m));
+
+        await ApplyAsync(OrderEvents.Amended(order, At.AddHours(1), revision: 1) with
+        {
+            SubtotalAmount = 39.98m,
+            DiscountAmount = 0m,
+            ChargesAmount = 0m,
+            TaxAmount = 0m,
+            PricesIncludeTax = false,
+            Charges = []
+        });
+        StoredBreakdown amended = (await StoredAsync(order)).ShouldNotBeNull();
+        (amended.Subtotal, amended.Revision).ShouldBe((39.98m, 1));
+
+        await ApplyAsync(OrderEvents.Amended(order, At.AddHours(2), revision: 2, quantity: 1));
+        (await StoredAsync(order)).ShouldBeNull("a publisher that does not say leaves no parts of an older total");
+        (await fixture.LinesAsync(order)).ShouldHaveSingleItem().TaxAmount.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_placement_an_amendment_outran_leaves_the_parts_as_it_leaves_the_total()
+    {
+        Guid order = Guid.CreateVersion7();
+        await ApplyAsync(OrderEvents.Amended(order, At.AddHours(1)));
+
+        await ApplyAsync(OrderEvents.PlacedInParts(order, _customer, At));
+
+        (await fixture.OrderAsync(order)).ShouldNotBeNull().TotalAmount.ShouldBe(39.98m);
+        (await StoredAsync(order)).ShouldBeNull();
+    }
+
+    private async Task<StoredBreakdown?> StoredAsync(Guid order) =>
+        (await fixture.OrderAsync(order)).ShouldNotBeNull().Breakdown is { } json
+            ? JsonSerializer.Deserialize<StoredBreakdown>(json)
+            : null;
 
     [Fact]
     public async Task A_packing_is_kept_as_its_instant_and_moves_neither_the_total_nor_the_lines()

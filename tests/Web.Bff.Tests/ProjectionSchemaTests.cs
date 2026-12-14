@@ -95,6 +95,7 @@ public sealed class ProjectionSchemaTests(BffServiceFixture fixture) : IAsyncLif
     [Theory]
     [InlineData("Currency", "N'GBP'", "CK_Orders_Total")]
     [InlineData("AuthorisationAmount", "65.97", "CK_Orders_AuthorisationAmount")]
+    [InlineData("Breakdown", "N'{{}}'", "CK_Orders_Breakdown")]
     [InlineData("AuthorisedAmount, PaymentCurrency", "59.97, N'GBP'", "CK_Orders_Authorisation")]
     [InlineData("RefundedAt", "SYSDATETIMEOFFSET()", "CK_Orders_Refund")]
     [InlineData("CapturedAt", "SYSDATETIMEOFFSET()", "CK_Orders_Capture")]

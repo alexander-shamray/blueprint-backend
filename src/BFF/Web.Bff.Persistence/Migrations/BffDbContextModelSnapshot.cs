@@ -100,6 +100,10 @@ namespace Web.Bff.Persistence.Migrations
                     b.Property<int>("LineNumber")
                         .HasColumnType("int");
 
+                    b.Property<decimal?>("DiscountAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
                     b.Property<decimal?>("OrderedQuantity")
                         .HasPrecision(19, 3)
                         .HasColumnType("decimal(19,3)");
@@ -110,6 +114,14 @@ namespace Web.Bff.Persistence.Migrations
                     b.Property<decimal>("Quantity")
                         .HasPrecision(19, 3)
                         .HasColumnType("decimal(19,3)");
+
+                    b.Property<decimal?>("TaxAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<decimal?>("TaxRate")
+                        .HasPrecision(7, 6)
+                        .HasColumnType("decimal(7,6)");
 
                     b.Property<string>("Unit")
                         .HasMaxLength(3)
@@ -199,6 +211,10 @@ namespace Web.Bff.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("AuthorisedAt")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Breakdown")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("CancelOutcome")
                         .HasMaxLength(16)
@@ -293,6 +309,8 @@ namespace Web.Bff.Persistence.Migrations
                             t.HasCheckConstraint("CK_Orders_Authorisation", "([AuthorisedAt] IS NULL AND [AuthorisedAmount] IS NULL) OR ([AuthorisedAt] IS NOT NULL AND [AuthorisedAmount] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Orders_AuthorisationAmount", "[AuthorisationAmount] IS NULL OR [Currency] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_Orders_Breakdown", "[Breakdown] IS NULL OR [Currency] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_Orders_CancelOutcome", "[CancelOutcome] IN (N'cancelled', N'out_of_stock', N'declined')");
 

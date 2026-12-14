@@ -39,8 +39,11 @@ public sealed class OrderProjection(
     /// <summary>The event's lines, numbered by their position in it.</summary>
     private const string InsertLinesSql =
         """
-        INSERT INTO bff.OrderLines (OrderId, LineNumber, ProductId, Unit, OrderedQuantity, Quantity, UnitPrice)
-        SELECT @OrderId, l.LineNumber, l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice
+        INSERT INTO bff.OrderLines (
+            OrderId, LineNumber, ProductId, Unit, OrderedQuantity, Quantity, UnitPrice, DiscountAmount, TaxAmount,
+            TaxRate)
+        SELECT @OrderId, l.LineNumber, l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice,
+            l.DiscountAmount, l.TaxAmount, l.TaxRate
         FROM OPENJSON(@Lines)
             WITH (
                 LineNumber int '$.LineNumber',
@@ -48,7 +51,10 @@ public sealed class OrderProjection(
                 Unit nvarchar(3) '$.Unit',
                 OrderedQuantity decimal(19, 3) '$.OrderedQuantity',
                 Quantity decimal(19, 3) '$.Quantity',
-                UnitPrice decimal(38, 10) '$.UnitPrice') AS l;
+                UnitPrice decimal(38, 10) '$.UnitPrice',
+                DiscountAmount decimal(38, 10) '$.DiscountAmount',
+                TaxAmount decimal(38, 10) '$.TaxAmount',
+                TaxRate decimal(38, 10) '$.TaxRate') AS l;
         """;
 
     /// <summary>A placement's or a confirmation's lines, inserted only where none are held yet.</summary>
@@ -114,11 +120,11 @@ public sealed class OrderProjection(
             ON target.OrderId = source.OrderId
         WHEN NOT MATCHED THEN
             INSERT (
-                OrderId, CustomerId, ErasedUnder, Currency, TotalAmount, AuthorisationAmount, PlacedAt, FirstSeenAt,
-                AsOf)
+                OrderId, CustomerId, ErasedUnder, Currency, TotalAmount, Breakdown, AuthorisationAmount, PlacedAt,
+                FirstSeenAt, AsOf)
             VALUES (
-                @OrderId, @CustomerId, @ErasedUnder, @Currency, @TotalAmount, @AuthorisationAmount, @OccurredAt, @Now,
-                @Now)
+                @OrderId, @CustomerId, @ErasedUnder, @Currency, @TotalAmount, @Breakdown, @AuthorisationAmount,
+                @OccurredAt, @Now, @Now)
         WHEN MATCHED AND target.PlacedAt IS NULL THEN
             UPDATE SET
                 ErasedUnder         =
@@ -126,6 +132,8 @@ public sealed class OrderProjection(
                 CustomerId          = COALESCE(target.CustomerId, @CustomerId),
                 Currency            = COALESCE(target.Currency, @Currency),
                 TotalAmount         = COALESCE(target.TotalAmount, @TotalAmount),
+                Breakdown           =
+                    CASE WHEN target.TotalAmount IS NULL THEN @Breakdown ELSE target.Breakdown END,
                 AuthorisationAmount = @AuthorisationAmount,
                 PlacedAt            = @OccurredAt,
                 AsOf                = @Now;
@@ -146,14 +154,17 @@ public sealed class OrderProjection(
         USING (SELECT OrderId = @OrderId) AS source
             ON target.OrderId = source.OrderId
         WHEN NOT MATCHED THEN
-            INSERT (OrderId, CustomerId, ErasedUnder, Currency, TotalAmount, ConfirmedAt, FirstSeenAt, AsOf)
-            VALUES (@OrderId, @CustomerId, @ErasedUnder, @Currency, @TotalAmount, @OccurredAt, @Now, @Now)
+            INSERT (
+                OrderId, CustomerId, ErasedUnder, Currency, TotalAmount, Breakdown, ConfirmedAt, FirstSeenAt, AsOf)
+            VALUES (
+                @OrderId, @CustomerId, @ErasedUnder, @Currency, @TotalAmount, @Breakdown, @OccurredAt, @Now, @Now)
         WHEN MATCHED AND target.ConfirmedAt IS NULL THEN
             UPDATE SET
                 ErasedUnder = CASE WHEN target.CustomerId IS NULL THEN @ErasedUnder ELSE target.ErasedUnder END,
                 CustomerId  = COALESCE(target.CustomerId, @CustomerId),
                 Currency    = COALESCE(target.Currency, @Currency),
                 TotalAmount = COALESCE(target.TotalAmount, @TotalAmount),
+                Breakdown   = CASE WHEN target.TotalAmount IS NULL THEN @Breakdown ELSE target.Breakdown END,
                 ConfirmedAt = @OccurredAt,
                 AsOf        = @Now;
 
@@ -174,13 +185,14 @@ public sealed class OrderProjection(
         USING (SELECT OrderId = @OrderId) AS source
             ON target.OrderId = source.OrderId
         WHEN NOT MATCHED THEN
-            INSERT (OrderId, Currency, TotalAmount, Revision, FirstSeenAt, AsOf)
-            VALUES (@OrderId, @Currency, @TotalAmount, @Revision, @Now, @Now)
+            INSERT (OrderId, Currency, TotalAmount, Breakdown, Revision, FirstSeenAt, AsOf)
+            VALUES (@OrderId, @Currency, @TotalAmount, @Breakdown, @Revision, @Now, @Now)
         WHEN MATCHED AND (target.Revision IS NULL OR target.Revision < @Revision) THEN
             -- The currency goes with the total: CK_Orders_Total holds the pair together.
             UPDATE SET
                 Currency    = @Currency,
                 TotalAmount = @TotalAmount,
+                Breakdown   = @Breakdown,
                 Revision    = @Revision,
                 AsOf        = @Now;
 
@@ -473,8 +485,24 @@ public sealed class OrderProjection(
             integrationEvent.TotalAmount,
             integrationEvent.AuthorisationAmount,
             integrationEvent.Currency,
+            BreakdownJson(
+                integrationEvent.SubtotalAmount,
+                integrationEvent.DiscountAmount,
+                integrationEvent.ChargesAmount,
+                integrationEvent.TaxAmount,
+                integrationEvent.PricesIncludeTax,
+                integrationEvent.Charges?.Select(c =>
+                    new StoredCharge(c.Kind, c.Amount, c.DiscountAmount, c.TaxAmount, c.TaxRate))),
             integrationEvent.Lines.Select(l =>
-                new ProjectedLine(l.ProductId, l.Unit, l.Quantity, l.Quantity, l.UnitPrice)),
+                new ProjectedLine(
+                    l.ProductId,
+                    l.Unit,
+                    l.Quantity,
+                    l.Quantity,
+                    l.UnitPrice,
+                    l.DiscountAmount,
+                    l.TaxAmount,
+                    l.TaxRate)),
             nameof(OrderPlaced),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
@@ -488,8 +516,24 @@ public sealed class OrderProjection(
             integrationEvent.TotalAmount,
             authorisationAmount: null,
             integrationEvent.Currency,
+            BreakdownJson(
+                integrationEvent.SubtotalAmount,
+                integrationEvent.DiscountAmount,
+                integrationEvent.ChargesAmount,
+                integrationEvent.TaxAmount,
+                integrationEvent.PricesIncludeTax,
+                integrationEvent.Charges?.Select(c =>
+                    new StoredCharge(c.Kind, c.Amount, c.DiscountAmount, c.TaxAmount, c.TaxRate))),
             integrationEvent.Lines.Select(l =>
-                new ProjectedLine(l.ProductId, l.Unit, l.Quantity, l.Quantity, l.UnitPrice)),
+                new ProjectedLine(
+                    l.ProductId,
+                    l.Unit,
+                    l.Quantity,
+                    l.Quantity,
+                    l.UnitPrice,
+                    l.DiscountAmount,
+                    l.TaxAmount,
+                    l.TaxRate)),
             nameof(OrderConfirmed),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
@@ -508,11 +552,28 @@ public sealed class OrderProjection(
                 integrationEvent.OrderId,
                 Currency = currency,
                 integrationEvent.TotalAmount,
+                Breakdown = BreakdownJson(
+                    integrationEvent.SubtotalAmount,
+                    integrationEvent.DiscountAmount,
+                    integrationEvent.ChargesAmount,
+                    integrationEvent.TaxAmount,
+                    integrationEvent.PricesIncludeTax,
+                    integrationEvent.Charges?.Select(c =>
+                        new StoredCharge(c.Kind, c.Amount, c.DiscountAmount, c.TaxAmount, c.TaxRate)),
+                    integrationEvent.Revision),
                 integrationEvent.Revision,
                 Now = clock.GetUtcNow(),
                 Lines = LinesJson(
                     integrationEvent.Lines.Select(l =>
-                        new ProjectedLine(l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice)),
+                        new ProjectedLine(
+                            l.ProductId,
+                            l.Unit,
+                            l.OrderedQuantity,
+                            l.Quantity,
+                            l.UnitPrice,
+                            l.DiscountAmount,
+                            l.TaxAmount,
+                            l.TaxRate)),
                     nameof(OrderAmended),
                     integrationEvent.OrderId)
             },
@@ -680,6 +741,7 @@ public sealed class OrderProjection(
         decimal totalAmount,
         decimal? authorisationAmount,
         string? eventCurrency,
+        string? breakdown,
         IEnumerable<ProjectedLine> lines,
         string contract,
         IReadOnlyList<Guid>? erasedUnder,
@@ -702,6 +764,7 @@ public sealed class OrderProjection(
                 ErasedUnder = ErasedUnderJson(erasedUnder),
                 Currency = currency,
                 TotalAmount = currency is null ? (decimal?)null : totalAmount,
+                Breakdown = currency is null ? null : breakdown,
                 AuthorisationAmount = currency is null ? null : authorisationAmount,
                 OccurredAt = occurredAt,
                 Now = clock.GetUtcNow(),
@@ -825,8 +888,26 @@ public sealed class OrderProjection(
             Unit = Fitting(line.Unit, ProjectionLimits.UnitMaxLength, "Unit", orderId),
             OrderedQuantity = ExactQuantity.Of(line.OrderedQuantity, contract),
             Quantity = ExactQuantity.Of(line.Quantity, contract),
-            line.UnitPrice
+            line.UnitPrice,
+            line.DiscountAmount,
+            line.TaxAmount,
+            line.TaxRate
         }));
+
+    /// <summary>What the total is made of, or null from a publisher that does not say all of it (ADR-341).</summary>
+    private static string? BreakdownJson(
+        decimal? subtotal,
+        decimal? discount,
+        decimal? charges,
+        decimal? tax,
+        bool? pricesIncludeTax,
+        IEnumerable<StoredCharge>? chargeLines,
+        int? revision = null) =>
+        subtotal is { } lines && discount is { } off && charges is { } charged && tax is { } taxed &&
+        pricesIncludeTax is { } included && chargeLines is not null
+            ? JsonSerializer.Serialize(
+                new StoredBreakdown(lines, off, charged, taxed, included, [.. chargeLines], revision))
+            : null;
 
     /// <summary>The lines a proposal would change, each naming the product it goes in place of.</summary>
     /// <exception cref="ContractMappingException">A quantity finer than the platform holds (ADR-282).</exception>
@@ -856,5 +937,8 @@ public sealed class OrderProjection(
         string Unit,
         decimal OrderedQuantity,
         decimal Quantity,
-        decimal UnitPrice);
+        decimal UnitPrice,
+        decimal? DiscountAmount,
+        decimal? TaxAmount,
+        decimal? TaxRate);
 }
