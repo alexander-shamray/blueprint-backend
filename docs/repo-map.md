@@ -38,6 +38,12 @@ docs/backend-architecture/adr/  one file per ADR, so two agents appending
                              one each meet only in Appendix A's table
 docs/roadmap.md              estimates and a calendar laid over Appendix C —
                              closed
+docs/FEATURES.md             one page of what the platform does, each line
+                             citing its owner and saying where something
+                             is designed and not running
+docs/TECH-STACK.md           what it is built with: languages, libraries,
+                             protocols, gates and practices, citing the
+                             files that pin the versions
 docs/pr-decision-log.md      what each PR in its range decided — closed; the
                              header names the range, and the record since is
                              commit bodies and PR bodies

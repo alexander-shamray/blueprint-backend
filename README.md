@@ -3,6 +3,8 @@
 A reference architecture for ASP.NET Core microservices using DDD, CQRS and TDD.
 
 **[→ Read the blueprint](docs/backend-architecture/README.md)** ·
+[Features](docs/FEATURES.md) ·
+[Tech stack](docs/TECH-STACK.md) ·
 [Delivery roadmap](docs/roadmap.md)
 
 | | |
