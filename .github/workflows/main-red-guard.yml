@@ -31,6 +31,11 @@ run-name: main-red-guard for pull request ${{ inputs.pr }} at ${{ inputs.head }}
 
 permissions: {}
 
+# Dispatched on `main`, whose jobs save to its cache by default, this run executes a
+# pull request's code. `read` lets it restore and not save, and caps the called
+# ci.yml too. actionlint does not know the key yet: .github/actionlint.yaml.
+cache-mode: read
+
 jobs:
   decide:
     runs-on: ubuntu-latest
