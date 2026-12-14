@@ -112,13 +112,13 @@ public sealed class ProductPriceProjection(IDbConnectionFactory connections)
         COMMIT;
         """;
 
-    /// <summary>The product's unit, step, tolerance and tax category, written once, as publication fixes them
-    /// (ADR-311, ADR-337).</summary>
+    /// <summary>The product's unit, step and tolerance, written once, as publication fixes them (ADR-311), and its
+    /// tax category, written once it is known (ADR-337).</summary>
     private const string UnitSql =
         """
-        -- Every copy of the event carries the same values, so a redelivery or
-        -- a republish has nothing to change but a category the row was written
-        -- without, by a release older than the column.
+        -- Every copy of the event carries the same unit, step and tolerance,
+        -- so a later one changes nothing but a category the row has none of:
+        -- an earlier copy may have been published without it.
         MERGE ordering.ProductUnits WITH (HOLDLOCK) AS target
         USING (SELECT ProductId = @ProductId) AS source
             ON target.ProductId = source.ProductId
