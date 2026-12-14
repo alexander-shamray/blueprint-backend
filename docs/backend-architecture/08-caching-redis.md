@@ -483,7 +483,7 @@ public interface IIdempotencyStore
 /// <summary>A claimed key's contents; <paramref name="Payload"/> is null while <paramref name="InProgress"/>.</summary>
 public sealed record IdempotencyEntry(bool InProgress, string? Payload);
 
-/// <summary>§8.5's durable marker, read and written inside the command's own transaction (ADR-037).</summary>
+/// <summary>§8.5's durable marker, written and decided on inside the command's own transaction (ADR-037).</summary>
 /// <remarks>Only §6.3's <c>TransactionBehavior</c> writes it. A behaviour with work to do before the transaction may
 /// read it first, and that read decides nothing the transaction's own does not.</remarks>
 public interface IIdempotencyMarkerStore
@@ -528,10 +528,14 @@ They are four files in `src/BuildingBlocks/Common.Application/`:
 `IIdempotentCommand.cs`, and the block leaves out each file's repeated
 `namespace` line. `UnheldAsync` takes no claim for the reason `GetAsync` is not
 token-checked, and more strongly: its caller is §9.5's purge, which is
-housekeeping and has never held one. The marker store's two members run on the
-command transaction's own connection, and that is its whole contract — a marker
-read or written anywhere else is another Redis claim in different clothes. It
-takes no retention, because a marker is a row with no TTL: what deletes it is
+housekeeping and has never held one. The marker is written, and the read that
+decides is made, on the command transaction's own connection, and that is the
+store's whole contract — a marker written or decided on anywhere else is another
+Redis claim in different clothes. A behaviour ahead of the transaction may read
+it too, to spare work for a command that has committed: a marker it finds is
+final, and one it misses is left to the transaction's read
+([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
+The store takes no retention, because a marker is a row with no TTL: what deletes it is
 §9.5's purge, on a window the service chooses and only once the claim store has
 let the claim go.
 
@@ -1166,7 +1170,7 @@ redelivery, this refuses every later attempt at a command that never committed.
 The store is `EfIdempotencyMarkerStore.cs`, beside `IdempotencyMarker.cs`:
 
 ```csharp
-/// <summary>§8.5's marker store over the service's own <c>DbContext</c>, inside the command's transaction.</summary>
+/// <summary>§8.5's marker store over the service's own <c>DbContext</c>, and so in its open transaction.</summary>
 /// <remarks>The <c>DbContext</c> is the service's alias, never a second context (ADR-037).</remarks>
 public sealed class EfIdempotencyMarkerStore(DbContext db) : IIdempotencyMarkerStore
 {

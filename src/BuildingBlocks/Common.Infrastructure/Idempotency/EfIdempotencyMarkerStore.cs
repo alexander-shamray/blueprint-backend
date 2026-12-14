@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Common.Infrastructure.Idempotency;
 
-/// <summary>§8.5's marker store over the service's own <c>DbContext</c>, inside the command's transaction.</summary>
+/// <summary>§8.5's marker store over the service's own <c>DbContext</c>, and so in its open transaction.</summary>
 /// <remarks>The <c>DbContext</c> is the service's alias, never a second context (ADR-037).</remarks>
 public sealed class EfIdempotencyMarkerStore(DbContext db) : IIdempotencyMarkerStore
 {
