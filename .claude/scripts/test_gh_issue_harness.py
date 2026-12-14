@@ -14,8 +14,8 @@ import unittest
 from pathlib import Path
 
 from review_helpers import (
-    SCRIPTS,
     BASH,
+    issue_helpers,
     setUpModule,
 )
 
@@ -24,13 +24,12 @@ OWNER = HARNESS_REPO.split("/")[0]
 
 
 class HarnessIssueHelperHasNoFreeParameter(unittest.TestCase):
-    HELPER = SCRIPTS / "gh-issue-harness.sh"
-
     HAND_TRAILER = "Filed by hand rather than by a sweep: no second auditor verified it at filing."
     SWEEP_TRAILER = "Filed by an authorised sweep and verified at filing by a second read-only auditor."
     REQUEST_TRAILER = "Filed by hand as a requested change, not a finding: nothing was verified at filing."
 
     def setUp(self):
+        self.helper = issue_helpers(self) / "gh-issue-harness.sh"
         self.dir = tempfile.mkdtemp(prefix="issue-stub-")
         d = Path(self.dir)
         gh = d / "gh"
@@ -40,6 +39,7 @@ class HarnessIssueHelperHasNoFreeParameter(unittest.TestCase):
                 #!/usr/bin/env bash
                 printf '%s\\n' "$*" >> {(d / 'argv').as_posix()!r}
                 case "$*" in
+                  *"repo view"*"--json visibility"*) echo PUBLIC; exit 0 ;;
                   *"issue list"*)
                     [ ! -e {(d / 'listfail').as_posix()!r} ] || {{ echo "stub gh: list failed" >&2; exit 1; }}
                     cat {(d / 'list').as_posix()!r} 2>/dev/null
@@ -75,7 +75,7 @@ class HarnessIssueHelperHasNoFreeParameter(unittest.TestCase):
             env["GH_READ_TIMEOUT"] = timeout_program
         if compat:
             env["BASH_COMPAT"] = compat
-        return subprocess.run([BASH, str(self.HELPER), *args], capture_output=True, text=True,
+        return subprocess.run([BASH, str(self.helper), *args], capture_output=True, text=True,
                               encoding="utf-8", input=body, env=env)
 
     def calls(self):
@@ -120,9 +120,13 @@ class HarnessIssueHelperHasNoFreeParameter(unittest.TestCase):
         self.assertEqual("*", (d / "conv").read_text(encoding="utf-8").strip())
 
     def test_no_call_resolves_or_creates_anything_in_the_checkout(self):
-        # The harness is not the checkout's repository: no `repo view`, and no label sibling that would act there.
+        # The harness is not the checkout's repository: no `repo view` but a visibility read, and no label sibling
+        # that would act there.
         self.run_helper("test-gap", "low", "harness,test", body=self.stdin())
-        self.assertEqual(["issue list", "issue create"], [" ".join(c.split()[:2]) for c in self.calls()])
+        visibility = f"repo view {HARNESS_REPO} --json visibility --jq .visibility"
+        self.assertEqual(visibility, self.calls()[0])
+        calls = [c for c in self.calls() if not (c.startswith("repo view ") and c.endswith(visibility[-34:]))]
+        self.assertEqual(["issue list", "issue create"], [" ".join(c.split()[:2]) for c in calls])
         create = self.creates()[0]
         self.assertIn("--label harness --label test", create)
 
@@ -236,7 +240,7 @@ class HarnessIssueHelperHasNoFreeParameter(unittest.TestCase):
     def test_a_scoped_title_is_matched_by_a_list_that_carries_no_query(self):
         # GitHub reads `chore(harness):` in a search as a qualifier and finds nothing, so the helper
         # sends no title at all and compares the whole open list; the stub cannot tell a query from none.
-        title = "Low findings left by #140: chore(harness): sync to blueprint-harness 2dfe03d"
+        title = "A finding left by #140: chore(harness): sync to blueprint-harness 2dfe03d"
         self.open_issues((141, title), (150, "chore(harness): sync to blueprint-harness 2dfe03d"))
         result = self.run_helper("bug", "low", "harness", body=self.stdin(title=title))
         self.assertEqual(0, result.returncode, result.stderr)
@@ -265,7 +269,7 @@ class HarnessIssueHelperHasNoFreeParameter(unittest.TestCase):
         self.assertEqual([], self.creates())
 
     def test_every_gh_call_is_under_a_timeout(self):
-        text = self.HELPER.read_text(encoding="utf-8")
+        text = self.helper.read_text(encoding="utf-8")
         code = [ln.strip() for ln in text.splitlines() if not ln.lstrip().startswith("#")]
         calls = [ln for ln in code if re.search(r"(^|[^\w-])gh issue ", ln)]
         self.assertEqual(3, len(calls), "the search, the comment and the filing each call gh")
@@ -320,7 +324,7 @@ class HarnessIssueHelperHasNoFreeParameter(unittest.TestCase):
         env["PATH"] = self.dir + os.pathsep + env["PATH"]
         script = (
             'case "$(command -v gh)" in */issue-stub-*/gh) ;; *) exit 97 ;; esac\n'
-            f"bash {str(self.HELPER)!r} bug high harness <<'ISSUE_BODY_END'\n"
+            f"bash {str(self.helper)!r} bug high harness <<'ISSUE_BODY_END'\n"
             f"{title}\n\nthe body\n\n{self.HAND_TRAILER}\nISSUE_BODY_END\n"
         )
         result = subprocess.run([BASH, "-c", script], capture_output=True, text=True, encoding="utf-8", env=env)
@@ -329,7 +333,7 @@ class HarnessIssueHelperHasNoFreeParameter(unittest.TestCase):
         self.assertIn(f"--title {title}", self.creates()[0])
 
     def test_the_repository_is_a_literal_and_force_is_never_spelled(self):
-        text = self.HELPER.read_text(encoding="utf-8")
+        text = self.helper.read_text(encoding="utf-8")
         code = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
         self.assertEqual([f"repo={HARNESS_REPO}"], [ln for ln in code.splitlines() if ln.startswith("repo=")])
         self.assertEqual(3, code.count('--repo "$repo"'), "the search, the comment and the filing")
