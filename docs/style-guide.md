@@ -870,9 +870,9 @@ the group, because `@AfterPlacedAt IS NULL OR` in front of it cannot seek
 `SUM(…) AS Total`. The name being defined then starts the line, so a
 projection reads as the row shape it produces, and the `=` column lines up the
 way `SET`'s does. The running example is §6.5's history query, whose total is
-summed from the order's lines: `ordering.Orders` stores no total, because the
-aggregate computes one and §7.2 declines to keep a second copy of it. This is
-the SELECT list only: `MERGE … AS target`,
+summed from the order's lines and charges: `ordering.Orders` stores no total,
+because the aggregate computes one and §7.2 declines to keep a second copy of
+it. This is the SELECT list only: `MERGE … AS target`,
 `USING (…) AS source`, `WITH claimable AS (` and `CAST(x AS varchar(10))` are
 required syntax and keep `AS`.
 
