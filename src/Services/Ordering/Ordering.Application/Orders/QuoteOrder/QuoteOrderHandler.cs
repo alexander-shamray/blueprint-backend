@@ -10,7 +10,7 @@ public sealed class QuoteOrderHandler(OrderPricer pricer, TimeProvider clock)
 {
     public async Task<Result<OrderQuote>> HandleAsync(QuoteOrderQuery query, CancellationToken ct)
     {
-        Result<PricedOrder> priced = await pricer.PriceAsync(query, ct);
+        Result<PricedOrder> priced = await pricer.PriceAsync(query, null, ct);
         if (priced.IsFailure)
             return Result.Failure<OrderQuote>(priced.Error);
 

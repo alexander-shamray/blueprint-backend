@@ -1,0 +1,31 @@
+{
+  "Guid": "5e1c7b40-0010-4000-8000-000000000010",
+  "Title": "SIM-ONCE is quoted until an order reserves it",
+  "Priority": 3,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/quotes"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"codes\"\\s*:\\s*\\[\\s*\"SIM-ONCE\"\\s*\\]"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 200,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"charges\":[{\"kind\":\"delivery\",\"amountMinor\":500}],\"discounts\":[{\"kind\":\"promotion\",\"amountMinor\":300}]}"
+  }
+}

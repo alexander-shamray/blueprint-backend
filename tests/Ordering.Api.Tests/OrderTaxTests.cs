@@ -164,20 +164,27 @@ public sealed class OrderTaxTests(ServiceFixture fixture) : IAsyncLifetime
             new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
             "EUR");
         PricedOrderContext pricing = new();
+        BuiltInPricing step = new(new PricingOptions());
         PlaceOrderHandler handler = new(
             new OrderRepository(db),
             pricing,
+            step,
             new PersonalDataErasureRepository(db),
             new CartRepository(db),
             new Caller(),
             TimeProvider.System);
         OrderPricer pricer = new(
             new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),
-            new BuiltInPricing(new PricingOptions()),
+            step,
             new Caller(),
             tax,
             new PricingOptions());
-        Result<Guid> placed = await new PlaceOrderPricing(pricer, pricing, new NoMarkers(), new IdempotencyContext())
+        Result<Guid> placed = await new PlaceOrderPricing(
+                pricer,
+                step,
+                pricing,
+                new NoMarkers(),
+                new IdempotencyContext())
             .HandleAsync(command, () => handler.HandleAsync(command, Ct), Ct);
         await db.SaveChangesAsync(Ct);
         await unit.CommitAsync(Ct);

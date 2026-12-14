@@ -251,11 +251,69 @@ public class OrderPricingTests
     }
 
     [Fact]
+    public async Task An_order_is_placed_under_the_id_its_discounts_were_reserved_for_and_keeps_them()
+    {
+        Step step = new(new PricingAnswer([], [new DiscountItem("promotion", Money.Of(2m, "EUR"))]));
+        _step = step;
+
+        await QuoteAsync(new QuoteOrderQuery([new(Lamp, 1m)], Home, "EUR", ["SPRING"]));
+        step.Reserved.ShouldBeEmpty("a quote reserves nothing");
+        Guid id = (await PlaceAsync(Command([new(Lamp, 1m)]) with { Codes = ["SPRING"] })).Value;
+
+        step.Reserved.ShouldHaveSingleItem().Value.ShouldBe(id);
+        step.Kept.ShouldBe(step.Reserved);
+        step.GivenBack.ShouldBeEmpty();
+        _orders.Added.ShouldHaveSingleItem().Id.Value.ShouldBe(id);
+    }
+
+    [Fact]
+    public async Task An_order_refused_after_it_was_priced_gives_its_reservation_back()
+    {
+        Step step = new(new PricingAnswer([], []));
+        _step = step;
+
+        (await PlaceAsync(Command([new(Lamp, 1m)]) with { QuotedTotal = 1m })).Error.Code
+            .ShouldBe("order.total_changed");
+
+        step.Kept.ShouldBeEmpty();
+        step.GivenBack.ShouldBe(step.Reserved);
+        step.GivenBack.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_placement_that_throws_gives_its_reservation_back()
+    {
+        Step step = new(new PricingAnswer([], []));
+        _step = step;
+
+        await Should.ThrowAsync<CustomerLockNotTakenException>(() =>
+            new PlaceOrderPricing(Pricer(), step, new PricedOrderContext(), new NoMarkers(), new IdempotencyContext())
+                .HandleAsync(
+                    Command([new(Lamp, 1m)]),
+                    () => throw new CustomerLockNotTakenException("held", new TimeoutException()),
+                    TestContext.Current.CancellationToken));
+
+        step.GivenBack.ShouldBe(step.Reserved);
+        step.GivenBack.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task An_order_whose_reservation_was_given_back_first_is_not_placed()
+    {
+        _step = new Step(new PricingAnswer([], [])) { Lost = true };
+
+        (await PlaceAsync(Command([new(Lamp, 1m)]))).Error.ShouldBe(OrderErrors.PricingUnavailable);
+
+        _orders.Added.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task An_order_that_reaches_its_handler_unpriced_is_a_fault_and_not_an_order()
     {
         PlaceOrderHandler handler = new(
             _orders,
             new PricedOrderContext(),
+            new BuiltInPricing(_pricing),
             new NobodyErased(),
             new NoCarts(),
             Customer,
@@ -280,8 +338,10 @@ public class OrderPricingTests
 
     private IPricingStep? _step;
 
+    private IPricingStep Asked => _step ?? new BuiltInPricing(_pricing);
+
     private OrderPricer Pricer(ICurrentUser? caller = null) =>
-        new(new Prices(_prices), _step ?? new BuiltInPricing(_pricing), caller ?? Customer, _tax, _pricing);
+        new(new Prices(_prices), Asked, caller ?? Customer, _tax, _pricing);
 
     private Task<Result<OrderQuote>> QuoteAsync(QuoteOrderQuery query, ICurrentUser? caller = null) =>
         new QuoteOrderHandler(Pricer(caller), TimeProvider.System)
@@ -293,9 +353,9 @@ public class OrderPricingTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         PricedOrderContext pricing = new();
         PlaceOrderHandler handler =
-            new(_orders, pricing, new NobodyErased(), new NoCarts(), Customer, TimeProvider.System);
+            new(_orders, pricing, Asked, new NobodyErased(), new NoCarts(), Customer, TimeProvider.System);
 
-        return new PlaceOrderPricing(Pricer(), pricing, new NoMarkers(), new IdempotencyContext())
+        return new PlaceOrderPricing(Pricer(), Asked, pricing, new NoMarkers(), new IdempotencyContext())
             .HandleAsync(command, () => handler.HandleAsync(command, ct), ct);
     }
 
@@ -308,6 +368,34 @@ public class OrderPricingTests
         {
             Asked.Add(request);
             return Task.FromResult(Result.Success(answer));
+        }
+
+        /// <summary>Whether what it reserves is given back before the order can keep it.</summary>
+        public bool Lost { get; init; }
+
+        public List<OrderId> Reserved { get; } = [];
+
+        public List<OrderId> Kept { get; } = [];
+
+        public List<OrderId> GivenBack { get; } = [];
+
+        public Task<Result<PricingAnswer>> ReserveAsync(OrderId order, PricingRequest request, CancellationToken ct)
+        {
+            Reserved.Add(order);
+            return QuoteAsync(request, ct);
+        }
+
+        public Task<bool> KeepAsync(OrderId order, CancellationToken ct)
+        {
+            if (!Lost)
+                Kept.Add(order);
+            return Task.FromResult(!Lost);
+        }
+
+        public Task GiveBackAsync(OrderId order)
+        {
+            GivenBack.Add(order);
+            return Task.CompletedTask;
         }
     }
 

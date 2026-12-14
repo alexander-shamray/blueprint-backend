@@ -22,18 +22,47 @@ namespace Ordering.Application.Tests;
 public sealed class PricingProtocolDocumentTests
 {
     [Fact]
-    public async Task The_one_route_is_the_one_the_adapter_asks_with_the_answers_it_reads()
+    public async Task The_routes_are_the_ones_the_adapter_asks()
     {
-        OpenApiDocument document = await DocumentAsync();
+        string reservation = "/" + HttpPricingStep.ReservationPath(Guid.Empty)
+            .Replace(Guid.Empty.ToString(), "{orderId}", StringComparison.Ordinal);
 
-        (string path, IOpenApiPathItem item) = document.Paths.ShouldHaveSingleItem();
-        path.ShouldBe("/v1/quotes");
-        (HttpMethod method, OpenApiOperation operation) = item.Operations!.ShouldHaveSingleItem();
-        method.ShouldBe(HttpMethod.Post);
+        (await DocumentAsync()).Paths
+            .SelectMany(path => path.Value.Operations!.Keys.Select(method => $"{method} {path.Key}"))
+            .ShouldBe(
+                [
+                    "POST /v1/quotes",
+                    $"PUT {reservation}",
+                    $"POST {reservation}/commit",
+                    $"POST {reservation}/release"
+                ],
+                ignoreOrder: true);
+    }
+
+    [Theory]
+    [InlineData("/v1/quotes")]
+    [InlineData("/v1/reservations/{orderId}")]
+    public async Task A_quote_and_a_reservation_take_one_body_and_give_one_set_of_answers(string path)
+    {
+        OpenApiOperation operation =
+            (await DocumentAsync()).Paths[path].Operations!.ShouldHaveSingleItem().Value;
+
         operation.Responses!.Keys.Order(StringComparer.Ordinal).ShouldBe(["200", "401", "403", "422", "429", "503"]);
         Schema(operation.RequestBody!.Content).ShouldBe("QuoteRequest");
         Schema(operation.Responses["200"].Content).ShouldBe("Quote");
         Schema(operation.Responses["422"].Content).ShouldBe("Refusal");
+    }
+
+    [Theory]
+    [InlineData("commit")]
+    [InlineData("release")]
+    public async Task What_ends_a_reservation_has_no_body_and_one_answer_that_is_taken_for_done(string call)
+    {
+        OpenApiOperation operation = (await DocumentAsync())
+            .Paths[$"/v1/reservations/{{orderId}}/{call}"].Operations!.ShouldHaveSingleItem().Value;
+
+        operation.RequestBody.ShouldBeNull();
+        operation.Responses!.Keys.Where(status => status.StartsWith('2')).ShouldBe(["204"]);
     }
 
     [Theory]
@@ -95,7 +124,8 @@ public sealed class PricingProtocolDocumentTests
             ["requestTimeout"] = XmlConvert.ToString(ExternalPricingHop.AttemptTimeout),
             ["callTimeout"] = XmlConvert.ToString(ExternalPricingHop.TotalRequestTimeout),
             ["requestsPerCall"] = Text(ExternalPricingHop.MaxRetryAttempts + 1),
-            ["maxAnswerBytes"] = Text(ExternalPricingHop.MaxAnswerBytes)
+            ["maxAnswerBytes"] = Text(ExternalPricingHop.MaxAnswerBytes),
+            ["settlementGiveUpAfter"] = XmlConvert.ToString(ExternalPricingHop.GiveUpAge)
         };
 
         JsonObject caller = ((await DocumentAsync()).Extensions!["x-caller"] as JsonNodeExtension)!.Node.AsObject();
@@ -104,8 +134,14 @@ public sealed class PricingProtocolDocumentTests
     }
 
     [Fact]
-    public void Every_simulator_mapping_serves_the_documents_route()
+    public async Task Every_simulator_mapping_serves_the_documents_routes()
     {
+        string[] routes =
+        [
+            .. (await DocumentAsync()).Paths.SelectMany(path => path.Value.Operations!.Keys.Select(method =>
+                $"{method} {path.Key.Replace("{orderId}", Guid.Empty.ToString(), StringComparison.Ordinal)}"))
+        ];
+        HashSet<string> served = [];
         string[] files = Directory.GetFiles(PricingSimulator.Mappings(), "*.json");
         files.ShouldNotBeEmpty();
 
@@ -114,10 +150,19 @@ public sealed class PricingProtocolDocumentTests
             using JsonDocument mapping = JsonDocument.Parse(File.ReadAllText(file));
             JsonElement request = mapping.RootElement.GetProperty("Request");
 
-            request.GetProperty("Path").GetProperty("Matchers")[0].GetProperty("Pattern").GetString()
-                .ShouldBe("/v1/quotes", Path.GetFileName(file));
-            request.GetProperty("Methods")[0].GetString().ShouldBe("POST", Path.GetFileName(file));
+            string pattern = request.GetProperty("Path").GetProperty("Matchers")[0].GetProperty("Pattern").GetString()!;
+            string[] methods = [.. request.GetProperty("Methods").EnumerateArray().Select(m => m.GetString()!)];
+            string[] matched =
+            [
+                .. routes.Where(route =>
+                    methods.Contains(route.Split(' ')[0]) && Regex.IsMatch(route.Split(' ')[1], pattern))
+            ];
+
+            matched.ShouldNotBeEmpty(Path.GetFileName(file));
+            served.UnionWith(matched);
         }
+
+        served.ShouldBe(routes, ignoreOrder: true);
     }
 
     private static async Task<IDictionary<string, IOpenApiSchema>> SchemasAsync() =>

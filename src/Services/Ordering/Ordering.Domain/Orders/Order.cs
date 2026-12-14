@@ -137,6 +137,7 @@ public sealed class Order : AggregateRoot<OrderId>
         Status = OrderStatus.Draft;
     }
 
+    /// <summary>Under <paramref name="id"/> where its discounts were reserved for one already (ADR-351).</summary>
     public static Order Place(
         CustomerId customerId,
         Address shippingAddress,
@@ -147,7 +148,8 @@ public sealed class Order : AggregateRoot<OrderId>
         SubstitutionPolicy substitution = SubstitutionPolicy.Ask,
         bool pricesIncludeTax = true,
         IReadOnlyList<ChargeItem>? charges = null,
-        IReadOnlyList<DiscountItem>? discounts = null)
+        IReadOnlyList<DiscountItem>? discounts = null,
+        OrderId? id = null)
     {
         // Of rather than a bare assignment: the order's currency is what every
         // line is checked against, so an unvalidated one would make AddLine's
@@ -155,7 +157,7 @@ public sealed class Order : AggregateRoot<OrderId>
         // from the call that caused it.
         string normalised = Money.Zero(currency).Currency;
 
-        var order = new Order(OrderId.New(), customerId, shippingAddress, normalised, now)
+        var order = new Order(id ?? OrderId.New(), customerId, shippingAddress, normalised, now)
         {
             ErasedUnder = [.. erasedUnder.Distinct()],
             Substitution = substitution,

@@ -9,6 +9,8 @@ public sealed class PricingMetrics
 
     public const string Quoted = "quoted";
 
+    public const string Reserved = "reserved";
+
     /// <summary>A code the service refuses, which is an answer and not a fault.</summary>
     public const string Refused = "refused";
 
@@ -22,14 +24,28 @@ public sealed class PricingMetrics
 
     private readonly Histogram<double> _duration;
 
-    public PricingMetrics(IMeterFactory factory) =>
-        _duration = factory.Create(MeterName).CreateHistogram<double>(
+    private readonly Counter<long> _givenUp;
+
+    public PricingMetrics(IMeterFactory factory)
+    {
+        Meter meter = factory.Create(MeterName);
+        _duration = meter.CreateHistogram<double>(
             "ordering.pricing.duration",
             unit: "s",
             description: "One call to the pricing service with its retries, by outcome.",
             tags: null,
             advice: DurationBuckets);
+        _givenUp = meter.CreateCounter<long>(
+            "ordering.pricing.reservations.given_up",
+            unit: "{reservation}",
+            description: "Reservations the pricing service never took the end of, by the call it was owed.");
+    }
 
     public void Answered(string outcome, TimeSpan elapsed) =>
         _duration.Record(elapsed.TotalSeconds, new KeyValuePair<string, object?>("outcome", outcome));
+
+    internal void GaveUp(ReservationCall call) =>
+        _givenUp.Add(
+            1,
+            new KeyValuePair<string, object?>("call", call is ReservationCall.Commit ? "commit" : "release"));
 }

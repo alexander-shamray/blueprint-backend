@@ -198,20 +198,22 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
             new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
             "EUR");
         PricedOrderContext pricing = new();
+        BuiltInPricing step = new(new PricingOptions());
         OrderPricer pricer = new(
             new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),
-            new BuiltInPricing(new PricingOptions()),
+            step,
             new Caller(),
             new TaxOptions(),
             new PricingOptions());
 
-        return new PlaceOrderPricing(pricer, pricing, new NoMarkers(), new IdempotencyContext()).HandleAsync(
+        return new PlaceOrderPricing(pricer, step, pricing, new NoMarkers(), new IdempotencyContext()).HandleAsync(
             command,
             () => InUnitAsync(
                 pause,
                 (db, token) => new PlaceOrderHandler(
                         new OrderRepository(db),
                         pricing,
+                        step,
                         new PersonalDataErasureRepository(db),
                         new CartRepository(db),
                         new Caller(),

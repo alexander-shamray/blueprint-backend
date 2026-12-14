@@ -36,19 +36,23 @@ code. Amounts are in minor units of whatever currency the order is in.
 | `SIM-TENTH` | delivery at 500, and a tenth off the goods, rounded down |
 | `SIM-THREE` | delivery at 500, and 300 off the goods |
 | `SIM-FREE-DELIVERY` | delivery at 500, and all of it off again |
+| `SIM-ONCE` | as `SIM-THREE`, until one order has reserved it; then `422`, refused as `already-used` |
 | `SIM-EXPIRED` | `422`, refused as `expired` |
 | any other | `422`, refused as `unknown` |
 
 A quote that shows each one is `POST /v1/orders/quote` with `codes` holding
-it. An order is priced the same way, so it costs what the quote said.
+it. An order is priced the same way, so it costs what the quote said, and
+placing one is what reserves `SIM-ONCE`. Every commit and release is answered
+`204`, and shows among the requests below.
 
 ## What it does not do
 
 It takes one code at a time: two together are refused, naming the first. It
 does not look at what the goods cost before it takes 300 off, so `SIM-THREE`
 on goods below that, and `SIM-TENTH` on goods below 10, are answers the
-protocol forbids, and Ordering reports the service as unavailable. It keeps no
-state and takes any key.
+protocol forbids, and Ordering reports the service as unavailable. It takes any
+key. All it remembers is that `SIM-ONCE` was reserved, by whichever order, and
+no release gives that back: `POST /__admin/scenarios/reset` or a restart does.
 
 The server's own view is at `http://localhost:5197/__admin/mappings` and
 `/__admin/requests`.
