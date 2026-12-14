@@ -291,14 +291,13 @@ Platform.slnx                the solution, and the only list of its projects
                              a job with no checkout (ADR-197). No check of it
                              is required, so a skipped language blocks nothing
 .github/dependabot.yml       weekly version updates for NuGet, the Dockerfiles'
-                             images and Actions, bar the managed
-                             gates.yml, whose pins move with a sync, and
-                             setup-links.yml, setup-site.yml and
-                             setup-tools.yml, excluded ahead of the sync that
-                             brings them (ADR-310); the two gates it cannot
-                             satisfy skip its pull requests, and
-                             harness/working-rules.md, Pull requests,
-                             says why
+                             images and Actions, bar the managed workflows
+                             that pin an action (gates.yml, setup-links.yml,
+                             setup-site.yml and setup-tools.yml), whose pins
+                             move with a sync; the two gates it cannot satisfy
+                             skip its pull requests, and
+                             harness/working-rules.md, Pull requests, says
+                             why
 .github/ISSUE_TEMPLATE/      the finding form the web UI's New issue page
                              offers, and config.yml switching blank issues
                              off; issue-form-gate holds its choices
