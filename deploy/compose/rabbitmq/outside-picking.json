@@ -1,0 +1,24 @@
+{
+  "users": [
+    {
+      "name": "picking-svc",
+      "password_hash": "",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": []
+    }
+  ],
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
+  "permissions": [
+    {
+      "user": "picking-svc",
+      "vhost": "/",
+      "configure": "^(picking-|ordering-picking-commands$|MassTransit:)",
+      "write": "^(picking-|ordering-picking-commands$|MassTransit:)",
+      "read": "^(picking-|MassTransit:ReceiveFault$)"
+    }
+  ]
+}

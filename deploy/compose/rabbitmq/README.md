@@ -7,8 +7,10 @@ This page is for a service that is not in this repository: how it gets an
 account of its own, the exchanges of its own context and its bindings to the
 platform's events, with no file here edited
 ([ADR-278](../../../docs/backend-architecture/adr/ADR-278-a-service-outside-the-platform-has-an-account-whose-grant-says-what-it-consumes-and-publishes-2522.md)),
-its Redis user, and how one that holds personal data answers an erasure request
-([ADR-273](../../../docs/backend-architecture/adr/ADR-273-a-responder-outside-the-platform-is-an-account-of-its-own-on-the-grant-one-answer-takes-2518-amending-adr-036.md)).
+its Redis user, how one that holds personal data answers an erasure request
+([ADR-273](../../../docs/backend-architecture/adr/ADR-273-a-responder-outside-the-platform-is-an-account-of-its-own-on-the-grant-one-answer-takes-2518-amending-adr-036.md)),
+and how one that picks orders has them amended and packed
+([ADR-338](../../../docs/backend-architecture/adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)).
 
 ## Give a service outside the platform its account
 
@@ -28,14 +30,16 @@ are.
 
 1. **Declare the account.** Copy [`outside-service.json`](outside-service.json)
    into your own repository and replace `loyalty` and `Loyalty` throughout. Its
-   grant has three parts, and you keep the ones your service needs, in all three
-   of `configure`, `write` and `read`:
+   grant has the first three of the parts below. Keep the ones your service
+   needs, in all three of `configure`, `write` and `read`, and add the fourth if
+   it picks orders:
 
    | Part | What it is in the file |
    |---|---|
    | Consumes a platform event | The event's exchange in `configure` and `read`, and its `Fault--…--` in `read`. The example consumes version 2 of `OrderConfirmed`. Name each event you consume in full, never a whole namespace, and in both versions while it has two |
    | Publishes events of its own | `Loyalty\\.` in all three, `Common\\.Contracts:IIntegrationEvent$` in `configure` and `write`, and `Fault--Loyalty\\.` in `read` |
    | Answers erasure requests | `privacy-completions$` and the two `PersonalDataDelete…` events, as in [`outside-responder.json`](outside-responder.json), which is this part alone |
+   | Amends and packs orders | `ordering-picking-commands$` in `configure` and `write`, never in `read`, as in [`outside-picking.json`](outside-picking.json), which is this part alone |
 
    An event with a second version is published in one or the other, so a
    consumer takes both before the platform changes over
@@ -116,9 +120,47 @@ are.
    ([ADR-191](../../../docs/backend-architecture/adr/ADR-191-a-consumer-takes-a-delivery-only-through-its-types-exchange-or-its-endpoints-own-1684-amending-adr-036.md)).
 
 The account publishes no platform event, and sends no platform command but
-`PersonalDataDeleteCompleted`, its answer to an erasure request. It reads no
-queue of the platform's. The check also refuses it the events of another service
+`PersonalDataDeleteCompleted`, its answer to an erasure request, and the two
+commands [a picking service](#amend-and-pack-an-order) sends. It reads no queue
+of the platform's. The check also refuses it the events of another service
 outside the platform.
+
+## Amend and pack an order
+
+A picking service that keeps its own tasks tells Ordering what it packed, with
+no claim and no person behind it. It needs Ordering to run with the packing step
+on, `Ordering__Fulfilment__PackingStep=true`; off, an order is packed as it is
+confirmed and every amendment is refused.
+
+1. **Give it its account**, steps 1 to 3 above, with the part that amends and
+   packs orders and the part that consumes each of these events it needs, all in
+   `Common.Contracts.Ordering` and, but for `OrderCancelled`, in version 2:
+
+   | Event | What it tells the service |
+   |---|---|
+   | `OrderConfirmed` | An order to pick, with the id of each line |
+   | `OrderCancelled` | An order to stop picking |
+   | `OrderAmended` | An amendment was applied |
+   | `OrderAmendmentProposed`, then `OrderAmendmentAccepted` or `OrderAmendmentClosed` | The customer is being asked about an amendment, and how that ended. Until it ends, Ordering refuses another amendment and the packing |
+   | `OrderPacked` | The order is packed and Shipping takes it on |
+
+2. **Deploy it after Ordering**, at a release whose Ordering declares
+   `ordering-picking-commands`. Before that queue exists, a command sent to it
+   is lost.
+
+3. **Send to `exchange:ordering-picking-commands`**: `AmendOrder` where what was
+   packed differs from the order, under an `AmendmentId` of your own that a
+   retry repeats, and `MarkOrderPacked` once the content is final. A `queue:`
+   address is refused, since it binds Ordering's queue, and so is every other
+   queue of Ordering's. Any other message sent there is parked unread.
+
+Nothing answers a command, and a refused one is only logged and counted by
+Ordering. Take the events above as the answer, and treat their absence as a
+refusal to look into.
+
+The account may amend and pack any order, one a packer holds in the packing
+workspace included. Where you run both, divide the orders between them
+([ADR-330](../../../docs/backend-architecture/adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)).
 
 ## Give it a Redis user
 
