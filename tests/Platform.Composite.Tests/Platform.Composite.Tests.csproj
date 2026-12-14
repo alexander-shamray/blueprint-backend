@@ -14,8 +14,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Shouldly" />
-    <!-- The one SQL Server, broker and Redis pair the composite host's hosts share (§12.1), named by its world. -->
-    <PackageReference Include="Testcontainers.MsSql" />
+    <!-- The one broker and Redis pair the composite host's hosts share (§12.1), named by its world. -->
     <PackageReference Include="Testcontainers.RabbitMq" />
     <PackageReference Include="Testcontainers.Redis" />
     <!-- The world reads a service's rows with plain ADO, as the journey does. -->
