@@ -211,8 +211,8 @@ jobs:
           sparse-checkout: .github/main-red
           persist-credentials: false
 
-      # CODE_JOBS and CODE_TESTS are bash patterns. Everything outside `.claude/`
-      # is `code` (docs/change-locality.md), so the jobs are named by what they are
+      # CODE_JOBS and CODE_TESTS are bash patterns. A suite outside `.claude/` is
+      # `code` (docs/change-locality.md), so the jobs are named by what they are
       # not: the two that run `.claude/` suites, whose one `code` suite is a test.
       - name: Record it on the red main tracker
         if: steps.file.outputs.issue != ''
