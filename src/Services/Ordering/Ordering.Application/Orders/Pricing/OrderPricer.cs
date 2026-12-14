@@ -46,6 +46,7 @@ public sealed class OrderPricer(
         AddressDto address = content.ShippingAddress;
         return await PriceAsync(
             goods,
+            currentUser.TryGetId(out Guid customer) ? new CustomerId(customer) : null,
             new PricingDestination(
                 address.PostalCode,
                 address.City,
@@ -102,6 +103,7 @@ public sealed class OrderPricer(
     /// <summary>The goods with what the pricing step puts beside them, or why it answers nothing.</summary>
     public async Task<Result<PricedOrder>> PriceAsync(
         PricedGoods goods,
+        CustomerId? customer,
         PricingDestination? destination,
         IReadOnlyList<string> codes,
         decimal? tip,
@@ -110,7 +112,7 @@ public sealed class OrderPricer(
         string currency = goods.Subtotal.Currency;
         Result<PricingAnswer> answer = await pricing.QuoteAsync(
             new PricingRequest(
-                currentUser.TryGetId(out Guid customer) ? new CustomerId(customer) : null,
+                customer,
                 goods.Lines,
                 goods.Subtotal,
                 destination,

@@ -24,6 +24,9 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
     /// <summary>The customers' carts, on this context so an order empties one as it commits (ADR-349).</summary>
     public DbSet<Cart> Carts => Set<Cart>();
 
+    /// <summary>The visitors' carts, beside the customers' so that a merge is one transaction (ADR-350).</summary>
+    public DbSet<VisitorCart> VisitorCarts => Set<VisitorCart>();
+
     /// <summary>§9.4's outbox, on this context so the row enlists in the aggregate's transaction.</summary>
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 

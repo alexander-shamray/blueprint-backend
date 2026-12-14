@@ -76,14 +76,26 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
     }
 
     [Fact]
-    public void No_ordering_endpoint_is_anonymous()
+    public void The_visitors_cart_is_all_a_caller_reaches_without_a_token()
     {
-        // An order belongs to somebody, and an AllowAnonymous defeats every policy on its path.
-        foreach (Endpoint endpoint in Endpoints.Where(e => Name(e) is "PlaceOrder" or "CancelOrder"))
-            endpoint.Metadata.GetMetadata<IAllowAnonymous>().ShouldBeNull(Name(endpoint));
+        // An order and a customer's cart belong to somebody; a visitor's cart is named by a secret (ADR-350).
+        string?[] anonymous =
+        [
+            .. Endpoints
+                .Where(e => Name(e) is not null && e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+                .Select(Name)
+                .Order(StringComparer.Ordinal)
+        ];
 
-        // Not vacuous: the loop above passes over the empty set a renamed endpoint would leave.
-        Endpoints.Count(e => Name(e) is "PlaceOrder" or "CancelOrder").ShouldBe(2);
+        anonymous.ShouldBe(
+            [
+                "EmptyVisitorCart",
+                "GetVisitorCart",
+                "OpenVisitorCart",
+                "RemoveVisitorCartLine",
+                "SetVisitorCartLine",
+                "SetVisitorCartTerms"
+            ]);
     }
 
     private static string? Name(Endpoint endpoint) =>

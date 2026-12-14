@@ -2,7 +2,7 @@ using Microsoft.Extensions.Options;
 
 namespace Gateway.Api;
 
-/// <summary>§10.3's two budgets, each window or period a minute long.</summary>
+/// <summary>§10.3's budgets, each window or period a minute long.</summary>
 /// <remarks>
 /// The defaults are the platform's, and no deployment sets the section; ADR-157's stress override does.
 /// </remarks>
@@ -16,6 +16,9 @@ public sealed class GatewayRateLimitOptions
 
     /// <summary>Requests held for the next window; none by default, so a caller over budget is told.</summary>
     public int AnonymousQueueLimit { get; init; }
+
+    /// <summary>Carts one address may open in a window; a household's, or an office's behind one address.</summary>
+    public int VisitorCartPermitLimit { get; init; } = 10;
 
     /// <summary>The bucket one subject draws on.</summary>
     public int AuthenticatedTokenLimit { get; init; } = 300;
@@ -36,6 +39,9 @@ public sealed class GatewayRateLimitOptionsValidator : IValidateOptions<GatewayR
 
         if (options.AnonymousPermitLimit < 1)
             failures.Add($"{nameof(options.AnonymousPermitLimit)} must be at least one.");
+
+        if (options.VisitorCartPermitLimit < 1)
+            failures.Add($"{nameof(options.VisitorCartPermitLimit)} must be at least one.");
 
         if (options.AuthenticatedTokenLimit < 1)
             failures.Add($"{nameof(options.AuthenticatedTokenLimit)} must be at least one.");

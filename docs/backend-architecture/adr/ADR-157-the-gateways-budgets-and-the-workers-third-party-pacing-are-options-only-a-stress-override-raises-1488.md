@@ -52,6 +52,10 @@ the SMS status reads are a fifth loop that paces itself to a third party,
 and `SendPacingOptions` holds their batch, lease and tick beside the send
 and push loops'.
 
+**Amended by [ADR-350](ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)**:
+`GatewayRateLimitOptions` holds a third budget, `VisitorCartPermitLimit`, on
+the same terms.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

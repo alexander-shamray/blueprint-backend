@@ -4,8 +4,8 @@ using Ordering.Domain.Carts;
 namespace Ordering.Application.Carts.GetCart;
 
 /// <summary>Everything a client shows of a cart, which every change answers with (ADR-349).</summary>
-/// <param name="Version">What <c>PlaceOrder</c> takes back; zero for a customer who has no cart.</param>
-/// <param name="Currency">Null for a customer who has no cart.</param>
+/// <param name="Version">What <c>PlaceOrder</c> takes back; zero where there is no cart.</param>
+/// <param name="Currency">Null where there is no cart.</param>
 /// <param name="Quote">What the available lines would cost as an order; null where no line is available.</param>
 /// <param name="Problem">Why <paramref name="Quote"/> is less than the whole price of the available lines.</param>
 public sealed record CartView(

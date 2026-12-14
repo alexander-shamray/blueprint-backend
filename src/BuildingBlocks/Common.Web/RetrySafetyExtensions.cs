@@ -10,7 +10,11 @@ public enum RetrySafety
     Convergent,
 
     /// <summary>The endpoint writes nothing.</summary>
-    ReadOnly
+    ReadOnly,
+
+    /// <summary>A repeat makes another of what the first made, which only its lost answer named and a window deletes.
+    /// </summary>
+    Expiring
 }
 
 /// <summary>The kind <see cref="RetrySafetyExtensions.RetrySafe{TBuilder}"/> declared.</summary>

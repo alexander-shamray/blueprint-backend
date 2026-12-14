@@ -356,6 +356,7 @@ decision looks wrong.
 | **ADR-347** | [An external pricing service prices an order over a neutral protocol, asked before the order's transaction opens (#2493), amending ADR-339 and ADR-345](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md) |
 | **ADR-348** | [The pricing service is a chart value the rollout holds empty until both tracks ask it (#2493), amending ADR-065, ADR-126, ADR-346 and ADR-347](adr/ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md) |
 | **ADR-349** | [The cart is a module inside Ordering, priced by the order's own code and named by its version when an order is placed (#2501), amending ADR-137 and ADR-347](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md) |
+| **ADR-350** | [A visitor's cart is named by a secret its client holds, opened under a limit of its own and merged into the customer's at sign-in (#2501), amending ADR-020, ADR-058, ADR-157 and ADR-349](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md) |
 
 ---
 

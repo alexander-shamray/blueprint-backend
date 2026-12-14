@@ -7,9 +7,11 @@ namespace Ordering.Application.Carts;
 public interface ICartReader
 {
     Task<CartContents?> GetAsync(CustomerId customer, CancellationToken ct);
+
+    Task<CartContents?> GetAsync(VisitorCartKey visitor, CancellationToken ct);
 }
 
-/// <summary><see cref="Cart"/>'s members of the same names, with nothing to change them by.</summary>
+/// <summary><see cref="CartState"/>'s members of the same names, with nothing to change them by.</summary>
 public sealed record CartContents(
     long Version,
     string Currency,

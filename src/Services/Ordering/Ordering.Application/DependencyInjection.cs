@@ -1,3 +1,4 @@
+using Ordering.Application.Carts.GetCart;
 using Ordering.Application.Integration;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.PlaceOrder;
@@ -24,6 +25,7 @@ public static class DependencyInjection
 
         // What an order costs, for the quote and the order alike, and the step its charges come from (ADR-345).
         services.AddScoped<OrderPricer>();
+        services.AddScoped<CartPricer>();   // ADR-349
         services.AddSingleton<IPricingStep, BuiltInPricing>();
         services.AddScoped<PricedOrderContext>();
 

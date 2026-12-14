@@ -645,7 +645,7 @@ bound on the order event streams one buyer holds open.
             .AddConfigFilter<SuspendableRouteFilter>();   // ADR-116: only a cluster ADR-104 lets an operator stop
 ```
 
-Then, past the rate limiter's two policies and its rejection writer, which are
+Then, past the rate limiter's policies and its rejection writer, which are
 §10.3's, the gateway's own authorization policies and the two blocks that are
 conditional on the deployment shape:
 

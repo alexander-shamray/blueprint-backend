@@ -8,7 +8,8 @@ using Microsoft.Extensions.Options;
 
 namespace Ordering.Infrastructure.Carts;
 
-/// <summary>Deletes each cart nobody has changed for <see cref="CartOptions.AbandonedAfter"/> (ADR-349).</summary>
+/// <summary>Deletes each cart nobody has changed for its window in <see cref="CartOptions"/> (ADR-349, ADR-350).
+/// </summary>
 /// <remarks>Apart from <c>RetentionPurgeService</c>, whose windows are housekeeping and not a customer's data
 /// (ADR-053).</remarks>
 public sealed class AbandonedCartService(
@@ -36,9 +37,15 @@ public sealed class AbandonedCartService(
             new EventId(2, nameof(PassFailed)),
             "Deleting abandoned carts failed; retrying next pass.");
 
-    private const string Sql =
+    private const string CustomersSql =
         """
         DELETE TOP (@BatchSize) FROM ordering.Carts
+        WHERE ChangedAt < @Before;
+        """;
+
+    private const string VisitorsSql =
+        """
+        DELETE TOP (@BatchSize) FROM ordering.VisitorCarts
         WHERE ChangedAt < @Before;
         """;
 
@@ -58,7 +65,7 @@ public sealed class AbandonedCartService(
 
     protected override void OnPassFailed(Exception exception) => PassFailed(log, exception);
 
-    /// <summary>One batch, public so tests drive it rather than race a timer (§12.4).</summary>
+    /// <summary>One batch of each kind, public so tests drive it rather than race a timer (§12.4).</summary>
     public async Task<int> DeleteAsync(CancellationToken ct)
     {
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
@@ -69,14 +76,15 @@ public sealed class AbandonedCartService(
         using IDbConnection connection = scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().Create();
         DateTimeOffset now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
 
-        int deleted = await connection.ExecuteAsync(
-            new CommandDefinition(
-                Sql,
-                new { BatchSize, Before = now - options.Value.AbandonedAfter },
-                cancellationToken: ct));
+        int customers = await DeleteAsync(CustomersSql, options.Value.AbandonedAfter);
+        int visitors = await DeleteAsync(VisitorsSql, options.Value.VisitorAbandonedAfter);
 
-        _filled = deleted == BatchSize;
+        _filled = customers == BatchSize || visitors == BatchSize;
 
-        return deleted;
+        return customers + visitors;
+
+        Task<int> DeleteAsync(string sql, TimeSpan window) =>
+            connection.ExecuteAsync(
+                new CommandDefinition(sql, new { BatchSize, Before = now - window }, cancellationToken: ct));
     }
 }

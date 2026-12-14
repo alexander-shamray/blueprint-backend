@@ -7,4 +7,4 @@ namespace Ordering.Application.Carts.SetCartTerms;
 public sealed record SetCartTermsCommand(
     string Currency,
     IReadOnlyList<string>? Codes = null,
-    CartDestination? Destination = null) : ICommand<Result>;
+    CartDestination? Destination = null) : ICommand<Result>, ICartTermsChange;

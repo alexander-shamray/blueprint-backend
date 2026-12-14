@@ -19,6 +19,8 @@ public sealed class RateLimitedRouteTests(StubDestination stub) : IClassFixture<
     /// <summary>Authenticated at the edge, and rate-limited per subject (§10.2).</summary>
     private const string AuthenticatedRoute = "/api/v1/orders/018f4c2e";
 
+    private const string VisitorCart = "/api/v1/visitor-cart";
+
     /// <summary>The budget and the §10.5 shape on one exhaustion.</summary>
     [Fact]
     public async Task The_anonymous_window_admits_its_budget_and_refuses_the_next_as_problem_json()
@@ -52,6 +54,35 @@ public sealed class RateLimitedRouteTests(StubDestination stub) : IClassFixture<
         body.RootElement.GetProperty("status").GetInt32().ShouldBe(429);
         body.RootElement.GetProperty("title").GetString().ShouldBe("Too many requests");
         body.RootElement.GetProperty("correlationId").GetString().ShouldNotBeNullOrWhiteSpace();
+    }
+
+    /// <summary>Opening a visitor's cart has a count of its own, and no spelling of its path escapes it (ADR-350).
+    /// </summary>
+    [Fact]
+    public async Task An_address_opens_so_many_visitor_carts_and_still_changes_the_ones_it_has()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        int openings = new GatewayRateLimitOptions().VisitorCartPermitLimit;
+
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+
+        for (int i = 0; i < openings; i++)
+            (await OpenAsync(VisitorCart)).ShouldBe(HttpStatusCode.NoContent);
+
+        (await OpenAsync(VisitorCart)).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await OpenAsync(VisitorCart + "/")).ShouldBe(HttpStatusCode.TooManyRequests);
+
+        // No route takes it, and what matches nothing is challenged (§11.4).
+        int received = stub.ReceivedPaths.Count;
+        (await OpenAsync(VisitorCart + "//")).ShouldNotBe(HttpStatusCode.NoContent);
+        stub.ReceivedPaths.Count.ShouldBe(received);
+
+        (await client.GetAsync(VisitorCart, ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await client.PutAsync($"{VisitorCart}/lines/018f4c2e", null, ct)).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        async Task<HttpStatusCode> OpenAsync(string path) => (await client.PostAsync(path, null, ct)).StatusCode;
     }
 
     /// <remarks>

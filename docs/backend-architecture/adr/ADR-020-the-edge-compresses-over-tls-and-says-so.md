@@ -116,6 +116,10 @@ accept an upload meets §10.1's body ceiling first, which is a number in
 `GatewayLimits` rather than a per-route setting: raising it is a platform
 decision made once, in the open.
 
+**Amended by [ADR-350](ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)**:
+the platform now puts a secret in one body, the answer that opens a visitor's
+cart, and that answer is sent `no-transform`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

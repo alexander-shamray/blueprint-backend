@@ -126,6 +126,10 @@ public static class OrderErrors
     public static readonly Error CartFull =
         Error.Rule("cart.full", $"A cart cannot hold more than {OrderLimits.MaxLines} products.");
 
+    /// <summary>A change of a visitor's cart under a token that names none, for any reason (ADR-350).</summary>
+    public static readonly Error VisitorCartNotFound =
+        Error.NotFound("cart.not_found", "No cart has that token. Open another.");
+
     /// <summary>Says each line the request and the cart differ in, as the cart now has it (ADR-349).</summary>
     public static Error CartChanged(long version, IReadOnlyList<PlaceOrderItem> ordered, IReadOnlyList<CartLine> held)
     {

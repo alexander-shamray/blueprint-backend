@@ -77,7 +77,7 @@ registration or a notification preference
 ([§9.7](../backend-architecture/09-messaging.md), ADR-017, ADR-117, ADR-120) —
 and they are the only peers that can make an HTTP request wait. A deployment
 whose `Ordering:Pricing:Mode` is `External` adds a third party: a quote, an
-order and a customer's cart wait on its pricing service
+order and a cart wait on its pricing service
 ([ADR-347](../backend-architecture/adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md),
 [ADR-349](../backend-architecture/adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)),
 and `ordering.pricing.duration` says how long, by outcome. If the BFF is

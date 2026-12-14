@@ -1,7 +1,9 @@
 using Common.Application;
 using Common.Web;
+using Microsoft.AspNetCore.Mvc;
 using Ordering.Application.Carts.EmptyCart;
 using Ordering.Application.Carts.GetCart;
+using Ordering.Application.Carts.MergeVisitorCart;
 using Ordering.Application.Carts.RemoveCartLine;
 using Ordering.Application.Carts.SetCartLine;
 using Ordering.Application.Carts.SetCartTerms;
@@ -70,6 +72,29 @@ public static class CartEndpoints
             .RetrySafe(RetrySafety.Convergent)
             .Produces<CartView>()
             .WithName("EmptyCart");
+
+        group
+            .MapPost(
+                "/merge",
+                async (
+                    [FromHeader(Name = VisitorCartEndpoints.HeaderName)] string? token,
+                    IDispatcher dispatcher,
+                    CancellationToken ct) =>
+                {
+                    Result<CartLeftOut> merged =
+                        await dispatcher.SendAsync(new MergeVisitorCartCommand(VisitorCartEndpoints.KeyOf(token)), ct);
+                    if (merged.IsFailure)
+                        return merged.ToHttpResult();
+
+                    CartView cart = await dispatcher.QueryAsync(new GetCartQuery(), ct);
+                    Guid[] productsLeftOut = [.. merged.Value.Products.Select(p => p.Value)];
+
+                    return Results.Ok(new MergedCart(cart, productsLeftOut, merged.Value.Codes));
+                })
+            // The visitor's cart goes with the first, so a repeat finds nothing left to fold in (ADR-350).
+            .RetrySafe(RetrySafety.Convergent)
+            .Produces<MergedCart>()
+            .WithName("MergeVisitorCart");
     }
 
     /// <summary>Read once the change has committed, since pricing may wait on a third party (§6.3, ADR-347).</summary>
@@ -88,3 +113,9 @@ public static class CartEndpoints
 
 /// <summary>The product is the path's, so the body is how much of it and what the client shows prices in.</summary>
 public sealed record SetCartLineRequest(decimal Quantity, string Currency);
+
+/// <summary>The customer's cart as the merge left it, and what it had no room for (ADR-350).</summary>
+public sealed record MergedCart(
+    CartView Cart,
+    IReadOnlyList<Guid> ProductsLeftOut,
+    IReadOnlyList<string> CodesLeftOut);
