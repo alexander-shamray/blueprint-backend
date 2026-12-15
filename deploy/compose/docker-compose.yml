@@ -22,3 +22,4 @@ include:
   - services/shipping.yml
   - services/notifications.yml
   - services/privacy.yml
+  - services/receipts.yml
