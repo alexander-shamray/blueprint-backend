@@ -24,4 +24,8 @@ public sealed class ServiceFixture()
 
     protected override ReceiptsApiFactory CreateFactory() =>
         new(ConnectionString, BrokerConnectionString);
+
+    /// <summary>Widens <c>receipts-svc</c>'s write to Ordering's and Payments' events, past ADR-036.</summary>
+    protected override string? HarnessWrite(string granted) =>
+        "^(receipts-|Common\\.Contracts|Receipts\\.Infrastructure\\.Messaging:|MassTransit:)";
 }

@@ -1,4 +1,9 @@
 using System.Net.Security;
+using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
+using Common.Contracts.Payments.V1;
+using Common.Infrastructure.Inbox;
+using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Transport;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
@@ -9,6 +14,9 @@ namespace Receipts.Infrastructure.Messaging;
 /// <summary>§9's bus, per service because its consumers and receive endpoints are its own (§9.6).</summary>
 public static class DependencyInjection
 {
+    /// <summary>§3.2's Consumes column; one queue, as each event dispatches a command with no failure branch.</summary>
+    public const string EventsQueue = "receipts-events";
+
     public static IServiceCollection AddMassTransitMessaging(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -26,6 +34,12 @@ public static class DependencyInjection
             // On by default; §13.2 owns this platform's telemetry, and none of it leaves silently.
             x.DisableUsageTelemetry();
 
+            // §3.2's Consumes column; one registered and never bound below receives nothing.
+            x.AddConsumer<IntegrationEventConsumer<OrderPacked>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
+            x.AddConsumer<IntegrationEventConsumer<PaymentCaptured>>();
+            x.AddConsumer<IntegrationEventConsumer<PaymentRefunded>>();
+
             x.UsingRabbitMq((context, cfg) =>
             {
                 Uri broker = new(connectionString);
@@ -35,6 +49,22 @@ public static class DependencyInjection
                     if (TransportSecurity.IsTls(broker))
                         host.UseSsl(ssl => ssl.EnforcePolicyErrors(SslPolicyErrors.RemoteCertificateChainErrors));
                 });
+
+                cfg.ReceiveEndpoint(
+                    EventsQueue,
+                    e =>
+                    {
+                        // No exclusion: no mapper runs on this queue, so no ContractMappingException arises.
+                        e.UseMessageRetry(RetryPolicy.Standard);
+
+                        // The inbox around the in-memory outbox, so its row commits after the flush (§9.8).
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderPacked>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<PaymentCaptured>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<PaymentRefunded>>(context);
+                    });
 
                 // No ConfigureEndpoints(context): it would give a consumer a queue with neither the inbox filter
                 // nor the retry policy, and §9.8 admits no endpoint without InboxFilter<>.

@@ -1,4 +1,4 @@
-using Receipts.Domain;
+using Receipts.Domain.Orders;
 using Receipts.Infrastructure.Messaging;
 using Receipts.Infrastructure.Observability;
 using Receipts.Infrastructure.Persistence;
@@ -43,7 +43,8 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3
 
-        // §5.6's repository registrations join with the first aggregate.
+        // §5.6's one repository, explicit, since the scan above reads only the pluggable interfaces.
+        services.AddScoped<IOrderRecordRepository, OrderRecordRepository>();
 
         // §8.5's durable half, on the DbContext alias above and so in EfUnitOfWork's transaction. Its loss
         // fails the first command, not startup: ValidateOnBuild never builds TransactionBehavior's open generic.
@@ -67,9 +68,9 @@ public static class DependencyInjection
 
         // The persisted type names (§9.4). The map is built lazily, so MessageTypeMapValidator is what fails
         // the host on a duplicate FullName rather than the first message.
-        // IIntegrationEvent and AssemblyMarker stand in for §9.4's two anchors until the service has its own.
+        // IIntegrationEvent stands in for §9.4's contract anchor until the service publishes one.
         services.AddSingleton(
-            new MessageTypeSource(typeof(IIntegrationEvent).Assembly, typeof(AssemblyMarker).Assembly));
+            new MessageTypeSource(typeof(IIntegrationEvent).Assembly, typeof(OrderRecord).Assembly));
         services.AddSingleton(sp =>
         {
             MessageTypeSource source = sp.GetRequiredService<MessageTypeSource>();

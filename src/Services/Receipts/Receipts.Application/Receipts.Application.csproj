@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Domain and Common.Application, §4.2's second row; Common.Contracts joins with the §9.3 mapper's first entry.
+    Domain and Common.Application, §4.2's second row, and Common.Contracts for the events §3.2 has this service consume.
   -->
 
   <ItemGroup>
     <ProjectReference Include="..\Receipts.Domain\Receipts.Domain.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Application\Common.Application.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Common.Contracts\Common.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -137,9 +137,9 @@
     {
       "user": "receipts-svc",
       "vhost": "/",
-      "configure": "^(receipts-|Common\\.Contracts(\\.Receipts\\.V1:|:)|MassTransit:)",
+      "configure": "^(receipts-|Common\\.Contracts(\\.(Ordering|Payments|Receipts)\\.V1:|\\.Ordering\\.V2:|:)|MassTransit:)",
       "write": "^(receipts-|Common\\.Contracts(\\.Receipts\\.V1:|:)|MassTransit:)",
-      "read": "^(receipts-|Common\\.Contracts\\.Receipts\\.V1:|MassTransit:(ReceiveFault$|Fault--(Receipts\\.Infrastructure\\.Messaging:)))"
+      "read": "^(receipts-|Common\\.Contracts\\.(Ordering|Payments|Receipts)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Ordering\\.V1:OrderCancelled|Ordering\\.V2:OrderPacked|Payments\\.V1:(PaymentCaptured|PaymentRefunded))--$|Receipts\\.Infrastructure\\.Messaging:)))"
     }
   ],
   "topic_permissions": [],
