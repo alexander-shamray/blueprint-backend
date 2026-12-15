@@ -3,7 +3,7 @@ using Receipts.Infrastructure.Messaging;
 using Receipts.Infrastructure.Observability;
 using Receipts.Infrastructure.Persistence;
 using Common.Application;
-using Common.Contracts;
+using Common.Contracts.Receipts.V1;
 using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
@@ -68,9 +68,8 @@ public static class DependencyInjection
 
         // The persisted type names (§9.4). The map is built lazily, so MessageTypeMapValidator is what fails
         // the host on a duplicate FullName rather than the first message.
-        // IIntegrationEvent stands in for §9.4's contract anchor until the service publishes one.
         services.AddSingleton(
-            new MessageTypeSource(typeof(IIntegrationEvent).Assembly, typeof(OrderRecord).Assembly));
+            new MessageTypeSource(typeof(ReceiptIssued).Assembly, typeof(OrderRecord).Assembly));
         services.AddSingleton(sp =>
         {
             MessageTypeSource source = sp.GetRequiredService<MessageTypeSource>();

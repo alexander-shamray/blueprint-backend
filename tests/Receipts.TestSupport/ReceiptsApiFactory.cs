@@ -8,17 +8,31 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http.Resilience;
+using Receipts.Infrastructure.Fiscal;
+using FiscalRegistration = Receipts.Infrastructure.Fiscal.DependencyInjection;
 
 namespace Receipts.TestSupport;
 
 /// <summary>The real Receipts host over caller-supplied dependencies (§12.4).</summary>
+/// <param name="fiscalBaseUrl">The fiscal channel, which a suite that issues nothing leaves unreachable.</param>
+/// <param name="issues">Whether the issuing worker runs on its timer; a suite of its passes drives them.</param>
 public class ReceiptsApiFactory(
     string connectionString,
-    string rabbitConnectionString)
+    string rabbitConnectionString,
+    string fiscalBaseUrl = "https://fiscal.invalid/",
+    bool issues = false)
     : WebApplicationFactory<Program>
 {
     /// <summary>The authority every host must name (§11.3); <c>.invalid</c> never resolves.</summary>
     public const string UnreachableAuthority = "https://identity.invalid/realms/test";
+
+    /// <summary>§14.1's local default, which the simulator ignores.</summary>
+    public const string LocalFiscalKey = "local-dev-fiscal";
+
+    public const string SellerName = "Example Shop";
+
+    public const string SellerTaxId = "000000000";
 
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>ReceiptsMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
@@ -26,6 +40,10 @@ public class ReceiptsApiFactory(
             .UseSetting("ConnectionStrings:Receipts", connectionString)
             .UseSetting("ConnectionStrings:RabbitMq", rabbitConnectionString)
             .UseSetting(AuthenticationExtensions.AuthorityKey, UnreachableAuthority)
+            .UseSetting(FiscalRegistration.BaseUrlKey, fiscalBaseUrl)
+            .UseSetting(FiscalRegistration.ApiKeyKey, LocalFiscalKey)
+            .UseSetting($"{FiscalOptions.SectionName}:{nameof(FiscalOptions.SellerName)}", SellerName)
+            .UseSetting($"{FiscalOptions.SectionName}:{nameof(FiscalOptions.SellerTaxId)}", SellerTaxId)
             .ConfigureServices(services =>
             {
                 ConfigureAuthentication(services);
@@ -46,6 +64,19 @@ public class ReceiptsApiFactory(
                 services.Remove(purge);
 
                 services.AddSingleton<RetentionPurgeService>();
+
+                if (!issues)
+                {
+                    services.Remove(services.Single(d =>
+                        d.ServiceType == typeof(IHostedService) &&
+                        d.ImplementationType == typeof(ReceiptIssuer)));
+                    services.AddSingleton<ReceiptIssuer>();
+
+                    // A suite that has the channel fail would open the breaker for the test after it.
+                    services.PostConfigure<HttpStandardResilienceOptions>(
+                        $"{FiscalHop.ClientName}-standard",
+                        o => o.CircuitBreaker.MinimumThroughput = int.MaxValue);
+                }
 
                 // §9.4: added to rather than replaced, so a test cannot stage a type the real host would refuse.
                 services

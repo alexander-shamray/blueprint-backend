@@ -1,5 +1,6 @@
 using Receipts.Application;
 using Receipts.Infrastructure;
+using Receipts.Infrastructure.Fiscal;
 using Common.Web;
 
 if (args is [HealthProbe.Argument]) Environment.Exit(await HealthProbe.RunAsync());   // §14.1's healthcheck
@@ -25,6 +26,7 @@ public partial class Program
         builder.AddCommonWebDefaults();                 // §13.2
         builder.Services.AddReceiptsApplication();       // §6.2
         builder.Services.AddReceiptsInfrastructure(builder.Configuration);   // §4.2, §7.1
+        builder.Services.AddFiscalChannel(builder.Configuration, builder.Environment);   // ADR-357
 
         // Appendix C's OpenAPI deliverable: document only, no UI.
         builder.Services.AddCommonOpenApi();

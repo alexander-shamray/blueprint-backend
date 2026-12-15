@@ -38,6 +38,7 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
     [Fact]
     public void Every_synchronous_call_a_consumer_reaches_is_declared()
     {
+        // The fiscal channel is the issuing worker's to call (ADR-357), so no consumer spends an exception.
         ConsumerCallRule.Offenders(factory.Composition, Host, []).ShouldBeEmpty();
     }
 
@@ -48,7 +49,7 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
         ConsumerCallRule.Consumers(factory.Composition, Host).ShouldNotBeEmpty();
 
         // Named, so a client this host gains is seen here before a consumer can reach it.
-        Names(ConsumerCallRule.Clients(factory.Composition, Host)).ShouldBe([]);
+        Names(ConsumerCallRule.Clients(factory.Composition, Host)).ShouldBe(["HttpClient", "IFiscalChannel"]);
     }
 
     private static string[] Names(IEnumerable<Type> types) => [.. types.Select(type => type.Name)];

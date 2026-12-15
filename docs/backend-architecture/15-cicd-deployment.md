@@ -1727,7 +1727,8 @@ third outcome, because a key that never varies has nothing to validate.
 > on ADR-052's word rather than on this test: each age is the same everywhere
 > until an outage makes an operator lengthen it, and that record makes the end
 > of waiting a value of the deployment so that the change is a values edit and
-> not a release. The types whose keys no chart renders yet pass on
+> not a release. The types whose keys no chart renders yet, and that start on
+> defaults alone, pass on
 > [ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)'s
 > word: each holds a value a deployment may come to need otherwise, and takes a
 > chart change first when one does. The section that prices what stands beside

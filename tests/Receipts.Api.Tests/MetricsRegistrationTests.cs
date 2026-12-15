@@ -5,6 +5,10 @@ using Common.Infrastructure.Outbox;
 using Common.TestSupport;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
+using Receipts.Infrastructure.Fiscal;
+using Receipts.TestSupport;
 
 namespace Receipts.Api.Tests;
 
@@ -12,9 +16,9 @@ namespace Receipts.Api.Tests;
 public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsInitialiser>
 {
     protected override IReadOnlyCollection<Type> OwnMetrics =>
-        [typeof(OutboxMetrics)];
+        [typeof(OutboxMetrics), typeof(FiscalMetrics)];
 
-    /// <summary>Both registration helpers, over configuration that reaches nothing (§12.4).</summary>
+    /// <summary>The host's registration helpers, over configuration that reaches nothing (§12.4).</summary>
     protected override ServiceCollection BuildServices()
     {
         IConfiguration configuration = new ConfigurationBuilder()
@@ -23,13 +27,16 @@ public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsI
                 {
                     ["ConnectionStrings:Receipts"] =
                         "Server=receipts-sql.invalid;Database=Receipts;User Id=sa;Password=not-a-real-password",
-                    ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@receipts-rabbit.invalid:5672"
+                    ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@receipts-rabbit.invalid:5672",
+                    ["Fiscal:BaseUrl"] = "https://fiscal.invalid/",
+                    ["Fiscal:ApiKey"] = ReceiptsApiFactory.LocalFiscalKey
                 })
             .Build();
 
         ServiceCollection services = new();
         services.AddReceiptsApplication();
         services.AddReceiptsInfrastructure(configuration);
+        services.AddFiscalChannel(configuration, new HostingEnvironment { EnvironmentName = Environments.Production });
 
         return services;
     }
