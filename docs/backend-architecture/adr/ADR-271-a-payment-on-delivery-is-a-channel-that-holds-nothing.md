@@ -131,6 +131,13 @@ amended total, within the amount the payment was opened for. A collection
 below it is the one captured with `collected_short`, and one above it, within
 that amount, is captured, `applied` and logged for a person.
 
+**Amended by
+[ADR-354](ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)**:
+a sale receipt is due when what was captured is the order's total, whatever was
+refunded since, as well as when the refunds bring a larger sum down to it. Read
+as the second alone, the rule in the Decision above loses the receipt of an
+order whose refund is delivered before its packing.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

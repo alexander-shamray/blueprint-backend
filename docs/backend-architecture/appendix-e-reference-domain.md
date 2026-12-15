@@ -35,6 +35,7 @@ graph LR
     PAY[Payments<br/><i>ACL over PSP</i>]
     SHP[Shipping<br/><i>ACL over carrier</i>]
     NOT[Notifications<br/><i>Generic</i>]
+    REC[Receipts<br/><i>Supporting</i>]
 
     CAT -->|product + price events| ORD
     ORD -->|ReserveStock<br/>ReleaseStock| INV
@@ -47,6 +48,8 @@ graph LR
     PAY -->|payment events| NOT
     INV -->|StockLevelChanged| CAT
     SHP -->|shipment events| NOT
+    ORD -->|OrderPacked<br/>OrderCancelled| REC
+    PAY -->|PaymentCaptured<br/>PaymentRefunded| REC
 ```
 
 **Each context's type and why it is separate (§3.1).**
@@ -59,6 +62,7 @@ graph LR
 | **Payments** | Supporting | Isolates a volatile third-party API behind an anti-corruption layer. Compliance boundary. |
 | **Shipping** | Supporting | Isolates the carrier's API behind an anti-corruption layer, `ICarrierGateway`: a carrier's change lands in the connector that serves the neutral protocol, on the carrier's schedule, and never in the domain (ADR-275). |
 | **Notifications** | Generic | Not a differentiator. Would be replaced by an off-the-shelf product without regret. |
+| **Receipts** | Supporting | A fiscal receipt is made of Ordering's lines and Payments' money, and neither owns it ([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)). |
 
 **What the map leaves out (§3.1).**
 
@@ -92,6 +96,7 @@ graph TB
         NOT[Notifications worker]
         NAPI[Notifications API]
         PRV[Privacy API]
+        REC[Receipts API]
     end
 
     subgraph Data
@@ -138,6 +143,7 @@ graph TB
     PAY -.-> IDP
     PRV -.-> IDP
     NAPI -.-> IDP
+    REC -.-> IDP
 
     CAT --> SQL
     ORD --> SQL
@@ -147,6 +153,7 @@ graph TB
     NOT --> SQL
     NAPI --> SQL
     PRV --> SQL
+    REC --> SQL
     BFF --> SQL
 
     CAT --> RC
@@ -165,6 +172,7 @@ graph TB
     NOT <--> MQ
     PRV <--> MQ
     MQ --> BFF
+    MQ --> REC
 
     CAT --> OTEL
     ORD --> OTEL
@@ -174,16 +182,20 @@ graph TB
     NOT --> OTEL
     NAPI --> OTEL
     PRV --> OTEL
+    REC --> OTEL
     GW  --> OTEL
     BFF --> OTEL
     OTEL --> GRAF
 ```
 
-**Which services reach neither Redis instance (§2.2).** Payments, Shipping and
-Notifications reach neither: none caches anything, and §8.5's keys belong to
-HTTP write commands, which none has. Payments' idempotency is the payment
-provider's key and its own rows, Shipping's is the lease its workers take in
-SQL, and Notifications' is §9.5's inbox and the unique key on its record.
+**Which services reach neither Redis instance (§2.2).** Payments, Shipping,
+Notifications and Receipts reach neither: none caches anything, and none has an
+HTTP write command that takes one of §8.5's keys. Payments' refund is keyed by
+the refund id its caller sends
+([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
+Payments' idempotency is the payment provider's key and its own rows,
+Shipping's is the lease its workers take in SQL, and Notifications' and
+Receipts' is §9.5's inbox and the unique key on their records.
 
 Privacy is the fourth that reaches Redis, and only the coordination
 instance: its reissue endpoint is an HTTP write command, so §8.5's key
@@ -195,8 +207,8 @@ Redis ones; E.6.2 owns their refusal.
 
 **The external parties (§2.1).** The context view's carrier is the Shipping
 service's, and its label there reads "Shipping carrier"; the chapter says
-"Delivery carrier". Its platform node reads "7 domain services + BFF"; the
-container view above is the one that draws all seven.
+"Delivery carrier". Its platform node reads "Domain services + BFF"; the
+container view above is the one that draws each of them.
 
 ### E.1.1 §3.2: the service responsibilities table
 
@@ -216,6 +228,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmendmentProposed`, `OrderPacked`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
+| **Receipts** | Its copy of an order as packed and paid, and Receipt, one row for each that is due ([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)) | — | `OrderPacked`, `OrderCancelled`, `PaymentCaptured`, `PaymentRefunded` | — |
 | **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
 ## E.2 §4: the solution tree and the scaffold
@@ -243,6 +256,7 @@ no Domain project), with a `<Service>.TestSupport`, under `tests/`.
 | Inventory | API host | Domain, Application, Infrastructure, Migrator, Api |
 | Payments | API host and worker | Domain, Application, Infrastructure, Migrator, Api, Worker |
 | Privacy | API host | Domain, Application, Infrastructure, Migrator, Api |
+| Receipts | API host | Domain, Application, Infrastructure, Migrator, Api |
 | Shipping | worker | Domain, Application, Infrastructure, Migrator, Worker |
 | Notifications | worker and API host, no Domain | Application, Infrastructure, Migrator, Worker, Api |
 
@@ -820,7 +834,7 @@ The reference domain's names behind the samples and the cases of §7:
 | §7.4, the library's technical tables row | "A service has any of them only if it holds a saga" | Ordering is the only service with any of them, because it holds the only saga ([§9.6](09-messaging.md)) |
 
 The case behind §7.3's pessimistic update stays in the chapter as evidence
-and cites this section for its facts. Inventory is the exception to
+and cites this section for its facts. Inventory's stock is the exception to
 optimistic concurrency: stock reservation is genuinely contended, because the
 same SKU may be reserved by many concurrent orders, and optimistic retry
 loops degrade badly under that load. The statement is the `TakeSql` of
@@ -1160,6 +1174,7 @@ addresses for them are `Endpoints` in `Ordering.Infrastructure/Messaging`.
 | Notifications | | `notifications-events`, `notifications-amendment-events`, `notifications-privacy` |
 | Catalog | | `catalog-inventory-events` |
 | Privacy | `privacy-completions` | |
+| Receipts | | `receipts-events` |
 
 The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
@@ -2627,8 +2642,8 @@ domain, and an adopter replaces it with their own.
 
 `src/Services/` is the roster of what the journey walks. The journey of
 [ADR-093](adr/ADR-093-the-journey-test-walks-one-order-across-the-services-and-asserts-that-they-converge.md)
-walks one order across Catalog, Ordering, Inventory, Payments, Shipping and
-Notifications, each the real host under its own broker account.
+walks one order across Catalog, Ordering, Inventory, Payments, Shipping,
+Notifications and Receipts, each the real host under its own broker account.
 
 The outbound-hop row of §12.1 has three suites in the reference domain:
 
@@ -2829,7 +2844,8 @@ meter, and a service's own meters are `Catalog.*` by that rule.
 - *Hosts with no public API (§13.5, §13.6).* Shipping and Notifications both
   ship a migrator and register a SQL check, and neither has a public API, so
   without an initialiser `RequestMetrics` would not exist on either until its
-  first dispatched command or query. The BFF's readiness set is its
+  first dispatched command or query. Receipts' API host stands where they do
+  until it maps an endpoint (ADR-354). The BFF's readiness set is its
   own SQL and the bus, but its SQL alone on its assistant release
   ([ADR-223](adr/ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md)), and Catalog's hop is
   kept out of it.
@@ -3102,6 +3118,9 @@ holds a roster it is cited and not copied: the change-detection filters and the
 image matrix are `.github/workflows/ci.yml`'s `changes` and `images` jobs, a
 service's Dockerfiles sit beside its projects under `src/Services/`, its chart
 is `deploy/helm/<service>/`, and the Compose units are `deploy/compose/`.
+Receipts has no chart yet, so its two images are published and nothing rolls
+them
+([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)).
 
 ### E.9.1 The change filter and the proto-reaching filters
 
@@ -3169,7 +3188,7 @@ consumes from the broker and exposes no API, and each chart,
 Against Ordering, a worker differs by `service.enabled` alone among those two
 keys. The Ingress is the gateway's alone; every API host and the BFF are
 reached through the edge (§10.1, §10.2), and Notifications' API host through
-the BFF.
+the BFF. Receipts' maps no endpoint yet, so nothing reaches it (ADR-354).
 
 Notifications' second host has its own chart, `deploy/helm/notifications-api/`
 ([ADR-118](adr/ADR-118-notifications-gains-an-api-host-for-device-registration-and-preferences-and-the-push-adapters-stay-in-the-worker-474.md)):

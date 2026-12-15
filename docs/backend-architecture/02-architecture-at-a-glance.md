@@ -96,8 +96,8 @@ Three details in this picture are decisions, not layout:
   revoked token with no error. A service that caches nothing and has no HTTP
   write commands, which §8.5's keys belong to, reaches neither; its
   idempotency is its provider's key and its own rows, a lease its workers take
-  in SQL, or §9.5's inbox and a unique key, as the reference domain's three
-  show ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)).
+  in SQL, or §9.5's inbox and a unique key, as the reference domain's
+  services show ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)).
 - **Every service validates its own token**, not just the gateway. [§11.2](11-identity-authorization.md)
   treats the network as hostile, so a request arriving by any other path is
   still authenticated. A diagram showing only `GW -.-> IDP` would depict exactly
