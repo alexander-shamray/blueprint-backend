@@ -8,8 +8,8 @@ using Ordering.Application.RegularPurchases;
 
 namespace Ordering.Infrastructure.RegularPurchases;
 
-/// <summary>Deletes each product of a profile not bought for <see cref="RegularPurchaseOptions.Window"/>, since only
-/// its customer's next order would otherwise (ADR-353).</summary>
+/// <summary>Deletes each product of a profile not bought for <see cref="RegularPurchaseOptions.Window"/>, which
+/// nothing else does for a customer who does no more here (ADR-353).</summary>
 /// <remarks>Apart from <c>RetentionPurgeService</c> for <c>AbandonedCartService</c>'s reason (ADR-053).</remarks>
 public sealed class ForgottenPurchaseService(
     IServiceScopeFactory scopes,
