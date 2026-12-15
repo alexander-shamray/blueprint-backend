@@ -2330,6 +2330,7 @@ public static class ReviewReasons
     public const string PaymentAfterCancellation = "payment_after_cancellation";
     public const string CaptureFailed = "capture_failed";
     public const string RefundFailed = "refund_failed";
+    public const string ReceiptFailed = "receipt_failed";
 }
 
 /// <summary>The wire codes for CancelOrder.Reason and OrderCancelled.Reason.</summary>
@@ -2894,9 +2895,9 @@ platform has no contract to do", which holds for the waits and not for
 the money codes, where the payment service has both its refunds and
 `OrderCancelled` to act on.
 
-The vocabulary splits in two. `not_despatched`, `stock_not_released` and
-`not_confirmed` are **a wait that ran out**, where the order's own state
-genuinely has not moved. `cancelled_after_confirmation` and
+The codes about goods and money split in two. `not_despatched`,
+`stock_not_released` and `not_confirmed` are **a wait that ran out**, where the
+order's own state genuinely has not moved. `cancelled_after_confirmation` and
 `payment_authorised_during_compensation` are the opposite — they exist because
 **money is authorised and cancellation is the workflow's outcome**, and
 [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
@@ -2909,7 +2910,7 @@ of the pair is raised with nothing held, and there is no money to return
 ([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 
 `payment_after_cancellation` belongs with the money codes and is one of
-the three reasons no saga raises. The payment service publishes
+the four reasons no saga raises. The payment service publishes
 `PaymentReportedAfterCancellation` when a provider reports a payment for an
 intent a cancellation already ended, a capture of an authorisation it
 voided, or money collected on delivery for a cancelled order, and this service
@@ -2938,6 +2939,14 @@ commands queue and writes the row
 ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
 A row is an order's and a reason's, so a second refund of that order failing
 while the first row is open adds none.
+
+`receipt_failed` is the fourth, and stands outside that split, as it is about
+neither goods nor money: both went where they should, and the receipt the law
+asks for does not exist. The receipt service publishes `ReceiptFailed` once a
+fiscal channel has refused a receipt or has gone without answering for as long
+as that service asks, and this service consumes it on its commands queue and
+writes the row
+([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
 
 `not_confirmed` joins the first group and is the only one of the three whose
 far end is **this service**: the other two wait on the stock and despatch

@@ -6,6 +6,7 @@ using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
+using Common.Contracts.Receipts.V1;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Transport;
@@ -124,6 +125,9 @@ public static class DependencyInjection
             // ADR-258: and its report of a refund refused for good.
             x.AddConsumer<IntegrationEventConsumer<PaymentRefundFailed>>();
 
+            // ADR-357: Receipts' report of a receipt it will not ask for again.
+            x.AddConsumer<IntegrationEventConsumer<ReceiptFailed>>();
+
             // §3.2's Accepts column.
             x.AddConsumer<CommandConsumer<CancelOrder, CancelOrderCommand>>();
             x.AddConsumer<CommandConsumer<ConfirmOrder, ConfirmOrderCommand>>();
@@ -233,6 +237,7 @@ public static class DependencyInjection
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentReportedAfterCancellation>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentCaptureFailed>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentRefundFailed>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<ReceiptFailed>>(context);
                     });
 
                 cfg.ReceiveEndpoint(
