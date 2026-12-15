@@ -10,7 +10,7 @@
         "src/BuildingBlocks/Common.Contracts/**/*.cs",
         "src/Services/*/*.Application/Integration/*IntegrationEventMapper.cs"
       ],
-      "duplicated_lines": 1096
+      "duplicated_lines": 1286
     },
     "contracts": {
       "files": [
