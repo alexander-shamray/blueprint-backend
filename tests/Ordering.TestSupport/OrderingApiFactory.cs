@@ -7,6 +7,7 @@ using Common.Web;
 using Ordering.Infrastructure.Carts;
 using Ordering.Infrastructure.Messaging;
 using Ordering.Infrastructure.Persistence;
+using Ordering.Infrastructure.RegularPurchases;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -85,6 +86,12 @@ public class OrderingApiFactory(
                     d.ServiceType == typeof(IHostedService) &&
                     d.ImplementationType == typeof(AbandonedCartService)));
                 services.AddSingleton<AbandonedCartService>();
+
+                // ADR-353's window, likewise.
+                services.Remove(services.Single(d =>
+                    d.ServiceType == typeof(IHostedService) &&
+                    d.ImplementationType == typeof(ForgottenPurchaseService)));
+                services.AddSingleton<ForgottenPurchaseService>();
 
                 // §9.4: added to rather than replaced, so a test cannot stage a type the real host would refuse.
                 services

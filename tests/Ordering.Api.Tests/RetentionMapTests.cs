@@ -1,6 +1,7 @@
 using System.Reflection;
 using Common.TestSupport;
 using Ordering.Application.Orders;
+using Ordering.Application.RegularPurchases;
 using Ordering.Infrastructure.Carts;
 using Shouldly;
 using Xunit;
@@ -15,7 +16,8 @@ public class RetentionMapTests
         .. RetentionMapRule.BuildingBlocks,
         typeof(OrderFulfilmentOptions),
         typeof(OrderAmendmentOptions),
-        typeof(CartOptions)
+        typeof(CartOptions),
+        typeof(RegularPurchaseOptions)
     ];
 
     private static readonly Assembly Host = typeof(RetentionMapTests).Assembly;
@@ -32,7 +34,11 @@ public class RetentionMapTests
         new(
             typeof(OrderAmendmentOptions),
             nameof(OrderAmendmentOptions.ConsentTimeout),
-            "how long a customer has to answer a proposal, which is kept with its order and names nobody")
+            "how long a customer has to answer a proposal, which is kept with its order and names nobody"),
+        new(
+            typeof(RegularPurchaseOptions),
+            nameof(RegularPurchaseOptions.RunningOutAhead),
+            "how long before the estimate a product is called running out; nothing is deleted on it")
     ];
 
     [Fact]

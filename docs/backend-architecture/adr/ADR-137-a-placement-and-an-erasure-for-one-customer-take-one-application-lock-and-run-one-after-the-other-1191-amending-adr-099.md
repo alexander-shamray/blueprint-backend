@@ -47,6 +47,11 @@ a change of the customer's cart takes the same lock, so it too waits for that
 customer's placements and erasures, and they for it, and is refused as they
 are.
 
+**Amended by [ADR-353](ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)**:
+so do a derivation of what the customer buys regularly, their switch for it and
+the cart's fill from it. A derivation that waits too long is tried again by the
+local lane, as any projection is.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

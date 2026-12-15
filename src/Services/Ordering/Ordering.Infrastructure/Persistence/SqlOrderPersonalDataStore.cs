@@ -42,6 +42,18 @@ internal sealed class SqlOrderPersonalDataStore(OrderingDbContext db) : IOrderPe
 
     private const string DeleteCartSql = "DELETE FROM ordering.Carts WHERE CustomerId = @SubjectId;";
 
+    // The profile whenever it was derived, since it is derived again from the orders that are spared. The choice to
+    // have none stands where it was made under the request, or a reissue would switch it back on (ADR-353).
+    private const string DeleteRegularPurchasesSql =
+        """
+        DELETE FROM ordering.RegularPurchases
+        WHERE CustomerId = @SubjectId;
+
+        DELETE FROM ordering.RegularPurchaseOptOuts
+        WHERE CustomerId = @SubjectId
+            AND NOT EXISTS (SELECT 1 FROM OPENJSON(ErasedUnder) AS u WHERE u.value = @RequestId);
+        """;
+
     public Task<int> AnonymiseOrdersAsync(Guid subjectId, Guid requestId, CancellationToken ct) =>
         ExecuteAsync(AnonymiseOrdersSql, subjectId, requestId, ct);
 
@@ -50,6 +62,9 @@ internal sealed class SqlOrderPersonalDataStore(OrderingDbContext db) : IOrderPe
 
     public Task<int> DeleteCartAsync(Guid subjectId, CancellationToken ct) =>
         ExecuteAsync(DeleteCartSql, subjectId, null, ct);
+
+    public Task<int> DeleteRegularPurchasesAsync(Guid subjectId, Guid requestId, CancellationToken ct) =>
+        ExecuteAsync(DeleteRegularPurchasesSql, subjectId, requestId, ct);
 
     private async Task<int> ExecuteAsync(string sql, Guid subjectId, Guid? requestId, CancellationToken ct)
     {

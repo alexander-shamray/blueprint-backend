@@ -359,6 +359,7 @@ decision looks wrong.
 | **ADR-350** | [A visitor's cart is named by a secret its client holds, opened under a limit of its own and merged into the customer's at sign-in (#2501), amending ADR-020, ADR-058, ADR-157 and ADR-349](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md) |
 | **ADR-351** | [The assistant proposes a cart and the host prices it, and only the customer's own request changes one (#2509), amending ADR-149, ADR-151 and ADR-208](adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md) |
 | **ADR-352** | [A pricing service holds what an order consumes from its placing until it is confirmed or cancelled (#2494), amending ADR-347 and ADR-348](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md) |
+| **ADR-353** | [Ordering derives what a customer buys regularly from their own orders, and they may switch it off (#2510), amending ADR-137](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md) |
 
 ---
 

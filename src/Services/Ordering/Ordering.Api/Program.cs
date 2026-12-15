@@ -69,6 +69,7 @@ public partial class Program
         app.MapOpenApi();
 
         app.MapOrderEndpoints();          // §11.4 — the group fails closed
+        app.MapRegularPurchaseEndpoints();   // ADR-353
         app.MapCartEndpoints();           // ADR-349
         app.MapVisitorCartEndpoints();    // ADR-350, anonymous: the caller's proof is the cart's token
         app.MapPackingEndpoints();        // ADR-330, behind orders:fulfil

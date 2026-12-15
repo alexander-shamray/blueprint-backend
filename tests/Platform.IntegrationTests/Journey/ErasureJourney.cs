@@ -32,6 +32,8 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
     [
         "Ordering.ordering.Orders",
         "Ordering.ordering.Carts",
+        "Ordering.ordering.RegularPurchases",
+        "Ordering.ordering.RegularPurchaseOptOuts",
         "Payments.payments.PaymentOrders",
         "Shipping.shipping.DeliveryAddresses",
         "Notifications.notifications.ContactRecords",
@@ -64,6 +66,7 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
             "the order delivered, its four notices sent and the buyer's list showing it delivered");
 
         await FillCartAsync(order.Customer, product);
+        (await HoldRegularPurchasesAsync(order.Customer, product)).ShouldBe(1);
 
         string[] needles = [order.Customer.ToString("D"), order.Customer.ToString("N")];
 
@@ -150,6 +153,24 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
             new { quantity = 1, currency = world.Jurisdiction.Currency },
             TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
     }
+
+    /// <summary>A profile and the choice to have none, by SQL: the profile takes days of orders to build, and the
+    /// choice deletes it (ADR-353).</summary>
+    private Task<int> HoldRegularPurchasesAsync(Guid customer, Guid product) =>
+        world.ScalarAsync<int>(
+            JourneyWorld.Ordering,
+            """
+            INSERT INTO ordering.RegularPurchases
+                (CustomerId, ProductId, PurchaseDays, FirstBoughtAt, LastBoughtAt, LastQuantity, RunsOutAt)
+            VALUES (@p0, @p1, 3, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET(), 1, SYSDATETIMEOFFSET());
+
+            INSERT INTO ordering.RegularPurchaseOptOuts (CustomerId, SwitchedOffAt, ErasedUnder)
+            VALUES (@p0, SYSDATETIMEOFFSET(), '[]');
+
+            SELECT COUNT(*) FROM ordering.RegularPurchases WHERE CustomerId = @p0;
+            """,
+            customer,
+            product);
 
     /// <summary>A staff principal raising the request through Privacy's own route (§11.7).</summary>
     private async Task<Guid> RaiseAsync(Guid subject)

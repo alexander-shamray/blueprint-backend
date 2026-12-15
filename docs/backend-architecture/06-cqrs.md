@@ -1487,6 +1487,10 @@ Rules for the read side:
   ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md))
   and `Location.MaxLocations` for Inventory's locations
   ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)).
+  A collection nobody saves, because the service derives it, is cut at the bound
+  where it is written instead: what a customer buys regularly, at
+  `RegularPurchaseProfiler.MaxProducts`
+  ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)).
   The second has exactly one instance: a query the caller
   bounds by *enumerating* what it wants — in the reference domain, Catalog's
   `GetPrices`
@@ -1681,9 +1685,12 @@ graph LR
 
 Note the direction of the last four edges: `ProductPrices`, and the suspended
 mark, the units and the names beside it, feed the **command** side. They are
-the only read models in this design that a write path depends on, which is why
+the only read models in this design that an order depends on, which is why
 §6.4 treats the prices' staleness as a business question rather than a display
-one. A missing name refuses no order.
+one. A missing name refuses no order. One other write reads a read model: a
+customer's cart is filled from what they buy regularly
+([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)),
+and a stale one adds a product they can take out again.
 
 Here, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)) the

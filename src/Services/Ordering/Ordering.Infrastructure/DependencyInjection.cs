@@ -4,6 +4,7 @@ using Ordering.Application.Carts;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.Pricing;
 using Ordering.Application.Privacy;
+using Ordering.Application.RegularPurchases;
 using Ordering.Domain.Carts;
 using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Carts;
@@ -11,6 +12,7 @@ using Ordering.Infrastructure.Messaging;
 using Ordering.Infrastructure.Observability;
 using Ordering.Infrastructure.Persistence;
 using Ordering.Infrastructure.Pricing;
+using Ordering.Infrastructure.RegularPurchases;
 using Common.Application;
 using Common.Contracts;
 using Common.Infrastructure.Idempotency;
@@ -56,6 +58,8 @@ public static class DependencyInjection
         services.AddScoped<ICartRepository, CartRepository>();               // ADR-349
         services.AddScoped<IVisitorCartRepository, VisitorCartRepository>(); // ADR-350
         services.AddScoped<ICartReader, SqlCartReader>();                    // §6.5
+        services.AddScoped<IRegularPurchaseStore, SqlRegularPurchaseStore>();       // ADR-353
+        services.AddScoped<IRegularPurchaseReader, SqlRegularPurchaseReader>();     // §6.5
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
         services.AddScoped<IOrderPersonalDataStore, SqlOrderPersonalDataStore>();               // §11.7
         services.AddScoped<IErasureReporter, ErasureReporter>();                                // ADR-094
@@ -164,6 +168,25 @@ public static class DependencyInjection
                 "visitor's cart would outlast the pass that reads it.")
             .ValidateOnStart();
 
+        // What a regular purchase is and how long one is remembered (ADR-353), handed over the same way.
+        services
+            .AddOptions<RegularPurchaseOptions>()
+            .Bind(configuration.GetSection(RegularPurchaseOptions.SectionName))
+            .Validate(
+                o => o.Window > TimeSpan.Zero,
+                $"{RegularPurchaseOptions.SectionName}:{nameof(RegularPurchaseOptions.Window)} must be above zero, " +
+                "or no order would be read.")
+            .Validate(
+                o => o.MinPurchaseDays >= 2,
+                $"{RegularPurchaseOptions.SectionName}:{nameof(RegularPurchaseOptions.MinPurchaseDays)} must be at " +
+                "least two, or there would be no interval to estimate from.")
+            .Validate(
+                o => o.RunningOutAhead >= TimeSpan.Zero,
+                $"{RegularPurchaseOptions.SectionName}:{nameof(RegularPurchaseOptions.RunningOutAhead)} must not be " +
+                "negative.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<RegularPurchaseOptions>>().Value);
+
         // ADR-337's table of tax rates, none unless set, handed over the same way.
         services
             .AddOptions<OrderingJurisdictionOptions>()
@@ -195,6 +218,9 @@ public static class DependencyInjection
 
         // The carts nobody returned to (ADR-349).
         services.AddHostedService<AbandonedCartService>();
+
+        // The regular purchases past their window (ADR-353).
+        services.AddHostedService<ForgottenPurchaseService>();
 
         // §9.4's, §9.5's and §8.5's retention. Last, so first stopped: an interrupted purge loses nothing.
         services.AddHostedService<RetentionPurgeService>();

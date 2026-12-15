@@ -35,19 +35,21 @@ public class ErasePersonalDataHandlerTests
     }
 
     [Fact]
-    public async Task Orders_and_summaries_are_anonymised_the_cart_deleted_and_the_audit_row_counts_them()
+    public async Task Orders_and_summaries_are_anonymised_the_rest_deleted_and_the_audit_row_counts_them()
     {
         _store.Orders = 2;
         _store.Summaries = 3;
         _store.Carts = 1;
+        _store.RegularPurchases = 4;
 
         Result<int> result = await Handler().HandleAsync(Command, TestContext.Current.CancellationToken);
 
-        result.Value.ShouldBe(6);
-        _store.Subjects.ShouldBe([Subject, Subject, Subject]);
+        result.Value.ShouldBe(10);
+        _store.Subjects.ShouldBe([Subject, Subject, Subject, Subject]);
+        _store.Requests.ShouldBe([Request, Request, Request], "each but the cart spares what was made under it");
         PersonalDataErasure row = _erasures.Added.ShouldHaveSingleItem();
         row.Id.ShouldBe(Request);
-        row.Count.ShouldBe(6);
+        row.Count.ShouldBe(10);
         row.SubjectHash.ShouldBe(PersonalDataErasure.HashSubject(Request, Subject));
     }
 
@@ -83,6 +85,8 @@ public class ErasePersonalDataHandlerTests
 
         public int Carts { get; set; }
 
+        public int RegularPurchases { get; set; }
+
         public List<Guid> Subjects { get; } = [];
 
         public List<Guid> Requests { get; } = [];
@@ -105,6 +109,13 @@ public class ErasePersonalDataHandlerTests
         {
             Subjects.Add(subjectId);
             return Task.FromResult(Carts);
+        }
+
+        public Task<int> DeleteRegularPurchasesAsync(Guid subjectId, Guid requestId, CancellationToken ct)
+        {
+            Subjects.Add(subjectId);
+            Requests.Add(requestId);
+            return Task.FromResult(RegularPurchases);
         }
     }
 
