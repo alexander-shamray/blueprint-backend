@@ -583,7 +583,7 @@ tests/                       per service: .Domain.Tests, .Application.Tests,
                              suite that references every service (§4.1),
                              where §12.1 homes Common.Contracts' shape tests
                              and the journey: it references the *.TestSupport
-                             of each of §3.2's seven services, so each host
+                             of each of §3.2's services, so each host
                              runs as itself over one shared SQL Server,
                              broker and Redis pair. And
                              Platform.Composite.Tests, which fails on a web
@@ -653,8 +653,8 @@ an entry**: `tools/new-service` drops both the link and the suite that uses
 it, because a contract copied to a service no consumer calls is an
 expectation nobody holds.
 
-`src/Services/` holds Inventory and Privacy with the same project set,
-Payments with a Worker beside its Api (ADR-250), Shipping with a Worker in
+`src/Services/` holds Inventory, Privacy and Receipts with the same project
+set, Payments with a Worker beside its Api (ADR-250), Shipping with a Worker in
 place of the Api, and Notifications with no Domain and both a Worker and an
 Api, the second added after its render (ADR-118). Planned, per §4.1 — do
 not invent a different shape for it: `deploy/` still owes `k8s/`, and
