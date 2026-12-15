@@ -107,6 +107,10 @@ jobs rerun once and noted on the flaky tests tracker, and is filed unless the
 second attempt passes or a newer run replaced it; one whose newer runs cannot
 be read is filed at once
 ([ADR-210](adr/ADR-210-a-red-first-attempt-of-a-push-run-on-main-is-rerun-once-and-files-only-when-the-second-attempt-is-red-too-2018-amending-adr-155.md)).
+While that issue is open, `.github/workflows/main-red-retry.yml`, which a
+harness sync brings, tries the failed jobs again within a bound and closes the
+issue on a green try; any other close is a person's or a pull request's
+([ADR-356](adr/ADR-356-a-red-main-is-tried-again-by-a-workflow-that-closes-its-issue-on-a-green-try-2819.md)).
 Each issue filed is also a record on one tracker, where a cause that recurs
 shows, and the stages a pull request's own run skipped are run on its merge
 commit just before `/ship` lands it, by `.github/workflows/main-red-guard.yml`

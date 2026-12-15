@@ -1,0 +1,45 @@
+# ADR-356 — A red main is tried again by a workflow, within a bound, and that workflow closes the issue on a green try (#2819), amending ADR-155 and ADR-210
+
+**Decision.** While an issue `main-red.yml` filed for a red push run on `main`
+is open, `.github/workflows/main-red-retry.yml` tries that workflow again. It is
+the harness's managed file, as is the `.github/main-red/retry.sh` it runs, and a
+harness sync brings both. A try reruns the failed jobs of the workflow's newest
+push run on `main`, on the same commit. An issue has three tries, 15, 30 and 60
+minutes after the attempt before each ended, which `WAITS` in that script holds,
+and each is a comment on the issue before it starts. Where a try passes, the
+workflow closes the issue, with a `Cause:` line naming the jobs and steps that
+were red. Where [ADR-155](ADR-155-a-red-push-run-on-main-files-a-tracker-issue-and-is-reverted-before-it-is-fixed-1450.md)
+says the issue is closed by hand on a green push run, read: by this workflow on
+a green try, and by hand on any other green, or by the pull request that closes
+it. [ADR-210](ADR-210-a-red-first-attempt-of-a-push-run-on-main-is-rerun-once-and-files-only-when-the-second-attempt-is-red-too-2018-amending-adr-155.md)'s
+one rerun before the filing stays, and these tries come after it: a red `main`
+is rerun once unfiled, then up to three times filed. Revert first is unchanged,
+and neither a revert nor a fix waits for a try.
+**Why.** ADR-210's rerun starts within minutes of the red, so it falls inside
+the same outage when an outside service is down for longer. On 2026-12-15 Maven
+Central did not answer, both attempts of `Compose` were red and filed #2810, and
+`main` stayed red, stopping every `/ship` at step 6, until the owner reran one
+job by hand. Waits that grow outlast such an outage without a person, and the
+bound keeps a real break from being rerun until it happens to pass. The tries
+are counted on the issue because one writer then holds the count, and whoever
+opens the issue reads what was tried. The newest run is the one tried because an
+older one tests a commit `main` has left, and rerunning it could cancel the
+newer.
+**Consequences.** A green try says that the same commit passed later, not why it
+was red, so the `Cause:` line calls an outage, a runner or a flake what may be a
+fault that shows only sometimes. The record on the *Red main tracker*
+([ADR-342](ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md))
+is what still shows one that comes back. A try is not noted on the flaky tests
+tracker, as ADR-210's rerun is; the issue alone keeps it. A real break costs up
+to three more runs of its failed jobs, and a runner is held while a try is owed,
+a concurrent job slot and not minutes in a public repository. A try is an
+attempt past the first that the bot started, so `main-red.yml` neither reruns
+nor files it, as ADR-210 has it. A red past the last try, a green that no try
+made, and an issue naming no push run on `main` stay a person's. Until the sync
+that brings the workflow lands, nothing tries again and no workflow closes the
+issue. Both files are changed in the harness and not here, so a bound moved
+there is a record owed here.
+
+---
+
+[Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

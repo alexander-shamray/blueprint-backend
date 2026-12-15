@@ -296,6 +296,9 @@ vocabulary, which `.github/issue-form-gate/` reads from this section:
   ([ADR-210](backend-architecture/adr/ADR-210-a-red-first-attempt-of-a-push-run-on-main-is-rerun-once-and-files-only-when-the-second-attempt-is-red-too-2018-amending-adr-155.md)),
   and each issue it files is a record on the *Red main tracker*
   ([ADR-342](backend-architecture/adr/ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)).
+  `main-red-retry.yml`, which a harness sync brings, tries an open one again and
+  closes it on a green try
+  ([ADR-356](backend-architecture/adr/ADR-356-a-red-main-is-tried-again-by-a-workflow-that-closes-its-issue-on-a-green-try-2819.md)).
 - **A recurring cause's check goes in `.github/main-red-guard/causes.json`**,
   which `main-red-guard.yml` runs at merge time; what an entry holds and when it
   is retired is [`pipeline-gate`](../.github/pipeline-gate/README.md)'s.
