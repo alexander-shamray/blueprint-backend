@@ -4,6 +4,7 @@
   "Priority": 2,
   "Scenario": "sim-once",
   "WhenStateIs": "reserved",
+  "SetStateTo": "reserved",
   "Request": {
     "Path": {
       "Matchers": [
