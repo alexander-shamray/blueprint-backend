@@ -938,7 +938,7 @@ will fill it before writing the mapper, not after.
 `Common.Domain`, `Common.Application` and `Common.Infrastructure` are shared
 *mechanism*, not shared *model*: base classes, the dispatcher, the outbox. That
 is legitimate, but keep them small and treat every addition sceptically — a
-shared library used by seven services and the BFF is a coordination point.
+shared library used by every service and the BFF is a coordination point.
 `Common.Assistant` and `Common.Assistant.Anthropic` are neither mechanism nor
 model: they are the AI assistant's core and its Anthropic adapter, built for
 two hosts — `blueprint-admin`'s console and the BFF — and referenced by no
