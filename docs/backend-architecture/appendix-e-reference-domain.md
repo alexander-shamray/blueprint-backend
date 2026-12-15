@@ -50,6 +50,8 @@ graph LR
     SHP -->|shipment events| NOT
     ORD -->|OrderPacked<br/>OrderCancelled| REC
     PAY -->|PaymentCaptured<br/>PaymentRefunded| REC
+    REC -->|ReceiptFailed| ORD
+    REC -->|ReceiptIssued| NOT
 ```
 
 **Each context's type and why it is separate (§3.1).**
@@ -114,6 +116,7 @@ graph TB
     subgraph External
         PSP[Payment provider]
         CAR[Shipping carrier]
+        FIS[Fiscal channel]
     end
 
     GW --> CAT
@@ -134,6 +137,7 @@ graph TB
 
     PAY -->|HTTPS, authorise and void| PSP
     SHP -->|HTTPS, book and cancel| CAR
+    REC -->|HTTPS, issue a receipt| FIS
 
     GW -.->|validate| IDP
     BFF -.->|client credentials| IDP
@@ -171,8 +175,8 @@ graph TB
     SHP <--> MQ
     NOT <--> MQ
     PRV <--> MQ
+    REC <--> MQ
     MQ --> BFF
-    MQ --> REC
 
     CAT --> OTEL
     ORD --> OTEL
@@ -195,7 +199,9 @@ the refund id its caller sends
 ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
 Payments' idempotency is the payment provider's key and its own rows,
 Shipping's is the lease its workers take in SQL, and Notifications' and
-Receipts' is §9.5's inbox and the unique key on their records.
+Receipts' is §9.5's inbox and the unique key on their records, to which Receipts
+adds a lease and the fiscal channel's key for each receipt it asks for
+([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
 
 Privacy is the fourth that reaches Redis, and only the coordination
 instance: its reissue endpoint is an HTTP write command, so §8.5's key
@@ -222,13 +228,13 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
 | **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderAmended`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
-| **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmendmentProposed`, `OrderPacked`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
+| **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmendmentProposed`, `OrderPacked`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ReceiptIssued`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
-| **Receipts** | Its copy of an order as packed and paid, and Receipt, one row for each that is due ([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)) | — | `OrderPacked`, `OrderCancelled`, `PaymentCaptured`, `PaymentRefunded` | — |
+| **Receipts** | Its copy of an order as packed and paid, and Receipt, one row for each that is due ([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)) | `ReceiptIssued`, `ReceiptFailed` | `OrderPacked`, `OrderCancelled`, `PaymentCaptured`, `PaymentRefunded` | — |
 | **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
 ## E.2 §4: the solution tree and the scaffold
@@ -1124,6 +1130,7 @@ namespace per owning service and version, and every event is an
 | Shipping | `ShipmentDispatched`, `ShipmentDelivered` | |
 | Catalog | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | |
 | Privacy | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `PersonalDataDeleteCompleted` |
+| Receipts | `ReceiptIssued`, `ReceiptFailed` | |
 
 [E.1.1](#e11-32-the-service-responsibilities-table)'s Accepts and Consumes columns are the owner of
 who binds what. `OrderPlaced`, `OrderConfirmed`, `OrderPacked` and
@@ -1299,6 +1306,14 @@ which Ordering consumes on `ordering-commands` and raises as a `refund_failed`
 review
 ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
 
+Receipts' worker asks the fiscal channel for each receipt that is due, and
+publishes `ReceiptIssued` once there is one, whose notice Notifications does not
+send yet
+([#2495](https://github.com/alexander-shamray/blueprint-backend/issues/2495)).
+One the channel refuses, or never answers for, is `ReceiptFailed`, which
+Ordering consumes on `ordering-commands` and raises as a `receipt_failed` review
+([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
+
 An order's consumer for `StockReserved` records it on the aggregate by
 dispatching a command, and `Order.ConfirmStock` is the transition it asks for.
 `OrderStockConfirmedDomainEvent` is local-only, so its one row is the Local
@@ -1315,6 +1330,7 @@ one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 | Contact | Notifications' worker | Keycloak's admin API | `Notifications.Infrastructure/Contacts/ContactHop.cs` |
 | Payment provider, one hop per channel ([ADR-234](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)) | Payments' consumers | the channel's provider, over [the neutral protocol](../protocols/README.md) | `Payments.Infrastructure/Provider/ProviderHop.cs`; a channel collected on delivery has no hop (ADR-271) |
 | Carrier ([ADR-275](adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)) | Shipping's worker | the carrier, over [the neutral protocol](../protocols/README.md) | `Shipping.Infrastructure/Carrier/CarrierHop.cs` |
+| Fiscal channel ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)) | Receipts' worker, in its API host | the channel, over [the neutral protocol](../protocols/README.md) | `Receipts.Infrastructure/Fiscal/FiscalHop.cs` |
 | Pricing service, where a deployment names one ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)) | Ordering, on the request of a quote, an order or a cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)), and its worker that ends a reservation ([ADR-352](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)) | the pricing service, over [the neutral protocol](../protocols/README.md) | `Ordering.Infrastructure/Pricing/ExternalPricingHop.cs` |
 | Mail relay | Notifications' worker | the relay | `Notifications.Infrastructure/Mail/MailHop.cs` |
 | SMS provider ([ADR-270](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)) | Notifications' worker | the provider, over [the neutral protocol](../protocols/README.md), and a second to fall back to on the same figures ([ADR-296](adr/ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)) | `Notifications.Infrastructure/Sms/SmsHop.cs` |
@@ -1406,7 +1422,8 @@ its `TrackingWorker` links instead of parenting, because
 it repeats for the shipment's whole life, and the despatch a poll stages
 travels in the poll's trace, one link from the order's. Notifications'
 `SendWorker` runs a notice's send as a child of the trace that stamped it at
-intake. All three read `StagedTrace` and map `StagedTraceColumns` in
+intake, and Receipts' `ReceiptIssuer` asks for a receipt as a child of the trace
+it fell due in. All four read `StagedTrace` and map `StagedTraceColumns` in
 `Common.Infrastructure/Tracing`.
 
 Shipping's two passes start on their ticks, `CarrierPacingOptions`'
@@ -3345,7 +3362,8 @@ what stands beside the goods,
 `Ordering:Fulfilment` the packing step and its claim,
 `Ordering:Amendment` the consent window, `Ordering:Cart` how long an abandoned
 cart of each kind is kept, `Ordering:SharedCart` how long an exchange of one
-may take and `Saga` §9.6's waits, and
+may take and `Saga` §9.6's waits,
+`Fiscal` (Receipts) who sells and how long a receipt is asked for, and
 `Fulfilment` (Shipping) and `Delivery` (Notifications) each hold the give-up age
 of
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md).
@@ -3368,9 +3386,10 @@ reads and §15.4 does not list, in the same columns. A row whose source reads *n
 chart renders it* holds keys that each have a default in code, which §15.3
 excepts from its rule that a key joins a chart
 ([ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)).
-Of those, the `Saga`, `CarrierPacing` and `SendPacing` rows are levers a Compose
-override alone sets, and no chart gains them. The host refuses to start without
-a required one.
+The four required `Fiscal` rows have none, and wait for the chart Receipts does
+not have yet, which is the exception ADR-357 names. Of the others, the `Saga`,
+`CarrierPacing` and `SendPacing` rows are levers a Compose override alone sets,
+and no chart gains them. The host refuses to start without a required one.
 
 | Key | Kind | Source | Required |
 |---|---|---|---|
@@ -3404,6 +3423,10 @@ a required one.
 | `Assistant__*`, but for the two keys §15.4 lists | Config | no chart renders it | — **Web.Bff's assistant release only**; the model, its effort and the limits per customer, per conversation and per host, defaulting in `AssistantOptions` ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md), [ADR-204](adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)) |
 | `Carrier__BaseUrl` | Config | Helm `carrier.baseUrl` → ConfigMap | ✓ — **Shipping only**; the carrier's address, and the host refuses to start without it |
 | `Carrier__ApiKey` | Secret | Helm `carrier.apiKeySecretRef` → External Secrets | ✓ — **Shipping only**; the carrier's credential, and the host refuses to start without it |
+| `Fiscal__BaseUrl` | Config | no chart renders it yet ([#2495](https://github.com/alexander-shamray/blueprint-backend/issues/2495)) | ✓ — **Receipts only**; the fiscal channel's address ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)), and the host refuses to start without it |
+| `Fiscal__ApiKey` | Secret | as the row above | ✓ — **Receipts only**; the channel's credential, and the host refuses to start without it |
+| `Fiscal__SellerName`, `Fiscal__SellerTaxId` | Config | as the row above | ✓ — **Receipts only**; the seller every receipt names, and the host refuses to start without both |
+| `Fiscal__GiveUpAge` | Config | as the row above | — **Receipts only**; how long after the first try a receipt no channel answers for is given up, defaulting in `FiscalOptions`, and the host refuses to start on one outside its bounds |
 | `AddressSource__BaseUrl` | Config | Helm `addressSource.baseUrl` → ConfigMap | ✓ — **Shipping only**; the owner's address for [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s read, and the host refuses to start without it |
 | `Jurisdiction__AddressRetention` | Config | Helm `jurisdiction.addressRetention` → ConfigMap | ✓ — **Shipping only**; ADR-053's statutory window for a delivery address, and the host refuses to start without it |
 | `Jurisdiction__TrackingRetention` | Config | Helm `jurisdiction.trackingRetention` → ConfigMap | ✓ — **Shipping only**; ADR-053's statutory window for a shipment's tracking events, and the host refuses to start without it |

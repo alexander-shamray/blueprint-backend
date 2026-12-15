@@ -1,3 +1,4 @@
+using Common.Infrastructure.Tracing;
 using Microsoft.EntityFrameworkCore;
 using Receipts.Domain.Documents;
 using Receipts.Domain.Orders;
@@ -29,5 +30,28 @@ internal sealed class OrderRecordRepository(ReceiptsDbContext db) : IOrderRecord
         return first;
     }
 
-    public void AddReceipts(IReadOnlyList<Receipt> due) => db.AddRange(due);
+    public void AddReceipts(IReadOnlyList<Receipt> due)
+    {
+        foreach (Receipt receipt in due)
+            StagedTraceColumns.Stamp(db.Add(receipt));
+    }
+
+    public async Task<LeasedReceipt?> GetLeasedAsync(ReceiptId id, DateTimeOffset lease, CancellationToken ct)
+    {
+        Receipt? receipt = await db.Receipts
+            .FromSql(
+                $"""
+                SELECT *
+                FROM receipts.Receipts WITH (UPDLOCK)
+                WHERE ReceiptId = {id.Value}
+                    AND State = 'Pending'
+                    AND LockedUntil = {lease}
+                """)
+            .SingleOrDefaultAsync(ct);
+
+        // The order is read for its event alone and written by nothing here, so it needs no lock.
+        return receipt is null
+            ? null
+            : new LeasedReceipt(await db.Orders.SingleAsync(o => o.Id == receipt.Order, ct), receipt);
+    }
 }

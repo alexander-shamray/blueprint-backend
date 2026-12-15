@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Platform.IntegrationTests.Journey;
 
-/// <summary>An order fulfilled across the services, every notice it owes sent and its receipt due (§12.1).</summary>
+/// <summary>An order fulfilled across the services, every notice it owes sent and its receipt issued (§12.1).</summary>
 /// <remarks>
 /// Run under two deployments' answers that share no value (ADR-053): what differs between the runs is the proof
 /// that no service holds a country, language, zone or currency it was not given.
@@ -75,7 +75,7 @@ public abstract class FulfilmentJourney(JourneyWorld world)
         AssertPaymentWasAskedOnce(order, here);
         AssertCarrierWasGivenTheAddress(order, here);
         await AssertTheCustomerWasToldAsync(order, here, placedAfter, deliveredBefore);
-        await AssertReceiptsAreDueAsync(order, $"Sale:{Money(order.Total)}");
+        await AssertReceiptsWereIssuedAsync(order, $"Sale:{Money(order.Total)}");
     }
 
     [Fact]
@@ -133,33 +133,41 @@ public abstract class FulfilmentJourney(JourneyWorld world)
                 "SELECT COUNT(*) FROM bff.OrderRefunds WHERE OrderId = @p0",
                 order.Id))
             .ShouldBe(2);
-        await AssertReceiptsAreDueAsync(
+        await AssertReceiptsWereIssuedAsync(
             order,
             [$"Sale:{Money(order.Total)}", .. parts.Select(amount => $"Refund:{Money(amount)}")]);
     }
 
     private static string Money(decimal amount) => amount.ToString("F2", CultureInfo.InvariantCulture);
 
-    /// <summary>The receipts the order owes, each waiting, whichever of its events came first (ADR-354).</summary>
-    private async Task AssertReceiptsAreDueAsync(JourneyOrder order, params string[] expected)
+    /// <summary>The receipts the order owes, each issued and announced, whichever of its events came first
+    /// (ADR-354, ADR-357).</summary>
+    private async Task AssertReceiptsWereIssuedAsync(JourneyOrder order, params string[] expected)
     {
-        Task<IReadOnlyList<string>> DueAsync() => world.ColumnAsync(
+        Task<IReadOnlyList<string>> IssuedAsync() => world.ColumnAsync(
             JourneyWorld.Receipts,
             """
             SELECT CONCAT(Kind, ':', CAST(Amount AS decimal(18, 2)))
             FROM receipts.Receipts
             WHERE OrderId = @p0
                 AND Currency = @p1
-                AND State = 'Pending'
+                AND State = 'Issued'
             """,
             order.Id,
             world.Jurisdiction.Currency);
 
         await Convergence.UntilAsync(
-            async () => (await DueAsync()).Count >= expected.Length,
+            async () => (await IssuedAsync()).Count >= expected.Length,
             Deadlines.Notified,
-            "a receipt due for the sale and for each refund");
-        (await DueAsync()).ShouldBe(expected, ignoreOrder: true);
+            "a receipt issued for the sale and for each refund");
+        (await IssuedAsync()).ShouldBe(expected, ignoreOrder: true);
+
+        await Convergence.UntilAsync(
+            () => world.AnyAsync(
+                JourneyWorld.Receipts,
+                "SELECT 1 FROM receipts.OutboxMessages HAVING COUNT(ProcessedAt) = COUNT(*)"),
+            Deadlines.Notified,
+            "Receipts' own account publishing each of them (ADR-036)");
     }
 
     /// <summary>One authorisation, for the order's total in its currency's minor units, naming the customer.</summary>

@@ -28,10 +28,12 @@ is designed and not running, or is off until a deployment turns it on, says so.
   [ADR-271](backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 - **Shipping**, **Notifications** (mail, push and SMS) and **Privacy**
   (erasure across every holder): `src/Services/`, §3.2.
-- **Receipts**: which fiscal receipts an order owes, for its sale and for each
-  refund. It only writes them down: nothing issues one yet
+- **Receipts**: a fiscal receipt for each sale and each refund, issued through a
+  fiscal channel behind a neutral protocol, with a person told of one that
+  cannot be. It has no chart yet, and a customer cannot read theirs
   (`src/Services/Receipts`,
-  [ADR-354](backend-architecture/adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)).
+  [ADR-354](backend-architecture/adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md),
+  [ADR-357](backend-architecture/adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
 - **Web BFF**: the buyer's order view and its live stream, the checkout quote,
   saved addresses and image upload (`src/BFF/Web.Bff`).
 

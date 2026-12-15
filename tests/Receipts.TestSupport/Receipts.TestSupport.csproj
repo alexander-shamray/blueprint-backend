@@ -9,6 +9,8 @@
   <ItemGroup>
     <!-- WebApplicationFactory over the real Program (§12.4). -->
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <!-- The fiscal channel, in process over the mappings Compose mounts (§14.1). -->
+    <PackageReference Include="WireMock.Net" />
   </ItemGroup>
 
   <ItemGroup>

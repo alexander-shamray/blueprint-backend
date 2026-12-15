@@ -123,8 +123,9 @@ same, `Mail__Password`, for Notifications' relay, `Sms__ApiKey` and
 `Sms__Fallback__ApiKey`, for its SMS providers (ADR-270, ADR-296),
 `Fcm__PrivateKey` and `Apns__PrivateKey`, for its push providers,
 `Ordering__Pricing__ApiKey`, for Ordering's pricing service where a deployment
-names one (ADR-348), and `ANTHROPIC_API_KEY`, for the BFF's assistant release's
-model provider (ADR-153)
+names one (ADR-348), `Fiscal__ApiKey`, for Receipts' fiscal channel (ADR-357),
+and `ANTHROPIC_API_KEY`, for the BFF's assistant release's model provider
+(ADR-153)
 ([§15.4](backend-architecture/15-cicd-deployment.md)). The push keys are the
 worker's alone, and never the BFF's. Keycloak holds one of the same kind, the
 telephone sign-in's `sms-api-key` provider option

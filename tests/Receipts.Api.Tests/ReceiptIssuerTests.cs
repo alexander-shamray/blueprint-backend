@@ -1,0 +1,367 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text.Json;
+using Common.Application;
+using Common.Contracts.Receipts.V1;
+using Common.Infrastructure.Outbox;
+using Common.Infrastructure.Tracing;
+using Microsoft.Extensions.DependencyInjection;
+using Receipts.Application.Fiscal;
+using Receipts.Application.Fiscal.RecordReceiptOutcome;
+using Receipts.Application.Orders.RecordOrderPacked;
+using Receipts.Application.Orders.RecordPaymentCaptured;
+using Receipts.Application.Orders.RecordPaymentRefunded;
+using Receipts.Domain.Documents;
+using Receipts.Infrastructure.Fiscal;
+using Receipts.TestSupport;
+using Shouldly;
+using WireMock.RequestBuilders;
+using Xunit;
+using Response = WireMock.ResponseBuilders.Response;
+
+namespace Receipts.Api.Tests;
+
+/// <summary>The issuing worker's passes over the real tables, against the simulator's own answers (ADR-357).</summary>
+[Collection(nameof(IntegrationCollection))]
+public sealed class ReceiptIssuerTests(ServiceFixture fixture) : IAsyncLifetime
+{
+    private readonly Guid _order = Guid.CreateVersion7();
+
+    public async ValueTask InitializeAsync() => await fixture.ResetAsync();
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task A_sale_receipt_that_is_due_is_issued_and_announced()
+    {
+        await PaidAsync();
+        Guid receipt = await SaleAsync();
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        (await ReadAsync(receipt)).ShouldBe($"Issued|fsc-receipt:{receipt}||0");
+        (await fixture.ScalarAsync<int>(
+                """
+                SELECT Value = COUNT(*)
+                FROM receipts.Receipts
+                WHERE ReceiptId = {0}
+                    AND EndedAt IS NOT NULL
+                    AND IssuedAt = '2026-12-01T09:00:00+00:00'
+                    AND VerificationUrl LIKE 'https://%'
+                    AND VerificationCode IS NOT NULL
+                """,
+                receipt))
+            .ShouldBe(1);
+
+        OutboxMessage announced = (await fixture.OutboxAsync()).ShouldHaveSingleItem();
+        announced.Lane.ShouldBe(OutboxLane.Broker);
+        ReceiptIssued issued = Announced<ReceiptIssued>(announced);
+        issued.OrderId.ShouldBe(_order);
+        issued.ReceiptId.ShouldBe(receipt);
+        issued.Kind.ShouldBe(ReceiptKinds.Sale);
+        announced.Payload.ShouldNotContain("fsc-", Case.Insensitive, "the reference stays in this service");
+
+        (await fixture.ProcessOutboxBatchAsync()).ShouldBe(1, "this service's own account may publish it");
+        (await fixture.RunIssuingPassAsync()).ShouldBe(0, "an issued receipt is never asked for again");
+        Keys().ShouldBe([$"receipt:{receipt}"]);
+    }
+
+    [Fact]
+    public async Task A_refused_receipt_ends_with_its_reason_and_is_announced_as_failed()
+    {
+        await PaidAsync("SIM-REFUSED lamp");
+        Guid receipt = await SaleAsync();
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        (await ReadAsync(receipt)).ShouldBe("Refused||unknown-tax-category|0");
+        ReceiptFailed failed = Announced<ReceiptFailed>((await fixture.OutboxAsync()).ShouldHaveSingleItem());
+        failed.OrderId.ShouldBe(_order);
+        failed.ReceiptId.ShouldBe(receipt);
+        failed.Outcome.ShouldBe(ReceiptOutcomes.Refused);
+
+        (await fixture.ProcessOutboxBatchAsync()).ShouldBe(1);
+        await MakeDueAsync(receipt);
+        (await fixture.RunIssuingPassAsync()).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_channel_that_is_down_leaves_the_receipt_waiting_behind_a_backoff()
+    {
+        await PaidAsync("SIM-DOWN lamp");
+        Guid receipt = await SaleAsync();
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(0);
+
+        (await ReadAsync(receipt)).ShouldBe("Pending|||1");
+        (await fixture.ScalarAsync<int>(
+                """
+                SELECT Value = COUNT(*)
+                FROM receipts.Receipts
+                WHERE ReceiptId = {0}
+                    AND LockedUntil IS NULL
+                    AND FirstAskedAt IS NOT NULL
+                    AND NextAttemptAt > SYSDATETIMEOFFSET()
+                """,
+                receipt))
+            .ShouldBe(1);
+        (await fixture.OutboxAsync()).ShouldBeEmpty();
+
+        int asked = fixture.Channel.LogEntries.Count;
+        (await fixture.RunIssuingPassAsync()).ShouldBe(0);
+        fixture.Channel.LogEntries.Count.ShouldBe(asked, "its next try is not due yet");
+    }
+
+    [Fact]
+    public async Task A_receipt_the_operator_has_not_issued_yet_is_asked_for_again_under_its_key()
+    {
+        await PaidAsync("SIM-WAITING lamp");
+        Guid receipt = await SaleAsync();
+        (await fixture.RunIssuingPassAsync()).ShouldBe(0);
+
+        fixture.Channel
+            .Given(Request.Create().WithPath("/v1/receipts").UsingPost())
+            .AtPriority(0)
+            .RespondWith(
+                Response.Create()
+                    .WithStatusCode(201)
+                    .WithHeader("Content-Type", "application/json")
+                    .WithBody("""{"fiscalReference":"late","issuedAt":"2026-12-15T10:00:00Z"}"""));
+        await MakeDueAsync(receipt);
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        (await ReadAsync(receipt)).ShouldBe("Issued|late||1");
+        Keys().ShouldBe([$"receipt:{receipt}", $"receipt:{receipt}"]);
+    }
+
+    [Fact]
+    public async Task A_receipt_nobody_answered_for_is_given_up_at_the_first_failure_past_its_age()
+    {
+        await PaidAsync("SIM-DOWN lamp");
+        Guid receipt = await SaleAsync();
+        (await fixture.RunIssuingPassAsync()).ShouldBe(0);
+        await fixture.ExecuteAsync(
+            """
+            UPDATE receipts.Receipts
+            SET FirstAskedAt = DATEADD(day, -2, SYSDATETIMEOFFSET())
+            WHERE ReceiptId = {0}
+            """,
+            receipt);
+        await MakeDueAsync(receipt);
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(0);
+
+        (await ReadAsync(receipt)).ShouldBe("Abandoned|||1");
+        Announced<ReceiptFailed>((await fixture.OutboxAsync()).ShouldHaveSingleItem())
+            .Outcome.ShouldBe(ReceiptOutcomes.Abandoned);
+    }
+
+    [Fact]
+    public async Task A_receipt_due_for_longer_than_the_age_is_still_asked_for()
+    {
+        // As a worker that was stopped for a week finds it: the age is counted from the first try.
+        await PaidAsync("SIM-DOWN lamp");
+        Guid receipt = await SaleAsync();
+        await fixture.ExecuteAsync(
+            "UPDATE receipts.Receipts SET DueAt = DATEADD(day, -7, SYSDATETIMEOFFSET()) WHERE ReceiptId = {0}",
+            receipt);
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(0);
+
+        (await ReadAsync(receipt)).ShouldBe("Pending|||1");
+    }
+
+    [Fact]
+    public async Task A_refund_receipt_waits_for_its_sales_and_then_names_it()
+    {
+        await PaidAsync();
+        await RefundedAsync(5m);
+        Guid sale = await SaleAsync();
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+        Keys().ShouldBe([$"receipt:{sale}"], "the refund's has nothing to name until the sale's is issued");
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        using JsonDocument body = JsonDocument.Parse(fixture.Channel.LogEntries[^1].RequestMessage!.Body!);
+        body.RootElement.GetProperty("kind").GetString().ShouldBe("refund");
+        body.RootElement.GetProperty("saleReference").GetString().ShouldBe($"fsc-receipt:{sale}");
+        body.RootElement.GetProperty("content").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await CountAsync("Issued")).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_refund_receipt_of_a_sale_that_failed_waits()
+    {
+        await PaidAsync("SIM-REFUSED lamp");
+        await RefundedAsync(90m);
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(0);
+
+        (await CountAsync("Pending")).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_refund_by_amount_the_channel_cannot_issue_fails_and_one_of_the_whole_is_stated_by_line()
+    {
+        await PaidAsync();
+        await RefundedAsync(3.13m);
+        await RefundedAsync(90m);
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(2);
+
+        (await fixture.ScalarAsync<string>(
+                "SELECT Value = RefusalReason FROM receipts.Receipts WHERE OrderId = {0} AND Amount = {1}",
+                _order,
+                3.13m))
+            .ShouldBe("refund-by-amount");
+        (await fixture.ScalarAsync<int>(
+                """
+                SELECT Value = COUNT(*)
+                FROM receipts.Receipts
+                WHERE OrderId = {0}
+                    AND Kind = 'Refund'
+                    AND Amount = 90
+                    AND State = 'Issued'
+                """,
+                _order))
+            .ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task An_answer_that_outlived_its_lease_changes_nothing()
+    {
+        await PaidAsync();
+        ReceiptClaims claims = fixture.Factory.Services.GetRequiredService<ReceiptClaims>();
+        ReceiptWork held = (await claims.ClaimAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        (await claims.ClaimAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty("the row is leased");
+        await fixture.ExecuteAsync(
+            "UPDATE receipts.Receipts SET LockedUntil = DATEADD(second, 1, LockedUntil) WHERE ReceiptId = {0}",
+            held.ReceiptId);
+
+        Result recorded = await SendAsync(new RecordReceiptOutcomeCommand(
+            new ReceiptId(held.ReceiptId),
+            held.LockedUntil,
+            new FiscalAnswer.Refused("closed")));
+        await claims.BackOffAsync(held, TestContext.Current.CancellationToken);
+
+        recorded.Error.ShouldBe(ReceiptErrors.NotLeased);
+        (await ReadAsync(held.ReceiptId)).ShouldBe("Pending|||0");
+        (await fixture.OutboxAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_receipt_is_asked_for_and_announced_in_the_trace_that_made_it_due()
+    {
+        ConcurrentQueue<Activity> stopped = new();
+        using ActivityListener listener = new()
+        {
+            ShouldListenTo = source => source.Name is "Request" or StagedTrace.ClaimSourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = stopped.Enqueue
+        };
+        ActivitySource.AddActivityListener(listener);
+        using ActivitySource requests = new("Request");
+        ActivityTraceId paying;
+        using (Activity request = requests.StartActivity("request").ShouldNotBeNull())
+        {
+            paying = request.TraceId;
+            await PaidAsync();
+        }
+
+        Guid receipt = await SaleAsync();
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        // By the receipt, since the listener hears every claimed pass in the process.
+        Activity pass = stopped.Single(a => Equals(a.GetTagItem("receipts.receipt.id"), receipt));
+        pass.TraceId.ShouldBe(paying);
+        pass.ParentSpanId.ShouldNotBe(default, "the pass is restored as a child, not started as a root");
+        (await fixture.OutboxAsync()).ShouldHaveSingleItem()
+            .TraceParent.ShouldNotBeNull()
+            .ShouldContain(paying.ToHexString());
+    }
+
+    [Fact]
+    public async Task Two_passes_at_once_ask_for_each_receipt_once()
+    {
+        for (int i = 0; i < ReceiptClaims.BatchSize * 2; i++)
+            await PaidAsync(order: Guid.CreateVersion7());
+
+        int[] answered = await Task.WhenAll(fixture.RunIssuingPassAsync(), fixture.RunIssuingPassAsync());
+
+        // READPAST may hand one pass fewer rows than it could take, and never hands two the same one.
+        Keys().ShouldNotBeEmpty();
+        answered.Sum().ShouldBe(Keys().Length);
+        Keys().Distinct().Count().ShouldBe(Keys().Length);
+    }
+
+    private string[] Keys() =>
+        [.. fixture.Channel.LogEntries.Select(e => e.RequestMessage!.Headers!["Idempotency-Key"].Single())];
+
+    private T Announced<T>(OutboxMessage row)
+    {
+        fixture.MessageTypes.Resolve(row.MessageType).ShouldBe(typeof(T));
+        return JsonSerializer.Deserialize<T>(row.Payload, fixture.OutboxJson.Options)!;
+    }
+
+    private Task<string> ReadAsync(Guid receipt) =>
+        fixture.ScalarAsync<string>(
+            """
+            SELECT Value = CONCAT(State, '|', FiscalReference, '|', RefusalReason, '|', Attempts)
+            FROM receipts.Receipts
+            WHERE ReceiptId = {0}
+            """,
+            receipt);
+
+    private Task<int> CountAsync(string state) =>
+        fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM receipts.Receipts WHERE OrderId = {0} AND State = {1}",
+            _order,
+            state);
+
+    private Task<Guid> SaleAsync() =>
+        fixture.ScalarAsync<Guid>(
+            "SELECT Value = ReceiptId FROM receipts.Receipts WHERE OrderId = {0} AND Kind = 'Sale'",
+            _order);
+
+    private Task MakeDueAsync(Guid receipt) =>
+        fixture.ExecuteAsync(
+            "UPDATE receipts.Receipts SET NextAttemptAt = SYSDATETIMEOFFSET() WHERE ReceiptId = {0}",
+            receipt);
+
+    private async Task PaidAsync(string product = "Apples", Guid? order = null)
+    {
+        Guid id = order ?? _order;
+        (await SendAsync(new RecordOrderPackedCommand(id, FiscalSamples.Content(product), FiscalSamples.At)))
+            .IsSuccess.ShouldBeTrue();
+        (await SendAsync(new RecordPaymentCapturedCommand(
+                id,
+                FiscalSamples.Payment,
+                90m,
+                "EUR",
+                FiscalSamples.At)))
+            .IsSuccess.ShouldBeTrue();
+    }
+
+    private async Task RefundedAsync(decimal amount) =>
+        (await SendAsync(new RecordPaymentRefundedCommand(
+                _order,
+                Guid.CreateVersion7(),
+                FiscalSamples.Payment,
+                amount,
+                "EUR",
+                FiscalSamples.At)))
+            .IsSuccess.ShouldBeTrue();
+
+    private async Task<Result> SendAsync(ICommand<Result> command)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+
+        return await scope.ServiceProvider
+            .GetRequiredService<IDispatcher>()
+            .SendAsync(command, TestContext.Current.CancellationToken);
+    }
+}

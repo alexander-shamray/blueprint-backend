@@ -56,6 +56,8 @@ services:
     extends: { file: services/receipts.yml, service: receipts-migrator }
     depends_on:
       sql: { condition: service_healthy }
+  receipt-simulator:
+    extends: { file: services/receipts.yml, service: receipt-simulator }
 
   # Every host HostTable names, each on the port composite.json gives it. A key
   # under no host's name serves them all; one two hosts value differently is
@@ -202,6 +204,10 @@ services:
       # Receipts, as services/receipts.yml gives it (ADR-036).
       Hosts__receipts-api__ConnectionStrings__Receipts: "${RECEIPTS_CONNECTION:-Server=sql;Database=Receipts;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
       Hosts__receipts-api__ConnectionStrings__RabbitMq: "amqp://receipts-svc:local-dev-receipts@rabbitmq:5672"
+      Hosts__receipts-api__Fiscal__BaseUrl: "http://receipt-simulator/"
+      Hosts__receipts-api__Fiscal__ApiKey: "local-dev-fiscal"
+      Hosts__receipts-api__Fiscal__SellerName: "Example Shop"
+      Hosts__receipts-api__Fiscal__SellerTaxId: "000000000"
       # The gateway, which is the edge here as it is in the default form (§10.1).
       Hosts__gateway__Ingress__Enabled: "false"
       Hosts__gateway__Cors__Enabled: "true"
@@ -248,3 +254,4 @@ services:
       image-edge: { condition: service_healthy }
       inventory-migrator: { condition: service_completed_successfully }
       receipts-migrator: { condition: service_completed_successfully }
+      receipt-simulator: { condition: service_started }

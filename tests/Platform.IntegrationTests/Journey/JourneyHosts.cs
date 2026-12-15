@@ -12,6 +12,7 @@ using OrderingAuth = Ordering.TestSupport.TestAuthHandler;
 using Payments.Application.Provider;
 using Payments.TestSupport;
 using Privacy.TestSupport;
+using Receipts.TestSupport;
 using Shipping.Infrastructure.Addresses;
 using Shipping.Infrastructure.Fulfilment;
 using Shipping.Infrastructure.Tracking;
@@ -167,6 +168,17 @@ internal sealed class JourneyPrivacyFactory(
     string coordination,
     OutboxGate gate)
     : PrivacyApiFactory(sql, broker, cache, coordination)
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureServices(services => services.RunsOutboxBehind(gate));
+    }
+}
+
+/// <summary>Receipts with its issuing worker and its outbox on their timers.</summary>
+internal sealed class JourneyReceiptsFactory(string sql, string broker, string fiscalChannel, OutboxGate gate)
+    : ReceiptsApiFactory(sql, broker, fiscalChannel, issues: true)
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

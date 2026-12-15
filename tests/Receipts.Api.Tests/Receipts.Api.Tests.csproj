@@ -22,6 +22,10 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <!-- The in-memory harness; core, not MassTransit.RabbitMQ, since the harness swaps the transport out. -->
     <PackageReference Include="MassTransit" />
+    <!-- The fiscal channel's answers a mapping does not script, and its request log. -->
+    <PackageReference Include="WireMock.Net" />
+    <!-- The receipt protocol's document, read as a channel's author reads it. -->
+    <PackageReference Include="Microsoft.OpenApi.YamlReader" />
   </ItemGroup>
 
   <ItemGroup>

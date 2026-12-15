@@ -1,5 +1,8 @@
 using Common.Application;
+using Common.Contracts.Receipts.V1;
 using Common.Domain;
+using Receipts.Domain.Documents;
+using Receipts.Domain.Documents.Events;
 
 namespace Receipts.Application.Integration;
 
@@ -9,8 +12,12 @@ namespace Receipts.Application.Integration;
 /// </summary>
 internal sealed class ReceiptsIntegrationEventMapper : IIntegrationEventMapper
 {
-    // Empty until this service publishes a contract: translation is opt-in (§9.3).
-    private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = [];
+    // §3.2's Publishes column.
+    private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = new()
+    {
+        [typeof(ReceiptIssuedDomainEvent)] = e => ToContract((ReceiptIssuedDomainEvent)e),
+        [typeof(ReceiptFailedDomainEvent)] = e => ToContract((ReceiptFailedDomainEvent)e)
+    };
 
     public IReadOnlyList<object> Map(IReadOnlyList<IDomainEvent> domainEvents)
     {
@@ -26,4 +33,37 @@ internal sealed class ReceiptsIntegrationEventMapper : IIntegrationEventMapper
 
         return mapped;
     }
+
+    private static ReceiptIssued ToContract(ReceiptIssuedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        ReceiptId = e.ReceiptId.Value,
+        Kind = Kind(e.Kind)
+    };
+
+    private static ReceiptFailed ToContract(ReceiptFailedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        ReceiptId = e.ReceiptId.Value,
+        Kind = Kind(e.Kind),
+        Outcome = e.Outcome switch
+        {
+            ReceiptState.Refused => ReceiptOutcomes.Refused,
+            ReceiptState.Abandoned => ReceiptOutcomes.Abandoned,
+            _ => throw new InvalidOperationException($"{e.Outcome} is no failure.")
+        }
+    };
+
+    private static string Kind(ReceiptKind kind) => kind switch
+    {
+        ReceiptKind.Sale => ReceiptKinds.Sale,
+        ReceiptKind.Refund => ReceiptKinds.Refund,
+        _ => throw new InvalidOperationException($"{kind} has no name on the contract.")
+    };
 }
