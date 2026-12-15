@@ -52,6 +52,7 @@
     <ProjectReference Include="..\Shipping.TestSupport\Shipping.TestSupport.csproj" />
     <ProjectReference Include="..\Notifications.TestSupport\Notifications.TestSupport.csproj" />
     <ProjectReference Include="..\Privacy.TestSupport\Privacy.TestSupport.csproj" />
+    <ProjectReference Include="..\Receipts.TestSupport\Receipts.TestSupport.csproj" />
   </ItemGroup>
 
   <ItemGroup>
