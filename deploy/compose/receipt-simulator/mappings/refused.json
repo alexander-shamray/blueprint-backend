@@ -1,0 +1,31 @@
+{
+  "Guid": "6f2d8c50-0001-4000-8000-000000000001",
+  "Title": "SIM-REFUSED is goods the operator issues no receipt for",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/receipts"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"name\"\\s*:\\s*\"SIM-REFUSED"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 422,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"reason\":\"unknown-tax-category\"}"
+  }
+}

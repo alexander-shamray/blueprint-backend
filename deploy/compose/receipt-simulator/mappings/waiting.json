@@ -1,0 +1,27 @@
+{
+  "Guid": "6f2d8c50-0004-4000-8000-000000000004",
+  "Title": "SIM-WAITING is taken, and the operator never issues it",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/receipts"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"name\"\\s*:\\s*\"SIM-WAITING"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 202
+  }
+}

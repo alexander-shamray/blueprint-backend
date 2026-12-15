@@ -1,0 +1,27 @@
+{
+  "Guid": "6f2d8c50-0002-4000-8000-000000000002",
+  "Title": "SIM-DOWN is a channel that is down",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/receipts"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"name\"\\s*:\\s*\"SIM-DOWN"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 503
+  }
+}
