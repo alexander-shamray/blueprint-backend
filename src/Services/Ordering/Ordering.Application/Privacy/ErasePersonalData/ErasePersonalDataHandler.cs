@@ -22,6 +22,7 @@ public sealed class ErasePersonalDataHandler(
         int count = await store.AnonymiseOrdersAsync(command.SubjectId, command.RequestId, ct) +
             await store.AnonymiseSummariesAsync(command.SubjectId, command.RequestId, ct) +
             await store.DeleteCartAsync(command.SubjectId, ct) +
+            await store.DeleteSharedCartsAsync(command.SubjectId, ct) +
             await store.DeleteRegularPurchasesAsync(command.SubjectId, command.RequestId, ct);
         DateTimeOffset now = clock.GetUtcNow();
 

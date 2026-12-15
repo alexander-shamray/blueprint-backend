@@ -130,6 +130,29 @@ public static class OrderErrors
     public static readonly Error VisitorCartNotFound =
         Error.NotFound("cart.not_found", "No cart has that token. Open another.");
 
+    public static readonly Error CartEmpty =
+        Error.Rule("cart.empty", "There is nothing in the cart to share.");
+
+    /// <summary>Asked before a copy takes the place of what its customer gathered themselves (ADR-355).</summary>
+    public static readonly Error CartNotEmpty =
+        Error.Rule("cart.not_empty", "The cart has products in it. Say whether the copy may replace them.");
+
+    public static readonly Error CartNotACopy =
+        Error.Rule("cart.not_a_copy", "The cart is no copy of a shared one, so nobody is waiting for it.");
+
+    /// <summary>For a token that never named one and for one whose cart is gone alike (ADR-355).</summary>
+    public static readonly Error SharedCartNotFound =
+        Error.NotFound("shared_cart.not_found", "No shared cart has that link.");
+
+    public static readonly Error SharedCartExpired =
+        Error.NotFound("shared_cart.expired", "The link has expired. Ask for another.");
+
+    public static readonly Error SharedCartOwn =
+        Error.Rule("shared_cart.own", "You shared this cart yourself, so there is no copy to take.");
+
+    public static readonly Error ReturnedCartNotFound =
+        Error.NotFound("returned_cart.not_found", "No returned cart has that id.");
+
     /// <summary>Says each line the request and the cart differ in, as the cart now has it (ADR-349).</summary>
     public static Error CartChanged(long version, IReadOnlyList<PlaceOrderItem> ordered, IReadOnlyList<CartLine> held)
     {

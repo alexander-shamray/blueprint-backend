@@ -5,9 +5,9 @@ namespace Ordering.Application.Carts.GetCart;
 
 /// <summary>Everything a client shows of a cart, which every change answers with (ADR-349).</summary>
 /// <param name="Version">What <c>PlaceOrder</c> takes back; zero where there is no cart.</param>
-/// <param name="Currency">Null where there is no cart.</param>
 /// <param name="Quote">What the available lines would cost as an order; null where no line is available.</param>
 /// <param name="Problem">Why <paramref name="Quote"/> is less than the whole price of the available lines.</param>
+/// <param name="IsCopy">True for a copy of a shared cart, which may be returned to its sender (ADR-355).</param>
 public sealed record CartView(
     long Version,
     string? Currency,
@@ -15,7 +15,8 @@ public sealed record CartView(
     IReadOnlyList<string> Codes,
     CartDestination? Destination,
     OrderQuote? Quote,
-    CartProblem? Problem)
+    CartProblem? Problem,
+    bool IsCopy = false)
 {
     internal static CartView None { get; } = new(0, null, [], [], null, null, null);
 }

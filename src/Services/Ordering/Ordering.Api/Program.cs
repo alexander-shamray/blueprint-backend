@@ -72,6 +72,7 @@ public partial class Program
         app.MapRegularPurchaseEndpoints();   // ADR-353
         app.MapCartEndpoints();           // ADR-349
         app.MapVisitorCartEndpoints();    // ADR-350, anonymous: the caller's proof is the cart's token
+        app.MapSharedCartEndpoints();     // ADR-355, the link's read anonymous
         app.MapPackingEndpoints();        // ADR-330, behind orders:fulfil
 
         // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class, and

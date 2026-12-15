@@ -19,6 +19,10 @@ public interface IOrderPersonalDataStore
     /// (ADR-349).</summary>
     Task<int> DeleteCartAsync(Guid subjectId, CancellationToken ct);
 
+    /// <summary>Deletes the links the subject made to their cart, and every returned copy they sent or were sent
+    /// (ADR-355).</summary>
+    Task<int> DeleteSharedCartsAsync(Guid subjectId, CancellationToken ct);
+
     /// <summary>Deletes what the subject buys regularly, and their choice to have it switched off unless they made it
     /// under the request (ADR-353).</summary>
     Task<int> DeleteRegularPurchasesAsync(Guid subjectId, Guid requestId, CancellationToken ct);

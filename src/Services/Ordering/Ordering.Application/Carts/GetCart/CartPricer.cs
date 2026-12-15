@@ -34,7 +34,15 @@ public sealed class CartPricer(IProductPriceReader prices, OrderPricer pricer, T
             ? await PriceAsync(cart, pricer.Goods(available, cart.Currency, priceList), customer, ct)
             : (null, null);
 
-        return new CartView(cart.Version, cart.Currency, lines, cart.Codes, cart.Destination, quote, problem);
+        return new CartView(
+            cart.Version,
+            cart.Currency,
+            lines,
+            cart.Codes,
+            cart.Destination,
+            quote,
+            problem,
+            cart.IsCopy);
     }
 
     private static CartLineView View(CartLine line, PricedProduct? product) =>

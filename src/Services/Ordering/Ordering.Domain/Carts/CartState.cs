@@ -56,7 +56,7 @@ public abstract class CartState
         Become(Normalised(currency), Lines, [.. codes.Distinct()], destination, now);
 
     /// <summary>Keeps the row, so the next cart's versions go on from this one's.</summary>
-    public void Empty(DateTimeOffset now) => Become(Currency, [], [], null, now);
+    public virtual void Empty(DateTimeOffset now) => Become(Currency, [], [], null, now);
 
     public bool Holds(ProductId product) => Lines.Any(l => l.Product == product);
 
@@ -69,10 +69,12 @@ public abstract class CartState
         IReadOnlyList<CartLine> lines,
         IReadOnlyList<string> codes,
         CartDestination? destination,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        bool alsoChanged = false)
     {
         // A cart just opened is at zero, the version of no cart, so its first change counts whatever it sets.
         if (Version > 0
+            && !alsoChanged
             && currency == Currency
             && lines.SequenceEqual(Lines)
             && codes.SequenceEqual(Codes)

@@ -18,7 +18,8 @@ internal sealed class SqlCartReader(IDbConnectionFactory connections) : ICartRea
             Codes,
             PostalCode = DestinationPostalCode,
             City = DestinationCity,
-            Country = DestinationCountry
+            Country = DestinationCountry,
+            IsCopy = CONVERT(bit, IIF(SharedCartToken IS NULL, 0, 1))
         FROM ordering.Carts
         WHERE CustomerId = @Key;
         """;
@@ -32,7 +33,8 @@ internal sealed class SqlCartReader(IDbConnectionFactory connections) : ICartRea
             Codes,
             PostalCode = DestinationPostalCode,
             City = DestinationCity,
-            Country = DestinationCountry
+            Country = DestinationCountry,
+            IsCopy = CONVERT(bit, 0)
         FROM ordering.VisitorCarts
         WHERE TokenHash = @Key;
         """;
@@ -59,7 +61,8 @@ internal sealed class SqlCartReader(IDbConnectionFactory connections) : ICartRea
                 CartJson.ReadCodes(row.Codes),
                 row is { PostalCode: { } postalCode, City: { } city, Country: { } country }
                     ? new CartDestination(postalCode, city, country)
-                    : null);
+                    : null,
+                row.IsCopy);
     }
 
     private sealed record CartRow(
@@ -69,5 +72,6 @@ internal sealed class SqlCartReader(IDbConnectionFactory connections) : ICartRea
         string Codes,
         string? PostalCode,
         string? City,
-        string? Country);
+        string? Country,
+        bool IsCopy);
 }

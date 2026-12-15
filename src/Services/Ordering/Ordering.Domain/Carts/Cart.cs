@@ -7,6 +7,10 @@ public sealed class Cart : CartState
 {
     public CustomerId CustomerId { get; private set; }
 
+    /// <summary>The shared cart its lines were taken from, until it is emptied; null for a cart of their own
+    /// (ADR-355).</summary>
+    public SharedCartKey? CopyOf { get; private set; }
+
     private Cart()
     {
     }
@@ -17,6 +21,22 @@ public sealed class Cart : CartState
         cart.Begin(currency, now);
 
         return cart;
+    }
+
+    /// <summary>Takes a shared cart's lines in place of its own, and keeps all else its price turns on
+    /// (ADR-355).</summary>
+    public void Adopt(SharedCart shared, DateTimeOffset now)
+    {
+        bool remarked = CopyOf != shared.Key;
+        CopyOf = shared.Key;
+        Become(Currency, shared.Lines, Codes, Destination, now, alsoChanged: remarked);
+    }
+
+    public override void Empty(DateTimeOffset now)
+    {
+        bool unmarked = CopyOf is not null;
+        CopyOf = null;
+        Become(Currency, [], [], null, now, alsoChanged: unmarked);
     }
 
     /// <summary>Takes in what its customer gathered before they signed in, and says what found no room.</summary>

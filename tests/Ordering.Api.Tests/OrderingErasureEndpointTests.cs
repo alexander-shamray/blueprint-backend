@@ -139,6 +139,43 @@ public sealed class OrderingErasureEndpointTests(ServiceFixture fixture) : IAsyn
     }
 
     [Fact]
+    public async Task What_the_subject_shared_or_returned_is_deleted_and_counted_and_a_bystanders_is_kept()
+    {
+        Guid request = Guid.CreateVersion7();
+        Guid third = Guid.CreateVersion7();
+        foreach (Guid sender in new[] { Subject, Bystander })
+        {
+            await fixture.ExecuteAsync(
+                """
+                INSERT INTO ordering.SharedCarts (SharedCartToken, Sender, Currency, Lines, ExpiresAt)
+                VALUES (CRYPT_GEN_RANDOM(32), {0}, 'EUR', N'[]', SYSDATETIMEOFFSET());
+                """,
+                sender);
+        }
+
+        foreach ((Guid sender, Guid recipient) in new[] { (Subject, third), (third, Subject), (Bystander, third) })
+        {
+            await fixture.ExecuteAsync(
+                """
+                INSERT INTO ordering.ReturnedCarts
+                    (Id, SharedCartToken, Sender, Recipient, CopyChangedAt, Currency, Differences, ReturnedAt)
+                VALUES
+                    (NEWID(), CRYPT_GEN_RANDOM(32), {0}, {1}, SYSDATETIMEOFFSET(), 'EUR', N'[]', SYSDATETIMEOFFSET());
+                """,
+                sender,
+                recipient);
+        }
+
+        await PublishRequestAsync(request);
+
+        (await fixture.ScalarAsync<Guid>("SELECT Value = Sender FROM ordering.SharedCarts")).ShouldBe(Bystander);
+        (await fixture.ScalarAsync<Guid>("SELECT Value = Sender FROM ordering.ReturnedCarts")).ShouldBe(Bystander);
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = Count FROM ordering.PersonalDataErasures WHERE RequestId = {0}",
+            request)).ShouldBe(3);
+    }
+
+    [Fact]
     public async Task The_audit_row_holds_a_count_and_a_hash_and_never_the_subject()
     {
         Guid request = Guid.CreateVersion7();

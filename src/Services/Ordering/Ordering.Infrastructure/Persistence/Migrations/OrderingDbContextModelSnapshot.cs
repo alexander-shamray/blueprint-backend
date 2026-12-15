@@ -371,6 +371,12 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<byte[]>("CopyOf")
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .HasColumnName("SharedCartToken")
+                        .IsFixedLength();
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasMaxLength(3)
@@ -389,6 +395,86 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.HasIndex("ChangedAt");
 
                     b.ToTable("Carts", "ordering");
+                });
+
+            modelBuilder.Entity("Ordering.Domain.Carts.ReturnedCart", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CopyChangedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("Differences")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("Recipient")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ReturnedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid>("Sender")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Shared")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .HasColumnName("SharedCartToken")
+                        .IsFixedLength();
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Recipient");
+
+                    b.HasIndex("ReturnedAt");
+
+                    b.HasIndex("Sender", "ReturnedAt");
+
+                    b.HasIndex("Shared", "Recipient")
+                        .IsUnique();
+
+                    b.ToTable("ReturnedCarts", "ordering");
+                });
+
+            modelBuilder.Entity("Ordering.Domain.Carts.SharedCart", b =>
+                {
+                    b.Property<byte[]>("Key")
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .HasColumnName("SharedCartToken")
+                        .IsFixedLength();
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("Sender")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Key");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("Sender");
+
+                    b.ToTable("SharedCarts", "ordering");
                 });
 
             modelBuilder.Entity("Ordering.Domain.Carts.VisitorCart", b =>
