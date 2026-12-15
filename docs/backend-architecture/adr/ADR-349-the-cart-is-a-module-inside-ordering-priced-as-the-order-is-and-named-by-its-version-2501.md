@@ -100,6 +100,10 @@ design](../../superpowers/specs/2026-12-14-server-cart-design.md) says how.
 an anonymous visitor has a cart too, in a table of its own, and it is merged
 into the customer's at sign-in.
 
+**Amended by [ADR-355](ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)**:
+a cart may be a copy of one another customer shared, and says so until it is
+emptied. It is still its own customer's alone.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

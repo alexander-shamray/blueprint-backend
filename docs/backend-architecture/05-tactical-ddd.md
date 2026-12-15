@@ -888,6 +888,8 @@ domain's carts have. An order changes the customer's in its own transaction
 ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)),
 and a merge changes that one and deletes the visitor's in another
 ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)).
+So have the snapshot a customer shares and the copy that comes back
+([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)).
 
 ## 5.7 Anti-patterns
 
