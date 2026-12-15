@@ -24,7 +24,7 @@ using PricingRegistration = Ordering.Infrastructure.Pricing.DependencyInjection;
 namespace Ordering.Application.Tests;
 
 /// <summary>The adapter over a real HTTP server loading the simulator's own mappings (§12.7, ADR-347).</summary>
-public sealed class HttpPricingStepTests : IClassFixture<HttpPricingStepTests.WarmServer>, IDisposable
+public sealed class HttpPricingStepTests : IDisposable
 {
     private const string Key = "not-a-real-key";
 
@@ -252,8 +252,7 @@ public sealed class HttpPricingStepTests : IClassFixture<HttpPricingStepTests.Wa
 
         await SettleAsync(order, call);
 
-        // The last, since a loaded machine may have had the client ask more than once.
-        WireMock.IRequestMessage sent = _server.LogEntries[^1].RequestMessage!;
+        WireMock.IRequestMessage sent = _server.LogEntries.ShouldHaveSingleItem().RequestMessage!;
         $"{sent.Method} {sent.Path}".ShouldBe($"POST /v1/reservations/{order}/{call}");
         sent.Headers!["Authorization"].Single().ShouldBe($"Bearer {Key}");
         sent.Body.ShouldBeNullOrEmpty();
@@ -528,12 +527,15 @@ public sealed class HttpPricingStepTests : IClassFixture<HttpPricingStepTests.Wa
     /// <remarks>The generators, as <c>Timeout</c> is range-checked (§9.7); the client's own is the third.</remarks>
     private static ServiceCollection Patient(ServiceCollection services)
     {
-        services.PostConfigure<HttpStandardResilienceOptions>(ExternalPricingHop.ResilienceOptionsName, options =>
+        foreach (string client in (string[])[ExternalPricingHop.ClientName, ExternalPricingHop.SettlementClientName])
         {
-            options.AttemptTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
-            options.TotalRequestTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
-        });
-        services.AddHttpClient(ExternalPricingHop.ClientName, http => http.Timeout = Timeout.InfiniteTimeSpan);
+            services.PostConfigure<HttpStandardResilienceOptions>($"{client}-standard", options =>
+            {
+                options.AttemptTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+                options.TotalRequestTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+            });
+            services.AddHttpClient(client, http => http.Timeout = Timeout.InfiniteTimeSpan);
+        }
 
         return services;
     }
@@ -553,24 +555,6 @@ public sealed class HttpPricingStepTests : IClassFixture<HttpPricingStepTests.Wa
         services.AddSingleton<IPricingStep, BuiltInPricing>();
         services.AddPricingStep(configuration, new HostNamed(environment));
         return services;
-    }
-
-    /// <summary>The process's first answer from a WireMock server, which can outlast the budget the tests below call
-    /// with.</summary>
-    public sealed class WarmServer : IAsyncLifetime
-    {
-        public async ValueTask InitializeAsync()
-        {
-            using WireMockServer server =
-                WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
-            server.ReadStaticMappings(PricingSimulator.Mappings());
-            using HttpClient client = new();
-
-            using HttpResponseMessage answer =
-                await client.PostAsync($"{server.Urls[0]}/v1/quotes", new StringContent("{\"codes\":[]}"));
-        }
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     /// <summary>The table's place, which a suite over SQL Server tests.</summary>
