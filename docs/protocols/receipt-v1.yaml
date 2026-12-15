@@ -131,7 +131,9 @@ components:
         dueAt:
           type: string
           format: date-time
-          description: When the goods were packed and paid for, or the refund was made, whichever event came last.
+          description: >-
+            When the caller recorded the receipt as due, by its own clock. That is after the goods were packed and
+            paid for, or the refund was made, and later than either by whatever its own reading of them was late.
         seller: { $ref: "#/components/schemas/Seller" }
         currency:
           type: string
