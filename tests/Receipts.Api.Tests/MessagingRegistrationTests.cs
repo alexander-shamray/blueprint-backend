@@ -1,3 +1,7 @@
+using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
+using Common.Contracts.Payments.V1;
+using Common.Infrastructure.Messaging;
 using Receipts.Infrastructure.Messaging;
 using MassTransit;
 using MassTransit.Testing;
@@ -102,7 +106,27 @@ public class MessagingRegistrationTests
             "MassTransit starts the bus from a hosted service; without it the registration is inert");
     }
 
+    [Fact]
+    public void Every_event_in_the_consumes_column_is_registered()
+    {
+        ServiceCollection services = new();
 
+        services.AddMassTransitMessaging(Configuration());
+
+        Type[] consumers =
+        [
+            typeof(IntegrationEventConsumer<OrderPacked>),
+            typeof(IntegrationEventConsumer<OrderCancelled>),
+            typeof(IntegrationEventConsumer<PaymentCaptured>),
+            typeof(IntegrationEventConsumer<PaymentRefunded>)
+        ];
+        foreach (Type consumer in consumers)
+        {
+            services.ShouldContain(
+                d => d.ImplementationType == consumer || d.ServiceType == consumer,
+                $"{consumer.Name} is in §3.2's Consumes column and has no AddConsumer");
+        }
+    }
 
     [Fact]
     public void The_consumer_assertion_can_actually_see_a_consumer()
