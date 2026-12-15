@@ -255,12 +255,6 @@ deploy/compose/docker-compose.composite.yml | credential-assignment | d2e5507bb6
 deploy/compose/services/receipts.yml | connection-string-password | 8a11e54d9d5b | Section 14.1's local database default, nested inside this service's two connection defaults.
 deploy/compose/services/receipts.yml | credential-assignment | 0c2ca77c1372 | Receipts's local connection default, in-cluster hostname.
 deploy/compose/services/receipts.yml | credential-assignment | e63fe763c64a | Section 14.1's broker default for Receipts, the per-service account that replaced guest.
-deploy/compose/services/receipts.yml | connection-string-password | 2280254f2e7d | Section 14.1's local Redis default for Receipts's own ACL user, on both instances.
-deploy/compose/services/receipts.yml | credential-assignment | 96846acb8d1b | Receipts's local Redis cache default, under its own ACL user.
-deploy/compose/services/receipts.yml | credential-assignment | 0e2fb3867f1a | Receipts's local Redis coordination default, the same ACL user.
 deploy/compose/rabbitmq/definitions.json | credential-assignment | 2f80a5d00748 | The Receipts service account's password hash, Section 14.1's local default.
 deploy/compose/docker-compose.composite.yml | credential-assignment | 0c2ca77c1372 | Receipts's local connection default, in-cluster hostname. Restated from receipts.yml.
 deploy/compose/docker-compose.composite.yml | credential-assignment | e63fe763c64a | Section 14.1's broker default for Receipts, the per-service account that replaced guest. Restated from receipts.yml.
-deploy/compose/docker-compose.composite.yml | connection-string-password | 2280254f2e7d | Section 14.1's local Redis default for Receipts's own ACL user, on both instances. Restated from receipts.yml.
-deploy/compose/docker-compose.composite.yml | credential-assignment | 96846acb8d1b | Receipts's local Redis cache default, under its own ACL user. Restated from receipts.yml.
-deploy/compose/docker-compose.composite.yml | credential-assignment | 0e2fb3867f1a | Receipts's local Redis coordination default, the same ACL user. Restated from receipts.yml.
