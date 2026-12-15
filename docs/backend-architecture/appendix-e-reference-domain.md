@@ -3386,7 +3386,7 @@ reads and §15.4 does not list, in the same columns. A row whose source reads *n
 chart renders it* holds keys that each have a default in code, which §15.3
 excepts from its rule that a key joins a chart
 ([ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)).
-The four required `Fiscal` rows have none, and wait for the chart Receipts does
+The four required `Fiscal` keys have none, and wait for the chart Receipts does
 not have yet, which is the exception ADR-357 names. Of the others, the `Saga`,
 `CarrierPacing` and `SendPacing` rows are levers a Compose override alone sets,
 and no chart gains them. The host refuses to start without a required one.
