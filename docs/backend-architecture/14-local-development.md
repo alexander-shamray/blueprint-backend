@@ -25,6 +25,8 @@ include:
   - services/payments.yml
   - services/shipping.yml
   - services/notifications.yml
+  - services/privacy.yml
+  - services/receipts.yml
 ```
 
 **`include` is what raises the floor, and it is the one Compose prerequisite

@@ -360,6 +360,7 @@ decision looks wrong.
 | **ADR-351** | [The assistant proposes a cart and the host prices it, and only the customer's own request changes one (#2509), amending ADR-149, ADR-151 and ADR-208](adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md) |
 | **ADR-352** | [A pricing service holds what an order consumes from its placing until it is confirmed or cancelled (#2494), amending ADR-347 and ADR-348](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md) |
 | **ADR-353** | [Ordering derives what a customer buys regularly from their own orders, and they may switch it off (#2510), amending ADR-137](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md) |
+| **ADR-354** | [Receipts is a service of its own, and a sale receipt is due once a packed order's total is taken (#2495), amending ADR-271](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md) |
 
 ---
 
