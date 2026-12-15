@@ -67,4 +67,7 @@ public static class ReviewReasons
 
     /// <summary>A refund of a payment was refused for good, so money owed a customer is not back (ADR-258).</summary>
     public const string RefundFailed = "refund_failed";
+
+    /// <summary>A fiscal receipt the order owes was refused or never answered for (ADR-357).</summary>
+    public const string ReceiptFailed = "receipt_failed";
 }

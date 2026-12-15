@@ -1,0 +1,19 @@
+{
+  "Common.Contracts.Receipts.V1.ReceiptFailed": {
+    "CorrelationId": "required System.Guid",
+    "Kind": "required System.String",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "Outcome": "required System.String",
+    "ReceiptId": "required System.Guid"
+  },
+  "Common.Contracts.Receipts.V1.ReceiptIssued": {
+    "CorrelationId": "required System.Guid",
+    "Kind": "required System.String",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "ReceiptId": "required System.Guid"
+  }
+}
