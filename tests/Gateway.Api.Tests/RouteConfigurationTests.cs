@@ -22,7 +22,15 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["catalog"] = ["/v1/catalog/products"],
-            ["ordering"] = ["/v1/orders", "/v1/cart", "/v1/visitor-cart", "/v1/packing/orders", "/v1/packing/products"],
+            ["ordering"] =
+            [
+                "/v1/orders",
+                "/v1/cart",
+                "/v1/visitor-cart",
+                "/v1/shared-cart",
+                "/v1/packing/orders",
+                "/v1/packing/products"
+            ],
             ["inventory"] = ["/v1/inventory"],
             ["payments"] = ["/v1/payments"],
             ["privacy"] = ["/v1/privacy/erasure-requests"],
@@ -117,6 +125,7 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
             .ShouldBe(
                 [
                     "catalog-public GET anonymous",
+                    "ordering-shared-cart GET anonymous",
                     "ordering-visitor-cart GET,PUT,DELETE anonymous",
                     "ordering-visitor-cart-open POST visitor-cart"
                 ],
