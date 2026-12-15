@@ -41,3 +41,7 @@ services:
     profiles: [ "excluded" ]
   privacy-api:
     profiles: [ "excluded" ]
+  receipts-migrator:
+    profiles: [ "excluded" ]
+  receipts-api:
+    profiles: [ "excluded" ]

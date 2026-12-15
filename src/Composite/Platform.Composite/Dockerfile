@@ -42,6 +42,10 @@ COPY src/Services/Privacy/Privacy.Domain/Privacy.Domain.csproj src/Services/Priv
 COPY src/Services/Privacy/Privacy.Application/Privacy.Application.csproj src/Services/Privacy/Privacy.Application/
 COPY src/Services/Privacy/Privacy.Infrastructure/Privacy.Infrastructure.csproj src/Services/Privacy/Privacy.Infrastructure/
 COPY src/Services/Privacy/Privacy.Api/Privacy.Api.csproj src/Services/Privacy/Privacy.Api/
+COPY src/Services/Receipts/Receipts.Domain/Receipts.Domain.csproj src/Services/Receipts/Receipts.Domain/
+COPY src/Services/Receipts/Receipts.Application/Receipts.Application.csproj src/Services/Receipts/Receipts.Application/
+COPY src/Services/Receipts/Receipts.Infrastructure/Receipts.Infrastructure.csproj src/Services/Receipts/Receipts.Infrastructure/
+COPY src/Services/Receipts/Receipts.Api/Receipts.Api.csproj src/Services/Receipts/Receipts.Api/
 COPY src/Services/Shipping/Shipping.Domain/Shipping.Domain.csproj src/Services/Shipping/Shipping.Domain/
 COPY src/Services/Shipping/Shipping.Application/Shipping.Application.csproj src/Services/Shipping/Shipping.Application/
 COPY src/Services/Shipping/Shipping.Infrastructure/Shipping.Infrastructure.csproj src/Services/Shipping/Shipping.Infrastructure/
@@ -74,5 +78,5 @@ COPY --from=build /app/publish .
 
 USER $APP_UID
 # The ports composite.json gives the hosts §14.1's units publish.
-EXPOSE 5000 5101 5102 5103 5104 5105 5200
+EXPOSE 5000 5101 5102 5103 5104 5105 5110 5200
 ENTRYPOINT ["dotnet", "Platform.Composite.dll"]
