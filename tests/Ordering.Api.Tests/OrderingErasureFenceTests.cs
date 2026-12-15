@@ -7,11 +7,14 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Ordering.Application.Carts.Sharing;
+using Ordering.Application.Carts.Sharing.ReturnSharedCart;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.PlaceOrder;
 using Ordering.Application.Orders.Pricing;
 using Ordering.Application.Privacy;
 using Ordering.Application.Privacy.ErasePersonalData;
+using Ordering.Domain.Carts;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Domain.Orders.Events;
@@ -24,7 +27,7 @@ using Xunit;
 
 namespace Ordering.Api.Tests;
 
-/// <summary>An erasure misses nothing a placement or its projection writes while it runs (ADR-137).</summary>
+/// <summary>An erasure misses nothing a placement, its projection or a return writes meanwhile (ADR-137).</summary>
 /// <remarks>
 /// Each side runs in its own <see cref="EfUnitOfWork"/> with a pause on one insert, so the other starts while the first
 /// holds its lock.
@@ -151,6 +154,56 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
     }
 
     [Fact]
+    public async Task An_erasure_waits_for_a_copy_being_returned_to_its_subject_and_then_deletes_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ProductId product = ProductId.New();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        CustomerId recipient = new(Guid.CreateVersion7());
+        Cart cart = Cart.Open(new CustomerId(Subject), "EUR", now);
+        cart.Set(product, 1m, "EUR", now);
+        SharedCart shared = SharedCart.Of(cart, SharedCartToken.Mint(), now.AddDays(1));
+        Cart copy = Cart.Open(recipient, "EUR", now);
+        copy.Adopt(shared, now);
+        copy.Set(product, 2m, "EUR", now);
+        await InUnitAsync(
+            pause: null,
+            (db, _) =>
+            {
+                db.AddRange(shared, copy);
+                return Task.FromResult(true);
+            },
+            ct);
+        using PauseBefore pause = new("INSERT INTO [ordering].[ReturnedCarts]");
+
+        Task<Result<int>> returned = InUnitAsync(
+            pause,
+            (db, token) => new ReturnSharedCartHandler(
+                    new CartRepository(db),
+                    new SharedCartRepository(db),
+                    new ReturnedCartRepository(db),
+                    new PersonalDataErasureRepository(db),
+                    new Caller(recipient.Value),
+                    TimeProvider.System)
+                .HandleAsync(new ReturnSharedCartCommand(), token),
+            ct);
+        (await pause.Reached.Task.WaitAsync(Deadline, ct))
+            .ShouldBeTrue("the recipient holds their own lock, which the subject's erasure does not ask for");
+
+        Task<Result<int>> erasure = EraseAsync(Guid.CreateVersion7(), pause: null, ct);
+
+        await Should.ThrowAsync<TimeoutException>(() => erasure.WaitAsync(Wait, ct));
+
+        pause.Release.SetResult();
+        (await returned.WaitAsync(Deadline, ct)).IsSuccess.ShouldBeTrue();
+        (await erasure.WaitAsync(Deadline, ct)).Value.ShouldBe(2, "the link, and what came back by it");
+        (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM ordering.ReturnedCarts")).ShouldBe(0);
+        (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM ordering.Carts")).ShouldBe(
+            1,
+            "the recipient's copy is their own");
+    }
+
+    [Fact]
     public async Task A_lock_held_past_the_wait_is_a_typed_fault_and_not_the_engines()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -202,7 +255,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
         OrderPricer pricer = new(
             new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),
             step,
-            new Caller(),
+            new Caller(Subject),
             new TaxOptions(),
             new PricingOptions());
 
@@ -216,7 +269,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
                         step,
                         new PersonalDataErasureRepository(db),
                         new CartRepository(db),
-                        new Caller(),
+                        new Caller(Subject),
                         TimeProvider.System)
                     .HandleAsync(command, token),
                 ct),
@@ -271,15 +324,15 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
         return product;
     }
 
-    private sealed class Caller : ICurrentUser
+    private sealed class Caller(Guid subject) : ICurrentUser
     {
         public bool IsAuthenticated => true;
 
-        public Guid Id => Subject;
+        public Guid Id => subject;
 
         public bool TryGetId(out Guid id)
         {
-            id = Subject;
+            id = subject;
             return true;
         }
 

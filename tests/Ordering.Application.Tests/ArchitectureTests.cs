@@ -19,7 +19,8 @@ public class ArchitectureTests
     {
         // §4.2's second row as an allow-list; System.Collections.Immutable is emitted with no source naming it.
         // System.Diagnostics.DiagnosticSource carries OrderMetrics' Meter and instruments (§13.3).
-        // System.Security.Cryptography mints a visitor's token and hashes it (ADR-350).
+        // System.Security.Cryptography mints a visitor's token and hashes it (ADR-350), and System.Memory says
+        // whether a share link's decodes (ADR-355).
         string[] allowed =
         [
             "Common.Application",
@@ -37,6 +38,7 @@ public class ArchitectureTests
             "System.Diagnostics.DiagnosticSource",
             "System.Linq",
             "System.Linq.Expressions",
+            "System.Memory",
             "System.Runtime",
             "System.Security.Cryptography"
         ];

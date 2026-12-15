@@ -32,6 +32,7 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
         Names(RequestExampleRule.Bodied(Endpoints)).ShouldBe(
             [
                 "AddRunningOut",
+                "AdoptSharedCart",
                 "AmendOrder",
                 "CancelOrder",
                 "OpenVisitorCart",
@@ -41,7 +42,8 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
                 "SetCartTerms",
                 "SetRegularPurchaseSettings",
                 "SetVisitorCartLine",
-                "SetVisitorCartTerms"
+                "SetVisitorCartTerms",
+                "SettleReturnedDifference"
             ]);
     }
 

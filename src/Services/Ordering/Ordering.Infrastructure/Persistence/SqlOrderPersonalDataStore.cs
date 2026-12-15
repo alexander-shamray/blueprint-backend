@@ -42,6 +42,19 @@ internal sealed class SqlOrderPersonalDataStore(OrderingDbContext db) : IOrderPe
 
     private const string DeleteCartSql = "DELETE FROM ordering.Carts WHERE CustomerId = @SubjectId;";
 
+    // The links first: a copy on its way back holds its link's row until it commits, so the second statement finds it.
+    private const string DeleteSharedCartsSql =
+        """
+        DELETE FROM ordering.SharedCarts
+        WHERE Sender = @SubjectId;
+
+        DELETE FROM ordering.ReturnedCarts
+        WHERE Sender = @SubjectId;
+
+        DELETE FROM ordering.ReturnedCarts
+        WHERE Recipient = @SubjectId;
+        """;
+
     // The profile whenever it was derived, since it is derived again from the orders that are spared. The choice to
     // have none stands where it was made under the request, or a reissue would switch it back on (ADR-353).
     private const string DeleteRegularPurchasesSql =
@@ -62,6 +75,9 @@ internal sealed class SqlOrderPersonalDataStore(OrderingDbContext db) : IOrderPe
 
     public Task<int> DeleteCartAsync(Guid subjectId, CancellationToken ct) =>
         ExecuteAsync(DeleteCartSql, subjectId, null, ct);
+
+    public Task<int> DeleteSharedCartsAsync(Guid subjectId, CancellationToken ct) =>
+        ExecuteAsync(DeleteSharedCartsSql, subjectId, null, ct);
 
     public Task<int> DeleteRegularPurchasesAsync(Guid subjectId, Guid requestId, CancellationToken ct) =>
         ExecuteAsync(DeleteRegularPurchasesSql, subjectId, requestId, ct);

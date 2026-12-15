@@ -39,6 +39,7 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
             [
                 "AcceptProposal",
                 "AddRunningOut",
+                "AdoptSharedCart",
                 "AmendOrder",
                 "CancelOrder",
                 "ClaimOrder",
@@ -53,11 +54,14 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "ReleaseOrder",
                 "RemoveCartLine",
                 "RemoveVisitorCartLine",
+                "ReturnSharedCart",
                 "SetCartLine",
                 "SetCartTerms",
                 "SetRegularPurchaseSettings",
                 "SetVisitorCartLine",
                 "SetVisitorCartTerms",
+                "SettleReturnedDifference",
+                "ShareCart",
                 "WithdrawProposal",
                 "gRPC - /ordering.delivery.v1.DeliveryAddresses/Get"
             ]);
