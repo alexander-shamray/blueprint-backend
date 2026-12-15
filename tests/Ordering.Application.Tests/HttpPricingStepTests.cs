@@ -218,6 +218,10 @@ public sealed class HttpPricingStepTests : IClassFixture<HttpPricingStepTests.Wa
 
         second.Error.Code.ShouldBe("order.code_refused");
         second.Error.Description.ShouldContain("already-used");
+
+        Result<PricingAnswer> third = await ReserveAsync(OrderId.New(), Request(codes: "SIM-ONCE"));
+        third.IsFailure.ShouldBeTrue("a refusal does not give the code back");
+        third.Error.Code.ShouldBe("order.code_refused");
     }
 
     [Fact]
