@@ -19,6 +19,7 @@ public sealed class ReturnedCart
     /// <remarks>Not its version, which starts again where the cart was deleted as abandoned (ADR-355).</remarks>
     public DateTimeOffset CopyChangedAt { get; private set; }
 
+    /// <summary>What the sender shared in, for a cart opened to apply a difference to.</summary>
     public string Currency { get; private set; } = null!;
 
     /// <summary>What the sender has neither applied nor ignored yet.</summary>
@@ -58,7 +59,7 @@ public sealed class ReturnedCart
     private void Take(SharedCart shared, Cart copy, DateTimeOffset now)
     {
         CopyChangedAt = copy.ChangedAt;
-        Currency = copy.Currency;
+        Currency = shared.Currency;
         Differences = CartDifference.Between(shared.Lines, copy.Lines);
         ReturnedAt = now;
     }
