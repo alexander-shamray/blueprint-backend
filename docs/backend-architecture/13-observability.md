@@ -1398,7 +1398,7 @@ guard above rather than left as prose. The **gateway** owns no database
 a written decision. Every other host fails to start: each service owns a
 schema, including one with no public API, which still ships a migrator and
 registers a SQL check (§4.1, [§3.2](03-bounded-contexts.md); the reference
-domain's two are in [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)), and so does the BFF, whose projection is a
+domain's are in [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)), and so does the BFF, whose projection is a
 schema of its own
 ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)).
 The BFF's readiness set is its own SQL and the bus, `sql` and
@@ -1876,7 +1876,7 @@ what `IDispatcher` handles; a health probe is mapped by `MapHealthChecks`
 (§13.5) and never enters the pipeline. A canary before cutover, a replica behind
 a rate limiter, or a service whose traffic has simply stopped all publish
 nothing — and **a service with no public API at all** (§3.2; the reference
-domain's two are in [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) builds it only when a message, a
+domain's are in [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) builds it only when a message, a
 worker's pass or an internal call dispatches its first command or query.
 
 `OrderMetrics` is the second worked example, and a different failure. Its call

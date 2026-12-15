@@ -321,7 +321,7 @@ which the API translates to `409 Conflict` — `ConcurrencyExceptionHandler` in
 version it disagreed about: both are storage details, and what the client
 needs from this status is only that its copy was stale.
 
-In the reference domain Inventory is the exception
+In the reference domain Inventory's stock is the exception
 ([E.3.2](appendix-e-reference-domain.md#e32-7-persistence)).
 Stock reservation is genuinely contended — the same SKU may be reserved by many
 concurrent orders — and optimistic retry loops degrade badly under that load.
