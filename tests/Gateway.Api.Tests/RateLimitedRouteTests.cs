@@ -95,22 +95,22 @@ public sealed class RateLimitedRouteTests(StubDestination stub) : IClassFixture<
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        // No queue and next to no refill, which trickles in as requests are spent, so a shared bucket refuses
-        // subject-b at once and no clock tells the two apart (§10.3).
+        // No queue and a token a minute, so subject-a is spent until it is refused, however long that takes, and a
+        // shared bucket refuses subject-b next (§10.3).
         using StubbedGatewayFactory stubbed = new(stub.Address);
         using WebApplicationFactory<Program> factory = stubbed.WithWebHostBuilder(builder => builder
             .UseSetting(Budget(nameof(GatewayRateLimitOptions.AuthenticatedQueueLimit)), "0")
             .UseSetting(Budget(nameof(GatewayRateLimitOptions.AuthenticatedTokensPerPeriod)), "1"));
         using HttpClient client = factory.CreateClient();
 
-        for (int i = 0; i < TokenLimit; i++)
-        {
-            HttpResponseMessage spent = await Get(client, "subject-a", ct);
+        int answered = 0;
+        HttpStatusCode spent;
+        while ((spent = (await Get(client, "subject-a", ct)).StatusCode) == HttpStatusCode.NoContent
+               && answered <= 2 * TokenLimit)
+            answered++;
 
-            spent.StatusCode.ShouldBe(
-                HttpStatusCode.NoContent,
-                $"request {i + 1} of {TokenLimit} is inside subject-a's bucket");
-        }
+        spent.ShouldBe(HttpStatusCode.TooManyRequests, "subject-a is refused once its bucket is spent");
+        answered.ShouldBeGreaterThanOrEqualTo(TokenLimit, "subject-a's bucket holds the platform's limit");
 
         HttpResponseMessage other = await Get(client, "subject-b", ct);
 
