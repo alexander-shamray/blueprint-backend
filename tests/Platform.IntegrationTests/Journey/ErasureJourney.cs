@@ -70,9 +70,13 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
 
         string[] needles = [order.Customer.ToString("D"), order.Customer.ToString("N")];
 
-        // A ninth database fails here until someone has decided what the choreography owes it.
+        // A new database fails here until someone has decided what the choreography owes it. Receipts' is owed
+        // nothing: it keeps no customer id (ADR-354), and the scan below is what holds it to that.
         (await world.DatabasesAsync()).ShouldBe(
-            ["Bff", "Catalog", "Inventory", "Notifications", "Ordering", "Payments", "Privacy", "Shipping"]);
+            [
+                "Bff", "Catalog", "Inventory", "Notifications", "Ordering", "Payments", "Privacy", "Receipts",
+                "Shipping"
+            ]);
 
         IReadOnlySet<string> before = await world.HoldingAsync(needles);
         HoldersOfACustomer.Except(before).ShouldBeEmpty("the scan must find a customer where one is held");

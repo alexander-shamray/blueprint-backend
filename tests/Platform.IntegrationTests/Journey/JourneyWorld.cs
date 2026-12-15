@@ -24,6 +24,8 @@ using PrivacyFixture = Privacy.TestSupport.ServiceFixture;
 using OrderingFixture = Ordering.TestSupport.ServiceFixture;
 using PaymentsFixture = Payments.TestSupport.ServiceFixture;
 using PaymentsMappings = Payments.TestSupport.SimulatorMappings;
+using ReceiptsFixture = Receipts.TestSupport.ServiceFixture;
+using ReceiptsHostFactory = Receipts.TestSupport.ReceiptsApiFactory;
 using Response = WireMock.ResponseBuilders.Response;
 using ShippingFixture = Shipping.TestSupport.ServiceFixture;
 using ShippingMappings = Shipping.TestSupport.SimulatorMappings;
@@ -39,7 +41,7 @@ public sealed record JourneyOrder(Guid Id, Guid Customer, Guid Product, int Quan
     public static string MailboxOf(Guid customer) => $"customer-{customer:N}@example.test";
 }
 
-/// <summary>Eight hosts over one SQL Server, one broker and one Redis pair, each under its own account
+/// <summary>Every host over one SQL Server, one broker and one Redis pair, each under its own account
 /// (§12.1).</summary>
 /// <remarks>Nothing is widened for the harness, so a publish or bind the shipped grant refuses fails here (ADR-036).
 /// Ordering's address read is Ordering's own service. Every order is new to its scenario, so nothing is
@@ -58,6 +60,9 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
     /// <summary>The erasure choreography's tracker and its last holder (§11.7), which the fulfilment path does not
     /// need.</summary>
     public const string Privacy = "Privacy";
+
+    /// <summary>What an order owes a receipt for (ADR-354), which publishes nothing and so has no gate.</summary>
+    public const string Receipts = "Receipts";
 
     public const string Bff = "Bff";
 
@@ -115,6 +120,8 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
 
     internal JourneyPrivacyFactory PrivacyHost { get; private set; } = null!;
 
+    internal ReceiptsHostFactory ReceiptsHost { get; private set; } = null!;
+
     internal JourneyBffFactory BffHost { get; private set; } = null!;
 
     /// <summary>One service's outbox, which a scenario holds to park an order where it needs it.</summary>
@@ -163,6 +170,7 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
             Migrated(ShippingFixture.RunMigratorAsync(Connection(Shipping)), Shipping),
             Migrated(NotificationsFixture.RunMigratorAsync(Connection(Notifications)), Notifications),
             Migrated(PrivacyFixture.RunMigratorAsync(Connection(Privacy)), Privacy),
+            Migrated(ReceiptsFixture.RunMigratorAsync(Connection(Receipts)), Receipts),
             Migrated(JourneyBffFactory.RunMigratorAsync(Connection(Bff)), Bff));
 
         string cache = _cache.GetConnectionString();
@@ -212,12 +220,14 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
             cache,
             coordination,
             _gates[Privacy]);
+        ReceiptsHost = new ReceiptsHostFactory(Connection(Receipts), Account("receipts"));
         BffHost = new JourneyBffFactory(Connection(Bff), Account("bff"));
 
         // Every host is up, and so every queue bound, before the first order is placed: a publish to an exchange
         // nothing is bound to yet is dropped by the broker, not held.
         _ = (CatalogHost.Services, OrderingHost.Services, InventoryHost.Services, PaymentsHost.Services);
-        _ = (ShippingHost.Services, NotificationsHost.Services, PrivacyHost.Services, BffHost.Services);
+        _ = (ShippingHost.Services, NotificationsHost.Services, PrivacyHost.Services, ReceiptsHost.Services);
+        _ = BffHost.Services;
     }
 
     public async ValueTask DisposeAsync()
@@ -226,8 +236,8 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
 
         foreach (IDisposable? host in new IDisposable?[]
         {
-            BffHost, PrivacyHost, NotificationsHost, ShippingHost, PaymentsHost, InventoryHost, OrderingHost,
-            CatalogHost
+            BffHost, ReceiptsHost, PrivacyHost, NotificationsHost, ShippingHost, PaymentsHost, InventoryHost,
+            OrderingHost, CatalogHost
         })
         {
             host?.Dispose();
