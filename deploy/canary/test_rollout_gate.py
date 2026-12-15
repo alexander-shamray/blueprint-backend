@@ -374,7 +374,7 @@ class EmptyUntilTests(unittest.TestCase):
     SUBJECT_KIND = "31f75fd85396497e0bc64ebcfb8a92b0b3de0220"
     LINE_TAX = "7b0d19954b854535e013fe026169d3ee1ac4bbe9"
     DELIVERY_CHARGE = "d76fdcf2d547a225648ae6bf19f0305e3f3dd9c1"
-    PRICING_SERVICE = "77b00dd878936e451adbfcfaf1909178c82597f3"
+    PRICING_SERVICE = "1a61d9661dec9259812553bb89835c26a7e0a96e"
 
     @property
     def workloads(self) -> dict:

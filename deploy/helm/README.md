@@ -199,7 +199,8 @@ ordering:
     service:
       # ADR-347's pricing service, a connector serving the neutral protocol,
       # where a deployment has one; its key is ordering-pricing. The rollout
-      # holds it empty while either track predates it (ADR-348).
+      # holds it empty while either track predates its reservations (ADR-348,
+      # ADR-352).
       baseUrl: https://pricing.staging.example.com/
 payments:
   paymentProvider:
