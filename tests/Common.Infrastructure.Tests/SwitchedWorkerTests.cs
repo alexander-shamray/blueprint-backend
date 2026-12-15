@@ -44,7 +44,7 @@ public class SwitchedWorkerTests
     private static RetentionPurgeService Worker(ServiceProvider provider) =>
         provider.GetRequiredService<RetentionPurgeService>();
 
-    /// <summary>Waits until the control has made <see cref="Several"/> statements, or <see cref="Patience"/> ends.</summary>
+    /// <summary>Until the control has made <see cref="Several"/> statements, or <see cref="Patience"/> ends.</summary>
     private static async Task UntilSeveral(List<string> control)
     {
         long started = Stopwatch.GetTimestamp();
