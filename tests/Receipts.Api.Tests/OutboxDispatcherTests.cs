@@ -169,8 +169,6 @@ public sealed class OutboxDispatcherTests(ServiceFixture fixture) : IAsyncLifeti
         }
     }
 
-    // The Broker-lane tests return with this service's first contract and OutboxRows.Broker (§9.1).
-
     [Fact]
     public async Task A_processed_row_is_never_claimed_again()
     {

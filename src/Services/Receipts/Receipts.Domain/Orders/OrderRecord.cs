@@ -1,5 +1,6 @@
 using Common.Domain;
 using Receipts.Domain.Documents;
+using Receipts.Domain.Documents.Events;
 
 namespace Receipts.Domain.Orders;
 
@@ -77,6 +78,43 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
         return TakeDue(now);
     }
 
+    /// <summary>The fiscal channel issued one of this order's receipts (ADR-357).</summary>
+    public void Issue(Receipt receipt, FiscalRecord record, DateTimeOffset now)
+    {
+        receipt.Issue(record, now);
+        Raise(new ReceiptIssuedDomainEvent(Id, receipt.Id, receipt.Kind, now));
+    }
+
+    /// <summary>The fiscal channel will not issue one as it is (ADR-357).</summary>
+    public void Refuse(Receipt receipt, string reason, DateTimeOffset now)
+    {
+        receipt.Refuse(reason, now);
+        Raise(new ReceiptFailedDomainEvent(Id, receipt.Id, receipt.Kind, receipt.State, now));
+    }
+
+    /// <summary>The fiscal channel was asked for one for as long as this service asks (ADR-357).</summary>
+    public void Abandon(Receipt receipt, DateTimeOffset now)
+    {
+        receipt.Abandon(now);
+        Raise(new ReceiptFailedDomainEvent(Id, receipt.Id, receipt.Kind, receipt.State, now));
+    }
+
+    /// <summary>What a receipt states: every line that was packed and every charge, or null for a refund of less than
+    /// the sale, whose lines no event names (ADR-357).</summary>
+    public PackedContent? StatedOn(Receipt receipt) =>
+        receipt.Kind is ReceiptKind.Sale || (receipt.Amount == Total && receipt.Currency == Currency)
+            ? new PackedContent(
+                Currency!,
+                Total!.Value,
+                Subtotal,
+                DiscountTotal,
+                ChargesTotal,
+                TaxTotal,
+                PricesIncludeTax,
+                [.. _lines.Where(l => l.Quantity > 0m)],
+                Charges)
+            : null;
+
     private List<Receipt> TakeDue(DateTimeOffset now)
     {
         List<Receipt> due = [];
@@ -87,7 +125,7 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
                 return due;
 
             SaleDueAt = now;
-            due.Add(Receipt.ForSale(Id, Total!.Value, Currency!, now));
+            due.Add(Receipt.ForSale(Id, Total!.Value, Currency!, Kept(netted), now));
 
             if (netted)
             {
@@ -123,6 +161,21 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
 
         netted = taken - Outstanding().Sum(r => r.Amount) == Total;
         return netted;
+    }
+
+    /// <summary>What each payment took for the sale, less what a refund inside it gave back.</summary>
+    private List<ReceiptPayment> Kept(bool netted)
+    {
+        List<Refund> inside = netted ? Outstanding() : [];
+
+        return
+        [
+            .. _captures
+                .Select(c => new ReceiptPayment(
+                    c.Reference,
+                    c.Amount - inside.Where(r => r.Reference == c.Reference).Sum(r => r.Amount)))
+                .Where(p => p.Amount > 0m)
+        ];
     }
 
     /// <summary>The refunds no receipt has counted, of captured money alone: a released hold took none.</summary>

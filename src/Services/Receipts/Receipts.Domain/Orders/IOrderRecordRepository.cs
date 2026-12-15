@@ -12,4 +12,8 @@ public interface IOrderRecordRepository
 
     /// <summary>Keeps the receipts the record has just made due, in its own unit of work.</summary>
     void AddReceipts(IReadOnlyList<Receipt> due);
+
+    /// <summary>A pending receipt still held under <paramref name="lease"/>, locked to the end of the unit of work,
+    /// or null where it has ended or a later pass took it.</summary>
+    Task<LeasedReceipt?> GetLeasedAsync(ReceiptId id, DateTimeOffset lease, CancellationToken ct);
 }

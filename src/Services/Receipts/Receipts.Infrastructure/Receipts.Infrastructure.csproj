@@ -10,6 +10,11 @@
     <!-- The bus (§9); no RabbitMQ health-check package, because AddMassTransit registers its own. -->
     <PackageReference Include="MassTransit.RabbitMQ" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <!-- The issuing worker's claim (ADR-357). -->
+    <PackageReference Include="Dapper" />
+    <!-- The fiscal channel's typed client (§3.1's anti-corruption layer). -->
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>
@@ -19,6 +24,12 @@
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure\Common.Infrastructure.csproj" />
     <!-- The events §3.2 has this service consume, and MessageTypeSource's Broker half (§9.4). -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Contracts\Common.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Named here rather than widening a type no production caller uses. -->
+    <InternalsVisibleTo Include="Receipts.Api.Tests" />
+    <InternalsVisibleTo Include="Receipts.TestSupport" />
   </ItemGroup>
 
 </Project>

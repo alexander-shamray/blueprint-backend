@@ -40,6 +40,8 @@ using Mailpit = Notifications.TestSupport.Mailpit;
 using NotificationsFixture = Notifications.TestSupport.ServiceFixture;
 using NotificationsWorkerFactory = Notifications.TestSupport.NotificationsWorkerFactory;
 using PaymentsMappings = Payments.TestSupport.SimulatorMappings;
+using ReceiptsApiFactory = Receipts.TestSupport.ReceiptsApiFactory;
+using ReceiptsMappings = Receipts.TestSupport.SimulatorMappings;
 using ShippingMappings = Shipping.TestSupport.SimulatorMappings;
 using ShippingWorkerFactory = Shipping.TestSupport.ShippingWorkerFactory;
 using TestAuthHandler = Catalog.TestSupport.TestAuthHandler;
@@ -95,6 +97,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     private Task<int>? _run;
     private WireMockServer? _provider;
     private WireMockServer? _carrier;
+
+    private WireMockServer? _fiscalChannel;
     private WireMockServer? _contacts;
 
     /// <summary>The relay every notice leaves by.</summary>
@@ -152,6 +156,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         _provider = Simulator(PaymentsMappings.Directory());
         _carrier = Simulator(ShippingMappings.Directory());
+        _fiscalChannel = Simulator(ReceiptsMappings.Directory());
         _contacts = WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
 
         // The shipped §7.4 jobs, one a database, as the Compose file runs them before the one service.
@@ -193,6 +198,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         _shutdown.Dispose();
         _provider?.Stop();
         _carrier?.Stop();
+        _fiscalChannel?.Stop();
         _contacts?.Stop();
 
         await Relay.DisposeAsync();
@@ -558,6 +564,11 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         yield return (shipping, "Jurisdiction:AddressRetention", ShippingWorkerFactory.InventedAddressRetention);
         yield return (shipping, "Jurisdiction:TrackingRetention", ShippingWorkerFactory.InventedTrackingRetention);
         yield return ("shipping-worker", "Fulfilment:GiveUpAge", ShippingWorkerFactory.InventedGiveUpAge);
+
+        yield return ("receipts-api", "Fiscal:BaseUrl", _fiscalChannel!.Urls[0] + "/");
+        yield return ("receipts-api", "Fiscal:ApiKey", ReceiptsApiFactory.LocalFiscalKey);
+        yield return ("receipts-api", "Fiscal:SellerName", ReceiptsApiFactory.SellerName);
+        yield return ("receipts-api", "Fiscal:SellerTaxId", ReceiptsApiFactory.SellerTaxId);
 
         string[] responders = ["ordering", "payments", "shipping", "notifications", "bff"];
         for (int i = 0; i < responders.Length; i++)

@@ -1,4 +1,6 @@
+using Common.Domain;
 using Receipts.Domain.Documents;
+using Receipts.Domain.Documents.Events;
 using Receipts.Domain.Orders;
 using Shouldly;
 using Xunit;
@@ -203,6 +205,131 @@ public class OrderRecordTests
         _order.PricesIncludeTax.ShouldBe(content.PricesIncludeTax);
         _order.Lines.ShouldBe(content.Lines);
         _order.Charges.ShouldBe(content.Charges);
+    }
+
+    [Fact]
+    public void A_sale_receipt_names_what_each_payment_paid_of_it()
+    {
+        Capture(90m);
+        Capture(20m, Supplement);
+        Refund(10m);
+
+        Receipt sale = Pack(100m).ShouldHaveSingleItem();
+
+        sale.Payments.ShouldBe(
+            [new ReceiptPayment(Payment, 80m), new ReceiptPayment(Supplement, 20m)],
+            "a refund inside the sale comes off the payment it returned");
+    }
+
+    [Fact]
+    public void A_payment_given_back_whole_inside_the_sale_is_not_on_its_receipt()
+    {
+        Capture(90m);
+        Capture(20m, Supplement);
+        Refund(20m, reference: Supplement);
+
+        Pack(90m).ShouldHaveSingleItem().Payments.ShouldBe([new ReceiptPayment(Payment, 90m)]);
+    }
+
+    [Fact]
+    public void A_refund_receipt_names_the_payment_it_returned()
+    {
+        Pack(90m);
+        Capture(90m);
+
+        Refund(5m).ShouldHaveSingleItem().Payments.ShouldBe([new ReceiptPayment(Payment, 5m)]);
+    }
+
+    [Theory]
+    [InlineData(90, true)]
+    [InlineData(5, false)]
+    public void A_refund_states_the_lines_only_where_it_returns_the_whole(int amount, bool stated)
+    {
+        Pack(90m);
+        Receipt sale = Capture(90m).ShouldHaveSingleItem();
+        Receipt refund = Refund(amount).ShouldHaveSingleItem();
+
+        _order.StatedOn(sale).ShouldNotBeNull().Total.ShouldBe(90m);
+        (_order.StatedOn(refund) is not null).ShouldBe(stated);
+    }
+
+    [Fact]
+    public void A_line_of_which_nothing_was_packed_is_on_no_receipt()
+    {
+        PackedContent content = Content(90m);
+        PackedLine missing = content.Lines[0] with { LineId = Guid.CreateVersion7(), Quantity = 0m };
+        _order.Pack(content with { Lines = [.. content.Lines, missing] }, At, At);
+
+        Receipt sale = Capture(90m).ShouldHaveSingleItem();
+
+        _order.StatedOn(sale)!.Lines.ShouldBe(content.Lines);
+        _order.StatedOn(sale)!.Charges.ShouldBe(content.Charges);
+    }
+
+    [Fact]
+    public void An_issued_receipt_keeps_what_the_channel_called_it_and_is_announced()
+    {
+        Receipt sale = Sale();
+        FiscalRecord record = new("fsc-1", At.AddMinutes(1), "https://fiscal.example.test/1", "code");
+
+        _order.Issue(sale, record, At.AddMinutes(2));
+
+        sale.State.ShouldBe(ReceiptState.Issued);
+        sale.FiscalReference.ShouldBe("fsc-1");
+        sale.IssuedAt.ShouldBe(At.AddMinutes(1));
+        sale.VerificationUrl.ShouldBe("https://fiscal.example.test/1");
+        sale.VerificationCode.ShouldBe("code");
+        sale.EndedAt.ShouldBe(At.AddMinutes(2));
+        _order.DomainEvents.ShouldBe(
+            [new ReceiptIssuedDomainEvent(_order.Id, sale.Id, ReceiptKind.Sale, At.AddMinutes(2))]);
+    }
+
+    [Fact]
+    public void A_refused_receipt_keeps_the_reason_and_is_announced_as_failed()
+    {
+        Receipt sale = Sale();
+
+        _order.Refuse(sale, "unknown-tax-category", At);
+
+        sale.State.ShouldBe(ReceiptState.Refused);
+        sale.RefusalReason.ShouldBe("unknown-tax-category");
+        sale.EndedAt.ShouldBe(At);
+        sale.FiscalReference.ShouldBeNull();
+        _order.DomainEvents.ShouldBe(
+            [new ReceiptFailedDomainEvent(_order.Id, sale.Id, ReceiptKind.Sale, ReceiptState.Refused, At)]);
+    }
+
+    [Fact]
+    public void An_abandoned_receipt_is_announced_as_failed()
+    {
+        Receipt sale = Sale();
+
+        _order.Abandon(sale, At);
+
+        sale.State.ShouldBe(ReceiptState.Abandoned);
+        sale.RefusalReason.ShouldBeNull();
+        _order.DomainEvents.ShouldBe(
+            [new ReceiptFailedDomainEvent(_order.Id, sale.Id, ReceiptKind.Sale, ReceiptState.Abandoned, At)]);
+    }
+
+    [Fact]
+    public void A_receipt_that_has_ended_does_not_end_again()
+    {
+        Receipt sale = Sale();
+        _order.Refuse(sale, "unknown-tax-category", At);
+
+        Should.Throw<DomainException>(() => _order.Issue(sale, new FiscalRecord("fsc-1", At, null, null), At));
+        Should.Throw<DomainException>(() => _order.Refuse(sale, "closed", At));
+        Should.Throw<DomainException>(() => _order.Abandon(sale, At));
+
+        sale.State.ShouldBe(ReceiptState.Refused);
+        _order.DomainEvents.ShouldHaveSingleItem();
+    }
+
+    private Receipt Sale()
+    {
+        Pack(90m);
+        return Capture(90m).ShouldHaveSingleItem();
     }
 
     private IReadOnlyList<Receipt> Pack(decimal total) => _order.Pack(Content(total), At, At);

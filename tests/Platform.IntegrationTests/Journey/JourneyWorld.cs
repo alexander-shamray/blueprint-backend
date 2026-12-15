@@ -25,7 +25,7 @@ using OrderingFixture = Ordering.TestSupport.ServiceFixture;
 using PaymentsFixture = Payments.TestSupport.ServiceFixture;
 using PaymentsMappings = Payments.TestSupport.SimulatorMappings;
 using ReceiptsFixture = Receipts.TestSupport.ServiceFixture;
-using ReceiptsHostFactory = Receipts.TestSupport.ReceiptsApiFactory;
+using ReceiptsMappings = Receipts.TestSupport.SimulatorMappings;
 using Response = WireMock.ResponseBuilders.Response;
 using ShippingFixture = Shipping.TestSupport.ServiceFixture;
 using ShippingMappings = Shipping.TestSupport.SimulatorMappings;
@@ -61,7 +61,7 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
     /// need.</summary>
     public const string Privacy = "Privacy";
 
-    /// <summary>What an order owes a receipt for (ADR-354), which publishes nothing and so has no gate.</summary>
+    /// <summary>The receipts an order owes, issued by its own worker (ADR-354, ADR-357).</summary>
     public const string Receipts = "Receipts";
 
     public const string Bff = "Bff";
@@ -83,7 +83,8 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
         [Inventory] = new OutboxGate(),
         [Payments] = new OutboxGate(),
         [Shipping] = new OutboxGate(),
-        [Privacy] = new OutboxGate()
+        [Privacy] = new OutboxGate(),
+        [Receipts] = new OutboxGate()
     };
 
     private RabbitMqContainer? _broker;
@@ -103,6 +104,9 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
     /// <summary>The carrier, serving the simulator's mappings (§14.1).</summary>
     public WireMockServer Carrier { get; private set; } = null!;
 
+    /// <summary>The fiscal channel, serving the simulator's mappings (§14.1).</summary>
+    public WireMockServer FiscalChannel { get; private set; } = null!;
+
     /// <summary>Keycloak's admin API, the owner ADR-052's contact read asks.</summary>
     public WireMockServer Contacts { get; private set; } = null!;
 
@@ -120,7 +124,7 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
 
     internal JourneyPrivacyFactory PrivacyHost { get; private set; } = null!;
 
-    internal ReceiptsHostFactory ReceiptsHost { get; private set; } = null!;
+    internal JourneyReceiptsFactory ReceiptsHost { get; private set; } = null!;
 
     internal JourneyBffFactory BffHost { get; private set; } = null!;
 
@@ -159,6 +163,7 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
 
         Provider = Simulator(PaymentsMappings.Directory());
         Carrier = Simulator(ShippingMappings.Directory());
+        FiscalChannel = Simulator(ReceiptsMappings.Directory());
         Contacts = WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
 
         // The migrators are the shipped §7.4 jobs, one per database.
@@ -220,7 +225,11 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
             cache,
             coordination,
             _gates[Privacy]);
-        ReceiptsHost = new ReceiptsHostFactory(Connection(Receipts), Account("receipts"));
+        ReceiptsHost = new JourneyReceiptsFactory(
+            Connection(Receipts),
+            Account("receipts"),
+            FiscalChannel.Urls[0] + "/",
+            _gates[Receipts]);
         BffHost = new JourneyBffFactory(Connection(Bff), Account("bff"));
 
         // Every host is up, and so every queue bound, before the first order is placed: a publish to an exchange
@@ -248,6 +257,7 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
 
         Provider?.Stop();
         Carrier?.Stop();
+        FiscalChannel?.Stop();
         Contacts?.Stop();
 
         await Relay.DisposeAsync();

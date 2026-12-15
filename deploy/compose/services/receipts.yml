@@ -26,6 +26,17 @@ services:
       sql: { condition: service_healthy }
     restart: "no"
 
+  # A fiscal channel, simulated: WireMock.Net on the mappings the adapter's own tests load
+  # (../receipt-simulator/README.md). docker-compose.infra-only.yml keeps it for a host run. The tag is
+  # Directory.Packages.props' WireMock.Net pin, one engine for this container and the tests.
+  receipt-simulator:
+    image: sheyenrath/wiremock.net:2.31.0
+    # The image reads no static mapping without this flag, and then answers every request 404.
+    command: [ "--ReadStaticMappings", "true" ]
+    volumes:
+      - ../receipt-simulator/mappings:/app/__admin/mappings:ro
+    ports: [ "127.0.0.1:5194:80" ]
+
   receipts-api:
     image: ${BLUEPRINT_REGISTRY:-blueprint.local}/receipts-api:${BLUEPRINT_TAG:-local}
     build:
@@ -50,6 +61,12 @@ services:
       # requires them only of a host that does.
       Identity__Authority: "http://keycloak:8080/realms/commerce"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
+      # The fiscal channel and the seller its receipts name (ADR-357), each required at start.
+      Fiscal__BaseUrl: "http://receipt-simulator/"
+      # §14.1's local-development exception: the simulator ignores it.
+      Fiscal__ApiKey: "local-dev-fiscal"
+      Fiscal__SellerName: "Example Shop"
+      Fiscal__SellerTaxId: "000000000"
     ports: [ "127.0.0.1:5110:8080" ]
     # §13.5's readiness, asked by the host itself through HealthProbe, because
     # the image has no shell or HTTP client; the timeout outlasts the probe's.
@@ -61,6 +78,7 @@ services:
       start_period: 30s
     depends_on:
       receipts-migrator: { condition: service_completed_successfully }
+      receipt-simulator: { condition: service_started }
       rabbitmq: { condition: service_healthy }
       # service_healthy since infrastructure.yml's keycloak declares a healthcheck; the host itself does not need it.
       keycloak: { condition: service_healthy }

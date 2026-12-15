@@ -11,6 +11,7 @@ and bodies.
 | Payment provider, version 2 | [`payment-provider-v2.yaml`](payment-provider-v2.yaml) | `HttpPaymentProvider` | [`deploy/compose/psp-simulator/`](../../deploy/compose/psp-simulator/README.md) |
 | Carrier, version 1 | [`carrier-v1.yaml`](carrier-v1.yaml) | `HttpCarrierGateway` | [`deploy/compose/carrier-simulator/`](../../deploy/compose/carrier-simulator/README.md) |
 | Pricing service, version 1 | [`pricing-v1.yaml`](pricing-v1.yaml) | `HttpPricingStep`, `HttpReservationSettler` | [`deploy/compose/pricing-simulator/`](../../deploy/compose/pricing-simulator/README.md) |
+| Receipt, version 1 | [`receipt-v1.yaml`](receipt-v1.yaml) | `HttpFiscalChannel` | [`deploy/compose/receipt-simulator/`](../../deploy/compose/receipt-simulator/README.md) |
 | SMS provider, version 1 | [`sms-provider-v1.yaml`](sms-provider-v1.yaml) | `HttpSmsChannel` | [`deploy/compose/sms-simulator/`](../../deploy/compose/sms-simulator/README.md) |
 
 Whatever serves the payment protocol is held to it by the conformance
@@ -25,9 +26,10 @@ The SMS provider's is held the same way by
 [`tests/Notifications.Conformance.Tests/`](../../tests/Notifications.Conformance.Tests/README.md)
 ([ADR-285](../backend-architecture/adr/ADR-285-an-sms-provider-is-a-chart-value-and-a-conformance-image-holds-the-connector-2505.md)).
 A rule added to any of the three documents is a check added to its suite.
-The pricing protocol has no conformance suite: its simulator is held to it by
-the adapter's own tests, and a connector by nothing here
-([ADR-347](../backend-architecture/adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
+The pricing and receipt protocols have no conformance suite: the simulator of
+each is held to it by its adapter's own tests, and a connector by nothing here
+([ADR-347](../backend-architecture/adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md),
+[ADR-357](../backend-architecture/adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
 
 ## Being Ordering's pricing service
 
@@ -80,6 +82,27 @@ refused ([`docs/secrets.md`](../secrets.md)).
 and for how long are the document's `x-caller`, held to the constants Shipping
 runs on. A carrier that only calls back needs a connector that keeps the events
 it is sent and serves them to the read.
+
+## Being Receipts' fiscal channel
+
+A deployment names the one channel that issues its receipts by
+`Fiscal__BaseUrl` and `Fiscal__ApiKey`, and the seller they name by
+`Fiscal__SellerName` and `Fiscal__SellerTaxId`. Receipts does not start without
+all four, and no chart renders them yet
+([ADR-357](../backend-architecture/adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
+The address and the key are held to what the carrier's are above: `https`
+outside the Development environment, a path kept, no user name, query or
+fragment, no redirect followed, and the key sent as
+`Authorization: Bearer <key>`.
+
+**Receipts asks again until it is answered**, for as long as
+`Fiscal__GiveUpAge`, whose default is the document's `x-caller` `giveUpAfter`. A
+jurisdiction that gives a time limit for a receipt sets it shorter than that
+limit, so that a person hears of a receipt while there is time to issue it
+another way.
+
+**A connector in front of an operator that takes its time answers `202`** and
+is asked again under the same key. It therefore keeps what each key came to.
 
 ## Signing a notification
 
@@ -184,6 +207,11 @@ cancellation, and `shipping-packing-events`, which records every shipment
 (ADR-314), both stopped (ADR-113) and `fulfilment-worker` left
 running until no shipment is pending and no cancellation is unanswered; the
 endpoints start again once no pod of the old version is left.
+
+Receipts' one, `receipt:{ReceiptId}`, is repeated from its table too, and a
+changed one issues a second fiscal receipt for one sale. A release that changes
+it is made with the host stopped once no receipt that has been asked for is
+still `Pending`.
 
 A key for an act the peer was never sent before is not a changed key. The
 void of a payment authorised after its order's cancellation has one of its

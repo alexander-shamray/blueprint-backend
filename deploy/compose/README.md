@@ -691,6 +691,25 @@ at a host-run Ordering and needs no `hosts` entry. `AddressSource__BaseUrl` is
 the h2c endpoint Ordering's block above moves off Catalog's, because two host
 processes cannot hold one port.
 
+Receipts refuses to start without its fiscal channel and the seller its
+receipts name (§15.4, ADR-357). The override leaves `receipt-simulator`
+running, whose scripted answers are in
+[`receipt-simulator/README.md`](receipt-simulator/README.md), so a host-run
+Receipts points at the port it publishes:
+
+```bash
+export ASPNETCORE_ENVIRONMENT=Development
+export ASPNETCORE_URLS='http://localhost:5110'
+export ConnectionStrings__Receipts='Server=localhost;Database=Receipts;User Id=sa;Password=Local_Dev_Pa55w0rd!;TrustServerCertificate=True'
+export ConnectionStrings__RabbitMq='amqp://receipts-svc:local-dev-receipts@localhost:5672'
+export Identity__Authority='http://localhost:8080/realms/commerce'
+export Fiscal__BaseUrl='http://localhost:5194/'
+export Fiscal__ApiKey='local-dev-fiscal'
+export Fiscal__SellerName='Example Shop'
+export Fiscal__SellerTaxId='000000000'
+dotnet run --project src/Services/Receipts/Receipts.Api
+```
+
 `Cors__Enabled` and `Ingress__Enabled` are both absent above and both default
 to off, which is the shape the flags are written for — off is a valid
 topology, on-but-unconfigured is not, and the host refuses to start in the

@@ -2,6 +2,7 @@ using Common.Application;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
 using Microsoft.Extensions.Hosting;
+using Receipts.Infrastructure.Fiscal;
 
 namespace Receipts.Infrastructure.Observability;
 
@@ -9,11 +10,16 @@ namespace Receipts.Infrastructure.Observability;
 public sealed class MetricsInitialiser : IHostedService
 {
     /// <summary>Resolving the parameters is the whole job; the guards are the read CS9113 asks for.</summary>
-    public MetricsInitialiser(OutboxMetrics outbox, MessagingMetrics messaging, RequestMetrics requests)
+    public MetricsInitialiser(
+        OutboxMetrics outbox,
+        MessagingMetrics messaging,
+        RequestMetrics requests,
+        FiscalMetrics fiscal)
     {
         ArgumentNullException.ThrowIfNull(outbox);
         ArgumentNullException.ThrowIfNull(messaging);
         ArgumentNullException.ThrowIfNull(requests);
+        ArgumentNullException.ThrowIfNull(fiscal);
     }
 
     // `cancellationToken`, not `ct`: CA1725 matches the interface's parameter name, and ADR-019 makes it an error.
