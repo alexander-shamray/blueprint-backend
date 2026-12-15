@@ -72,9 +72,9 @@ though not the missing receipt. Where a `CapturePayment` took only a part
 ([ADR-257](ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)),
 nobody is told anything. Nor are they of an order that had an amendment's
 refund, and after it a goodwill one, before its packing reached this service:
-neither sum is the total, and the event does not say which refund was which. A
-goodwill refund made before the amendment is already inside what the amendment
-returned, and that sale is due.
+neither sum is the total, and the event does not say which refund was which.
+After a goodwill refund, an amendment returns only what is still kept above the
+new total, so the two together leave the total and that sale is due.
 
 A capture and a cancellation that cross are taken in the order they arrive. If
 the sale receipt fell due first, the refund that follows gets one of its own
