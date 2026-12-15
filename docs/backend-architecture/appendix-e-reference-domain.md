@@ -2691,6 +2691,8 @@ The read answers 200 with:
 A token that names nothing is a 404 with the code `shared_cart.not_found`, and
 one whose time is up a 404 with `shared_cart.expired` until it has been expired
 for `Ordering:SharedCart:Window`. The copy and the return answer the same two.
+A customer keeps at most `ShareCartHandler.MaxLinks` links, and one that a later
+share displaces names nothing from then on, whatever its `expiresAt` said.
 
 **The copy replaces the lines of the caller's cart** and keeps its currency,
 codes and destination, so its prices are the caller's own. A cart that holds
