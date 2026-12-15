@@ -6,6 +6,7 @@ using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Receipts.V1;
 using System.Text.Json;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
@@ -138,6 +139,20 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
 
         (await ReviewCountAsync(orderId, ReviewReasons.RefundFailed)).ShouldBe(1);
         (await ReviewCountAsync(orderId, ReviewReasons.CaptureFailed)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_receipt_that_failed_becomes_the_orders_review()
+    {
+        // ADR-357: a receipt is due once the order is packed and paid for, so it too is seeded with no instance.
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+
+        await PublishReceiptFailedAsync(orderId);
+
+        await Eventually(
+            () => ReviewCountAsync(orderId, ReviewReasons.ReceiptFailed),
+            expected: 1,
+            because: "the type's exchange, the commands' queue, the handler and the review's insert are four links");
     }
 
     [Fact]
@@ -712,6 +727,34 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
             "SELECT Value = COUNT(*) FROM ordering.OrderReviews WHERE OrderId = {0} AND Reason = {1}",
             orderId,
             reason);
+
+    /// <summary>Publishes as Receipts would, to the type's exchange.</summary>
+    private async Task PublishReceiptFailedAsync(Guid orderId)
+    {
+        ReceiptFailed failed = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = orderId,
+            OccurredAt = DateTimeOffset.UtcNow,
+            OrderId = orderId,
+            ReceiptId = Guid.CreateVersion7(),
+            Kind = ReceiptKinds.Sale,
+            Outcome = ReceiptOutcomes.Refused
+        };
+
+        _published.Add((failed.MessageId, MessagingRegistration.CommandsQueue));
+
+        await fixture.Factory.Services
+            .GetRequiredService<IBus>()
+            .Publish(
+                failed,
+                c =>
+                {
+                    c.MessageId = failed.MessageId;
+                    c.CorrelationId = failed.CorrelationId;
+                },
+                TestContext.Current.CancellationToken);
+    }
 
     /// <summary>Publishes as Payments would, to the type's exchange.</summary>
     private async Task PublishRefundFailedAsync(Guid orderId)

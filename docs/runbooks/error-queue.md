@@ -25,7 +25,7 @@ several**, each with an error queue of its own:
 |---|---|
 | `ordering-catalog-events` | Catalog's product events → the price projection and its marks, and the name projection (§6.6) |
 | `ordering-product-names` | `ProductRenamed` → the name projection (§6.6) |
-| `ordering-commands` | The four commands §9.6's saga sends to this service, and the Payments events that raise a review: `PaymentReportedAfterCancellation`, `PaymentCaptureFailed` and `PaymentRefundFailed` |
+| `ordering-commands` | The four commands §9.6's saga sends to this service, and the events that raise a review: Payments' `PaymentReportedAfterCancellation`, `PaymentCaptureFailed` and `PaymentRefundFailed`, and Receipts' `ReceiptFailed` |
 | `ordering-picking-commands` | `MarkOrderPacked` and `AmendOrder` from a picking service, which may be one outside the platform ([ADR-338](../backend-architecture/adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)); one left here was not applied, so the order waits unpacked or at its old quantities |
 | `ordering-stock-events` | `StockReserved` → `Order.ConfirmStock` |
 | `ordering-fulfilment-saga` | The saga's own correlated events and timeouts |

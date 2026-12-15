@@ -129,7 +129,8 @@ public sealed class FlagOrderForReviewMapper
         ReviewReasons.NotConfirmed,
         ReviewReasons.PaymentAfterCancellation,
         ReviewReasons.CaptureFailed,
-        ReviewReasons.RefundFailed);
+        ReviewReasons.RefundFailed,
+        ReviewReasons.ReceiptFailed);
 
     public FlagOrderForReviewCommand Map(FlagOrderForReview message)
     {
