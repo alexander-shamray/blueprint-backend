@@ -2722,7 +2722,8 @@ class WakeTests(InRoot):
             encoding="utf-8").split())
         loop = runbook[runbook.index("2. **The night loop.**"):runbook.index("**Launch a group**")]
         self.assertIn("`main is red: #<n> <url>`", loop)
-        self.assertIn("no rerun, no close and no revert from this session: each is the owner's", loop)
+        self.assertIn("no rerun, no close and no revert from this session: each is `main-red-retry.yml`'s or the "
+                      "owner's", loop)
         self.assertIn("each `main is red` line a `wake` held on, under *Needs a human*", runbook)
 
     def test_a_stop_file_ends_the_night_on_the_next_wake(self):
@@ -3358,6 +3359,18 @@ class WakeTests(InRoot):
         self.assertIn("relaunch S1", out)
         self.assertIn("refused S2: its executor is still running", out)
         self.assertNotIn("other", out)
+
+    def test_an_ended_executors_pid_another_program_holds_stops_no_relaunch(self):
+        # A window is hours long, so its executor's pid is often another program's by the relaunch.
+        earlier = (NOW - timedelta(hours=1)).isoformat()
+        record(RUN, "S1", status="relaunch", pid=os.getpid(), branch=BRANCH, worktree=WORKTREE, absorbed=earlier)
+        (state_dir() / "S1.session.json").write_text(json.dumps({"exit": 0, "started": earlier}), encoding="utf-8")
+        self.assertEqual(["relaunch S1"], run_cli(["resume", RUN]).splitlines())
+        task_text()
+        with mock.patch.object(dr, "CLAUDE_COMMAND", [sys.executable, "-P", "-c", "print('{}')"]):
+            self.assertEqual("", run_cli(["run", RUN, "S1"], open_source=lambda: {1682, 1683}))
+        started = json.loads((state_dir() / "S1.session.json").read_text(encoding="utf-8"))["started"]
+        self.assertNotEqual(earlier, started)
 
     def test_resume_names_what_each_unfinished_group_needs_next(self):
         dead = finished_pid()
