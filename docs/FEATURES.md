@@ -54,6 +54,11 @@ is designed and not running, or is off until a deployment turns it on, says so.
   a switch that deletes it and keeps none
   ([`RegularPurchaseEndpoints`](../src/Services/Ordering/Ordering.Api/Endpoints/RegularPurchaseEndpoints.cs),
   [ADR-353](backend-architecture/adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)).
+- Sharing a cart by a link that needs no sign-in and expires: the recipient
+  takes a copy priced for them, and returns it edited for the sender to apply or
+  ignore each difference
+  ([`SharedCartEndpoints`](../src/Services/Ordering/Ordering.Api/Endpoints/SharedCartEndpoints.cs),
+  [ADR-355](backend-architecture/adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)).
 - Order history, an order's detail with what its total is made of, and a live
   event stream that ends at delivery
   ([`OrderEventStream`](../src/BFF/Web.Bff/Orders/OrderEventStream.cs),

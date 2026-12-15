@@ -222,7 +222,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
 | **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation` | `OrderPlaced`, `OrderAmended`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -477,6 +477,9 @@ line fails `ValidateOnBuild` rather than failing silently.
         services.AddScoped<ICartRepository, CartRepository>();               // ADR-349
         services.AddScoped<IVisitorCartRepository, VisitorCartRepository>(); // ADR-350
         services.AddScoped<ICartReader, SqlCartReader>();                    // §6.5
+        services.AddScoped<ISharedCartRepository, SharedCartRepository>();   // ADR-355
+        services.AddScoped<IReturnedCartRepository, ReturnedCartRepository>();      // ADR-355
+        services.AddScoped<ISharedCartReader, SqlSharedCartReader>();        // §6.5
         services.AddScoped<IRegularPurchaseStore, SqlRegularPurchaseStore>();       // ADR-353
         services.AddScoped<IRegularPurchaseReader, SqlRegularPurchaseReader>();     // §6.5
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
@@ -586,6 +589,17 @@ line fails `ValidateOnBuild` rather than failing silently.
                 $"{CartOptions.SectionName}:{nameof(CartOptions.VisitorAbandonedAfter)} must be above zero, or no " +
                 "visitor's cart would outlast the pass that reads it.")
             .ValidateOnStart();
+
+        // How long a shared cart's link and a returned copy last (ADR-355), handed over the same way.
+        services
+            .AddOptions<SharedCartOptions>()
+            .Bind(configuration.GetSection(SharedCartOptions.SectionName))
+            .Validate(
+                o => o.Window > TimeSpan.Zero,
+                $"{SharedCartOptions.SectionName}:{nameof(SharedCartOptions.Window)} must be above zero, or every " +
+                "link would expire as it is made.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<SharedCartOptions>>().Value);
 
         // What a regular purchase is and how long one is remembered (ADR-353), handed over the same way.
         services
@@ -747,6 +761,7 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
         app.MapRegularPurchaseEndpoints();   // ADR-353
         app.MapCartEndpoints();           // ADR-349
         app.MapVisitorCartEndpoints();    // ADR-350, anonymous: the caller's proof is the cart's token
+        app.MapSharedCartEndpoints();     // ADR-355, the link's read anonymous
         app.MapPackingEndpoints();        // ADR-330, behind orders:fulfil
 
         // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class, and
@@ -981,7 +996,9 @@ own.
 Ordering's queries in `src/` are `QuoteOrderQuery`
 ([E.4.3](#e43-placeorder-and-where-its-prices-come-from)), `GetCartQuery`
 ([E.6.17](#e617-the-cart)), `GetVisitorCartQuery`
-([E.6.18](#e618-the-visitors-cart)), `GetRegularPurchasesQuery`
+([E.6.18](#e618-the-visitors-cart)), `GetSharedCartQuery` and
+`GetReturnedCartsQuery` ([E.6.21](#e621-the-shared-cart)),
+`GetRegularPurchasesQuery`
 ([E.6.20](#e620-what-a-customer-buys-regularly)), `GetDeliveryAddressQuery`,
 `GetSagaStateQuery`,
 `GetOrdersQuery`, the staff order list
@@ -1048,11 +1065,11 @@ level.
 | Table | Fed by | Read by |
 |---|---|---|
 | `ordering.OrderSummaries` | The lifecycle events above, on the local lane | `GetOrdersHandler`, the staff order list; and the escalated history query, which replaces the level 1 one |
-| `ordering.Products` | Catalog's `ProductPublished` and `ProductRenamed`, from the broker | `IProductPriceReader`, for the name an order line keeps; `GetPackingOrderHandler`, which shows a product it has no row for with no name, and `FindPackingProductsHandler`, which does not find one; `IRegularPurchaseReader`, which shows such a product with no name; and the same query, to resolve the ids a summary stores |
+| `ordering.Products` | Catalog's `ProductPublished` and `ProductRenamed`, from the broker | `IProductPriceReader`, for the name an order line keeps; `GetPackingOrderHandler`, which shows a product it has no row for with no name, and `FindPackingProductsHandler`, which does not find one; `IRegularPurchaseReader` and `ISharedCartReader`, which show such a product with no name; and the same query, to resolve the ids a summary stores |
 | `ordering.ProductPrices` | Catalog's `PriceChanged`, `ProductPublished` and `ProductDiscontinued` | `IProductPriceReader`, for an order and for its quote, and `FindPackingProductsHandler` |
 | `ordering.ProductWithdrawals` | Catalog's `ProductDiscontinued` | The price upsert, which consults it and nothing else reads |
 | `ordering.ProductSuspensions` | Catalog's `ProductSuspended` and `ProductResumed` | `IProductPriceReader` and `FindPackingProductsHandler`, which leave out a product it marks |
-| `ordering.ProductUnits` | Catalog's `ProductPublished` | `IProductPriceReader`, which reads a product it has no row for as a piece with no tax category, `GetPackingOrderHandler`, which shows such a product with no step, `FindPackingProductsHandler`, which reads it as the reader does, as `IRegularPurchaseReader` does, and `OrderSummaryProjection`, which counts the lines taxed at the default by it ([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)) |
+| `ordering.ProductUnits` | Catalog's `ProductPublished` | `IProductPriceReader`, which reads a product it has no row for as a piece with no tax category, `GetPackingOrderHandler`, which shows such a product with no step, `FindPackingProductsHandler`, which reads it as the reader does, as `IRegularPurchaseReader` and `ISharedCartReader` do, and `OrderSummaryProjection`, which counts the lines taxed at the default by it ([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)) |
 
 `RegularPurchaseProjection` is Ordering's second projection of its own events,
 and the one that stores nothing from them: it has a customer's profile derived
@@ -1420,6 +1437,7 @@ routes, by cluster and policy:
 | `ordering-cart` | `ordering` | `authenticated` | `/api/v1/cart/{**catch-all}` |
 | `ordering-visitor-cart` | `ordering` | `anonymous` | `GET`, `PUT` and `DELETE` on `/api/v1/visitor-cart/{**catch-all}` |
 | `ordering-visitor-cart-open` | `ordering` | `anonymous`, under the limiter `visitor-cart` | `POST /api/v1/visitor-cart` |
+| `ordering-shared-cart` | `ordering` | `anonymous` | `GET /api/v1/shared-cart` |
 | `ordering-packing` | `ordering` | `orders:fulfil` | `/api/v1/packing/{**catch-all}` |
 | `inventory-admin` | `inventory` | `inventory:admin` | `/api/v1/inventory/{**catch-all}` |
 | `payments-admin` | `payments` | `payments:admin` | `GET /api/v1/payments/{**catch-all}` |
@@ -1502,11 +1520,12 @@ its description is worded to be true of both.
 `PersonalDataErasureRepository.LockSubjectAsync`, answered 503 with
 `Retry-After` and `code` `order.customer_busy` by
 `CustomerLockNotTakenExceptionHandler`. The lock is the customer's, taken by
-a placement, a change of the cart or of the regular purchases and an erasure
-alike
+a placement, a change of the cart or of the regular purchases, each step of a
+cart's sharing and an erasure alike
 ([ADR-137](adr/ADR-137-a-placement-and-an-erasure-for-one-customer-take-one-application-lock-and-run-one-after-the-other-1191-amending-adr-099.md),
 [ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md),
-[ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)).
+[ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md),
+[ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)).
 They are the only two services that take such a lock.
 
 ### E.6.3 Notice mail correlation
@@ -1640,7 +1659,7 @@ this case, and this table is the owner of what each edge of it erases:
 
 | Holder | Erases | Reports as |
 |---|---|---|
-| Ordering | `Orders.CustomerId` anonymised, address purged, `OrderSummaries.CustomerId` cleared, bar an order placed under the request, and the `Carts` row deleted whenever it was made (ADR-349), the `RegularPurchases` rows with it and the `RegularPurchaseOptOuts` row bar one made under the request (ADR-353), under the customer's lock a placement also takes (ADR-099, ADR-137) | `ordering` |
+| Ordering | `Orders.CustomerId` anonymised, address purged, `OrderSummaries.CustomerId` cleared, bar an order placed under the request, and the `Carts` row deleted whenever it was made (ADR-349), the `SharedCarts` rows they made and the `ReturnedCarts` rows they sent or were sent with it (ADR-355), the `RegularPurchases` rows with it and the `RegularPurchaseOptOuts` row bar one made under the request (ADR-353), under the customer's lock a placement also takes (ADR-099, ADR-137) | `ordering` |
 | Notifications | ended `NotificationLog` and `PushDeliveries` rows anonymised, contacts, waiting notices, pending deliveries and `OrderRecords` deleted, device rows cleared to their installation id and sequence ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md)) and their key's hash ([ADR-225](adr/ADR-225-a-device-registration-moves-its-row-only-under-the-installations-key-2166-item-6.md)), keeping the last-seen time the retention pass deletes them by ([ADR-118](adr/ADR-118-notifications-gains-an-api-host-for-device-registration-and-preferences-and-the-push-adapters-stay-in-the-worker-474.md)), consent journal entries anonymised, keeping their topic, channel, opt-in, times, client and chain as the evidence that the sends before the erasure were lawful ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)), bar an order placed under the request with its notices and deliveries, and a device row or entry written under it (ADR-099, ADR-138) | `notifications` |
 | Shipping | `DeliveryAddresses` rows deleted (ADR-052), `Shipments.ErasedUnder` emptied (ADR-103), bar an order placed under the request ([ADR-140](adr/ADR-140-shippings-erasure-keeps-an-order-placed-under-its-request-1275-amending-adr-052.md)) | `shipping` |
 | Payments | `PaymentOrders.CustomerId` anonymised and `PaymentOrders.ErasedUnder` emptied, bar an order placed under the request ([ADR-141](adr/ADR-141-payments-keeps-the-erasure-requests-an-order-was-placed-under-and-its-erasure-spares-that-order-1322-amending-adr-092.md)) | `payments` |
@@ -2443,8 +2462,11 @@ for `orders:write`. The cart is the principal's, and no request names another's.
 | `POST /merge` | Folds in the cart the caller filled before they signed in ([E.6.18](#e618-the-visitors-cart)) |
 | `POST /running-out` | Adds what the caller is running out of ([E.6.20](#e620-what-a-customer-buys-regularly)) |
 
-**Every one answers 200 with the whole cart**, a customer who has none included;
-the merge and the fill answer it beside what was left out.
+The paths by which a cart is shared, copied and returned are
+[E.6.21](#e621-the-shared-cart)'s.
+
+**Each of these answers 200 with the whole cart**, a customer who has none
+included; the merge and the fill answer it beside what was left out.
 Each change sets what it names, so one whose reply was lost is sent again, and a
 repeat moves no version. The answer holds:
 
@@ -2454,6 +2476,7 @@ repeat moves no version. The answer holds:
 | `currency` | What the prices are in, or `null` for a customer who has no cart |
 | `lines` | In the order they were added, each `productId`, `quantity`, `availability`, `productName`, `unit`, `quantityStep` and `unitPrice` |
 | `codes`, `destination` | As they were set; `destination` is `postalCode`, `city` and `country`, or `null` |
+| `isCopy` | `true` while the cart is a copy of a shared one, which may be returned ([E.6.21](#e621-the-shared-cart)) |
 | `quote` | What the available lines would come to as an order, in the shape `POST /v1/orders/quote` answers with, or `null` where no line is available |
 | `problem` | `null`, or the `code` and `detail` of what kept the available lines from being priced as an order |
 
@@ -2629,6 +2652,74 @@ where something is added. It answers 200 with:
 A product the cart already holds is in neither list and keeps its quantity, so
 a request whose answer was lost is sent again. With nothing to add, the cart is
 answered unchanged.
+
+### E.6.21 The shared cart
+
+[ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)
+decides that a cart is shared as a copy behind a link, and what becomes of a
+copy that comes back. What follows is the wire contract. Where it says nothing,
+[E.6.17](#e617-the-cart) holds.
+
+| | Path |
+|---|---|
+| Client calls | `/api/v1/shared-cart`, and the paths below under `/api/v1/cart` |
+| Gateway matches | `GET /api/v1/shared-cart`, and `/api/v1/cart/{**catch-all}` |
+| Service receives | `/v1/shared-cart`, and `/v1/cart` |
+
+| Request | By | Does |
+|---|---|---|
+| `POST /cart/share` | The sender | Makes a link to what is in the cart now, and answers `token` and `expiresAt` |
+| `GET /shared-cart` | Whoever holds the link, signed in or not | Answers what was shared, priced now |
+| `POST /cart/copy` | The recipient | Makes the caller's cart a copy, and answers the cart |
+| `POST /cart/copy/return` | The recipient | Returns the copy as it is now, and answers `differences`, the number of products it differs in |
+| `GET /cart/returned` | The sender | Answers the copies that came back, the latest first and at most `GetReturnedCartsHandler.MaxReturned` |
+| `PUT /cart/returned/{returnedCartId}/differences/{productId}` | The sender | Takes `apply`: `true` sets the product in the cart as it came back, `false` leaves the cart alone. Either way the difference is settled, and the answer is the cart |
+
+**The token goes in the header `X-Shared-Cart`**, on the read and on the copy.
+A client puts it in its own link after the `#`, which a browser sends to no
+server. Sharing a cart that has not changed answers the same token and starts
+its time again. An empty cart is a 422 with the code `cart.empty`.
+
+The read answers 200 with:
+
+| Field | Holds |
+|---|---|
+| `own` | `true` where the caller is signed in and shared it themselves, so there is no copy to take |
+| `expiresAt` | When the link stops working |
+| `currency`, `lines`, `quote`, `problem` | As E.6.17's, in the sender's currency, with no code and no destination |
+
+A token that names nothing is a 404 with the code `shared_cart.not_found`, and
+one whose time is up a 404 with `shared_cart.expired` until it has been expired
+for `Ordering:SharedCart:Window`. The copy and the return answer the same two.
+
+**The copy replaces the lines of the caller's cart** and keeps its currency,
+codes and destination, so its prices are the caller's own. A cart that holds
+anything is refused as a 422 with the code `cart.not_empty` unless the body says
+`"replace": true`, and a caller's own link as `shared_cart.own`. While the cart
+is a copy its `isCopy` is `true`, and a client offers to return it. Taken again,
+a copy that still holds something is left as it was edited.
+
+**Returning leaves the copy with the recipient**, who may edit it and return it
+again, which replaces what they returned before. A copy unchanged since brings
+back nothing its sender has settled, for as long as the return is kept. A cart
+that is no copy is a 422 with the code `cart.not_a_copy`.
+
+Each returned copy is `id`, `returnedAt` and `differences`, and each of those:
+
+| Field | Holds |
+|---|---|
+| `productId`, `productName`, `unit` | The product; `productName` is `null` where Ordering has not been told it |
+| `shared` | The quantity that was shared, or `null` for a product the recipient added |
+| `returned` | The quantity that came back, or `null` for a product they took out |
+| `inCart` | The quantity in the sender's cart now, or `null` for none |
+
+The sender is told neither who read the link nor who returned a copy. An `apply`
+left out is a validation 400, an id that names no copy returned to the caller a
+404 with the code `returned_cart.not_found`, and a product with no room in the
+cart `cart.full`, which settles nothing. A difference settled already is
+answered with the cart unchanged. A copy with every difference settled is no
+longer listed, and one nobody settles is deleted after
+`Ordering:SharedCart:Window`.
 
 ## E.7 §12: the test strategy
 
@@ -3251,7 +3342,8 @@ rates, `Ordering:Pricing` what delivery costs, how a tip is taxed and who prices
 what stands beside the goods,
 `Ordering:Fulfilment` the packing step and its claim,
 `Ordering:Amendment` the consent window, `Ordering:Cart` how long an abandoned
-cart of each kind is kept and `Saga` §9.6's waits, and
+cart of each kind is kept, `Ordering:SharedCart` how long an exchange of one
+may take and `Saga` §9.6's waits, and
 `Fulfilment` (Shipping) and `Delivery` (Notifications) each hold the give-up age
 of
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md).
@@ -3302,6 +3394,7 @@ a required one.
 | `Ordering__Fulfilment__ClaimTimeout` | Config | no chart renders it | — **Ordering only**; how long a packer's claim lasts ([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)), defaulting in `OrderFulfilmentOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__Amendment__ConsentTimeout` | Config | no chart renders it | — **Ordering only**; how long a customer has to answer a proposed amendment ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)), defaulting in `OrderAmendmentOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__Cart__AbandonedAfter`, `__VisitorAbandonedAfter` | Config | no chart renders it | — **Ordering only**; how long a customer's cart and a visitor's are kept after their last change ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md), [ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), defaulting in `CartOptions`, and the host refuses to start on one that is not above zero |
+| `Ordering__SharedCart__Window` | Config | no chart renders it | — **Ordering only**; how long the link to a shared cart works and is then said to have expired, and how long a returned copy waits ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), defaulting in `SharedCartOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__RegularPurchases__Window`, `__MinPurchaseDays`, `__RunningOutAhead` | Config | no chart renders it | — **Ordering only**; how far back orders are read for what a customer buys regularly and how long it is kept, on how many days a product is bought to count, and how long before its estimate it is running out ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)), defaulting in `RegularPurchaseOptions`, and the host refuses to start on one outside its bounds |
 | `Saga__StockTimeoutDelay`, `__PaymentTimeoutDelay`, `__ConfirmationTimeoutDelay`, `__ReleaseTimeoutDelay`, `__DespatchTimeoutDelay` | Config | no chart renders it | — **Ordering only**; §9.6's waits, defaulting in `OrderFulfilmentTimeouts`, and the host refuses to start on one outside its bounds ([ADR-128](adr/ADR-128-the-sagas-five-timeout-delays-are-options-bound-from-configuration-1072.md)) |
 | `CarrierPacing__*` | Config | no chart renders it | — **Shipping's worker only**; the pace of the loops that wait on the carrier, defaulting in `CarrierPacingOptions` and set by the stress run's override alone, and the host refuses to start on a lease a pass can outlive ([ADR-157](adr/ADR-157-the-gateways-budgets-and-the-workers-third-party-pacing-are-options-only-a-stress-override-raises-1488.md)) |
