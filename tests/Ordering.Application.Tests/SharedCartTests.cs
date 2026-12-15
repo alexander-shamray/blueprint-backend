@@ -179,6 +179,20 @@ public class SharedCartTests
     }
 
     [Fact]
+    public async Task A_sender_whose_cart_is_gone_is_given_one_in_the_currency_they_shared_in()
+    {
+        Fill(Sender, (Cheese, 1m));
+        ReturnedCart returned = await ExchangeAsync(copy => copy.Set(Cheese, 2m, "KZT", _clock.Now));
+        _store.Carts.Remove(Sender.Id);
+
+        (await SettleAsync(Sender, returned.Id, Cheese, apply: true)).IsSuccess.ShouldBeTrue();
+
+        Cart opened = _store.Carts[Sender.Id];
+        opened.Currency.ShouldBe("EUR");
+        opened.Lines.ShouldBe([new CartLine(Cheese, 2m)]);
+    }
+
+    [Fact]
     public async Task A_difference_settled_twice_undoes_nothing_the_sender_did_since()
     {
         Cart cart = Fill(Sender, (Cheese, 1m));
