@@ -23,7 +23,9 @@ already cancelled. A seventh, `capture_failed`, is raised by no saga either:
 Payments could not take the money for an order that has been despatched, or it
 was not all collected on delivery. An
 eighth, `refund_failed`, is raised by no saga either: Payments asked a
-provider to return money, and the provider did not.
+provider to return money, and the provider did not. A ninth, `receipt_failed`,
+is Receipts': the order owes a fiscal receipt, and the fiscal channel did not
+issue it.
 
 **Those last two are not told apart by the saga state, and this page used to
 say they were.** The split is `cancelled_after_confirmation` where Shipping was
@@ -64,6 +66,7 @@ page assumed it was:
 | `payment_after_cancellation` | **None raised it.** Payments reported the money and Ordering wrote the row off that event, so the instance may have been gone for hours (ADR-241) |
 | `capture_failed` | **None raised it.** Payments reported the refused capture and Ordering wrote the row off that event; the instance finalised on the despatch, which asked for the capture (ADR-257) or sent out a parcel to be paid for on delivery (ADR-271) |
 | `refund_failed` | **None raised it.** Payments reported the refund that failed and Ordering wrote the row off that event; the order may be delivered, cancelled or neither, and no instance need exist (ADR-258) |
+| `receipt_failed` | **None raised it.** Receipts reported the receipt it will not ask for again and Ordering wrote the row off that event; the order is packed and paid for, and its instance is most often gone (ADR-357) |
 
 For the finalised cases [`stuck-saga.md`](stuck-saga.md) will not catch this,
 which is why §13.6 gives it a row of its own rather than folding it into
@@ -1101,6 +1104,79 @@ while this row is open raises none, so read them all.
 **More than one of these for a channel in a day is a fault in the
 integration**: the channel is refusing refunds it should make, or accepting
 refunds it then fails. Raise it with whoever owns the channel.
+
+### `receipt_failed`
+
+A fiscal receipt this order owes was not issued, and Receipts will not ask for
+it again
+([ADR-357](../backend-architecture/adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
+**The goods and the money are where they should be; the receipt the law asks for
+does not exist.** A jurisdiction may give a time limit for it, counted from the
+payment and not from this row. No saga raised it, so
+[`stuck-saga.md`](stuck-saga.md) does not apply, and one row stands for every
+receipt of the order that has failed.
+
+1. Read the order's receipts in Receipts' database:
+
+   ```sql
+   SELECT
+       ReceiptId,
+       Kind,
+       State,
+       Amount,
+       Currency,
+       DueAt,
+       FirstAskedAt,
+       EndedAt,
+       RefusalReason,
+       FiscalReference
+   FROM receipts.Receipts
+   WHERE OrderId = @OrderId
+   ORDER BY DueAt;
+   ```
+
+   **A refund's that reads `Pending` beside a sale's that failed is waiting for
+   the sale's**, which it has to name. Settle the sale's first.
+2. **`Refused`.** The channel answered, and `RefusalReason` is its own code.
+   Find the cause with whoever owns the connector: goods in a tax category it
+   has no code for, the seller's tax number, or a kind of receipt it cannot
+   issue. Put the cause right there or in the deployment's `Fiscal` keys. What
+   the receipt states cannot be changed: it is the order as it was packed.
+3. **`Abandoned`.** No try was answered from `FirstAskedAt` until `EndedAt`.
+   Receipts' log has each failure under the receipt's id, as *was not issued
+   yet*, with the status or the timeout. Confirm that the channel answers now.
+   Ask whoever owns the connector whether it issued the receipt, since an
+   answer can be lost after the operator has acted.
+4. **Have Receipts ask again**, once the cause is gone. Delete this order's row
+   first, since a second failure while it is open raises none:
+
+   ```sql
+   UPDATE receipts.Receipts
+   SET
+       State = N'Pending',
+       EndedAt = NULL,
+       RefusalReason = NULL,
+       FirstAskedAt = NULL,
+       Attempts = 0,
+       LockedUntil = NULL,
+       NextAttemptAt = SYSDATETIMEOFFSET()
+   WHERE ReceiptId = @ReceiptId
+       AND State IN (N'Refused', N'Abandoned');
+   ```
+
+   The key is the receipt's id, as before, so a receipt that was issued after
+   all is answered with the same one and not issued twice. Read step 1 again
+   after a minute.
+5. **Where the channel can never issue it**, such as a refund by amount at an
+   operator that takes lines alone, have the receipt issued at the operator
+   by hand. Receipts has no way to record that, so leave its row as it
+   failed and write the operator's reference where the business keeps such
+   things. A refund's then waits for ever where it was the sale's, and is
+   issued by hand too.
+
+**Many of these at once is the channel**, or its key, or a tax category that
+the catalogue gained and the connector did not. Stop nothing: each receipt is
+asked for on its own, and step 4 takes a list of ids as well as one.
 
 ## Resolving
 

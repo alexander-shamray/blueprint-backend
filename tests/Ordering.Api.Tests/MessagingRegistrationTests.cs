@@ -3,6 +3,7 @@ using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
+using Common.Contracts.Receipts.V1;
 using Common.Infrastructure.Messaging;
 using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
@@ -160,6 +161,9 @@ public class MessagingRegistrationTests
 
                 // ADR-258: a refund refused for good, raised as a review the same way.
                 typeof(IntegrationEventConsumer<PaymentRefundFailed>),
+
+                // ADR-357: a fiscal receipt that will not be asked for again, raised as a review the same way.
+                typeof(IntegrationEventConsumer<ReceiptFailed>),
 
                 // §3.2's Accepts column: a type missing here is sent into a queue that ignores it.
                 typeof(CommandConsumer<CancelOrder, CancelOrderCommand>),
