@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Web;
 using Microsoft.AspNetCore.Mvc;
+using Ordering.Application.Carts.AddRunningOut;
 using Ordering.Application.Carts.EmptyCart;
 using Ordering.Application.Carts.GetCart;
 using Ordering.Application.Carts.MergeVisitorCart;
@@ -95,6 +96,27 @@ public static class CartEndpoints
             .RetrySafe(RetrySafety.Convergent)
             .Produces<MergedCart>()
             .WithName("MergeVisitorCart");
+
+        group
+            .MapPost(
+                "/running-out",
+                async (AddRunningOutCommand command, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result<RunningOutAdded> result = await dispatcher.SendAsync(command, ct);
+                    if (result.IsFailure)
+                        return result.ToHttpResult();
+
+                    CartView cart = await dispatcher.QueryAsync(new GetCartQuery(), ct);
+                    Guid[] added = [.. result.Value.Added.Select(p => p.Value)];
+                    Guid[] leftOut = [.. result.Value.LeftOut.Select(p => p.Value)];
+
+                    return Results.Ok(new FilledCart(cart, added, leftOut));
+                })
+            // It adds only what the cart does not hold, which after the first is nothing (ADR-353).
+            .RetrySafe(RetrySafety.Convergent)
+            .WithRequestExample(new AddRunningOutCommand("EUR"))
+            .Produces<FilledCart>()
+            .WithName("AddRunningOut");
     }
 
     /// <summary>Read once the change has committed, since pricing may wait on a third party (§6.3, ADR-347).</summary>
@@ -119,3 +141,9 @@ public sealed record MergedCart(
     CartView Cart,
     IReadOnlyList<Guid> ProductsLeftOut,
     IReadOnlyList<string> CodesLeftOut);
+
+/// <summary>The cart with what its customer is running out of, and what of that it could not take (ADR-353).</summary>
+public sealed record FilledCart(
+    CartView Cart,
+    IReadOnlyList<Guid> ProductsAdded,
+    IReadOnlyList<Guid> ProductsLeftOut);

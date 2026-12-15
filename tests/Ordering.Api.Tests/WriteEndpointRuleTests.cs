@@ -38,6 +38,7 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
         Names(WriteEndpointRule.Writes(Endpoints)).ShouldBe(
             [
                 "AcceptProposal",
+                "AddRunningOut",
                 "AmendOrder",
                 "CancelOrder",
                 "ClaimOrder",
@@ -54,6 +55,7 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "RemoveVisitorCartLine",
                 "SetCartLine",
                 "SetCartTerms",
+                "SetRegularPurchaseSettings",
                 "SetVisitorCartLine",
                 "SetVisitorCartTerms",
                 "WithdrawProposal",

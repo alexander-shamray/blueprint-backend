@@ -45,6 +45,11 @@ is designed and not running, or is off until a deployment turns it on, says so.
   ([`CheckoutEndpoints`](../src/BFF/Web.Bff/Endpoints/CheckoutEndpoints.cs),
   [ADR-345](backend-architecture/adr/ADR-345-ordering-quotes-an-order-with-the-code-that-places-it-and-refuses-one-that-costs-more-than-its-quote-2493.md),
   [ADR-337](backend-architecture/adr/ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)).
+- What a customer buys regularly and when it is likely to run out, from their
+  own orders, with one request that puts what is running out in their cart and
+  a switch that deletes it and keeps none
+  ([`RegularPurchaseEndpoints`](../src/Services/Ordering/Ordering.Api/Endpoints/RegularPurchaseEndpoints.cs),
+  [ADR-353](backend-architecture/adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)).
 - Order history, an order's detail with what its total is made of, and a live
   event stream that ends at delivery
   ([`OrderEventStream`](../src/BFF/Web.Bff/Orders/OrderEventStream.cs),
