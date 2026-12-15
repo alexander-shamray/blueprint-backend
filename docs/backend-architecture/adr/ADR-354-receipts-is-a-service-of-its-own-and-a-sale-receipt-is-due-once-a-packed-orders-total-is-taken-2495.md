@@ -88,6 +88,11 @@ say
 ([ADR-053](ADR-053-a-jurisdiction-is-a-value-the-deployment-is-given.md)),
 and the setting comes with the receipts it is about.
 
+**Amended by [ADR-357](ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)**:
+the protocol, the worker that speaks it and its two events exist, so a receipt
+leaves `Pending` as `Issued`, `Refused` or `Abandoned`, and an order whose
+receipt failed is flagged for review.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
