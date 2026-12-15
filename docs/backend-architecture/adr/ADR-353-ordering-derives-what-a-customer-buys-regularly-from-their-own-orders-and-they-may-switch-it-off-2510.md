@@ -76,10 +76,12 @@ An adopter checks it before they deploy; no setting turns it off for everyone,
 and the customer's own switch is all there is. The rows join
 [the map](../../personal-data.md).
 
-Each confirmed, amended or cancelled order costs a read of at most
-`SqlRegularPurchaseStore.MaxOrders` of its customer's orders, the newest, and
-holds that customer's lock while it runs. Past that number the older orders are
-not seen.
+Each confirmed, amended or cancelled order costs a seek of its customer's
+orders and a read of the lines of at most `SqlRegularPurchaseStore.MaxOrders` of
+them, the newest, and holds that customer's lock while it runs. Past that number
+the older orders are not counted. The seek is by customer alone, so it grows
+with their history; an index that would stop it at the window is a write on
+every order, and waits for a customer who needs it.
 
 Nothing is derived for a customer until an order of theirs is next confirmed,
 amended or cancelled, or they switch the profile on, so one who was here before

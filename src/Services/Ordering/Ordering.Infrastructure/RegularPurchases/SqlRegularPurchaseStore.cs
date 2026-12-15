@@ -13,8 +13,8 @@ namespace Ordering.Infrastructure.RegularPurchases;
 
 internal sealed class SqlRegularPurchaseStore(OrderingDbContext db) : IRegularPurchaseStore
 {
-    /// <summary>The most orders a profile is derived from, the newest, so one customer's history cannot grow what
-    /// each of their orders costs.</summary>
+    /// <summary>The most orders whose lines are read for one profile, the newest. Finding them still looks at each
+    /// order the customer has placed.</summary>
     public const int MaxOrders = 500;
 
     /// <summary>Paid for, or held to be, and not cancelled since.</summary>
