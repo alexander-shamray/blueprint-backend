@@ -1,0 +1,26 @@
+{
+  "Guid": "6f2d8c50-0010-4000-8000-000000000010",
+  "Title": "Every other receipt is issued, under a reference made of its key",
+  "Priority": 10,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/receipts"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ]
+  },
+  "Response": {
+    "StatusCode": 201,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"fiscalReference\":\"fsc-{{request.headers.Idempotency-Key}}\",\"issuedAt\":\"2026-12-01T09:00:00Z\",\"verificationUrl\":\"https://fiscal.example.test/check/{{request.headers.Idempotency-Key}}\",\"verificationCode\":\"fsc;{{request.headers.Idempotency-Key}}\"}",
+    "UseTransformer": true
+  }
+}

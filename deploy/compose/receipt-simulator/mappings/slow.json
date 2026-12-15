@@ -1,0 +1,33 @@
+{
+  "Guid": "6f2d8c50-0003-4000-8000-000000000003",
+  "Title": "SIM-SLOW answers after the adapter has stopped waiting",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/receipts"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "\"name\"\\s*:\\s*\"SIM-SLOW"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 201,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"fiscalReference\":\"fsc-{{request.headers.Idempotency-Key}}\",\"issuedAt\":\"2026-12-01T09:00:00Z\",\"verificationUrl\":\"https://fiscal.example.test/check/{{request.headers.Idempotency-Key}}\",\"verificationCode\":\"fsc;{{request.headers.Idempotency-Key}}\"}",
+    "Delay": 12000,
+    "UseTransformer": true
+  }
+}
