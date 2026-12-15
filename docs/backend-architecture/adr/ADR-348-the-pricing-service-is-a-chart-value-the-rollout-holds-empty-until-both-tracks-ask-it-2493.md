@@ -58,8 +58,11 @@ alone. The same holds of a delivery charge, so ADR-346 is wrong to put the
 difference between a canary and the stable track.
 
 **Amended by [ADR-352](ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)**:
-an order is reserved as it is placed, which a replica of the commit the hold
-names does not do, so the hold has to move to that record's.
+an order is reserved as it is placed, which a replica of the commit named above
+does not do: it asks for a quote, which holds nothing, so a code that may be
+used once can be spent twice. The hold therefore names
+`1a61d9661dec9259812553bb89835c26a7e0a96e`, the last commit of that record's
+pull request on `main`, and *Consequences*' "that commit" is this one.
 
 ---
 
