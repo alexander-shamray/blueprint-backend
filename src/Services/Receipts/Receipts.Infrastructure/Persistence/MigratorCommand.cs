@@ -1,0 +1,21 @@
+using Common.Infrastructure.Migration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Receipts.Infrastructure.Persistence;
+
+/// <summary>§7.4's timeout and shared runner, for the migrator §4.2 keeps from Common.Infrastructure.</summary>
+public static class MigratorCommand
+{
+    public static int TimeoutSeconds => MigratorCommandTimeout.Seconds;
+
+    public static void AddRunner(IServiceCollection services) =>
+        services.AddMigrationRunner<ReceiptsDbContext>("Receipts", seeds: true);
+
+    /// <remarks>Called only when §14.3's gate is open, so a migrator that must not seed holds no seeder.</remarks>
+    public static void AddSeeder<TSeeder>(IServiceCollection services, Func<TSeeder, CancellationToken, Task> seed)
+        where TSeeder : class =>
+        services.AddMigrationSeeder<ReceiptsDbContext, TSeeder>(seed);
+
+    public static Task<int> RunAsync(IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<MigrationRunner<ReceiptsDbContext>>().RunAsync(ct);
+}

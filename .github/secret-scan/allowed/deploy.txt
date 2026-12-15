@@ -242,3 +242,25 @@ deploy/compose/docker-compose.composite.yml | credential-assignment | ed60b38439
 deploy/compose/docker-compose.composite.yml | credential-assignment | 365a93b4192e | Inventory's local Redis coordination default, the same ACL user. Restated from inventory.yml.
 deploy/compose/services/payments.yml | credential-assignment | d2e5507bb6f9 | ADR-241's local default for the secret a channel signs notifications with, under Section 14.1's exception; the simulator sends none.
 deploy/compose/docker-compose.composite.yml | credential-assignment | d2e5507bb6f9 | ADR-241's local default for the secret a channel signs notifications with, under Section 14.1's exception; the simulator sends none. Restated from payments.yml.
+
+
+# --- Receipts, rendered by tools/new-service ------------------------------
+#
+# One entry per finding the gate reported over this render, carrying the
+# fingerprints it computed rather than any this script worked out. The
+# equivalent literals for a hand-built service are entries above, written
+# the day that service landed; these are the same decision, taken by the
+# tool that rendered them (#161).
+
+deploy/compose/services/receipts.yml | connection-string-password | 8a11e54d9d5b | Section 14.1's local database default, nested inside this service's two connection defaults.
+deploy/compose/services/receipts.yml | credential-assignment | 0c2ca77c1372 | Receipts's local connection default, in-cluster hostname.
+deploy/compose/services/receipts.yml | credential-assignment | e63fe763c64a | Section 14.1's broker default for Receipts, the per-service account that replaced guest.
+deploy/compose/services/receipts.yml | connection-string-password | 2280254f2e7d | Section 14.1's local Redis default for Receipts's own ACL user, on both instances.
+deploy/compose/services/receipts.yml | credential-assignment | 96846acb8d1b | Receipts's local Redis cache default, under its own ACL user.
+deploy/compose/services/receipts.yml | credential-assignment | 0e2fb3867f1a | Receipts's local Redis coordination default, the same ACL user.
+deploy/compose/rabbitmq/definitions.json | credential-assignment | 2f80a5d00748 | The Receipts service account's password hash, Section 14.1's local default.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 0c2ca77c1372 | Receipts's local connection default, in-cluster hostname. Restated from receipts.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | e63fe763c64a | Section 14.1's broker default for Receipts, the per-service account that replaced guest. Restated from receipts.yml.
+deploy/compose/docker-compose.composite.yml | connection-string-password | 2280254f2e7d | Section 14.1's local Redis default for Receipts's own ACL user, on both instances. Restated from receipts.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 96846acb8d1b | Receipts's local Redis cache default, under its own ACL user. Restated from receipts.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 0e2fb3867f1a | Receipts's local Redis coordination default, the same ACL user. Restated from receipts.yml.

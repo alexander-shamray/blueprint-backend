@@ -1,0 +1,47 @@
+# src/Services/Receipts/Receipts.Migrator/Dockerfile
+
+# Pinned to the exact patch global.json names, same as the API image (§4.4);
+# a bump there is a bump in both files.
+FROM mcr.microsoft.com/dotnet/sdk:10.0.302-noble@sha256:72dd743782f2ae7e5476fd64f6a460045e3998dc862218b80e6944cba79a01b0 AS build
+WORKDIR /src
+
+# Project files first, same as the API image and for the same reason: restore
+# in a layer that survives source-only changes, which is most changes. No
+# Common.Web — the migrator's reference chain stops at Infrastructure. Every
+# other project in that chain takes a line, for the reason the API image
+# states: a csproj absent at restore is not restored, and the --no-restore
+# publish below fails with NETSDK1004 four steps later.
+COPY global.json Directory.Build.props Directory.Packages.props ./
+COPY src/BuildingBlocks/Common.Domain/Common.Domain.csproj src/BuildingBlocks/Common.Domain/
+COPY src/BuildingBlocks/Common.Application/Common.Application.csproj src/BuildingBlocks/Common.Application/
+COPY src/BuildingBlocks/Common.Contracts/Common.Contracts.csproj src/BuildingBlocks/Common.Contracts/
+COPY src/BuildingBlocks/Common.Infrastructure/Common.Infrastructure.csproj src/BuildingBlocks/Common.Infrastructure/
+COPY src/Services/Receipts/Receipts.Domain/Receipts.Domain.csproj src/Services/Receipts/Receipts.Domain/
+COPY src/Services/Receipts/Receipts.Application/Receipts.Application.csproj src/Services/Receipts/Receipts.Application/
+COPY src/Services/Receipts/Receipts.Infrastructure/Receipts.Infrastructure.csproj src/Services/Receipts/Receipts.Infrastructure/
+COPY src/Services/Receipts/Receipts.Migrator/Receipts.Migrator.csproj src/Services/Receipts/Receipts.Migrator/
+
+# The restores of every image take turns at one NuGet HTTP cache (§15.2), so a
+# full-stack build downloads each package once instead of opening every
+# restore against the feed at once. The packages still land in this layer, so
+# the publish below never reads the mount, and a pruned cache costs a download.
+RUN --mount=type=cache,id=nuget-http-cache,target=/root/.nuget/http-cache,sharing=locked \
+    NUGET_HTTP_CACHE_PATH=/root/.nuget/http-cache \
+    dotnet restore src/Services/Receipts/Receipts.Migrator/Receipts.Migrator.csproj
+
+# .editorconfig is a build input under ADR-019 — without it this publish
+# enforces a weaker style policy than every other build.
+COPY .editorconfig ./
+COPY src/BuildingBlocks/ src/BuildingBlocks/
+COPY src/Services/Receipts/ src/Services/Receipts/
+RUN dotnet publish src/Services/Receipts/Receipts.Migrator/Receipts.Migrator.csproj \
+    -c Release -o /app/publish --no-restore /p:UseAppHost=false
+
+# Runtime, not aspnet — the migrator has no listener. -extra, because plain
+# chiseled runs globalization-invariant and Microsoft.Data.SqlClient refuses
+# it; ICU and tzdata are the whole difference.
+FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled-extra@sha256:baffb3b4670aceff8e9b80cca10cf6881e91ac3459a77eadc391fef3c258037f AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Receipts.Migrator.dll"]

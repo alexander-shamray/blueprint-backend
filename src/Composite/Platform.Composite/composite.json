@@ -81,6 +81,9 @@
         "notifications-devices": { "Address": "http://127.0.0.1:5116" },
         "notifications-preferences": { "Address": "http://127.0.0.1:5116" }
       }
+    },
+    "receipts-api": {
+      "Kestrel": { "Endpoints": { "Rest": { "Url": "http://0.0.0.0:5110" } } }
     }
   }
 }

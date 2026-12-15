@@ -52,6 +52,10 @@ services:
     extends: { file: services/inventory.yml, service: inventory-migrator }
     depends_on:
       sql: { condition: service_healthy }
+  receipts-migrator:
+    extends: { file: services/receipts.yml, service: receipts-migrator }
+    depends_on:
+      sql: { condition: service_healthy }
 
   # Every host HostTable names, each on the port composite.json gives it. A key
   # under no host's name serves them all; one two hosts value differently is
@@ -195,6 +199,11 @@ services:
       Hosts__inventory-api__ConnectionStrings__RabbitMq: "amqp://inventory-svc:local-dev-inventory@rabbitmq:5672"
       Hosts__inventory-api__ConnectionStrings__RedisCache: "redis-cache:6379,user=inventory-svc,password=local-dev-inventory"
       Hosts__inventory-api__ConnectionStrings__RedisCoordination: "redis-coordination:6379,user=inventory-svc,password=local-dev-inventory"
+      # Receipts, as services/receipts.yml gives it (ADR-036).
+      Hosts__receipts-api__ConnectionStrings__Receipts: "${RECEIPTS_CONNECTION:-Server=sql;Database=Receipts;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      Hosts__receipts-api__ConnectionStrings__RabbitMq: "amqp://receipts-svc:local-dev-receipts@rabbitmq:5672"
+      Hosts__receipts-api__ConnectionStrings__RedisCache: "redis-cache:6379,user=receipts-svc,password=local-dev-receipts"
+      Hosts__receipts-api__ConnectionStrings__RedisCoordination: "redis-coordination:6379,user=receipts-svc,password=local-dev-receipts"
       # The gateway, which is the edge here as it is in the default form (§10.1).
       Hosts__gateway__Ingress__Enabled: "false"
       Hosts__gateway__Cors__Enabled: "true"
@@ -210,6 +219,7 @@ services:
       - "127.0.0.1:5104:5104"
       - "127.0.0.1:5105:5105"
       - "127.0.0.1:5200:5200"
+      - "127.0.0.1:5110:5110"
     # §13.5's readiness for the process: healthy only when every host's own
     # probe passes. The hosts start one after another, each ready before the
     # next, so the start period is every host's and not one's.
@@ -239,3 +249,4 @@ services:
       catalog-migrator: { condition: service_completed_successfully }
       image-edge: { condition: service_healthy }
       inventory-migrator: { condition: service_completed_successfully }
+      receipts-migrator: { condition: service_completed_successfully }

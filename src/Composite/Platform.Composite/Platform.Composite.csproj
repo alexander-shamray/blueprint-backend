@@ -33,6 +33,7 @@
     <ProjectReference Include="..\..\Services\Payments\Payments.Api\Payments.Api.csproj" Aliases="PaymentsApi" />
     <ProjectReference Include="..\..\Services\Payments\Payments.Worker\Payments.Worker.csproj" Aliases="PaymentsWorker" />
     <ProjectReference Include="..\..\Services\Privacy\Privacy.Api\Privacy.Api.csproj" Aliases="PrivacyApi" />
+    <ProjectReference Include="..\..\Services\Receipts\Receipts.Api\Receipts.Api.csproj" Aliases="ReceiptsApi" />
     <ProjectReference Include="..\..\Services\Shipping\Shipping.Worker\Shipping.Worker.csproj" Aliases="ShippingWorker" />
   </ItemGroup>
 

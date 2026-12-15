@@ -141,3 +141,17 @@ tests/Payments.Conformance.Tests/Suite/ProtocolChecksTests.cs | credential-assig
 tests/Shipping.Conformance.Tests/Target.cs | credential-assignment | 29cd36554641 | The name of the environment variable the conformance suite reads a carrier's key from, not a key (ADR-275).
 tests/Shipping.Conformance.Tests/Target.cs | credential-assignment | d219e95f003c | The carrier key §14.1 allows as a local-development placeholder, the suite's default for the simulator it starts; the simulator ignores it.
 tests/Shipping.Conformance.Tests/Suite/ReferenceCarrier.cs | credential-assignment | fa77d7bdb2ae | An invented key the suite's own carrier checks and its own client sends, and no carrier knows.
+
+
+# --- Receipts, rendered by tools/new-service ------------------------------
+#
+# One entry per finding the gate reported over this render, carrying the
+# fingerprints it computed rather than any this script worked out. The
+# equivalent literals for a hand-built service are entries above, written
+# the day that service landed; these are the same decision, taken by the
+# tool that rendered them (#161).
+
+tests/Receipts.Api.Tests/HostSmokeTests.cs | connection-string-password | da3fd0c5abaa | A deliberately unusable value in a host that must not reach a database.
+tests/Receipts.Api.Tests/MessageTypeMapValidatorTests.cs | connection-string-password | da3fd0c5abaa | The same unusable fixture in the validator suite.
+tests/Receipts.Api.Tests/MessagingRegistrationTests.cs | credential-assignment | f3c33aa911be | A broker URI pointing at a hostname that does not resolve.
+tests/Receipts.Api.Tests/MetricsRegistrationTests.cs | connection-string-password | da3fd0c5abaa | The same unusable fixture in the metrics registration suite.

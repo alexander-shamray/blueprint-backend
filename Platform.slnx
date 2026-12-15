@@ -64,6 +64,13 @@
     <Project Path="src/Services/Privacy/Privacy.Infrastructure/Privacy.Infrastructure.csproj" />
     <Project Path="src/Services/Privacy/Privacy.Migrator/Privacy.Migrator.csproj" />
   </Folder>
+  <Folder Name="/src/Services/Receipts/">
+    <Project Path="src/Services/Receipts/Receipts.Api/Receipts.Api.csproj" />
+    <Project Path="src/Services/Receipts/Receipts.Application/Receipts.Application.csproj" />
+    <Project Path="src/Services/Receipts/Receipts.Domain/Receipts.Domain.csproj" />
+    <Project Path="src/Services/Receipts/Receipts.Infrastructure/Receipts.Infrastructure.csproj" />
+    <Project Path="src/Services/Receipts/Receipts.Migrator/Receipts.Migrator.csproj" />
+  </Folder>
   <Folder Name="/src/Services/Shipping/">
     <Project Path="src/Services/Shipping/Shipping.Application/Shipping.Application.csproj" />
     <Project Path="src/Services/Shipping/Shipping.Domain/Shipping.Domain.csproj" />
@@ -110,6 +117,10 @@
     <Project Path="tests/Privacy.Application.Tests/Privacy.Application.Tests.csproj" />
     <Project Path="tests/Privacy.Domain.Tests/Privacy.Domain.Tests.csproj" />
     <Project Path="tests/Privacy.TestSupport/Privacy.TestSupport.csproj" />
+    <Project Path="tests/Receipts.Api.Tests/Receipts.Api.Tests.csproj" />
+    <Project Path="tests/Receipts.Application.Tests/Receipts.Application.Tests.csproj" />
+    <Project Path="tests/Receipts.Domain.Tests/Receipts.Domain.Tests.csproj" />
+    <Project Path="tests/Receipts.TestSupport/Receipts.TestSupport.csproj" />
     <Project Path="tests/Shipping.Application.Tests/Shipping.Application.Tests.csproj" />
     <Project Path="tests/Shipping.Conformance.Tests/Shipping.Conformance.Tests.csproj" />
     <Project Path="tests/Shipping.Domain.Tests/Shipping.Domain.Tests.csproj" />
