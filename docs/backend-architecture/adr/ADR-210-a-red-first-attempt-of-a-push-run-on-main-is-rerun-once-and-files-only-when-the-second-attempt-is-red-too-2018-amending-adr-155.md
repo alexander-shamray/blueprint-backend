@@ -56,6 +56,12 @@ second attempt's outcome. That pairing is held by a comment, not a gate. As
 ADR-155 says of the filing step, the first live run is the first red push run
 on `main` after this merges.
 
+**Amended by
+[ADR-356](ADR-356-a-red-main-is-tried-again-by-a-workflow-that-closes-its-issue-on-a-green-try-2819.md)**:
+once the issue is filed, `main-red-retry.yml` tries the failed jobs again, up to
+three times at growing waits, and closes the issue on a green try. The one rerun
+before the filing is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -242,6 +242,11 @@ Platform.slnx                the solution, and the only list of its projects
                              workflow a push to main runs. A new issue is also
                              a record on the Red main tracker, by the managed
                              .github/main-red/record.sh (ADR-342)
+.github/workflows/main-red-retry.yml  managed, and here from the harness sync
+                             that brings it: reruns the failed jobs of a red
+                             main whose issue is open, within a bound, and
+                             closes the issue on a green try, by the managed
+                             .github/main-red/retry.sh (ADR-356)
 .github/workflows/main-red-guard.yml  `workflow_dispatch` ONLY, started by
                              /ship before it lands a pull request: the stages
                              that pull request's own run skipped, on its merge

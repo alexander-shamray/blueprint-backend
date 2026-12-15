@@ -78,6 +78,12 @@ each `main is red` issue filed is also a record on the *Red main tracker*, and
 the stages a pull request's own run skipped run on its merge commit before
 `/ship` lands it. This record is otherwise unchanged.
 
+**Amended by
+[ADR-356](ADR-356-a-red-main-is-tried-again-by-a-workflow-that-closes-its-issue-on-a-green-try-2819.md)**:
+an open issue's failed jobs are tried again by `main-red-retry.yml`, which
+closes it on a green try; any other green push run is still a close by hand.
+This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
