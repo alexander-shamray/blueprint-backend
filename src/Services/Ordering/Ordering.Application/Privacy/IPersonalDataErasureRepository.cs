@@ -11,8 +11,8 @@ public interface IPersonalDataErasureRepository
     Task<bool> IsClosedAsync(Guid requestId, CancellationToken ct);
 
     /// <summary>
-    /// Holds the subject until the unit commits, so a placement, a change of the cart or the regular purchases and an
-    /// erasure run one after another (ADR-137, ADR-349, ADR-353). Each takes it before it reads what another writes.
+    /// Holds the subject until the unit commits, so a placement, a customer's own change of their cart, a derivation
+    /// of their regular purchases, their switch for it and an erasure run one after another (ADR-137, ADR-353).
     /// </summary>
     /// <exception cref="CustomerLockNotTakenException">The lock stayed held past the wait.</exception>
     Task LockSubjectAsync(Guid subjectId, CancellationToken ct);
