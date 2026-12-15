@@ -16,8 +16,11 @@ public class SwitchedWorkerTests
 {
     private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(20);
 
-    /// <summary>Long enough for many ticks, so a loop that ignored its switch has run by then.</summary>
-    private static readonly TimeSpan Observation = TimeSpan.FromSeconds(1);
+    /// <summary>What ends a broken run alone, since a starved machine may hold a tick back for seconds.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
+
+    /// <summary>A control's statements that show the loops have had their ticks, however slow the machine is.</summary>
+    private const int Several = 3;
 
     private static ServiceProvider Build(List<string> statements, params string[] off)
     {
@@ -38,42 +41,48 @@ public class SwitchedWorkerTests
         return services.BuildServiceProvider();
     }
 
-    /// <summary>The loop's statements once it made one, or once <paramref name="limit"/> ended with none.</summary>
-    private static async Task<int> StatementsWithin(
-        TimeSpan limit,
-        ServiceProvider provider,
-        List<string> statements)
+    private static RetentionPurgeService Worker(ServiceProvider provider) =>
+        provider.GetRequiredService<RetentionPurgeService>();
+
+    /// <summary>Waits until the control has made <see cref="Several"/> statements, or <see cref="Patience"/> ends.</summary>
+    private static async Task UntilSeveral(List<string> control)
     {
-        RetentionPurgeService worker = provider.GetRequiredService<RetentionPurgeService>();
-        await worker.StartAsync(TestContext.Current.CancellationToken);
-
         long started = Stopwatch.GetTimestamp();
-        while (statements.Count == 0 && Stopwatch.GetElapsedTime(started) < limit)
+        while (control.Count < Several && Stopwatch.GetElapsedTime(started) < Patience)
             await Task.Delay(Tick, TestContext.Current.CancellationToken);
-
-        await worker.StopAsync(TestContext.Current.CancellationToken);
-
-        return statements.Count;
     }
 
     [Fact]
     public async Task A_loop_whose_switch_is_off_runs_no_pass()
     {
-        List<string> statements = [];
-        await using ServiceProvider provider = Build(statements, RetentionPurgeService.Name);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        List<string> off = [];
+        List<string> on = [];
+        await using ServiceProvider switchedOff = Build(off, RetentionPurgeService.Name);
+        await using ServiceProvider control = Build(on, "some-other-worker");
 
-        (await StatementsWithin(Observation, provider, statements)).ShouldBe(0);
+        await Worker(switchedOff).StartAsync(ct);
+        await Worker(control).StartAsync(ct);
+        await UntilSeveral(on);
+        await Worker(control).StopAsync(ct);
+        await Worker(switchedOff).StopAsync(ct);
+
+        on.Count.ShouldBeGreaterThanOrEqualTo(Several, "the control ran, so the switched-off loop had its ticks");
+        off.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task The_same_loop_runs_passes_when_its_switch_is_not_listed()
     {
-        // The control: without it the test above passes for a loop that never ticks. Its limit ends a broken run
-        // alone, since a starved machine may hold the first tick back for seconds.
+        CancellationToken ct = TestContext.Current.CancellationToken;
         List<string> statements = [];
         await using ServiceProvider provider = Build(statements, "some-other-worker");
 
-        (await StatementsWithin(TimeSpan.FromMinutes(1), provider, statements)).ShouldBeGreaterThan(0);
+        await Worker(provider).StartAsync(ct);
+        await UntilSeveral(statements);
+        await Worker(provider).StopAsync(ct);
+
+        statements.Count.ShouldBeGreaterThanOrEqualTo(Several);
     }
 
     [Fact]
