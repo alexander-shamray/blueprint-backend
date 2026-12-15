@@ -34,8 +34,7 @@ public static class ExternalPricingHop
 
     public static readonly TimeSpan CircuitBreakerBreakDuration = TimeSpan.FromSeconds(15);
 
-    /// <summary>Sized to a worker's slowest pace, one row backing off, which never reaches the figure above (§9.7).
-    /// </summary>
+    /// <summary>Sized to a worker's call rate, which may never reach the figure above (§9.7).</summary>
     public const int SettlementMinimumThroughput = 4;
 
     public static readonly TimeSpan SettlementSamplingDuration = TimeSpan.FromSeconds(60);
