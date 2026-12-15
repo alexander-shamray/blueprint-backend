@@ -1,0 +1,31 @@
+{
+  "Guid": "6f2d8c50-0005-4000-8000-000000000005",
+  "Title": "A refund by amount whose minor units end 13 is of a kind the channel cannot issue",
+  "Priority": 1,
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "ExactMatcher",
+          "Pattern": "/v1/receipts"
+        }
+      ]
+    },
+    "Methods": [
+      "POST"
+    ],
+    "Body": {
+      "Matcher": {
+        "Name": "RegexMatcher",
+        "Pattern": "(?=.*\"content\"\\s*:\\s*null)\"currency\"\\s*:\\s*\"[A-Z]{3}\"\\s*,\\s*\"amountMinor\"\\s*:\\s*\\d*13\\s*,"
+      }
+    }
+  },
+  "Response": {
+    "StatusCode": 422,
+    "Headers": {
+      "Content-Type": "application/json"
+    },
+    "Body": "{\"reason\":\"refund-by-amount\"}"
+  }
+}
