@@ -1,4 +1,4 @@
-# ADR-352 — A pricing service holds what an order consumes from its placing until it is confirmed or cancelled (#2494), amending ADR-347 and ADR-348
+# ADR-352 — A pricing service holds what an order consumes from its placing until it is confirmed or cancelled (#2494), amending ADR-126, ADR-347 and ADR-348
 
 **Decision.** Where
 [ADR-347](ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)'s
@@ -68,10 +68,9 @@ cancelled after its commit was given up is taken up again, for the release it is
 then owed.
 
 [ADR-348](ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md)'s
-hold names a revision that quotes as it places an order and reserves nothing. It
-has to name this record's, which has no name on `main` until it is merged:
-[#2805](https://github.com/alexander-shamray/blueprint-backend/issues/2805)
-moves it, and no deployment states the address before that.
+hold first named a revision that quotes as it places an order and reserves
+nothing. It names the last commit of this record's pull request instead, as
+ADR-348's amendment states: that commit had no name on `main` until the merge.
 
 ---
 

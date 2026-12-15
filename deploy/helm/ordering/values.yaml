@@ -138,8 +138,8 @@ pricing:
   # ADR-347's pricing service, which answers with the charges and the discounts in
   # place of `delivery` above: an address per cluster, empty as shipped, which asks
   # nobody and renders no key. It is a processor (ADR-053), and every quote and
-  # order waits on it. The rollout holds it empty while either track predates it
-  # (ADR-348).
+  # order waits on it. The rollout holds it empty while either track predates its
+  # reservations (ADR-348, ADR-352).
   service:
     baseUrl: ""
     apiKeySecretRef:

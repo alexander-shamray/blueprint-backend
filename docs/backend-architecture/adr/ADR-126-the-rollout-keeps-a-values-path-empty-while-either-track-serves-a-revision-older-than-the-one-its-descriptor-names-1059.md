@@ -79,6 +79,11 @@ add a charged order up without its charges.
 which adds `pricing.service.baseUrl` on `ordering-api`: an earlier replica
 asks no service, so it places the order without its charges and its discounts.
 
+**Amended by
+[ADR-352](ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)**,
+which moves the revision `pricing.service.baseUrl` waits on: a replica from
+before it may ask a service and still reserve nothing.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
