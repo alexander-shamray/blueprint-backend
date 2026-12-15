@@ -52,6 +52,10 @@ so do a derivation of what the customer buys regularly, their switch for it and
 the cart's fill from it. A derivation that waits too long is tried again by the
 local lane, as any projection is.
 
+**Amended by [ADR-355](ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)**:
+so do sharing a cart, taking a copy of one, returning it and settling what came
+back, each under its own caller's lock alone.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

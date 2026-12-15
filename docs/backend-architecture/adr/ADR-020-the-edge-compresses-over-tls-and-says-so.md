@@ -120,6 +120,10 @@ decision made once, in the open.
 the platform now puts a secret in one body, the answer that opens a visitor's
 cart, and that answer is sent `no-transform`.
 
+**Amended by [ADR-355](ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)**:
+the answer that makes a link to a shared cart holds a secret too, and is sent
+`no-transform`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
