@@ -1,6 +1,7 @@
 using System.Reflection;
 using Receipts.Domain;
 using NetArchTest.Rules;
+using Receipts.Domain.Orders;
 using Shouldly;
 using Xunit;
 using TestResult = NetArchTest.Rules.TestResult;
@@ -60,7 +61,7 @@ public class ArchitectureTests
     public void Application_and_domain_do_not_reference_masstransit()
     {
         // §9.3's must-not list, whose one exemption is a saga's receive endpoint and its outbox (ADR-032).
-        Assembly[] assemblies = [typeof(DependencyInjection).Assembly, typeof(AssemblyMarker).Assembly];
+        Assembly[] assemblies = [typeof(DependencyInjection).Assembly, typeof(OrderRecord).Assembly];
         foreach (Assembly assembly in assemblies)
         {
             Types

@@ -2,6 +2,8 @@ using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Receipts.Domain.Documents;
+using Receipts.Domain.Orders;
 
 namespace Receipts.Infrastructure.Persistence;
 
@@ -11,6 +13,12 @@ namespace Receipts.Infrastructure.Persistence;
 /// </summary>
 public sealed class ReceiptsDbContext(DbContextOptions<ReceiptsDbContext> options) : DbContext(options)
 {
+    /// <summary>One row per order this service has heard of, in whichever event came first (ADR-354).</summary>
+    public DbSet<OrderRecord> Orders => Set<OrderRecord>();
+
+    /// <summary>The receipts due, each written with the event that made it so.</summary>
+    public DbSet<Receipt> Receipts => Set<Receipt>();
+
     /// <summary>§9.4's outbox, on this context so a row enlists in the aggregate's transaction.</summary>
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 

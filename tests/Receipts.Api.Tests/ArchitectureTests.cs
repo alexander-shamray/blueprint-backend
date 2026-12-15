@@ -3,6 +3,7 @@ using Receipts.Domain;
 using Receipts.Infrastructure.Persistence;
 using Receipts.Migrator;
 using NetArchTest.Rules;
+using Receipts.Domain.Orders;
 using Shouldly;
 using Xunit;
 using TestResult = NetArchTest.Rules.TestResult;
@@ -60,7 +61,7 @@ public class ArchitectureTests
     /// <remarks>Emitted references, narrower than §4.2's table: an unused ProjectReference emits nothing.</remarks>
     private static readonly Assembly[] ServiceAssemblies =
     [
-        typeof(AssemblyMarker).Assembly,
+        typeof(OrderRecord).Assembly,
         typeof(Receipts.Application.DependencyInjection).Assembly,
         typeof(ReceiptsDbContext).Assembly,
         typeof(MigratorHost).Assembly,
