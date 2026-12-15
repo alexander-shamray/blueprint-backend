@@ -50,6 +50,10 @@ services:
     environment:
       <<: *trace-sampling
 
+  receipts-api:
+    environment:
+      <<: *trace-sampling
+
   notifications-api:
     environment:
       <<: *trace-sampling
