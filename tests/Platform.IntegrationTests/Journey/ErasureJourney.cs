@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Common.Domain;
 using Shouldly;
 using Xunit;
@@ -32,6 +33,8 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
     [
         "Ordering.ordering.Orders",
         "Ordering.ordering.Carts",
+        "Ordering.ordering.SharedCarts",
+        "Ordering.ordering.ReturnedCarts",
         "Ordering.ordering.RegularPurchases",
         "Ordering.ordering.RegularPurchaseOptOuts",
         "Payments.payments.PaymentOrders",
@@ -66,6 +69,7 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
             "the order delivered, its four notices sent and the buyer's list showing it delivered");
 
         await FillCartAsync(order.Customer, product);
+        await ShareCartAsync(order.Customer, product);
         (await HoldRegularPurchasesAsync(order.Customer, product)).ShouldBe(1);
 
         string[] needles = [order.Customer.ToString("D"), order.Customer.ToString("N")];
@@ -156,6 +160,26 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
             $"/v1/cart/lines/{product}",
             new { quantity = 1, currency = world.Jurisdiction.Currency },
             TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+    }
+
+    /// <summary>The customer's cart shared with somebody, who returns it edited (ADR-355).</summary>
+    private async Task ShareCartAsync(Guid customer, Guid product)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using HttpClient sender = JourneyWorld.ClientFor(world.OrderingHost, customer, "orders:write");
+        using HttpClient recipient = JourneyWorld.ClientFor(world.OrderingHost, Guid.CreateVersion7(), "orders:write");
+
+        HttpResponseMessage shared = await sender.PostAsync("/v1/cart/share", null, ct);
+        shared.EnsureSuccessStatusCode();
+        string token = (await shared.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("token").GetString()!;
+
+        recipient.DefaultRequestHeaders.Add("X-Shared-Cart", token);
+        (await recipient.PostAsJsonAsync("/v1/cart/copy", new { replace = false }, ct)).EnsureSuccessStatusCode();
+        (await recipient.PutAsJsonAsync(
+            $"/v1/cart/lines/{product}",
+            new { quantity = 2, currency = world.Jurisdiction.Currency },
+            ct)).EnsureSuccessStatusCode();
+        (await recipient.PostAsync("/v1/cart/copy/return", null, ct)).EnsureSuccessStatusCode();
     }
 
     /// <summary>A profile and the choice to have none, by SQL: the profile takes days of orders to build, and the

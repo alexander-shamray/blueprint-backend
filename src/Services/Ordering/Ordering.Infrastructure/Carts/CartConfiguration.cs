@@ -18,6 +18,8 @@ internal sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
             .HasConversion(id => id.Value, value => new CustomerId(value))
             .ValueGeneratedNever();
 
+        builder.Property(c => c.CopyOf).MapToken();
+
         builder.MapState();
     }
 }

@@ -1,5 +1,6 @@
 using System.Reflection;
 using Common.TestSupport;
+using Ordering.Application.Carts.Sharing;
 using Ordering.Application.Orders;
 using Ordering.Application.RegularPurchases;
 using Ordering.Infrastructure.Carts;
@@ -17,6 +18,7 @@ public class RetentionMapTests
         typeof(OrderFulfilmentOptions),
         typeof(OrderAmendmentOptions),
         typeof(CartOptions),
+        typeof(SharedCartOptions),
         typeof(RegularPurchaseOptions)
     ];
 

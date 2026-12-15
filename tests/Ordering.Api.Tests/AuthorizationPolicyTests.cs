@@ -76,9 +76,10 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
     }
 
     [Fact]
-    public void The_visitors_cart_is_all_a_caller_reaches_without_a_token()
+    public void The_visitors_cart_and_a_shared_one_are_all_a_caller_reaches_without_a_token()
     {
-        // An order and a customer's cart belong to somebody; a visitor's cart is named by a secret (ADR-350).
+        // An order and a customer's cart belong to somebody; a visitor's cart and a shared one are each
+        // named by a secret (ADR-350, ADR-355).
         string?[] anonymous =
         [
             .. Endpoints
@@ -90,6 +91,7 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
         anonymous.ShouldBe(
             [
                 "EmptyVisitorCart",
+                "GetSharedCart",
                 "GetVisitorCart",
                 "OpenVisitorCart",
                 "RemoveVisitorCartLine",

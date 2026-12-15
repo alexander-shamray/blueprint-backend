@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Common.Infrastructure.Transport;
 using Ordering.Application.Carts;
+using Ordering.Application.Carts.Sharing;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.Pricing;
 using Ordering.Application.Privacy;
@@ -58,6 +59,9 @@ public static class DependencyInjection
         services.AddScoped<ICartRepository, CartRepository>();               // ADR-349
         services.AddScoped<IVisitorCartRepository, VisitorCartRepository>(); // ADR-350
         services.AddScoped<ICartReader, SqlCartReader>();                    // §6.5
+        services.AddScoped<ISharedCartRepository, SharedCartRepository>();   // ADR-355
+        services.AddScoped<IReturnedCartRepository, ReturnedCartRepository>();      // ADR-355
+        services.AddScoped<ISharedCartReader, SqlSharedCartReader>();        // §6.5
         services.AddScoped<IRegularPurchaseStore, SqlRegularPurchaseStore>();       // ADR-353
         services.AddScoped<IRegularPurchaseReader, SqlRegularPurchaseReader>();     // §6.5
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
@@ -167,6 +171,17 @@ public static class DependencyInjection
                 $"{CartOptions.SectionName}:{nameof(CartOptions.VisitorAbandonedAfter)} must be above zero, or no " +
                 "visitor's cart would outlast the pass that reads it.")
             .ValidateOnStart();
+
+        // How long a shared cart's link and a returned copy last (ADR-355), handed over the same way.
+        services
+            .AddOptions<SharedCartOptions>()
+            .Bind(configuration.GetSection(SharedCartOptions.SectionName))
+            .Validate(
+                o => o.Window > TimeSpan.Zero,
+                $"{SharedCartOptions.SectionName}:{nameof(SharedCartOptions.Window)} must be above zero, or every " +
+                "link would expire as it is made.")
+            .ValidateOnStart();
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<SharedCartOptions>>().Value);
 
         // What a regular purchase is and how long one is remembered (ADR-353), handed over the same way.
         services

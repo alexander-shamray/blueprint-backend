@@ -120,7 +120,7 @@ public static class CartEndpoints
     }
 
     /// <summary>Read once the change has committed, since pricing may wait on a third party (§6.3, ADR-347).</summary>
-    private static async Task<IResult> AnswerAsync(
+    internal static async Task<IResult> AnswerAsync(
         IDispatcher dispatcher,
         ICommand<Result> command,
         CancellationToken ct)

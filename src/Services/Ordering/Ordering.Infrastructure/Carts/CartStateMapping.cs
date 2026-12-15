@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Ordering.Domain.Carts;
 
@@ -17,25 +16,13 @@ internal static class CartStateMapping
         // A row the expiry deleted under a change answers §10.5's 409 rather than a lost write.
         builder.Property(c => c.Version).IsConcurrencyToken();
 
-        builder
-            .Property(c => c.Lines)
-            .HasConversion(
-                lines => CartJson.Write(lines),
-                json => CartJson.ReadLines(json),
-                new ValueComparer<IReadOnlyList<CartLine>>(
-                    (a, b) => a!.SequenceEqual(b!),
-                    v => v.Aggregate(0, (h, line) => HashCode.Combine(h, line)),
-                    v => v.ToList()))
-            .HasColumnType("nvarchar(max)");
+        builder.Property(c => c.Lines).MapLines();
         builder
             .Property(c => c.Codes)
             .HasConversion(
                 codes => CartJson.Write(codes),
                 json => CartJson.ReadCodes(json),
-                new ValueComparer<IReadOnlyList<string>>(
-                    (a, b) => a!.SequenceEqual(b!),
-                    v => v.Aggregate(0, (h, code) => HashCode.Combine(h, code)),
-                    v => v.ToList()))
+                SharedCartMapping.Whole<string>())
             .HasColumnType("nvarchar(max)");
 
         builder.OwnsOne(

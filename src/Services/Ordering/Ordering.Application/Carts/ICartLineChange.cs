@@ -33,13 +33,20 @@ internal static class CartLineChanges
 {
     /// <summary>Takes a product nobody can order, which the view says of it, since a price may yet arrive (§6.6).
     /// </summary>
-    internal static Result Put(this CartState cart, ICartLineChange change, DateTimeOffset now)
+    internal static Result Put(this CartState cart, ICartLineChange change, DateTimeOffset now) =>
+        cart.Put(new ProductId(change.ProductId), change.Quantity, change.Currency, now);
+
+    internal static Result Put(
+        this CartState cart,
+        ProductId product,
+        decimal quantity,
+        string currency,
+        DateTimeOffset now)
     {
-        ProductId product = new(change.ProductId);
         if (!cart.Holds(product) && cart.Lines.Count >= OrderLimits.MaxLines)
             return Result.Failure(OrderErrors.CartFull);
 
-        cart.Set(product, change.Quantity, change.Currency, now);
+        cart.Set(product, quantity, currency, now);
 
         return Result.Success();
     }
