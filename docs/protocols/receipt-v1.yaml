@@ -1,0 +1,312 @@
+openapi: 3.1.0
+info:
+  title: Neutral receipt protocol
+  version: "1"
+  summary: What Receipts speaks to a fiscal channel (ADR-357).
+  description: >
+    A fiscal channel is anything that serves this route: the simulator in this
+    repository, or an adopter's connector in front of a fiscal operator. It is
+    told what an order came to and what was paid for it, and issues the receipt
+    the law asks for. Receipts decides when one is due; the channel knows the
+    operator's own format, its codes for goods and for taxes, and the seller's
+    registration there.
+    README.md beside this file owns the address and key a channel needs outside
+    development and the rules for changing a version or a key.
+
+
+    Nobody waits for an answer. Anything but the 201 and the 422 is asked again
+    under the same key, at growing intervals: a 202, a 408, a 429, a 5xx, no
+    answer inside x-caller requestTimeout, a 3xx, and a body that breaks its
+    schema. Once x-caller giveUpAfter has passed since the receipt was first
+    asked for, the first try that fails is the last, and a person is told. No
+    Retry-After is read. A member this document does not name is ignored by
+    both sides.
+
+
+    Amounts are whole minor units of their currency, with the number of places
+    ISO 4217 gives it: 4210 is EUR 42.10 and JPY 4210. Nothing here is the
+    customer's: no name, contact, address or id. x-caller holds the figures
+    Receipts calls with.
+servers:
+  - url: "{fiscal}"
+    description: The fiscal channel's configured base address. A path in it is kept.
+    variables:
+      fiscal:
+        default: http://receipt-simulator
+security:
+  - fiscalKey: []
+# Durations are ISO 8601, and each figure is held to the constant Receipts runs on (ADR-357).
+x-caller:
+  # One request, and one call with its repeats.
+  requestTimeout: PT8S
+  callTimeout: PT19S
+  requestsPerCall: 2
+  # The largest answer read, in bytes.
+  maxAnswerBytes: 16384
+  # Unless the deployment sets Fiscal__GiveUpAge, as a time limit in law asks it to.
+  giveUpAfter: P1D
+paths:
+  /v1/receipts:
+    post:
+      operationId: issueReceipt
+      summary: Issue one receipt, for a sale or for a refund of it.
+      description: >
+        A repeat of a key is the same receipt, and is answered as the first was:
+        nothing more is issued. The channel remembers a key for as long as it
+        may be repeated, which is longer than giveUpAfter where a person has
+        Receipts ask again. A refusal issued nothing, so it is not remembered:
+        its key, asked again once the cause is put right, is judged afresh. The
+        seller may have been corrected between two tries, and the one a receipt
+        was issued with stands.
+
+
+        A refund is asked for once its sale's receipt is issued, and names it.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReceiptRequest" }
+      responses:
+        "201":
+          description: Issued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuedReceipt" }
+        "202":
+          description: >
+            Taken, and the operator has not issued it yet. Asked again until it
+            has.
+        "401":
+          description: No key, or one the channel does not know. Asked again.
+        "403":
+          description: The key may not do this. Asked again.
+        "422":
+          description: >
+            The operator will not issue this receipt as it is, or the channel
+            cannot issue one of its kind, such as a refund by amount. Never
+            asked again, and a person is told.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+        "429":
+          description: Too many requests. Asked again.
+        "503":
+          description: >
+            The channel cannot answer now, as any 408 or other 5xx says. Asked
+            again.
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: The word receipt, a colon and the receiptId of the body.
+      schema: { type: string, maxLength: 100 }
+  securitySchemes:
+    fiscalKey:
+      type: http
+      scheme: bearer
+      description: >
+        The channel's configured key, on every request. A fiscal channel refuses
+        a request without it.
+  schemas:
+    OpenCode:
+      type: string
+      maxLength: 50
+      pattern: "^[a-z0-9-]+$"
+      description: A word in lower-case ASCII letters, digits and hyphens, from a list neither side fixes.
+    ReceiptRequest:
+      type: object
+      required: [receiptId, orderId, kind, saleReference, dueAt, seller, currency, amountMinor, payments, content]
+      properties:
+        receiptId: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        kind: { enum: [sale, refund] }
+        saleReference:
+          type: [string, "null"]
+          maxLength: 100
+          description: The fiscalReference the sale's receipt was issued under, and null on the sale's own.
+        dueAt:
+          type: string
+          format: date-time
+          description: When the goods were packed and paid for, or the refund was made, whichever event came last.
+        seller: { $ref: "#/components/schemas/Seller" }
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+          description: What was paid for the sale, or given back by the refund.
+        payments:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Payment" }
+          description: The payments the amount is made of, which add up to it.
+        content:
+          anyOf:
+            - $ref: "#/components/schemas/Content"
+            - type: "null"
+          description: >
+            What was sold, or, on a refund of the whole amount, what is given
+            back for. Null for a refund of less, which is by amount against the
+            sale.
+    Seller:
+      type: object
+      required: [name, taxId]
+      description: Who sells, as the deployment states it.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        taxId:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: What the tax authority knows the seller by, in the jurisdiction's own form.
+    Payment:
+      type: object
+      required: [reference, amountMinor]
+      properties:
+        reference:
+          type: string
+          maxLength: 100
+          description: The payment provider's own reference, one payment to each.
+        amountMinor: { type: integer, format: int64, minimum: 1 }
+    Content:
+      type: object
+      required:
+        [pricesIncludeTax, subtotalMinor, discountMinor, chargesMinor, taxMinor, lines, charges]
+      description: >
+        The order as it was packed, in Ordering's own figures. The subtotal, and
+        the charges, less the discount, is the amount, and the tax is added to
+        that where prices do not include it. A figure the order did not state is
+        null.
+      properties:
+        pricesIncludeTax: { type: [boolean, "null"] }
+        subtotalMinor:
+          type: [integer, "null"]
+          format: int64
+          description: The lines' amounts together.
+        discountMinor:
+          type: [integer, "null"]
+          format: int64
+          description: What is off the lines and the charges together, a positive amount.
+        chargesMinor:
+          type: [integer, "null"]
+          format: int64
+          description: The charges' amounts together.
+        taxMinor:
+          type: [integer, "null"]
+          format: int64
+          description: Every line's and charge's tax.
+        lines:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Line" }
+          description: What was packed. A line of which nothing was is left out.
+        charges:
+          type: array
+          items: { $ref: "#/components/schemas/Charge" }
+          description: What the order cost beside its goods, one of a kind at most.
+    Line:
+      type: object
+      required:
+        - productId
+        - name
+        - quantity
+        - unit
+        - unitPriceMinor
+        - amountMinor
+        - discountMinor
+        - taxCategory
+        - taxRate
+        - taxMinor
+      properties:
+        productId: { type: string, format: uuid }
+        name:
+          type: [string, "null"]
+          maxLength: 200
+          description: The name the product had when the order was placed.
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+          description: In the unit, and a fraction for goods sold by weight or measure.
+        unit:
+          type: string
+          description: A UN/ECE Recommendation 20 code, such as C62 for a piece and KGM for a kilogram.
+        unitPriceMinor: { type: integer, format: int64, minimum: 0 }
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            The unit price times the quantity, rounded half to even, before the
+            discount.
+        discountMinor: { type: [integer, "null"], format: int64 }
+        taxCategory:
+          anyOf:
+            - $ref: "#/components/schemas/OpenCode"
+            - type: "null"
+          description: A category of the deployment's own tax table, and null where it taxes nothing.
+        taxRate:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+        taxMinor:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            On the amount less its discount, and part of it where prices include
+            tax.
+    Charge:
+      type: object
+      required: [kind, amountMinor, discountMinor, taxCategory, taxRate, taxMinor]
+      properties:
+        kind:
+          allOf: [{ $ref: "#/components/schemas/OpenCode" }]
+          description: What it is for, such as delivery or tip.
+        amountMinor: { type: integer, format: int64, minimum: 0 }
+        discountMinor: { type: integer, format: int64, minimum: 0 }
+        taxCategory:
+          anyOf:
+            - $ref: "#/components/schemas/OpenCode"
+            - type: "null"
+          description: As a line's.
+        taxRate: { type: number, minimum: 0, maximum: 1 }
+        taxMinor: { type: integer, format: int64, minimum: 0 }
+    IssuedReceipt:
+      type: object
+      required: [fiscalReference, issuedAt]
+      properties:
+        fiscalReference:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: >
+            What the operator calls the receipt, in printable characters. A
+            refund of the sale names it.
+        issuedAt:
+          type: string
+          format: date-time
+          description: When the operator issued it, with an offset from UTC.
+        verificationUrl:
+          type: [string, "null"]
+          format: uri
+          maxLength: 1000
+          description: >
+            Where the customer can check it, if anywhere: an https address with
+            no user name in it.
+        verificationCode:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 1000
+          description: What a code shown or printed for the customer holds, if the operator gives one.
+    Refusal:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          allOf: [{ $ref: "#/components/schemas/OpenCode" }]
+          description: Why, for a person, such as unknown-tax-category or refund-by-amount.
