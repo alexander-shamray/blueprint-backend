@@ -363,9 +363,12 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     private int Exchanges() => _simulator.Server.LogEntries.Count(e => e.RequestMessage!.Path == "/token");
 
     /// <summary>The hop's retry waits and none of its deadlines or windows, which a starved machine overruns.</summary>
-    /// <remarks>A retry's wait is under <see cref="FcmHop.AttemptTimeout"/>, and no deadline is (§9.7).</remarks>
+    /// <remarks>A retry's wait is under either hop's attempt timeout, and no deadline is (§9.7).</remarks>
     private sealed class PatientClock : TimeProvider
     {
+        private static readonly TimeSpan Deadline =
+            FcmHop.AttemptTimeout < ApnsHop.AttemptTimeout ? FcmHop.AttemptTimeout : ApnsHop.AttemptTimeout;
+
         private readonly DateTimeOffset _now = DateTimeOffset.UtcNow;
 
         // Still, so the breaker's sampling window holds every send however long each took.
@@ -379,7 +382,7 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
             new PatientTimer(base.CreateTimer(callback, state, Wait(dueTime), period));
 
         private static TimeSpan Wait(TimeSpan dueTime) =>
-            dueTime < FcmHop.AttemptTimeout ? dueTime : Timeout.InfiniteTimeSpan;
+            dueTime < Deadline ? dueTime : Timeout.InfiniteTimeSpan;
 
         // A cancellation source creates its timer idle and arms it here.
         private sealed class PatientTimer(ITimer timer) : ITimer
