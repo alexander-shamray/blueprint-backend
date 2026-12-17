@@ -13,5 +13,5 @@ COPY src ./src
 RUN find src -type f -exec touch {} + && mvn -B package
 
 # The last stage is the image Compose runs and the version PinTest compares, so it stays last.
-FROM quay.io/keycloak/keycloak:26.8.2-4
+FROM quay.io/keycloak/keycloak:26.8.2-5
 COPY --from=build /build/target/phone-sign-in.jar /opt/keycloak/providers/phone-sign-in.jar
