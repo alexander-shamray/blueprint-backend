@@ -1,7 +1,7 @@
 # The Keycloak §14.1 pins, with the phone sign-in authenticator in its providers (ADR-303). Two stages, so no JDK
 # or Maven is needed on a developer's machine, and the build stage runs the unit tests, so no image is built from
 # a red suite. Both are plain stages the classic builder reads too, as §12.4's Testcontainers fixture builds this.
-FROM maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237 AS build
+FROM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS build
 WORKDIR /build
 # PinTest reads this file beside the POM, to hold the provided modules to the last stage's tag.
 COPY pom.xml Dockerfile ./
