@@ -128,7 +128,7 @@ public class ApplyStartResultHandlerTests
         row.Reason.ShouldBe(DeclineReasons.OneStepUnsupported);
         row.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(intent.Id, row.Id, "psp_1", 42.10m, "EUR", Now));
+            .ShouldBe(new PaymentRefundedDomainEvent(intent.Id, row.Id, "default", "psp_1", 42.10m, "EUR", Now));
     }
 
     [Theory]

@@ -1,5 +1,8 @@
 using Common.Application;
+using Common.Contracts.Ordering.V1;
+using Common.Domain;
 using Payments.Application.Provider;
+using Payments.Domain.Refunds;
 
 namespace Payments.Application.Refunds.RefundPayment;
 
@@ -15,6 +18,24 @@ public static class RefundPaymentRules
         amount > 0m &&
         amount < PaymentAmounts.Ceiling &&
         PaymentAmounts.ToMinorUnits(amount, currency) is not null;
+
+    /// <summary>No more lines than an order has, each named once, and together no more than the refund.</summary>
+    /// <remarks>ADR-361: less is no fault, since a refund may also give back a charge.</remarks>
+    public static bool AreLines(IReadOnlyList<RefundLine>? lines, decimal amount, string currency) =>
+        lines is null ||
+        (lines.Count <= OrderLimits.MaxLines &&
+            lines.All(l => IsLine(l, currency)) &&
+            lines.Select(l => l.LineId).Distinct().Count() == lines.Count &&
+            lines.Sum(l => l.Amount) <= amount);
+
+    // Finer than either column holds is refused: SQL Server would round it and say nothing. A JSON null is a line too.
+    private static bool IsLine(RefundLine? line, string currency) =>
+        line is not null &&
+        line.LineId != Guid.Empty &&
+        line.Quantity is > 0m and < PaymentAmounts.Ceiling &&
+        decimal.Round(line.Quantity, UnitsOfMeasure.MaxDecimalPlaces) == line.Quantity &&
+        line.Amount is >= 0m and < PaymentAmounts.Ceiling &&
+        PaymentAmounts.ToMinorUnits(line.Amount, currency) is not null;
 
     /// <summary>Held to what a provider's own code is held to, since it is recorded and sent on (ADR-084).</summary>
     public static bool IsReason(string? reason) =>

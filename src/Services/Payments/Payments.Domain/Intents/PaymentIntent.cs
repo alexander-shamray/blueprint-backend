@@ -370,7 +370,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         Status = PaymentIntentStatus.Captured;
         CapturedAmount = amount;
         CapturedAt = now;
-        Raise(new PaymentCapturedDomainEvent(Id, Reference!, amount, Currency, now));
+        Raise(new PaymentCapturedDomainEvent(Id, Channel, Reference!, amount, Currency, now));
     }
 
     private void FailCapture(string reason, DateTimeOffset now)

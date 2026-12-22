@@ -100,7 +100,7 @@ public sealed class ApplyStartResultHandler(
                         return Result.Success(new StartApplied(Fault(intent, taken, returned)));
                     }
 
-                    refund.Succeed(now);
+                    refund.Succeed(intent.Channel, now);
                     intent.Decline(DeclineReasons.OneStepUnsupported, now);
                     break;
 
@@ -140,7 +140,7 @@ public sealed class ApplyStartResultHandler(
                 throw new PaymentMismatchException(Fault(intent, captured, returned));
 
             refunds.Add(refund);
-            refund.Succeed(now);
+            refund.Succeed(intent.Channel, now);
         }
         else
         {

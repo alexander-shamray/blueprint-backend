@@ -4,6 +4,7 @@ using Payments.Application;
 using Payments.Application.Intents.AuthorisePayment;
 using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Refunds.RefundPayment;
+using Payments.Domain.Refunds;
 
 namespace Payments.Infrastructure.Messaging;
 
@@ -97,11 +98,22 @@ public sealed class RefundPaymentMapper : ICommandMessageMapper<RefundPayment, R
         if (!RefundPaymentRules.IsReason(message.Reason))
             throw new ContractMappingException($"A reason that is no short printable code on {nameof(RefundPayment)}.");
 
+        // A null line stays one, for the rule to refuse: read here, it would be a fault the endpoint retries.
+        RefundLine[]? lines =
+            message.Lines?.Select(l => l is null ? null! : new RefundLine(l.LineId, l.Quantity, l.Amount)).ToArray();
+
+        if (!RefundPaymentRules.AreLines(lines, message.Amount, message.Currency))
+        {
+            throw new ContractMappingException(
+                $"Lines that no refund of an order could have on {nameof(RefundPayment)}.");
+        }
+
         return new RefundPaymentCommand(
             message.OrderId,
             message.RefundId,
             message.Amount,
             message.Currency,
-            message.Reason);
+            message.Reason,
+            lines);
     }
 }

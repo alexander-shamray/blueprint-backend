@@ -3,6 +3,7 @@ using Common.Web;
 using Payments.Application.Admin.GetPayment;
 using Payments.Application.Intents.GetPaymentAction;
 using Payments.Application.Refunds.RefundPayment;
+using Payments.Domain.Refunds;
 
 namespace Payments.Api.Endpoints;
 
@@ -39,7 +40,8 @@ public static class PaymentEndpoints
                             request.RefundId,
                             request.Amount,
                             request.Currency,
-                            request.Reason),
+                            request.Reason,
+                            request.Lines),
                         ct);
 
                     if (result.IsFailure)
@@ -55,7 +57,8 @@ public static class PaymentEndpoints
                     Guid.Parse("0199b0c4-2f6e-7c11-8a4d-6e1f3a5b7c9d"),
                     12.50m,
                     "EUR",
-                    "goods_returned"))
+                    "goods_returned",
+                    [new RefundLine(Guid.Parse("0199b0c4-1d2e-7a33-9c58-2b7d4e6f8a10"), 2m, 12.50m)]))
             .Produces<PaymentView>()
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("RefundPayment");
@@ -84,4 +87,10 @@ public static class PaymentEndpoints
 /// <param name="RefundId">The caller's id for this refund, which makes a second try a replay of the first.</param>
 /// <param name="Amount">At most what was captured, less every refund made or on its way.</param>
 /// <param name="Reason">A short code for a person, kept with the refund and sent to the provider.</param>
-public sealed record RefundPaymentRequest(Guid RefundId, decimal Amount, string Currency, string Reason);
+/// <param name="Lines">The order's lines the money is for, together no more than the amount (ADR-361).</param>
+public sealed record RefundPaymentRequest(
+    Guid RefundId,
+    decimal Amount,
+    string Currency,
+    string Reason,
+    IReadOnlyList<RefundLine>? Lines = null);

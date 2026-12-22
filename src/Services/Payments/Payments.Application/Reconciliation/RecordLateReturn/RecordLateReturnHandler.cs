@@ -52,7 +52,7 @@ public sealed class RecordLateReturnHandler(
         DateTimeOffset now = clock.GetUtcNow();
 
         if (command.Refund is { } late)
-            await RecordAsync(order, command.Reference, late, command.Refusal, now, ct);
+            await RecordAsync(intent, command.Reference, late, command.Refusal, now, ct);
 
         if (command.InFlight)
             return Result.Success(ReconciliationOutcomes.Returning);
@@ -71,26 +71,26 @@ public sealed class RecordLateReturnHandler(
 
     /// <summary>Writes the late refund's row the first time it is seen, and settles it once and no more.</summary>
     private async Task RecordAsync(
-        OrderId order,
+        PaymentIntent intent,
         string reference,
         LateRefund late,
         string? refusal,
         DateTimeOffset now,
         CancellationToken ct)
     {
-        RefundId id = new(RefundRequest.LateRefundId(order.Value));
-        Refund? refund = (await refunds.ListAsync(order, ct)).FirstOrDefault(r => r.Id == id);
+        RefundId id = new(RefundRequest.LateRefundId(intent.Id.Value));
+        Refund? refund = (await refunds.ListAsync(intent.Id, ct)).FirstOrDefault(r => r.Id == id);
 
         if (refund is null)
         {
             refund = Refund.Requested(
-                id, order, reference, late.Amount, late.Currency, DeclineReasons.OrderCancelled, now);
+                id, intent.Id, reference, late.Amount, late.Currency, DeclineReasons.OrderCancelled, now);
             refunds.Add(refund);
         }
 
         // Guarded by the row's status: a notification may have settled it first, and one event is raised.
         if (late.Status == ProviderRefund.Succeeded)
-            refund.Succeed(now);
+            refund.Succeed(intent.Channel, now);
         else if (late.Status == ProviderRefund.Failed)
             refund.Fail(refusal ?? RefundVerdict.FailedLater, now);
     }

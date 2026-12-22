@@ -72,7 +72,7 @@ public class RecordOrderCancelledHandlerTests
         refund.Amount.ShouldBe(40m);
         refund.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(order, refund.Id, "psp_1", 40m, "EUR", Now));
+            .ShouldBe(new PaymentRefundedDomainEvent(order, refund.Id, "default", "psp_1", 40m, "EUR", Now));
     }
 
     [Fact]

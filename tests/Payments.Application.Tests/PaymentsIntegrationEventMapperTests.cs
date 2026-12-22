@@ -81,7 +81,7 @@ public class PaymentsIntegrationEventMapperTests
         RefundId refund = RefundId.New();
 
         PaymentRefunded contract = Mapper()
-            .Map([new PaymentRefundedDomainEvent(order, refund, "psp_1", 42.10m, "EUR", Raised)])
+            .Map([new PaymentRefundedDomainEvent(order, refund, "default", "psp_1", 42.10m, "EUR", Raised)])
             .ShouldHaveSingleItem()
             .ShouldBeOfType<PaymentRefunded>();
 
@@ -93,6 +93,26 @@ public class PaymentsIntegrationEventMapperTests
         contract.Currency.ShouldBe("EUR");
         contract.OccurredAt.ShouldBe(Raised);
         contract.MessageId.ShouldNotBe(Guid.Empty);
+        contract.Channel.ShouldBe("default");
+        contract.Lines.ShouldBeNull("ADR-361: a refund whose sender named no line is by amount");
+    }
+
+    [Fact]
+    public void A_refunds_lines_reach_its_contract_as_they_were_named()
+    {
+        // The four places a decimal(19,4) column gives back.
+        Guid line = Guid.CreateVersion7();
+        PaymentRefundedDomainEvent refunded = new(
+            OrderId.New(), RefundId.New(), "wallet", "psp_1", 42.10m, "EUR", Raised, [new(line, 1.5m, 40.1000m)]);
+
+        PaymentRefunded contract = Mapper()
+            .Map([refunded])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<PaymentRefunded>();
+
+        RefundedLine named = contract.Lines.ShouldNotBeNull().ShouldHaveSingleItem();
+        named.ShouldBe(new RefundedLine(line, 1.5m, 40.10m));
+        named.Amount.Scale.ShouldBe((byte)2, "ADR-067: an amount travels at its currency's exponent");
     }
 
     [Fact]
@@ -137,7 +157,7 @@ public class PaymentsIntegrationEventMapperTests
         OrderId order = OrderId.New();
 
         PaymentCaptured contract = Mapper()
-            .Map([new PaymentCapturedDomainEvent(order, "psp_1", 40.1000m, "EUR", Raised)])
+            .Map([new PaymentCapturedDomainEvent(order, "default", "psp_1", 40.1000m, "EUR", Raised)])
             .ShouldHaveSingleItem()
             .ShouldBeOfType<PaymentCaptured>();
 
@@ -147,6 +167,7 @@ public class PaymentsIntegrationEventMapperTests
         contract.Amount.ShouldBe(40.10m);
         contract.Amount.Scale.ShouldBe((byte)2, "ADR-067: an amount travels at its currency's exponent");
         contract.Currency.ShouldBe("EUR");
+        contract.Channel.ShouldBe("default");
         contract.OccurredAt.ShouldBe(Raised);
         contract.MessageId.ShouldNotBe(Guid.Empty);
     }
@@ -197,7 +218,7 @@ public class PaymentsIntegrationEventMapperTests
             [
                 new PaymentAuthorisedDomainEvent(order, "psp_1", 42.10m, "EUR", Raised),
                 new PaymentDeclinedDomainEvent(order, "card_declined", Raised),
-                new PaymentRefundedDomainEvent(order, RefundId.New(), "psp_1", 42.10m, "EUR", Raised)
+                new PaymentRefundedDomainEvent(order, RefundId.New(), "default", "psp_1", 42.10m, "EUR", Raised)
             ]);
 
         mapped.Select(c => c.GetType()).ShouldBe(

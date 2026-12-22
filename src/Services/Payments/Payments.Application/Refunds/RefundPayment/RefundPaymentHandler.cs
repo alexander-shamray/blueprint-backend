@@ -79,7 +79,8 @@ public sealed class RefundPaymentHandler(
         DateTimeOffset now = clock.GetUtcNow();
 
         // Built before the call, so an amount or a reason the domain refuses reaches no provider.
-        Refund refund = Refund.Requested(id, order, reference, amount, intent.Currency, command.Reason, now);
+        Refund refund = Refund.Requested(
+            id, order, reference, amount, intent.Currency, command.Reason, now, command.Lines);
 
         RefundResult answer = await provider.RefundAsync(
             new RefundRequest(id.Value, reference, amount, intent.Currency, command.Reason),
@@ -96,11 +97,13 @@ public sealed class RefundPaymentHandler(
         return Result.Success();
     }
 
-    // The money, not the reason: a sender that words the reason anew has not asked for another refund.
+    // The money and its lines, not the reason: a sender that words the reason anew has not asked for another refund,
+    // and one that names other lines would take a success for a receipt that states them (ADR-361).
     private static bool IsSame(Refund known, OrderId order, RefundPaymentCommand command) =>
         known.Order == order &&
         known.Kind == RefundKind.Refund &&
         string.Equals(known.Currency, command.Currency, StringComparison.Ordinal) &&
         PaymentAmounts.AtExponent(known.Amount, known.Currency) ==
-        PaymentAmounts.AtExponent(command.Amount, known.Currency);
+        PaymentAmounts.AtExponent(command.Amount, known.Currency) &&
+        known.Lines.ToHashSet().SetEquals(command.Lines ?? []);
 }

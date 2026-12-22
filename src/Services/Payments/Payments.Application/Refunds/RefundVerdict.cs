@@ -56,7 +56,7 @@ public static class RefundVerdict
         bool succeeded,
         DateTimeOffset now)
     {
-        if (!(succeeded ? refund.Succeed(now) : refund.Fail(FailedLater, now)))
+        if (!(succeeded ? refund.Succeed(intent.Channel, now) : refund.Fail(FailedLater, now)))
             return false;
 
         // ADR-246's money is back: the one-step refund was the only thing the intent waited on.

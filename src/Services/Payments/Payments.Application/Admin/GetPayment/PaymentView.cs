@@ -1,3 +1,5 @@
+using Payments.Domain.Refunds;
+
 namespace Payments.Application.Admin.GetPayment;
 
 /// <summary>What Payments holds for one order, without the payer: an operator needs the money's state.</summary>
@@ -42,4 +44,8 @@ public sealed record RefundView(
     string Reference,
     DateTimeOffset RequestedAt,
     DateTimeOffset? SettledAt,
-    string? FailureReason);
+    string? FailureReason)
+{
+    /// <summary>The order's lines it was asked for; null where it is by amount (ADR-361).</summary>
+    public IReadOnlyList<RefundLine>? Lines { get; init; }
+}

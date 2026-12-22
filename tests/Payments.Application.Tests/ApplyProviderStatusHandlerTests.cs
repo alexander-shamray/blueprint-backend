@@ -425,7 +425,7 @@ public class ApplyProviderStatusHandlerTests
     public async Task A_captured_payment_whose_refunds_a_notification_settled_is_stale_and_no_longer_checked()
     {
         (PaymentIntent intent, Refund refund) = AwaitingRefund();
-        refund.Succeed(Now).ShouldBeTrue();
+        refund.Succeed("default", Now).ShouldBeTrue();
         refund.ClearDomainEvents();
 
         (await Apply(intent, Taken(new ProviderRefund(refund.Id.Value, ProviderRefund.Succeeded, 10m))))

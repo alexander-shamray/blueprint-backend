@@ -59,6 +59,7 @@ public sealed class CaptureEndpointTests(ServiceFixture fixture) : IAsyncLifetim
 
         using JsonDocument payload = JsonDocument.Parse(captured.Payload);
         payload.RootElement.GetProperty(nameof(PaymentCaptured.Amount)).GetRawText().ShouldBe("42.10");
+        payload.RootElement.GetProperty(nameof(PaymentCaptured.Channel)).GetString().ShouldBe("default");
 
         fixture.Provider.LogEntries
             .Single(e => e.RequestMessage!.Path!.EndsWith("/capture", StringComparison.Ordinal))

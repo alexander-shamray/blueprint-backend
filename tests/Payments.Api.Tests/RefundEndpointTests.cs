@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Payments.Api.Endpoints;
 using Payments.Application.Admin.GetPayment;
 using Payments.Application.Provider;
+using Payments.Domain.Refunds;
 using Payments.TestSupport;
 using PspSimulator;
 using Shouldly;
@@ -210,6 +211,34 @@ public sealed class RefundEndpointTests(ServiceFixture fixture) : IAsyncLifetime
             (await StagedAsync(nameof(PaymentRefunded))).ShouldHaveSingleItem().Payload);
         payload.RootElement.GetProperty(nameof(PaymentRefunded.RefundId)).GetGuid().ShouldBe(refund);
         payload.RootElement.GetProperty(nameof(PaymentRefunded.Amount)).GetRawText().ShouldBe("12.50");
+    }
+
+    [Fact]
+    public async Task A_refunds_lines_wait_with_it_and_are_published_with_its_channel_once_it_settles()
+    {
+        Guid order = await SeedCapturedAsync("psp_08_lines");
+        RefundLine line = new(Guid.CreateVersion7(), 1.5m, 12.50m);
+        RefundPaymentRequest request = new(Guid.CreateVersion7(), 12.50m, "EUR", "goods_returned", [line]);
+        using HttpClient client = Admin();
+
+        PaymentView asked = await RefundedAsync(client, order, request);
+        asked.Refunds.ShouldHaveSingleItem().Lines.ShouldNotBeNull().ShouldBe([line]);
+
+        // Read back from the table, where a figure has the column's scale and the retry's has its own.
+        await RefundedAsync(client, order, request);
+        (await CodeAsync(client, order, request with { Lines = null })).ShouldBe("payment.refund.id_in_use");
+
+        (await ReportAsync("evt_r_l", "psp_08_lines", ProviderNotification.RefundSucceeded, 1250, request.RefundId))
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        using JsonDocument payload = JsonDocument.Parse(
+            (await StagedAsync(nameof(PaymentRefunded))).ShouldHaveSingleItem().Payload);
+        payload.RootElement.GetProperty(nameof(PaymentRefunded.Channel)).GetString().ShouldBe("default");
+        JsonElement published =
+            payload.RootElement.GetProperty(nameof(PaymentRefunded.Lines)).EnumerateArray().ShouldHaveSingleItem();
+        published.GetProperty(nameof(RefundedLine.LineId)).GetGuid().ShouldBe(line.LineId);
+        published.GetProperty(nameof(RefundedLine.Quantity)).GetDecimal().ShouldBe(1.5m);
+        published.GetProperty(nameof(RefundedLine.Amount)).GetRawText().ShouldBe("12.50");
     }
 
     [Fact]
