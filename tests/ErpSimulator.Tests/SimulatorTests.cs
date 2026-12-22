@@ -347,6 +347,7 @@ public sealed class SimulatorTests : IAsyncLifetime
             .Concat(Catalogue.ChangedProducts)
             .Select(p => p.ExternalId)
             .Concat(Catalogue.Stock.Keys)
+            .Concat(Catalogue.Stock.Values.SelectMany(stock => stock).Select(b => b.Code).Where(code => code != ""))
             .Append(Catalogue.Down);
         foreach (string name in held)
             readme.ShouldContain($"`{name}`");
