@@ -75,6 +75,11 @@ now. Drafts and the two suspensions of the design are later records, after
 their consumers ship a release ahead
 ([ADR-026](ADR-026-consumer-capability-is-a-release-ahead-of-the-producer-that-uses-it.md)).
 
+**Amended by
+[ADR-362](ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)**:
+an import exists, so a bound product's price and identifiers change by its
+source's records under `catalog:import`; the hand routes refuse them as before.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
