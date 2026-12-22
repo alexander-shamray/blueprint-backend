@@ -197,7 +197,8 @@ deployable compiles.** In the reference domain, Web.Bff compiles Catalog's
 `pricing.proto`, Notifications' `devices.proto` and `preferences.proto`,
 Inventory's `stock.proto` and Ordering's `regular_purchases.proto` as linked
 source files (§9.7) and its Dockerfile copies all four paths, so a proto-only
-change alters what the BFF ships while matching only the owner's filter;
+change alters what the BFF ships, and without those paths in its filter would
+not build it;
 Shipping's images copy Ordering's `Protos/` on the same terms, and its filter
 names that path too
 ([Appendix E.9](appendix-e-reference-domain.md#e9-15-cicd-and-deployment)).
