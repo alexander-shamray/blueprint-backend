@@ -5,6 +5,7 @@ using System.Text.Json;
 using Common.Application;
 using Common.Contracts.Inventory.V2;
 using Inventory.Application;
+using Inventory.Application.Locations.SetLocationEnabled;
 using Inventory.Application.Reservations.Amend;
 using Inventory.Application.Reservations.Fulfil;
 using Inventory.Application.Reservations.Reinstate;
@@ -415,6 +416,30 @@ public sealed class StockImportTests(ServiceFixture fixture) : IAsyncLifetime
         (await LevelsAsync()).Length.ShouldBe(records.Length);
     }
 
+    [Fact]
+    public async Task A_page_and_a_flag_change_send_as_many_commands_whatever_the_products_they_announce()
+    {
+        Guid erp = await ExternalAsync();
+        // Both sizes fit one of EF Core's batches, so the outbox rows are one command either way.
+        ImportStockCommand small = Final(erp, Records(10));
+        ImportStockCommand large = Final(erp, Records(20));
+
+        int smallPage = await SqlCommandCounter.CountAsync(() => ImportHereAsync(small));
+        int smallFlag = await SqlCommandCounter.CountAsync(() => SendAsync(new SetLocationEnabledCommand(erp, false)));
+        await SendAsync(new SetLocationEnabledCommand(erp, true));
+        int largePage = await SqlCommandCounter.CountAsync(() => ImportHereAsync(large));
+        int largeFlag = await SqlCommandCounter.CountAsync(() => SendAsync(new SetLocationEnabledCommand(erp, false)));
+
+        (await LevelsAsync()).Length.ShouldBe(10 + 10 + 10 + 20 + 30, "each act announced every product it moved");
+        smallPage.ShouldBeGreaterThan(0);
+        largePage.ShouldBe(smallPage, "a command for each product meets the deadline on a slow link (§9.7)");
+        smallFlag.ShouldBeGreaterThan(0);
+        largeFlag.ShouldBe(smallFlag, "a location's products are as many as its source holds");
+
+        static StockRecord[] Records(int count) =>
+            [.. Enumerable.Range(0, count).Select(_ => new StockRecord(Guid.CreateVersion7(), "A", 5))];
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -550,6 +575,15 @@ public sealed class StockImportTests(ServiceFixture fixture) : IAsyncLifetime
             enabled,
             confirmed);
         return id;
+    }
+
+    // Without the HTTP client, so the counter's context reaches the statements.
+    private async Task ImportHereAsync(ImportStockCommand page)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        Result<ImportStockResult> result =
+            await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(page, Ct);
+        result.IsSuccess.ShouldBeTrue();
     }
 
     private async Task SendAsync<TCommand>(TCommand command)
