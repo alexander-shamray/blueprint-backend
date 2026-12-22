@@ -1722,7 +1722,7 @@ the same one: a customer's cart is filled from what they buy regularly
 where a stale one adds a product they can take out again, and a customer is
 reminded that something is running out
 ([ADR-364](adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)),
-which reads it under the lock its writers take.
+which reads it under the customer's lock.
 
 Here, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)) the
