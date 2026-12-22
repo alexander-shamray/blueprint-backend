@@ -90,6 +90,12 @@ Payments' contracts now name their channel, and an event may say which lines a
 refund is for. Receipts keeps neither yet, so a smaller refund still goes by
 amount and a deployment still has one fiscal channel.
 
+**Amended by
+[ADR-363](ADR-363-a-receipt-goes-to-the-fiscal-channel-its-payment-channel-maps-to-and-a-refund-states-the-lines-it-names-2495.md)**:
+Receipts keeps both. A deployment may have several fiscal channels, a refund of
+less states the lines it names, and Receipts refuses two kinds of receipt
+itself.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
