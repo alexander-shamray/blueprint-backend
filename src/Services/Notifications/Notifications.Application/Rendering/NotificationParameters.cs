@@ -7,6 +7,7 @@ namespace Notifications.Application.Rendering;
 /// </remarks>
 public sealed record NotificationParameters
 {
+    /// <summary>The order the notice is about, or a reminder's own id, which no template names (ADR-364).</summary>
     public required Guid OrderId { get; init; }
 
     public required DateTimeOffset OccurredAt { get; init; }

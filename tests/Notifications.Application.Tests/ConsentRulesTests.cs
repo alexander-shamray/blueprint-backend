@@ -24,6 +24,19 @@ public class ConsentRulesTests
     }
 
     [Theory]
+    [InlineData(ConsentVocabulary.Email)]
+    [InlineData(ConsentVocabulary.Push)]
+    [InlineData(ConsentVocabulary.Sms)]
+    public void A_reminder_is_off_until_its_customer_turns_it_on(string channel)
+    {
+        ConsentPair reminder = new(TemplateKeys.RunningOut, channel);
+
+        ConsentRules.StateOf(reminder, new RequiredPairs([]), newest: null).ShouldBe(
+            new PreferenceState(reminder.Topic, channel, false, PreferenceSource.Default, null, null));
+        ConsentRules.StateOf(reminder, new RequiredPairs([]), Entry(true)).OptedIn.ShouldBeTrue();
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void The_newest_entry_decides_and_its_id_is_the_version(bool optedIn)
@@ -72,11 +85,13 @@ public class ConsentRulesTests
     }
 
     [Fact]
-    public void The_vocabulary_is_the_order_events_on_three_channels_each_a_service_topic()
+    public void The_vocabulary_is_every_key_on_three_channels_a_service_topic_where_it_is_about_an_order()
     {
         ConsentVocabulary.Topics.ShouldBe(TemplateKeys.Placeholders.Keys, ignoreOrder: true);
         ConsentVocabulary.Channels.ShouldBe(["email", "push", "sms"]);
-        ConsentVocabulary.Topics.ShouldAllBe(topic => ConsentVocabulary.IsService(topic));
+        ConsentVocabulary.Topics.Where(ConsentVocabulary.IsService)
+            .ShouldBe(TemplateKeys.Placeholders.Keys.Where(TemplateKeys.NamesOrder), ignoreOrder: true);
+        ConsentVocabulary.ReminderTopics.ShouldBe([TemplateKeys.RunningOut]);
     }
 
     [Theory]
@@ -87,6 +102,7 @@ public class ConsentRulesTests
     [InlineData("order-placed", false)]
     [InlineData("order-placed/sms", true)]
     [InlineData("order-placed/fax", false)]
+    [InlineData("running-out/email", true)]
     [InlineData("newsletter/email", false)]
     [InlineData("order-placed/email/extra", false)]
     [InlineData("", false)]

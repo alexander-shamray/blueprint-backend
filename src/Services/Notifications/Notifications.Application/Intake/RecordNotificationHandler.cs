@@ -1,6 +1,7 @@
 using Common.Application;
 using Microsoft.Extensions.Logging;
 using Notifications.Application.Delivery;
+using Notifications.Application.Preferences;
 using Notifications.Application.Records;
 using Notifications.Application.Rendering;
 
@@ -15,6 +16,8 @@ public sealed class RecordNotificationHandler(
     INotificationRepository notifications,
     IOrderRecordRepository orders,
     DeliveryChannels channels,
+    IConsentJournal journal,
+    RequiredPairs required,
     TimeProvider clock,
     ILogger<RecordNotificationHandler> log)
     : ICommandHandler<RecordNotificationCommand, Result>
@@ -42,6 +45,11 @@ public sealed class RecordNotificationHandler(
     {
         DateTimeOffset now = clock.GetUtcNow();
         Guid orderId = command.Parameters.OrderId;
+        IReadOnlyList<string> owed = await OwedAsync(command, ct);
+
+        // Nothing at all of a customer who asked for no reminder, the record included (ADR-364).
+        if (owed.Count == 0)
+            return Result.Success();
 
         // Before the notice, and idempotent, so a redelivery that finds the notice still completes the record.
         if (command.Order is OrderFact order)
@@ -50,7 +58,7 @@ public sealed class RecordNotificationHandler(
         string? parameters = null;
 
         // One notice per channel, each asked alone, so a redelivery after the push channel was named still writes it.
-        foreach (string channel in channels.All)
+        foreach (string channel in owed)
         {
             if (await notifications.ExistsAsync(command.EventId, command.TemplateKey, channel, ct))
             {
@@ -71,6 +79,29 @@ public sealed class RecordNotificationHandler(
         }
 
         return Result.Success();
+    }
+
+    /// <summary>Every channel for a service message; for any other, those its customer has on now (ADR-364).</summary>
+    /// <remarks>The send asks again, so a withdrawal between the two is honoured (ADR-120).</remarks>
+    private async Task<IReadOnlyList<string>> OwedAsync(RecordNotificationCommand command, CancellationToken ct)
+    {
+        if (ConsentVocabulary.IsService(command.TemplateKey))
+            return channels.All;
+
+        if (command.Order is not OrderFact { CustomerId: Guid customer })
+            throw new InvalidOperationException($"{command.TemplateKey} is opt-in, and its event names no customer.");
+
+        List<string> on = [];
+
+        foreach (string channel in channels.All)
+        {
+            ConsentPair pair = new(command.TemplateKey, channel);
+
+            if (ConsentRules.StateOf(pair, required, await journal.NewestAsync(customer, pair, ct)).OptedIn)
+                on.Add(channel);
+        }
+
+        return on;
     }
 
     private async Task RecordOrderAsync(

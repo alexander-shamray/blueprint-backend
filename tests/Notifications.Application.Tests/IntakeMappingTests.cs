@@ -324,6 +324,31 @@ public class IntakeMappingTests
     }
 
     [Fact]
+    public async Task RegularPurchasesRunningOut_owes_a_reminder_under_its_own_id_and_names_the_customer()
+    {
+        RegularPurchasesRunningOut raised = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = Guid.CreateVersion7(),
+            OccurredAt = At,
+            ReminderId = Guid.CreateVersion7(),
+            CustomerId = Guid.CreateVersion7(),
+            ErasedUnder = [Guid.CreateVersion7()]
+        };
+
+        await new RegularPurchasesRunningOutHandler(Intake())
+            .HandleAsync(raised, TestContext.Current.CancellationToken);
+
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(
+            new RecordNotificationCommand(
+                raised.MessageId,
+                raised.CorrelationId,
+                TemplateKeys.RunningOut,
+                new NotificationParameters { OrderId = raised.ReminderId, OccurredAt = At },
+                new OrderFact(raised.CustomerId, Cancellation: null, raised.ErasedUnder)));
+    }
+
+    [Fact]
     public void Every_key_has_exactly_one_handler()
     {
         // One each: a handler added without a key, or a key with none, fails here. The erasure

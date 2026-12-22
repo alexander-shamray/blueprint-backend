@@ -5,7 +5,7 @@ using Common.Contracts.Shipping.V1;
 
 namespace Notifications.Worker.Tests;
 
-/// <summary>§3.2's events for one order, each with a fresh message id, as their publishers write them.</summary>
+/// <summary>§3.2's events for one order or reminder, each under a fresh message id, as its publisher has it.</summary>
 internal static class OrderEvents
 {
     public static OrderPlaced Placed(
@@ -58,6 +58,22 @@ internal static class OrderEvents
         ExpiresAt = at.AddMinutes(5),
         Lines = [new ProposedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 0m, 1.1m, 11000.45m, null)]
     };
+
+    /// <summary>Ordering's reminder, which is about no order (ADR-364).</summary>
+    public static RegularPurchasesRunningOut RunningOut(
+        Guid reminder,
+        Guid customer,
+        DateTimeOffset at,
+        IReadOnlyList<Guid>? erasedUnder = null) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = reminder,
+            OccurredAt = at,
+            ReminderId = reminder,
+            CustomerId = customer,
+            ErasedUnder = erasedUnder ?? []
+        };
 
     /// <summary>Packed at the first amendment's revision, so it owes the final total (ADR-327).</summary>
     public static OrderPacked Packed(Guid order, DateTimeOffset at, int revision = 1) => new()

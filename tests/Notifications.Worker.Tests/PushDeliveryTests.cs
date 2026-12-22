@@ -352,6 +352,21 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
     }
 
     [Fact]
+    public async Task A_reminder_reaches_the_device_naming_no_order_and_not_its_own_id()
+    {
+        (Guid customer, Notification notice) = await OwedAsync("en", TemplateKeys.RunningOut);
+        await SetPushAsync(customer, optedIn: true, TemplateKeys.RunningOut);
+        await RegisterAsync(customer, FcmPushProvider.Name, "device-phone");
+        await FanOutAsync();
+
+        (await PushPassAsync()).ShouldBe(new SendPass(1, 1));
+
+        string body = FcmSends().ShouldHaveSingleItem().Body!;
+        body.ShouldContain(TemplateKeys.RunningOut);
+        body.ShouldNotContain(notice.OrderId.ToString("D"));
+    }
+
+    [Fact]
     public async Task The_longest_push_in_every_language_reaches_the_provider_under_its_payload_ceiling()
     {
         // No usable locale, so the whole set in one push, Kazakh script first: the worst case for the 4 KB ceiling.
@@ -400,12 +415,15 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
         return id;
     }
 
-    private async Task<Guid> SetPushAsync(Guid subject, bool optedIn)
+    private async Task<Guid> SetPushAsync(
+        Guid subject,
+        bool optedIn,
+        string topic = TemplateKeys.OrderPlaced)
     {
         await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
 
         Result<PreferenceWrite> written = await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
-            new SetPreferenceCommand(subject, TemplateKeys.OrderPlaced, ConsentVocabulary.Push, optedIn, null, "app"),
+            new SetPreferenceCommand(subject, topic, ConsentVocabulary.Push, optedIn, null, "app"),
             Ct);
 
         return written.Value.State.Version!.Value;

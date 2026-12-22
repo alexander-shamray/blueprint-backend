@@ -260,5 +260,13 @@
     "TaxRate": "System.Decimal?",
     "Unit": "required System.String",
     "UnitPrice": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.RegularPurchasesRunningOut": {
+    "CorrelationId": "required System.Guid",
+    "CustomerId": "required System.Guid",
+    "ErasedUnder": "required System.Collections.Generic.IReadOnlyList<System.Guid>",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "ReminderId": "required System.Guid"
   }
 }

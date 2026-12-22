@@ -260,7 +260,7 @@ public sealed class PushSendWorker(
                 device.Token!,
                 message.Subject,
                 message.Body,
-                notice.OrderId,
+                TemplateKeys.NamesOrder(notice.TemplateKey) ? notice.OrderId : null,
                 notice.TemplateKey,
                 notice.EventId.ToString("N"),
                 work.DeliveryId,

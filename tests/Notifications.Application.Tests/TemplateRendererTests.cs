@@ -48,9 +48,9 @@ public class TemplateRendererTests
         message.Subject.ShouldNotBeNullOrWhiteSpace();
         message.Body.ShouldNotContain("{");
         message.Body.ShouldNotContain("}");
-        message.Body.ShouldContain(Everything.OrderId.ToString());
 
         IReadOnlySet<string> placeholders = TemplateKeys.Placeholders[key];
+        message.Body.Contains(Everything.OrderId.ToString()).ShouldBe(placeholders.Contains(PlaceholderNames.OrderId));
         if (placeholders.Contains(PlaceholderNames.Currency))
             message.Body.ShouldContain("KZT");
         if (placeholders.Contains(PlaceholderNames.TrackingNumber))
@@ -275,11 +275,11 @@ public class TemplateRendererTests
         List<TemplateFile> files =
         [
             .. TemplateKeys.Placeholders.Keys.Select(key =>
-                new TemplateFile($"Templates/{key}.v1.en.txt", "Subject: One\n\nOrder {OrderId}.\n")),
+                new TemplateFile($"Templates/{key}.v1.en.txt", $"Subject: One\n\n{About(key)}\n")),
             .. TemplateKeys.Placeholders.Keys.Select(key =>
-                new TemplateFile($"Templates/{key}.v1.en.push.txt", "Title: One\n\nOrder {OrderId}.\n")),
+                new TemplateFile($"Templates/{key}.v1.en.push.txt", $"Title: One\n\n{About(key)}\n")),
             .. TemplateKeys.Placeholders.Keys.Select(key =>
-                new TemplateFile($"Templates/{key}.v1.en.sms.txt", "Order {OrderId}.\n")),
+                new TemplateFile($"Templates/{key}.v1.en.sms.txt", $"{About(key)}\n")),
             new TemplateFile("Templates/order-placed.v2.en.txt", "Subject: Two\n\nOrder {OrderId}, again.\n"),
             new TemplateFile(
                 "Templates/order-cancelled.v1.en.reasons.txt",
@@ -295,16 +295,18 @@ public class TemplateRendererTests
         message.Subject.ShouldBe("Two");
     }
 
+    private static string About(string key) => TemplateKeys.NamesOrder(key) ? "Order {OrderId}." : "A reminder.";
+
     /// <summary>Well under both providers' 4 KB payload, leaving the envelope and the data fields their room.</summary>
     private const int PushTextBudgetBytes = 3072;
 
     [Theory]
     [MemberData(nameof(EveryKeyInEveryLanguage))]
-    public void A_push_names_its_order_and_nothing_else_personal(string key, string language)
+    public void A_push_names_the_order_it_is_about_and_nothing_else_personal(string key, string language)
     {
         RenderedMessage push = Renderer([language]).RenderPush(key, Everything, [language]);
 
-        push.Body.ShouldContain(Everything.OrderId.ToString("D"));
+        push.Body.Contains(Everything.OrderId.ToString("D")).ShouldBe(TemplateKeys.NamesOrder(key));
         push.Body.ShouldNotContain("KZT", Case.Sensitive, "the push design's section 5: no amount on a lock screen");
         push.Body.ShouldNotContain("KZ-0042", Case.Sensitive, "nor a tracking number");
         push.Subject.ShouldBe(TemplateSet.Embedded.Find(key, 1, language, "push")!.Subject);
@@ -338,12 +340,14 @@ public class TemplateRendererTests
 
     [Theory]
     [MemberData(nameof(EveryKeyInEveryLanguage))]
-    public void An_sms_names_its_order_has_no_subject_and_tells_the_reader_to_open_nothing(string key, string language)
+    public void An_sms_names_the_order_it_is_about_has_no_subject_and_sends_nobody_to_an_app(
+        string key,
+        string language)
     {
         RenderedMessage text = Renderer([language]).Render(key, Everything, language, ConsentVocabulary.Sms);
 
         text.Subject.ShouldBeEmpty();
-        text.Body.ShouldContain(Everything.OrderId.ToString("D"));
+        text.Body.Contains(Everything.OrderId.ToString("D")).ShouldBe(TemplateKeys.NamesOrder(key));
         text.Body.ShouldNotContain("KZT", Case.Sensitive, "ADR-270: no amount on a lock screen");
         text.Body.ShouldNotContain("KZ-0042", Case.Sensitive, "nor a tracking number");
         text.Body.ShouldNotContain("app", Case.Insensitive, "a customer who is texted may have no app");

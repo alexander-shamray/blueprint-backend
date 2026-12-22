@@ -4,8 +4,8 @@ namespace Notifications.Application.Preferences;
 
 /// <summary>ADR-120's closed key: the topics the preferences read lists and the channels each is sent on.</summary>
 /// <remarks>
-/// Every topic is a service topic today, one per order event; a promotional class is a new ADR before it is a value
-/// here (ADR-053 rule 4), and the class is what decides a pair's default.
+/// A service topic is one order event, and any other class is a new ADR before it is a value here (ADR-053 rule 4);
+/// the class is what decides a pair's default.
 /// </remarks>
 public static class ConsentVocabulary
 {
@@ -40,8 +40,11 @@ public static class ConsentVocabulary
         TemplateKeys.ShipmentDelivered
     ];
 
+    /// <summary>The reminders a customer asks for, off until they do (ADR-364).</summary>
+    public static readonly IReadOnlyList<string> ReminderTopics = [TemplateKeys.RunningOut];
+
     /// <summary>Every topic, in the order the preferences read lists them.</summary>
-    public static IReadOnlyList<string> Topics => ServiceTopics;
+    public static readonly IReadOnlyList<string> Topics = [.. ServiceTopics, .. ReminderTopics];
 
     public static bool IsTopic(string? topic) => topic is not null && Topics.Contains(topic);
 

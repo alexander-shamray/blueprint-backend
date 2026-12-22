@@ -7,7 +7,7 @@ namespace Web.Bff.Preferences;
 /// </remarks>
 public static class PreferenceRules
 {
-    /// <summary>The order events, each a service topic, named by its template key.</summary>
+    /// <summary>Each topic by its template key: the order events, then the reminders a customer opts in to.</summary>
     public static readonly IReadOnlyList<string> Topics =
     [
         "order-placed",
@@ -18,7 +18,8 @@ public static class PreferenceRules
         "payment-declined",
         "payment-refunded",
         "shipment-dispatched",
-        "shipment-delivered"
+        "shipment-delivered",
+        "running-out"
     ];
 
     public static readonly IReadOnlyList<string> Channels = ["email", "push", "sms"];

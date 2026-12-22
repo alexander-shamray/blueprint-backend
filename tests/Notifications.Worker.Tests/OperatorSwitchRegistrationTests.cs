@@ -30,7 +30,12 @@ public class OperatorSwitchRegistrationTests
         _ = provider.GetRequiredService<IBus>();
 
         provider.GetRequiredService<OperatorSwitches>().Endpoints.ShouldBe(
-            [DependencyInjection.AmendmentsQueue, DependencyInjection.EventsQueue, DependencyInjection.PrivacyQueue],
+            [
+                DependencyInjection.AmendmentsQueue,
+                DependencyInjection.EventsQueue,
+                DependencyInjection.PrivacyQueue,
+                DependencyInjection.RemindersQueue
+            ],
             "a receive endpoint added to this host must be reachable by a switch, and this list names it");
 
         provider.GetRequiredService<ReceiveEndpointSwitch>().Unregistered.ShouldBeEmpty(

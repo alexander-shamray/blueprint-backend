@@ -22,6 +22,7 @@ public sealed class Notification
     /// <summary>One of <c>ConsentVocabulary.Channels</c>, one notice for each (the push design).</summary>
     public string Channel { get; private set; } = "";
 
+    /// <summary>The <see cref="OrderRecord"/> that names the customer: an order's, or a reminder's (ADR-364).</summary>
     public Guid OrderId { get; private set; }
 
     /// <summary>Copied from the order record when the worker resolves it, and null until then (ADR-053).</summary>

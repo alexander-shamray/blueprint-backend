@@ -70,6 +70,11 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
         const string proposed = "Common.Contracts.Ordering.V2:OrderAmendmentProposed";
         (await fixture.BindingsAsync(MessagingRegistration.AmendmentsQueue)).ShouldContain(proposed);
         bound.ShouldNotContain(proposed);
+
+        // The reminder's likewise (ADR-364).
+        const string reminder = "Common.Contracts.Ordering.V2:RegularPurchasesRunningOut";
+        (await fixture.BindingsAsync(MessagingRegistration.RemindersQueue)).ShouldContain(reminder);
+        bound.ShouldNotContain(reminder);
     }
 
     [Fact]
@@ -83,7 +88,7 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
     }
 
     [Fact]
-    public async Task Each_event_owes_one_pending_notice_under_its_key()
+    public async Task Each_of_an_orders_events_owes_one_pending_notice_under_its_key()
     {
         Guid order = Guid.CreateVersion7();
         Guid customer = Guid.CreateVersion7();
@@ -101,7 +106,9 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
 
         IReadOnlyList<Notification> owed = await fixture.NotificationsAsync(order);
 
-        owed.Select(n => n.TemplateKey).ShouldBe(TemplateKeys.Placeholders.Keys, ignoreOrder: true);
+        owed.Select(n => n.TemplateKey).ShouldBe(
+            TemplateKeys.Placeholders.Keys.Where(TemplateKeys.NamesOrder),
+            ignoreOrder: true);
         owed.ShouldAllBe(n => n.Status == NotificationStatus.Pending && n.CustomerId == null);
         ParametersFormat
             .Read(owed.Single(n => n.TemplateKey == TemplateKeys.PaymentDeclined).Parameters)
