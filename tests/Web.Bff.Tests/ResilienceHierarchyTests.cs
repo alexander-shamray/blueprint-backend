@@ -17,6 +17,7 @@ public class ResilienceHierarchyTests
     [
         PricingHop.ResilienceOptionsName,
         StockHop.ResilienceOptionsName,
+        RegularPurchasesHop.ResilienceOptionsName,
         NotificationsHop.ResilienceOptionsName,
         NotificationsHop.PreferencesResilienceOptionsName
     ];

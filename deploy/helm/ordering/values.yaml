@@ -35,8 +35,8 @@ ports:
   - name: http
     containerPort: 8080
   # 8081 is cluster-internal: no route reaches it (§10.2 routes HTTP), the
-  # Ingress is disabled, and the RPC on it requires orders:delivery-address
-  # (ADR-052).
+  # Ingress is disabled, and each RPC on it requires a permission: ADR-052's
+  # orders:delivery-address and ADR-365's the customer's own orders:write.
   - name: grpc
     containerPort: 8081
 
@@ -190,6 +190,7 @@ networkPolicy:
   ingressFrom:
     - { workload: gateway, port: http }
     - { workload: shipping, port: grpc }
+    - { workload: web-bff-assistant, port: grpc }   # the regular purchases hop (ADR-365)
   egressTo: []
   dns:
     to:

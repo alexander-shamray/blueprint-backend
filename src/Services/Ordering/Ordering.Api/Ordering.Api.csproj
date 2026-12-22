@@ -13,6 +13,7 @@
     <!-- Ordering owns the contract it serves, and Shipping links it as a Client (§4.3). Both halves, as the
          suite needs a client and a second generated copy would be CS0436, an error under ADR-019. -->
     <Protobuf Include="Protos\delivery_addresses.proto" GrpcServices="Both" />
+    <Protobuf Include="Protos\regular_purchases.proto" GrpcServices="Both" />
   </ItemGroup>
 
   <ItemGroup>

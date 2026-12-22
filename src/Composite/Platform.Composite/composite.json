@@ -79,7 +79,8 @@
         "catalog-pricing": { "Address": "http://127.0.0.1:5112" },
         "inventory-stock": { "Address": "http://127.0.0.1:5113" },
         "notifications-devices": { "Address": "http://127.0.0.1:5116" },
-        "notifications-preferences": { "Address": "http://127.0.0.1:5116" }
+        "notifications-preferences": { "Address": "http://127.0.0.1:5116" },
+        "ordering-regular-purchases": { "Address": "http://127.0.0.1:5111" }
       }
     },
     "receipts-api": {

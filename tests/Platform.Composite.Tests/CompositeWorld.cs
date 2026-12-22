@@ -424,7 +424,9 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         return new Seed(buyer, product, await PlacedAsync(edge, product, currency), currency);
     }
 
-    private static string BuyerToken(Guid buyer) => Issuer.Bearer(buyer, BuyerClient);
+    /// <summary>A buyer's <c>Authorization</c> header, whose token carries <paramref name="permissions"/>.</summary>
+    public static string BuyerToken(Guid buyer, params string[] permissions) =>
+        Issuer.Bearer(buyer, BuyerClient, permissions);
 
     /// <summary>Keycloak answering one user, with the mailbox the notices go to (ADR-052).</summary>
     public void ContactAnswers(Guid customer, string email)

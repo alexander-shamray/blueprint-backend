@@ -49,6 +49,8 @@ public class BffFactory : WebApplicationFactory<Program>
 
     public Uri? NotificationsAddress { get; set; }
 
+    public Uri? OrderingAddress { get; set; }
+
     /// <summary>Keeps §9.7's deadlines over a stub, for the test that is about one of them.</summary>
     /// <remarks>Otherwise a stub a loaded machine starves is retried or given up on (§9.7).</remarks>
     public bool KeepsDeadlines { get; init; }
@@ -124,6 +126,13 @@ public class BffFactory : WebApplicationFactory<Program>
                     o => o.Address = StockAddress);
             }
 
+            if (OrderingAddress is not null)
+            {
+                services.Configure<GrpcClientFactoryOptions>(
+                    RegularPurchasesHop.ClientName,
+                    o => o.Address = OrderingAddress);
+            }
+
             if (NotificationsAddress is not null)
             {
                 services.Configure<GrpcClientFactoryOptions>(
@@ -134,8 +143,11 @@ public class BffFactory : WebApplicationFactory<Program>
                     o => o.Address = NotificationsAddress);
             }
 
-            if (!KeepsDeadlines && (PricingAddress ?? StockAddress ?? NotificationsAddress) is not null)
+            if (!KeepsDeadlines &&
+                (PricingAddress ?? StockAddress ?? NotificationsAddress ?? OrderingAddress) is not null)
+            {
                 LiftDeadlines(services);
+            }
         });
     }
 
