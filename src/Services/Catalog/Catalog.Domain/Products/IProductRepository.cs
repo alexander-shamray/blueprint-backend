@@ -12,6 +12,10 @@ public interface IProductRepository
     /// <remarks>For a write that may change only the product's children, which no row version sees (ADR-300).</remarks>
     Task LockAsync(ProductId id, CancellationToken ct);
 
+    /// <summary>The seller's product with the identifier, withdrawn ones included, held as the call above holds it;
+    /// or null, no other caller giving one the identifier until this transaction ends (ADR-362).</summary>
+    Task<Product?> HoldByExternalIdAsync(SellerId seller, string externalId, CancellationToken ct);
+
     /// <summary>Whether one of the seller's products has the identifier, withdrawn ones included.</summary>
     /// <remarks>An answer of no holds until the caller's transaction ends, as the next one's does (ADR-283).</remarks>
     Task<bool> IsExternalIdTakenAsync(SellerId seller, string externalId, CancellationToken ct);

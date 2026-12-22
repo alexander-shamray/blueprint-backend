@@ -14,4 +14,7 @@ public static class CatalogPermissions
     /// product (ADR-301).
     /// </summary>
     public const string Admin = "catalog:admin";
+
+    /// <summary>A service's, to import the records another system owns for the seller it names (ADR-362).</summary>
+    public const string Import = "catalog:import";
 }
