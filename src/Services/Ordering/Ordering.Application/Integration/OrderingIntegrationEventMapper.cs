@@ -3,6 +3,7 @@ using Common.Contracts.Ordering.V1;
 using Common.Domain;
 using Ordering.Application.Orders;
 using Ordering.Domain.Orders.Events;
+using Ordering.Domain.RegularPurchases.Events;
 using V2 = Common.Contracts.Ordering.V2;
 
 namespace Ordering.Application.Integration;
@@ -24,7 +25,8 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         [typeof(OrderAmendmentProposedDomainEvent)] = e => ToContract((OrderAmendmentProposedDomainEvent)e),
         [typeof(OrderAmendmentAcceptedDomainEvent)] = e => ToContract((OrderAmendmentAcceptedDomainEvent)e),
         [typeof(OrderAmendmentClosedDomainEvent)] = e => ToContract((OrderAmendmentClosedDomainEvent)e),
-        [typeof(OrderCancelledDomainEvent)] = e => ToContract((OrderCancelledDomainEvent)e)
+        [typeof(OrderCancelledDomainEvent)] = e => ToContract((OrderCancelledDomainEvent)e),
+        [typeof(RegularPurchasesRunningOutDomainEvent)] = e => ToContract((RegularPurchasesRunningOutDomainEvent)e)
     };
 
     public IReadOnlyList<object> Map(IReadOnlyList<IDomainEvent> domainEvents)
@@ -239,6 +241,17 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         Reason = CancellationReasons.ToCode(e.Reason),
         // An absent origin is §9.6's tolerance for payloads older than the field, not an identification.
         Origin = CancellationOrigins.ToCode(e.Origin),
+        ErasedUnder = e.ErasedUnder
+    };
+
+    // No order is behind it, so the correlation is the reminder.
+    private static V2.RegularPurchasesRunningOut ToContract(RegularPurchasesRunningOutDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.ReminderId,
+        OccurredAt = e.OccurredAt,
+        ReminderId = e.ReminderId,
+        CustomerId = e.CustomerId.Value,
         ErasedUnder = e.ErasedUnder
     };
 }

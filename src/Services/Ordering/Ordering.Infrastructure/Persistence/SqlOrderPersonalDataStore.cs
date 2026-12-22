@@ -62,6 +62,9 @@ internal sealed class SqlOrderPersonalDataStore(OrderingDbContext db) : IOrderPe
         DELETE FROM ordering.RegularPurchases
         WHERE CustomerId = @SubjectId;
 
+        DELETE FROM ordering.RunningOutReminders
+        WHERE CustomerId = @SubjectId;
+
         DELETE FROM ordering.RegularPurchaseOptOuts
         WHERE CustomerId = @SubjectId
             AND NOT EXISTS (SELECT 1 FROM OPENJSON(ErasedUnder) AS u WHERE u.value = @RequestId);

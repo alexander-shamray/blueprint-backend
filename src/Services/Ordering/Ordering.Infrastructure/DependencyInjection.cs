@@ -8,6 +8,7 @@ using Ordering.Application.Privacy;
 using Ordering.Application.RegularPurchases;
 using Ordering.Domain.Carts;
 using Ordering.Domain.Orders;
+using Ordering.Domain.RegularPurchases;
 using Ordering.Infrastructure.Carts;
 using Ordering.Infrastructure.Messaging;
 using Ordering.Infrastructure.Observability;
@@ -64,6 +65,7 @@ public static class DependencyInjection
         services.AddScoped<ISharedCartReader, SqlSharedCartReader>();        // §6.5
         services.AddScoped<IRegularPurchaseStore, SqlRegularPurchaseStore>();       // ADR-353
         services.AddScoped<IRegularPurchaseReader, SqlRegularPurchaseReader>();     // §6.5
+        services.AddScoped<IRunningOutReminderRepository, RunningOutReminderRepository>();   // ADR-364
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
         services.AddScoped<IOrderPersonalDataStore, SqlOrderPersonalDataStore>();               // §11.7
         services.AddScoped<IErasureReporter, ErasureReporter>();                                // ADR-094
@@ -236,6 +238,9 @@ public static class DependencyInjection
 
         // The regular purchases past their window (ADR-353).
         services.AddHostedService<ForgottenPurchaseService>();
+
+        // The reminders that something is running out (ADR-364).
+        services.AddHostedService<RunningOutReminderService>();
 
         // §9.4's, §9.5's and §8.5's retention. Last, so first stopped: an interrupted purge loses nothing.
         services.AddHostedService<RetentionPurgeService>();
