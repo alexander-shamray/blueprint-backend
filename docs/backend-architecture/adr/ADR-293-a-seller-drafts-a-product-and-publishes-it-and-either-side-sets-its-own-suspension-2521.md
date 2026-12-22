@@ -62,6 +62,11 @@ a draft's description and names per locale are set through the text route
 before publication as well as after it, so "all fixed at publication" above
 holds for the image alone.
 
+**Amended by
+[ADR-362](ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)**:
+an import sets the source's flag on a draft, whose publication then announces
+the suspension after itself; both suspension routes still refuse a draft.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
