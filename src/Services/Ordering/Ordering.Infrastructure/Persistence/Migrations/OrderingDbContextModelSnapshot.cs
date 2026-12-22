@@ -786,6 +786,10 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(max)")
                         .HasDefaultValueSql("N'[]'");
 
+                    b.Property<Guid?>("Location")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("LocationId");
+
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
 

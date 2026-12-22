@@ -174,7 +174,10 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                     InventoryQueue,
                     ctx => new ReserveStock(
                         ctx.Saga.OrderId,
-                        [.. ctx.Message.Lines.Select(l => new StockLine(l.ProductId, l.Quantity))]))
+                        [
+                            .. ctx.Message.Lines.Select(l =>
+                                new StockLine(l.ProductId, l.Quantity) { LocationId = l.LocationId })
+                        ]))
                 .TransitionTo(AwaitingStock));
 
         During(

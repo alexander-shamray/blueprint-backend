@@ -12,6 +12,10 @@ public sealed class StockReservedHandler(IDispatcher dispatcher)
     {
         // The Result is dropped, as CommandConsumer drops one (§9.8): every failure here is an answer, not a fault,
         // and LoggingBehavior records it (§13.3).
-        await dispatcher.SendAsync(new ConfirmStockCommand(integrationEvent.OrderId), ct);
+        await dispatcher.SendAsync(
+            new ConfirmStockCommand(
+                integrationEvent.OrderId,
+                integrationEvent.Lines?.ToDictionary(l => l.ProductId, l => l.LocationId)),
+            ct);
     }
 }

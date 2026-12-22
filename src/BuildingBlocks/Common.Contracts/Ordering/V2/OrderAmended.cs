@@ -67,6 +67,9 @@ public sealed record AmendedLine(
 
     /// <summary>On the line's amount less its discount, part of it where the order's prices include it.</summary>
     public decimal? TaxAmount { get; init; }
+
+    /// <summary>Where the line is filled from; absent on an order confirmed before its lines knew (ADR-358).</summary>
+    public Guid? LocationId { get; init; }
 }
 
 /// <summary>A charge of an amended order, which no amendment moves (ADR-339).</summary>

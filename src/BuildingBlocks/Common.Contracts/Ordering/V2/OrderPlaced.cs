@@ -61,6 +61,9 @@ public sealed record PlacedLine(Guid LineId, Guid ProductId, string Unit, decima
 
     /// <summary>On the line's amount less its discount, part of it where the order's prices include it.</summary>
     public decimal? TaxAmount { get; init; }
+
+    /// <summary>Where the line must be filled from; absent where Inventory chooses the location (ADR-358).</summary>
+    public Guid? LocationId { get; init; }
 }
 
 /// <summary>An amount the order costs beside its lines, fixed when it was placed (ADR-339).</summary>
