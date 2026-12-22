@@ -2,12 +2,13 @@ using Common.Contracts.Catalog.V1;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Receipts.V1;
 using Common.Contracts.Shipping.V1;
 
 namespace BffReplay;
 
-/// <summary>ADR-051's events, each version the projection's queues bind (ADR-329, ADR-335), and all it
-/// replays.</summary>
+/// <summary>ADR-051's events, each version the projection's queues bind (ADR-329, ADR-335, ADR-366), and all
+/// it replays.</summary>
 public static class ReplayedEvents
 {
     public static readonly IReadOnlyList<Type> Types =
@@ -26,6 +27,7 @@ public static class ReplayedEvents
         typeof(PaymentRefunded),
         typeof(ShipmentDispatched),
         typeof(ShipmentDelivered),
+        typeof(ReceiptIssued),
         typeof(ProductPublished)
     ];
 
@@ -34,6 +36,9 @@ public static class ReplayedEvents
     {
         if (type == typeof(OrderPacked))
             return Replay.PackingsQueue;
+
+        if (type == typeof(ReceiptIssued))
+            return Replay.ReceiptsQueue;
 
         return type == typeof(OrderAmendmentProposed) ||
             type == typeof(OrderAmendmentAccepted) ||

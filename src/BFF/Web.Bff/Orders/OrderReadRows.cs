@@ -43,6 +43,8 @@ public sealed record OrderReadRow
 
     public DateTimeOffset? PackedAt { get; init; }
 
+    public DateTimeOffset? ReceiptIssuedAt { get; init; }
+
     public int? Revision { get; init; }
 
     /// <summary>A <see cref="StoredBreakdown"/> as JSON, or null where the row cannot say.</summary>

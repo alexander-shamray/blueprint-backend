@@ -2,6 +2,7 @@ using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Receipts.V1;
 using Common.Contracts.Shipping.V1;
 using Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
@@ -108,6 +109,7 @@ public sealed class ErasedSubjectProjectionTests(BffServiceFixture fixture) : IA
     [InlineData("Proposed")]
     [InlineData("ProposalAccepted")]
     [InlineData("ProposalClosed")]
+    [InlineData("ReceiptIssued")]
     public async Task A_replayed_event_that_names_no_customer_does_not_revive_an_erased_order(string name)
     {
         Guid order = Guid.CreateVersion7();
@@ -242,6 +244,9 @@ public sealed class ErasedSubjectProjectionTests(BffServiceFixture fixture) : IA
                 break;
             case "Delivered":
                 await Handler<ShipmentDelivered>(services).HandleAsync(OrderEvents.Delivered(order, At), ct);
+                break;
+            case "ReceiptIssued":
+                await Handler<ReceiptIssued>(services).HandleAsync(OrderEvents.ReceiptIssued(order, At), ct);
                 break;
             case "Authorised":
                 await Handler<PaymentAuthorised>(services).HandleAsync(OrderEvents.Authorised(order, At), ct);

@@ -203,6 +203,20 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_detail_says_when_the_newest_receipt_was_issued()
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+        (await Reader.FindAsync(_buyer, order, locale: null, Ct)).Value.ReceiptIssuedAt.ShouldBeNull();
+
+        await fixture.DeliverAsync(
+            OrderEvents.ReceiptIssued(order, At.AddHours(3)),
+            MessagingRegistration.ReceiptsQueue);
+
+        (await Reader.FindAsync(_buyer, order, locale: null, Ct)).Value.ReceiptIssuedAt.ShouldBe(At.AddHours(3));
+    }
+
+    [Fact]
     public async Task The_detail_carries_what_was_ordered_beside_what_was_packed()
     {
         Guid order = Guid.CreateVersion7();

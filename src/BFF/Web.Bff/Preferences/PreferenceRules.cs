@@ -19,6 +19,7 @@ public static class PreferenceRules
         "payment-refunded",
         "shipment-dispatched",
         "shipment-delivered",
+        "receipt-issued",
         "running-out"
     ];
 

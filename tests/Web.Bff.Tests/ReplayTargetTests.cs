@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Ordering.Infrastructure.Persistence;
 using Payments.Infrastructure.Persistence;
+using Receipts.Infrastructure.Persistence;
 using Shipping.Infrastructure.Persistence;
 using Shouldly;
 using Xunit;
@@ -29,7 +30,8 @@ public sealed class ReplayTargetTests
         ["Catalog"] = () => new CatalogDbContext(Options<CatalogDbContext>()),
         ["Ordering"] = () => new OrderingDbContext(Options<OrderingDbContext>()),
         ["Payments"] = () => new PaymentsDbContext(Options<PaymentsDbContext>()),
-        ["Shipping"] = () => new ShippingDbContext(Options<ShippingDbContext>())
+        ["Shipping"] = () => new ShippingDbContext(Options<ShippingDbContext>()),
+        ["Receipts"] = () => new ReceiptsDbContext(Options<ReceiptsDbContext>())
     };
 
     [Fact]

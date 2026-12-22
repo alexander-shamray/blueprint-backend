@@ -58,7 +58,8 @@ public static class OrderView
             row.AuthorisationAmount is { } authorisation ? new Money(authorisation, row.Currency!) : null,
             row.PackedAt,
             ProposalOf(proposal),
-            BreakdownOf(row));
+            BreakdownOf(row),
+            row.ReceiptIssuedAt);
     }
 
     /// <summary><c>Order.Cancel</c>'s rule from a projection that lags it: a hint, not an authority (§10.7).</summary>

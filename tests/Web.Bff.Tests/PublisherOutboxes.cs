@@ -23,7 +23,7 @@ internal sealed class PublisherOutboxes(string serverConnectionString)
     public string ConnectionString { get; } =
         new SqlConnectionStringBuilder(serverConnectionString) { InitialCatalog = Database }.ConnectionString;
 
-    /// <summary>Creates the database and its four tables once, and empties them on every call.</summary>
+    /// <summary>Creates the database and its publishers' tables once, and empties them on every call.</summary>
     public async Task ResetAsync()
     {
         SqlConnectionStringBuilder master = new(serverConnectionString) { InitialCatalog = "master" };
