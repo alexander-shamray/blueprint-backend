@@ -37,6 +37,23 @@ public class EndpointSecurityTests(HostSmokeTests.UnreachableInfrastructureFacto
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    [Theory]
+    [InlineData("POST", "/v1/catalog/imports/products")]
+    [InlineData("POST", "/v1/catalog/imports/prices")]
+    [InlineData("GET", "/v1/catalog/imports/products?sellerId=0199b0c4-1a2b-7c3d-8e4f-5a6b7c8d9e0f&externalId=1")]
+    public async Task Forged_identity_headers_do_not_authenticate_on_an_import_route(string method, string path)
+    {
+        using HttpClient client = factory.CreateClient();
+
+        using HttpRequestMessage request = new(new HttpMethod(method), path);
+        request.Headers.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
+        request.Headers.Add(TestAuthHandler.PermissionsHeader, CatalogPermissions.Import);
+
+        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
     [Fact]
     public async Task The_public_listing_needs_no_token()
     {

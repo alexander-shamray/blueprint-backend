@@ -76,6 +76,39 @@ public static class ProductErrors
             "product.margin_not_shorter_than_shelf_life",
             "The sale margin must be shorter than the product's shelf life, or no batch of it is ever sold.");
 
+    /// <summary>The rest are an import's alone, each the reason one record is refused (ADR-362).</summary>
+    public static readonly Error ExternalIdInvalid =
+        Error.Rule(
+            "product.external_id_invalid",
+            "The external identifier is empty, too long, or not visible characters with no space at either end.");
+
+    public static readonly Error ExternalIdRepeated =
+        Error.Rule("product.external_id_repeated", "An earlier record of the same call has that external identifier.");
+
+    public static readonly Error AccountingNameInvalid =
+        Error.Rule(
+            "product.accounting_name_invalid",
+            "The accounting name is empty, too long, or not visible characters with no space at either end.");
+
+    public static readonly Error BarcodesInvalid =
+        Error.Rule(
+            "product.barcodes_invalid",
+            "There are too many barcodes, or one is empty, too long, or not visible characters with no space at " +
+            "either end.");
+
+    public static readonly Error UnitUnlisted =
+        Error.Rule("product.unit_unlisted", "The unit is not one the platform lists.");
+
+    /// <summary>A product is sold in the unit it was published in (ADR-268).</summary>
+    public static readonly Error UnitFixed =
+        Error.Rule("product.unit_fixed", "A published product's unit cannot change.");
+
+    public static readonly Error CurrencyInvalid =
+        Error.Rule("product.currency_invalid", "The currency is not a three-letter code.");
+
+    public static readonly Error AmountInvalid =
+        Error.Rule("product.amount_invalid", "The amount is negative, or more than a price can hold.");
+
     /// <summary>One code whichever barcode it was, since the code is a metric's dimension (§10.5).</summary>
     public static Error BarcodeTaken(string barcode) =>
         Error.Rule("product.barcode_taken", $"Another of this seller's products has the barcode '{barcode}'.");
