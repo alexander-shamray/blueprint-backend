@@ -1329,9 +1329,13 @@ Receipts' worker asks the fiscal channel for each receipt that is due, and
 publishes `ReceiptIssued` once there is one, whose notice Notifications does not
 send yet
 ([#2495](https://github.com/alexander-shamray/blueprint-backend/issues/2495)).
-One the channel refuses, or never answers for, is `ReceiptFailed`, which
-Ordering consumes on `ordering-commands` and raises as a `receipt_failed` review
+One the channel or Receipts itself refuses, or the channel never answers for, is
+`ReceiptFailed`, which Ordering consumes on `ordering-commands` and raises as a
+`receipt_failed` review
 ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
+Where a deployment has several fiscal channels, the sale's payment channel says
+which, and its refunds follow it
+([ADR-363](adr/ADR-363-a-receipt-goes-to-the-fiscal-channel-its-payment-channel-maps-to-and-a-refund-states-the-lines-it-names-2495.md)).
 
 An order's consumer for `StockReserved` records it on the aggregate by
 dispatching a command, and `Order.ConfirmStock` is the transition it asks for,
@@ -3479,6 +3483,9 @@ and no chart gains them. The host refuses to start without a required one.
 | `Carrier__ApiKey` | Secret | Helm `carrier.apiKeySecretRef` → External Secrets | ✓ — **Shipping only**; the carrier's credential, and the host refuses to start without it |
 | `Fiscal__BaseUrl` | Config | Helm `fiscal.baseUrl` → ConfigMap | ✓ — **Receipts only**; the fiscal channel's address ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)), and the host refuses to start without it |
 | `Fiscal__ApiKey` | Secret | Helm `fiscal.apiKeySecretRef` → External Secrets | ✓ — **Receipts only**; the channel's credential, and the host refuses to start without it |
+| `Fiscal__Channels__<name>__BaseUrl`, `Fiscal__Channels__<name>__ApiKey` | as the two rows above | Helm `fiscal.channels` | **Receipts only**; a further fiscal channel, both keys required for each one named ([ADR-363](adr/ADR-363-a-receipt-goes-to-the-fiscal-channel-its-payment-channel-maps-to-and-a-refund-states-the-lines-it-names-2495.md)) |
+| `Fiscal__ByPaymentChannel__<payment channel>` | Config | Helm `fiscal.byPaymentChannel` → ConfigMap, empty as shipped | — **Receipts only**; the fiscal channel that payment channel's sales go to, `default` where none is stated, and the host refuses to start on one it does not configure (ADR-363) |
+| `Fiscal__PaymentMeans__<payment channel>` | Config | Helm `fiscal.paymentMeans` → ConfigMap, empty as shipped | — **Receipts only**; the code a receipt states that channel's payments by, and none where it is not stated (ADR-363) |
 | `Fiscal__SellerName`, `Fiscal__SellerTaxId` | Config | Helm `fiscal.sellerName`, `fiscal.sellerTaxId` → ConfigMap | ✓ — **Receipts only**; the seller every receipt names, and the host refuses to start without both |
 | `Fiscal__GiveUpAge` | Config | Helm `fiscal.giveUpAge` → ConfigMap, where it is stated | — **Receipts only**; how long after the first try a receipt no channel answers for is given up, defaulting in `FiscalOptions`, and the host refuses to start on one outside its bounds |
 | `Jurisdiction__ReceiptRetention` | Config | Helm `jurisdiction.receiptRetention` → ConfigMap | ✓ — **Receipts only**; ADR-053's statutory window for an order's record here and its receipts, and the host refuses to start without it |
