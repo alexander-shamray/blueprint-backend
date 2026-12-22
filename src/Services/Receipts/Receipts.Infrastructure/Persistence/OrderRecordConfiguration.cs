@@ -10,6 +10,7 @@ namespace Receipts.Infrastructure.Persistence;
 internal sealed class OrderRecordConfiguration : IEntityTypeConfiguration<OrderRecord>
 {
     private const string OrderKey = "OrderId";
+    private const string RefundKey = "RefundId";
     private const int CurrencyLength = 3;
     private const int UnitLength = 3;
 
@@ -86,6 +87,7 @@ internal sealed class OrderRecordConfiguration : IEntityTypeConfiguration<OrderR
                 captures.HasKey(OrderKey, nameof(Capture.Reference));
                 captures.Property(c => c.Reference).HasMaxLength(PaymentLimits.MaxReferenceLength);
                 captures.Property(c => c.Currency).HasMaxLength(CurrencyLength);
+                captures.Property(c => c.Channel).HasMaxLength(PaymentLimits.MaxChannelNameLength).IsUnicode(false);
             });
         builder.Navigation(o => o.Captures).HasField("_captures").UsePropertyAccessMode(PropertyAccessMode.Field);
 
@@ -96,9 +98,22 @@ internal sealed class OrderRecordConfiguration : IEntityTypeConfiguration<OrderR
                 refunds.ToTable("OrderRefunds", "receipts");
                 refunds.WithOwner().HasForeignKey(OrderKey);
                 refunds.HasKey(OrderKey, nameof(Refund.Id));
-                refunds.Property(r => r.Id).HasColumnName("RefundId").ValueGeneratedNever();
+                refunds.Property(r => r.Id).HasColumnName(RefundKey).ValueGeneratedNever();
                 refunds.Property(r => r.Reference).HasMaxLength(PaymentLimits.MaxReferenceLength);
                 refunds.Property(r => r.Currency).HasMaxLength(CurrencyLength);
+                refunds.Property(r => r.Channel).HasMaxLength(PaymentLimits.MaxChannelNameLength).IsUnicode(false);
+
+                refunds.OwnsMany(
+                    r => r.Lines,
+                    lines =>
+                    {
+                        lines.ToTable("OrderRefundLines", "receipts");
+                        lines.WithOwner().HasForeignKey(OrderKey, RefundKey);
+                        lines.HasKey(OrderKey, RefundKey, nameof(RefundLine.LineId));
+                        lines.Property(l => l.LineId).ValueGeneratedNever();
+                        lines.Property(l => l.Quantity).HasQuantityPrecision();
+                    });
+                refunds.Navigation(r => r.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
             });
         builder.Navigation(o => o.Refunds).HasField("_refunds").UsePropertyAccessMode(PropertyAccessMode.Field);
     }

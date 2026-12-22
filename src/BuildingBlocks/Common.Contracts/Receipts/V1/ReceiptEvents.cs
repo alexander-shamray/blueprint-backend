@@ -47,7 +47,7 @@ public static class ReceiptKinds
 
 public static class ReceiptOutcomes
 {
-    /// <summary>The fiscal channel refused what the receipt says, and would again.</summary>
+    /// <summary>The fiscal channel, or Receipts itself, refused what the receipt says, and would again.</summary>
     public const string Refused = "refused";
 
     /// <summary>The fiscal channel gave no answer for as long as Receipts asks.</summary>

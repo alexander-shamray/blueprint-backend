@@ -49,7 +49,7 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
         ConsumerCallRule.Consumers(factory.Composition, Host).ShouldNotBeEmpty();
 
         // Named, so a client this host gains is seen here before a consumer can reach it.
-        Names(ConsumerCallRule.Clients(factory.Composition, Host)).ShouldBe(["HttpClient", "IFiscalChannel"]);
+        Names(ConsumerCallRule.Clients(factory.Composition, Host)).ShouldBe(["FiscalChannels", "HttpClient"]);
     }
 
     private static string[] Names(IEnumerable<Type> types) => [.. types.Select(type => type.Name)];

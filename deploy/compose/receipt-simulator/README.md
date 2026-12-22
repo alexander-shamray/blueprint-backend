@@ -17,7 +17,7 @@ choose when they publish one, and a refund by its amount:
 | a product whose name starts `SIM-DOWN` | `503` |
 | a product whose name starts `SIM-SLOW` | a receipt, after Receipts has stopped waiting |
 | a product whose name starts `SIM-WAITING` | `202`, at every try |
-| a refund of less than the sale, of an amount whose minor units end 13 | `422`, refused as `refund-by-amount` |
+| a refund of less than the sale that names no line, of an amount whose minor units end 13 | `422`, refused as `refund-by-amount` |
 | any other | `201` |
 
 A receipt falls due once its order is packed and paid for, so place an order

@@ -87,6 +87,35 @@ public sealed class ReceiptsEventEndpointTests(ServiceFixture fixture) : IAsyncL
     }
 
     [Fact]
+    public async Task A_payments_channel_and_a_refunds_lines_are_kept()
+    {
+        var line = new RefundedLine(Guid.CreateVersion7(), 0.25m, 4m);
+
+        await PublishAsync(Captured(90m));
+        await PublishAsync(Refunded(5m) with { Channel = "card", Lines = [line] });
+
+        (await fixture.ScalarAsync<int>(
+                """
+                SELECT Value = COUNT(*)
+                FROM receipts.OrderCaptures AS c
+                    INNER JOIN receipts.OrderRefunds AS r
+                        ON r.OrderId = c.OrderId
+                    INNER JOIN receipts.OrderRefundLines AS l
+                        ON l.OrderId = r.OrderId
+                        AND l.RefundId = r.RefundId
+                WHERE c.OrderId = {0}
+                    AND c.Channel = 'card'
+                    AND r.Channel = 'card'
+                    AND l.LineId = {1}
+                    AND l.Quantity = 0.25
+                    AND l.Amount = 4
+                """,
+                _order,
+                line.LineId))
+            .ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_refund_before_the_packing_is_taken_off_the_sale_and_kept_so()
     {
         await PublishAsync(Captured(100m));
@@ -181,7 +210,8 @@ public sealed class ReceiptsEventEndpointTests(ServiceFixture fixture) : IAsyncL
             OrderId = order ?? _order,
             Reference = "pay-1",
             Amount = amount,
-            Currency = "EUR"
+            Currency = "EUR",
+            Channel = "card"
         };
 
     private PaymentRefunded Refunded(decimal amount) =>

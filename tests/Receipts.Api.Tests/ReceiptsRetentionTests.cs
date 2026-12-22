@@ -4,6 +4,7 @@ using Receipts.Application.Orders.RecordOrderCancelled;
 using Receipts.Application.Orders.RecordOrderPacked;
 using Receipts.Application.Orders.RecordPaymentCaptured;
 using Receipts.Application.Orders.RecordPaymentRefunded;
+using Receipts.Domain.Orders;
 using Receipts.Infrastructure.Retention;
 using Receipts.TestSupport;
 using Shouldly;
@@ -20,7 +21,8 @@ public sealed class ReceiptsRetentionTests(ServiceFixture fixture) : IAsyncLifet
 
     private static readonly string[] Tables =
     [
-        "Orders", "OrderLines", "OrderCharges", "OrderCaptures", "OrderRefunds", "Receipts", "ReceiptPayments"
+        "Orders", "OrderLines", "OrderCharges", "OrderCaptures", "OrderRefunds", "OrderRefundLines", "Receipts",
+        "ReceiptPayments"
     ];
 
     private readonly Guid _order = Guid.CreateVersion7();
@@ -33,12 +35,13 @@ public sealed class ReceiptsRetentionTests(ServiceFixture fixture) : IAsyncLifet
     public async Task An_order_past_the_window_goes_with_everything_kept_about_it()
     {
         await PaidAsync(_order);
-        await RefundedAsync(5m);
+        Guid line = await fixture.ScalarAsync<Guid>("SELECT Value = LineId FROM receipts.OrderLines");
+        await RefundedAsync(5m, new RefundLine(line, 0.25m, 5m));
         (await fixture.RunIssuingPassAsync()).ShouldBe(1);
         (await fixture.RunIssuingPassAsync()).ShouldBe(1, "the refund's follows its sale's");
         await AgeAsync(Past, Past);
 
-        // The sample states a charge or the loop below proves nothing of that table.
+        // The samples state a charge and a line or the loop below proves nothing of that table.
         foreach (string table in Tables)
             (await RowsAsync(table)).ShouldBeGreaterThan(0, table);
 
@@ -119,14 +122,15 @@ public sealed class ReceiptsRetentionTests(ServiceFixture fixture) : IAsyncLifet
         await SendAsync(new RecordPaymentCapturedCommand(order, FiscalSamples.Payment, 90m, "EUR", FiscalSamples.At));
     }
 
-    private Task RefundedAsync(decimal amount) =>
+    private Task RefundedAsync(decimal amount, RefundLine? line = null) =>
         SendAsync(new RecordPaymentRefundedCommand(
             _order,
             Guid.CreateVersion7(),
             FiscalSamples.Payment,
             amount,
             "EUR",
-            FiscalSamples.At));
+            FiscalSamples.At,
+            Lines: line is null ? null : [line]));
 
     private async Task SendAsync(ICommand<Result> command)
     {

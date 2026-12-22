@@ -17,7 +17,7 @@
     "Body": {
       "Matcher": {
         "Name": "RegexMatcher",
-        "Pattern": "(?=.*\"content\"\\s*:\\s*null)\"currency\"\\s*:\\s*\"[A-Z]{3}\"\\s*,\\s*\"amountMinor\"\\s*:\\s*\\d*13\\s*,"
+        "Pattern": "(?=.*\"content\"\\s*:\\s*null)(?=.*\"refundedLines\"\\s*:\\s*null)\"currency\"\\s*:\\s*\"[A-Z]{3}\"\\s*,\\s*\"amountMinor\"\\s*:\\s*\\d*13\\s*,"
       }
     }
   },

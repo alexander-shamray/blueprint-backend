@@ -13,6 +13,7 @@ public sealed class PaymentCapturedHandler(IDispatcher dispatcher) : IIntegratio
                 integrationEvent.Reference,
                 integrationEvent.Amount,
                 integrationEvent.Currency,
-                integrationEvent.OccurredAt),
+                integrationEvent.OccurredAt,
+                integrationEvent.Channel),
             ct);
 }

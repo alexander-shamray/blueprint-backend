@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Common.Application;
 using Common.Domain;
-using Microsoft.Extensions.Options;
 using Polly;
 using Receipts.Application.Fiscal;
 using Receipts.Domain.Documents;
@@ -13,7 +12,7 @@ using Receipts.Domain.Orders;
 namespace Receipts.Infrastructure.Fiscal;
 
 /// <summary>The one place that knows the receipt protocol's wire format (§3.1, ADR-357).</summary>
-internal sealed class HttpFiscalChannel(HttpClient http, IOptions<FiscalOptions> options) : IFiscalChannel
+internal sealed class HttpFiscalChannel(HttpClient http, FiscalOptions seller, FiscalRoutes routes) : IFiscalChannel
 {
     internal const string Route = "v1/receipts";
 
@@ -27,7 +26,7 @@ internal sealed class HttpFiscalChannel(HttpClient http, IOptions<FiscalOptions>
 
     private sealed record SellerBody(string Name, string TaxId);
 
-    private sealed record PaymentBody(string Reference, long AmountMinor);
+    private sealed record PaymentBody(string Reference, long AmountMinor, string? Channel, string? Means);
 
     private sealed record LineBody(
         Guid ProductId,
@@ -58,6 +57,16 @@ internal sealed class HttpFiscalChannel(HttpClient http, IOptions<FiscalOptions>
         IReadOnlyList<LineBody> Lines,
         IReadOnlyList<ChargeBody> Charges);
 
+    private sealed record RefundedLineBody(
+        Guid ProductId,
+        string? Name,
+        decimal Quantity,
+        string Unit,
+        long UnitPriceMinor,
+        long AmountMinor,
+        string? TaxCategory,
+        decimal? TaxRate);
+
     private sealed record ReceiptBody(
         Guid ReceiptId,
         Guid OrderId,
@@ -68,7 +77,8 @@ internal sealed class HttpFiscalChannel(HttpClient http, IOptions<FiscalOptions>
         string Currency,
         long AmountMinor,
         IReadOnlyList<PaymentBody> Payments,
-        ContentBody? Content);
+        ContentBody? Content,
+        IReadOnlyList<RefundedLineBody>? RefundedLines);
 
     // A DateTime, whose kind tells a time that has an offset from one that this host would read as its own.
     private sealed record IssuedAnswer(
@@ -83,7 +93,7 @@ internal sealed class HttpFiscalChannel(HttpClient http, IOptions<FiscalOptions>
     {
         using HttpRequestMessage message = new(HttpMethod.Post, Route)
         {
-            Content = JsonContent.Create(Body(request, options.Value), options: Strict)
+            Content = JsonContent.Create(Body(request), options: Strict)
         };
         message.Headers.Add(KeyHeader, request.IdempotencyKey);
 
@@ -124,7 +134,7 @@ internal sealed class HttpFiscalChannel(HttpClient http, IOptions<FiscalOptions>
         parsed.Scheme == Uri.UriSchemeHttps &&
         parsed.UserInfo.Length == 0;
 
-    private static ReceiptBody Body(FiscalRequest request, FiscalOptions seller)
+    private ReceiptBody Body(FiscalRequest request)
     {
         Receipt receipt = request.Receipt;
         string currency = receipt.Currency;
@@ -138,9 +148,27 @@ internal sealed class HttpFiscalChannel(HttpClient http, IOptions<FiscalOptions>
             new SellerBody(seller.SellerName, seller.SellerTaxId),
             currency,
             Minor(receipt.Amount, currency),
-            [.. receipt.Payments.Select(p => new PaymentBody(p.Reference, Minor(p.Amount, currency)))],
-            request.Content is { } content ? Body(content) : null);
+            [
+                .. receipt.Payments.Select(p => new PaymentBody(
+                    p.Reference,
+                    Minor(p.Amount, currency),
+                    p.Channel,
+                    routes.MeansOf(p.Channel)))
+            ],
+            request.Content is { } content ? Body(content) : null,
+            request.Returned.Count == 0 ? null : [.. request.Returned.Select(r => Body(r, currency))]);
     }
+
+    private static RefundedLineBody Body(ReturnedLine returned, string currency) =>
+        new(
+            returned.Line.ProductId,
+            returned.Line.ProductName,
+            returned.Quantity,
+            returned.Line.Unit,
+            Minor(returned.Line.UnitPrice, currency),
+            Minor(returned.Amount, currency),
+            returned.Line.TaxCategory,
+            returned.Line.TaxRate);
 
     private static ContentBody Body(PackedContent content)
     {

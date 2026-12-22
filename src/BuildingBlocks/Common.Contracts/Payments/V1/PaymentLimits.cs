@@ -6,4 +6,7 @@ public static class PaymentLimits
 {
     /// <summary>A longer reference is authorised money the order cannot be confirmed against.</summary>
     public const int MaxReferenceLength = 100;
+
+    /// <summary>A payment channel's configured name, which a capture and a refund carry (ADR-361).</summary>
+    public const int MaxChannelNameLength = 64;
 }

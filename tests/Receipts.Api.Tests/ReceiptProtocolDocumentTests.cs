@@ -44,12 +44,13 @@ public sealed partial class ReceiptProtocolDocumentTests
     }
 
     [Theory]
-    [InlineData("ReceiptRequest", "ReceiptBody", "")]
+    [InlineData("ReceiptRequest", "ReceiptBody", "refundedLines")]
     [InlineData("Seller", "SellerBody", "")]
-    [InlineData("Payment", "PaymentBody", "")]
+    [InlineData("Payment", "PaymentBody", "channel,means")]
     [InlineData("Content", "ContentBody", "")]
     [InlineData("Line", "LineBody", "")]
     [InlineData("Charge", "ChargeBody", "")]
+    [InlineData("RefundedLine", "RefundedLineBody", "")]
     [InlineData("IssuedReceipt", "IssuedAnswer", "verificationUrl,verificationCode")]
     [InlineData("Refusal", "RefusalAnswer", "")]
     public async Task Each_body_has_the_members_of_the_record_the_adapter_writes_or_reads(
@@ -74,6 +75,7 @@ public sealed partial class ReceiptProtocolDocumentTests
         schemas["ReceiptRequest"].Properties!["saleReference"].MaxLength
             .ShouldBe(ReceiptLimits.MaxFiscalReferenceLength);
         schemas["Payment"].Properties!["reference"].MaxLength.ShouldBe(PaymentLimits.MaxReferenceLength);
+        schemas["Payment"].Properties!["channel"].MaxLength.ShouldBe(PaymentLimits.MaxChannelNameLength);
         schemas["Seller"].Properties!["name"].MaxLength.ShouldBe(FiscalOptions.MaxSellerNameLength);
         schemas["Seller"].Properties!["taxId"].MaxLength.ShouldBe(FiscalOptions.MaxSellerTaxIdLength);
         issued["fiscalReference"].MaxLength.ShouldBe(ReceiptLimits.MaxFiscalReferenceLength);

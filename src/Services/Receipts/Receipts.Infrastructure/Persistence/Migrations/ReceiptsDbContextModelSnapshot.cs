@@ -171,6 +171,11 @@ namespace Receipts.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("FirstAskedAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<string>("FiscalChannel")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<string>("FiscalReference")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -317,6 +322,11 @@ namespace Receipts.Infrastructure.Persistence.Migrations
                                 .HasPrecision(19, 4)
                                 .HasColumnType("decimal(19,4)");
 
+                            b1.Property<string>("Channel")
+                                .HasMaxLength(64)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(64)");
+
                             b1.HasKey("ReceiptId", "Reference");
 
                             b1.ToTable("ReceiptPayments", "receipts");
@@ -345,6 +355,11 @@ namespace Receipts.Infrastructure.Persistence.Migrations
 
                             b1.Property<DateTimeOffset>("CapturedAt")
                                 .HasColumnType("datetimeoffset(7)");
+
+                            b1.Property<string>("Channel")
+                                .HasMaxLength(64)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(64)");
 
                             b1.Property<string>("Currency")
                                 .IsRequired()
@@ -461,6 +476,11 @@ namespace Receipts.Infrastructure.Persistence.Migrations
                                 .HasPrecision(19, 4)
                                 .HasColumnType("decimal(19,4)");
 
+                            b1.Property<string>("Channel")
+                                .HasMaxLength(64)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(64)");
+
                             b1.Property<string>("Currency")
                                 .IsRequired()
                                 .HasMaxLength(3)
@@ -483,6 +503,35 @@ namespace Receipts.Infrastructure.Persistence.Migrations
 
                             b1.WithOwner()
                                 .HasForeignKey("OrderId");
+
+                            b1.OwnsMany("Receipts.Domain.Orders.RefundLine", "Lines", b2 =>
+                                {
+                                    b2.Property<Guid>("OrderId")
+                                        .HasColumnType("uniqueidentifier");
+
+                                    b2.Property<Guid>("RefundId")
+                                        .HasColumnType("uniqueidentifier");
+
+                                    b2.Property<Guid>("LineId")
+                                        .HasColumnType("uniqueidentifier");
+
+                                    b2.Property<decimal>("Amount")
+                                        .HasPrecision(19, 4)
+                                        .HasColumnType("decimal(19,4)");
+
+                                    b2.Property<decimal>("Quantity")
+                                        .HasPrecision(19, 3)
+                                        .HasColumnType("decimal(19,3)");
+
+                                    b2.HasKey("OrderId", "RefundId", "LineId");
+
+                                    b2.ToTable("OrderRefundLines", "receipts");
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("OrderId", "RefundId");
+                                });
+
+                            b1.Navigation("Lines");
                         });
 
                     b.Navigation("Captures");

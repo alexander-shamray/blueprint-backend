@@ -4,7 +4,8 @@ using Common.Infrastructure.Validation;
 namespace Receipts.Infrastructure.Fiscal;
 
 /// <summary>Who sells, and how long a receipt is asked for (ADR-357).</summary>
-/// <remarks>The address and the key are read apart, by <see cref="DependencyInjection"/>.</remarks>
+/// <remarks>The channels and what maps a payment to one are read apart, by <see cref="DependencyInjection"/>.
+/// </remarks>
 public sealed class FiscalOptions
 {
     /// <summary>The configuration section, named once (§15.4).</summary>

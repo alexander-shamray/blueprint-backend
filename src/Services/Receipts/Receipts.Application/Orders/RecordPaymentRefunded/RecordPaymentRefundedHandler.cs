@@ -15,7 +15,14 @@ public sealed class RecordPaymentRefundedHandler(IOrderRecordRepository orders, 
         DateTimeOffset now = clock.GetUtcNow();
 
         orders.AddReceipts(order.Return(
-            new Refund(command.RefundId, command.Reference, command.Amount, command.Currency, command.RefundedAt),
+            new Refund(
+                command.RefundId,
+                command.Reference,
+                command.Amount,
+                command.Currency,
+                command.RefundedAt,
+                command.Channel,
+                command.Lines),
             now));
         return Result.Success();
     }

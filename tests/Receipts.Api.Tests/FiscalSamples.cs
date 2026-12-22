@@ -8,6 +8,7 @@ namespace Receipts.Api.Tests;
 internal static class FiscalSamples
 {
     internal const string Payment = "pay-1";
+    internal const string Channel = "card";
 
     internal static readonly DateTimeOffset At = new(2026, 12, 15, 9, 0, 0, TimeSpan.Zero);
 
@@ -39,15 +40,19 @@ internal static class FiscalSamples
     {
         (OrderRecord order, Receipt sale) = Paid(product, currency);
 
-        return new FiscalRequest(sale, null, order.StatedOn(sale));
+        return new FiscalRequest(sale, null, order.StatedOn(sale), []);
     }
 
-    internal static FiscalRequest Refund(decimal amount)
+    internal static FiscalRequest Refund(decimal amount, decimal? ofTheLine = null)
     {
         (OrderRecord order, _) = Paid("Apples", "EUR");
-        Receipt refund = order.Return(new Refund(Guid.CreateVersion7(), Payment, amount, "EUR", At), At).Single();
+        RefundLine[] lines =
+            ofTheLine is { } quantity ? [new RefundLine(order.Lines[0].LineId, quantity, amount)] : [];
+        Receipt refund = order
+            .Return(new Refund(Guid.CreateVersion7(), Payment, amount, "EUR", At, Channel, lines), At)
+            .Single();
 
-        return new FiscalRequest(refund, "fsc-sale", order.StatedOn(refund));
+        return new FiscalRequest(refund, "fsc-sale", order.StatedOn(refund), order.ReturnedOn(refund)!);
     }
 
     private static (OrderRecord Order, Receipt Sale) Paid(string product, string currency)
@@ -55,6 +60,6 @@ internal static class FiscalSamples
         OrderRecord order = new(OrderId.New());
         order.Pack(Content(product, currency), At, At);
 
-        return (order, order.Take(new Capture(Payment, 90m, currency, At), At).Single());
+        return (order, order.Take(new Capture(Payment, 90m, currency, At, Channel), At).Single());
     }
 }

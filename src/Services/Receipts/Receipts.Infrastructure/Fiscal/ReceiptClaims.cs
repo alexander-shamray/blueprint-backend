@@ -5,14 +5,16 @@ using Dapper;
 
 namespace Receipts.Infrastructure.Fiscal;
 
-/// <summary>One leased receipt, when it was first asked for, and the trace it fell due in.</summary>
+/// <summary>One leased receipt, when it was first asked for, the trace it fell due in, and the fiscal channel it was
+/// given to, or null before it was put to one.</summary>
 internal sealed record ReceiptWork(
     Guid ReceiptId,
     Guid OrderId,
     DateTimeOffset FirstAskedAt,
     DateTimeOffset LockedUntil,
     string? TraceParent,
-    string? TraceState);
+    string? TraceState,
+    string? FiscalChannel);
 
 /// <summary>The lease and the backoff over the pending receipts, in <see cref="OutboxDispatcher"/>'s shape.</summary>
 internal sealed class ReceiptClaims(IDbConnectionFactory connections)
@@ -52,7 +54,8 @@ internal sealed class ReceiptClaims(IDbConnectionFactory connections)
             inserted.FirstAskedAt,
             inserted.LockedUntil,
             inserted.TraceParent,
-            inserted.TraceState;
+            inserted.TraceState,
+            inserted.FiscalChannel;
         """;
 
     // The dispatcher's ladder, read from its constants so the two cannot drift. No count ends it: the age does.
@@ -73,11 +76,34 @@ internal sealed class ReceiptClaims(IDbConnectionFactory connections)
             AND LockedUntil = @LockedUntil;
         """;
 
+    private const string GiveSql =
+        """
+        UPDATE receipts.Receipts
+        SET FiscalChannel = @Channel
+        WHERE ReceiptId = @ReceiptId
+            AND LockedUntil = @LockedUntil;
+        """;
+
     public async Task<IReadOnlyList<ReceiptWork>> ClaimAsync(CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
 
         return [.. await connection.QueryAsync<ReceiptWork>(new CommandDefinition(ClaimSql, cancellationToken: ct))];
+    }
+
+    /// <summary>Keeps the channel a receipt is put to, before it is asked: its key is that channel's alone (ADR-363).
+    /// </summary>
+    public async Task GiveAsync(ReceiptWork work, string channel, CancellationToken ct)
+    {
+        using IDbConnection connection = connections.Create();
+
+        int given = await connection.ExecuteAsync(
+            new CommandDefinition(
+                GiveSql,
+                new { Channel = channel, work.ReceiptId, work.LockedUntil },
+                cancellationToken: ct));
+        if (given == 0)
+            throw new InvalidOperationException("The receipt's lease lapsed before it was put to a fiscal channel.");
     }
 
     public async Task BackOffAsync(ReceiptWork work, CancellationToken ct)
