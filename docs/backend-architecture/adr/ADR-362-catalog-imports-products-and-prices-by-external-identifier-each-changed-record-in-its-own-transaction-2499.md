@@ -9,8 +9,9 @@ own, `catalog:import`, and convergent
 ([ADR-058](ADR-058-a-write-endpoint-is-keyed-or-declares-why-a-repeat-is-harmless.md)).
 A repeat leaves each record the first call applied as that call left it,
 answering unchanged where it answered created or updated, and may apply one it
-refused for a barcode that a later record of the same page gave up. The caller is a service with no products of
-its own, so the call names the seller, the third exception to
+refused for a barcode that a later record of the same page gave up. The
+caller is a service with no products of its own, so the call names the seller,
+the third exception to
 [§11.4](../11-identity-authorization.md)'s subject rule, and no ownership is
 checked. It holds up to `ImportBatch.MaxRecords` records, and answers each, in
 order, as created, updated, unchanged or refused with a `ProductErrors` code;
