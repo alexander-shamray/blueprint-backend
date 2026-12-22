@@ -121,7 +121,7 @@ public sealed class AnthropicProvider : IAssistantProvider
 
     private async Task<ProviderStatus> ProbeAsync()
     {
-        using CancellationTokenSource timeout = new(ProbeTimeout);
+        using CancellationTokenSource timeout = new(ProbeTimeout, time);
 
         try
         {

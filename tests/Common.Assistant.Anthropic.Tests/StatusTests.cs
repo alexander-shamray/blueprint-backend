@@ -146,6 +146,22 @@ public sealed class StatusTests
     }
 
     [Fact]
+    public async Task A_read_that_does_not_answer_is_given_up_on_by_the_host_s_clock()
+    {
+        FakeTimeProvider time = new();
+        FakeHttp http = new FakeHttp().JsonAfter(new TaskCompletionSource().Task, Model);
+        Task<ProviderStatus> asked = Provider(http, time).StatusAsync(CancellationToken.None).AsTask();
+
+        time.Advance(TimeSpan.FromSeconds(9));
+        asked.IsCompleted.ShouldBeFalse();
+        time.Advance(TimeSpan.FromSeconds(1));
+
+        // Real time only ends a broken run: a limit on another clock would leave the read out past it.
+        ProviderStatus status = await asked.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        status.Reason.ShouldBe(StatusReason.Unreachable);
+    }
+
+    [Fact]
     public async Task The_status_never_carries_the_credential()
     {
         FakeHttp http = new FakeHttp().Json(Model);
