@@ -2971,10 +2971,12 @@ class CodeTests(unittest.TestCase):
                 self.assertIn("the build job's step", self.problems(text))
 
     def test_a_step_that_ran_narrowed_by_a_term_beside_it_is_caught(self) -> None:
+        # Anchored on the step's name: another job has its own `if: failure()` above it.
+        failed = "      - name: Keep a failed shard's results\n        if: failure()"
         for old, new in (
                 ("always() && hashFiles('TestResults/sightings/*.txt') != ''",
                  "always() && hashFiles('TestResults/sightings/*.txt') != '' && false"),
-                ("        if: failure()\n", "        if: failure() && github.event_name == 'push'\n")):
+                (f"{failed}\n", f"{failed} && github.event_name == 'push'\n")):
             with self.subTest(new=new):
                 self.assertIn("the integration job's step", self.problems(self.broken(old, new)))
 
