@@ -158,6 +158,10 @@ an amendment waiting for the customer's answer is an order event sent by SMS
 as the others are, its text the order's reference alone, and a subject cannot
 withdraw it.
 
+**Amended by [ADR-364](ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)**:
+a reminder that something is running out is sent by SMS to a customer who
+turned it on, and its text names no reference, being about no order.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

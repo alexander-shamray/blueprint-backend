@@ -853,10 +853,13 @@ relay, under a header name held equal to `CorrelationIdExtensions.Header` by a
 test, because the project that speaks SMTP does not reference `Common.Web`
 ([Appendix E.6.3](appendix-e-reference-domain.md#e63-notice-mail-correlation)
 names it). The value is the event's business
-correlation, which [§9.3](09-messaging.md) sets to the order, not the request's
-ID this section propagates: a message in a sink joins the order behind it, and
-a send repeated after a crash is two messages under one value. It is a GUID
-formatted by code, so no text another process wrote reaches the header.
+correlation, which [§9.3](09-messaging.md) sets to the order, or to the reminder
+where the notice is about none
+([ADR-364](adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)),
+not the request's ID this section propagates: a message in a sink joins the
+order behind it, and a send repeated after a crash is two messages under one
+value. It is a GUID formatted by code, so no text another process wrote reaches
+the header.
 
 ## 10.5 Error responses
 

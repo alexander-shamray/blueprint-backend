@@ -89,13 +89,16 @@ is designed and not running, or is off until a deployment turns it on, says so.
 - An address book with delivery details
   ([`SavedAddressEndpoints`](../src/BFF/Web.Bff/Endpoints/SavedAddressEndpoints.cs),
   [ADR-272](backend-architecture/adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md)).
-- Notices by mail, push and SMS on the order events `ConsentVocabulary` names,
-  with a preference per topic and channel and push devices registered per
-  installation. Push and SMS wait for a deployment to name a provider
+- Notices by mail, push and SMS on the topics `ConsentVocabulary` names, the
+  order events and a reminder, off until asked for, that something bought
+  regularly is running out, with a preference per topic and channel and push
+  devices registered per installation. Push and SMS wait for a deployment to
+  name a provider
   ([`PreferenceEndpoints`](../src/BFF/Web.Bff/Endpoints/PreferenceEndpoints.cs),
   [`DeviceEndpoints`](../src/BFF/Web.Bff/Endpoints/DeviceEndpoints.cs),
   [ADR-120](backend-architecture/adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md),
-  [ADR-270](backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)).
+  [ADR-270](backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md),
+  [ADR-364](backend-architecture/adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)).
 - An AI assistant for a signed-in customer, whose answers stream back. The
   host's own tools, `CustomerReadTools`, only read: one searches the products
   on sale, and one shows the customer a priced proposal for their cart, which

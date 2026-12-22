@@ -120,6 +120,14 @@ nothing reaches `<queue>_skipped`; that consumer binds on an endpoint no earlier
 release listens on; and ADR-090's republish fills in what was dropped. A type
 bound to a queue an earlier release also reads keeps the order above.
 
+**Amended by
+[ADR-364](ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)**:
+a new message type and its first consumer may share a release where every
+message dropped before the consumer binds is one it would have ignored. A
+reminder is recorded only for a customer who turned it on, which nobody can
+have done before the consumer's own release, and that consumer binds on an
+endpoint no earlier release listens on.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
