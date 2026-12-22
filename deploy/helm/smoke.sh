@@ -45,6 +45,7 @@ assistant=10.89.0.0/16
 sms=10.88.0.0/16
 smsFallback=10.87.0.0/16
 pricing=10.86.0.0/16
+fiscal=10.85.0.0/16
 "
 NETPOL_OVERLAY=''
 for pair in $NETPOL_PEERS; do
@@ -643,7 +644,7 @@ for chart in $SERVICE_CHARTS; do
         grep -q "cidr: $(cidr_of identity)$" "$OUT/$chart.policy.yaml"
     # Egress follows the values: a destination's peers appear exactly when the
     # chart declares the capability that dials it.
-    for cap in database redis broker carrier mail paymentProvider objectStore assistant; do
+    for cap in database redis broker carrier fiscal mail paymentProvider objectStore assistant; do
         if dials "$chart" "$cap"; then
             check "$chart declares $cap, so its policy reaches $cap's peers" \
                 grep -q "cidr: $(cidr_of "$cap")$" "$OUT/$chart.policy.yaml"
@@ -662,7 +663,7 @@ for chart in $SERVICE_CHARTS; do
     # capability's peer and, on the gateway, the ingress controller. Presence
     # alone stays green beside an extra peer, however narrow.
     addresses=1
-    for cap in database redis broker carrier mail paymentProvider objectStore assistant; do
+    for cap in database redis broker carrier fiscal mail paymentProvider objectStore assistant; do
         if dials "$chart" "$cap"; then addresses=$((addresses + 1)); fi
     done
     if [ "$chart" = gateway ]; then addresses=$((addresses + 1)); fi
@@ -898,6 +899,7 @@ notifications mail 587
 payments paymentProvider 443
 payments-worker paymentProvider 443
 shipping carrier 443
+receipts fiscal 443
 web-bff-assistant assistant 443
 EOF
 # The admin API is the identity provider's too, so its stated port covers both.
@@ -920,6 +922,62 @@ check 'a store address padded after its port opens that port' \
 render_policy catalog "$OUT/port-padded.yaml" --set-string 'objectStore.endpoint= https://objects.example.com'
 check 'a store address padded before its scheme opens its scheme port' \
     test "$(egress_ports "$OUT/port-padded.yaml" "$(peer_pattern objectStore)")" = 443
+
+# --------------------------------------------------------------------------
+section 'The fiscal channel, the seller and the receipts window are required (ADR-053, ADR-357)'
+# --------------------------------------------------------------------------
+RECEIPTS="$OUT/receipts.yaml"
+check 'receipts: the address is in the ConfigMap' \
+    in_configmap "$RECEIPTS" '^ *Fiscal__BaseUrl: "https://fiscal.example.invalid/"$'
+check 'receipts: the seller is in the ConfigMap' in_configmap "$RECEIPTS" '^ *Fiscal__SellerName: "Example"$'
+check 'receipts: a tax id keeps its leading zeros' in_configmap "$RECEIPTS" '^ *Fiscal__SellerTaxId: "000000000"$'
+check 'receipts: the window is in the ConfigMap' \
+    in_configmap "$RECEIPTS" '^ *Jurisdiction__ReceiptRetention: "1021.00:00:00"$'
+check 'receipts: an age nobody stated renders no key' outside_configmap "$RECEIPTS" 'Fiscal__GiveUpAge'
+check 'receipts: Fiscal__ApiKey comes from a secretKeyRef, not a literal' \
+    sh -c 'grep -A2 "^ *- name: Fiscal__ApiKey$" "$1" | grep -q "secretKeyRef:"' _ "$RECEIPTS"
+check 'receipts: no ConfigMap carries Fiscal__ApiKey' outside_configmap "$RECEIPTS" 'Fiscal__ApiKey'
+"$HELM" template receipts "$CHARTS_DIR/receipts" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    $(overlay_for receipts) --set-string fiscal.giveUpAge=02:00:00 >"$OUT/receipts-age.yaml"
+check 'receipts: a stated give-up age is in the ConfigMap' \
+    in_configmap "$OUT/receipts-age.yaml" '^ *Fiscal__GiveUpAge: "02:00:00"$'
+
+refuses_chart receipts 'a cleared fiscal address fails the render' 'fiscal.baseUrl is required' \
+    --set-string fiscal.baseUrl=
+refuses_chart receipts 'a plain-HTTP fiscal address fails the render' 'not an HTTPS address this chart will accept' \
+    --set-string fiscal.baseUrl=http://fiscal.example.invalid/
+refuses_chart receipts 'a cleared seller name fails the render' 'fiscal.sellerName is required' \
+    --set-string fiscal.sellerName=
+refuses_chart receipts 'a cleared seller tax id fails the render' 'fiscal.sellerTaxId is required' \
+    --set-string fiscal.sellerTaxId=
+refuses_chart receipts 'a cleared fiscal key reference fails the render' 'fiscal.apiKeySecretRef.name is required' \
+    --set-string fiscal.apiKeySecretRef.name=
+refuses_chart receipts 'a give-up age that is not a TimeSpan fails the render' 'not a TimeSpan this chart will accept' \
+    --set-string 'fiscal.giveUpAge=1 day'
+refuses_chart receipts 'a fiscal setting with the capability off fails the render' 'but a fiscal setting is set' \
+    --set fiscal.enabled=false
+refuses_chart receipts 'the fiscal capability off and cleared fails the render' \
+    'fiscal.enabled is false on the receipts chart' --set fiscal.enabled=false --set-string fiscal.baseUrl= \
+    --set-string fiscal.sellerName= --set-string fiscal.sellerTaxId= --set fiscal.apiKeySecretRef=null
+refuses_chart receipts 'a cleared receipts window fails the render' 'jurisdiction.receiptRetention is required' \
+    --set-string jurisdiction.receiptRetention=
+refuses_chart receipts 'a receipts window that is not a TimeSpan fails the render' \
+    'not a TimeSpan this chart will accept' --set-string 'jurisdiction.receiptRetention=5 years'
+refuses_chart receipts 'the receipts jurisdiction off and cleared fails the render' \
+    'jurisdiction.enabled is false on the receipts chart' --set jurisdiction.enabled=false \
+    --set-string jurisdiction.receiptRetention=
+refuses_removed receipts jurisdiction.receiptRetention \
+    'jurisdiction.receiptRetention is required on the receipts chart'
+# Not through the overlay, whose --set-string would win over the number a values file holds.
+printf 'fiscal: { baseUrl: "https://fiscal.example.invalid/", sellerName: Example, sellerTaxId: 012345 }\n' \
+    >"$OUT/receipts-number.values.yaml"
+if "$HELM" template receipts "$CHARTS_DIR/receipts" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    --set-string jurisdiction.receiptRetention=1021.00:00:00 --values "$OUT/receipts-number.values.yaml" \
+    >"$OUT/receipts-number.txt" 2>&1; then
+    fail 'an unquoted tax id fails the render — it rendered instead'
+else
+    check 'an unquoted tax id fails the render' grep -q 'fiscal.sellerTaxId is not a string' "$OUT/receipts-number.txt"
+fi
 
 # --------------------------------------------------------------------------
 section 'paymentProvider is a capability, and its address is required'
@@ -2394,7 +2452,7 @@ check 'and the Secrets were read from the renders' \
 # service's Secret in another's pod by turning a credential-bearing capability
 # on. The library holds which chart owns each and the descriptors declare it;
 # the two are held to each other here in both directions.
-CREDENTIAL_CAPABILITIES="paymentProvider carrier mail clientCredentials objectStore assistant"
+CREDENTIAL_CAPABILITIES="paymentProvider carrier fiscal mail clientCredentials objectStore assistant"
 enable_args() {
     case "$1" in
         assistant) printf '%s' "--set assistant.enabled=true --set-string assistant.provider=anthropic
@@ -2409,6 +2467,11 @@ enable_args() {
             --set-string carrier.baseUrl=https://carrier.example.invalid/
             --set-string carrier.apiKeySecretRef.name=shipping-carrier
             --set-string carrier.apiKeySecretRef.key=api-key" ;;
+        fiscal) printf '%s' "--set fiscal.enabled=true
+            --set-string fiscal.baseUrl=https://fiscal.example.invalid/
+            --set-string fiscal.sellerName=Example --set-string fiscal.sellerTaxId=000000000
+            --set-string fiscal.apiKeySecretRef.name=receipts-fiscal
+            --set-string fiscal.apiKeySecretRef.key=api-key" ;;
         mail) printf '%s' "--set mail.enabled=true
             --set-string mail.host=relay.example.invalid --set mail.port=587
             --set-string mail.from=no-reply@commerce.example.invalid
@@ -2610,6 +2673,8 @@ worker_shape() {
 }
 worker_shape shipping
 worker_shape notifications
+# An API host that maps no route yet, so nothing may dial it either (ADR-354).
+worker_shape receipts
 
 # --------------------------------------------------------------------------
 section 'A value the gateway requires only when another is set'

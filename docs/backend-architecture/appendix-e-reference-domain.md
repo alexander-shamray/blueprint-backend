@@ -3228,9 +3228,6 @@ holds a roster it is cited and not copied: the change-detection filters and the
 image matrix are `.github/workflows/ci.yml`'s `changes` and `images` jobs, a
 service's Dockerfiles sit beside its projects under `src/Services/`, its chart
 is `deploy/helm/<service>/`, and the Compose units are `deploy/compose/`.
-Receipts has no chart yet, so its two images are published and nothing rolls
-them
-([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)).
 
 ### E.9.1 The change filter and the proto-reaching filters
 
@@ -3298,7 +3295,12 @@ consumes from the broker and exposes no API, and each chart,
 Against Ordering, a worker differs by `service.enabled` alone among those two
 keys. The Ingress is the gateway's alone; every API host and the BFF are
 reached through the edge (§10.1, §10.2), and Notifications' API host through
-the BFF. Receipts' maps no endpoint yet, so nothing reaches it (ADR-354).
+the BFF. Receipts' maps no endpoint yet (ADR-354), so its chart,
+`deploy/helm/receipts/`, writes `service.enabled: false` down as a worker's
+does, and its descriptor declares `consume` alone. It runs two replicas without
+an autoscaler, and an operator may not switch it off: ADR-104 has no row for
+it, and the chart leaves it so because a receipt may be owed within a time only
+the jurisdiction knows.
 
 Notifications' second host has its own chart, `deploy/helm/notifications-api/`
 ([ADR-118](adr/ADR-118-notifications-gains-an-api-host-for-device-registration-and-preferences-and-the-push-adapters-stay-in-the-worker-474.md)):
@@ -3386,8 +3388,7 @@ reads and §15.4 does not list, in the same columns. A row whose source reads *n
 chart renders it* holds keys that each have a default in code, which §15.3
 excepts from its rule that a key joins a chart
 ([ADR-343](adr/ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)).
-The four required `Fiscal` keys have none, and wait for the chart Receipts does
-not have yet, which is the exception ADR-357 names. Of the others, the `Saga`,
+Of those, the `Saga`,
 `CarrierPacing` and `SendPacing` rows are levers a Compose override alone sets,
 and no chart gains them. The host refuses to start without a required one.
 
@@ -3423,10 +3424,11 @@ and no chart gains them. The host refuses to start without a required one.
 | `Assistant__*`, but for the two keys §15.4 lists | Config | no chart renders it | — **Web.Bff's assistant release only**; the model, its effort and the limits per customer, per conversation and per host, defaulting in `AssistantOptions` ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md), [ADR-204](adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)) |
 | `Carrier__BaseUrl` | Config | Helm `carrier.baseUrl` → ConfigMap | ✓ — **Shipping only**; the carrier's address, and the host refuses to start without it |
 | `Carrier__ApiKey` | Secret | Helm `carrier.apiKeySecretRef` → External Secrets | ✓ — **Shipping only**; the carrier's credential, and the host refuses to start without it |
-| `Fiscal__BaseUrl` | Config | no chart renders it yet ([#2495](https://github.com/alexander-shamray/blueprint-backend/issues/2495)) | ✓ — **Receipts only**; the fiscal channel's address ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)), and the host refuses to start without it |
-| `Fiscal__ApiKey` | Secret | as the row above | ✓ — **Receipts only**; the channel's credential, and the host refuses to start without it |
-| `Fiscal__SellerName`, `Fiscal__SellerTaxId` | Config | as the row above | ✓ — **Receipts only**; the seller every receipt names, and the host refuses to start without both |
-| `Fiscal__GiveUpAge` | Config | as the row above | — **Receipts only**; how long after the first try a receipt no channel answers for is given up, defaulting in `FiscalOptions`, and the host refuses to start on one outside its bounds |
+| `Fiscal__BaseUrl` | Config | Helm `fiscal.baseUrl` → ConfigMap | ✓ — **Receipts only**; the fiscal channel's address ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)), and the host refuses to start without it |
+| `Fiscal__ApiKey` | Secret | Helm `fiscal.apiKeySecretRef` → External Secrets | ✓ — **Receipts only**; the channel's credential, and the host refuses to start without it |
+| `Fiscal__SellerName`, `Fiscal__SellerTaxId` | Config | Helm `fiscal.sellerName`, `fiscal.sellerTaxId` → ConfigMap | ✓ — **Receipts only**; the seller every receipt names, and the host refuses to start without both |
+| `Fiscal__GiveUpAge` | Config | Helm `fiscal.giveUpAge` → ConfigMap, where it is stated | — **Receipts only**; how long after the first try a receipt no channel answers for is given up, defaulting in `FiscalOptions`, and the host refuses to start on one outside its bounds |
+| `Jurisdiction__ReceiptRetention` | Config | Helm `jurisdiction.receiptRetention` → ConfigMap | ✓ — **Receipts only**; ADR-053's statutory window for an order's record here and its receipts, and the host refuses to start without it |
 | `AddressSource__BaseUrl` | Config | Helm `addressSource.baseUrl` → ConfigMap | ✓ — **Shipping only**; the owner's address for [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s read, and the host refuses to start without it |
 | `Jurisdiction__AddressRetention` | Config | Helm `jurisdiction.addressRetention` → ConfigMap | ✓ — **Shipping only**; ADR-053's statutory window for a delivery address, and the host refuses to start without it |
 | `Jurisdiction__TrackingRetention` | Config | Helm `jurisdiction.trackingRetention` → ConfigMap | ✓ — **Shipping only**; ADR-053's statutory window for a shipment's tracking events, and the host refuses to start without it |
