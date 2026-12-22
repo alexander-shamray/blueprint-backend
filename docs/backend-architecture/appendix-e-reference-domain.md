@@ -1495,7 +1495,10 @@ them to `authenticated`
 [ADR-283](adr/ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)).
 **Catalog's write side is `catalog-write`**: the endpoint still requires
 `catalog:write`, or `catalog:admin` for a category and for the operator's
-suspension, and the route's `authenticated` is the edge's coarser check.
+suspension, and the route's `authenticated` is the edge's coarser check. Its
+path matches Catalog's imports too, which their own `catalog:import` keeps from
+every person
+([ADR-362](adr/ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)).
 **One write under Payments is the gateway's**, an operator's refund:
 `payments-refund` matches that one path for `POST`
 ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
@@ -1596,7 +1599,7 @@ code is the owner of the strings, and this section the owner of the reasons.
 | Service | Constants | Why this set |
 |---|---|---|
 | Ordering | `orders:write`, `orders:cancel`, `orders:delivery-address`, `orders:saga-read`, `orders:list`, `orders:fulfil` | There is no `orders:read`, because a buyer's own order is the BFF's to show; `orders:saga-read` is staff's, since the saga instance holds no customer (ADR-028) to check a caller against, and so is `orders:list`, which opens every customer's orders ([E.6.15](#e615-the-staff-order-list)); `orders:fulfil` is for whoever packs, opens no customer, and is registered at the gateway as well ([E.6.16](#e616-the-packing-workspace)); a buyer answers a proposal under `orders:write`, since what they accept they buy |
-| Catalog | `catalog:write`, `catalog:admin` | Its listing is anonymous (§10.2), so there is no `catalog:read`; `catalog:admin` is the operator's, who keeps the one category tree every seller places products in ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)) and sets the operator's suspension on any seller's product, with no ownership check ([ADR-301](adr/ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md)) |
+| Catalog | `catalog:write`, `catalog:admin`, `catalog:import` | Its listing is anonymous (§10.2), so there is no `catalog:read`; `catalog:admin` is the operator's, who keeps the one category tree every seller places products in ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)) and sets the operator's suspension on any seller's product, with no ownership check ([ADR-301](adr/ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md)); `catalog:import` is for the service that reads another system's catalogue, which calls Catalog directly and names the seller, and no person holds it ([ADR-362](adr/ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)) |
 | Inventory | `inventory:admin`, `inventory:import` | `inventory:admin` is registered at the gateway as well (§10.2); `inventory:import` is for the service that reads another system's figures, which calls Inventory directly, and no person holds it ([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)) |
 | Payments | `payments:admin` | Registered at the gateway as well (§10.2) |
 | Privacy | `privacy:erase` | Registered at the gateway as well (§10.2) |

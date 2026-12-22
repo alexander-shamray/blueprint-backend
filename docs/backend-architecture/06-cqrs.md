@@ -703,8 +703,12 @@ and are not miscounted.
 > behaviour would refuse the inner one inside its unit, and makes no call
 > of its own. So does a command that must act once the unit it dispatched
 > has committed, as a business count must (§13.3); a crash may lose what it
-> does then and no rerun finishes it, so it is a count and never a fact.
-> Those in the reference domain are `StartPaymentCommand`, the
+> does then and no rerun finishes it, so it is a count and never a fact. So
+> does a command over many aggregates, which dispatches one command for each:
+> `ImportProductsCommand` and `ImportPricesCommand`, whose rerun passes over
+> what is already applied
+> ([ADR-362](adr/ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)).
+> The others in the reference domain are `StartPaymentCommand`, the
 > `AuthorisePaymentCommand` that dispatches it for the bus,
 > `ReconcilePaymentCommand` and `CapturePaymentCommand`
 > ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md),
