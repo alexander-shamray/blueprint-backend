@@ -12,6 +12,10 @@ public sealed record OrderPacked : IIntegrationEvent
 
     public required Guid OrderId { get; init; }
 
+    /// <summary>Whose order it is, or the empty id where they were erased since; absent from an older publisher
+    /// (ADR-366).</summary>
+    public Guid? CustomerId { get; init; }
+
     /// <summary>The order's last revision; zero for an order never amended.</summary>
     public required int Revision { get; init; }
 

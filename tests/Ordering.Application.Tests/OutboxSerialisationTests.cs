@@ -224,7 +224,7 @@ public class OutboxSerialisationTests
                 Charges),
             [typeof(OrderPackedDomainEvent)] =
                 new OrderPackedDomainEvent(
-                    Order, Total, Amended, [Guid.CreateVersion7()], Raised, 2, Breakdown, Charges),
+                    Order, Total, Amended, [Guid.CreateVersion7()], Raised, 2, Breakdown, Charges, Customer),
             [typeof(OrderAmendedDomainEvent)] =
                 new OrderAmendedDomainEvent(Order, 2, Total, Amended, Raised, Breakdown, Charges),
             [typeof(OrderAmendmentProposedDomainEvent)] = new OrderAmendmentProposedDomainEvent(
