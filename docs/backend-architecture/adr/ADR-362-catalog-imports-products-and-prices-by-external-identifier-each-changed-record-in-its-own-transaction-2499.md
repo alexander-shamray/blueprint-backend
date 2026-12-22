@@ -1,4 +1,4 @@
-# ADR-362 — Catalog imports products and prices by external identifier, each changed record in a transaction of its own (#2499), amending ADR-283 and ADR-293
+# ADR-362 — Catalog imports products and prices by external identifier, each changed record in a transaction of its own (#2499), amending ADR-058, ADR-074, ADR-283 and ADR-293
 
 **Decision.** `POST /v1/catalog/imports/products` and
 `POST /v1/catalog/imports/prices` set what an external system owns of a
@@ -7,10 +7,14 @@ seller's products
 finding each by its external identifier. Both are behind a permission of their
 own, `catalog:import`, and convergent
 ([ADR-058](ADR-058-a-write-endpoint-is-keyed-or-declares-why-a-repeat-is-harmless.md)).
-The caller is a service, so the call names the seller. It holds up to
-`ImportBatch.MaxRecords` records, and answers each, in order, as created,
-updated, unchanged or refused with a `ProductErrors` code; all but a refusal
-carry the product's id and its shelf life margin. `ImportProductsCommand` and
+A repeat leaves the state the first call left, and answers unchanged where the
+first answered created or updated. The caller is a service with no products of
+its own, so the call names the seller, the third exception to
+[§11.4](../11-identity-authorization.md)'s subject rule, and no ownership is
+checked. It holds up to `ImportBatch.MaxRecords` records, and answers each, in
+order, as created, updated, unchanged or refused with a `ProductErrors` code;
+an answer about a product the seller has carries its id and its shelf life
+margin, and a refusal carries neither. `ImportProductsCommand` and
 `ImportPricesCommand` are `ISpansUnitsOfWork`: each reads what the page's
 products hold in one query, answers a record that would change nothing from it,
 and dispatches a command of its own for every other, so one refused record
@@ -19,8 +23,9 @@ call has is refused. A product record states its members whole. An unknown one
 becomes a draft
 ([ADR-293](ADR-293-a-seller-drafts-a-product-and-publishes-it-and-either-side-sets-its-own-suspension-2521.md))
 under its accounting name, which the display name copies once. A published
-product's unit and currency are fixed, a draft's follow the source, and a
-withdrawn product takes neither import. A product not for sale is suspended by
+product's unit and currency are fixed, and a draft's follow the source. A
+withdrawn product is refused both imports, but its deletion is answered
+unchanged. A product not for sale is suspended by
 its source, and one for sale again resumes. A deleted one is suspended too,
 its record's other members unread, and one deleted before it was known is
 answered unchanged and not drafted. The source's flag may be set on a draft,
@@ -52,14 +57,19 @@ refused for one member sets none, so a product whose source changes its unit
 and takes it off sale at once stays on sale until a person acts on the
 refusal; only a deletion passes over the rest. An identifier repeated in a
 later page is an update and not a refusal, since nothing tells the two apart.
-Nothing checks the order pages arrive in, as
+Nothing checks the order pages arrive in: the one caller sends them in order
+and never an older read after a newer one, as
 [ADR-332](ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)
-leaves it for stock. A replica of the release before this one publishes a
+has it for stock, so the stale repeat ADR-058 keys a route against does not
+arise. A replica of the release before this one publishes a
 draft its source suspended and announces no suspension, so an importer starts
 only once every replica runs this one. The gateway's `catalog-write` and
 `catalog-public` routes match these paths
 ([§10.2](../10-api-gateway.md)), and the endpoints' own permission is what
-refuses a person there. This amends ADR-283's consequence that nothing imports
+refuses a person there. This amends ADR-058's rule that a repeat is answered as
+the first call was, [ADR-074](ADR-074-a-seller-reads-their-own-products-and-withdraws-one-and-a-withdrawal-is-final.md)'s
+that a product's seller is never a body field and its writes are its seller's,
+ADR-283's consequence that nothing imports
 a product, and ADR-293's rule that a draft carries no suspension, which stands
 for both of its routes.
 

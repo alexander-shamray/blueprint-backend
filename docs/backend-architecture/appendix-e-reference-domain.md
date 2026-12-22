@@ -1496,8 +1496,8 @@ them to `authenticated`
 **Catalog's write side is `catalog-write`**: the endpoint still requires
 `catalog:write`, or `catalog:admin` for a category and for the operator's
 suspension, and the route's `authenticated` is the edge's coarser check. Its
-path matches Catalog's imports too, which their own `catalog:import` keeps from
-every person
+path matches Catalog's imports too, as `catalog-public`'s matches their one
+`GET`, and the endpoints' own `catalog:import`, not the edge, refuses a person
 ([ADR-362](adr/ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)).
 **One write under Payments is the gateway's**, an operator's refund:
 `payments-refund` matches that one path for `POST`
