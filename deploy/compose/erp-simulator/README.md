@@ -25,24 +25,25 @@ of `SHOP-1`'s stock has two.
 | Product | What it is for |
 |---|---|
 | `SIM-LAMP` | An ordinary one, whose price changes |
-| `SIM-MILK` | Kept in batches: at `SHOP-1` one has expired, one expires within a day and one in a month. Its name and barcodes change |
+| `SIM-MILK` | Kept in batches: `M-LATER` expires in a month, and `SHOP-1` alone has `M-SOON`, which expires within a day, and `M-PAST`, which has expired. Its name and barcodes change |
 | `SIM-APPLE` | Sold by weight, and its stock changes |
 | `SIM-NOT-FOR-SALE` | Not for sale |
 | `SIM-DELETED` | Deleted |
 | `SIM-SAME-BARCODE` | Has `SIM-LAMP`'s barcode, so Catalog refuses it |
 | `SIM-REFUSED` | A sale with it is refused, `422` as `other` |
 | `SIM-SLOW` | A sale with it is posted at once and answered half a minute later; the same sale sent again is answered at once |
-| `SIM-NEW` | Not there at first |
+| `SIM-NEW` | Not there at first, and no location has any |
 
 | Location | What it is for |
 |---|---|
-| `SHOP-1` | Has some of every product a sale can name |
-| `SHOP-2` | Has less |
+| `SHOP-1` | Has `SIM-LAMP`, `SIM-MILK`, `SIM-APPLE`, `SIM-REFUSED` and `SIM-SLOW` |
+| `SHOP-2` | Has `SIM-LAMP` and one batch of `SIM-MILK`, then `SIM-APPLE` too |
 | `SIM-DOWN` | Answers every request `503` |
 
 The changes happen once, just before the first read that starts from where a
-full one ended. Any product, batch or location not above is refused by its own
-reason.
+full one ended. A sale that names a product or a location not above, or a batch
+that location does not have, is refused by its own reason. One of a product the
+location has none of is accepted and lowers nothing.
 
 ## What a sale does
 
