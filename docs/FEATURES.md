@@ -45,6 +45,13 @@ is designed and not running, or is off until a deployment turns it on, says so.
   [ADR-073](backend-architecture/adr/ADR-073-the-product-listing-takes-a-search-and-a-closed-sort-and-its-cursor-carries-both.md),
   [ADR-306](backend-architecture/adr/ADR-306-the-product-search-is-an-in-memory-index-in-each-catalog-replica-2500.md),
   [ADR-312](backend-architecture/adr/ADR-312-the-listing-names-the-query-it-corrected-and-suggests-names-for-a-prefix-2500.md)).
+- A cart Ordering keeps and prices as it would the order, for a signed-in
+  customer and for a visitor, whose cart is folded in at sign-in; an order is
+  placed from it by naming its version, and a cart nobody changes expires
+  ([`CartEndpoints`](../src/Services/Ordering/Ordering.Api/Endpoints/CartEndpoints.cs),
+  [ADR-349](backend-architecture/adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md),
+  [ADR-350](backend-architecture/adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md),
+  [Appendix E.6.17](backend-architecture/appendix-e-reference-domain.md#e617-the-cart)).
 - A quote before the order: the server prices the basket, never the client,
   Ordering's quote adds a tip and the delivery charge and tax a deployment
   sets, and an order costing more than the quote it names is refused
