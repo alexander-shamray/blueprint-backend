@@ -114,6 +114,12 @@ is otherwise unchanged.
 which adds a third relationship: `RegularPurchasesContract`, linked into
 `Ordering.Api.Tests`. This record is otherwise unchanged.
 
+**Note, 2026-12-23.** `PricingContract` has since gained searches, which
+`Web.Bff.Tests` drives through the assistant's `search_products` tool
+([ADR-351](ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md))
+and not through a screen, so "through the BFF's own screen" above is not said
+of them. [§9.7](../09-messaging.md) has how each expectation is driven now.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
