@@ -8,6 +8,7 @@ using Ordering.Application.Orders.Packing.FindPackingProducts;
 using Ordering.Application.Orders.Packing.GetPackingOrder;
 using Ordering.Application.Orders.Packing.GetPackingQueue;
 using Ordering.Application.Orders.Packing.ReleaseOrder;
+using Ordering.Application.Orders.Packing.SetLineBatches;
 using Ordering.Application.Orders.Packing.WithdrawProposal;
 
 namespace Ordering.Api.Endpoints;
@@ -121,6 +122,27 @@ public static class PackingEndpoints
             .WithName("AmendOrder");
 
         group
+            .MapPut(
+                "/{id:guid}/lines/{lineId:guid}/batches",
+                async (
+                    Guid id,
+                    Guid lineId,
+                    SetLineBatchesRequest request,
+                    IDispatcher dispatcher,
+                    CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new SetLineBatchesCommand(id, lineId, request.Batches),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            // It states the line's batches whole, so a repeat leaves them as the first did (ADR-359).
+            .RetrySafe(RetrySafety.Convergent)
+            .WithRequestExample(new SetLineBatchesRequest([new TakenBatch("L2412-07", 1.26m)]))
+            .WithName("SetLineBatches");
+
+        group
             .MapDelete(
                 "/{id:guid}/proposals/{proposalId:guid}",
                 async (Guid id, Guid proposalId, IDispatcher dispatcher, CancellationToken ct) =>
@@ -156,3 +178,6 @@ public sealed record AmendOrderRequest(
     Guid AmendmentId,
     IReadOnlyList<AmendedQuantity> Lines,
     IReadOnlyList<AddedProduct>? Added = null);
+
+/// <summary>Every batch the line was taken from; an empty list takes back what was said (ADR-359).</summary>
+public sealed record SetLineBatchesRequest(IReadOnlyList<TakenBatch> Batches);

@@ -12,6 +12,7 @@ using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.Packing.FindPackingProducts;
 using Ordering.Application.Orders.Packing.GetPackingOrder;
 using Ordering.Application.Orders.Packing.GetPackingQueue;
+using Ordering.Application.Orders.Packing.SetLineBatches;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Persistence;
@@ -44,6 +45,7 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
     [InlineData("POST", "/orders/{id}/claim")]
     [InlineData("DELETE", "/orders/{id}/claim")]
     [InlineData("POST", "/orders/{id}/amendments")]
+    [InlineData("PUT", "/orders/{id}/lines/{id}/batches")]
     [InlineData("POST", "/orders/{id}/packed")]
     [InlineData("DELETE", "/orders/{id}/proposals/{id}")]
     [InlineData("GET", "/products")]
@@ -150,6 +152,90 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         (await ShowAsync(order, Alice)).Lines.Single(l => l.ProductId == wheat).LocationId.ShouldBe(far.Value);
+    }
+
+    [Fact]
+    public async Task A_packer_says_which_batches_a_line_came_from_until_the_order_is_packed()
+    {
+        Order order = await SeedAsync();
+        Guid loaves = order.Lines[1].Id.Value;
+        await ClaimAsync(order, Alice);
+        await AgeClaimAsync(order, minutes: 20);
+        DateTimeOffset? before = (await ShowAsync(order, Alice)).ClaimLapsesAt;
+
+        (await BatchesAsync(order, Alice, loaves, new TakenBatch("A", 3m)))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        foreach (int _ in Enumerable.Range(0, 2))
+        {
+            (await BatchesAsync(order, Alice, loaves, new TakenBatch("A", 1m), new TakenBatch("B", 2m)))
+                .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        PackingOrder shown = await ShowAsync(order, Alice);
+        shown.Lines.Single(l => l.LineId == loaves).Batches.ShouldBe([new("A", 1m), new("B", 2m)]);
+        shown.Lines.Single(l => l.LineId != loaves).Batches.ShouldBeEmpty();
+        shown.Revision.ShouldBe(0, "it is no amendment");
+        shown.ClaimLapsesAt!.Value.ShouldBeGreaterThan(before!.Value, "the packer is still at work");
+
+        (await PackAsync(order, Alice)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await RefusedAsync(await BatchesAsync(order, Alice, loaves), OrderErrors.NotPackable);
+        (await ReadAsync(order)).Lines.Single(l => l.Id.Value == loaves).Batches.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Batches_are_refused_without_the_claim_for_no_such_line_and_for_more_than_it_holds()
+    {
+        Order order = await SeedAsync();
+        Guid loaves = order.Lines[1].Id.Value;
+        TakenBatch one = new("A", 1m);
+
+        await RefusedAsync(await BatchesAsync(order, Alice, loaves, one), OrderErrors.NotClaimed);
+        await ClaimAsync(order, Alice);
+        await RefusedAsync(await BatchesAsync(order, Bob, loaves, one), OrderErrors.ClaimedByAnother);
+        await RefusedAsync(
+            await BatchesAsync(order, Alice, loaves, one with { Quantity = 4m }),
+            OrderErrors.BatchesRefused(""));
+        (await BatchesAsync(order, Alice, Guid.CreateVersion7(), one)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        (await ShowAsync(order, Alice)).Lines.ShouldAllBe(l => l.Batches.Count == 0);
+    }
+
+    [Theory]
+    [InlineData("""{}""")]
+    [InlineData("""{"batches":[null]}""")]
+    [InlineData("""{"batches":[{"quantity":1}]}""")]
+    [InlineData("""{"batches":[{"code":"A"}]}""")]
+    [InlineData("""{"batches":[{"code":" ","quantity":1}]}""")]
+    public async Task Batches_of_the_wrong_shape_are_a_400(string body)
+    {
+        Order order = await SeedAsync();
+        await ClaimAsync(order, Alice);
+
+        HttpResponseMessage response = await SendAsync(
+            "PUT",
+            $"/{order.Id.Value}/lines/{order.Lines[1].Id.Value}/batches",
+            Alice,
+            body: JsonDocument.Parse(body).RootElement);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task More_batches_than_a_line_may_name_are_a_400()
+    {
+        Order order = await SeedAsync();
+        await ClaimAsync(order, Alice);
+
+        TakenBatch[] batches =
+        [
+            .. Enumerable
+                .Range(0, SetLineBatchesValidator.MaxBatches + 1)
+                .Select(i => new TakenBatch($"{i}", 0.01m))
+        ];
+
+        HttpResponseMessage response = await BatchesAsync(order, Alice, order.Lines[0].Id.Value, batches);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -643,6 +729,17 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
             body: new AmendOrderRequest(
                 amendment ?? Guid.CreateVersion7(),
                 [new AmendedQuantity(order.Lines[0].Id.Value, apples)]));
+
+    private Task<HttpResponseMessage> BatchesAsync(
+        Order order,
+        Guid packer,
+        Guid line,
+        params TakenBatch[] batches) =>
+        SendAsync(
+            "PUT",
+            $"/{order.Id.Value}/lines/{line}/batches",
+            packer,
+            body: new SetLineBatchesRequest(batches));
 
     private Task<HttpResponseMessage> AddAsync(Order order, Guid packer, AddedProduct added) =>
         SendAsync(

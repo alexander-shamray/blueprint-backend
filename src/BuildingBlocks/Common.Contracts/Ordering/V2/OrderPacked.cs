@@ -69,7 +69,14 @@ public sealed record PackedLine(
 
     /// <summary>Where the line was filled from; absent on an order confirmed before its lines knew (ADR-358).</summary>
     public Guid? LocationId { get; init; }
+
+    /// <summary>The batches the packer said it was taken from, which may cover less than <c>Quantity</c>; empty where
+    /// they said none, and absent from an older publisher (ADR-359).</summary>
+    public IReadOnlyList<PackedBatch>? Batches { get; init; }
 }
+
+/// <summary>A batch code as it was scanned, and how much of the line came from it.</summary>
+public sealed record PackedBatch(string Code, decimal Quantity);
 
 /// <summary>An amount the order costs beside its lines, fixed when it was placed (ADR-339).</summary>
 /// <param name="Kind">An open code saying what it is for, such as <c>delivery</c>.</param>

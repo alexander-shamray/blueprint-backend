@@ -40,6 +40,7 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
                 "QuoteOrder",
                 "SetCartLine",
                 "SetCartTerms",
+                "SetLineBatches",
                 "SetRegularPurchaseSettings",
                 "SetVisitorCartLine",
                 "SetVisitorCartTerms",

@@ -198,6 +198,24 @@ public class OrderingIntegrationEventMapperTests
     }
 
     [Fact]
+    public void The_packed_line_says_which_batches_it_came_from_and_an_older_outbox_row_says_nothing()
+    {
+        OrderLineSnapshot older = new(Line, Product, 2m, Money.Of(10m, "EUR"));
+        Money total = Money.Of(40m, "EUR");
+
+        IReadOnlyList<PackedLine> lines = Mapper()
+            .Map(
+            [
+                new OrderPackedDomainEvent(
+                    Order, total, [older with { Batches = [new("A", 0.5m), new("B", 1.5m)] }, older], [], Raised)
+            ])
+            .OfType<OrderPacked>().Single().Lines;
+
+        lines[0].Batches.ShouldBe([new("A", 0.5m), new("B", 1.5m)]);
+        lines[1].Batches.ShouldBeNull();
+    }
+
+    [Fact]
     public void A_placed_order_from_an_outbox_row_older_than_the_bound_authorises_its_total()
     {
         IReadOnlyList<object> mapped = Mapper().Map(

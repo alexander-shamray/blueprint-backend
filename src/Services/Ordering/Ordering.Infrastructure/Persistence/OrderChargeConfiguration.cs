@@ -37,7 +37,7 @@ internal sealed class OrderChargeConfiguration : IEntityTypeConfiguration<OrderC
                 amount.Property(m => m.Currency).HasColumnName("Currency").HasMaxLength(3);
             });
 
-        builder.Property(c => c.Discounts).HasGrantedDiscounts();
+        builder.Property(c => c.Discounts).HasJsonList();
         builder
             .Property<decimal>("_discountAmount")
             .HasColumnName("DiscountAmount")

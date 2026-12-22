@@ -57,6 +57,7 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "ReturnSharedCart",
                 "SetCartLine",
                 "SetCartTerms",
+                "SetLineBatches",
                 "SetRegularPurchaseSettings",
                 "SetVisitorCartLine",
                 "SetVisitorCartTerms",
