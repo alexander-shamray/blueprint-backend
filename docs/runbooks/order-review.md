@@ -1188,7 +1188,7 @@ receipt of the order that has failed.
    SET
        State = N'Issued',
        FiscalReference = @FiscalReference,
-       FiscalChannel = COALESCE(FiscalChannel, @FiscalChannel),
+       FiscalChannel = @FiscalChannel,
        IssuedAt = @IssuedAt,
        EndedAt = SYSDATETIMEOFFSET(),
        RefusalReason = NULL
@@ -1197,10 +1197,10 @@ receipt of the order that has failed.
    ```
 
    `@FiscalReference` is the operator's own, and `@FiscalChannel` the configured
-   name of the channel in front of it, where its refunds go. This publishes no
-   `ReceiptIssued`. Read step 1 again after a minute: a refund's that was
-   waiting has been asked for, and is worked from here if the channel refuses
-   it.
+   name of the channel in front of it, whatever the row had, since its refunds go
+   there. This publishes no `ReceiptIssued`. Read step 1 again after a minute: a
+   refund's that was waiting has been asked for, and is worked from here if the
+   channel refuses it.
 
 **Many of these at once is the channel**, or its key, or a tax category that
 the catalogue gained and the connector did not, and
