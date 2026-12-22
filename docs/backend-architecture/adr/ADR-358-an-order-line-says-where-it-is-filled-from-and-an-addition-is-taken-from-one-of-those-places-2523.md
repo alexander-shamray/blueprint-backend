@@ -50,12 +50,14 @@ name any location: one Inventory does not have, or that has not the goods, fails
 the reservation and cancels the order as an unavailable product does. An order
 confirmed before this release says no location on its lines, and an addition to
 it is held as ADR-320 had it. A packer cannot take an addition from a place the
-order was not already filled from. Two amendments Inventory consumes in the
-wrong order, the earlier taking a product off and the later putting it back from
-another place, leave it held where it first was, since a revision passed is not
-applied. A sourcing step or a picking service names locations only once every
-replica of Ordering and Inventory runs this release: an older one ignores the
-member, reserves by the default allocation and holds an added product where
+order was not already filled from. A product changes location in two amendments,
+one taking it off and a later one putting it back; one that does both is
+refused, since what Inventory holds stays where it is. Two that it consumes in
+the wrong order, the earlier taking a product off and the later putting it back
+from another place, leave it held where it first was, since a revision passed is
+not applied. A sourcing step or a picking service names locations only once
+every replica of Ordering and Inventory runs this release: an older one ignores
+the member, reserves by the default allocation and holds an added product where
 ADR-320 says.
 
 ---
