@@ -127,5 +127,6 @@ it off the build's path: it runs beside the build, never downstream of it.
 ## How it runs
 
 The `licence-gate` job in [`ci.yml`](../workflows/ci.yml) tests it and then
-runs it, after the secret scan and beside the build. The `build` job runs it
-again with `--published`, once its restore has written what that reads.
+runs it, after the secret scan and beside the build. The
+`published-licences` job restores the solution and runs it with `--published`,
+and `publish-images` waits for that job, so no image is pushed uncleared.
