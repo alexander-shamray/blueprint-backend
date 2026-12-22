@@ -2278,10 +2278,8 @@ follows is the wire contract.
 | Gateway matches | `/bff/v1/{**catch-all}` |
 | Service receives | `/v1/notification-preferences` and `/v1/notification-preferences/{topic}/{channel}` |
 
-It needs no gateway change. A topic goes by its template key. One of them,
-`running-out`, is a reminder about something the subject buys regularly
-([ADR-364](adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)),
-and the others are the order events — `order-placed`, `order-confirmed`,
+It needs no gateway change. A topic goes by its template key. The order
+events come first — `order-placed`, `order-confirmed`,
 `order-amendment-proposed`, `order-packed`, `order-cancelled`,
 `payment-declined`, `payment-refunded`, `shipment-dispatched` and
 `shipment-delivered`, `order-amendment-proposed` an amendment waiting for the
@@ -2289,7 +2287,9 @@ customer's answer
 ([ADR-336](adr/ADR-336-a-customer-is-told-that-an-amendment-waits-for-their-answer-by-a-notice-no-preference-switches-off-2738.md))
 and `order-packed` an amended order's final total
 ([ADR-327](adr/ADR-327-an-amended-orders-final-total-is-an-eighth-notice-sent-on-orderpacked-above-revision-zero-2488.md))
-— and a channel is `email`, `push` or `sms`. The owning
+— and `running-out` last, a reminder about something the subject buys regularly
+([ADR-364](adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)).
+A channel is `email`, `push` or `sms`. The owning
 service's `ConsentVocabulary` holds the list, and `PreferenceRules` is the BFF's
 check against it. The subject is the caller's, as on
 [§10.10](10-api-gateway.md#1010-a-write-forwarded-to-the-owning-service)'s
