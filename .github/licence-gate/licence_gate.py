@@ -398,6 +398,8 @@ def expression_allowed(expression: str, allowed: set[str]) -> bool:
     Unlike a register cell's `/`, SPDX's `OR` is a choice and says so. An
     expression with parentheses or an exception is not read, so it needs a row.
     """
+    if "(" in expression:
+        return False
     return any(all(part.strip() in allowed for part in choice.split(" AND "))
                for choice in expression.split(" OR "))
 

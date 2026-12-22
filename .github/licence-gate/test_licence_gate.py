@@ -665,7 +665,8 @@ class Published(unittest.TestCase):
     def test_an_expression_is_met_by_one_choice_and_by_every_part_of_it(self):
         for expression, met in (("Apache-2.0 OR MPL-2.0", True), ("MPL-2.0 OR MIT AND Apache-2.0", True),
                                 ("MIT AND MPL-2.0", False), ("(MIT)", False),
-                                ("Apache-2.0 WITH LLVM-exception", False)):
+                                ("Apache-2.0 WITH LLVM-exception", False),
+                                ("GPL-3.0-only AND (Apache-2.0 OR MIT OR BSD-3-Clause)", False)):
             with self.subTest(expression):
                 self.assertEqual(licence_gate.expression_allowed(expression, ALLOWED), met)
 
