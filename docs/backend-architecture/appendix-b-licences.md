@@ -24,6 +24,10 @@ from `Directory.Packages.props`. Adding a dependency means adding its identity
 here, not just its name; a tool `.config/dotnet-tools.json` pins carries its
 identity in words, for the reason the Stryker.NET row gives.
 
+**One table is matched against something else.** The names under *Shipped under
+terms cleared by package* are pinned nowhere: the gate matches them against the
+packages the images publish.
+
 ## Chosen — free for commercial use
 
 | Package | Licence | Role |
@@ -83,13 +87,43 @@ identity in words, for the reason the Stryker.NET row gives.
 | EF Core tools (the dotnet-ef tool) | MIT | What `dotnet ef migrations add` runs ([§7.4](07-persistence.md)), loading the design-time package registered above. Pinned in `.config/dotnet-tools.json` and named in prose for the Stryker.NET row's reason; it ships in no image |
 | Keycloak | Apache 2.0 | Identity provider, and the server SPI modules [ADR-303](adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)'s authenticator compiles against, which its Maven build takes as provided: the image ships them and the authenticator's JAR carries none |
 | Maven and Eclipse Temurin (the maven image, on Temurin 21) | Apache 2.0 for Maven; GPL 2.0 with the Classpath Exception for Temurin | The first stage of ADR-303's Dockerfile, which builds the authenticator's JAR and runs its unit tests; only the JAR reaches the Keycloak image. An image rather than a package, so named in prose for Mailpit's reason |
-| JUnit Jupiter | EPL 2.0 | The authenticator's unit tests, at test scope in its Maven build, so it ships in nothing. Named in prose: the licence gate reads Directory.Packages.props alone ([its README](../../.github/licence-gate/README.md)) |
+| JUnit Jupiter | EPL 2.0 | The authenticator's unit tests, at test scope in its Maven build, so it ships in nothing. Named in prose: the licence gate reads nothing of a Maven build ([its README](../../.github/licence-gate/README.md)) |
 | RabbitMQ | MPL 2.0 | Message broker |
 | RabbitMQ delayed message exchange plugin **4.1.0** | MPL 2.0 | The delayed exchange [ADR-021](adr/ADR-021-saga-timeouts-are-scheduled-by-the-broker.md) schedules §9.6's saga timeouts through — a **separate repository** from the broker above, shipping in no official image, which is why `deploy/compose/rabbitmq` builds one. **Named in prose rather than in backticks, and the gate is why**: a backticked identity in this table is a NuGet package the gate expects to find pinned in `Directory.Packages.props`, and this is an `.ez` a Dockerfile fetches. Written in backticks it fails the build as "registered in Appendix B and pinned nowhere" — measured. It joins RabbitMQ, Keycloak and SQL Server as infrastructure the register carries by the rule rather than by the tool, and it is the first row here that no automation would have demanded. Pinned by version *and* by SHA-256 in the Dockerfile; the version is stated here because the plugin is built against a broker line and a mismatch is a build failure rather than a dependency bump |
 | OpenTelemetry Collector (contrib) | Apache 2.0 | Local and CI telemetry pipeline — the `otel-collector` container of [§14.1](14-local-development.md) |
 | Mailpit | MIT | The SMTP sink of [§14.1](14-local-development.md), and the relay `Notifications.Worker.Tests` starts under Testcontainers. An image rather than a package, so named in prose for the delayed-exchange row's reason: a backticked identity is one the gate expects to find pinned |
 | SeaweedFS (the chrislusf/seaweedfs image) | Apache 2.0 | The local object store of [ADR-106](adr/ADR-106-an-s3-compatible-object-store-for-product-images-the-bff-issues-a-pre-signed-upload-url-472.md), in [§14.1](14-local-development.md)'s baseline and under Testcontainers in `Platform.IntegrationTests`. An image rather than a package, so named in prose for the reason Mailpit is. It is not MinIO, which this row replaced: MinIO's community images are no longer published, and its licence is AGPL 3.0. A deployment supplies its own S3-compatible store (ADR-106), so nothing here is deployed |
 | nginx (the nginx image) | BSD-2-Clause | The edge in front of `products/` in the same baseline ([§10.8](10-api-gateway.md)), which sets the `nosniff` header the store does not. Development and CI only, run as an unmodified image with a mounted configuration |
+
+## Kept out of the images
+
+A package here is pinned only so that a project can name it with
+`ExcludeAssets="all"`, which is how a transitive package's files are left out of
+a publish. The licence gate fails if an image's project ships one.
+
+| Package | Licence | Why it is pinned |
+|---|---|---|
+| `Microsoft.Identity.Client.NativeInterop` | Microsoft software licence terms, whose section 3 forbids sharing, publishing or distributing the software | `Microsoft.Data.SqlClient` brings it through Microsoft.Identity.Client.Broker, and loads it only for an interactive or integrated Entra sign-in on Windows, through that system's account broker. A host in a Linux image can use neither, and the Entra modes a service signs in with ([§7.1](07-persistence.md)), a managed or workload identity or a service principal, do not load it. The cost is a host run on a Windows machine, which cannot use those two modes. `Directory.Build.props` holds the exclusion |
+
+## Shipped under terms cleared by package
+
+What an image holds is wider than what is pinned: a pinned package brings
+others. The licence gate reads what each published package declares about
+itself, and one whose declaration is not an expression the allow-list meets
+needs a row here, an allowed licence that is declared only by an address
+included. The backticked part of the second column is that declaration: an SPDX
+expression, an address, or the hash of the licence file the package carries. A
+row clears that package under those terms and nothing else, so a licence named
+only here stays off the allow-list.
+
+| Package | Declares | Why it may ship |
+|---|---|---|
+| `Microsoft.Data.SqlClient.SNI.runtime` | Microsoft software licence terms, `sha256:9335e8bad875dd7be4eebd55d2335eb6433d1cea61aadb3817af7807bef8932a` | The Windows network library `Microsoft.Data.SqlClient` brings. Its section 3 names the whole package Distributable Code, which may be copied and distributed in object form as part of an application |
+| `Fare` | MIT, at `https://github.com/moodmosaic/Fare/blob/master/LICENSE` | Brought by `WireMock.Net`, so only the conformance suites' images hold it |
+| `JmesPath.Net.Parser` | Apache 2.0, at `https://github.com/jdevillard/JmesPath.Net/blob/master/LICENSE` | As the row above |
+| `SimMetrics.Net` | MIT, at `https://raw.githubusercontent.com/StefH/SimMetrics.Net/master/LICENSE` | As the row above |
+| `Scriban.Signed` | `BSD-2-Clause` | As the row above. Permissive, and asks only that its notice is kept |
+| `XPath2` | `MS-PL` | As the row above. It lets the compiled form be distributed under any licence that complies with it, and is shipped unmodified |
 
 ## Avoided — commercial, with the replacement used here
 
@@ -110,7 +144,7 @@ identity in words, for the reason the Stryker.NET row gives.
 | Grafana OTel-LGTM (`grafana/otel-lgtm` image) | AGPL 3.0 for Grafana, Loki, Tempo and Pyroscope; Apache 2.0 for Prometheus, the OpenTelemetry Collector and OBI, the other components the image bundles. Development and CI only ([§14.1](14-local-development.md)); never deployed, so no distribution or network-service obligation arises |
 | Grafana k6 (`grafana/k6` image) | AGPL 3.0. The stress run's generator, from the image the stress override pins: under that override ([ADR-170](adr/ADR-170-the-stress-runs-generator-runs-on-the-compose-network-1582.md)), or on a second developer machine by `generator.ps1` ([ADR-172](adr/ADR-172-the-stress-runs-generator-may-run-on-a-second-machine-1589-adding-to-adr-170.md)); run on developers' machines and never deployed, so no distribution or network-service obligation arises |
 
-The first table is enforced by
+The first three tables are enforced by
 [`.github/licence-gate/`](../../.github/licence-gate/README.md), whose README
 owns what it refuses. Where one package is offered under either of two
 licences, its row names the licence taken here; the README says why the gate

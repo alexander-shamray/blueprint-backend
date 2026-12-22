@@ -1,9 +1,11 @@
 # The licence gate
 
 **The claim: every package `Directory.Packages.props` pins has a licence
-somebody cleared, no project steps past that file by the `PackageReference`,
-pin-element and central-management forms listed below, and no chapter writes
-a version the file owns as an MSBuild `Include`/`Version` pair.**
+somebody cleared or is pinned to be kept out of the images, every package an
+image publishes is licence-cleared, brought by another or not, no project steps
+past the pins file by the `PackageReference`, pin-element and
+central-management forms listed below, and no chapter writes a version the file
+owns as an MSBuild `Include`/`Version` pair.**
 [§4.4](../../docs/backend-architecture/04-solution-structure.md) states the
 rule; this file owns what the gate reads to enforce it, what it refuses, and
 where its claim stops — which is narrower than "no package reaches a restore
@@ -39,7 +41,17 @@ uncleared", for the reason under *What it does not claim*.
   file is passed over and every other is read. A version named in prose, as
   Appendix B names one, is a different claim and not this gate's.
 
-Everything it reads is text, so nothing needs restoring first, and that is
+With `--published` it also reads what the images hold, for which the solution
+is restored first:
+
+- every tracked Dockerfile, for the projects its `dotnet publish` commands
+  name;
+- each such project's `project.assets.json` under `artifacts/obj/`, for the
+  packages whose files a publish copies, transitive ones included;
+- each of those packages' nuspec, for the licence it declares: an SPDX
+  expression, a licence file or an address.
+
+Everything else it reads is text, so nothing needs restoring first, and that is
 what lets [§15.1](../../docs/backend-architecture/15-cicd-deployment.md) keep
 it off the build's path: it runs beside the build, never downstream of it.
 
@@ -57,7 +69,9 @@ it off the build's path: it runs beside the build, never downstream of it.
   declare one;
 - a pinned package whose register row's licence cell names nothing, empty
   or slashes alone: a cell read as no licences would otherwise clear itself;
-- a registered licence any part of which is outside `allowed-licences.txt`.
+- a pinned package whose register row names a licence any part of which is
+  outside `allowed-licences.txt`, unless the row is under *Kept out of the
+  images*, whose licence is not judged since nothing may ship it.
   **Every** part of a multi-part cell has to be inside it: the gate reads a
   `/` and cannot tell a disjunction from a conjunction, so a row cleared
   because one half was allowed would clear the other with it. So where a
@@ -70,6 +84,16 @@ it off the build's path: it runs beside the build, never downstream of it.
   nameable licence still needs an allow-list line. The vocabulary is closed
   on purpose, so a real identifier the map has never been shown is refused
   too;
+- with `--published`, a published package that declares anything but an
+  expression the allow-list meets, unless its row under *Shipped under terms
+  cleared by package* in Appendix B quotes the same declaration. A licence file
+  is quoted by its hash, so terms that change with a version are read again.
+  An SPDX `OR` is a choice, unlike a register cell's `/`; an expression with
+  parentheses or an exception is not read, and needs a row;
+- with `--published`, a package under *Kept out of the images* whose files a
+  project publishes; a row under the other heading that nothing needs; a
+  published project no restore has reached; and a tree whose Dockerfiles
+  publish nothing, or a publish whose project it cannot name;
 - no MSBuild project file found at all, because a scan that matched nothing
   reports exactly what a repository with no fault reports.
 
@@ -81,6 +105,12 @@ it off the build's path: it runs beside the build, never downstream of it.
   Aspire package is refused as unregistered, since the rows name globs, so
   the cell is read only once a row names the package and leaves
   `UNPINNED_ROWS`.
+- **What a base image holds**, or a file a package's own build targets copy.
+  The published check reads the packages a restore resolves and the files their
+  asset groups name. It reads slightly more than is published, too: a
+  `PrivateAssets="all"` reference is judged although a publish leaves it out.
+- **The text behind an address.** A nuspec that names a licence by address is
+  held to that address, and what it serves can change.
 - **Whether a version is current or safe.** It asks where a `Version` is
   written and nothing else about it, so currency and vulnerability scanning
   are a separate obligation and nothing here meets it.
@@ -94,4 +124,5 @@ it off the build's path: it runs beside the build, never downstream of it.
 ## How it runs
 
 The `licence-gate` job in [`ci.yml`](../workflows/ci.yml) tests it and then
-runs it, after the secret scan and beside the build.
+runs it, after the secret scan and beside the build. The `build` job runs it
+again with `--published`, once its restore has written what that reads.

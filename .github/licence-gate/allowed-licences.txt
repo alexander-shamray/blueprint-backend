@@ -1,7 +1,7 @@
 # Licences a pinned package may carry, as SPDX identifiers, one per line.
 #
-# A package whose Appendix B row names a licence outside this list fails the
-# build, and every part of a multi-part row has to be here. A row used to pass
+# A package whose row in Appendix B's Chosen table names a licence outside this
+# list fails the build, and every part of a multi-part row has to be here. A row used to pass
 # when either half was, on the reasoning that a dual licence is a choice the
 # consumer makes — but the gate reads a `/` and cannot tell a disjunction from
 # a conjunction, so under that rule a forbidden licence clears itself by

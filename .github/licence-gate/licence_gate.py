@@ -7,6 +7,8 @@ The README's *What it reads* names every file read, and why.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import re
 import subprocess
@@ -22,19 +24,16 @@ DEFAULT_REGISTER = REPO_ROOT / "docs" / "backend-architecture" / "appendix-b-lic
 DEFAULT_ALLOWED = GATE_DIR / "allowed-licences.txt"
 DEFAULT_CHAPTERS = REPO_ROOT / "docs" / "backend-architecture"
 
-# The register has three tables. Only the first clears anything — the other two
-# record what was avoided and what still needs review, and a pin matching either
-# of those has no business being in the props file to begin with.
+# The register's tables this gate reads. The others record what was avoided and
+# what still needs review, and a pin matching either of those has no business
+# being in the props file to begin with.
 CHOSEN_HEADING = "## Chosen — free for commercial use"
+KEPT_OUT_HEADING = "## Kept out of the images"
+SHIPPED_HEADING = "## Shipped under terms cleared by package"
 
-# Section 4.4 names three classes of register row that will never carry a pin.
-# A check that does not know them reports false positives until somebody stops
-# reading its output, so each is encoded here rather than guessed at.
-#
-# Infrastructure products need no entry. Keycloak, RabbitMQ, SQL Server and
-# Redis are named as products and carry no package identity, so they never enter
-# this check at all — which is precisely what Section 4.4 means by "match on
-# package identity, never on the product a package is named after".
+# Section 4.4 names the classes of register row that will never carry a pin, and
+# each that holds a package identity in the Chosen table is encoded below.
+# Infrastructure products carry no identity, so they never enter this check.
 
 # Rows skipped whole. Both Aspire rows are deliberately unpinned (Section 4.4,
 # Section 14.2): their licences are cleared ahead of a decision not yet taken.
@@ -81,6 +80,13 @@ SKIPPED_ROOT_PATH = (".claude", "worktrees")
 # not excluded, so a stray `PackageReference` or `PackageDownload` there is caught.
 PROJECT_SUFFIXES = (".csproj", ".props", ".targets")
 
+# The asset groups of a restore whose files a publish copies. A package holding
+# only `compile` or `build` assets puts no file of its own in an image.
+PUBLISHED_GROUPS = ("runtime", "native", "runtimeTargets", "resource", "contentFiles")
+
+# A Dockerfile's publish command, up to the operator that ends it.
+PUBLISH_COMMAND = re.compile(r"\bdotnet\s+publish\b([^\n;&|]*)")
+
 # An MSBuild tag, and the two attributes that make a pin of it read one tag at
 # a time rather than as one ordered pattern. Either attribute may be written
 # first and either quote character is legal, so a pattern fixing the order and
@@ -105,17 +111,14 @@ def local_name(element: ElementTree.Element) -> str:
 
 
 def parse_msbuild(path: Path) -> ElementTree.Element:
-    """The root element of an MSBuild document, with a DTD refused outright.
+    """The root element of an MSBuild document or a nuspec, with a DTD refused outright.
 
-    The DOCTYPE check is not ceremony. Both attacks that stdlib ElementTree is
-    exposed to — entity expansion and quadratic blowup — need a DTD to declare
-    the entity, and an MSBuild file has no legitimate use for one. Refusing the
-    declaration outright is cheaper than taking a defusedxml dependency on a
-    gate whose whole argument is that it runs anywhere with nothing installed.
+    Entity expansion and quadratic blowup both need a DTD, and neither file has
+    a use for one. Refusing it is cheaper than a defusedxml dependency.
     """
-    text = path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8-sig")
     if "<!DOCTYPE" in text or "<!ENTITY" in text:
-        raise ValueError(f"{path} declares a DTD, which an MSBuild file has no reason to")
+        raise ValueError(f"{path} declares a DTD, which no file this gate reads has a reason to")
 
     return ElementTree.fromstring(text)
 
@@ -250,14 +253,14 @@ def scan_projects(root: Path, pins_file: Path | None = None) -> list[str]:
     return findings
 
 
-def read_register(path: Path) -> list[tuple[list[str], str]]:
-    """The Chosen table as (identities, licence cell) pairs, in file order."""
+def read_register(path: Path, heading: str = CHOSEN_HEADING) -> list[tuple[list[str], str]]:
+    """The table under `heading` as (identities, licence cell) pairs, in file order."""
     rows: list[tuple[list[str], str]] = []
     in_section = False
 
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("## "):
-            in_section = line.strip() == CHOSEN_HEADING
+            in_section = line.strip() == heading
             continue
         if not in_section or not line.startswith("|"):
             continue
@@ -325,18 +328,130 @@ def spdx(licence_cell: str) -> list[str]:
     return [SPDX.get(part, part) for part in parts if part]
 
 
-def audit(pins: set[str], rows: list[tuple[list[str], str]], allowed: set[str]) -> list[str]:
+def published_projects(root: Path) -> tuple[list[str], list[str]]:
+    """The projects the tree's Dockerfiles publish, by name, and what could not be read.
+
+    The Dockerfiles and not a list of hosts, so a new image is covered the day
+    it can be built.
+    """
+    names: set[str] = set()
+    findings: list[str] = []
+    for path in sorted(tracked_files(root) or root.rglob("*")):
+        lowered = path.name.lower()
+        if "dockerfile" not in lowered or lowered.endswith(".dockerignore") or not path.is_file():
+            continue
+        lines = [line for line in path.read_text(encoding="utf-8").splitlines()
+                 if not line.lstrip().startswith("#")]
+        text = re.sub(r"\\[ \t]*\n", " ", "\n".join(lines))
+        for arguments in PUBLISH_COMMAND.findall(text):
+            projects = re.findall(r"([^\s/\"']+)\.csproj\b", arguments)
+            if len(projects) != 1:
+                findings.append(
+                    f"{path.relative_to(root).as_posix()}: a dotnet publish naming "
+                    f"{len(projects)} project files, so this gate cannot say what its image holds")
+                continue
+            names.add(projects[0])
+    if not names and not findings:
+        findings.append(f"{root} holds no Dockerfile that publishes a project, so the published "
+                        f"check read nothing")
+    return sorted(names), findings
+
+
+def declared_licence(package: Path) -> str:
+    """What a restored package's nuspec declares, in the spelling its register row takes.
+
+    An SPDX expression or an address as it stands, and a licence file as the
+    hash of its text. Empty when the package declares none.
+    """
+    nuspecs = sorted(package.glob("*.nuspec"))
+    if len(nuspecs) != 1:
+        return ""
+    found = {local_name(element): element for element in parse_msbuild(nuspecs[0]).iter()
+             if local_name(element) in ("license", "licenseUrl")}
+    licence = found.get("license")
+    if licence is None:
+        url = found.get("licenseUrl")
+        return "" if url is None else (url.text or "").strip()
+    value = (licence.text or "").strip()
+    if licence.attrib.get("type") != "file":
+        return value
+    terms = package / value.replace("\\", "/")
+    return f"sha256:{hashlib.sha256(terms.read_bytes()).hexdigest()}" if terms.is_file() else ""
+
+
+def expression_allowed(expression: str, allowed: set[str]) -> bool:
+    """Whether an SPDX expression can be met by allowed licences alone.
+
+    Unlike a register cell's `/`, SPDX's `OR` is a choice and says so. An
+    expression with parentheses or an exception is not read, so it needs a row.
+    """
+    return any(all(part.strip() in allowed for part in choice.split(" AND "))
+               for choice in expression.split(" OR "))
+
+
+def audit_published(root: Path, artifacts: Path, register: Path, allowed: set[str]) -> tuple[list[str], int]:
+    """Every published package nobody cleared, transitive ones included, and how many were read."""
+    names, findings = published_projects(root)
+    holders: dict[tuple[str, str], tuple[Path | None, set[str]]] = {}
+    for name in names:
+        path = artifacts / "obj" / name / "project.assets.json"
+        if not path.is_file():
+            findings.append(f"{name} is published by an image and {path.name} is not under "
+                            f"artifacts/obj/{name}/: restore the solution first")
+            continue
+        assets = json.loads(path.read_text(encoding="utf-8"))
+        for target in assets["targets"].values():
+            for key, library in target.items():
+                files = [file for group in PUBLISHED_GROUPS for file in library.get(group, {})]
+                if library.get("type") != "package" or all(file.endswith("_._") for file in files):
+                    continue
+                relative = assets["libraries"][key]["path"]
+                folder = next((Path(base) / relative for base in assets["packageFolders"]
+                               if (Path(base) / relative).is_dir()), None)
+                identity, version = key.split("/", 1)
+                holders.setdefault((identity, version), (folder, set()))[1].add(name)
+
+    kept_out = {identity.lower() for identities, _ in read_register(register, KEPT_OUT_HEADING)
+                for identity in identities}
+    cleared = {identity.lower(): (identity, re.findall(r"`([^`]+)`", cell))
+               for identities, cell in read_register(register, SHIPPED_HEADING)
+               for identity in identities}
+    used: set[str] = set()
+
+    for (identity, version), (folder, projects) in sorted(holders.items()):
+        where = f"{identity} {version}, published by {', '.join(sorted(projects))},"
+        if identity.lower() in kept_out:
+            findings.append(
+                f"{where} is registered as kept out of the images: the project needs the direct "
+                f"reference with ExcludeAssets=\"all\" that Directory.Build.props gives a host by name")
+            continue
+        declared = declared_licence(folder) if folder else ""
+        if not declared:
+            findings.append(f"{where} declares no licence this gate can read")
+            continue
+        if expression_allowed(declared, allowed):
+            continue
+        row = cleared.get(identity.lower())
+        used.add(identity.lower())
+        if row is None:
+            findings.append(f"{where} declares {declared}, which is outside the allow-list, and no row "
+                            f"under '{SHIPPED_HEADING[3:]}' in Appendix B clears it")
+        elif row[1] != [declared]:
+            findings.append(f"{where} declares {declared}, and its Appendix B row clears "
+                            f"{', '.join(row[1]) or 'nothing'}: read the terms again")
+
+    for key in sorted(cleared.keys() - used):
+        findings.append(f"{cleared[key][0]} has a row under '{SHIPPED_HEADING[3:]}' in Appendix B that no "
+                        f"published package needs: remove it")
+    return findings, len(holders)
+
+
+def audit(pins: set[str], rows: list[tuple[list[str], str]], allowed: set[str],
+          kept_out: frozenset[str] = frozenset()) -> list[str]:
     """Every disagreement between the pins and the register, worst first.
 
-    Every part of a licence cell has to be allowed. The gate cannot read a `/`
-    as a choice, so clearing a row on one allowed half would let a forbidden
-    licence clear itself beside an allowed one; where a package is offered under
-    either, the register row names the half this repository takes.
-
-    A part the map cannot name fails with its own message. It was never read,
-    so the allow-list, keyed on identifiers the map emits, is the wrong repair:
-    the cause is a misspelt register cell or a real name the closed map has not
-    been taught, and those are repaired in different files.
+    What each refusal means is the README's (*What it refuses*). A pin in
+    `kept_out` is not judged by licence; `audit_published` holds it out.
     """
     registered: dict[str, list[str]] = {}
     for identities, licence_cell in rows:
@@ -347,7 +462,7 @@ def audit(pins: set[str], rows: list[tuple[list[str], str]], allowed: set[str]) 
 
     unregistered: list[str] = []
     forbidden: list[str] = []
-    for pin in sorted(pins):
+    for pin in sorted(pins - kept_out):
         licences = registered.get(pin)
         if licences is None:
             unregistered.append(
@@ -378,7 +493,7 @@ def audit(pins: set[str], rows: list[tuple[list[str], str]], allowed: set[str]) 
                 f"{' / '.join(refused)} outside the allow-list")
 
     stale: list[str] = []
-    for identity in sorted(registered):
+    for identity in sorted(registered.keys() | kept_out):
         if identity in pins or identity in UNPINNED_ALTERNATIVES:
             continue
         stale.append(
@@ -395,14 +510,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--allowed", type=Path, default=DEFAULT_ALLOWED)
     parser.add_argument("--chapters", type=Path, default=DEFAULT_CHAPTERS)
     parser.add_argument("--projects", type=Path, default=REPO_ROOT)
+    parser.add_argument("--published", action="store_true",
+                        help="also read every package the images publish, which needs a restore first")
     args = parser.parse_args(argv)
 
     pins = read_pins(args.pins)
     rows = read_register(args.register)
     projects = find_projects(args.projects)
-    findings = audit(pins, rows, read_allowed(args.allowed))
+    allowed = read_allowed(args.allowed)
+    kept_out = frozenset(identity for identities, _ in read_register(args.register, KEPT_OUT_HEADING)
+                         for identity in identities)
+    findings = audit(pins, rows, allowed, kept_out)
     findings += chapter_pins(args.chapters)
     findings += scan_projects(args.projects, args.pins)
+    published = 0
+    if args.published:
+        uncleared, published = audit_published(
+            args.projects, args.projects / "artifacts", args.register, allowed)
+        findings += uncleared
 
     if findings:
         print(f"Licence gate: {len(findings)} finding(s) across {len(pins)} pinned package(s) "
@@ -419,9 +544,11 @@ def main(argv: list[str] | None = None) -> int:
     # Output stays ASCII. A gate whose job is to report a failure must not be the
     # thing that fails, and stdout encoding on a runner is not ours to assume.
     print(f"Licence gate: {len(pins)} pinned package(s). Every one registered and "
-          f"licence-cleared. {len(projects)} MSBuild file(s) pin nothing of their own, "
+          f"licence-cleared, or kept out of the images. {len(projects)} MSBuild file(s) pin nothing of their own, "
           f"and no chapter writes a version the file owns as an MSBuild "
           f"Include/Version pair.")
+    if args.published:
+        print(f"{published} published package(s), transitive ones included, every one licence-cleared.")
     return 0
 
 

@@ -345,6 +345,16 @@ py -3.12 .github/output-gate/output_gate.py
 gate asserts, and why it needs both, is
 [its README](../.github/output-gate/README.md)'s.
 
+**The licence gate's published half needs a restore in front of it**, and the
+rest of the gate needs nothing:
+
+```bash
+dotnet restore Platform.slnx
+py -3.12 .github/licence-gate/licence_gate.py --published
+```
+
+What it reads is [its README](../.github/licence-gate/README.md)'s.
+
 **The closure gate and the locality gate need a pull request**, so their live
 runs take a number, `pr` below, and a `gh` session that CI has and a checkout
 does not:
