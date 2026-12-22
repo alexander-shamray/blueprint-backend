@@ -126,6 +126,10 @@ jobs:
           load: true
           set: ${{ steps.caches.outputs.set }}
 
+      # SQL Server can crash in its first seconds while the other containers' start-up holds every core.
+      - name: Start SQL Server before the rest
+        run: docker compose -f "$MODEL" up -d --wait --quiet-pull --no-build sql
+
       # --wait exits non-zero if a healthcheck never passes, or if a container
       # exits before the wait completes, so every healthcheck the model
       # declares is asserted directly — Keycloak's among them, which makes
@@ -205,6 +209,19 @@ jobs:
         if: failure()
         run: docker compose -f "$MODEL" ps -a && docker compose -f "$MODEL" logs --tail 50
 
+      - name: Keep SQL Server's report on failure
+        if: failure()
+        run: bash deploy/compose/keep-sql-report.sh "$MODEL" "$RUNNER_TEMP/sql-report"
+
+      - name: Upload SQL Server's report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          retention-days: 14
+          name: sql-report-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/sql-report
+          if-no-files-found: ignore
+
       - name: Tear down
         if: always()
         run: docker compose -f "$MODEL" down -v
@@ -250,12 +267,29 @@ jobs:
           docker compose -f "$MODEL" pull --quiet "${pull[@]}"
           [ "${#build[@]}" -eq 0 ] || docker compose -f "$MODEL" build "${build[@]}"
 
+      # SQL Server can crash in its first seconds while the other containers' start-up holds every core.
+      - name: Start SQL Server before the rest
+        run: docker compose -f "$MODEL" up -d --wait --quiet-pull --no-build sql
+
       - name: Start and wait for healthy
         run: docker compose -f "$MODEL" up -d --wait --no-build
 
       - name: Show state on failure
         if: failure()
         run: docker compose -f "$MODEL" ps -a && docker compose -f "$MODEL" logs --tail 50
+
+      - name: Keep SQL Server's report on failure
+        if: failure()
+        run: bash deploy/compose/keep-sql-report.sh "$MODEL" "$RUNNER_TEMP/sql-report"
+
+      - name: Upload SQL Server's report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          retention-days: 14
+          name: sql-report-published
+          path: ${{ runner.temp }}/sql-report
+          if-no-files-found: ignore
 
       - name: Tear down
         if: always()
