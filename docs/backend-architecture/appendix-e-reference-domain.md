@@ -925,7 +925,7 @@ The three guards' worked examples: `IProductPriceReader` unregistered fails
 `ordering-catalog-events` binds Catalog's product events
 ([§9.8](09-messaging.md)), so an unregistered `ProductPriceProjection` is also
 a message on the error queue for each event it alone handles, and a
-`ProductPublished` acknowledged by `ProductNameProjection` with no price.
+`ProductPublished` acknowledged by the other two with no price.
 
 The EF implementation of `IUnitOfWork` is the shared `EfUnitOfWork`
 ([§6.3](06-cqrs.md)), which every service registers. The test that a handler
@@ -1075,6 +1075,7 @@ level.
 |---|---|---|
 | `ordering.OrderSummaries` | The lifecycle events above, on the local lane | `GetOrdersHandler`, the staff order list; and the escalated history query, which replaces the level 1 one |
 | `ordering.Products` | Catalog's `ProductPublished` and `ProductRenamed`, from the broker | `IProductPriceReader`, for the name an order line keeps; `GetPackingOrderHandler`, which shows a product it has no row for with no name, and `FindPackingProductsHandler`, which does not find one; `IRegularPurchaseReader` and `ISharedCartReader`, which show such a product with no name; and the same query, to resolve the ids a summary stores |
+| `ordering.ProductBarcodes`, `ordering.ProductBarcodeStamps` | Catalog's `ProductPublished` and `ProductIdentifiersChanged` | `FindPackingProductsHandler` reads the first, and only the upsert that replaces it the second |
 | `ordering.ProductPrices` | Catalog's `PriceChanged`, `ProductPublished` and `ProductDiscontinued` | `IProductPriceReader`, for an order and for its quote, and `FindPackingProductsHandler` |
 | `ordering.ProductWithdrawals` | Catalog's `ProductDiscontinued` | The price upsert, which consults it and nothing else reads |
 | `ordering.ProductSuspensions` | Catalog's `ProductSuspended` and `ProductResumed` | `IProductPriceReader` and `FindPackingProductsHandler`, which leave out a product it marks |
@@ -1085,8 +1086,9 @@ and the one that stores nothing from them: it has a customer's profile derived
 again from `ordering.Orders` ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)).
 
 `OrderSummaryProjection` implements `IProjectionHandler<T>`, for Ordering's own
-events, and `ProductPriceProjection` and `ProductNameProjection` implement
-`IIntegrationEventHandler<T>`, for Catalog's. Each is a file of its name in
+events, and `ProductPriceProjection`, `ProductNameProjection` and
+`ProductBarcodeProjection` implement `IIntegrationEventHandler<T>`, for
+Catalog's. Each is a file of its name in
 `Ordering.Infrastructure/Projections`.
 `OrderStockConfirmedDomainEvent` is absent from [§9.3](09-messaging.md)'s
 publish allow-list as internal bookkeeping no service subscribes to
@@ -1099,16 +1101,22 @@ Ordering's own reads show, and a buyer is shown it as `placed`
 Catalog republishes the facts it still holds from its migrator image, with
 their original stamps
 ([ADR-090](adr/ADR-090-catalog-republishes-the-facts-it-still-holds-from-the-migrator-image-with-their-original-stamps.md)),
-which is the rebuild procedure for both `ordering.ProductPrices` and
-`ordering.Products`, because Ordering has no source of truth for either. Each
-stamp is a column of the product's row, and Catalog orders a
+which is the rebuild procedure for `ordering.ProductPrices`,
+`ordering.Products` and `ordering.ProductBarcodes`, because Ordering has no
+source of truth for any of them. The barcodes' stamps are rows of
+`ordering.ProductBarcodeStamps`, so a rebuild that empties the first table
+empties the second with it, or the republish is refused as already applied. Each
+stamp is a column of the product's row in Catalog, which orders a
 product's events by its row version
 ([ADR-075](adr/ADR-075-a-products-events-are-stamped-in-the-order-its-writes-committed.md)).
 Everything published before `ordering-catalog-events` was first declared is
 absent from Ordering, because the broker drops what no queue is bound for, and
 a product published before `ordering.Products` was first written has no name
 there until a republish or a rename
-([ADR-333](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md)).
+([ADR-333](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md)),
+nor one identified before `ordering.ProductBarcodes` was its barcodes until a
+republish or a change of them
+([ADR-360](adr/ADR-360-the-packers-product-search-matches-a-barcode-whole-from-the-set-ordering-keeps-of-each-product-2523.md)).
 
 ## E.5 §9: messaging and the sagas
 
@@ -1185,8 +1193,8 @@ A persisted `MessageType` is written from the domain event's name, for example
 `Ordering.Domain.Orders.Events.OrderPlacedDomainEvent`. The rename sample in
 §9.4 is that event's, from `OrderPlaced` to `OrderPlacedDomainEvent`, with
 `Ordering.Domain.Orders.Events.OrderPlaced` as the old name the alias resolves.
-Two handlers of one event under one inbox row are, in §9.5, Ordering's price
-projection and its name projection, both on `ProductPublished`
+Several handlers of one event under one inbox row are, in §9.5, Ordering's
+price, name and barcode projections, all on `ProductPublished`
 ([§6.6](06-cqrs.md)).
 
 ### E.5.2 The queues and broker identities
@@ -1197,7 +1205,7 @@ addresses for them are `Endpoints` in `Ordering.Infrastructure/Messaging`.
 
 | Service | Command queue | Event queues it declares |
 |---|---|---|
-| Ordering | `ordering-commands`, `ordering-picking-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-proposal-timers`, `ordering-privacy` |
+| Ordering | `ordering-commands`, `ordering-picking-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-product-identifiers`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-proposal-timers`, `ordering-privacy` |
 | Inventory | `inventory-commands` | `inventory-events` |
 | Payments | `payments-commands` | `payments-events`, `payments-privacy` |
 | Shipping | | `shipping-events`, `shipping-packing-events`, `shipping-privacy` |
@@ -1221,10 +1229,11 @@ staff who pack send neither, over HTTP instead
 The projection endpoint carries five of Catalog's events, `ProductPublished`,
 `PriceChanged`, `ProductDiscontinued`, `ProductSuspended` and
 `ProductResumed`, into Ordering's price projection, and the first of them into
-its name projection as well, to which `ordering-product-names` carries
-`ProductRenamed`; the stock-events endpoint carries `StockReserved` to the
-consumer that records it on the aggregate, and the saga's queue carries it to
-the machine. `ordering-proposal-timers` carries no event but
+its name and barcode projections as well, to which `ordering-product-names`
+carries `ProductRenamed` and `ordering-product-identifiers`
+`ProductIdentifiersChanged`; the stock-events endpoint carries `StockReserved`
+to the consumer that records it on the aggregate, and the saga's queue carries
+it to the machine. `ordering-proposal-timers` carries no event but
 `ProposalExpired`, a message of Ordering's own that it schedules to itself when
 an amendment is put to the customer
 ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
@@ -2363,7 +2372,9 @@ when the customer has to agree first, and
 [ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)
 which location a product put on the order is taken from, and
 [ADR-359](adr/ADR-359-a-packer-says-which-batches-a-line-came-from-under-the-claim-and-only-the-packed-event-carries-them-2523.md)
-what a packer says of the batches. What follows is the wire contract.
+what a packer says of the batches, and
+[ADR-360](adr/ADR-360-the-packers-product-search-matches-a-barcode-whole-from-the-set-ordering-keeps-of-each-product-2523.md)
+that the search takes a barcode. What follows is the wire contract.
 
 | | Path |
 |---|---|
@@ -2394,7 +2405,7 @@ the steps are in
 | `PUT /orders/{id}/lines/{lineId}/batches` | States every batch the line was taken from, in place of what was stated before, and renews the claim |
 | `DELETE /orders/{id}/proposals/{proposalId}` | Takes back what the customer has not answered yet |
 | `POST /orders/{id}/packed` | Marks the order packed, which ends the claim |
-| `GET /products?query=&cursor=&limit=` | The products an order could be placed for now whose name holds every word of `query`, by name: §6.5's page, `limit` clamped to `FindPackingProductsHandler.MaxLimit` |
+| `GET /products?query=&cursor=&limit=` | The products an order could be placed for now whose name holds every word of `query`, or one of whose barcodes `query` is, by name: §6.5's page, `limit` clamped to `FindPackingProductsHandler.MaxLimit` |
 
 **The queue and the order hold a `Confirmed` order and no other.** A queue item
 carries `orderId`, `placedAt`, `lineCount`, `claimedBy`, `claimLapsesAt` and
@@ -2426,8 +2437,9 @@ they stand, and change when it is accepted.
 **A product found is one `PlaceOrder` would price.** It carries `productId`,
 `name`, `unit`, `quantityStep` and `prices`, one `amount` and `currency` for
 each currency it can be ordered in. The words are matched anywhere in the name
-and in any order, a blank `query` finds every such product, and one longer
-than `FindPackingProductsValidator.MaxQueryLength` is §10.5's validation 400.
+and in any order, a barcode is matched whole and as it is written, a blank
+`query` finds every such product, and one longer than
+`FindPackingProductsValidator.MaxQueryLength` is §10.5's validation 400.
 
 **An amendment is `amendmentId`, `lines`, each `lineId` and `quantity`, and an
 optional `added`, each `productId`, `quantity` and an optional
