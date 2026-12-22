@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Contracts.Ordering.V2;
 using Inventory.Application.Reservations.Amend;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 
@@ -16,7 +17,11 @@ public sealed class OrderAmendedHandler(IDispatcher dispatcher) : IIntegrationEv
         [
             .. integrationEvent.Lines
                 .GroupBy(l => l.ProductId)
-                .Select(g => new ReservationLine(new ProductId(g.Key), g.Sum(l => l.Quantity)))
+                .Select(g => new ReservationLine(
+                    new ProductId(g.Key),
+                    g.Sum(l => l.Quantity),
+                    // At most one of its lines has a quantity, and the goods are where that one is (ADR-358).
+                    g.MaxBy(l => l.Quantity)!.LocationId is { } location ? new LocationId(location) : null))
         ];
 
         await dispatcher.SendAsync(

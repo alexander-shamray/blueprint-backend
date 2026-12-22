@@ -284,6 +284,45 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
     }
 
     [Fact]
+    public async Task An_amendment_holds_a_product_at_the_location_its_line_names()
+    {
+        var second = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            "INSERT INTO inventory.Locations (Id, Code, Name, Rank, Enabled) VALUES ({0}, 'SECOND', 'Second', 1, 1)",
+            second);
+        var here = Guid.CreateVersion7();
+        var there = Guid.CreateVersion7();
+        var added = Guid.CreateVersion7();
+        await SeedStock(here, 3);
+        await StockRows.SeedAsync(fixture, here, 3, location: second);
+        await StockRows.SeedAsync(fixture, there, 3, location: second);
+        await StockRows.SeedAsync(fixture, added, 3, location: second);
+        var order = Guid.CreateVersion7();
+        await SendAsync(
+            new ReserveStock(order, [new StockLine(here, 2), new StockLine(there, 1) { LocationId = second }]));
+        await EventuallyStatus(order, "Reserved");
+
+        OrderAmended removed = OrderAmendedFor(order, 1, (here, 0m), (there, 1m), (added, 2m));
+        await PublishAsync(removed with { Lines = [.. removed.Lines.Select(l => l with { LocationId = second })] });
+        (await HeldAsync(order, added)).ShouldBe(second, "and not where the lowest product is held");
+
+        // The product comes back on a line of its own, taken from the other location.
+        OrderAmended back = OrderAmendedFor(order, 2, (here, 0m), (here, 1m), (there, 1m), (added, 2m));
+        await PublishAsync(back with { Lines = [.. back.Lines.Select(l => l with { LocationId = second })] });
+
+        (await HeldAsync(order, here)).ShouldBe(second);
+        (await StockRows.CommittedAsync(fixture, here)).ShouldBe(1);
+        await PublishAsync(ShipmentDispatchedFor(order));
+        await EventuallyStatus(order, "Fulfilled");
+    }
+
+    private Task<Guid> HeldAsync(Guid order, Guid product) =>
+        fixture.ScalarAsync<Guid>(
+            "SELECT Value = LocationId FROM inventory.ReservationLines WHERE OrderId = {0} AND ProductId = {1}",
+            order,
+            product);
+
+    [Fact]
     public async Task A_revision_already_passed_moves_nothing()
     {
         var product = Guid.CreateVersion7();
