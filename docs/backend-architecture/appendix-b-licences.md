@@ -119,11 +119,6 @@ only here stays off the allow-list.
 | Package | Declares | Why it may ship |
 |---|---|---|
 | `Microsoft.Data.SqlClient.SNI.runtime` | Microsoft software licence terms, `sha256:9335e8bad875dd7be4eebd55d2335eb6433d1cea61aadb3817af7807bef8932a` | The Windows network library `Microsoft.Data.SqlClient` brings. Its section 3 names the whole package Distributable Code, which may be copied and distributed in object form as part of an application |
-| `Fare` | MIT, at `https://github.com/moodmosaic/Fare/blob/master/LICENSE` | Brought by `WireMock.Net`, so only the conformance suites' images hold it |
-| `JmesPath.Net.Parser` | Apache 2.0, at `https://github.com/jdevillard/JmesPath.Net/blob/master/LICENSE` | As the row above |
-| `SimMetrics.Net` | MIT, at `https://raw.githubusercontent.com/StefH/SimMetrics.Net/master/LICENSE` | As the row above |
-| `Scriban.Signed` | `BSD-2-Clause` | As the row above. Permissive, and asks only that its notice is kept |
-| `XPath2` | `MS-PL` | As the row above. It lets the compiled form be distributed under any licence that complies with it, and is shipped unmodified |
 
 ## Avoided — commercial, with the replacement used here
 

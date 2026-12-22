@@ -616,8 +616,8 @@ class Published(unittest.TestCase):
             f"<metadata><id>{identity}</id>{licence}</metadata></package>", encoding="utf-8")
         return folder
 
-    def restore(self, host: str = "Host", **libraries: dict):
-        path = self.root / "artifacts" / "obj" / host / "project.assets.json"
+    def restore(self, artifacts: Path | None = None, **libraries: dict):
+        path = (artifacts or self.root / "artifacts") / "obj" / "Host" / "project.assets.json"
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps({
             "targets": {"net10.0": {f"{identity}/1.0.0": {"type": "package", **groups}
@@ -720,17 +720,40 @@ class Published(unittest.TestCase):
 
     def test_reads_a_publish_in_any_dockerfile_and_over_continued_lines(self):
         self.dockerfile("RUN dotnet publish \\\n  -c Release \\\n  src/Other/Other.csproj && ls\n", "Dockerfile.other")
-        self.assertEqual(licence_gate.published_projects(self.root), (["Host", "Other"], []))
+        self.assertEqual(licence_gate.published_projects(self.root),
+                         ([("src/Host/Host.csproj", ()), ("src/Other/Other.csproj", ())], []))
+
+    def test_reads_every_spelling_of_a_property_and_drops_the_neutral_one(self):
+        self.dockerfile("RUN dotnet publish a/Host.csproj -p:B=1 /p:A=2 --property:C=3 /p:UseAppHost=false\n")
+        self.assertEqual(licence_gate.published_projects(self.root),
+                         ([("a/Host.csproj", ("A=2", "B=1", "C=3"))], []))
+
+    def test_a_publish_with_properties_is_judged_on_a_restore_made_with_them(self):
+        """The solution's restore ships nothing uncleared here; the image's own does."""
+        self.dockerfile("RUN dotnet publish src/Host/Host.csproj -p:Image=true\n")
+        self.ship(MIT)
+        self.package("Barred", '<license type="expression">GPL-3.0-only</license>')
+        asked = []
+
+        def restore(root, project, properties, artifacts):
+            asked.append((root, project, properties))
+            self.restore(artifacts, Barred={"runtime": {"lib/net10.0/Barred.dll": {}}})
+
+        findings, read = licence_gate.audit_published(
+            self.root, self.root / "artifacts", self.register, ALLOWED, restore)
+        self.assertEqual(asked, [(self.root, "src/Host/Host.csproj", ("Image=true",))])
+        self.assertEqual(read, 1)
+        self.assertEqual(len(findings), 1)
+        self.assertIn("Barred 1.0.0, published by Host, declares GPL-3.0-only", findings[0])
 
 
 class RealRepository(unittest.TestCase):
     def test_the_dockerfiles_name_projects_that_exist(self):
         """The published check's subject, which needs no restore to look at."""
-        names, findings = licence_gate.published_projects(licence_gate.REPO_ROOT)
-        projects = {path.stem for path in licence_gate.tracked_files(licence_gate.REPO_ROOT)
-                    if path.suffix == ".csproj"}
+        published, findings = licence_gate.published_projects(licence_gate.REPO_ROOT)
         self.assertEqual(findings, [])
-        self.assertEqual(set(names) - projects, set())
+        self.assertEqual([project for project, _ in published
+                          if not (licence_gate.REPO_ROOT / project).is_file()], [])
 
     def test_the_repository_passes_its_own_gate(self):
         self.assertEqual(licence_gate.main([]), 0)
