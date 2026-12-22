@@ -104,6 +104,8 @@ is designed and not running, or is off until a deployment turns it on, says so.
   on sale, and one shows the customer a priced proposal for their cart, which
   changes only by the customer's own request
   ([ADR-351](backend-architecture/adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)).
+  Asked, it also says what the customer buys regularly and is running out of
+  ([ADR-365](backend-architecture/adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)).
   A client may add tools it runs itself and declares read-only. Email
   addresses, international phone numbers and card numbers are redacted before
   the provider sees the text. It is off until a provider is configured

@@ -1221,7 +1221,7 @@ it does on the wire
 amending
 [ADR-227](adr/ADR-227-in-the-composite-host-a-grpc-call-to-a-service-the-same-process-maps-is-answered-in-process.md)).
 
-**One hop's calls carry no grant at all.** The BFF's device registration and
+**Two hops' calls carry no grant at all.** The BFF's device registration and
 its preference read and write forward the buyer's own access token to the
 service that owns the rows, unchanged, so that service acts for the subject
 the token names and nobody else
@@ -1231,11 +1231,19 @@ The warning above is about background work, and this is the buyer's own
 request, made while they wait; a BFF client able to register a device to any
 subject is what a stolen secret must not buy.
 
+The other is the assistant's read of what its customer buys regularly, which
+goes to the service that keeps the profile under the token that started the
+turn, held for that turn and never renewed
+([ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)).
+A turn has left its request but not its customer, who is waiting for the answer,
+and one that outlives the token is refused. Work nobody waits for stays under
+the warning.
+
 That is not a simplification for the sake of the example — it is what ADR-002
 and ADR-017 add up to. The mechanism below is worth understanding precisely
 because the number of hosts using it is the number of synchronous couplings
 made under a grant, and the callout below says what moving that number costs.
-It is not every coupling: the registration above holds no secret and is in no
+It is not every coupling: the two hops above hold no secret and are in no
 count of the realm's clients, so an audit of couplings reads
 [Appendix E.5.4](appendix-e-reference-domain.md#e54-the-synchronous-hops)'s
 hops as well. "Every
@@ -1260,7 +1268,8 @@ Mechanically this is a `DelegatingHandler` attached to every outbound client
 that calls a peer under a grant of its own (§9.7), so no call site has to
 remember it; the BFF's clients to the owning service's API host, the
 registration's and the preferences', take its `CallerTokenHandler` in its
-place. It is
+place, and the assistant's to the profile's owner its
+`TurnCredentialHandler`. It is
 `src/BuildingBlocks/Common.Infrastructure/Identity/ClientCredentialsHandler.cs`,
 and the token it asks for is cached, so one fetch serves many calls. A token
 the callee refuses is evicted from the cache, so the next call fetches a fresh

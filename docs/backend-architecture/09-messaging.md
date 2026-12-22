@@ -3503,14 +3503,16 @@ chain is `Client → Gateway → BFF → Catalog`, or the same ending at
 Notifications. Ordering's call to a pricing service, where a deployment names
 one, is as deep and ends at a third party
 ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
-There are two more synchronous calls between services and neither is on a
+There are three more synchronous calls between services and none is on a
 request path:
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)
 has a Shipping worker read a delivery address from Ordering with nothing
 waiting on the answer, so it spends no hop of this budget and §2.3's callout
 records the departure, and the BFF's assistant reads whether a product is in
-stock from Inventory inside a turn, which runs off the request that started it
-([ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md)).
+stock from Inventory, and what its customer buys regularly from Ordering, inside
+a turn, which runs off the request that started it
+([ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md),
+[ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)).
 ADR-052 also has a Notifications worker read a
 mailbox from Keycloak's admin API on the same terms, which reaches no service
 of the platform at all, and only a verified one
@@ -3659,14 +3661,18 @@ own token is a third kind, and §4.2's helper registers none of it either: in th
 reference domain the BFF's hop to Notifications forwards the buyer's access
 token unchanged and holds no grant for it ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md), [ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)), so
 `NotificationsHop` sizes it as `PricingHop` sizes its own, and no client secret
-counts it (§11.5). `PricingHop`, beside the pricing client's registration in
-`Program.cs`, names the client and Catalog's address once: `http`, not `https`,
-because TLS terminates at the ingress and traffic inside the cluster is plain
-(§10.1); the host is the Service name YARP also routes to (§10.2); and a second,
-HTTP/2-only port rather than the REST one, because a cleartext Kestrel endpoint
-cannot serve HTTP/1.1 and h2c at once, which Catalog's own `appsettings.json`
-argues. The configuration satisfies the table rather than merely gesturing at
-it, and the budget is worked out including the waiting:
+counts it (§11.5). The assistant's hop to Ordering is of that kind too, under
+the token that started the turn
+([ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)),
+and `RegularPurchasesHop` sizes it. `PricingHop`, beside the pricing client's
+registration in `Program.cs`, names the client and Catalog's address once:
+`http`, not `https`, because TLS terminates at the ingress and traffic inside
+the cluster is plain (§10.1); the host is the Service name YARP also routes to
+(§10.2); and a second, HTTP/2-only port rather than the REST one, because a
+cleartext Kestrel endpoint cannot serve HTTP/1.1 and h2c at once, which
+Catalog's own `appsettings.json` argues. The configuration satisfies the table
+rather than merely gesturing at it, and the budget is worked out including the
+waiting:
 
 ```csharp
 // The client is NAMED, and the name is load-bearing rather than tidy:
