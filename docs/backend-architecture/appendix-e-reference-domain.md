@@ -1480,6 +1480,13 @@ so a cancellation asked for in a trace of its own is not the one the release
 joins. Each reads `StagedTrace` and maps `StagedTraceColumns` in
 `Common.Infrastructure/Tracing`.
 
+Payments' `ReconciliationWorker` does the same, and links as the tracking pass
+does, because the checks of an accepted refund have no age to give up at.
+`PaymentsDbContext` stamps the intent at every write that makes a check owed:
+when it is opened, when a refund its provider only accepted finds none owed, and
+when it is reported paid after a cancellation. A check that ends clears nothing,
+so the stamp stays the last one that asked.
+
 Shipping's two passes start on their ticks, `CarrierPacingOptions`'
 `FulfilmentTick` and `TrackingTick`, and at a commit that leaves them a row
 due at once: the fulfilment pass when a shipment is recorded or a booked

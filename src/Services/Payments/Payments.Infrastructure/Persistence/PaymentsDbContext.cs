@@ -3,7 +3,9 @@ using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Persistence;
+using Common.Infrastructure.Tracing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Payments.Domain.Intents;
 using Payments.Domain.Notifications;
 using Payments.Domain.Refunds;
@@ -49,11 +51,43 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
         modelBuilder.ApplyConfiguration(new PersonalDataErasureConfiguration(schema));
     }
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        StampOwedChecks();
+
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    // cancellationToken, not ct: CA1725 keeps the base's name, an error under ADR-019.
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        StampOwedChecks();
+
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
     /// <summary>§7.2's global conventions, for every row this context maps.</summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         configurationBuilder.Properties<decimal>().HavePrecision(19, 4);
         configurationBuilder.Properties<string>().HaveMaxLength(400);
         configurationBuilder.Properties<DateTimeOffset>().HaveColumnType("datetimeoffset(7)");
+    }
+
+    // Every write that makes a check owed, so the reconciliation pass links to the trace that asked for it (§9.4).
+    // Here and not in a handler, because several set NextCheckAt and none knows of a trace.
+    private void StampOwedChecks()
+    {
+        foreach (EntityEntry<PaymentIntent> entry in ChangeTracker.Entries<PaymentIntent>())
+        {
+            if (entry.Entity.NextCheckAt is not null &&
+                (entry.State == EntityState.Added ||
+                    (entry.State == EntityState.Modified && entry.Property(i => i.NextCheckAt).IsModified)))
+            {
+                StagedTraceColumns.Stamp(entry);
+            }
+        }
     }
 }
