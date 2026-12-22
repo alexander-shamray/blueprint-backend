@@ -393,7 +393,7 @@ public sealed class Order : AggregateRoot<OrderId>
         ReleasePacking();
         Raise(
             new OrderPackedDomainEvent(
-                Id, Total, SnapshotLines(), ErasedUnder, now, Revision, Breakdown(), SnapshotCharges()));
+                Id, Total, SnapshotLines(), ErasedUnder, now, Revision, Breakdown(), SnapshotCharges(), CustomerId));
     }
 
     /// <summary>Whether the customer has to agree to an amendment first: one that puts a product on the order under
