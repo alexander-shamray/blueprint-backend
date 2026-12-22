@@ -2978,7 +2978,8 @@ ceiling at all.
 
 The address read of ADR-052 is Shipping's worker asking Ordering, and
 Ordering's API suite pins each of the statuses the worker tells apart against
-the real provider. `StubOrdering` is still a hand-written stub.
+the real provider. `Shipping.OrderingStub`'s `StubOrdering` is still a
+hand-written stub.
 
 The registration hop of
 [ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md)
