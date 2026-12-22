@@ -662,6 +662,48 @@ public class ProductTests
     }
 
     [Fact]
+    public void A_drafts_source_suspension_is_told_by_its_publication_and_only_while_it_holds()
+    {
+        Product held = Drafted(Money.Of(19.99m, "EUR"));
+        held.SetSuspended(SuspensionSide.Source, true, Now.AddMinutes(1));
+        held.DomainEvents.ShouldBeEmpty("nobody knows a draft (ADR-293)");
+        held.SuspensionChangedAt.ShouldBeNull("ADR-090 restages a mark that was announced");
+
+        held.PublishDraft(Now.AddMinutes(5));
+
+        held.DomainEvents.Count.ShouldBe(2);
+        held.DomainEvents[0].ShouldBeOfType<ProductPublishedDomainEvent>().OccurredAt.ShouldBe(Now.AddMinutes(5));
+        held.DomainEvents[1].ShouldBeOfType<ProductSuspendedDomainEvent>().OccurredAt
+            .ShouldBe(Now.AddMinutes(5).AddTicks(1), "ADR-075's order");
+        held.SuspensionChangedAt.ShouldBe(Now.AddMinutes(5).AddTicks(1));
+
+        Product lifted = Drafted(Money.Of(19.99m, "EUR"));
+        lifted.SetSuspended(SuspensionSide.Source, true, Now);
+        lifted.SetSuspended(SuspensionSide.Source, false, Now);
+        lifted.PublishDraft(Now);
+        lifted.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProductPublishedDomainEvent>();
+    }
+
+    [Fact]
+    public void A_drafts_unit_moves_among_the_listed_ones_and_is_fixed_at_publication()
+    {
+        Product draft = Drafted(Money.Of(19.99m, "EUR"));
+
+        draft.MeasureIn("KGM");
+
+        draft.Unit.ShouldBe("KGM");
+        draft.DomainEvents.ShouldBeEmpty();
+        Should.Throw<DomainException>(() => draft.MeasureIn("XXX"));
+        draft.PublishDraft(Now);
+        draft.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProductPublishedDomainEvent>().Unit.ShouldBe("KGM");
+        Should.Throw<DomainException>(() => draft.MeasureIn("GRM"));
+
+        Product withdrawn = Drafted();
+        withdrawn.Withdraw(Now);
+        Should.Throw<DomainException>(() => withdrawn.MeasureIn("GRM"));
+    }
+
+    [Fact]
     public void A_suspension_stamps_after_the_products_last_event_on_a_clock_behind_it()
     {
         Product product = Sold();
