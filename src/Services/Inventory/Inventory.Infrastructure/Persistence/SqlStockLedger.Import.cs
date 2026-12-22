@@ -280,10 +280,12 @@ internal sealed partial class SqlStockLedger
 
         // The row last written too: a batch that passed unswept counts in neither part, and once the page has re-dated
         // it the sweep no longer finds it (ADR-328).
-        List<ReservedLevel> levels = [];
-        foreach (Guid product in products.Where(p =>
-                     before[p].Available != after[p].Available || after[p].Level != after[p].Written))
-            levels.Add(await LevelAsync(connection, transaction, new ProductId(product), page.Location, ct));
+        Guid[] moved =
+        [
+            .. products.Where(p =>
+                before[p].Available != after[p].Available || after[p].Level != after[p].Written)
+        ];
+        IReadOnlyList<ReservedLevel> levels = await LevelsAsync(connection, transaction, moved, page.Location, ct);
 
         // Judged at the end of a read alone: an earlier page may lower a batch whose sale only the last one settles.
         IEnumerable<ShortfallRow> changed = page.End is null

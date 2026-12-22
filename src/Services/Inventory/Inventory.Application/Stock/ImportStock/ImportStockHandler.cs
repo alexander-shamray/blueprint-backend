@@ -56,16 +56,19 @@ public sealed class ImportStockHandler(IStockLedger ledger, IStockItemRepository
             return Result.Failure<ImportStockResult>(StockErrors.CountedHere);
 
         // Loaded after the statements, as SetOnHandHandler loads, so the row tracked is the one they left.
+        IReadOnlyDictionary<ProductId, StockItem> loaded = await items.ListAsync(
+            [.. outcome.Levels.Select(l => l.ProductId).Union(outcome.Shortfalls)],
+            ct);
         foreach (ReservedLevel level in outcome.Levels)
-            (await ItemAsync(level.ProductId, ct)).Announce(level);
+            Item(loaded, level.ProductId).Announce(level);
         foreach (ProductId product in outcome.Shortfalls)
-            (await ItemAsync(product, ct)).AnnounceShortfall(location, clock.GetUtcNow());
+            Item(loaded, product).AnnounceShortfall(location, clock.GetUtcNow());
 
         return Result.Success(new ImportStockResult(refused));
     }
 
-    private async Task<StockItem> ItemAsync(ProductId product, CancellationToken ct) =>
-        await items.GetAsync(product, ct) ??
+    private static StockItem Item(IReadOnlyDictionary<ProductId, StockItem> loaded, ProductId product) =>
+        loaded.GetValueOrDefault(product) ??
             throw new InvalidOperationException($"StockItems has no row for {product} after the import.");
 
     private static InvalidOperationException Unvalidated(string member) =>

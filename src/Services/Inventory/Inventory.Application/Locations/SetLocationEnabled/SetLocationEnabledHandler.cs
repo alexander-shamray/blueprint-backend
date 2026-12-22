@@ -38,9 +38,13 @@ public sealed class SetLocationEnabledHandler(
         if (enabled && !location.MayEnable(clock.GetUtcNow()))
             return Result.Failure(LocationErrors.Unconfirmed);
 
-        foreach (ReservedLevel level in await ledger.RelevelAsync(id, ct))
+        IReadOnlyList<ReservedLevel> levels = await ledger.RelevelAsync(id, ct);
+        IReadOnlyDictionary<ProductId, StockItem> loaded = await items.ListAsync(
+            [.. levels.Select(l => l.ProductId)],
+            ct);
+        foreach (ReservedLevel level in levels)
         {
-            StockItem item = await items.GetAsync(level.ProductId, ct) ??
+            StockItem item = loaded.GetValueOrDefault(level.ProductId) ??
                 throw new InvalidOperationException($"StockItems has no row for {level.ProductId} after the ledger.");
             item.Announce(level);
         }
