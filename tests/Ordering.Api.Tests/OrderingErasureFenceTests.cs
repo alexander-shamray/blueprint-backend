@@ -58,7 +58,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
 
         Task<Result<Guid>> placed = PlaceAsync(product, pause: null, ct);
 
-        await Should.ThrowAsync<TimeoutException>(() => placed.WaitAsync(Wait, ct));
+        await StillWaitingAsync(placed, ct);
 
         pause.Release.SetResult();
         await erasure.WaitAsync(Deadline, ct);
@@ -88,7 +88,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
 
         Task<Result<int>> erasure = EraseAsync(Guid.CreateVersion7(), pause: null, ct);
 
-        await Should.ThrowAsync<TimeoutException>(() => erasure.WaitAsync(Wait, ct));
+        await StillWaitingAsync(erasure, ct);
 
         pause.Release.SetResult();
         Guid order = (await placed.WaitAsync(Deadline, ct)).Value;
@@ -136,7 +136,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
 
         Task<Result<int>> erasure = EraseAsync(Guid.CreateVersion7(), pause: null, ct);
 
-        await Should.ThrowAsync<TimeoutException>(() => erasure.WaitAsync(Wait, ct));
+        await StillWaitingAsync(erasure, ct);
 
         await held.CommitAsync(ct);
         await projected.WaitAsync(Deadline, ct);
@@ -192,7 +192,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
 
         Task<Result<int>> erasure = EraseAsync(Guid.CreateVersion7(), pause: null, ct);
 
-        await Should.ThrowAsync<TimeoutException>(() => erasure.WaitAsync(Wait, ct));
+        await StillWaitingAsync(erasure, ct);
 
         pause.Release.SetResult();
         (await returned.WaitAsync(Deadline, ct)).IsSuccess.ShouldBeTrue();
@@ -226,6 +226,17 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
 
         thrown.InnerException.ShouldBeOfType<SqlException>().Number
             .ShouldBe(PersonalDataErasureRepository.LockNotTakenNumber);
+        thrown.InnerException.Message.ShouldContain("sp_getapplock returned -1.");
+    }
+
+    /// <summary>Fails with the unit's own fault when it ends early, whose message says why the lock was refused.</summary>
+    private static async Task StillWaitingAsync(Task unit, CancellationToken ct)
+    {
+        if (await Task.WhenAny(unit, Task.Delay(Wait, ct)) != unit)
+            return;
+
+        await unit;
+        Assert.Fail("the unit finished while the other still held the lock");
     }
 
     /// <summary>Returns once a request is waiting on the given session, read from the server's own view.</summary>
