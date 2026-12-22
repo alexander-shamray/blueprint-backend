@@ -86,6 +86,11 @@ PUBLISHED_GROUPS = ("runtime", "native", "runtimeTargets", "resource", "contentF
 
 # A Dockerfile's publish command, up to the operator that ends it.
 PUBLISH_COMMAND = re.compile(r"\bdotnet\s+publish\b([^\n;&|]*)")
+PUBLISH_PROPERTY = re.compile(r"(?:^|\s)(?:-|--|/)(?:p|property):(\S+)")
+
+# Publish properties that no package reference is conditioned on. Any other one
+# can change the graph, so its project is restored again with it.
+RESTORE_NEUTRAL = frozenset({"useapphost"})
 
 # An MSBuild tag, and the two attributes that make a pin of it read one tag at
 # a time rather than as one ordered pattern. Either attribute may be written
@@ -328,13 +333,13 @@ def spdx(licence_cell: str) -> list[str]:
     return [SPDX.get(part, part) for part in parts if part]
 
 
-def published_projects(root: Path) -> tuple[list[str], list[str]]:
-    """The projects the tree's Dockerfiles publish, by name, and what could not be read.
+def published_projects(root: Path) -> tuple[list[tuple[str, tuple[str, ...]]], list[str]]:
+    """Each project the Dockerfiles publish with the properties that can move its graph, and what was unreadable.
 
     The Dockerfiles and not a list of hosts, so a new image is covered the day
     it can be built.
     """
-    names: set[str] = set()
+    published: set[tuple[str, tuple[str, ...]]] = set()
     findings: list[str] = []
     for path in sorted(tracked_files(root) or root.rglob("*")):
         lowered = path.name.lower()
@@ -344,17 +349,25 @@ def published_projects(root: Path) -> tuple[list[str], list[str]]:
                  if not line.lstrip().startswith("#")]
         text = re.sub(r"\\[ \t]*\n", " ", "\n".join(lines))
         for arguments in PUBLISH_COMMAND.findall(text):
-            projects = re.findall(r"([^\s/\"']+)\.csproj\b", arguments)
+            projects = re.findall(r"[^\s\"']+\.csproj\b", arguments)
+            properties = tuple(sorted(value for value in PUBLISH_PROPERTY.findall(arguments)
+                                      if value.partition("=")[0].lower() not in RESTORE_NEUTRAL))
             if len(projects) != 1:
                 findings.append(
                     f"{path.relative_to(root).as_posix()}: a dotnet publish naming "
                     f"{len(projects)} project files, so this gate cannot say what its image holds")
                 continue
-            names.add(projects[0])
-    if not names and not findings:
+            published.add((projects[0], properties))
+    if not published and not findings:
         findings.append(f"{root} holds no Dockerfile that publishes a project, so the published "
                         f"check read nothing")
-    return sorted(names), findings
+    return sorted(published), findings
+
+
+def restore_as_published(root: Path, project: str, properties: tuple[str, ...], artifacts: Path) -> None:
+    """Restore one project with its image's own properties, apart from the solution's restore."""
+    subprocess.run(["dotnet", "restore", str(root / project), f"-p:ArtifactsPath={artifacts}",
+                    *(f"-p:{value}" for value in properties)], check=True, stdout=subprocess.DEVNULL)
 
 
 def declared_licence(package: Path) -> str:
@@ -389,15 +402,21 @@ def expression_allowed(expression: str, allowed: set[str]) -> bool:
                for choice in expression.split(" OR "))
 
 
-def audit_published(root: Path, artifacts: Path, register: Path, allowed: set[str]) -> tuple[list[str], int]:
+def audit_published(root: Path, artifacts: Path, register: Path, allowed: set[str],
+                    restore=restore_as_published) -> tuple[list[str], int]:
     """Every published package nobody cleared, transitive ones included, and how many were read."""
-    names, findings = published_projects(root)
+    published, findings = published_projects(root)
     holders: dict[tuple[str, str], tuple[Path | None, set[str]]] = {}
-    for name in names:
-        path = artifacts / "obj" / name / "project.assets.json"
+    for project, properties in published:
+        name = Path(project).stem
+        output = artifacts
+        if properties:
+            output = artifacts / "published" / re.sub(r"[^\w.=-]", "_", " ".join((name, *properties)))
+            restore(root, project, properties, output)
+        path = output / "obj" / name / "project.assets.json"
         if not path.is_file():
             findings.append(f"{name} is published by an image and {path.name} is not under "
-                            f"artifacts/obj/{name}/: restore the solution first")
+                            f"{output.name}/obj/{name}/: restore the solution first")
             continue
         assets = json.loads(path.read_text(encoding="utf-8"))
         for target in assets["targets"].values():

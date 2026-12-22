@@ -47,7 +47,10 @@ is restored first:
 - every tracked Dockerfile, for the projects its `dotnet publish` commands
   name;
 - each such project's `project.assets.json` under `artifacts/obj/`, for the
-  packages whose files a publish copies, transitive ones included;
+  packages whose files a publish copies, transitive ones included. A publish
+  that passes a property a package reference may be conditioned on is restored
+  again with it, under `artifacts/published/`, since the solution's restore
+  resolved another graph;
 - each of those packages' nuspec, for the licence it declares: an SPDX
   expression, a licence file or an address.
 
