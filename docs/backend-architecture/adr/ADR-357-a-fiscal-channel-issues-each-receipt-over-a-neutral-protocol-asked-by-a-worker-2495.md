@@ -84,6 +84,12 @@ by the review.
 The migration gives the rows that exist no payments. That is harmless only
 because no environment runs the service (ADR-354).
 
+**Amended by
+[ADR-361](ADR-361-a-capture-and-a-refund-name-their-channel-and-a-refund-may-name-its-orders-lines-2495.md)**:
+Payments' contracts now name their channel, and an event may say which lines a
+refund is for. Receipts keeps neither yet, so a smaller refund still goes by
+amount and a deployment still has one fiscal channel.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

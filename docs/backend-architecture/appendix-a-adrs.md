@@ -367,6 +367,7 @@ decision looks wrong.
 | **ADR-358** | [An order line says where it is filled from, and an amendment's addition is taken from one of those places (#2523), amending ADR-320, ADR-328, ADR-332 and ADR-334](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md) |
 | **ADR-359** | [A packer says which batches an order line came from, under the claim, and only the packed event carries them (#2523), amending ADR-330](adr/ADR-359-a-packer-says-which-batches-a-line-came-from-under-the-claim-and-only-the-packed-event-carries-them-2523.md) |
 | **ADR-360** | [The packer's product search matches a barcode whole, from the set Ordering keeps of each product (#2523), amending ADR-333](adr/ADR-360-the-packers-product-search-matches-a-barcode-whole-from-the-set-ordering-keeps-of-each-product-2523.md) |
+| **ADR-361** | [A capture and a refund name their payment channel, and a refund may name the order lines it is for (#2495), amending ADR-258 and ADR-357](adr/ADR-361-a-capture-and-a-refund-name-their-channel-and-a-refund-may-name-its-orders-lines-2495.md) |
 
 ---
 
