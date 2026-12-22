@@ -189,6 +189,10 @@ Platform.slnx                the solution, and the only list of its projects
                              data volume, and the workflows that start SQL
                              Server before the rest; kept out of compose.yml,
                              whose filter would run the smoke for the mirror
+.github/workflows/erp-simulator.yml
+                             builds the ERP simulator's image, starts it and
+                             asks it one question, on a change to what its
+                             Dockerfile copies; no other job builds it
 .github/workflows/helm.yml   path-filtered smoke on deploy/helm/** — and on
                              every input smoke.sh reads outside it. **That list
                              is not written down here on purpose**: it lives
