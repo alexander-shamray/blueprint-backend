@@ -141,7 +141,7 @@ public class BffFactory : WebApplicationFactory<Program>
 
     /// <summary>Lifts every hop's attempt and total, and the host's own request deadline.</summary>
     /// <remarks>The generators, as <c>Timeout</c> is range-checked and stays readable (§9.7).</remarks>
-    private static void LiftDeadlines(IServiceCollection services)
+    protected static void LiftDeadlines(IServiceCollection services)
     {
         services.PostConfigureAll<HttpStandardResilienceOptions>(options =>
         {
