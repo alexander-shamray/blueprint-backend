@@ -56,6 +56,10 @@ local lane, as any projection is.
 so do sharing a cart, taking a copy of one, returning it and settling what came
 back, each under its own caller's lock alone.
 
+**Amended by [ADR-364](ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)**:
+so does a reminder that something is running out, one customer at a time. One
+that waits too long is tried again by a later pass.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

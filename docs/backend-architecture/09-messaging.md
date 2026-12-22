@@ -361,6 +361,7 @@ private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = 
     [typeof(OrderAmendmentAcceptedDomainEvent)] = e => ToContract((OrderAmendmentAcceptedDomainEvent)e),
     [typeof(OrderAmendmentClosedDomainEvent)] = e => ToContract((OrderAmendmentClosedDomainEvent)e),
     [typeof(OrderCancelledDomainEvent)] = e => ToContract((OrderCancelledDomainEvent)e),
+    [typeof(RegularPurchasesRunningOutDomainEvent)] = e => ToContract((RegularPurchasesRunningOutDomainEvent)e),
     // OrderStockConfirmedDomainEvent is deliberately absent — internal only.
 };
 

@@ -370,6 +370,7 @@ decision looks wrong.
 | **ADR-361** | [A capture and a refund name their payment channel, and a refund may name the order lines it is for (#2495), amending ADR-258 and ADR-357](adr/ADR-361-a-capture-and-a-refund-name-their-channel-and-a-refund-may-name-its-orders-lines-2495.md) |
 | **ADR-362** | [Catalog imports products and prices by external identifier, each changed record in a transaction of its own (#2499), amending ADR-058, ADR-074, ADR-283 and ADR-293](adr/ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md) |
 | **ADR-363** | [A receipt goes to the fiscal channel its payment channel maps to, and a refund states the lines it names (#2495), amending ADR-357 and ADR-361](adr/ADR-363-a-receipt-goes-to-the-fiscal-channel-its-payment-channel-maps-to-and-a-refund-states-the-lines-it-names-2495.md) |
+| **ADR-364** | [A customer who asks is reminded that something they buy regularly is running out, the first notice about no order (#2510), amending ADR-026, ADR-053, ADR-120, ADR-137, ADR-270 and ADR-353](adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md) |
 
 ---
 

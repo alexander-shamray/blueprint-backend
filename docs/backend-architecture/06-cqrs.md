@@ -1716,10 +1716,13 @@ Note the direction of the last four edges: `ProductPrices`, and the suspended
 mark, the units and the names beside it, feed the **command** side. They are
 the only read models in this design that an order depends on, which is why
 §6.4 treats the prices' staleness as a business question rather than a display
-one. A missing name refuses no order. One other write reads a read model: a
-customer's cart is filled from what they buy regularly
+one. A missing name refuses no order. Two other writes read a read model,
+the same one: a customer's cart is filled from what they buy regularly
 ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)),
-and a stale one adds a product they can take out again.
+where a stale one adds a product they can take out again, and a customer is
+reminded that something is running out
+([ADR-364](adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)),
+which reads it under the lock its writers take.
 
 Here, in the reference domain
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)) the
