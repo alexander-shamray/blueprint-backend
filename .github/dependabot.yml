@@ -64,7 +64,7 @@ updates:
       - dependency-name: 'WireMock.Net'
         update-types: [version-update:semver-patch, version-update:semver-minor, version-update:semver-major]
 
-  # Every service image, the conformance suites' (ADR-259, ADR-275), the broker's, and the mirror of the Compose
+  # Every service image, the conformance suites' (ADR-259, ADR-275), the broker's, the ERP simulator's, and the mirror of the Compose
   # stack's third-party images, which the docker-compose ecosystem cannot reach through `include`.
   - package-ecosystem: docker
     directories:
@@ -73,6 +73,7 @@ updates:
       - /tests/Notifications.Conformance.Tests
       - /tests/Shipping.Conformance.Tests
       - /deploy/compose/rabbitmq
+      - /deploy/compose/erp-simulator
       - /deploy/compose/images
       - /deploy/keycloak/phone-sign-in
     schedule:
