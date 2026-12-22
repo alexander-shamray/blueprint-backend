@@ -1,0 +1,12 @@
+# §14.1's simulated ERP, on the neutral protocol docs/protocols/erp-exchange-v1.yaml
+# is. Not part of `up`, and whole by itself, since no service calls it yet:
+# erp-simulator/README.md has the command and what it holds.
+services:
+  erp-simulator:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/erp-simulator/Dockerfile
+    # Read-only like every host here (ADR-082).
+    read_only: true
+    tmpfs: [ /tmp ]
+    ports: [ "127.0.0.1:5196:8080" ]
