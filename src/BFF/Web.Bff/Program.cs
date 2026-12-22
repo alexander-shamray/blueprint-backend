@@ -1,5 +1,6 @@
 using Catalog.Pricing.V1;
 using Inventory.Stock.V1;
+using Ordering.Purchases.V1;
 using Common.Infrastructure.Identity;
 using Common.Web;
 using FluentValidation;
@@ -125,6 +126,35 @@ public partial class Program
 
         stock.AddHttpMessageHandler<ClientCredentialsHandler>();
         stock.AddHttpMessageHandler<CorrelationIdHandler>();
+
+        // ADR-365's hop to Ordering, on the same terms but for the credential: the customer's own, of their turn.
+        IHttpClientBuilder regular = builder.Services
+            .AddGrpcClient<RegularPurchases.RegularPurchasesClient>(
+                RegularPurchasesHop.ClientName,
+                o => o.Address = RegularPurchasesHop.Address);
+
+        regular
+            .AddStandardResilienceHandler(options =>
+            {
+                options.TotalRequestTimeout.Timeout = RegularPurchasesHop.TotalRequestTimeout;
+
+                options.Retry.MaxRetryAttempts = RegularPurchasesHop.MaxRetryAttempts;
+                options.Retry.BackoffType = DelayBackoffType.Exponential;
+                options.Retry.UseJitter = true;
+                options.Retry.Delay = RegularPurchasesHop.RetryDelay;
+
+                options.Retry.MaxDelay = RegularPurchasesHop.MaxRetryDelay;
+
+                options.AttemptTimeout.Timeout = RegularPurchasesHop.AttemptTimeout;
+
+                options.CircuitBreaker.FailureRatio = RegularPurchasesHop.CircuitBreakerFailureRatio;
+                options.CircuitBreaker.MinimumThroughput = RegularPurchasesHop.CircuitBreakerMinimumThroughput;
+                options.CircuitBreaker.BreakDuration = RegularPurchasesHop.CircuitBreakerBreakDuration;
+            });
+
+        builder.Services.AddTransient<TurnCredentialHandler>();
+        regular.AddHttpMessageHandler<TurnCredentialHandler>();
+        regular.AddHttpMessageHandler<CorrelationIdHandler>();
 
         // ADR-051's projection and the bus that feeds it; the bus's check joins SQL's in readiness (§13.5).
         if (!assistantOnly)

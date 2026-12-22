@@ -64,7 +64,8 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "SettleReturnedDifference",
                 "ShareCart",
                 "WithdrawProposal",
-                "gRPC - /ordering.delivery.v1.DeliveryAddresses/Get"
+                "gRPC - /ordering.delivery.v1.DeliveryAddresses/Get",
+                "gRPC - /ordering.purchases.v1.RegularPurchases/Get"
             ]);
 
         // What the selection leaves out by shape, named, so a route this host maps that way is not left out too.
@@ -74,6 +75,7 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "Health checks",
                 "Health checks",
                 "gRPC - Unimplemented method for ordering.delivery.v1.DeliveryAddresses",
+                "gRPC - Unimplemented method for ordering.purchases.v1.RegularPurchases",
                 "gRPC - Unimplemented service"
             ]);
     }

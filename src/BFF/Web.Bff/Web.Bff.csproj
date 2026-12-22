@@ -32,6 +32,8 @@
   <ItemGroup>
     <!-- ProjectionStats is internal, and the gauge's suite builds it. -->
     <InternalsVisibleTo Include="Web.Bff.Tests" />
+    <!-- ADR-227's parity cases call Ordering under a turn's credential, which is internal here (ADR-365). -->
+    <InternalsVisibleTo Include="Platform.Composite.Tests" />
   </ItemGroup>
 
   <ItemGroup>
@@ -71,6 +73,11 @@
     <Protobuf
       Include="..\..\Services\Inventory\Inventory.Api\Protos\stock.proto"
       Link="Protos\stock.proto"
+      GrpcServices="Client" />
+    <!-- ADR-365's regular purchases, linked from Ordering.Api, which serves them, on the same terms. -->
+    <Protobuf
+      Include="..\..\Services\Ordering\Ordering.Api\Protos\regular_purchases.proto"
+      Link="Protos\regular_purchases.proto"
       GrpcServices="Client" />
   </ItemGroup>
 

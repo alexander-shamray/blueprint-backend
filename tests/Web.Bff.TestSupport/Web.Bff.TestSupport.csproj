@@ -31,6 +31,11 @@
       Include="..\..\src\Services\Inventory\Inventory.Api\Protos\stock.proto"
       Link="Protos\stock.proto"
       GrpcServices="Server" />
+    <!-- StubOrdering's half of regular_purchases.proto, on the same terms (ADR-365). -->
+    <Protobuf
+      Include="..\..\src\Services\Ordering\Ordering.Api\Protos\regular_purchases.proto"
+      Link="Protos\regular_purchases.proto"
+      GrpcServices="Server" />
     <!-- StubNotifications' half of devices.proto, on the same terms. -->
     <Protobuf
       Include="..\..\src\Services\Notifications\Notifications.Api\Protos\devices.proto"

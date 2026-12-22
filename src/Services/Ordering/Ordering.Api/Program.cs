@@ -35,7 +35,8 @@ public partial class Program
         // Appendix C's OpenAPI deliverable: document only, no UI.
         builder.Services.AddCommonOpenApi();
 
-        // ADR-052's server half; no interceptor, as the only caller-supplied value is parsed before the dispatcher.
+        // ADR-052's and ADR-365's server halves; no interceptor, as the only caller-supplied value is parsed before
+        // the dispatcher.
         builder.Services.AddGrpc();
 
         // RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4). No orders:admin policy and
@@ -78,6 +79,9 @@ public partial class Program
         // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class, and
         // Get reads one address.
         app.MapGrpcService<DeliveryAddressService>().RetrySafe(RetrySafety.ReadOnly);
+
+        // ADR-365, on the same endpoint: the caller's own profile, for the BFF's assistant.
+        app.MapGrpcService<RegularPurchaseService>().RetrySafe(RetrySafety.ReadOnly);
 
         return app;
     }

@@ -20,6 +20,7 @@ public static class DependencyInjection
             .BindConfiguration(AssistantOptions.SectionName);
 
         services.AddSingleton<CustomerReadTools>();
+        services.AddSingleton<TurnCredential>();
         services.AddSingleton<IAssistantProvider>(sp =>
         {
             AssistantOptions options = sp.GetRequiredService<IOptions<AssistantOptions>>().Value;

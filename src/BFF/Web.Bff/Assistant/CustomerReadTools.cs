@@ -5,6 +5,7 @@ using Common.Assistant.Tools;
 using Grpc.Core;
 using Grpc.Net.ClientFactory;
 using Inventory.Stock.V1;
+using Ordering.Purchases.V1;
 using Web.Bff.Orders;
 using static Web.Bff.Assistant.ToolAnswer;
 
@@ -12,8 +13,8 @@ namespace Web.Bff.Assistant;
 
 /// <summary>The customer assistant's read tools, each scoped to the caller the core passes (ADR-151).</summary>
 /// <remarks>
-/// The order tools read ADR-051's projection by the caller's subject; the others use §9.7's hops (ADR-154), and
-/// <c>propose_cart</c> prices and changes nothing (ADR-351). A refusal is a result the model reads, never an exception.
+/// The order tools read ADR-051's projection by subject and the others use §9.7's hops, the regular purchases alone
+/// under the customer's own token (ADR-365). A refusal is a result, never an exception.
 /// </remarks>
 public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clients) : IToolSource
 {
@@ -28,6 +29,8 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
     public const string SearchProducts = "search_products";
 
     public const string ProposeCart = "propose_cart";
+
+    public const string ListRegularPurchases = "list_regular_purchases";
 
     /// <summary>The most recent orders <c>list_orders</c> returns; older ones are the web client's to page.</summary>
     public const int ListLimit = 10;
@@ -139,6 +142,16 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
                 "currency",
                 "lines"),
             Reads,
+            ToolSide.Server),
+        new(
+            ListRegularPurchases,
+            "What I buy regularly",
+            $"At most {RegularPurchaseList.MaxProducts} products the signed-in customer buys again and again, what " +
+            "is running out first: each one's id, name, unit, how often and how much they buy, and runsOutAt, an " +
+            "estimate from their earlier orders. supply is running_out, stocked or lapsed, which they seem to have " +
+            "stopped buying. leftOut counts the rest. recorded false means they switched this off.",
+            Schema(new JsonObject()),
+            Reads,
             ToolSide.Server)
     ];
 
@@ -163,6 +176,9 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
                 GetStock => await StockAsync(input, cancellationToken),
                 SearchProducts => await SearchAsync(input, cancellationToken),
                 ProposeCart => await CartProposal.AnswerAsync(PricingClient(), input, cancellationToken),
+                ListRegularPurchases => await RegularPurchaseList.AnswerAsync(
+                    clients.CreateClient<RegularPurchases.RegularPurchasesClient>(RegularPurchasesHop.ClientName),
+                    cancellationToken),
                 _ => Refused("unknown_tool")
             };
         }
@@ -177,8 +193,13 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
         {
             // A code, not the message the core would pass on: a database's text is no customer's to send (ADR-151).
             return Refused(
-                e is RpcException ? (name == GetStock ? "inventory_unavailable" : "catalog_unavailable")
-                                  : "orders_unavailable");
+                (name, e) switch
+                {
+                    (ListRegularPurchases, _) => "ordering_unavailable",
+                    (GetStock, RpcException) => "inventory_unavailable",
+                    (_, RpcException) => "catalog_unavailable",
+                    _ => "orders_unavailable"
+                });
         }
     }
 

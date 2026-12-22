@@ -795,8 +795,8 @@ jobs:
               - *shared
               - 'src/Gateway/**'
             # The BFF is a deployable too, and §15.1 argues why its filter
-            # reaches into Catalog's, Inventory's and Notifications' trees for the protos
-            # Web.Bff compiles.
+            # reaches into Catalog's, Inventory's, Notifications' and
+            # Ordering's trees for the protos Web.Bff compiles.
             # `pipeline-gate filters` cannot see that case, because it asks
             # whether a deployable is reachable rather than whether a filter is
             # complete.
@@ -806,6 +806,7 @@ jobs:
               - 'src/Services/Catalog/Catalog.Api/Protos/**'
               - 'src/Services/Notifications/Notifications.Api/Protos/**'
               - 'src/Services/Inventory/Inventory.Api/Protos/**'
+              - 'src/Services/Ordering/Ordering.Api/Protos/**'
             # ADR-226's composite host is every host in one image, so its
             # filter is every host's tree beside its own. It ships no chart,
             # so `deploy` below is not its concern.

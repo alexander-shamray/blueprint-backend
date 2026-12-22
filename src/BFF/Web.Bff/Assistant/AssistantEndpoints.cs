@@ -91,6 +91,8 @@ public static class AssistantEndpoints
         if (runtime.Core is not { } core)
             return;
 
+        TurnCredential credential = app.Services.GetRequiredService<TurnCredential>();
+
         group
             .MapPost(
                 "/conversations",
@@ -135,6 +137,7 @@ public static class AssistantEndpoints
                 Results<Accepted, ProblemHttpResult, ValidationProblem> (
                     string id,
                     StartTurn? request,
+                    HttpContext context,
                     ICurrentUser user) =>
                 {
                     if (Held(core, user, id) is not { } session)
@@ -160,8 +163,13 @@ public static class AssistantEndpoints
                     if (Spent(runtime.Spend, user) is { } spent)
                         return spent;
 
+                    // The turn outlives this request, so what it may ask for as the customer goes with it (ADR-365).
+                    TurnStart started = credential.Under(
+                        context.Request.Headers.Authorization.FirstOrDefault(),
+                        () => session.Start(request));
+
                     // A conversation deleted or swept since Find above answers as an unknown one.
-                    return session.Start(request) switch
+                    return started switch
                     {
                         TurnStart.Started => TypedResults.Accepted((string?)null),
                         TurnStart.Closed => Unknown(id),

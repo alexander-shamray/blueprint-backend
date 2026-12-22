@@ -36,4 +36,11 @@
     <ProjectReference Include="..\..\tests\Ordering.TestSupport\Ordering.TestSupport.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Web.Bff's consumer-driven contract, linked rather than referenced (ADR-023). -->
+    <Compile
+      Include="..\Web.Bff.TestSupport\RegularPurchasesContract.cs"
+      Link="Contract\RegularPurchasesContract.cs" />
+  </ItemGroup>
+
 </Project>

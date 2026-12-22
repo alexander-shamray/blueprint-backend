@@ -15,11 +15,14 @@ using WebBff::Catalog.Pricing.V1;
 using WebBff::Inventory.Stock.V1;
 using WebBff::Notifications.Devices.V1;
 using WebBff::Notifications.Preferences.V1;
+using WebBff::Ordering.Purchases.V1;
 using WebBff::Web.Bff;
+using WebBff::Web.Bff.Assistant;
 using Xunit;
 using DevicesClient = WebBff::Notifications.Devices.V1.Devices.DevicesClient;
 using PreferencesClient = WebBff::Notifications.Preferences.V1.Preferences.PreferencesClient;
 using PricingClient = WebBff::Catalog.Pricing.V1.Pricing.PricingClient;
+using RegularPurchasesClient = WebBff::Ordering.Purchases.V1.RegularPurchases.RegularPurchasesClient;
 using StockClient = WebBff::Inventory.Stock.V1.Stock.StockClient;
 
 namespace Platform.Composite.Tests;
@@ -38,6 +41,7 @@ public sealed class InProcessParityTests(CompositeWorld world)
     public const string GetPreferences = "/notifications.preferences.v1.Preferences/Get";
     public const string SetPreference = "/notifications.preferences.v1.Preferences/Set";
     public const string GetDeliveryAddress = "/ordering.delivery.v1.DeliveryAddresses/Get";
+    public const string GetRegularPurchases = "/ordering.purchases.v1.RegularPurchases/Get";
 
     private const string NotAGuid = "not-a-guid";
     private const string Applied = "\"outcome\": \"APPLIED\"";
@@ -193,7 +197,18 @@ public sealed class InProcessParityTests(CompositeWorld world)
             GetDeliveryAddress,
             "an order that does not exist is not found",
             nameof(AddressLookup.NoSuchOrder),
-            (world, _, _) => AddressAsync(world, Guid.CreateVersion7()))
+            (world, _, _) => AddressAsync(world, Guid.CreateVersion7())),
+
+        new(
+            GetRegularPurchases,
+            "a buyer's turn reads the buyer's own profile",
+            "\"recorded\": true",
+            (world, _, run) => RegularPurchasesAsync(world, run, "orders:write")),
+        new(
+            GetRegularPurchases,
+            "a turn whose token lacks the permission is refused by the owner's policy",
+            "PermissionDenied: ",
+            (world, _, run) => RegularPurchasesAsync(world, run))
     ];
 
     public static TheoryData<string, string> Cases
@@ -397,6 +412,17 @@ public sealed class InProcessParityTests(CompositeWorld world)
 
             return Shown(reply);
         });
+
+    // Inside no request, as a turn is by the time its tool is called (ADR-365).
+    private static async Task<string> RegularPurchasesAsync(
+        CompositeWorld world,
+        Run run,
+        params string[] permissions) =>
+        Shown(await world.Composite.Hosts["web-bff"].Services.GetRequiredService<TurnCredential>().Under(
+            CompositeWorld.BuyerToken(run.Buyer, permissions),
+            () => BffClient<RegularPurchasesClient>(world, RegularPurchasesHop.ClientName)
+                .GetAsync(new GetRegularPurchasesRequest())
+                .ResponseAsync));
 
     // Shipping's own port over its client, which is the only caller the read has (ADR-052).
     private static async Task<string> AddressAsync(CompositeWorld world, Guid order)
