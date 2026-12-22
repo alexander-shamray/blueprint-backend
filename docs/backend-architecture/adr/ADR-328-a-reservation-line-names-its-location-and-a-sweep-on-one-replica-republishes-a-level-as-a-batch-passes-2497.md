@@ -51,6 +51,11 @@ consequences that no contract carries a location, so that every `ReserveStock`
 line takes the default allocation, and that `StockReserved` says nothing of
 where.
 
+**Amended by
+[ADR-358](ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)**:
+an order's lines carry the location to `ReserveStock` and keep the one
+`StockReserved` answers with.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

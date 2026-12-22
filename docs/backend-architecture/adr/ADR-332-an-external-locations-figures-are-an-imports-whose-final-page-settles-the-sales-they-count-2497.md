@@ -88,6 +88,11 @@ each left to this one: that every location settles a line at fulfilment, that
 `StockLevelChanged` says nothing of where, and that nothing but a test writes a
 sellable-until instant.
 
+**Amended by
+[ADR-358](ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)**:
+a settled line holding nothing is moved when an amendment puts its product back
+from another location.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

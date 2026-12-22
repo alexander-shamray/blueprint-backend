@@ -953,6 +953,9 @@ other code is a 400
 ([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)).
 Under `ask` the product is put to the customer before it goes on
 ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
+Each item may name the location it is filled from, which is where a sourcing
+step's choice enters; a product named at two is a 400
+([ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)).
 
 `QuoteOrderQuery`, in `Ordering.Application/Orders/QuoteOrder/`, answers
 `POST /v1/orders/quote` with the breakdown of the order that content would
@@ -1152,6 +1155,9 @@ a command. `AmendOrder` may carry an `AddedLine` for each product the customer
 did not order, and an `AmendedLine` names the line it was packed in place of;
 both members are optional, added to live contracts
 ([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)).
+`PlacedLine`, `AmendedLine`, `PackedLine` and `AddedLine` may each name the
+location the line is filled from, on the same terms
+([ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)).
 A `StockLine` may name the location that holds it, and `StockReserved` answers
 with a `ReservedLine` for each line held, naming the location holding it; both
 members are optional, added to live contracts
@@ -1315,7 +1321,9 @@ Ordering consumes on `ordering-commands` and raises as a `receipt_failed` review
 ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
 
 An order's consumer for `StockReserved` records it on the aggregate by
-dispatching a command, and `Order.ConfirmStock` is the transition it asks for.
+dispatching a command, and `Order.ConfirmStock` is the transition it asks for,
+which also writes on each line the location that holds it
+([ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)).
 `OrderStockConfirmedDomainEvent` is local-only, so its one row is the Local
 one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 
@@ -2351,7 +2359,10 @@ what the product search finds, and
 [ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)
 when a product found may go on the order, and
 [ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)
-when the customer has to agree first. What follows is the wire contract.
+when the customer has to agree first, and
+[ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)
+which location a product put on the order is taken from. What follows is the
+wire contract.
 
 | | Path |
 |---|---|
@@ -2390,13 +2401,14 @@ carries `orderId`, `placedAt`, `currency`, `heldAmount`, which no amended
 total may pass, `total`, `revision`, `claimedBy`, `claimLapsesAt`,
 `substitution`, `proposal` and `lines`, each `lineId`, `productId`,
 `productName`, `unit`, `quantityStep`, `orderedQuantity`, `quantity`,
-`upperBound` and `replacesLineId`. `claimedBy` is `caller`, `another` or `null`,
-`substitution` is `allow`, `ask` or `refuse`, `productName` is the name the
-product has now, or `null` where none has reached Ordering, `quantityStep` is
-`null` for a product none was published for, and `replacesLineId` is the line
-this one was packed in place of, or `null`. An order that is unknown, not
-confirmed yet or already packed is a 404. None of them carries the customer, an
-address or a contact.
+`upperBound`, `replacesLineId` and `locationId`. `claimedBy` is `caller`,
+`another` or `null`, `substitution` is `allow`, `ask` or `refuse`, `productName`
+is the name the product has now, or `null` where none has reached Ordering,
+`quantityStep` is `null` for a product none was published for, `replacesLineId`
+is the line this one was packed in place of, or `null`, and `locationId` is
+where the line is taken from, or `null` on an order confirmed before its lines
+knew. An order that is unknown, not confirmed yet or already packed is a 404.
+None of them carries the customer, an address or a contact.
 
 **`proposal` is the last amendment put to the customer, or `null`**: its
 `proposalId`, the amendment's own id, `state`, `total`, `proposedAt`,
@@ -2415,12 +2427,14 @@ than `FindPackingProductsValidator.MaxQueryLength` is §10.5's validation 400.
 
 **An amendment is `amendmentId`, `lines`, each `lineId` and `quantity`, and an
 optional `added`, each `productId`, `quantity` and an optional
-`replacesLineId`.** The client mints the id once for each amendment and
-repeats it on a retry, which then changes nothing
+`replacesLineId` and `locationId`.** The client mints the id once for each
+amendment and repeats it on a retry, which then changes nothing
 ([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)).
 A line it does not name keeps its quantity, and one that only adds sends
 `lines` empty. An added product with a `replacesLineId` takes that line to
-zero, so `lines` does not name it too. No price travels: the order holds its
+zero, so `lines` does not name it too, and is taken from its location. One
+without names its `locationId` where the order's lines have more than one, and
+the order refuses any they do not have. No price travels: the order holds its
 lines', and Ordering prices what is added.
 
 **The customer has to agree to an amendment that adds a product where

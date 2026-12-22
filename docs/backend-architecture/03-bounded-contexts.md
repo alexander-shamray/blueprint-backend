@@ -276,7 +276,9 @@ absorptions is the only thing between a cancelled confirmed order and a fault:
   ([ADR-320](adr/ADR-320-a-held-reservation-follows-an-amended-orders-revisions-and-an-increase-the-ledger-cannot-cover-is-kept-as-a-shortfall-2488.md)).
   A reservation not held, or a revision it has already passed, moves
   nothing, and neither does a line whose sale an import has settled
-  ([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)).
+  ([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)),
+  unless it holds nothing and its product is put back from another location
+  ([ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)).
 
 > **The second producer is what the saga's absorption is for**, and citing this
 > section for it was a mis-citation until this bullet existed. Concretely, in

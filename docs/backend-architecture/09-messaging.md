@@ -116,9 +116,9 @@ three properties is a cheaper price than that.
 > routed by `CommandConsumer` (§9.4), they carry no envelope in the body, and
 > their `MessageId` is the transport's.
 
-> **Each contract owns its line type.** `PlacedLine` and `ConfirmedLine` have
-> identical shapes today, as `PlacedCharge` and `ConfirmedCharge` do, and
-> sharing one record would be the obvious economy.
+> **Each contract owns its line type.** `PlacedLine` differs from
+> `ConfirmedLine` by one optional member, and `PlacedCharge` from
+> `ConfirmedCharge` by none, so sharing one record would be the obvious economy.
 > It is the wrong one: a field added to `OrderConfirmed`'s lines would silently
 > change `OrderPlaced`'s payload, and the two contracts would have to version
 > together — the coupling §9.2 exists to prevent. Duplication between published
@@ -392,7 +392,8 @@ private static V2.OrderPlaced ToContract(OrderPlacedDomainEvent e) => new()
         DiscountAmount = l.Discount?.Amount,
         TaxCategory = l.Tax?.Category,
         TaxRate = l.Tax?.Rate,
-        TaxAmount = l.Tax?.Amount.Amount
+        TaxAmount = l.Tax?.Amount.Amount,
+        LocationId = l.Location?.Value
     })],
     ErasedUnder = e.ErasedUnder
 };
@@ -2506,7 +2507,10 @@ Initially(
             InventoryQueue,
             ctx => new ReserveStock(
                 ctx.Saga.OrderId,
-                [.. ctx.Message.Lines.Select(l => new StockLine(l.ProductId, l.Quantity))]))
+                [
+                    .. ctx.Message.Lines.Select(l =>
+                        new StockLine(l.ProductId, l.Quantity) { LocationId = l.LocationId })
+                ]))
         .TransitionTo(AwaitingStock));
 ```
 

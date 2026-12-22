@@ -65,6 +65,11 @@ repeat then changes nothing.
 under `ask` such an amendment is put to the customer, and applied once they
 accept it.
 
+**Amended by
+[ADR-358](ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)**:
+where the order's lines say a location, a product put on it takes the replaced
+line's or one of theirs.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
