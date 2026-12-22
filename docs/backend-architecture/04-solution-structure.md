@@ -171,6 +171,10 @@ reviewable.
 │   │                                   what §13.6's dead-letter alerts page
 │   │                                   on. Stdlib Python and its tests, over
 │   │                                   the Management API
+│   ├── erp-simulator/                  The neutral ERP protocol's simulator,
+│   │                                   a program Compose builds an image of
+│   │                                   (§14.1). Built with the solution; its
+│   │                                   suite is ErpSimulator.Tests
 │   └── new-service/                    The scaffold of §4.5 and its tests.
 │                                       Stdlib Python, no restore — it renders
 │                                       a service from the template service at run time

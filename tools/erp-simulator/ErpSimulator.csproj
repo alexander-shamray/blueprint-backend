@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The neutral ERP protocol's simulator (docs/protocols/erp-exchange-v1.yaml). It references nothing of the
+       platform, so what it serves is the protocol's and not a caller's. -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ErpSimulator.Tests" />
+  </ItemGroup>
+
+</Project>
