@@ -462,6 +462,35 @@ namespace Payments.Infrastructure.Persistence.Migrations
 
                     b.ToTable("PaymentOrders", "payments");
                 });
+
+            modelBuilder.Entity("Payments.Domain.Refunds.Refund", b =>
+                {
+                    b.OwnsMany("Payments.Domain.Refunds.RefundLine", "Lines", b1 =>
+                        {
+                            b1.Property<Guid>("RefundId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(19, 4)
+                                .HasColumnType("decimal(19,4)");
+
+                            b1.Property<decimal>("Quantity")
+                                .HasPrecision(19, 3)
+                                .HasColumnType("decimal(19,3)");
+
+                            b1.HasKey("RefundId", "LineId");
+
+                            b1.ToTable("RefundLines", "payments");
+
+                            b1.WithOwner()
+                                .HasForeignKey("RefundId");
+                        });
+
+                    b.Navigation("Lines");
+                });
 #pragma warning restore 612, 618
         }
     }

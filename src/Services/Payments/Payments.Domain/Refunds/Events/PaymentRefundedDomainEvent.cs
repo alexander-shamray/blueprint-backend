@@ -4,10 +4,13 @@ using Payments.Domain.Orders;
 namespace Payments.Domain.Refunds.Events;
 
 /// <summary>Raised once when a <see cref="Refund"/> records money back: a void, or a refund that succeeded.</summary>
+/// <param name="Lines">What its sender said it is for; null where nothing was said (ADR-361).</param>
 public sealed record PaymentRefundedDomainEvent(
     OrderId OrderId,
     RefundId RefundId,
+    string Channel,
     string Reference,
     decimal Amount,
     string Currency,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    IReadOnlyList<RefundLine>? Lines = null) : IDomainEvent;

@@ -93,11 +93,19 @@ public class OutboxSerialisationTests
             [typeof(PaymentReportedAfterCancellationDomainEvent)] =
                 new PaymentReportedAfterCancellationDomainEvent(Order, "psp_1", Raised),
             [typeof(PaymentCapturedDomainEvent)] =
-                new PaymentCapturedDomainEvent(Order, "psp_1", 40m, "EUR", Raised),
+                new PaymentCapturedDomainEvent(Order, "default", "psp_1", 40m, "EUR", Raised),
             [typeof(PaymentCaptureFailedDomainEvent)] =
                 new PaymentCaptureFailedDomainEvent(Order, "capture_expired", Raised),
             [typeof(PaymentRefundedDomainEvent)] =
-                new PaymentRefundedDomainEvent(Order, RefundId.New(), "psp_1", 42.10m, "EUR", Raised),
+                new PaymentRefundedDomainEvent(
+                    Order,
+                    RefundId.New(),
+                    "default",
+                    "psp_1",
+                    42.10m,
+                    "EUR",
+                    Raised,
+                    [new RefundLine(Guid.CreateVersion7(), 1.5m, 40m)]),
             [typeof(PaymentRefundFailedDomainEvent)] =
                 new PaymentRefundFailedDomainEvent(Order, RefundId.New(), "refund_window_closed", Raised)
         };

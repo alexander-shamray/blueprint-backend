@@ -73,7 +73,7 @@ public class PaymentIntentOnDeliveryTests
         intent.CaptureFailedAt.ShouldBeNull();
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "ord_1", 42.10m, "EUR", Later));
+            .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "cash", "ord_1", 42.10m, "EUR", Later));
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public class PaymentIntentOnDeliveryTests
         intent.CaptureFailureReason.ShouldBe(DeclineReasons.CollectedShort);
         intent.DomainEvents.ShouldBe(
             [
-                new PaymentCapturedDomainEvent(intent.Id, "ord_1", 30m, "EUR", Later),
+                new PaymentCapturedDomainEvent(intent.Id, "cash", "ord_1", 30m, "EUR", Later),
                 new PaymentCaptureFailedDomainEvent(intent.Id, DeclineReasons.CollectedShort, Later)
             ]);
     }
@@ -120,7 +120,7 @@ public class PaymentIntentOnDeliveryTests
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
         intent.DomainEvents.ShouldBe(
             [
-                new PaymentCapturedDomainEvent(intent.Id, "ord_1", 30m, "EUR", Later),
+                new PaymentCapturedDomainEvent(intent.Id, "cash", "ord_1", 30m, "EUR", Later),
                 new PaymentReportedAfterCancellationDomainEvent(intent.Id, "ord_1", Later)
             ],
             "a cancelled order has no shortfall");
@@ -151,7 +151,7 @@ public class PaymentIntentOnDeliveryTests
         intent.CaptureFailedAt.ShouldBeNull("ADR-323: the order came to less, and all of it was paid");
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "ord_1", 30m, "EUR", Later));
+            .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "cash", "ord_1", 30m, "EUR", Later));
     }
 
     [Fact]

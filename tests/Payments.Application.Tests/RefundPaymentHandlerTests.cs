@@ -72,7 +72,7 @@ public class RefundPaymentHandlerTests
         row.Status.ShouldBe(RefundStatus.Succeeded);
         row.Reason.ShouldBe("goods_returned");
         row.DomainEvents.ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(_order, row.Id, "psp_1", 42.10m, "EUR", Now));
+            .ShouldBe(new PaymentRefundedDomainEvent(_order, row.Id, "default", "psp_1", 42.10m, "EUR", Now));
 
         intent.Status.ShouldBe(PaymentIntentStatus.Captured, "ADR-258: fully refunded is no status of the intent");
         intent.NextCheckAt.ShouldBeNull();
@@ -142,6 +142,28 @@ public class RefundPaymentHandlerTests
         second.Error.ShouldBe(RefundErrors.IdInUse);
         _provider.Refunds.Count.ShouldBe(1);
     }
+
+    [Fact]
+    public async Task The_same_id_for_other_lines_is_refused_and_for_the_same_in_another_order_is_a_replay()
+    {
+        Captured();
+        RefundLine first = new(Guid.CreateVersion7(), 1m, 4m);
+        RefundLine second = new(Guid.CreateVersion7(), 0.5m, 6m);
+        (await RefundLinesAsync(first, second)).IsSuccess.ShouldBeTrue();
+        _refunds.Added.ShouldHaveSingleItem().Lines.ShouldBe([first, second]);
+
+        (await RefundLinesAsync(second, first)).IsSuccess.ShouldBeTrue();
+        (await RefundLinesAsync(first)).Error.ShouldBe(RefundErrors.IdInUse);
+        (await RefundLinesAsync(first, second with { Quantity = 1m })).Error.ShouldBe(RefundErrors.IdInUse);
+        (await RefundAsync(10m)).Error.ShouldBe(RefundErrors.IdInUse, "by amount is another refund too");
+
+        _provider.Refunds.Count.ShouldBe(1);
+    }
+
+    private Task<Result> RefundLinesAsync(params RefundLine[] lines) =>
+        Handler().HandleAsync(
+            new RefundPaymentCommand(_order.Value, _refund, 10m, "EUR", "goods_returned", lines),
+            TestContext.Current.CancellationToken);
 
     [Fact]
     public async Task An_id_another_order_or_a_void_holds_is_refused()

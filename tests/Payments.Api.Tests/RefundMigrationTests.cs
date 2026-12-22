@@ -32,7 +32,7 @@ public sealed class RefundMigrationTests(ServiceFixture fixture)
         await using PaymentsDbContext db = await AtAsync(Before);
         (Guid voided, Guid returned) = await PlantOldRowsAsync(db);
 
-        await db.GetService<IMigrator>().MigrateAsync(Reshaped, Ct);
+        await ToLatestAsync(db);
 
         RefundRepository refunds = new(db);
 
@@ -74,7 +74,7 @@ public sealed class RefundMigrationTests(ServiceFixture fixture)
             """,
             Ct);
 
-        await db.GetService<IMigrator>().MigrateAsync(Reshaped, Ct);
+        await ToLatestAsync(db);
 
         Refund row = (await new RefundRepository(db).ListAsync(new OrderId(orphan), Ct)).ShouldHaveSingleItem();
         row.Kind.ShouldBe(RefundKind.Void, "no row is lost for want of its intent");
@@ -118,9 +118,12 @@ public sealed class RefundMigrationTests(ServiceFixture fixture)
             .ShouldBe(5, "the five columns AddRefunds made");
 
         // And up again over what the way down left, as a release made a second time would.
-        await db.GetService<IMigrator>().MigrateAsync(Reshaped, Ct);
+        await ToLatestAsync(db);
         (await new RefundRepository(db).ListAsync(new OrderId(voided), Ct)).ShouldHaveSingleItem();
     }
+
+    // Past the reshaping, since the repository reads what every migration after it made.
+    private static Task ToLatestAsync(PaymentsDbContext db) => db.GetService<IMigrator>().MigrateAsync(null, Ct);
 
     private static Task<int> CountAsync(PaymentsDbContext db, Guid order) =>
         db.Database

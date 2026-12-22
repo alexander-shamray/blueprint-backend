@@ -35,7 +35,7 @@ public class RefundTests
         refund.SettledAt.ShouldBe(Now);
         refund.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(order, refund.Id, "psp_1", 42.10m, "EUR", Now));
+            .ShouldBe(new PaymentRefundedDomainEvent(order, refund.Id, "default", "psp_1", 42.10m, "EUR", Now));
     }
 
     [Fact]
@@ -79,14 +79,44 @@ public class RefundTests
         Refund refund = Accepted(order, id, 12.50m);
         DateTimeOffset settled = Now.AddMinutes(3);
 
-        refund.Succeed(settled).ShouldBeTrue();
-        refund.Succeed(settled.AddMinutes(1)).ShouldBeFalse("the second report of an outcome changes nothing");
+        refund.Succeed("default", settled).ShouldBeTrue();
+        refund
+            .Succeed("default", settled.AddMinutes(1))
+            .ShouldBeFalse("the second report of an outcome changes nothing");
 
         refund.Status.ShouldBe(RefundStatus.Succeeded);
         refund.SettledAt.ShouldBe(settled);
         refund.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(order, id, "psp_1", 12.50m, "EUR", settled));
+            .ShouldBe(new PaymentRefundedDomainEvent(order, id, "default", "psp_1", 12.50m, "EUR", settled));
+    }
+
+    [Fact]
+    public void A_refund_that_succeeds_says_the_channel_it_was_settled_under_and_the_lines_it_was_asked_for()
+    {
+        RefundLine line = new(Guid.CreateVersion7(), 1.5m, 10m);
+        Refund refund = Refund.Requested(
+            RefundId.New(), OrderId.New(), "psp_1", 12.50m, "EUR", "goods_returned", Now, [line]);
+
+        refund.Lines.ShouldBe([line]);
+        refund.Succeed("wallet", Now).ShouldBeTrue();
+
+        PaymentRefundedDomainEvent raised = refund.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<PaymentRefundedDomainEvent>();
+        raised.Channel.ShouldBe("wallet");
+        raised.Lines.ShouldBe([line]);
+    }
+
+    [Fact]
+    public void A_void_says_the_channel_its_payment_was_opened_on()
+    {
+        PaymentIntent intent = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "wallet", "psp_1", Now);
+
+        Refund.Voided(intent, Now).DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<PaymentRefundedDomainEvent>()
+            .Channel.ShouldBe("wallet");
     }
 
     [Fact]
@@ -112,12 +142,12 @@ public class RefundTests
     public void A_settled_refund_takes_no_other_outcome()
     {
         Refund succeeded = Accepted(OrderId.New(), RefundId.New());
-        succeeded.Succeed(Now).ShouldBeTrue();
+        succeeded.Succeed("default", Now).ShouldBeTrue();
         Refund failed = Accepted(OrderId.New(), RefundId.New());
         failed.Fail("refused", Now).ShouldBeTrue();
 
         succeeded.Fail("late", Now).ShouldBeFalse();
-        failed.Succeed(Now).ShouldBeFalse();
+        failed.Succeed("default", Now).ShouldBeFalse();
 
         succeeded.Status.ShouldBe(RefundStatus.Succeeded);
         failed.Status.ShouldBe(RefundStatus.Failed);
@@ -154,7 +184,7 @@ public class RefundTests
 
         Refund accepted = Accepted(order, RefundId.New(), 10m);
         Refund succeeded = Accepted(order, RefundId.New(), 5m);
-        succeeded.Succeed(Now).ShouldBeTrue();
+        succeeded.Succeed("default", Now).ShouldBeTrue();
         Refund failed = Accepted(order, RefundId.New(), 20m);
         failed.Fail("refused", Now).ShouldBeTrue();
 

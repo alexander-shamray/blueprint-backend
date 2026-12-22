@@ -132,7 +132,7 @@ public class RecordLateReturnHandlerTests
         row.Reason.ShouldBe(DeclineReasons.OrderCancelled);
         row.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(intent.Id, row.Id, Reference, 42.10m, "EUR", Now));
+            .ShouldBe(new PaymentRefundedDomainEvent(intent.Id, row.Id, "default", Reference, 42.10m, "EUR", Now));
     }
 
     [Fact]

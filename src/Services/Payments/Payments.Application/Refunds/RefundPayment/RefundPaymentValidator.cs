@@ -18,6 +18,10 @@ public sealed class RefundPaymentValidator : AbstractValidator<RefundPaymentComm
             .Must((command, amount) => RefundPaymentRules.IsAmount(amount, command.Currency))
             .When(c => RefundPaymentRules.IsCurrency(c.Currency))
             .WithMessage("An amount is above nothing and whole in its currency's minor units.");
+        RuleFor(c => c.Lines)
+            .Must((command, lines) => RefundPaymentRules.AreLines(lines, command.Amount, command.Currency))
+            .When(c => RefundPaymentRules.IsCurrency(c.Currency))
+            .WithMessage("Lines are an order's, each once with a quantity, and come to no more than the refund.");
         RuleFor(c => c.Reason)
             .Must(RefundPaymentRules.IsReason)
             .WithMessage("A reason is a short printable code.");

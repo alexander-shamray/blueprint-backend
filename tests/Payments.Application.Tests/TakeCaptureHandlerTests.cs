@@ -68,7 +68,7 @@ public class TakeCaptureHandlerTests
         intent.CapturedAmount.ShouldBe(42.10m);
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCapturedDomainEvent(_order, "psp_1", 42.10m, "EUR", Now));
+            .ShouldBe(new PaymentCapturedDomainEvent(_order, "default", "psp_1", 42.10m, "EUR", Now));
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class TakeCaptureHandlerTests
         intent.CapturedAmount.ShouldBe(40m);
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCapturedDomainEvent(_order, "psp_1", 40m, "EUR", Now));
+            .ShouldBe(new PaymentCapturedDomainEvent(_order, "default", "psp_1", 40m, "EUR", Now));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class TakeCaptureHandlerTests
         Refund refund = _refunds.Added.ShouldHaveSingleItem();
         refund.Status.ShouldBe(RefundStatus.Succeeded);
         refund.DomainEvents.ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(_order, refund.Id, "psp_1", 2.50m, "EUR", Now));
+            .ShouldBe(new PaymentRefundedDomainEvent(_order, refund.Id, "default", "psp_1", 2.50m, "EUR", Now));
         Refund.Refundable(intent, _refunds.Added).ShouldBe(39.60m, "what the capture keeps is the amended total");
     }
 

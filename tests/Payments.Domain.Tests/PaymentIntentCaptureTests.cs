@@ -15,7 +15,7 @@ public class PaymentIntentCaptureTests
 
     private static PaymentIntent Authorised(OrderId? order = null)
     {
-        PaymentIntent intent = PaymentIntent.Authorised(order ?? OrderId.New(), 42.10m, "EUR", "default", "psp_1", Now);
+        PaymentIntent intent = PaymentIntent.Authorised(order ?? OrderId.New(), 42.10m, "EUR", "wallet", "psp_1", Now);
         intent.ClearDomainEvents();
         return intent;
     }
@@ -34,7 +34,7 @@ public class PaymentIntentCaptureTests
         intent.NextCheckAt.ShouldBeNull();
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCapturedDomainEvent(order, "psp_1", 42.10m, "EUR", Later));
+            .ShouldBe(new PaymentCapturedDomainEvent(order, "wallet", "psp_1", 42.10m, "EUR", Later));
     }
 
     [Fact]
