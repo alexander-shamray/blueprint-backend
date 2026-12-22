@@ -62,6 +62,11 @@ see, on top of what
 [ADR-234](ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)
 says of a payment opened under the old name.
 
+**Amended by
+[ADR-363](ADR-363-a-receipt-goes-to-the-fiscal-channel-its-payment-channel-maps-to-and-a-refund-states-the-lines-it-names-2495.md)**:
+Receipts reads both members, and refuses the receipt of a refund of less than
+the sale that names a line its order was not packed with.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
