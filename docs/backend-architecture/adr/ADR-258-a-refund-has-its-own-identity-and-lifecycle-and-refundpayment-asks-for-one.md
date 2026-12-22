@@ -163,6 +163,11 @@ a provider's answer to a refund has a fourth case, a refund a person makes. It
 is recorded as `Accepted` and its payment owes no check, so its notification
 alone settles it.
 
+**Amended by
+[ADR-361](ADR-361-a-capture-and-a-refund-name-their-channel-and-a-refund-may-name-its-orders-lines-2495.md)**:
+a refund may name the order lines it is for, the same id with other lines is
+refused, and `PaymentRefunded` names the payment's channel.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
