@@ -17,6 +17,7 @@ on:
       - Compose
       - Compose images
       - Deploy
+      - ERP simulator
       - Game day
       - Helm
       - Object store

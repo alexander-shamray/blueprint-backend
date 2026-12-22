@@ -14,6 +14,18 @@ on:
       - '.editorconfig'
       - '.dockerignore'
       - '.github/workflows/erp-simulator.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/erp-simulator/**'
+      - 'deploy/compose/erp-simulator/Dockerfile'
+      - 'deploy/compose/docker-compose.external-erp.yml'
+      - 'global.json'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - '.editorconfig'
+      - '.dockerignore'
+      - '.github/workflows/erp-simulator.yml'
 
 permissions:
   contents: read
