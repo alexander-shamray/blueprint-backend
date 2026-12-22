@@ -547,8 +547,9 @@ groups:
           summary: "A fiscal receipt was {{ $labels.outcome }} on {{ $labels.service_name }}"
           description: >-
             An order is packed and paid for, or its money has gone back, and
-            the receipt the law asks for does not exist. The fiscal channel
-            refused it, or answered nothing for as long as this service asks.
+            the receipt the law asks for does not exist. The fiscal channel or
+            this service refused it, or the channel answered nothing for as long
+            as this service asks.
             Nothing asks again, and a jurisdiction may count a time limit from
             the payment. One order is one odd product; many at once is the
             channel, its key or the seller's own details.

@@ -15,7 +15,7 @@ exist.** Receipts asked its fiscal channel for one, and it ended without
 
 | `outcome` | What happened |
 |---|---|
-| `refused` | The channel answered that it will not issue this receipt, with a reason |
+| `refused` | The channel answered that it will not issue this receipt, with a reason, or Receipts could not put it to one |
 | `abandoned` | Every try failed until `Fiscal:GiveUpAge` had passed since the first |
 
 **Nothing asks again.** A jurisdiction may give a time limit, counted from the
@@ -39,6 +39,7 @@ SELECT
     r.Kind,
     r.State,
     r.RefusalReason,
+    r.FiscalChannel,
     r.Amount,
     r.Currency,
     r.EndedAt
@@ -53,6 +54,13 @@ ORDER BY r.EndedAt DESC;
 - **Every receipt `Refused` for one reason since some hour**: the seller's own
   details, or a change at the operator. Compare `Fiscal:SellerTaxId` and
   `Fiscal:SellerName` with what the operator has registered.
+- **`payments-on-two-fiscal-channels` or `refund-line-not-packed`**: Receipts'
+  own reasons, and no channel was asked
+  ([ADR-363](../backend-architecture/adr/ADR-363-a-receipt-goes-to-the-fiscal-channel-its-payment-channel-maps-to-and-a-refund-states-the-lines-it-names-2495.md)).
+  Many of the first since a change of `Fiscal:ByPaymentChannel` is that map.
+- **Many `Abandoned` with one `FiscalChannel`**: a deployment may have several.
+  A name that is no longer under `Fiscal:Channels` is asked by nobody, and
+  Receipts' log says so. Put it back.
 - **Many `Abandoned`**: the channel was down, or refused the key, for the whole
   age. `receipt-overdue.md` was the earlier warning of it, and
   [its page](receipt-overdue.md) tells the causes apart. Mend that first, or a

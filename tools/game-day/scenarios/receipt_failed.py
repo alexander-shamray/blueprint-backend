@@ -45,6 +45,7 @@ SELECT
     r.Kind,
     r.State,
     r.RefusalReason,
+    r.FiscalChannel,
     r.Amount,
     r.Currency,
     r.EndedAt

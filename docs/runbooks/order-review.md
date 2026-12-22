@@ -1129,6 +1129,7 @@ receipt of the order that has failed.
        FirstAskedAt,
        EndedAt,
        RefusalReason,
+       FiscalChannel,
        FiscalReference
    FROM receipts.Receipts
    WHERE OrderId = @OrderId
@@ -1142,6 +1143,15 @@ receipt of the order that has failed.
    has no code for, the seller's tax number, or a kind of receipt it cannot
    issue. Put the cause right there or in the deployment's `Fiscal` keys. What
    the receipt states cannot be changed: it is the order as it was packed.
+   Two reasons are Receipts' own, and no channel was asked
+   ([ADR-363](../backend-architecture/adr/ADR-363-a-receipt-goes-to-the-fiscal-channel-its-payment-channel-maps-to-and-a-refund-states-the-lines-it-names-2495.md)):
+   - `payments-on-two-fiscal-channels`: the order was paid on payment channels
+     that `Fiscal:ByPaymentChannel` sends to different fiscal channels. Agree
+     with whoever answers for the receipts which one issues it, write that name
+     in this row's `FiscalChannel`, and go to step 4.
+   - `refund-line-not-packed`: the refund named a line, or more of one, than the
+     order was packed with. Go to step 5, or, where a receipt by amount will do,
+     delete the refund's rows in `receipts.OrderRefundLines` and go to step 4.
 3. **`Abandoned`.** No try was answered from `FirstAskedAt` until `EndedAt`.
    Receipts' log has each failure under the receipt's id, as *was not issued
    yet*, with the status or the timeout. Confirm that the channel answers now.
@@ -1165,8 +1175,9 @@ receipt of the order that has failed.
    ```
 
    The key is the receipt's id, as before, so a receipt that was issued after
-   all is answered with the same one and not issued twice. Read step 1 again
-   after a minute.
+   all is answered with the same one and not issued twice. For the same reason
+   it goes to the `FiscalChannel` in its row: never give an `Abandoned` one that
+   has a name there to another. Read step 1 again after a minute.
 5. **Where the channel can never issue it**, such as a refund by amount at an
    operator that takes lines alone, have the receipt issued at the operator
    by hand, and record it, so that a refund's receipt that waits for a sale's
@@ -1177,6 +1188,7 @@ receipt of the order that has failed.
    SET
        State = N'Issued',
        FiscalReference = @FiscalReference,
+       FiscalChannel = COALESCE(FiscalChannel, @FiscalChannel),
        IssuedAt = @IssuedAt,
        EndedAt = SYSDATETIMEOFFSET(),
        RefusalReason = NULL
@@ -1184,9 +1196,11 @@ receipt of the order that has failed.
        AND State IN (N'Refused', N'Abandoned');
    ```
 
-   `@FiscalReference` is the operator's own. This publishes no `ReceiptIssued`.
-   Read step 1 again after a minute: a refund's that was waiting has been asked
-   for, and is worked from here if the channel refuses it.
+   `@FiscalReference` is the operator's own, and `@FiscalChannel` the configured
+   name of the channel in front of it, where its refunds go. This publishes no
+   `ReceiptIssued`. Read step 1 again after a minute: a refund's that was
+   waiting has been asked for, and is worked from here if the channel refuses
+   it.
 
 **Many of these at once is the channel**, or its key, or a tax category that
 the catalogue gained and the connector did not, and

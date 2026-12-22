@@ -29,8 +29,9 @@ is designed and not running, or is off until a deployment turns it on, says so.
 - **Shipping**, **Notifications** (mail, push and SMS) and **Privacy**
   (erasure across every holder): `src/Services/`, §3.2.
 - **Receipts**: a fiscal receipt for each sale and each refund, issued through a
-  fiscal channel behind a neutral protocol, with a person told of one that
-  cannot be, or is late. A customer cannot read theirs yet
+  fiscal channel behind a neutral protocol, chosen by how it was paid, with a
+  person told of one that cannot be, or is late. A customer cannot read theirs
+  yet
   (`src/Services/Receipts`,
   [ADR-354](backend-architecture/adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md),
   [ADR-357](backend-architecture/adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
