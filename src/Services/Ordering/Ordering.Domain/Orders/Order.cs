@@ -558,6 +558,10 @@ public sealed class Order : AggregateRoot<OrderId>
             throw new DomainException("An amendment that leaves every line at zero is a cancellation.");
         if (held.Distinct().Count() != held.Length)
             throw new DomainException("A product is on one line with a quantity at a time.");
+        // Inventory moves only what holds nothing, so one amendment would leave the product held at the old place.
+        if (_lines.Any(from => from.Quantity > 0 && next[from.Id] == 0 && _lines.Any(to =>
+            to.ProductId == from.ProductId && next[to.Id] > 0 && to.Location != from.Location)))
+            throw new DomainException("A product changes location once an earlier amendment took it off the order.");
 
         OrderBreakdown breakdown = OrderBreakdown.Of(
             _currency,
