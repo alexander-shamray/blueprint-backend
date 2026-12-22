@@ -4,10 +4,10 @@
 that answers what its customer buys regularly, the profile of
 [ADR-353](ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md).
 It calls Ordering, which serves `regular_purchases.proto` on the gRPC port it
-already has, through `RegularPurchasesHop`, whose budget is `PricingHop`'s value
-for value. The request names nobody. Ordering answers for the subject of the
-token, under the permission its HTTP read of the same profile asks for, and
-dispatches the same query.
+already has, through `RegularPurchasesHop`, on the budget of the stock hop. The
+request names nobody. Ordering answers for the subject of the token, under the
+permission its HTTP read of the same profile asks for, and dispatches the same
+query.
 
 The token is the customer's own. `TurnCredential` takes the `Authorization`
 header of the request that starts a turn, holds it in the turn's flow of
@@ -59,12 +59,13 @@ and that token could change their cart or place an order. So
 [ADR-351](ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)'s
 sentence that the pod which talks to the model provider holds no credential that
 could write to a cart stops being true during a turn. What keeps the assistant
-from writing is narrower now. No tool writes, the token goes on one client whose
-service has one method, a read, and the release's egress reaches Ordering's
-`grpc` port alone and not its HTTP one. Whoever took over the pod would hold the
-tokens of the turns then running, each worth nothing once §11.3 stops accepting
-it. The token passed through that process already, as the gateway forwarded it,
-so what is new is the time and not the place.
+from writing is narrower now: no tool writes, and the token goes on one client
+whose service has one method, a read. The network adds nothing to that. A host
+answers its HTTP routes on its `grpc` port too, so the edge below admits the pod
+to all of Ordering's, and whoever took over the pod could use the tokens of the
+turns then running, each worth nothing once §11.3 stops accepting it. The token
+passed through that process already, as the gateway forwarded it, so what is new
+is the time and not the place.
 
 `ordering-api` admits `web-bff-assistant` on `grpc` and that release's egress
 names it. The main `web-bff` release takes neither, since the assistant is off

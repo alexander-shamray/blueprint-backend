@@ -3664,7 +3664,7 @@ token unchanged and holds no grant for it ([ADR-117](adr/ADR-117-a-devices-push-
 counts it (§11.5). The assistant's hop to Ordering is of that kind too, under
 the token that started the turn
 ([ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)),
-and `RegularPurchasesHop` sizes it. `PricingHop`, beside the pricing client's
+with the stock hop's budget. `PricingHop`, beside the pricing client's
 registration in `Program.cs`, names the client and Catalog's address once:
 `http`, not `https`, because TLS terminates at the ingress and traffic inside
 the cluster is plain (§10.1); the host is the Service name YARP also routes to
