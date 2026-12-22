@@ -923,6 +923,14 @@ render_policy catalog "$OUT/port-padded.yaml" --set-string 'objectStore.endpoint
 check 'a store address padded before its scheme opens its scheme port' \
     test "$(egress_ports "$OUT/port-padded.yaml" "$(peer_pattern objectStore)")" = 443
 
+# Whether a render takes the variable $2 from a Secret, by placement.
+secret_ref() {
+    awk -v name="$2" '$0 ~ "^ *- name: " name "$" { at = NR }
+         at && NR == at + 1 && /^ *valueFrom:$/ { vf = 1 }
+         vf && NR == at + 2 && /^ *secretKeyRef:$/ { found = 1 }
+         END { exit found ? 0 : 1 }' "$1"
+}
+
 # --------------------------------------------------------------------------
 section 'The fiscal channel, the seller and the receipts window are required (ADR-053, ADR-357)'
 # --------------------------------------------------------------------------
@@ -941,6 +949,46 @@ check 'receipts: no ConfigMap carries Fiscal__ApiKey' outside_configmap "$RECEIP
     $(overlay_for receipts) --set-string fiscal.giveUpAge=02:00:00 >"$OUT/receipts-age.yaml"
 check 'receipts: a stated give-up age is in the ConfigMap' \
     in_configmap "$OUT/receipts-age.yaml" '^ *Fiscal__GiveUpAge: "02:00:00"$'
+
+# ADR-363: a further channel beside the default, on a port of its own, and the two maps.
+check 'receipts: no further channel and no map renders no key' \
+    outside_configmap "$RECEIPTS" 'Fiscal__\(Channels\|ByPaymentChannel\|PaymentMeans\)'
+FISCAL_CHANNELS='{"cash-office":{"baseUrl":"https://cash.example.invalid:8443/","apiKeySecretRef":{"name":"cash-fiscal","key":"api-key"}}}'
+"$HELM" template receipts "$CHARTS_DIR/receipts" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    $(overlay_for receipts) --set-json "fiscal.channels=$FISCAL_CHANNELS" \
+    --set-string fiscal.byPaymentChannel.cash=cash-office --set-string fiscal.byPaymentChannel.card=default \
+    --set-string fiscal.paymentMeans.cash=cash >"$OUT/receipts-channels.yaml"
+check 'receipts: a further channel has its address in the ConfigMap' \
+    in_configmap "$OUT/receipts-channels.yaml" '^ *Fiscal__Channels__cash-office__BaseUrl: "https://cash.example.invalid:8443/"$'
+check 'receipts: and its own key from a secretKeyRef' \
+    secret_ref "$OUT/receipts-channels.yaml" Fiscal__Channels__cash-office__ApiKey
+check 'receipts: the default keeps its key' secret_ref "$OUT/receipts-channels.yaml" Fiscal__ApiKey
+check 'receipts: a payment channel is mapped to the further one' \
+    in_configmap "$OUT/receipts-channels.yaml" '^ *Fiscal__ByPaymentChannel__cash: "cash-office"$'
+check 'receipts: and one to the default by name' \
+    in_configmap "$OUT/receipts-channels.yaml" '^ *Fiscal__ByPaymentChannel__card: "default"$'
+check 'receipts: a means code is in the ConfigMap' \
+    in_configmap "$OUT/receipts-channels.yaml" '^ *Fiscal__PaymentMeans__cash: "cash"$'
+render_policy receipts "$OUT/receipts-channels-policy.yaml" --set-json "fiscal.channels=$FISCAL_CHANNELS"
+check 'receipts: the fence opens the port of every fiscal channel' \
+    test "$(egress_ports "$OUT/receipts-channels-policy.yaml" "$(peer_pattern fiscal)")" = '443 8443'
+refuses_chart receipts 'a further fiscal channel with no address fails the render' \
+    'fiscal.channels.cash.baseUrl is required' \
+    --set-json 'fiscal.channels={"cash":{"apiKeySecretRef":{"name":"s","key":"k"}}}'
+refuses_chart receipts 'a further fiscal channel with no key reference fails the render' \
+    'fiscal.channels.cash.apiKeySecretRef.name is required' \
+    --set-json 'fiscal.channels={"cash":{"baseUrl":"https://cash.example.invalid/"}}'
+refuses_chart receipts 'a further fiscal channel called default fails the render' 'the channel fiscal.baseUrl addresses' \
+    --set-json 'fiscal.channels={"Default":{"baseUrl":"https://cash.example.invalid/","apiKeySecretRef":{"name":"s","key":"k"}}}'
+refuses_chart receipts 'a fiscal channel name holding the configuration separator fails the render' \
+    'fiscal.channels holds the name' \
+    --set-json 'fiscal.channels={"a__b":{"baseUrl":"https://cash.example.invalid/","apiKeySecretRef":{"name":"s","key":"k"}}}'
+refuses_chart receipts 'a payment channel mapped to no fiscal channel fails the render' \
+    'which fiscal.channels does not hold' --set-string fiscal.byPaymentChannel.cash=cash-office
+refuses_chart receipts 'a means that is no code fails the render' 'which is not a code of lower-case' \
+    --set-string 'fiscal.paymentMeans.cash=Cash money'
+refuses_chart receipts 'a map keyed by no payment channel name fails the render' 'which no payment channel this chart' \
+    --set-string fiscal.paymentMeans.a__b=cash
 
 refuses_chart receipts 'a cleared fiscal address fails the render' 'fiscal.baseUrl is required' \
     --set-string fiscal.baseUrl=
@@ -1017,12 +1065,6 @@ check 'payments: no ConfigMap carries Payments__Channels__default__ApiKey' \
 # ADR-241's notification secrets are optional references: a channel that sends
 # no notification states none, and the host then refuses every delivery. Each
 # is asserted by placement as the key above is, and by absence when unstated.
-secret_ref() {
-    awk -v name="$2" '$0 ~ "^ *- name: " name "$" { at = NR }
-         at && NR == at + 1 && /^ *valueFrom:$/ { vf = 1 }
-         vf && NR == at + 2 && /^ *secretKeyRef:$/ { found = 1 }
-         END { exit found ? 0 : 1 }' "$1"
-}
 check 'payments: with no notification secret stated, none is rendered' \
     test "$(count 'NotificationSecret' "$OUT/payments-capability.yaml")" = 0
 "$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" \

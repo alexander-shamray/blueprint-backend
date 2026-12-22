@@ -125,6 +125,14 @@ fiscal:
   apiKeySecretRef:
     name: receipts-fiscal
     key: api-key
+  # ADR-363. `baseUrl` above is the channel `default`; a further one is a name
+  # here with a baseUrl and an apiKeySecretRef of its own.
+  channels: {}
+  # A payment channel's name to a fiscal channel's. One not named here goes to
+  # the default. Left empty until no pod of a version without it is running.
+  byPaymentChannel: {}
+  # A payment channel's name to the code the receipt states its means by.
+  paymentMeans: {}
 
 # ADR-053's window: how long an order's record and its receipts are kept after
 # the last thing that happened to them. No default, since it is a statute's.
@@ -142,7 +150,7 @@ observability:
 extraConfigMaps: []
 
 # ADR-065's fence: denied both ways but for the edges named here. `fiscal` opens
-# the port the address above dials, unless one is stated.
+# the port each fiscal address above dials, unless one is stated.
 networkPolicy:
   ingressFrom: []
   egressTo: []

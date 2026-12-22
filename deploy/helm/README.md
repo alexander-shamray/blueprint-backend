@@ -153,6 +153,9 @@ about one deployment, and ADR-053 says a window is refused rather than guessed.
 Receipts' fiscal channel, the seller its receipts name and how long it keeps
 them are the same case (ADR-357, ADR-053), and the seller's tax id is quoted
 there, since YAML reads bare digits as a number; the chart refuses one.
+A second fiscal channel is a name under `fiscal.channels`, with a `baseUrl` and
+an `apiKeySecretRef` of its own, and `fiscal.byPaymentChannel` says which
+payment channels' sales go to it (ADR-363).
 Notifications' relay, sender and relay user, its push providers' ids once an app
 names their platform, Keycloak's admin base, and its language set, zone and
 windows are the same case: the relay and the push providers are processors the
