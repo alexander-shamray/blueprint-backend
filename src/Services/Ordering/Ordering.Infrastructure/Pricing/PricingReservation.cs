@@ -1,3 +1,4 @@
+using Common.Infrastructure.Tracing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -73,5 +74,7 @@ internal sealed class PricingReservationConfiguration : IEntityTypeConfiguration
             .HasConversion<string>()
             .HasMaxLength(20)
             .IsUnicode(false);
+
+        StagedTraceColumns.Map(builder);
     }
 }

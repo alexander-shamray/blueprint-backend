@@ -1208,10 +1208,11 @@ followed to the request (§10.4).
 
 **A worker that claims its own rows in a later pass is the same hop, and
 takes the same columns.** `StagedTraceColumns` maps them as shadow properties
-on a row whose type is the domain's, and its pass starts on
+on a row whose own type names no trace, and its pass starts on
 `StagedTrace.ClaimSourceName`. A write that asks that worker for a pass
 stamps the row, and the pass runs as the stamping trace's child, so the work
-sits in the trace that asked for it. Which worker stamps which row, in the
+sits in the trace that asked for it. A row whose work is read off another
+table keeps the stamp it was opened with. Which worker stamps which row, in the
 reference domain, is
 [Appendix E.5.6](appendix-e-reference-domain.md#e56-the-workers-that-claim-their-own-rows)'s.
 **A pass that repeats for a row's whole life links rather than parents**:

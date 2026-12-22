@@ -1467,9 +1467,17 @@ step is off
 its `TrackingWorker` links instead of parenting, because
 it repeats for the shipment's whole life, and the despatch a poll stages
 travels in the poll's trace, one link from the order's. Notifications'
-`SendWorker` runs a notice's send as a child of the trace that stamped it at
-intake, and Receipts' `ReceiptIssuer` asks for a receipt as a child of the trace
-it fell due in. All four read `StagedTrace` and map `StagedTraceColumns` in
+`SendWorker` runs a notice's send, and `SmsReceiptWorker` a text's status read,
+as a child of the trace that stamped the notice at intake, its `PushSendWorker`
+runs a push as a child of the one that wrote the delivery, and Receipts'
+`ReceiptIssuer` asks for a receipt as a child of the trace
+it fell due in. Ordering's `ReservationWorker` commits or releases a pricing
+reservation as a child of the placement's trace, which `ReservationLedger`
+stamps when it opens the row: whatever confirms or cancels the order writes no
+row here
+([ADR-352](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)),
+so a cancellation asked for in a trace of its own is not the one the release
+joins. Each reads `StagedTrace` and maps `StagedTraceColumns` in
 `Common.Infrastructure/Tracing`.
 
 Shipping's two passes start on their ticks, `CarrierPacingOptions`'
