@@ -480,6 +480,27 @@ public class OrderAmendmentTests
     }
 
     [Fact]
+    public void A_product_changes_location_in_two_amendments_and_never_in_one()
+    {
+        LocationId near = ALocation();
+        LocationId far = ALocation();
+        Order order = AnOrderFilledFrom(near, far);
+        OrderLine first = Bread(order);
+        order.Amend(Guid.CreateVersion7(), [(first.Id, 0m)], Now);
+        order.Amend(
+            Guid.CreateVersion7(), [], Now, [Wheat(quantity: 1m, product: first.ProductId) with { Location = near }]);
+        OrderLine second = order.Lines[2];
+
+        Should.Throw<DomainException>(
+            () => order.Amend(Guid.CreateVersion7(), [(second.Id, 0m), (first.Id, 1m)], Now),
+            "Inventory would leave it held where the second line is");
+        order.Amend(Guid.CreateVersion7(), [(second.Id, 0m)], Now);
+        order.Amend(Guid.CreateVersion7(), [(first.Id, 1m)], Now);
+
+        first.Quantity.ShouldBe(1m);
+    }
+
+    [Fact]
     public void An_order_whose_lines_say_no_location_takes_an_addition_that_says_none()
     {
         Order order = AConfirmedOrder();
