@@ -42,7 +42,7 @@ public readonly record struct StagedTrace(string? Parent, string? State)
     public Activity? StartClaimed(string name) => Claims.StartActivity(name, ActivityKind.Internal, ToParent());
 
     /// <summary>Starts a claimed row's pass in a trace of its own, linked to the one that wrote the row.</summary>
-    /// <remarks>For a pass that polls with no age to give up at, whose children would stretch it (§9.4).</remarks>
+    /// <remarks>For a pass that repeats for a row's whole life, or with no age to give up at (§9.4).</remarks>
     public Activity? StartLinked(string name)
     {
         ActivityContext writer = ToParent();
