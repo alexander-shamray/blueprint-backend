@@ -47,6 +47,13 @@ it before anything else.
   ([E.4.6](../backend-architecture/appendix-e-reference-domain.md#e46-the-price-projections-rebuild)).
   A *stale* row — a rename Catalog published and this table has not applied —
   returns the previous name, which is the wrong one and looks entirely healthy.
+  `ordering.ProductBarcodes` is the third, written by
+  `ProductBarcodeProjection` from `ProductPublished` and, on
+  `ordering-product-identifiers`, `ProductIdentifiersChanged`. A missing or
+  stale one shows as a scan that finds nothing, or the wrong product, in the
+  packing search, and the same republish fills it. If its rows were lost and
+  those of `ordering.ProductBarcodeStamps` were not, empty the stamps first, or
+  the republish is refused as already applied.
   [§13.7](../backend-architecture/13-observability.md) records that their
   staleness has no direct signal yet, and that gap is real: if prices are stale,
   this alert will not fire and neither will anything else.

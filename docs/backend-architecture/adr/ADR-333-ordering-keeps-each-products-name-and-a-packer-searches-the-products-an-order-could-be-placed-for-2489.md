@@ -60,6 +60,10 @@ the workspace's amendment takes a product the search finds.
 an order line keeps the name it was priced under. The packing read still shows
 today's.
 
+**Amended by
+[ADR-360](ADR-360-the-packers-product-search-matches-a-barcode-whole-from-the-set-ordering-keeps-of-each-product-2523.md)**:
+the search matches a barcode too, whole.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
