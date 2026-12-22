@@ -199,6 +199,19 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     }
 
     [Fact]
+    public async Task A_push_about_no_order_names_its_topic_alone()
+    {
+        await _channel.SendAsync(PushSettings.To(FcmPushProvider.Name, "device-7") with { OrderId = null }, Ct);
+        await _channel.SendAsync(PushSettings.To(ApnsPushProvider.Name, "device-7") with { OrderId = null }, Ct);
+
+        using JsonDocument fcm = JsonDocument.Parse(Requests(FcmPushProvider.Name).ShouldHaveSingleItem().Body!);
+        fcm.RootElement.GetProperty("message").GetProperty("data").EnumerateObject().Select(p => p.Name)
+            .ShouldBe(["topic"]);
+        using JsonDocument apns = JsonDocument.Parse(Requests(ApnsPushProvider.Name).ShouldHaveSingleItem().Body!);
+        apns.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(["topic", "aps"]);
+    }
+
+    [Fact]
     public async Task An_apns_push_names_its_app_its_delivery_and_its_give_up_instant()
     {
         OutboundPush push = PushSettings.To(ApnsPushProvider.Name, "device-3");

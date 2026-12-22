@@ -9,19 +9,21 @@ using MessagingRegistration = Notifications.Infrastructure.Messaging.DependencyI
 
 namespace Notifications.Worker.Tests;
 
-/// <summary>ADR-053 rule 2: every notice renders under the fixture's invented languages and zone.</summary>
+/// <summary>ADR-053 rule 2: every notice of an order renders under the fixture's invented languages and zone.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifetime
 {
     /// <summary>16:00 in Almaty and 00:45 the next morning in the fixture's Chatham.</summary>
     private static readonly DateTimeOffset LateInTheDay = new(2026, 10, 2, 11, 0, 0, TimeSpan.Zero);
 
+    private static int AboutAnOrder => TemplateKeys.Placeholders.Keys.Count(TemplateKeys.NamesOrder);
+
     public async ValueTask InitializeAsync() => await fixture.ResetWithRelayAsync();
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task Every_notice_renders_in_the_invented_languages_in_their_order_and_in_the_invented_zone()
+    public async Task Every_notice_of_an_order_renders_in_the_invented_languages_in_sequence_and_in_the_invented_zone()
     {
         Guid order = Guid.CreateVersion7();
         Guid customer = Guid.CreateVersion7();
@@ -41,7 +43,7 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
 
         TemplateRenderer renderer = fixture.Factory.Services.GetRequiredService<TemplateRenderer>();
         IReadOnlyList<Notification> owed = await fixture.NotificationsAsync(order);
-        owed.Count.ShouldBe(TemplateKeys.Placeholders.Count);
+        owed.Count.ShouldBe(AboutAnOrder);
 
         foreach (Notification notice in owed)
         {
@@ -61,7 +63,7 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Every_notice_sends_under_the_invented_deployment_in_its_languages_and_its_zone()
+    public async Task Every_notice_of_an_order_sends_under_the_invented_deployment_in_its_languages_and_its_zone()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         Guid order = Guid.CreateVersion7();
@@ -87,7 +89,7 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
 
         IReadOnlyList<Notification> rows = await fixture.NotificationsAsync(order);
         rows.Count.ShouldBe(
-            TemplateKeys.Placeholders.Count,
+            AboutAnOrder,
             "the workflow's cancellation sends the decline beside it (ADR-049)");
         rows.ShouldAllBe(n => n.Status == NotificationStatus.Sent && n.Languages == "kk,en");
 

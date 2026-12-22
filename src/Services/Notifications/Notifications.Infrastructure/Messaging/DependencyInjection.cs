@@ -23,6 +23,9 @@ public static class DependencyInjection
     /// <summary>ADR-336's proposals, on an endpoint no earlier release listens on (ADR-283).</summary>
     public const string AmendmentsQueue = "notifications-amendment-events";
 
+    /// <summary>ADR-364's reminders, on an endpoint of its own for the same reason.</summary>
+    public const string RemindersQueue = "notifications-reminder-events";
+
     /// <summary>§11.7's erasure request, on its own endpoint so no other consumer's failure holds it.</summary>
     public const string PrivacyQueue = "notifications-privacy";
 
@@ -57,6 +60,7 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<PaymentRefunded>>();
             x.AddConsumer<IntegrationEventConsumer<ShipmentDispatched>>();
             x.AddConsumer<IntegrationEventConsumer<ShipmentDelivered>>();
+            x.AddConsumer<IntegrationEventConsumer<RegularPurchasesRunningOut>>();
 
             // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
             x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>();
@@ -108,6 +112,18 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentProposed>>(context);
+                    });
+
+                cfg.SwitchedReceiveEndpoint(
+                    context,
+                    RemindersQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(RetryPolicy.Standard);
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<RegularPurchasesRunningOut>>(context);
                     });
 
                 cfg.SwitchedReceiveEndpoint(

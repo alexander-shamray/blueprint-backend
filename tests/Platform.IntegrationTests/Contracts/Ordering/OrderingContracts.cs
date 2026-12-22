@@ -133,6 +133,15 @@ internal sealed class OrderingContracts : ContractContext
             ProposalId = Proposal,
             Outcome = "expired"
         },
+        [typeof(RegularPurchasesRunningOut)] = () => new RegularPurchasesRunningOut
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            ReminderId = Correlation,
+            CustomerId = Customer,
+            ErasedUnder = [Request]
+        },
         [typeof(OrderCancelled)] = () => new OrderCancelled
         {
             MessageId = Message,

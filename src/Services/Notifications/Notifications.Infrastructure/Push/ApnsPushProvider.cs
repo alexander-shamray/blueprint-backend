@@ -135,13 +135,16 @@ internal sealed class ApnsPushProvider : IPushProvider
         }
     }
 
-    // The order and the template key are what the app builds its deep link from; nothing personal rides along.
-    private static JsonObject Payload(OutboundPush push) => new()
+    private static JsonObject Payload(OutboundPush push)
     {
-        ["aps"] = new JsonObject { ["alert"] = new JsonObject { ["title"] = push.Title, ["body"] = push.Body } },
-        ["order"] = push.OrderId.ToString(),
-        ["topic"] = push.TemplateKey
-    };
+        JsonObject payload = PushAttempts.Link(push);
+        payload["aps"] = new JsonObject
+        {
+            ["alert"] = new JsonObject { ["title"] = push.Title, ["body"] = push.Body }
+        };
+
+        return payload;
+    }
 
     private async Task<PushResult> AnswerAsync(
         OutboundPush push,

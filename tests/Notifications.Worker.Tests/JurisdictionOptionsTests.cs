@@ -78,6 +78,7 @@ public sealed class JurisdictionOptionsTests
     [InlineData("Jurisdiction:Required:0", "order-placed/fax", "order-placed/fax")]
     [InlineData("Jurisdiction:Required:0", "order-placed/sms", "no SMS provider is configured")]
     [InlineData("Jurisdiction:Required:0", "order-placed", "Jurisdiction:Required:0")]
+    [InlineData("Jurisdiction:Required:0", "running-out/email", "not a service topic")]
     public void Each_refusal_names_what_to_fix(string key, string? value, string named)
     {
         using ServiceProvider provider = Validating(With(key, value));

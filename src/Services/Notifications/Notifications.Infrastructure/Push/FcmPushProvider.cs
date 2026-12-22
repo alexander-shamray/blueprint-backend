@@ -106,14 +106,13 @@ internal sealed class FcmPushProvider : IPushProvider
         }
     }
 
-    // The order and the template key are what the app builds its deep link from; nothing personal rides along.
     private static JsonObject Message(OutboundPush push) => new()
     {
         ["message"] = new JsonObject
         {
             ["token"] = push.Token,
             ["notification"] = new JsonObject { ["title"] = push.Title, ["body"] = push.Body },
-            ["data"] = new JsonObject { ["order"] = push.OrderId.ToString(), ["topic"] = push.TemplateKey },
+            ["data"] = PushAttempts.Link(push),
             ["android"] = new JsonObject { ["collapse_key"] = push.CollapseKey },
             ["webpush"] = new JsonObject { ["headers"] = new JsonObject { ["Topic"] = push.CollapseKey } }
         }
