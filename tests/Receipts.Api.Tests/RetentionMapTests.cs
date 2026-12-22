@@ -1,6 +1,7 @@
 using System.Reflection;
 using Common.TestSupport;
 using Receipts.Infrastructure.Fiscal;
+using Receipts.Infrastructure.Retention;
 using Shouldly;
 using Xunit;
 
@@ -10,7 +11,12 @@ namespace Receipts.Api.Tests;
 public class RetentionMapTests
 {
     private static readonly Type[] Declared =
-    [.. RetentionMapRule.BuildingBlocks, typeof(FiscalOptions)];
+    [
+        .. RetentionMapRule.BuildingBlocks,
+        typeof(FiscalOptions),
+        typeof(ReceiptsJurisdictionOptions),
+        typeof(ReceiptsRetentionService)
+    ];
 
     private static readonly Assembly Host = typeof(RetentionMapTests).Assembly;
 
@@ -20,7 +26,8 @@ public class RetentionMapTests
     [
         .. RetentionMapRule.BuildingBlocksNotRetention,
         new(typeof(FiscalOptions), nameof(FiscalOptions.GiveUpAge), "how long a receipt is asked for, which stays"),
-        new(typeof(FiscalOptions), nameof(FiscalOptions.OverdueAge), "when a late receipt is reported")
+        new(typeof(FiscalOptions), nameof(FiscalOptions.OverdueAge), "when a late receipt is reported"),
+        new(typeof(ReceiptsRetentionService), nameof(ReceiptsRetentionService.Interval), "the purge's pacing")
     ];
 
     [Fact]

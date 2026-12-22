@@ -569,6 +569,10 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         yield return ("receipts-api", "Fiscal:ApiKey", ReceiptsApiFactory.LocalFiscalKey);
         yield return ("receipts-api", "Fiscal:SellerName", ReceiptsApiFactory.SellerName);
         yield return ("receipts-api", "Fiscal:SellerTaxId", ReceiptsApiFactory.SellerTaxId);
+        yield return (
+            "receipts-api",
+            "Jurisdiction:ReceiptRetention",
+            ReceiptsApiFactory.InventedReceiptRetention);
 
         string[] responders = ["ordering", "payments", "shipping", "notifications", "bff"];
         for (int i = 0; i < responders.Length; i++)

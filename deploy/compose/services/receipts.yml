@@ -67,6 +67,8 @@ services:
       Fiscal__ApiKey: "local-dev-fiscal"
       Fiscal__SellerName: "Example Shop"
       Fiscal__SellerTaxId: "000000000"
+      # A made-up window: a developer's stack is no jurisdiction, and a real one belongs in a values file (ADR-053).
+      Jurisdiction__ReceiptRetention: "1021.00:00:00"
     ports: [ "127.0.0.1:5110:8080" ]
     # §13.5's readiness, asked by the host itself through HealthProbe, because
     # the image has no shell or HTTP client; the timeout outlasts the probe's.

@@ -691,9 +691,9 @@ at a host-run Ordering and needs no `hosts` entry. `AddressSource__BaseUrl` is
 the h2c endpoint Ordering's block above moves off Catalog's, because two host
 processes cannot hold one port.
 
-Receipts refuses to start without its fiscal channel and the seller its
-receipts name (§15.4, ADR-357). The override leaves `receipt-simulator`
-running, whose scripted answers are in
+Receipts refuses to start without its fiscal channel, the seller its receipts
+name and how long it keeps them (§15.4, ADR-053, ADR-357). The override leaves
+`receipt-simulator` running, whose scripted answers are in
 [`receipt-simulator/README.md`](receipt-simulator/README.md), so a host-run
 Receipts points at the port it publishes:
 
@@ -707,6 +707,7 @@ export Fiscal__BaseUrl='http://localhost:5194/'
 export Fiscal__ApiKey='local-dev-fiscal'
 export Fiscal__SellerName='Example Shop'
 export Fiscal__SellerTaxId='000000000'
+export Jurisdiction__ReceiptRetention='1021.00:00:00'
 dotnet run --project src/Services/Receipts/Receipts.Api
 ```
 

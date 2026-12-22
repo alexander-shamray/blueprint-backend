@@ -229,7 +229,8 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
             Connection(Receipts),
             Account("receipts"),
             FiscalChannel.Urls[0] + "/",
-            _gates[Receipts]);
+            _gates[Receipts],
+            Jurisdiction);
         BffHost = new JourneyBffFactory(Connection(Bff), Account("bff"));
 
         // Every host is up, and so every queue bound, before the first order is placed: a publish to an exchange

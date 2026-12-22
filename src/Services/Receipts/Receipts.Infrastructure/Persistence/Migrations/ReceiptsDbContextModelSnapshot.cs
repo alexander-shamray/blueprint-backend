@@ -259,6 +259,11 @@ namespace Receipts.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(19,4)")
                         .HasColumnName("DiscountAmount");
 
+                    b.Property<DateTimeOffset>("LastEventAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
                     b.Property<DateTimeOffset?>("PackedAt")
                         .HasColumnType("datetimeoffset(7)");
 
@@ -291,6 +296,8 @@ namespace Receipts.Infrastructure.Persistence.Migrations
                         .HasColumnName("RowVersion");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LastEventAt");
 
                     b.ToTable("Orders", "receipts");
                 });
