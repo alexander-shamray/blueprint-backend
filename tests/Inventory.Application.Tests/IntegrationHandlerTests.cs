@@ -6,6 +6,7 @@ using Inventory.Application.Reservations.Amend;
 using Inventory.Application.Reservations.Fulfil;
 using Inventory.Application.Reservations.Integration;
 using Inventory.Application.Reservations.ReleaseStock;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
 using Shouldly;
@@ -68,6 +69,8 @@ public class IntegrationHandlerTests
         var order = Guid.CreateVersion7();
         var replaced = Guid.CreateVersion7();
         var kept = Guid.CreateVersion7();
+        var before = Guid.CreateVersion7();
+        var now = Guid.CreateVersion7();
 
         await new OrderAmendedHandler(dispatcher).HandleAsync(
             new OrderAmended
@@ -81,9 +84,9 @@ public class IntegrationHandlerTests
                 Currency = "GBP",
                 Lines =
                 [
-                    new AmendedLine(Guid.CreateVersion7(), replaced, "kg", 1m, 0m, 2m),
+                    new AmendedLine(Guid.CreateVersion7(), replaced, "kg", 1m, 0m, 2m) { LocationId = before },
                     new AmendedLine(Guid.CreateVersion7(), kept, "each", 2m, 1m, 3m),
-                    new AmendedLine(Guid.CreateVersion7(), replaced, "kg", 0.5m, 0.5m, 2m)
+                    new AmendedLine(Guid.CreateVersion7(), replaced, "kg", 0.5m, 0.5m, 2m) { LocationId = now }
                 ]
             },
             CancellationToken.None);
@@ -93,9 +96,12 @@ public class IntegrationHandlerTests
         command.OrderId.ShouldBe(order);
         command.Revision.ShouldBe(3);
         command.Lines.ShouldBe(
-            [new ReservationLine(new ProductId(replaced), 0.5m), new ReservationLine(new ProductId(kept), 1m)],
+            [
+                new ReservationLine(new ProductId(replaced), 0.5m, new LocationId(now)),
+                new ReservationLine(new ProductId(kept), 1m)
+            ],
             ignoreOrder: true,
-            "a product on two lines is held once, at their sum");
+            "a product on two lines is held once, at their sum and where the line with a quantity is");
     }
 
     private sealed class RecordingDispatcher : IDispatcher
