@@ -143,7 +143,14 @@ spec:
     {{- include "commerce.networkPolicyEgress" (list ($np.carrier).to "carrier.to" "carrier.enabled says this host calls the carrier (§3.2)." (($np.carrier).port | default (include "commerce.urlPort" .Values.carrier.baseUrl))) | nindent 4 }}
     {{- end }}
     {{- if (.Values.fiscal).enabled }}
-    {{- include "commerce.networkPolicyEgress" (list ($np.fiscal).to "fiscal.to" "fiscal.enabled says this host asks a fiscal channel (ADR-357)." (($np.fiscal).port | default (include "commerce.urlPort" .Values.fiscal.baseUrl))) | nindent 4 }}
+    {{- /* One rule per distinct port, as for the payment channels above. */}}
+    {{- $fiscalPorts := dict (include "commerce.urlPort" .Values.fiscal.baseUrl) true }}
+    {{- range $c := (include "commerce.fiscalChannels" . | fromJson) }}
+    {{- $_ := set $fiscalPorts (include "commerce.urlPort" $c.baseUrl) true }}
+    {{- end }}
+    {{- range $port := (($np.fiscal).port | default (keys $fiscalPorts | sortAlpha | join ",") | toString | splitList ",") }}
+    {{- include "commerce.networkPolicyEgress" (list ($np.fiscal).to "fiscal.to" "fiscal.enabled says this host asks a fiscal channel (ADR-357)." $port) | nindent 4 }}
+    {{- end }}
     {{- end }}
     {{- /* Only the service that reads the store dials it: the BFF signs a URL locally and the client
     does the PUT, so an egress rule on its pods would be an opening nothing uses (ADR-106). */}}
