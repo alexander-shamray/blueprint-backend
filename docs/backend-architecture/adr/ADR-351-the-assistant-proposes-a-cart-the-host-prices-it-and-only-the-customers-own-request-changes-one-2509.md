@@ -83,6 +83,12 @@ run against Compose meets no proposal
 While a release rolls out, a Catalog older than the BFF answers a search with
 `Unimplemented`, which the model reads as `catalog_unavailable`.
 
+**Amended by
+[ADR-365](ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)**,
+under which the pod does hold the customer's own token while a turn runs, for
+one read of Ordering, and that token could write to their cart. No tool writes,
+so the assistant still changes none.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
