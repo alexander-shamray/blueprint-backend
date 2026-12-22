@@ -72,7 +72,10 @@ public sealed record PaymentReportedAfterCancellation : IIntegrationEvent
 }
 
 /// <summary>A payment's money was taken, from a hold (ADR-257) or on delivery (ADR-271).</summary>
-/// <remarks><see cref="Amount"/> is what was taken, which may be less than what was authorised.</remarks>
+/// <remarks>
+/// <see cref="Amount"/> is what was taken, which may be less than what was authorised. <see cref="Channel"/> is
+/// absent from a message of the version before (ADR-361).
+/// </remarks>
 public sealed record PaymentCaptured : IIntegrationEvent
 {
     public required Guid MessageId { get; init; }
@@ -88,6 +91,9 @@ public sealed record PaymentCaptured : IIntegrationEvent
     public required decimal Amount { get; init; }
 
     public required string Currency { get; init; }
+
+    /// <summary>The name this deployment gives the payment channel the money came by.</summary>
+    public string? Channel { get; init; }
 }
 
 /// <summary>A capture was refused for good; Ordering consumes it and raises a review (ADR-257).</summary>
@@ -147,4 +153,11 @@ public sealed record PaymentRefunded : IIntegrationEvent
     public required string Currency { get; init; }
 
     public Guid? RefundId { get; init; }
+
+    /// <summary>As <see cref="PaymentCaptured.Channel"/>, and absent as that is (ADR-361).</summary>
+    public string? Channel { get; init; }
+
+    /// <summary>The lines its sender said it is for, which Payments held to no order; absent, it is by amount
+    /// (ADR-361).</summary>
+    public IReadOnlyList<RefundedLine>? Lines { get; init; }
 }
