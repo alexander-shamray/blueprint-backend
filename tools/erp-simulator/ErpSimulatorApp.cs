@@ -164,8 +164,11 @@ public sealed class ErpSimulatorApp
     private static IResult Refused(Refusal refusal) =>
         Results.Json(refusal, statusCode: StatusCodes.Status422UnprocessableEntity);
 
-    private static bool IsRead(Line line) =>
-        ErpLocation.IsQuantity(line.Quantity) && line.Batches.All(b => ErpLocation.IsQuantity(b.Quantity));
+    // Nullable, since the serialiser holds a member to its annotation and not a list's element.
+    private static bool IsRead(Line? line) =>
+        line is not null &&
+        ErpLocation.IsQuantity(line.Quantity) &&
+        line.Batches.All(b => b is { } batch && ErpLocation.IsQuantity(batch.Quantity));
 
     private static T? ReadBody<T>(JsonObject body)
         where T : class
