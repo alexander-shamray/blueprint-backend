@@ -1397,8 +1397,9 @@ payment is made between two units of work, with neither a transaction nor the
 order's lock held, and the voids and refunds inside one
 ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)). Catalog's `Money` refuses a
 negative amount, which the BFF's quote does not rely on. The consumer-driven
-contract's two suites are `tests/Web.Bff.Tests` (`UpstreamRetryTests`,
-`ResilienceHierarchyTests`) and Catalog's own, and the stock hop of
+contract's two suites are `tests/Web.Bff.Tests` (`PricingContractTests`,
+`CustomerProposalToolTests`) and Catalog's `PricingContractVerificationTests`,
+and the stock hop of
 [ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md)
 has a pair of its own: `tests/Web.Bff.Tests` (`StockContractTests`,
 `CustomerStockToolTests`, `ResilienceHierarchyTests`) and Inventory's
