@@ -131,6 +131,28 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task A_packer_reads_each_lines_location_and_names_one_for_an_addition()
+    {
+        LocationId near = new(Guid.CreateVersion7());
+        LocationId far = new(Guid.CreateVersion7());
+        Order order = await SeedAsync(
+            substitution: SubstitutionPolicy.Allow,
+            locations: (near, far));
+        Guid wheat = await ProductAsync("Wheat bread", 0.40m, "EUR");
+        await ClaimAsync(order, Alice);
+        PackingOrder shown = await ShowAsync(order, Alice);
+        shown.Lines.Select(l => l.LocationId).ShouldBe([near.Value, far.Value], ignoreOrder: true);
+
+        await RefusedAsync(
+            await AddAsync(order, Alice, new AddedProduct(wheat, 1m)),
+            OrderErrors.AmendmentRefused(""));
+        (await AddAsync(order, Alice, new AddedProduct(wheat, 1m, LocationId: far.Value)))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await ShowAsync(order, Alice)).Lines.Single(l => l.ProductId == wheat).LocationId.ShouldBe(far.Value);
+    }
+
+    [Fact]
     public async Task A_product_the_customer_refused_is_refused_and_changes_nothing()
     {
         Order order = await SeedAsync(substitution: SubstitutionPolicy.Refuse);
@@ -492,7 +514,8 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
         DateTimeOffset? placedAt = null,
         bool confirmed = true,
         Action<Order>? change = null,
-        SubstitutionPolicy substitution = SubstitutionPolicy.Ask)
+        SubstitutionPolicy substitution = SubstitutionPolicy.Ask,
+        (LocationId Apples, LocationId Loaves)? locations = null)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         OrderingDbContext db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
@@ -518,7 +541,15 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
             substitution);
         if (confirmed)
         {
-            order.ConfirmStock(at);
+            order.ConfirmStock(
+                at,
+                locations is (var first, var loaves)
+                    ? new Dictionary<ProductId, LocationId>
+                    {
+                        [order.Lines[0].ProductId] = first,
+                        [order.Lines[1].ProductId] = loaves
+                    }
+                    : null);
             order.ConfirmPayment(PaymentReference.Of("pay-1"), at);
         }
 

@@ -118,7 +118,8 @@ public sealed class AmendOrderHandler(
                     priceList[id].UnitPrice,
                     replaces,
                     priceList[id].Name,
-                    tax.RateFor(priceList[id].TaxCategory));
+                    tax.RateFor(priceList[id].TaxCategory),
+                    a.LocationId is { } location ? new LocationId(location) : null);
             })
         ];
 

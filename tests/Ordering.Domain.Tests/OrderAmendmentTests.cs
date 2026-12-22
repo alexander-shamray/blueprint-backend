@@ -395,6 +395,119 @@ public class OrderAmendmentTests
         order.Total.ShouldBe(Money.Of(7.20m, "EUR"));
     }
 
+    // Apples from one location and bread from another, or both from one, as Inventory answered.
+    private static Order AnOrderFilledFrom(
+        LocationId apples,
+        LocationId bread,
+        SubstitutionPolicy substitution = SubstitutionPolicy.Allow)
+    {
+        Order order = Order.Place(
+            new CustomerId(Guid.CreateVersion7()),
+            Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
+            [
+                new(ProductId.New(), "KGM", 2m, Money.Of(4m, "EUR"), 0m),
+                new(ProductId.New(), UnitsOfMeasure.Piece, 3m, Money.Of(2.50m, "EUR"), 0m)
+            ],
+            "EUR",
+            [],
+            Now,
+            substitution);
+        order.ConfirmStock(
+            Now,
+            new Dictionary<ProductId, LocationId>
+            {
+                [Apples(order).ProductId] = apples,
+                [Bread(order).ProductId] = bread
+            });
+        order.ConfirmPayment(PaymentReference.Of("pay-1"), Now);
+        order.ClearDomainEvents();
+        return order;
+    }
+
+    private static LocationId ALocation() => new(Guid.CreateVersion7());
+
+    [Fact]
+    public void A_replacement_takes_the_location_of_the_line_it_replaces_and_no_other()
+    {
+        LocationId near = ALocation();
+        LocationId far = ALocation();
+        Order order = AnOrderFilledFrom(near, far);
+
+        Should.Throw<DomainException>(() => order.Amend(
+            Guid.CreateVersion7(), [], Now, [Wheat(replaces: Bread(order)) with { Location = near }]));
+        order.Amend(Guid.CreateVersion7(), [], Now, [Wheat(replaces: Bread(order))]);
+
+        order.Lines[2].Location.ShouldBe(far);
+        order.DomainEvents.OfType<OrderAmendedDomainEvent>().ShouldHaveSingleItem()
+            .Lines.Select(l => l.Location).ShouldBe([near, far, far]);
+    }
+
+    [Fact]
+    public void An_addition_takes_the_orders_one_location()
+    {
+        LocationId only = ALocation();
+        Order order = AnOrderFilledFrom(only, only);
+
+        order.Amend(Guid.CreateVersion7(), [(Bread(order).Id, 1m)], Now, [Wheat(quantity: 1m)]);
+
+        order.Lines[2].Location.ShouldBe(only);
+    }
+
+    [Fact]
+    public void An_addition_names_one_of_the_orders_locations_where_it_has_several()
+    {
+        LocationId near = ALocation();
+        LocationId far = ALocation();
+        Order order = AnOrderFilledFrom(near, far);
+
+        Should.Throw<DomainException>(
+            () => order.Amend(Guid.CreateVersion7(), [(Bread(order).Id, 1m)], Now, [Wheat(quantity: 1m)]),
+            "nothing says which of the two it was taken from");
+        Should.Throw<DomainException>(
+            () => order.Amend(
+                Guid.CreateVersion7(),
+                [(Bread(order).Id, 1m)],
+                Now,
+                [Wheat(quantity: 1m) with { Location = ALocation() }]),
+            "nothing of the order is there");
+        order.Amend(
+            Guid.CreateVersion7(),
+            [(Bread(order).Id, 1m)],
+            Now,
+            [Wheat(quantity: 1m) with { Location = far }]);
+
+        order.Lines[2].Location.ShouldBe(far);
+    }
+
+    [Fact]
+    public void An_order_whose_lines_say_no_location_takes_an_addition_that_says_none()
+    {
+        Order order = AConfirmedOrder();
+
+        Should.Throw<DomainException>(() => order.Amend(
+            Guid.CreateVersion7(),
+            [(Bread(order).Id, 1m)],
+            Now,
+            [Wheat(quantity: 1m) with { Location = ALocation() }]));
+        order.Amend(Guid.CreateVersion7(), [(Bread(order).Id, 1m)], Now, [Wheat(quantity: 1m)]);
+
+        order.Lines[2].Location.ShouldBeNull("it was confirmed before a line had a location");
+    }
+
+    [Fact]
+    public void An_accepted_proposal_puts_its_line_where_the_proposal_did()
+    {
+        LocationId near = ALocation();
+        LocationId far = ALocation();
+        Order order = AnOrderFilledFrom(near, far, SubstitutionPolicy.Ask);
+        var proposal = Guid.CreateVersion7();
+
+        order.Propose(proposal, [], Now, TimeSpan.FromMinutes(5), [Wheat(replaces: Bread(order))]);
+        order.AcceptProposal(new ProposalId(proposal), Now);
+
+        order.Lines[2].Location.ShouldBe(far);
+    }
+
     [Fact]
     public void An_amendment_leaving_every_line_at_zero_is_refused_as_a_cancellation()
     {

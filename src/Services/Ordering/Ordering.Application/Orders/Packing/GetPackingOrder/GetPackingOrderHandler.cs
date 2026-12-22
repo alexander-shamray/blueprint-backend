@@ -42,7 +42,8 @@ public sealed class GetPackingOrderHandler(
             UnitPrice       = l.UnitPriceAmount,
             l.DiscountAmount,
             l.TaxAmount,
-            l.ReplacesLineId
+            l.ReplacesLineId,
+            l.LocationId
         FROM ordering.OrderLines l
         LEFT JOIN ordering.ProductUnits u
             ON u.ProductId = l.ProductId
@@ -157,7 +158,8 @@ public sealed class GetPackingOrderHandler(
                     l.OrderedQuantity,
                     l.Quantity,
                     l.UpperBound,
-                    l.ReplacesLineId))
+                    l.ReplacesLineId,
+                    l.LocationId))
             ],
             proposal is null
                 ? null
@@ -234,6 +236,8 @@ public sealed class GetPackingOrderHandler(
         public decimal TaxAmount { get; init; }
 
         public Guid? ReplacesLineId { get; init; }
+
+        public Guid? LocationId { get; init; }
     }
 
     private sealed record ChargeRow

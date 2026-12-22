@@ -107,7 +107,9 @@ public sealed class AmendOrderMapper : ICommandMessageMapper<AmendOrder, AmendOr
             message.AmendmentId,
             [.. message.Lines.Select(l => new AmendedQuantity(l.LineId, l.Quantity))],
             CommandOrigin.System,
-            message.Added?.Select(l => new AddedProduct(l.ProductId, l.Quantity, l.ReplacesLineId)).ToArray());
+            message.Added?
+                .Select(l => new AddedProduct(l.ProductId, l.Quantity, l.ReplacesLineId, l.LocationId))
+                .ToArray());
     }
 }
 

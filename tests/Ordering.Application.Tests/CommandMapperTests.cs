@@ -36,13 +36,16 @@ public class CommandMapperTests
     [Fact]
     public void An_amendments_added_products_cross_with_the_line_each_replaces()
     {
-        AddedLine added = new(Guid.CreateVersion7(), 1.5m, Guid.CreateVersion7());
+        AddedLine added = new(Guid.CreateVersion7(), 1.5m, Guid.CreateVersion7())
+        {
+            LocationId = Guid.CreateVersion7()
+        };
 
         new AmendOrderMapper()
             .Map(new AmendOrder(Order, Guid.NewGuid(), []) { Added = [added] })
             .Added.ShouldNotBeNull()
             .ShouldHaveSingleItem()
-            .ShouldBe(new AddedProduct(added.ProductId, 1.5m, added.ReplacesLineId));
+            .ShouldBe(new AddedProduct(added.ProductId, 1.5m, added.ReplacesLineId, added.LocationId));
         new AmendOrderMapper().Map(new AmendOrder(Order, Guid.NewGuid(), [])).Added.ShouldBeNull();
         Should.Throw<ContractMappingException>(
             () => new AmendOrderMapper().Map(new AmendOrder(Order, Guid.NewGuid(), []) { Added = [null!] }));

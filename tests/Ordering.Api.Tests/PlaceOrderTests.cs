@@ -68,6 +68,25 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
             .ShouldBe("AwaitingStock", "stored by name, never by number (§7.2)");
     }
 
+    [Fact]
+    public async Task A_line_that_names_its_location_keeps_it_and_says_so_on_the_wire()
+    {
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 19.99m, "EUR");
+        var location = Guid.CreateVersion7();
+
+        Guid id = await IdOfAsync(await PlaceAsync(product, location: location));
+
+        (await fixture.ScalarAsync<Guid>(
+                "SELECT Value = LocationId FROM ordering.OrderLines WHERE OrderId = {0}",
+                id))
+            .ShouldBe(location);
+        var row = (await fixture.OutboxAsync())
+            .Single(r => r.MessageType.Contains(nameof(OrderPlaced), StringComparison.Ordinal)
+                && r.Lane == OutboxLane.Broker);
+        row.Payload.ShouldContain(location.ToString());
+    }
+
     [Theory]
     [InlineData(null, "Ask")]
     [InlineData("ask", "Ask")]
@@ -696,12 +715,13 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
         Guid? commandId = null,
         Guid? caller = null,
         AddressDto? address = null,
-        string? substitution = null) =>
+        string? substitution = null,
+        Guid? location = null) =>
         Authenticated(caller).PostAsJsonAsync(
             "/v1/orders",
             new PlaceOrderCommand(
                 commandId ?? Guid.CreateVersion7(),
-                [new PlaceOrderItem(product, quantity)],
+                [new PlaceOrderItem(product, quantity, location)],
                 address ?? new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
                 currency,
                 substitution),

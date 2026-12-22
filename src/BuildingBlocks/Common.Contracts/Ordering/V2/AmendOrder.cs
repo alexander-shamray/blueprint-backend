@@ -14,4 +14,9 @@ public sealed record LineQuantity(Guid LineId, decimal Quantity);
 
 /// <summary>A product to put on the order, in place of the line it names or beside them all (ADR-334).</summary>
 /// <remarks>No price: the order takes the one Ordering holds (ADR-334).</remarks>
-public sealed record AddedLine(Guid ProductId, decimal Quantity, Guid? ReplacesLineId);
+public sealed record AddedLine(Guid ProductId, decimal Quantity, Guid? ReplacesLineId)
+{
+    /// <summary>Which of the order's locations it was taken from; may be absent where the order has one, or where it
+    /// replaces a line (ADR-358).</summary>
+    public Guid? LocationId { get; init; }
+}

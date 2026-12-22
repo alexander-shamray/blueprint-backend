@@ -96,7 +96,8 @@ public sealed class OrderPricer(
                     priced.UnitPrice,
                     priced.QuantityTolerance,
                     priced.Name,
-                    tax.RateFor(priced.TaxCategory));
+                    tax.RateFor(priced.TaxCategory),
+                    i.LocationId is { } location ? new LocationId(location) : null);
             })
         ];
 

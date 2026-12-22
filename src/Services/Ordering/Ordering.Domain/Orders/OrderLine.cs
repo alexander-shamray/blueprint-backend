@@ -63,6 +63,10 @@ public sealed class OrderLine : Entity<OrderLineId>
     /// </summary>
     public OrderLineId? Replaces { get; private set; }
 
+    /// <summary>Where the line is filled from: what the order was placed with until Inventory answers, then where it
+    /// is held (ADR-358).</summary>
+    public LocationId? Location { get; private set; }
+
     public Money LineTotal => UnitPrice * Quantity;
 
     /// <summary>What the line costs at its <see cref="UpperBound"/>: its share of the amount to authorise.</summary>
@@ -78,7 +82,8 @@ public sealed class OrderLine : Entity<OrderLineId>
         decimal quantity,
         Money unitPrice,
         string? productName,
-        TaxRate? tax)
+        TaxRate? tax,
+        LocationId? location)
     {
         Id = id;
         ProductId = productId;
@@ -88,16 +93,33 @@ public sealed class OrderLine : Entity<OrderLineId>
         ProductName = productName;
         _taxCategory = tax?.Category;
         _taxRate = tax?.Rate ?? 0m;
+        Location = location;
     }
 
     /// <summary>Internal: only <see cref="Order"/> creates a line, its quantity guarded by <c>EnsureLine</c>.</summary>
     internal static OrderLine For(OrderItem item) =>
-        new(OrderLineId.New(), item.Product, item.Unit, item.Quantity, item.UnitPrice, item.ProductName, item.Tax);
+        new(
+            OrderLineId.New(),
+            item.Product,
+            item.Unit,
+            item.Quantity,
+            item.UnitPrice,
+            item.ProductName,
+            item.Tax,
+            item.Location);
 
     /// <summary>A line the customer did not order, so it was ordered at zero; what was packed is its bound
     /// (ADR-334).</summary>
     internal static OrderLine Added(ProposedLine line, Money unitPrice) =>
-        new(line.LineId, line.ProductId, line.Unit, line.Quantity, unitPrice, line.ProductName, line.Tax)
+        new(
+            line.LineId,
+            line.ProductId,
+            line.Unit,
+            line.Quantity,
+            unitPrice,
+            line.ProductName,
+            line.Tax,
+            line.Location)
         {
             _orderedQuantity = 0m,
             _upperBound = line.Quantity,
@@ -111,6 +133,9 @@ public sealed class OrderLine : Entity<OrderLineId>
 
         Quantity += by;
     }
+
+    /// <summary>Internal: <see cref="Order.ConfirmStock"/> records what Inventory answered.</summary>
+    internal void HoldAt(LocationId location) => Location = location;
 
     /// <summary>Internal: <see cref="Order.Amend"/> owns the bound, the places and the amount held.</summary>
     internal void Amend(decimal quantity)
