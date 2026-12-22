@@ -537,6 +537,17 @@ jobs:
       - name: The fixture pulled no image
         run: bash .github/pipeline-gate/shard_images.sh check
 
+      # A hang's dump lands here, and the runner is discarded with it.
+      - name: Keep a failed scaffold's results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+          name: failed-scaffold-build
+          path: TestResults/scaffold
+          if-no-files-found: ignore
+          compression-level: 1
+
       # No cleanup step. The scaffold both creates untracked files and edits
       # tracked ones, so undoing it locally takes the commands
       # `tools/new-service/README.md` gives; here the checkout is discarded
@@ -1315,7 +1326,9 @@ jobs:
           context=deploy/keycloak/phone-sign-in
           base=$(grep '^FROM ' "$context/Dockerfile" | tail -n 1)
           image="ashamray-test-keycloak-phone-sign-in:${base##*:}"
-          docker buildx build --progress plain --cache-from "type=registry,ref=$REGISTRY/compose-cache:keycloak" \
+          # A registry that stalls on a base would otherwise hold the step until the job's limit.
+          bash .github/pipeline-gate/image_retry.sh run "Build of $image" timeout --kill-after=10 480 \
+            docker buildx build --progress plain --cache-from "type=registry,ref=$REGISTRY/compose-cache:keycloak" \
             --load --tag "$image" "$context"
           echo "PHONE_SIGN_IN_IMAGE=$image" >> "$GITHUB_ENV"
 
