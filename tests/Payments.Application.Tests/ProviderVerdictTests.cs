@@ -146,7 +146,7 @@ public class ProviderVerdictTests
         intent.CapturedAmount.ShouldBe(taken);
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "psp_1", taken, "EUR", Now));
+            .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "default", "psp_1", taken, "EUR", Now));
     }
 
     [Fact]

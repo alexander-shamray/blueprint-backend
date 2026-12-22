@@ -1,4 +1,5 @@
 using Common.Contracts.Payments.V1;
+using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Payments.Application;
@@ -10,6 +11,8 @@ namespace Payments.Infrastructure.Persistence;
 
 internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
 {
+    private const string RefundKey = "RefundId";
+
     public void Configure(EntityTypeBuilder<Refund> builder)
     {
         builder.ToTable("Refunds", "payments");
@@ -18,7 +21,7 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
         builder.HasKey(r => r.Id);
         builder
             .Property(r => r.Id)
-            .HasColumnName("RefundId")
+            .HasColumnName(RefundKey)
             .HasConversion(id => id.Value, value => new RefundId(value))
             .ValueGeneratedNever();
 
@@ -49,6 +52,20 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
             .HasIndex(r => r.RequestedAt)
             .HasFilter("[Status] = 'Accepted'")
             .HasDatabaseName("IX_Refunds_Accepted");
+
+        // Kept, since an accepted refund publishes them only once it settles (ADR-361).
+        builder.OwnsMany(
+            r => r.Lines,
+            lines =>
+            {
+                lines.ToTable("RefundLines", "payments");
+                lines.WithOwner().HasForeignKey(RefundKey);
+                lines.HasKey(RefundKey, nameof(RefundLine.LineId));
+                lines.Property(l => l.LineId).ValueGeneratedNever();
+                lines.Property(l => l.Quantity).HasQuantityPrecision();
+                lines.Property(l => l.Amount).HasPrecision(PaymentAmounts.Precision, PaymentAmounts.Scale);
+            });
+        builder.Navigation(r => r.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // No rowversion: a refund is no root, and every writer of one holds its order's lock (ADR-258).
         builder.Ignore(r => r.DomainEvents);

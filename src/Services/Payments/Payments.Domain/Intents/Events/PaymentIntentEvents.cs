@@ -29,6 +29,7 @@ public sealed record PaymentDeclinedDomainEvent(
 /// <param name="Amount">What was taken, which may be less than what was held.</param>
 public sealed record PaymentCapturedDomainEvent(
     OrderId OrderId,
+    string Channel,
     string Reference,
     decimal Amount,
     string Currency,

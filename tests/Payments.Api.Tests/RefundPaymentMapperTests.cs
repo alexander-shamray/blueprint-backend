@@ -1,6 +1,8 @@
 using Common.Application;
+using Common.Contracts.Ordering.V1;
 using Common.Contracts.Payments.V1;
 using Payments.Application.Refunds.RefundPayment;
+using Payments.Domain.Refunds;
 using Payments.Infrastructure.Messaging;
 using Shouldly;
 using Xunit;
@@ -59,6 +61,52 @@ public sealed class RefundPaymentMapperTests
         new RefundPaymentMapper()
             .Map(new RefundPayment(Order, Refund, amount, currency, "goods_returned"))
             .ShouldBe(new RefundPaymentCommand(Order, Refund, amount, currency, "goods_returned"));
+    }
+
+    public static TheoryData<string, RefundedLine?[]> LinesNoRefundHas => new()
+    {
+        { "a null line", [null] },
+        { "no line id", [new RefundedLine(Guid.Empty, 1m, 1m)] },
+        { "no quantity", [new RefundedLine(Order, 0m, 1m)] },
+        { "a quantity finer than the column", [new RefundedLine(Order, 0.0001m, 1m)] },
+        { "a quantity past the column", [new RefundedLine(Order, 1e15m, 1m)] },
+        { "an amount below nothing", [new RefundedLine(Order, 1m, -0.01m)] },
+        { "an amount finer than the currency", [new RefundedLine(Order, 1m, 0.001m)] },
+        { "a line named twice", [new RefundedLine(Order, 1m, 1m), new RefundedLine(Order, 2m, 1m)] },
+        { "more than the refund", [new RefundedLine(Order, 1m, 6m), new RefundedLine(Refund, 1m, 4.01m)] },
+        {
+            "more lines than an order has",
+            [.. Enumerable.Range(0, OrderLimits.MaxLines + 1).Select(_ => new RefundedLine(Guid.NewGuid(), 1m, 0m))]
+        }
+    };
+
+    [Theory]
+    [MemberData(nameof(LinesNoRefundHas), DisableDiscoveryEnumeration = true)]
+    public void Lines_no_refund_could_have_are_refused_on_both_wires(string why, RefundedLine?[] lines)
+    {
+        Should.Throw<ContractMappingException>(
+            () => new RefundPaymentMapper().Map(new RefundPayment(Order, Refund, 10m, "EUR", "x") { Lines = lines! }),
+            why);
+
+        RefundLine[] asked = [.. lines.Select(l => l is null ? null! : new RefundLine(l.LineId, l.Quantity, l.Amount))];
+        new RefundPaymentValidator()
+            .Validate(new RefundPaymentCommand(Order, Refund, 10m, "EUR", "x", asked))
+            .IsValid.ShouldBeFalse(why);
+    }
+
+    [Fact]
+    public void Lines_that_come_to_no_more_than_the_refund_are_passed_on_as_named()
+    {
+        // Less than the refund, since a charge may go back beside the goods; and a line may be given away.
+        RefundPayment message = new(Order, Refund, 10m, "EUR", "goods_returned")
+        {
+            Lines = [new RefundedLine(Order, 1.25m, 9m), new RefundedLine(Refund, 1m, 0m)]
+        };
+
+        RefundPaymentCommand command = new RefundPaymentMapper().Map(message);
+
+        command.Lines.ShouldBe([new RefundLine(Order, 1.25m, 9m), new RefundLine(Refund, 1m, 0m)]);
+        new RefundPaymentValidator().Validate(command).IsValid.ShouldBeTrue();
     }
 
     [Fact]

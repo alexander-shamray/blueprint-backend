@@ -63,7 +63,7 @@ public class RefundVerdictTests
         refund.SettledAt.ShouldBe(Now);
         refund.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(_order, refund.Id, "psp_1", 10m, "EUR", Now));
+            .ShouldBe(new PaymentRefundedDomainEvent(_order, refund.Id, "default", "psp_1", 10m, "EUR", Now));
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
         intent.NextCheckAt.ShouldBeNull();
         intent.DomainEvents.ShouldBeEmpty();

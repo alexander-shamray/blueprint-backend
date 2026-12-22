@@ -134,7 +134,7 @@ public class RecordOrderAmendedHandlerTests
         row.Status.ShouldBe(RefundStatus.Succeeded);
         row.Reason.ShouldBe(DeclineReasons.OrderAmended);
         row.DomainEvents.ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(_order, row.Id, "psp_1", 2.50m, "EUR", Now));
+            .ShouldBe(new PaymentRefundedDomainEvent(_order, row.Id, "default", "psp_1", 2.50m, "EUR", Now));
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
     }
 

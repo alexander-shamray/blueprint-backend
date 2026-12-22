@@ -13,6 +13,7 @@ namespace Payments.Domain.Refunds;
 public sealed class Refund : Entity<RefundId>, IHasDomainEvents
 {
     private readonly List<IDomainEvent> _domainEvents = [];
+    private readonly List<RefundLine> _lines = [];
 
     public IReadOnlyList<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
 
@@ -36,6 +37,9 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
     public DateTimeOffset? SettledAt { get; private set; }
 
     public string? FailureReason { get; private set; }
+
+    /// <summary>The order's lines it is for, as its sender named them; empty where it is by amount (ADR-361).</summary>
+    public IReadOnlyList<RefundLine> Lines => _lines.AsReadOnly();
 
     private Refund() { }
 
@@ -63,6 +67,7 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
             new PaymentRefundedDomainEvent(
                 refund.Order,
                 refund.Id,
+                authorised.Channel,
                 refund.Reference,
                 refund.Amount,
                 refund.Currency,
@@ -79,7 +84,8 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
         decimal amount,
         string currency,
         string reason,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        IReadOnlyList<RefundLine>? lines = null)
     {
         if (string.IsNullOrWhiteSpace(reference))
             throw new DomainException("A refund names the provider's payment.");
@@ -91,7 +97,7 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
         if (string.IsNullOrWhiteSpace(reason))
             throw new DomainException("A refund needs a reason.");
 
-        return new Refund
+        Refund refund = new()
         {
             Id = id,
             Order = order,
@@ -103,17 +109,29 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
             Reason = reason,
             RequestedAt = now
         };
+        refund._lines.AddRange(lines ?? []);
+        return refund;
     }
 
     /// <summary>The money went back; said once, whoever reports it, with this refund's id and amount.</summary>
-    public bool Succeed(DateTimeOffset now)
+    /// <param name="channel">Its payment's, which the intent keeps and this row does not.</param>
+    public bool Succeed(string channel, DateTimeOffset now)
     {
         if (Status != RefundStatus.Accepted)
             return false;
 
         Status = RefundStatus.Succeeded;
         SettledAt = now;
-        Raise(new PaymentRefundedDomainEvent(Order, Id, Reference, Amount, Currency, now));
+        Raise(
+            new PaymentRefundedDomainEvent(
+                Order,
+                Id,
+                channel,
+                Reference,
+                Amount,
+                Currency,
+                now,
+                _lines.Count == 0 ? null : [.. _lines]));
         return true;
     }
 

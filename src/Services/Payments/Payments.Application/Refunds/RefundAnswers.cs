@@ -14,7 +14,7 @@ public static class RefundAnswers
         switch (answer)
         {
             case RefundResult.Succeeded:
-                refund.Succeed(now);
+                refund.Succeed(intent.Channel, now);
                 break;
 
             case RefundResult.Declined declined:

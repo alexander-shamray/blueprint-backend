@@ -1,10 +1,11 @@
 using System.Data;
 using Common.Application;
 using Dapper;
+using Payments.Domain.Refunds;
 
 namespace Payments.Application.Admin.GetPayment;
 
-/// <summary>§6.5's read side over the three write tables: what Payments holds for one order.</summary>
+/// <summary>§6.5's read side over the write tables: what Payments holds for one order.</summary>
 /// <remarks>
 /// Every writer locks or stamps the record first, through <see cref="Orders.IPaymentOrderStore"/>, so
 /// <c>PaymentOrders</c> leads the join and a missing record is the only <c>null</c>. ADR-258: refunds are several.
@@ -52,6 +53,17 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
         FROM payments.Refunds r
         WHERE r.OrderId = @OrderId
         ORDER BY r.VoidedAt, r.RefundId;
+
+        SELECT
+            RefundId = l.RefundId,
+            LineId   = l.LineId,
+            Quantity = l.Quantity,
+            Amount   = l.Amount
+        FROM payments.RefundLines l
+        INNER JOIN payments.Refunds r
+            ON r.RefundId = l.RefundId
+        WHERE r.OrderId = @OrderId
+        ORDER BY l.RefundId, l.LineId;
         """;
 
     public async Task<PaymentView?> HandleAsync(GetPaymentQuery query, CancellationToken ct)
@@ -66,9 +78,19 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
         if (row is null)
             return null;
 
-        // char(3) pads a shorter code, here as on the intent.
         IEnumerable<RefundView> held = await batch.ReadAsync<RefundView>();
-        RefundView[] refunds = [.. held.Select(r => r with { Currency = r.Currency.Trim() })];
+        ILookup<Guid, RefundLine> lines = (await batch.ReadAsync<LineRow>())
+            .ToLookup(l => l.RefundId, l => new RefundLine(l.LineId, l.Quantity, l.Amount));
+
+        // char(3) pads a shorter code, here as on the intent.
+        RefundView[] refunds =
+        [
+            .. held.Select(r => r with
+            {
+                Currency = r.Currency.Trim(),
+                Lines = lines.Contains(r.RefundId) ? [.. lines[r.RefundId]] : null
+            })
+        ];
 
         // Status is NOT NULL in its table, so a null here is an absent row.
         IntentView? intent = row.Status is null
@@ -92,6 +114,8 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
 
         return new PaymentView(row.OrderId, new OrderView(row.PlacedAt, row.CancelledAt), intent, refunds);
     }
+
+    private sealed record LineRow(Guid RefundId, Guid LineId, decimal Quantity, decimal Amount);
 
     /// <summary>The join's flat shape, nullable because the join is outer.</summary>
     private sealed record Row(

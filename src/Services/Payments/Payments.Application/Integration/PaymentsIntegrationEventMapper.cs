@@ -78,7 +78,8 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         OrderId = e.OrderId.Value,
         Reference = e.Reference,
         Amount = PaymentAmounts.AtExponent(e.Amount, e.Currency),
-        Currency = e.Currency
+        Currency = e.Currency,
+        Channel = e.Channel
     };
 
     private static PaymentCaptureFailed ToContract(PaymentCaptureFailedDomainEvent e) => new()
@@ -108,7 +109,17 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         Reference = e.Reference,
         Amount = PaymentAmounts.AtExponent(e.Amount, e.Currency),
         Currency = e.Currency,
-        RefundId = e.RefundId.Value
+        RefundId = e.RefundId.Value,
+        Channel = e.Channel,
+        Lines = e.Lines is null
+            ? null
+            :
+            [
+                .. e.Lines.Select(l => new RefundedLine(
+                    l.LineId,
+                    l.Quantity,
+                    PaymentAmounts.AtExponent(l.Amount, e.Currency)))
+            ]
     };
 
     private static PaymentRefundFailed ToContract(PaymentRefundFailedDomainEvent e) => new()
