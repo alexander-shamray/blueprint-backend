@@ -1,6 +1,7 @@
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Receipts.V1;
 using Common.Contracts.Privacy.V1;
 using Common.Contracts.Shipping.V1;
 using Common.Infrastructure.Messaging;
@@ -128,6 +129,7 @@ public class MessagingRegistrationTests
             typeof(IntegrationEventConsumer<ShipmentDispatched>),
             typeof(IntegrationEventConsumer<ShipmentDelivered>),
             typeof(IntegrationEventConsumer<RegularPurchasesRunningOut>),
+            typeof(IntegrationEventConsumer<ReceiptIssued>),
 
             // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
             typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),

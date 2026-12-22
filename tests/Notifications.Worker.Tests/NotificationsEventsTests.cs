@@ -75,6 +75,11 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
         const string reminder = "Common.Contracts.Ordering.V2:RegularPurchasesRunningOut";
         (await fixture.BindingsAsync(MessagingRegistration.RemindersQueue)).ShouldContain(reminder);
         bound.ShouldNotContain(reminder);
+
+        // And the receipt's (ADR-366).
+        const string receipt = "Common.Contracts.Receipts.V1:ReceiptIssued";
+        (await fixture.BindingsAsync(MessagingRegistration.ReceiptsQueue)).ShouldContain(receipt);
+        bound.ShouldNotContain(receipt);
     }
 
     [Fact]
@@ -103,6 +108,7 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
         await fixture.DeliverAsync(OrderEvents.Refunded(order, At));
         await fixture.DeliverAsync(OrderEvents.Dispatched(order, At));
         await fixture.DeliverAsync(OrderEvents.Delivered(order, At));
+        await fixture.DeliverAsync(OrderEvents.ReceiptIssued(order, At), MessagingRegistration.ReceiptsQueue);
 
         IReadOnlyList<Notification> owed = await fixture.NotificationsAsync(order);
 

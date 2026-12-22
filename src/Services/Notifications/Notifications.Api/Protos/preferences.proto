@@ -38,8 +38,8 @@ message Preference {
   }
 
   // By template key, one of the order events: order-placed, order-confirmed, order-amendment-proposed,
-  // order-packed, order-cancelled, payment-declined, payment-refunded, shipment-dispatched or shipment-delivered;
-  // or running-out, a reminder the subject opts in to.
+  // order-packed, order-cancelled, payment-declined, payment-refunded, shipment-dispatched, shipment-delivered or
+  // receipt-issued; or running-out, a reminder the subject opts in to.
   string topic = 1;
   // email, push or sms.
   string channel = 2;

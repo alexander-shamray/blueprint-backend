@@ -37,7 +37,8 @@ public static class ConsentVocabulary
         TemplateKeys.PaymentDeclined,
         TemplateKeys.PaymentRefunded,
         TemplateKeys.ShipmentDispatched,
-        TemplateKeys.ShipmentDelivered
+        TemplateKeys.ShipmentDelivered,
+        TemplateKeys.ReceiptIssued
     ];
 
     /// <summary>The reminders a customer asks for, off until they do (ADR-364).</summary>

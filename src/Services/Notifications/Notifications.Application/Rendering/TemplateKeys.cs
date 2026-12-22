@@ -25,6 +25,9 @@ public static class TemplateKeys
 
     public const string ShipmentDelivered = "shipment-delivered";
 
+    /// <summary>A fiscal receipt the order owed was issued, the sale's or a refund's (ADR-366).</summary>
+    public const string ReceiptIssued = "receipt-issued";
+
     /// <summary>Something the customer buys regularly is running out; it names nothing (ADR-364).</summary>
     public const string RunningOut = "running-out";
 
@@ -67,6 +70,7 @@ public static class TemplateKeys
                 PlaceholderNames.OrderId,
                 PlaceholderNames.Date,
                 PlaceholderNames.TrackingNumber),
+            [ReceiptIssued] = Set(PlaceholderNames.OrderId, PlaceholderNames.Date),
             [RunningOut] = Set(),
         };
 
