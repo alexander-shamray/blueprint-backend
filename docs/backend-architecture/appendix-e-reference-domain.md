@@ -2361,8 +2361,9 @@ when a product found may go on the order, and
 [ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)
 when the customer has to agree first, and
 [ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)
-which location a product put on the order is taken from. What follows is the
-wire contract.
+which location a product put on the order is taken from, and
+[ADR-359](adr/ADR-359-a-packer-says-which-batches-a-line-came-from-under-the-claim-and-only-the-packed-event-carries-them-2523.md)
+what a packer says of the batches. What follows is the wire contract.
 
 | | Path |
 |---|---|
@@ -2390,6 +2391,7 @@ the steps are in
 | `POST /orders/{id}/claim` | Takes the claim, or renews the caller's own |
 | `DELETE /orders/{id}/claim` | Releases the caller's claim; nothing to release is a success |
 | `POST /orders/{id}/amendments` | Moves the lines it names to the quantities packed and puts in the products it adds, or puts both to the customer where they have to agree, and renews the claim |
+| `PUT /orders/{id}/lines/{lineId}/batches` | States every batch the line was taken from, in place of what was stated before, and renews the claim |
 | `DELETE /orders/{id}/proposals/{proposalId}` | Takes back what the customer has not answered yet |
 | `POST /orders/{id}/packed` | Marks the order packed, which ends the claim |
 | `GET /products?query=&cursor=&limit=` | The products an order could be placed for now whose name holds every word of `query`, by name: §6.5's page, `limit` clamped to `FindPackingProductsHandler.MaxLimit` |
@@ -2401,14 +2403,16 @@ carries `orderId`, `placedAt`, `currency`, `heldAmount`, which no amended
 total may pass, `total`, `revision`, `claimedBy`, `claimLapsesAt`,
 `substitution`, `proposal` and `lines`, each `lineId`, `productId`,
 `productName`, `unit`, `quantityStep`, `orderedQuantity`, `quantity`,
-`upperBound`, `replacesLineId` and `locationId`. `claimedBy` is `caller`,
-`another` or `null`, `substitution` is `allow`, `ask` or `refuse`, `productName`
-is the name the product has now, or `null` where none has reached Ordering,
-`quantityStep` is `null` for a product none was published for, `replacesLineId`
-is the line this one was packed in place of, or `null`, and `locationId` is
-where the line is taken from, or `null` on an order confirmed before its lines
-knew. An order that is unknown, not confirmed yet or already packed is a 404.
-None of them carries the customer, an address or a contact.
+`upperBound`, `replacesLineId`, `locationId` and `batches`, each a `code` and
+a `quantity`, in the order of their codes and empty where the packer has said
+none. `claimedBy` is `caller`, `another` or `null`, `substitution` is `allow`,
+`ask` or `refuse`, `productName` is the name the product has now, or `null`
+where none has reached Ordering, `quantityStep` is `null` for a product none was
+published for, `replacesLineId` is the line this one was packed in place of, or
+`null`, and `locationId` is where the line is taken from, or `null` on an order
+confirmed before its lines knew. An order that is unknown, not confirmed yet or
+already packed is a 404. None of them carries the customer, an address or a
+contact.
 
 **`proposal` is the last amendment put to the customer, or `null`**: its
 `proposalId`, the amendment's own id, `state`, `total`, `proposedAt`,
@@ -2443,23 +2447,33 @@ its `quantity`.** It is a 204 as any other is, and the order read then shows it
 as an open `proposal`. Until that ends the order takes no other amendment and
 cannot be packed.
 
+**The batches of a line are `batches`, each a `code` as it was scanned and a
+`quantity` in the line's unit.** The list is the whole of what is said, so an
+empty one takes it back. Together they are at most the line's `quantity`, and
+an amendment that leaves the line less than that drops them.
+
 A write that succeeds is a 204. An amendment with no `amendmentId`, no `lines`,
 a `null` line or product, or either with no `quantity` is
-[§10.5](10-api-gateway.md)'s validation 400. One the order refuses is §10.5's
+[§10.5](10-api-gateway.md)'s validation 400, and so are `batches` left out, more
+of them than `SetLineBatchesValidator.MaxBatches`, a `null` one, or one with no
+`quantity` or with a `code` that is blank or longer than
+`LineBatch.MaxCodeLength`. One the order refuses is §10.5's
 problem, with one of these codes:
 
 | `code` | Status | When |
 |---|---|---|
 | `order.not_found` | 404 | No such order |
 | `order.not_claimable` | 422 | Claiming an order that is not `Confirmed` |
-| `order.not_claimed` | 422 | Amending or packing an order nobody holds, or withdrawing its proposal, a lapsed claim included |
-| `order.claimed_by_another` | 422 | Claiming, releasing, amending or packing an order another packer holds, or withdrawing its proposal |
+| `order.line_not_found` | 404 | Stating the batches of a line the order does not have |
+| `order.not_claimed` | 422 | Amending or packing an order nobody holds, stating a line's batches, or withdrawing its proposal, a lapsed claim included |
+| `order.claimed_by_another` | 422 | Claiming, releasing, amending or packing an order another packer holds, stating a line's batches, or withdrawing its proposal |
 | `order.not_amendable` | 422 | Amending an order that is not `Confirmed` |
-| `order.not_packable` | 422 | Packing an order not confirmed yet, or cancelled |
+| `order.not_packable` | 422 | Packing an order not confirmed yet, or cancelled, or stating batches on one that is not `Confirmed` |
 | `order.proposal_open` | 422 | Amending or packing an order whose customer has not answered |
 | `order.proposal_not_found` | 404 | Withdrawing a proposal the order never had |
 | `order.proposal_closed` | 422 | Withdrawing one that has ended another way |
 | `order.amendment_refused` | 422 | A rule of the order broken, which the detail states; adding a product where `substitution` is `refuse` is one |
+| `order.batches_refused` | 422 | A batch named twice, a quantity of zero or less or finer than the unit allows, or more than the line holds |
 | `order.products_unavailable` | 422 | Adding a product with no available price in the order's currency |
 | `order.quantity_off_step` | 422 | Adding a quantity that is not a multiple of the product's step |
 | `order.quantity_below_minor_unit` | 422 | Adding a quantity too small to cost anything |

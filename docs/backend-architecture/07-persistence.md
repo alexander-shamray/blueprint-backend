@@ -264,7 +264,7 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
         // What was granted off the line as ordered, a JSON column read whole with
         // it, and what that is off the line now, both defaulted so that the
         // release before may insert a line without them (§7.4, ADR-339).
-        builder.Property(l => l.Discounts).HasGrantedDiscounts();
+        builder.Property(l => l.Discounts).HasJsonList();
         builder
             .Property<decimal>("_discountAmount")
             .HasColumnName("DiscountAmount")

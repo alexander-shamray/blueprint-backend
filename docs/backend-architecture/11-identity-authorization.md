@@ -899,9 +899,9 @@ which path.
 
 **A resource-level check is not always ownership.** `orders:fulfil` admits staff
 to the packing workspace
-([E.6.16](appendix-e-reference-domain.md#e616-the-packing-workspace)). An
-amendment and a packing there ask of the loaded order whether the caller holds
-its claim; a claim and a release are refused only while another packer does
+([E.6.16](appendix-e-reference-domain.md#e616-the-packing-workspace)). Every
+change to an order there asks of the loaded order whether the caller holds its
+claim; a claim and a release are refused only while another packer does
 ([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)).
 The answer there is a 422 and not a 404, because the queue has already shown
 every packer the order. `AmendOrderCommand` and `MarkOrderPackedCommand` carry
