@@ -7,7 +7,7 @@ public sealed record ImportResult(IReadOnlyList<ImportAnswer> Records);
 
 /// <param name="Outcome">An <see cref="ImportOutcome"/>'s name.</param>
 /// <param name="ProductId">Null where the record is refused, or names a product deleted before it was known.</param>
-/// <param name="MinimumRemainingShelfLifeDays">The margin a stock import's sender works out (ADR-332).</param>
+/// <param name="MinimumRemainingShelfLifeDays">What a stock import's sender takes from an expiry (ADR-332).</param>
 /// <param name="Reason">A <see cref="ProductErrors"/> code, for the sender's journal; null unless refused.</param>
 public sealed record ImportAnswer(
     string ExternalId,

@@ -21,7 +21,7 @@ public static class ProductErrors
             "The external system this product is bound to owns its price, external identifier, barcodes, " +
             "accounting name and source suspension, so they are changed there.");
 
-    /// <summary>Only a published product is suspended or resumed: a draft is for sale to nobody (ADR-293).</summary>
+    /// <summary>Neither suspension route takes a draft, which is for sale to nobody (ADR-293).</summary>
     public static readonly Error Draft = Error.Rule("product.draft", "The product is a draft and is not published.");
 
     /// <summary>Bound, the seller's own source suspension would have no route left to lift it (ADR-293).</summary>
@@ -76,6 +76,10 @@ public static class ProductErrors
             "product.margin_not_shorter_than_shelf_life",
             "The sale margin must be shorter than the product's shelf life, or no batch of it is ever sold.");
 
+    /// <summary>One code whichever barcode it was, since the code is a metric's dimension (§10.5).</summary>
+    public static Error BarcodeTaken(string barcode) =>
+        Error.Rule("product.barcode_taken", $"Another of this seller's products has the barcode '{barcode}'.");
+
     /// <summary>The rest are an import's alone, each the reason one record is refused (ADR-362).</summary>
     public static readonly Error ExternalIdInvalid =
         Error.Rule(
@@ -108,8 +112,4 @@ public static class ProductErrors
 
     public static readonly Error AmountInvalid =
         Error.Rule("product.amount_invalid", "The amount is negative, or more than a price can hold.");
-
-    /// <summary>One code whichever barcode it was, since the code is a metric's dimension (§10.5).</summary>
-    public static Error BarcodeTaken(string barcode) =>
-        Error.Rule("product.barcode_taken", $"Another of this seller's products has the barcode '{barcode}'.");
 }
