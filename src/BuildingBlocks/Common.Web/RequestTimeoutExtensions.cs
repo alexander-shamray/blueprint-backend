@@ -25,8 +25,8 @@ public static class RequestTimeoutExtensions
             WriteTimeoutResponse = WriteTimedOutAsync
         });
 
-    /// <summary>The framework's middleware, handed a fault the request's cancellation caused as that cancellation.
-    /// </summary>
+    /// <summary>The framework's middleware, handed as a cancellation any fault raised past the deadline, and a
+    /// cancelled command's once the caller has left.</summary>
     /// <remarks>Translated here, since the middleware clears its feature before §10.5's handlers run.</remarks>
     public static IApplicationBuilder UseCommonRequestTimeouts(this IApplicationBuilder app) =>
         app
