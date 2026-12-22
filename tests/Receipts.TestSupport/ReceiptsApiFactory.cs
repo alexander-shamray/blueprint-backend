@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http.Resilience;
 using Receipts.Infrastructure.Fiscal;
+using Receipts.Infrastructure.Retention;
 using FiscalRegistration = Receipts.Infrastructure.Fiscal.DependencyInjection;
 
 namespace Receipts.TestSupport;
@@ -17,11 +18,13 @@ namespace Receipts.TestSupport;
 /// <summary>The real Receipts host over caller-supplied dependencies (§12.4).</summary>
 /// <param name="fiscalBaseUrl">The fiscal channel, which a suite that issues nothing leaves unreachable.</param>
 /// <param name="issues">Whether the issuing worker runs on its timer; a suite of its passes drives them.</param>
+/// <param name="receiptRetention">ADR-053's window, which a suite of the host's refusals leaves out.</param>
 public class ReceiptsApiFactory(
     string connectionString,
     string rabbitConnectionString,
     string fiscalBaseUrl = "https://fiscal.invalid/",
-    bool issues = false)
+    bool issues = false,
+    string receiptRetention = ReceiptsApiFactory.InventedReceiptRetention)
     : WebApplicationFactory<Program>
 {
     /// <summary>The authority every host must name (§11.3); <c>.invalid</c> never resolves.</summary>
@@ -34,6 +37,9 @@ public class ReceiptsApiFactory(
 
     public const string SellerTaxId = "000000000";
 
+    /// <summary>A window no jurisdiction uses, so a suite passing under it read its configuration (ADR-053).</summary>
+    public const string InventedReceiptRetention = "37.00:00:00";
+
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>ReceiptsMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
@@ -44,6 +50,9 @@ public class ReceiptsApiFactory(
             .UseSetting(FiscalRegistration.ApiKeyKey, LocalFiscalKey)
             .UseSetting($"{FiscalOptions.SectionName}:{nameof(FiscalOptions.SellerName)}", SellerName)
             .UseSetting($"{FiscalOptions.SectionName}:{nameof(FiscalOptions.SellerTaxId)}", SellerTaxId)
+            .UseSetting(
+                $"{ReceiptsJurisdictionOptions.SectionName}:{nameof(ReceiptsJurisdictionOptions.ReceiptRetention)}",
+                receiptRetention)
             .ConfigureServices(services =>
             {
                 ConfigureAuthentication(services);
@@ -64,6 +73,12 @@ public class ReceiptsApiFactory(
                 services.Remove(purge);
 
                 services.AddSingleton<RetentionPurgeService>();
+
+                // ADR-053's, the same way: its pass at start would race a test's rows.
+                services.Remove(services.Single(d =>
+                    d.ServiceType == typeof(IHostedService) &&
+                    d.ImplementationType == typeof(ReceiptsRetentionService)));
+                services.AddSingleton<ReceiptsRetentionService>();
 
                 if (!issues)
                 {

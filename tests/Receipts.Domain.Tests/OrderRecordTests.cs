@@ -152,7 +152,7 @@ public class OrderRecordTests
     public void A_cancelled_order_has_no_sale_receipt_and_so_no_refund_receipt()
     {
         Pack(90m);
-        _order.Cancel(At);
+        _order.Cancel(At, At);
 
         Capture(90m).ShouldBeEmpty();
         Refund(90m).ShouldBeEmpty();
@@ -163,7 +163,7 @@ public class OrderRecordTests
     {
         Pack(90m);
         Capture(90m);
-        _order.Cancel(At);
+        _order.Cancel(At, At);
 
         Refund(90m).ShouldHaveSingleItem().Kind.ShouldBe(ReceiptKind.Refund);
     }
@@ -175,12 +175,12 @@ public class OrderRecordTests
         Pack(90m);
         Capture(90m);
         Refund(5m, refund);
-        _order.Cancel(At);
+        _order.Cancel(At, At);
 
         Pack(70m).ShouldBeEmpty();
         Capture(90m).ShouldBeEmpty();
         Refund(5m, refund).ShouldBeEmpty();
-        _order.Cancel(At.AddHours(1));
+        _order.Cancel(At.AddHours(1), At);
 
         _order.Total.ShouldBe(90m);
         _order.Lines.Count.ShouldBe(1);
@@ -330,6 +330,31 @@ public class OrderRecordTests
     {
         Pack(90m);
         return Capture(90m).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void Each_event_that_adds_to_the_record_moves_its_last_one_and_a_repeat_does_not()
+    {
+        var refund = new Refund(Guid.CreateVersion7(), Payment, 5m, "EUR", At);
+        var capture = new Capture(Payment, 90m, "EUR", At);
+        Action<DateTimeOffset>[] events =
+        [
+            now => _order.Take(capture, now),
+            now => _order.Pack(Content(90m), At, now),
+            now => _order.Return(refund, now),
+            now => _order.Cancel(At, now)
+        ];
+
+        for (int i = 0; i < events.Length; i++)
+        {
+            events[i](At.AddDays(i));
+            _order.LastEventAt.ShouldBe(At.AddDays(i));
+        }
+
+        foreach (Action<DateTimeOffset> again in events)
+            again(At.AddYears(1));
+
+        _order.LastEventAt.ShouldBe(At.AddDays(3), "a redelivery is nothing new, and must not lengthen the window");
     }
 
     private IReadOnlyList<Receipt> Pack(decimal total) => _order.Pack(Content(total), At, At);
