@@ -191,6 +191,10 @@
     "TaxAmount": "System.Decimal?",
     "TotalAmount": "required System.Decimal"
   },
+  "Common.Contracts.Ordering.V2.PackedBatch": {
+    "Code": "required System.String",
+    "Quantity": "required System.Decimal"
+  },
   "Common.Contracts.Ordering.V2.PackedCharge": {
     "Amount": "required System.Decimal",
     "DiscountAmount": "required System.Decimal",
@@ -200,6 +204,7 @@
     "TaxRate": "required System.Decimal"
   },
   "Common.Contracts.Ordering.V2.PackedLine": {
+    "Batches": "System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.PackedBatch>?",
     "DiscountAmount": "System.Decimal?",
     "LineId": "required System.Guid",
     "LocationId": "System.Guid?",

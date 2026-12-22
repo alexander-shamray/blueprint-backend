@@ -67,6 +67,9 @@ public sealed class OrderLine : Entity<OrderLineId>
     /// is held (ADR-358).</summary>
     public LocationId? Location { get; private set; }
 
+    /// <summary>Which batches the packer took it from, as far as they said (ADR-359).</summary>
+    public IReadOnlyList<LineBatch> Batches { get; private set; } = [];
+
     public Money LineTotal => UnitPrice * Quantity;
 
     /// <summary>What the line costs at its <see cref="UpperBound"/>: its share of the amount to authorise.</summary>
@@ -137,11 +140,31 @@ public sealed class OrderLine : Entity<OrderLineId>
     /// <summary>Internal: <see cref="Order.ConfirmStock"/> records what Inventory answered.</summary>
     internal void HoldAt(LocationId location) => Location = location;
 
+    /// <summary>Internal: only <see cref="Order.SetBatches"/> says what a line was packed from.</summary>
+    internal void TakeFrom(IReadOnlyList<LineBatch> batches)
+    {
+        if (batches.Any(b => string.IsNullOrWhiteSpace(b.Code) || b.Code.Length > LineBatch.MaxCodeLength))
+            throw new DomainException($"A batch has a code of at most {LineBatch.MaxCodeLength} characters.");
+        if (batches.DistinctBy(b => b.Code).Count() != batches.Count)
+            throw new DomainException("A line names a batch once.");
+        // Each before the sum, which overflows on quantities no line could hold.
+        if (batches.Any(b => b.Quantity <= 0 || b.Quantity > Quantity) || batches.Sum(b => b.Quantity) > Quantity)
+            throw new DomainException("Batches hold more than nothing each, and at most the line's quantity together.");
+        if (UnitsOfMeasure.DecimalPlacesOf(Unit) is not { } places
+            || batches.Any(b => decimal.Round(b.Quantity, places) != b.Quantity))
+            throw new DomainException("A quantity has no more decimal places than its unit allows.");
+
+        Batches = [.. batches];
+    }
+
     /// <summary>Internal: <see cref="Order.Amend"/> owns the bound, the places and the amount held.</summary>
     internal void Amend(decimal quantity)
     {
         _orderedQuantity ??= Quantity;
         Quantity = quantity;
+        // Which of them went back nobody said, so what is left is unknown until the packer says it again (ADR-359).
+        if (Batches.Sum(b => b.Quantity) > quantity)
+            Batches = [];
     }
 
     /// <summary>Takes more off the line as ordered, at most what is left of it.</summary>

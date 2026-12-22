@@ -111,6 +111,7 @@ internal sealed class OrderingContracts : ContractContext
         [typeof(PlacedCharge)] = () => SamplePlacedCharge(),
         [typeof(ConfirmedCharge)] = () => SampleConfirmedCharge(),
         [typeof(PackedCharge)] = () => SamplePackedCharge(),
+        [typeof(PackedBatch)] = () => new PackedBatch("L2412-07", 1.2m),
         [typeof(AmendedCharge)] = () => SampleAmendedCharge(),
         [typeof(ProposedCharge)] = () => SampleProposedCharge(),
         [typeof(OrderAmendmentAccepted)] = () => new OrderAmendmentAccepted
@@ -179,6 +180,9 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V2.AmendedLine.LocationId",
         "Common.Contracts.Ordering.V2.PackedLine.LocationId",
         "Common.Contracts.Ordering.V2.AddedLine.LocationId",
+
+        // Absent means published before a packer could say which batches a line came from (ADR-359).
+        "Common.Contracts.Ordering.V2.PackedLine.Batches",
 
         // Absent means published before an order knew its tax or a line its product's name (ADR-337).
         "Common.Contracts.Ordering.V2.OrderPlaced.SubtotalAmount",
@@ -262,6 +266,7 @@ internal sealed class OrderingContracts : ContractContext
         typeof(PlacedCharge),
         typeof(ConfirmedCharge),
         typeof(PackedCharge),
+        typeof(PackedBatch),
         typeof(AmendedCharge),
         typeof(ProposedCharge)
     ];
@@ -324,7 +329,8 @@ internal sealed class OrderingContracts : ContractContext
         DiscountAmount = 10m,
         TaxCategory = "standard",
         TaxRate = 0.2m,
-        TaxAmount = 104.17m
+        TaxAmount = 104.17m,
+        Batches = [new PackedBatch("L2412-07", 1.2m)]
     };
 
     private static AmendedLine SampleAmended() => new AmendedLine(Line, Product, "KGM", 1.25m, 1.2m, 499.99m)
