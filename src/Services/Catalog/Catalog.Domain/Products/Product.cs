@@ -261,8 +261,7 @@ public sealed class Product : AggregateRoot<ProductId>
     /// <summary>Publishes a draft that has a price, raising what <see cref="Publish"/> raises (ADR-293).</summary>
     public void PublishDraft(DateTimeOffset now)
     {
-        // Bug guards: the handler refuses each first, as a rule failure (§5.7). A draft has no suspension to
-        // announce, since SetSuspended refuses one.
+        // Bug guards: the handler refuses each first, as a rule failure (§5.7).
         if (Status != ProductStatus.Draft)
             throw new DomainException("The product is already published.");
         if (WithdrawnAt is not null)
@@ -273,6 +272,10 @@ public sealed class Product : AggregateRoot<ProductId>
         Status = ProductStatus.Published;
         PublishedAt = NextStamp(now);
         Raise(Publication(PublishedAt));
+
+        // Its source may have suspended the draft, which nobody was told while it was one (ADR-362).
+        if (IsSuspended)
+            AnnounceSuspension(now);
     }
 
     /// <summary>Names the category the product is taxed in; a published product's is named once (ADR-340).</summary>
@@ -322,14 +325,17 @@ public sealed class Product : AggregateRoot<ProductId>
     }
 
     /// <summary>Sets or lifts one side's suspension, announcing a change of <see cref="IsSuspended"/> once.</summary>
-    /// <remarks>Neither side's call touches the other's flag, so neither lifts the other's (ADR-291).</remarks>
+    /// <remarks>
+    /// Neither side's call touches the other's flag, so neither lifts the other's (ADR-291). A draft takes its source's
+    /// flag and raises nothing, its publication announcing it (ADR-362).
+    /// </remarks>
     public void SetSuspended(SuspensionSide side, bool suspended, DateTimeOffset now)
     {
         // Bug guards: the handler refuses both first, as rule failures (§5.7).
         if (WithdrawnAt is not null)
             throw new DomainException("A withdrawn product cannot be suspended or resumed.");
-        if (Status != ProductStatus.Published)
-            throw new DomainException("Only a published product can be suspended or resumed.");
+        if (Status != ProductStatus.Published && side != SuspensionSide.Source)
+            throw new DomainException("Only a published product can be suspended or resumed by its operator.");
 
         bool wasSuspended = IsSuspended;
         if (side == SuspensionSide.Source)
@@ -337,9 +343,28 @@ public sealed class Product : AggregateRoot<ProductId>
         else
             SuspendedByOperator = suspended;
 
-        if (IsSuspended == wasSuspended)
-            return;
+        if (IsSuspended != wasSuspended && Status == ProductStatus.Published)
+            AnnounceSuspension(now);
+    }
 
+    /// <summary>Sets the unit a draft will be sold in; a published product's is fixed (ADR-268).</summary>
+    public void MeasureIn(string unit)
+    {
+        // Bug guards: the handler refuses each first (§5.7).
+        if (WithdrawnAt is not null)
+            throw new DomainException("A withdrawn product's unit cannot change.");
+        if (Status != ProductStatus.Draft)
+            throw new DomainException("A published product's unit cannot change.");
+        if (UnitsOfMeasure.DecimalPlacesOf(unit) is not { } places)
+            throw new DomainException("A product's unit must be one the platform lists.");
+        if (!IsWithin(QuantityStep, places))
+            throw new DomainException("A product's quantity step must be within its unit's precision.");
+
+        Unit = unit;
+    }
+
+    private void AnnounceSuspension(DateTimeOffset now)
+    {
         SuspensionChangedAt = NextStamp(now);
         Raise(
             IsSuspended
