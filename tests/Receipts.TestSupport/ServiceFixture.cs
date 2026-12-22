@@ -3,6 +3,7 @@ using Receipts.Migrator;
 using Common.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Receipts.Infrastructure.Fiscal;
+using Receipts.Infrastructure.Retention;
 using WireMock.Server;
 using WireMock.Settings;
 using Xunit;
@@ -21,6 +22,12 @@ public sealed class ServiceFixture()
         Factory.Services
             .GetRequiredService<ReceiptIssuer>()
             .RunOnceAsync(TestContext.Current.CancellationToken);
+
+    /// <summary>Runs exactly one pass of the receipts' own retention, with no timers and no waiting.</summary>
+    public Task<(int Orders, int Receipts)> PurgeReceiptsAsync() =>
+        Factory.Services
+            .GetRequiredService<ReceiptsRetentionService>()
+            .PurgeAsync(TestContext.Current.CancellationToken);
 
     /// <summary>Runs the real §7.4 job host; a null argument leaves that key unset.</summary>
     public static Task<int> RunMigratorAsync(

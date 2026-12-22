@@ -19,7 +19,8 @@ public sealed record Jurisdiction(
     string NotificationsGiveUp,
     string AddressRetention,
     string TrackingRetention,
-    string ShippingGiveUp)
+    string ShippingGiveUp,
+    string ReceiptRetention)
 {
     /// <summary>The set the service suites' hosts default to: Kazakh first, Chatham's offset, tenge.</summary>
     public static Jurisdiction First { get; } = new(
@@ -37,7 +38,8 @@ public sealed record Jurisdiction(
         "2.07:00:00",
         "11.00:00:00",
         "23.00:00:00",
-        "5.07:00:00");
+        "5.07:00:00",
+        "37.00:00:00");
 
     /// <summary>A second set that agrees with the first on nothing a host reads or a customer sees.</summary>
     public static Jurisdiction Second { get; } = new(
@@ -55,5 +57,6 @@ public sealed record Jurisdiction(
         "3.11:00:00",
         "13.00:00:00",
         "29.00:00:00",
-        "6.05:00:00");
+        "6.05:00:00",
+        "41.00:00:00");
 }

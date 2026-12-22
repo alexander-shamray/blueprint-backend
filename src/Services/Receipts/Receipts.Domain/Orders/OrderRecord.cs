@@ -29,6 +29,10 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
     /// <summary>When the order's one sale receipt came due; null until it does.</summary>
     public DateTimeOffset? SaleDueAt { get; private set; }
 
+    /// <summary>When an event last added to this record, by this service's clock: what its retention counts from.
+    /// </summary>
+    public DateTimeOffset LastEventAt { get; private set; }
+
     public IReadOnlyList<PackedLine> Lines => _lines.AsReadOnly();
     public IReadOnlyList<PackedCharge> Charges => _charges.AsReadOnly();
     public IReadOnlyList<Capture> Captures => _captures.AsReadOnly();
@@ -44,6 +48,7 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
         if (PackedAt is not null)
             return [];
 
+        LastEventAt = now;
         PackedAt = packedAt;
         Currency = content.Currency;
         Total = content.Total;
@@ -58,13 +63,21 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
     }
 
     /// <summary>Ends the sale if its receipt is not due yet: money taken for a cancelled order is no sale.</summary>
-    public void Cancel(DateTimeOffset cancelledAt) => CancelledAt ??= cancelledAt;
+    public void Cancel(DateTimeOffset cancelledAt, DateTimeOffset now)
+    {
+        if (CancelledAt is not null)
+            return;
+
+        LastEventAt = now;
+        CancelledAt = cancelledAt;
+    }
 
     public IReadOnlyList<Receipt> Take(Capture capture, DateTimeOffset now)
     {
         if (_captures.Exists(c => c.Reference == capture.Reference))
             return [];
 
+        LastEventAt = now;
         _captures.Add(capture);
         return TakeDue(now);
     }
@@ -74,6 +87,7 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
         if (_refunds.Exists(r => r.Id == refund.Id))
             return [];
 
+        LastEventAt = now;
         _refunds.Add(refund);
         return TakeDue(now);
     }

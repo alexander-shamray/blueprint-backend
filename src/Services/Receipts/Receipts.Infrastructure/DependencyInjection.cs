@@ -3,6 +3,7 @@ using Receipts.Infrastructure.Fiscal;
 using Receipts.Infrastructure.Messaging;
 using Receipts.Infrastructure.Observability;
 using Receipts.Infrastructure.Persistence;
+using Receipts.Infrastructure.Retention;
 using Common.Application;
 using Common.Contracts.Receipts.V1;
 using Common.Infrastructure.Idempotency;
@@ -11,6 +12,7 @@ using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Persistence;
 using Common.Infrastructure.Transport;
+using Common.Infrastructure.Validation;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -119,7 +121,18 @@ public static class DependencyInjection
         // After the bus and before the purge: hosted services stop in reverse, so it drains into a live transport.
         services.AddHostedService<OutboxDispatcher>();
 
-        // The one retention service §9.5 asks for, registered last so it is stopped first.
+        // ADR-053's window, bound beside the service that applies it (§15.4); a missing or impossible one refuses the
+        // host at start.
+        services
+            .AddOptions<ReceiptsJurisdictionOptions>()
+            .BindConfiguration(ReceiptsJurisdictionOptions.SectionName)
+            .ValidateOnStart();
+        services.AddSingleton<
+            IValidateOptions<ReceiptsJurisdictionOptions>,
+            AnnotatedOptionsValidator<ReceiptsJurisdictionOptions>>();
+        services.AddHostedService<ReceiptsRetentionService>();
+
+        // The one retention service §9.5 asks for, after the dispatcher and so stopped before it.
         services.AddHostedService<RetentionPurgeService>();
 
         // §6.5's read side, a singleton as E.2.6's sample has it, on §7.1's runtime key.

@@ -37,6 +37,12 @@ internal sealed class OrderRecordConfiguration : IEntityTypeConfiguration<OrderR
         builder.Property(o => o.ChargesTotal).HasColumnName("ChargesAmount");
         builder.Property(o => o.TaxTotal).HasColumnName("TaxAmount");
 
+        // The default is for a version from before the column, which names it in no insert (§7.4).
+        builder.Property(o => o.LastEventAt).HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+        // What the retention pass seeks (ADR-053).
+        builder.HasIndex(o => o.LastEventAt);
+
         builder.Property(o => o.Version).HasColumnName("RowVersion").IsRowVersion();
         builder.Ignore(o => o.DomainEvents);
 

@@ -177,8 +177,18 @@ internal sealed class JourneyPrivacyFactory(
 }
 
 /// <summary>Receipts with its issuing worker and its outbox on their timers.</summary>
-internal sealed class JourneyReceiptsFactory(string sql, string broker, string fiscalChannel, OutboxGate gate)
-    : ReceiptsApiFactory(sql, broker, fiscalChannel, issues: true)
+internal sealed class JourneyReceiptsFactory(
+    string sql,
+    string broker,
+    string fiscalChannel,
+    OutboxGate gate,
+    Jurisdiction jurisdiction)
+    : ReceiptsApiFactory(
+        sql,
+        broker,
+        fiscalChannel,
+        issues: true,
+        receiptRetention: jurisdiction.ReceiptRetention)
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
