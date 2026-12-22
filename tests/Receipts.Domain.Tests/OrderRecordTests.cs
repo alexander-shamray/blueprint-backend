@@ -411,6 +411,19 @@ public class OrderRecordTests
         _order.LastEventAt.ShouldBe(At.AddDays(3), "a redelivery is nothing new, and must not lengthen the window");
     }
 
+    [Fact]
+    public void A_packing_names_the_orders_customer_and_a_repeat_changes_neither()
+    {
+        var customer = Guid.CreateVersion7();
+        var request = Guid.CreateVersion7();
+
+        _order.Pack(Content(90m), At, At, customer, [request]);
+        _order.Pack(Content(90m), At, At, Guid.CreateVersion7(), []);
+
+        _order.CustomerId.ShouldBe(customer);
+        _order.ErasedUnder.ShouldBe([request]);
+    }
+
     private IReadOnlyList<Receipt> Pack(decimal total) => _order.Pack(Content(total), At, At);
 
     private IReadOnlyList<Receipt> Capture(decimal amount, string reference = Payment) =>

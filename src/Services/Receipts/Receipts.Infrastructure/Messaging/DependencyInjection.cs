@@ -2,6 +2,7 @@ using System.Net.Security;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Privacy.V1;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Transport;
@@ -16,6 +17,9 @@ public static class DependencyInjection
 {
     /// <summary>§3.2's Consumes column; one queue, as each event dispatches a command with no failure branch.</summary>
     public const string EventsQueue = "receipts-events";
+
+    /// <summary>§11.7's erasure request, on its own endpoint so no other consumer's failure holds it.</summary>
+    public const string PrivacyQueue = "receipts-privacy";
 
     public static IServiceCollection AddMassTransitMessaging(
         this IServiceCollection services,
@@ -39,6 +43,10 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentCaptured>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentRefunded>>();
+
+            // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
+            x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>();
+            x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteClosed>>();
 
             x.UsingRabbitMq((context, cfg) =>
             {
@@ -64,6 +72,18 @@ public static class DependencyInjection
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentCaptured>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<PaymentRefunded>>(context);
+                    });
+
+                cfg.ReceiveEndpoint(
+                    PrivacyQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(RetryPolicy.Standard);
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<PersonalDataDeleteClosed>>(context);
                     });
 
                 // No ConfigureEndpoints(context): it would give a consumer a queue with neither the inbox filter

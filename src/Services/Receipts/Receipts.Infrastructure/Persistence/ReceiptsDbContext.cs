@@ -1,6 +1,8 @@
+using Common.Domain;
 using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
+using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Receipts.Domain.Documents;
 using Receipts.Domain.Orders;
@@ -28,6 +30,9 @@ public sealed class ReceiptsDbContext(DbContextOptions<ReceiptsDbContext> option
     /// <summary>§8.5's durable idempotency markers, declared on the same terms.</summary>
     public DbSet<IdempotencyMarker> IdempotencyMarkers => Set<IdempotencyMarker>();
 
+    /// <summary>§11.7's audit rows, which hold a hash and no subject (ADR-092).</summary>
+    public DbSet<PersonalDataErasure> PersonalDataErasures => Set<PersonalDataErasure>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         const string schema = "receipts";
@@ -40,6 +45,7 @@ public sealed class ReceiptsDbContext(DbContextOptions<ReceiptsDbContext> option
         modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration(schema));
         modelBuilder.ApplyConfiguration(new InboxMessageConfiguration(schema));
         modelBuilder.ApplyConfiguration(new IdempotencyMarkerConfiguration(schema));
+        modelBuilder.ApplyConfiguration(new PersonalDataErasureConfiguration(schema));
     }
 
     /// <summary>§7.2's global conventions, which govern every row this context maps.</summary>

@@ -6,10 +6,12 @@ using Common.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http.Resilience;
 using Receipts.Infrastructure.Fiscal;
+using Receipts.Infrastructure.Persistence;
 using Receipts.Infrastructure.Retention;
 using FiscalRegistration = Receipts.Infrastructure.Fiscal.DependencyInjection;
 
@@ -46,6 +48,9 @@ public class ReceiptsApiFactory(
     /// <summary>A window no jurisdiction uses, so a suite passing under it read its configuration (ADR-053).</summary>
     public const string InventedReceiptRetention = "37.00:00:00";
 
+    /// <summary>The host's commit fault, disarmed until a test arms it.</summary>
+    public ErasureCommitFault CommitFault { get; } = new();
+
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>ReceiptsMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
@@ -67,6 +72,7 @@ public class ReceiptsApiFactory(
             .ConfigureServices(services =>
             {
                 ConfigureAuthentication(services);
+                services.ConfigureDbContext<ReceiptsDbContext>(o => o.AddInterceptors(CommitFault));
 
                 // Only the outbox dispatcher: MassTransit's bus is a hosted service too. Left running, the dispatcher
                 // drains rows underneath assertions about them; AddHostedService<T> is what sets ImplementationType.

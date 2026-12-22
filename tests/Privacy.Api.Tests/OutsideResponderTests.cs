@@ -26,7 +26,7 @@ public sealed class OutsideResponderTests(ServiceFixture fixture) : IAsyncLifeti
 
     private static readonly Guid Subject = new("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
 
-    private static readonly string[] Holders = ["ordering", "payments", "shipping", "notifications", "bff"];
+    private static readonly string[] Holders = ["ordering", "payments", "shipping", "notifications", "bff", "receipts"];
 
     private Uri _broker = null!;
     private WebApplicationFactory<Program> _privacy = null!;

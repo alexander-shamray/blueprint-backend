@@ -1,3 +1,4 @@
+using Receipts.Application.Privacy;
 using Receipts.Domain.Orders;
 using Receipts.Infrastructure.Fiscal;
 using Receipts.Infrastructure.Messaging;
@@ -49,6 +50,12 @@ public static class DependencyInjection
 
         // §5.6's one repository, explicit, since the scan above reads only the pluggable interfaces.
         services.AddScoped<IOrderRecordRepository, OrderRecordRepository>();
+
+        // §11.7's erasure: the store it writes, its audit rows, what a packing asks of them, and the report.
+        services.AddScoped<IReceiptsPersonalDataStore, SqlReceiptsPersonalDataStore>();
+        services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();
+        services.AddScoped<IErasedSubjects, SqlErasedSubjects>();
+        services.AddScoped<IErasureReporter, ErasureReporter>();
 
         // §8.5's durable half, on the DbContext alias above and so in EfUnitOfWork's transaction. Its loss
         // fails the first command, not startup: ValidateOnBuild never builds TransactionBehavior's open generic.

@@ -3,5 +3,9 @@ using Receipts.Domain.Orders;
 
 namespace Receipts.Application.Orders.RecordOrderPacked;
 
-public sealed record RecordOrderPackedCommand(Guid OrderId, PackedContent Content, DateTimeOffset PackedAt)
-    : ICommand<Result>;
+public sealed record RecordOrderPackedCommand(
+    Guid OrderId,
+    PackedContent Content,
+    DateTimeOffset PackedAt,
+    Guid? CustomerId = null,
+    IReadOnlyList<Guid>? ErasedUnder = null) : ICommand<Result>;

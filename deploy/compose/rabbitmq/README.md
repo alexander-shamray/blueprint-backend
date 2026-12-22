@@ -368,7 +368,7 @@ The responder's name is its service's, and is no longer than
    services:
      privacy-api:
        environment:
-         Privacy__Responders__5: "loyalty"
+         Privacy__Responders__6: "loyalty"
    ```
 
    A request already open keeps the set it was raised with. To have one wait for

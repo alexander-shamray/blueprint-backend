@@ -1,6 +1,7 @@
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Privacy.V1;
 using Common.Infrastructure.Messaging;
 using Receipts.Infrastructure.Messaging;
 using MassTransit;
@@ -118,7 +119,11 @@ public class MessagingRegistrationTests
             typeof(IntegrationEventConsumer<OrderPacked>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
             typeof(IntegrationEventConsumer<PaymentCaptured>),
-            typeof(IntegrationEventConsumer<PaymentRefunded>)
+            typeof(IntegrationEventConsumer<PaymentRefunded>),
+
+            // §11.7's erasure request and its close, which every holder of personal data consumes (ADR-092).
+            typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),
+            typeof(IntegrationEventConsumer<PersonalDataDeleteClosed>)
         ];
         foreach (Type consumer in consumers)
         {

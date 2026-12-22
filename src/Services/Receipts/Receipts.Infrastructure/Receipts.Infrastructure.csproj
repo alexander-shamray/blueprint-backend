@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <!-- Named here rather than widening a type no production caller uses. -->
+    <InternalsVisibleTo Include="Platform.IntegrationTests" />
     <InternalsVisibleTo Include="Receipts.Api.Tests" />
     <InternalsVisibleTo Include="Receipts.TestSupport" />
   </ItemGroup>
