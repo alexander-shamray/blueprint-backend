@@ -224,10 +224,12 @@ that names none after ten minutes. (why: docs/commands/dispatch.md, *Waking*)
      bullet below says, and wake again; exit 2 is tried once more, and a
      second ends the night with it reported unverified.
    - `main is red: #<n> <url>` lines, then `launch: none` — as `launch: none`,
-     with no rerun, no close and no revert from this session: each is the
-     owner's. Then `launch: <g>` in its place is the group that holds the one
-     open issue, the fix: launch it as below. (why: docs/commands/dispatch.md,
-     *A red main*)
+     with no rerun, no close and no revert from this session: the rerun is
+     `main-red-retry.yml`'s or the owner's, the revert the fix executor's or
+     the owner's, the close any of the three's. Then `launch: <g>` in its
+     place is the group holding the one open issue, the fix: launch it as
+     below.
+     (why: docs/commands/dispatch.md, *A red main*)
    - `launch: none` — wait for the next exit. When no background task of
      this session is left to wake it, the night is over: step 3.
    - `end: drained`, `end: held`, `end: week`, `end: account` or
@@ -325,9 +327,11 @@ that names none after ten minutes. (why: docs/commands/dispatch.md, *Waking*)
    `task`, `labels`, `depends`, `model` and `conflicts` cells as JSON to
    `<dir>/place-<n>.json`, then `tasks place --tasks <list> --run <run>
    <wave> <group> <n>`, which reads it. A `Dependabot red: <cause>` issue is
-   a `/deps` night's for this run, `depends` `none`. One that needs a human,
-   or that a low batch left open, keeps `depends` at `OWNER`; it, a `heavy:`
-   one, to split, and `waits on the owner` from `place` go in the report.
+   a `/deps` night's for this run, `depends` `none`. One whose body says
+   `Depends on <owner>/<repo>#<n>` takes that, not `OWNER`. One that needs a
+   human, or that a low batch left open, keeps `depends` at `OWNER`; it, a
+   `heavy:` one, to split, and `waits on the owner` from `place` go in the
+   report.
    For a `part landed #<n>` line of `tasks done`, `depends` is what is left's
    own, or `none`, and `task` names what is left: write it to
    `<dir>/interview/<g>-<n>-left.txt` and `comment` as step 3 does.

@@ -177,10 +177,10 @@ executor's tag holds numbers and no labels. An ordinary group is not marked
 and hands back whole: its issues share files or one argument, so half of it
 is seldom a change worth landing, and its worktree is what a resume needs.
 
-What the rule does not cover is a stop. A red check or a refused push ends
-the batch as it ends any group, finished issues included, and a batch claims
-every file its rows name, so fewer groups are free beside it. Both grow with
-its size, which is why it has a ceiling.
+What the rule does not cover is a stop. A red check `/ship` step 6 does not
+repair, or a refused push, ends the batch as it ends any group, finished
+issues included, and a batch claims every file its rows name, so fewer groups
+are free beside it. Both grow with its size, which is why it has a ceiling.
 
 ## The low findings batch
 
@@ -260,7 +260,8 @@ each:
   or names it as left open too;
 - the result was lost, or kept no such line, and the merge read from GitHub
   (*Waking*), so nothing says what landed;
-- the cell the dispatcher gave is missing or holds `OWNER`;
+- the cell the dispatcher gave is missing or holds `OWNER`, until a decision the
+  merged group did not have is recorded (*The conducted token*);
 - a part left no less to do than the part before it, counted in the words of
   each `left:`, or `PARTS_A_NIGHT` merges of the run, six, have left the issue
   open.
@@ -581,10 +582,10 @@ it, since a `wake` there reads no answer and the watch would end again at once.
 
 An entry is one line of the issue's one `## Owner decisions` section, outside a
 fence; an entry-shaped line anywhere else is the author's text. The helper reads
-no entry's question, so on a row no run gave back any entry frees it, unless a
-run's `state.json` cannot be read, below: a conductor that leaves a row waiting
-on a further question keeps `question` on its issue. A row a run gave back
-waits on that hand-back, so a
+no entry's question, so on a row no run gave back and no merge left open any
+entry frees it, unless a run's `state.json` cannot be read, below: a conductor
+that leaves a row waiting on a further question keeps `question` on its issue. A
+row a run gave back waits on that hand-back, so a
 decision the executor already had frees nothing, or the night would relaunch it
 into the same obstacle. Neither the row nor an entry's date can show which came
 first, so `tasks back` and `done` record the decisions each issue held, and a
@@ -594,11 +595,16 @@ that left it or the hold on that rest, which the merge's own reason, none or
 `merged with no review round`, does not say, and a row
 nothing the run recorded held gets no line, its `OWNER` being its placement's:
 `no reason recorded` read as an owner wait where it was a night's part limit
-(blueprint-harness#1128). `tasks lift` leaves that row held, and with it one
-a run gave back before it kept that record, unless a decision is dated after
-the run's day. A run whose `state.json` it cannot read could have given back any
-row, so from there it holds every answered row no newer run accounts for, one
-no run ever gave back included. Nor does an entry
+(blueprint-harness#1128). `tasks lift` leaves a row so listed held, and with it
+one a run gave back before it kept that record, unless a decision is dated after
+the run's day. A rest whose `OWNER` is its placement's it holds too, as a
+conducted `wake` does, until a decision the merged group did not have, and says
+`held #<n>`: the merge deleted the issue's row, so the mark is newer than every
+decision that group had. One of those once freed such a row, and `wake` named
+for launch what its dispatcher had just placed for a human
+(blueprint-harness#1250). A run whose `state.json` it cannot read could have
+given back any row, so from there it holds every answered row no newer run
+accounts for, one no run ever gave back included. Nor does an entry
 free a row beside a `question` or `paused` label still on the issue: the helper
 cannot read which part an answer settles, so the conductor lifts the label only
 where its answer settles the whole wait. Such a row keeps its `OWNER`, and
@@ -652,7 +658,7 @@ holds:
 | `limit_reset` | When the last of those limits resets; `null` where one's reset is not known, and for a refused account, which no reset mends |
 | `merged` | Each group GitHub showed merged, a sync's with no issues |
 | `handbacks` | Each group that ended unmerged and waits on a human, and each sync an issue holds, whose `why` opens with what it waits for. `script` and `sha256` are the script `tasks back` recorded in `handbacks.json`, by absolute path and digest, and `null` where it recorded none |
-| `filed` | The report's *Filed overnight* |
+| `filed` | The report's *Filed overnight*: this repository's by number, a sibling's as `<repo>#<n>` |
 | `hangs` | Each command `run` ended as hung, or as a wait that outlived its runs, by group, with how long it stood and what followed (*A hung command*) |
 | `questions` | Each open issue in *Remaining* that waits on a human or is not the owner's, with its hand-back's reason or else its task, after the night's limit where that holds it (*An issue landed in parts*) |
 | `left` | Every other open issue the list holds, with what holds it |
@@ -979,6 +985,16 @@ same directory, so a directory refusing every write
 still holds the slot; what this separates is a marker that only another
 process holds.
 
+**A recorded executor is alive only while it has left no session record.** The
+system hands an ended process's pid out again, so a live pid may be another
+program's: one night's `sync-drop` kept a closed sync's worktree for an
+unrelated `tail` that had its executor's number. `run` writes
+`<group>.session.json` once its executor has exited, and a launch removes it
+before it writes the next pid, so a record beside a pid file says that
+executor is over, whoever holds the number now. The `exit` in `state.json`
+says less: it is the last session read, and stays through a live relaunch. An
+executor whose `run` was killed leaves no record, and its pid alone is asked.
+
 ## A hung command
 
 An executor waits on its foreground command, and `run` waits on the
@@ -1237,7 +1253,8 @@ checks pass whenever it does not recur, so a night can land a revert of a pull
 request that did not turn `main` red. The issue opens only once the workflow's
 own rerun was red too, or could not run, which most flakes do not reach, and
 the revert is itself undone with `git-revert-pr.sh`; telling a flake from a
-breakage needs the rerun the dispatcher holds no grant for. The merge bar is
+breakage needs a later rerun, which `main-red-retry.yml` makes beside the fix
+and the dispatcher holds no grant for. The merge bar is
 the pull request's required checks, since none can show a green `main` behind
 it, and `verify` reads the merge from
 GitHub as it does for every group. Its pull request closes the issue on merge,
@@ -1255,16 +1272,30 @@ goes over the other, which step 6 refuses. Rejected: fixing forward first, which
 the issue's text and `docs/harness/working-rules.md`, *CI*, put second; and a
 second attempt, whose executor would meet the same red with the same tree.
 
-**The rest of the answers are the owner's.** `docs/harness/working-rules.md`,
-*CI*, says a rerun comes first and an issue closes on its green run. The
-dispatcher does none of it: it holds no grant for `gh run rerun` or for raw `gh
-issue close`, and nothing the night does widens a grant (*Grants*), while a
-revert is a landing only the fix's executor makes. So the owner reruns the
-failed jobs with `gh run rerun <run id> --failed`, comments on the flaky tests
-tracker and closes the issue on a green run, or reverts, and the next `wake`
-launches. Giving the dispatcher the rerun was the other answer, and it would
-save a night a flake holds; it is rejected because it needs a new write grant on
-a session nobody is watching.
+**The rest of the answers are the workflow's, then the owner's.**
+`docs/harness/working-rules.md`, *CI*, says a rerun comes first and an issue
+closes on its green run. The dispatcher does none of it: it holds no grant for
+`gh run rerun` or for raw `gh issue close`, and nothing the night does widens a
+grant (*Grants*), while a revert is a landing only the fix's executor makes.
+`main-red-retry.yml` makes the rerun instead, within the bound that document
+gives, and closes the issue on a green try, and the next `wake` launches what
+was held. It does not wake a night: one that ended first leaves the held groups
+to the next.
+
+It was written for blueprint-backend#2810: on 2026-12-15 Maven Central did not
+answer, the one rerun came minutes later inside the same outage, and `main`
+stayed red for about three and a half hours, with two finished pull requests
+handed back, until the owner woke and reran one job. A fixed-argument helper for
+the dispatcher was the other answer, and is rejected: the workflow runs whether
+or not a night is open, the bound is counted on the issue by one writer, where a
+second would spend the same tries faster, and the grant would be a write on a
+session nobody is watching, one that could hide a red.
+
+What is left is the owner's: a red that outlasts the tries, a run no push
+started, and a green no try made, since a later push can skip the job that was
+red. The owner reruns the failed jobs with `gh run rerun <run id> --failed`,
+comments on the flaky tests tracker and closes the issue on a green run, or
+reverts, and the next `wake` launches.
 
 `launch` reads it too, so resume's `moved, never launched` cannot start a group
 an earlier `wake` named before `main` turned red: unless the one open issue is
