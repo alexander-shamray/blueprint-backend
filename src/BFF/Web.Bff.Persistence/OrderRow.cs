@@ -63,6 +63,9 @@ public sealed class OrderRow
 
     public DateTimeOffset? PaymentActionExpiresAt { get; private set; }
 
+    /// <summary>When the newest of the order's fiscal receipts was issued; null while it has none (ADR-366).</summary>
+    public DateTimeOffset? ReceiptIssuedAt { get; private set; }
+
     /// <summary>The erasure requests the order was placed after, as a JSON array; each keeps it (ADR-099).</summary>
     public string ErasedUnder { get; private set; } = "[]";
 

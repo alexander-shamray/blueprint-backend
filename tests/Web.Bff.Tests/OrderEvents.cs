@@ -2,6 +2,7 @@ using Common.Contracts.Catalog.V1;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Receipts.V1;
 using Common.Contracts.Shipping.V1;
 
 namespace Web.Bff.Tests;
@@ -241,6 +242,16 @@ internal static class OrderEvents
         OccurredAt = at,
         OrderId = order,
         TrackingNumber = TrackingNumber
+    };
+
+    public static ReceiptIssued ReceiptIssued(Guid order, DateTimeOffset at) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = order,
+        OccurredAt = at,
+        OrderId = order,
+        ReceiptId = Guid.CreateVersion7(),
+        Kind = ReceiptKinds.Sale
     };
 
     public static ProductPublished Published(Guid product, string name, DateTimeOffset at) => new()

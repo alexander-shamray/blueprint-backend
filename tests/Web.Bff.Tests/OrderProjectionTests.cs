@@ -302,7 +302,8 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             "Captured",
             "Refunded",
             "Dispatched",
-            "Delivered"
+            "Delivered",
+            "ReceiptIssued"
         ];
 
         foreach (string other in others)
@@ -660,6 +661,26 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task The_newest_receipt_is_kept_whichever_order_they_arrive_in()
+    {
+        // ADR-366: a refund's receipt follows the sale's, and each queue delivers in any order.
+        Guid order = Guid.CreateVersion7();
+        await EventAsync("Placed", order);
+
+        await ApplyAsync(OrderEvents.ReceiptIssued(order, At.AddDays(1)));
+        ProjectedOrder first = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        first.ReceiptIssuedAt.ShouldBe(At.AddDays(1));
+
+        await ApplyAsync(OrderEvents.ReceiptIssued(order, At));
+        (await fixture.OrderAsync(order)).ShouldBe(first, "an older receipt moves neither the instant nor AsOf");
+
+        await ApplyAsync(OrderEvents.ReceiptIssued(order, At.AddDays(2)));
+        ProjectedOrder second = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        second.ReceiptIssuedAt.ShouldBe(At.AddDays(2));
+        second.AsOf.ShouldBeGreaterThan(first.AsOf);
+    }
+
+    [Fact]
     public async Task An_action_of_a_kind_no_client_knows_is_dropped()
     {
         Guid order = Guid.CreateVersion7();
@@ -894,6 +915,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             "Refunded" => ApplyAsync(OrderEvents.Refunded(order, at.AddMinutes(4))),
             "Dispatched" => ApplyAsync(OrderEvents.Dispatched(order, at.AddMinutes(5))),
             "Delivered" => ApplyAsync(OrderEvents.Delivered(order, at.AddMinutes(6))),
+            "ReceiptIssued" => ApplyAsync(OrderEvents.ReceiptIssued(order, at.AddMinutes(7))),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "not one of the order's events")
         };
     }

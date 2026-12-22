@@ -2,6 +2,7 @@ using Common.Contracts.Catalog.V1;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Receipts.V1;
 using Common.Contracts.Privacy.V1;
 using Common.Contracts.Shipping.V1;
 using Common.Infrastructure.Messaging;
@@ -37,6 +38,7 @@ public sealed class MessagingRegistrationTests
         typeof(PaymentRefunded),
         typeof(ShipmentDispatched),
         typeof(ShipmentDelivered),
+        typeof(ReceiptIssued),
         typeof(ProductPublished)
     ];
 

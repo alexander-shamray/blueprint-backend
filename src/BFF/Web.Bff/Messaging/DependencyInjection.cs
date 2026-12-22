@@ -6,6 +6,7 @@ using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
+using Common.Contracts.Receipts.V1;
 using Common.Contracts.Shipping.V1;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
@@ -35,6 +36,9 @@ public static class DependencyInjection
     /// <summary>ADR-335's proposals and their ends, on an endpoint no earlier release listens on, as the packings
     /// are.</summary>
     public const string AmendmentsQueue = "bff-amendment-events";
+
+    /// <summary>ADR-366's issued receipts, on an endpoint no earlier release listens on, as the packings are.</summary>
+    public const string ReceiptsQueue = "bff-receipt-events";
 
     /// <summary>ADR-177's partitions, well past the endpoint's concurrency, so two orders seldom share one.</summary>
     public const int OrderPartitions = 256;
@@ -77,6 +81,7 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<PaymentRefunded>>();
             x.AddConsumer<IntegrationEventConsumer<ShipmentDispatched>>();
             x.AddConsumer<IntegrationEventConsumer<ShipmentDelivered>>();
+            x.AddConsumer<IntegrationEventConsumer<ReceiptIssued>>();
             x.AddConsumer<IntegrationEventConsumer<ProductPublished>>();
             x.AddConsumer<IntegrationEventConsumer<ProductRenamed>>();
 
@@ -185,6 +190,17 @@ public static class DependencyInjection
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentProposed>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentAccepted>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentClosed>>(context);
+                    });
+
+                cfg.ReceiveEndpoint(
+                    ReceiptsQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(RetryPolicy.Standard);
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<ReceiptIssued>>(context);
                     });
 
                 cfg.ReceiveEndpoint(

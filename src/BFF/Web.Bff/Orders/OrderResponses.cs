@@ -96,6 +96,7 @@ public sealed record ProposalFacts(
 /// <param name="AuthorisationAmount">The most the buyer may be charged, fixed when they placed it (ADR-315).</param>
 /// <param name="PackedAt">Null until the content is final; no status, since the status vocabulary is closed.</param>
 /// <param name="Breakdown">Null where the row cannot say what makes up the total it shows (ADR-341).</param>
+/// <param name="ReceiptIssuedAt">When its newest receipt was issued; Receipts answers what they say (ADR-366).</param>
 public sealed record OrderDetail(
     Guid OrderId,
     string Status,
@@ -112,4 +113,5 @@ public sealed record OrderDetail(
     Money? AuthorisationAmount,
     DateTimeOffset? PackedAt,
     ProposalFacts? Proposal,
-    BreakdownFacts? Breakdown);
+    BreakdownFacts? Breakdown,
+    DateTimeOffset? ReceiptIssuedAt);

@@ -37,6 +37,9 @@ public static class ReplayCommand
             return Refused;
         }
 
+        foreach (Publisher unread in settings.Unread)
+            await output.WriteLineAsync($"{unread.Key} is not set, so no event of {unread.Name} is replayed.");
+
         ReplayReport report = await Replay.RunAsync(settings, args.Count == 1, output, Replay.BrokerDeadline, ct);
         await output.WriteLineAsync(
             $"Sent {report.SentMessageIds.Count} event(s) to {string.Join(" and ", Replay.Queues)}.");
