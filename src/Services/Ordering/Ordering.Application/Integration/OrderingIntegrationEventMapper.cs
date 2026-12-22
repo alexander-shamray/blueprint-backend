@@ -68,7 +68,8 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
             DiscountAmount = l.Discount?.Amount,
             TaxCategory = l.Tax?.Category,
             TaxRate = l.Tax?.Rate,
-            TaxAmount = l.Tax?.Amount.Amount
+            TaxAmount = l.Tax?.Amount.Amount,
+            LocationId = l.Location?.Value
         })],
         ErasedUnder = e.ErasedUnder
     };
@@ -130,7 +131,8 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
             DiscountAmount = l.Discount?.Amount,
             TaxCategory = l.Tax?.Category,
             TaxRate = l.Tax?.Rate,
-            TaxAmount = l.Tax?.Amount.Amount
+            TaxAmount = l.Tax?.Amount.Amount,
+            LocationId = l.Location?.Value
         })],
         ErasedUnder = e.ErasedUnder
     };
@@ -164,7 +166,8 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
             DiscountAmount = l.Discount?.Amount,
             TaxCategory = l.Tax?.Category,
             TaxRate = l.Tax?.Rate,
-            TaxAmount = l.Tax?.Amount.Amount
+            TaxAmount = l.Tax?.Amount.Amount,
+            LocationId = l.Location?.Value
         })]
     };
 

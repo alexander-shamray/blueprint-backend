@@ -28,6 +28,25 @@ public class PlaceOrderValidatorTests
             "EUR");
 
     [Fact]
+    public void A_product_is_filled_from_one_location_and_a_named_one_has_an_identifier()
+    {
+        var near = Guid.CreateVersion7();
+        PlaceOrderItem[][] refused =
+        [
+            [new(Product, 1, near), new(Product, 1, Guid.CreateVersion7())],
+            [new(Product, 1, near), new(Product, 1)],
+            [new(Product, 1, Guid.Empty)]
+        ];
+        foreach (PlaceOrderItem[] items in refused)
+            Validator.Validate(WithItems(1) with { Items = items }).IsValid.ShouldBeFalse();
+
+        PlaceOrderItem[] across =
+            [new(Product, 1, near), new(Product, 1, near), new(OtherProduct, 1, Guid.CreateVersion7())];
+        Validator.Validate(WithItems(1) with { Items = across })
+            .IsValid.ShouldBeTrue("an order may span locations where a product may not");
+    }
+
+    [Fact]
     public void An_order_at_the_item_ceiling_is_accepted()
     {
         Validator.Validate(WithItems(OrderLimits.MaxLines)).IsValid.ShouldBeTrue();

@@ -1,4 +1,5 @@
 using Common.Contracts.Inventory.V2;
+using Common.Contracts.Ordering.V2;
 using MassTransit.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -45,7 +46,27 @@ public class OrderFulfilmentSagaInitiallyTests
                     m.OrderId == orderId &&
                     m.Lines.Count == 1 &&
                     m.Lines[0].ProductId == SagaContracts.Product &&
-                    m.Lines[0].Quantity == 1.25m))
+                    m.Lines[0].Quantity == 1.25m &&
+                    m.Lines[0].LocationId == null))
+                .ShouldBeTrue();
+        }
+    }
+
+    [Fact]
+    public async Task A_line_that_names_its_location_is_reserved_there()
+    {
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync();
+        await using (provider)
+        {
+            var orderId = Guid.CreateVersion7();
+            var location = Guid.CreateVersion7();
+            OrderPlaced placed = SagaContracts.OrderPlaced(orderId, Customer);
+
+            await Publish(harness, placed with { Lines = [placed.Lines[0] with { LocationId = location }] });
+
+            (await Sent<ReserveStock>(
+                harness,
+                m => m.OrderId == orderId && m.Lines.Single().LocationId == location))
                 .ShouldBeTrue();
         }
     }

@@ -45,7 +45,7 @@ public sealed record PackingProposalLine(
 /// <param name="ProductName">The name the product has now, or null where none has reached Ordering (ADR-333).</param>
 /// <param name="QuantityStep">The step the product is ordered in, or null where none was published (ADR-311).</param>
 /// <param name="UpperBound">The most it may be packed as without asking the customer (ADR-315, ADR-335).</param>
-/// <param name="ReplacesLineId">The line it was packed in place of, or null (ADR-334).</param>
+/// <param name="LocationId">Where it is taken from, null on an order confirmed before ADR-358.</param>
 public sealed record PackingLine(
     Guid LineId,
     Guid ProductId,
@@ -55,4 +55,5 @@ public sealed record PackingLine(
     decimal OrderedQuantity,
     decimal Quantity,
     decimal UpperBound,
-    Guid? ReplacesLineId);
+    Guid? ReplacesLineId,
+    Guid? LocationId);

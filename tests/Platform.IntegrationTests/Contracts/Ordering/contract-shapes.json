@@ -27,6 +27,7 @@
     "Reason": "required System.String"
   },
   "Common.Contracts.Ordering.V2.AddedLine": {
+    "LocationId": "System.Guid?",
     "ProductId": "required System.Guid",
     "Quantity": "required System.Decimal",
     "ReplacesLineId": "required System.Guid?"
@@ -48,6 +49,7 @@
   "Common.Contracts.Ordering.V2.AmendedLine": {
     "DiscountAmount": "System.Decimal?",
     "LineId": "required System.Guid",
+    "LocationId": "System.Guid?",
     "OrderedQuantity": "required System.Decimal",
     "ProductId": "required System.Guid",
     "ProductName": "System.String?",
@@ -200,6 +202,7 @@
   "Common.Contracts.Ordering.V2.PackedLine": {
     "DiscountAmount": "System.Decimal?",
     "LineId": "required System.Guid",
+    "LocationId": "System.Guid?",
     "OrderedQuantity": "required System.Decimal",
     "ProductId": "required System.Guid",
     "ProductName": "System.String?",
@@ -221,6 +224,7 @@
   "Common.Contracts.Ordering.V2.PlacedLine": {
     "DiscountAmount": "System.Decimal?",
     "LineId": "required System.Guid",
+    "LocationId": "System.Guid?",
     "ProductId": "required System.Guid",
     "ProductName": "System.String?",
     "Quantity": "required System.Decimal",

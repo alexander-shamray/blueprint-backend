@@ -178,6 +178,26 @@ public class OrderingIntegrationEventMapperTests
     }
 
     [Fact]
+    public void The_placed_the_amended_and_the_packed_line_each_say_where_the_line_is_filled_from()
+    {
+        LocationId location = new(Guid.CreateVersion7());
+        IReadOnlyList<OrderLineSnapshot> lines =
+            [new OrderLineSnapshot(Line, Product, 1m, Money.Of(10m, "EUR"), Location: location)];
+        Money total = Money.Of(10m, "EUR");
+
+        IReadOnlyList<object> mapped = Mapper().Map(
+        [
+            new OrderPlacedDomainEvent(Order, Customer, total, lines, [], Raised),
+            new OrderAmendedDomainEvent(Order, 1, total, lines, Raised),
+            new OrderPackedDomainEvent(Order, total, lines, [], Raised)
+        ]);
+
+        mapped.OfType<OrderPlaced>().Single().Lines.Single().LocationId.ShouldBe(location.Value);
+        mapped.OfType<OrderAmended>().Single().Lines.Single().LocationId.ShouldBe(location.Value);
+        mapped.OfType<OrderPacked>().Single().Lines.Single().LocationId.ShouldBe(location.Value);
+    }
+
+    [Fact]
     public void A_placed_order_from_an_outbox_row_older_than_the_bound_authorises_its_total()
     {
         IReadOnlyList<object> mapped = Mapper().Map(

@@ -6,8 +6,8 @@ namespace Ordering.Domain.Orders.Events;
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
 /// <remarks>Each default is what an older outbox row means: <paramref name="Unit"/> a piece (ADR-311),
 /// <paramref name="OrderedQuantity"/> <paramref name="Quantity"/>, never amended (ADR-319),
-/// <paramref name="Replaces"/> no line (ADR-334), and <paramref name="ProductName"/>, <paramref name="Tax"/> and
-/// <paramref name="Discount"/> nothing said (ADR-337, ADR-339).</remarks>
+/// <paramref name="Replaces"/> no line (ADR-334), and <paramref name="ProductName"/>, <paramref name="Tax"/>,
+/// <paramref name="Discount"/> and <paramref name="Location"/> nothing said (ADR-337, ADR-339, ADR-358).</remarks>
 public sealed record OrderLineSnapshot(
     OrderLineId LineId,
     ProductId ProductId,
@@ -18,7 +18,8 @@ public sealed record OrderLineSnapshot(
     OrderLineId? Replaces = null,
     string? ProductName = null,
     LineTax? Tax = null,
-    Money? Discount = null);
+    Money? Discount = null,
+    LocationId? Location = null);
 
 /// <summary>What a line or a charge bears, as it stood when the event was raised (ADR-337).</summary>
 public sealed record LineTax(string? Category, decimal Rate, Money Amount);

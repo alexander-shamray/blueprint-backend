@@ -74,6 +74,27 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
     }
 
     [Fact]
+    public async Task A_reservations_locations_are_recorded_on_the_orders_lines()
+    {
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+        Guid product = await fixture.ScalarAsync<Guid>(
+            "SELECT Value = ProductId FROM ordering.OrderLines WHERE OrderId = {0}",
+            orderId);
+        var location = Guid.CreateVersion7();
+
+        await PublishStockReservedAsync(
+            orderId,
+            Guid.CreateVersion7(),
+            lines: [new ReservedLine(product, 1m, location)]);
+
+        await EventuallyStatus(orderId, "AwaitingPayment", because: "the answer says where, and still advances it");
+        (await fixture.ScalarAsync<Guid>(
+                "SELECT Value = LocationId FROM ordering.OrderLines WHERE OrderId = {0}",
+                orderId))
+            .ShouldBe(location);
+    }
+
+    [Fact]
     public async Task A_payment_reported_after_a_cancellation_raises_one_review_and_needs_no_saga()
     {
         // ADR-241: an order seeded with no saga instance, as one whose workflow has finalised is.
@@ -859,14 +880,19 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
     }
 
     /// <summary>Publishes as Inventory would; <paramref name="drain"/> is false for a dropped duplicate.</summary>
-    private async Task PublishStockReservedAsync(Guid orderId, Guid messageId, bool drain = true)
+    private async Task PublishStockReservedAsync(
+        Guid orderId,
+        Guid messageId,
+        bool drain = true,
+        IReadOnlyList<ReservedLine>? lines = null)
     {
         StockReserved reserved = new()
         {
             MessageId = messageId,
             CorrelationId = orderId,
             OccurredAt = DateTimeOffset.UtcNow,
-            OrderId = orderId
+            OrderId = orderId,
+            Lines = lines
         };
 
         if (drain)

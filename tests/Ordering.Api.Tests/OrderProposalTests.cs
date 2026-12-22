@@ -31,6 +31,9 @@ public sealed class OrderProposalTests(ServiceFixture fixture) : IAsyncLifetime
 
     private static readonly DateTimeOffset Placed = DateTimeOffset.UtcNow.AddHours(-1);
 
+    // Where Inventory holds the loaves.
+    private static readonly LocationId Shelf = new(Guid.Parse("88888888-0000-0000-0000-000000000001"));
+
     public async ValueTask InitializeAsync() => await fixture.ResetAsync();
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -78,6 +81,7 @@ public sealed class OrderProposalTests(ServiceFixture fixture) : IAsyncLifetime
         accepted.Total.ShouldBe(7.20m);
         accepted.Revision.ShouldBe(1);
         accepted.Lines.Single(l => l.ProductId == wheat).LineId.ShouldBe(substitute.LineId);
+        accepted.Lines.Single(l => l.ProductId == wheat).LocationId.ShouldBe(Shelf.Value, "kept with the proposal");
         accepted.Proposal.ShouldNotBeNull().State.ShouldBe("accepted");
         accepted.Proposal.ClosedAt.ShouldNotBeNull();
         (await QueueAsync()).Items.ShouldHaveSingleItem().ProposalOpen.ShouldBeFalse();
@@ -187,7 +191,7 @@ public sealed class OrderProposalTests(ServiceFixture fixture) : IAsyncLifetime
             [],
             Placed,
             SubstitutionPolicy.Ask);
-        order.ConfirmStock(Placed);
+        order.ConfirmStock(Placed, new Dictionary<ProductId, LocationId> { [order.Lines[0].ProductId] = Shelf });
         order.ConfirmPayment(PaymentReference.Of("pay-1"), Placed);
         change?.Invoke(order);
         order.ClearDomainEvents();

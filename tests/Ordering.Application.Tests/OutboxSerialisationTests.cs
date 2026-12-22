@@ -186,7 +186,8 @@ public class OutboxSerialisationTests
                 OrderLineId.New(),
                 "Apples",
                 Tax,
-                Money.Of(1.25m, "EUR"))
+                Money.Of(1.25m, "EUR"),
+                new LocationId(Guid.CreateVersion7()))
         ];
 
         private static readonly OrderBreakdown Breakdown =

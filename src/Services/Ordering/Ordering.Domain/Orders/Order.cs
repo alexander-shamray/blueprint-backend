@@ -104,7 +104,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 l.Replaces,
                 l.ProductName,
                 new LineTax(l.Tax.Category, l.Tax.Rate, l.TaxAmount),
-                l.DiscountAmount))];
+                l.DiscountAmount,
+                l.Location))];
 
     private IReadOnlyList<OrderChargeSnapshot> SnapshotCharges() =>
         [.. _charges.Select(c =>
@@ -235,6 +236,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 throw new DomainException("A product cannot appear twice in different units.");
             if (existing.Tax != (item.Tax ?? TaxRate.None))
                 throw new DomainException("A product cannot appear twice at different tax rates.");
+            if (existing.Location != item.Location)
+                throw new DomainException("A product cannot appear twice at different locations.");
 
             existing.IncreaseQuantity(item.Quantity);
         }
@@ -308,9 +311,17 @@ public sealed class Order : AggregateRoot<OrderId>
             throw new DomainException("All lines must share the order currency.");
     }
 
-    public void ConfirmStock(DateTimeOffset now)
+    /// <param name="now">The instant the reservation was recorded.</param>
+    /// <param name="heldAt">Where Inventory holds each product; null from one that did not say (ADR-358).</param>
+    public void ConfirmStock(DateTimeOffset now, IReadOnlyDictionary<ProductId, LocationId>? heldAt = null)
     {
         EnsureStatus(OrderStatus.AwaitingStock);
+        foreach (OrderLine line in _lines)
+        {
+            if (heldAt?.TryGetValue(line.ProductId, out LocationId location) is true)
+                line.HoldAt(location);
+        }
+
         Status = OrderStatus.AwaitingPayment;
         Raise(new OrderStockConfirmedDomainEvent(Id, Total, now));
     }
@@ -573,7 +584,8 @@ public sealed class Order : AggregateRoot<OrderId>
                         l.UnitPrice.Amount,
                         l.Replaces,
                         l.ProductName,
-                        l.Tax)),
+                        l.Tax,
+                        l.Location)),
                 .. added.Select(a => new ProposedLine(
                     OrderLineId.New(),
                     a.Product,
@@ -582,9 +594,37 @@ public sealed class Order : AggregateRoot<OrderId>
                     a.UnitPrice.Amount,
                     a.Replaces,
                     a.ProductName,
-                    a.Tax))
+                    a.Tax,
+                    LocationOf(a)))
             ],
             breakdown);
+    }
+
+    /// <summary>Where an added product was taken from: only a place Inventory already holds this order, so that the
+    /// stock can follow it there (ADR-358).</summary>
+    private LocationId? LocationOf(OrderAddition addition)
+    {
+        if (_lines.SingleOrDefault(l => l.Id == addition.Replaces)?.Location is { } replaced)
+        {
+            return addition.Location is null || addition.Location == replaced
+                ? replaced
+                : throw new DomainException("A replacement is taken from the location of the line it replaces.");
+        }
+
+        List<LocationId> filledFrom = [.. _lines.Select(l => l.Location).OfType<LocationId>().Distinct()];
+        if (addition.Location is { } named)
+        {
+            return filledFrom.Contains(named)
+                ? named
+                : throw new DomainException("An addition is taken from a location the order is filled from.");
+        }
+
+        return filledFrom.Count switch
+        {
+            0 => null,
+            1 => filledFrom[0],
+            _ => throw new DomainException("An addition names its location where the order is filled from several.")
+        };
     }
 
     private void Apply(IReadOnlyList<ProposedLine> changes, DateTimeOffset now)

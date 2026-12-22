@@ -149,10 +149,10 @@ internal sealed class OrderingContracts : ContractContext
         [typeof(MarkOrderPacked)] = () => new MarkOrderPacked(Order),
         [typeof(AmendOrder)] = () => new AmendOrder(Order, Amendment, [new LineQuantity(Line, 1.2m)])
         {
-            Added = [new AddedLine(Product, 1.5m, Replaced)]
+            Added = [new AddedLine(Product, 1.5m, Replaced) { LocationId = Location }]
         },
         [typeof(LineQuantity)] = () => new LineQuantity(Line, 1.2m),
-        [typeof(AddedLine)] = () => new AddedLine(Product, 1.5m, Replaced),
+        [typeof(AddedLine)] = () => new AddedLine(Product, 1.5m, Replaced) { LocationId = Location },
         [typeof(FlagOrderForReview)] = () =>
             new FlagOrderForReview(Order, ReviewReasons.NotDespatched)
     };
@@ -173,6 +173,12 @@ internal sealed class OrderingContracts : ContractContext
 
         // Absent means a line that was ordered, or one packed in place of nothing (ADR-334).
         "Common.Contracts.Ordering.V2.AmendedLine.ReplacesLineId",
+
+        // Absent means a line nobody named a location for, or a member older than the line's (ADR-358).
+        "Common.Contracts.Ordering.V2.PlacedLine.LocationId",
+        "Common.Contracts.Ordering.V2.AmendedLine.LocationId",
+        "Common.Contracts.Ordering.V2.PackedLine.LocationId",
+        "Common.Contracts.Ordering.V2.AddedLine.LocationId",
 
         // Absent means published before an order knew its tax or a line its product's name (ADR-337).
         "Common.Contracts.Ordering.V2.OrderPlaced.SubtotalAmount",
@@ -277,6 +283,7 @@ internal sealed class OrderingContracts : ContractContext
         (typeof(AddedLine), "ProductId"),
         (typeof(AddedLine), "Quantity"),
         (typeof(AddedLine), "ReplacesLineId"),
+        (typeof(AddedLine), "LocationId"),
         (typeof(LineQuantity), "LineId"),
         (typeof(LineQuantity), "Quantity"),
         (typeof(FlagOrderForReview), "OrderId"),

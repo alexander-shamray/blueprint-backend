@@ -6,6 +6,7 @@ namespace Ordering.Domain.Orders;
 /// <param name="Tolerance">How far above the quantity the line may be packed, from zero to one (ADR-315).</param>
 /// <param name="ProductName">The name the line keeps, or null where none has reached Ordering (ADR-333).</param>
 /// <param name="Tax">Null for <see cref="TaxRate.None"/>.</param>
+/// <param name="Location">Null leaves the choice to Inventory (ADR-358).</param>
 public sealed record OrderItem(
     ProductId Product,
     string Unit,
@@ -13,4 +14,5 @@ public sealed record OrderItem(
     Money UnitPrice,
     decimal Tolerance,
     string? ProductName = null,
-    TaxRate? Tax = null);
+    TaxRate? Tax = null,
+    LocationId? Location = null);

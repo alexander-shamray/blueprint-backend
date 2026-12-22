@@ -32,6 +32,7 @@ public abstract class OrderContentValidator<TContent> : AbstractValidator<TConte
         RuleForEach(x => x.Items).ChildRules(item =>
         {
             item.RuleFor(i => i.ProductId).NotEmpty();
+            item.RuleFor(i => i.LocationId).NotEqual(Guid.Empty);
 
             // Above zero, not one: the smallest quantity is the product's step, which the pricer judges (ADR-311).
             item
@@ -49,6 +50,14 @@ public abstract class OrderContentValidator<TContent> : AbstractValidator<TConte
             .WithMessage($"An order cannot contain more than {OrderLimits.MaxQuantity} of one product.")
             .When(x => x.Items is not null
                 && x.Items.All(i => i is not null && i.Quantity > 0 && i.Quantity <= OrderLimits.MaxQuantity));
+
+        // Order.AddLine refuses it too, but as a fault: a repeated product is one line, from one place (ADR-358).
+        RuleFor(x => x.Items)
+            .Must(items => items
+                .GroupBy(i => i.ProductId)
+                .All(product => product.Select(i => i.LocationId).Distinct().Count() == 1))
+            .WithMessage("An order takes a product from one location.")
+            .When(x => x.Items is not null && x.Items.All(i => i is not null));
 
         // The address as a whole first, or a null member would produce a failure for each of its parts.
         RuleFor(x => x.ShippingAddress).NotNull();

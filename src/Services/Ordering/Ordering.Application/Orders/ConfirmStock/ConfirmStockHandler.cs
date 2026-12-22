@@ -5,7 +5,7 @@ using Ordering.Domain.Orders;
 namespace Ordering.Application.Orders.ConfirmStock;
 
 /// <summary>
-/// Moves the order from <c>AwaitingStock</c> to <c>AwaitingPayment</c> (§5.4).
+/// Moves the order from <c>AwaitingStock</c> to <c>AwaitingPayment</c> (§5.4), its lines at their locations.
 /// </summary>
 public sealed class ConfirmStockHandler(IOrderRepository orders, TimeProvider clock)
     : ICommandHandler<ConfirmStockCommand, Result>
@@ -18,7 +18,9 @@ public sealed class ConfirmStockHandler(IOrderRepository orders, TimeProvider cl
 
         try
         {
-            order.ConfirmStock(clock.GetUtcNow());
+            order.ConfirmStock(
+                clock.GetUtcNow(),
+                command.HeldAt?.ToDictionary(l => new ProductId(l.Key), l => new LocationId(l.Value)));
         }
         catch (DomainException)
         {

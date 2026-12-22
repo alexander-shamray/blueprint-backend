@@ -49,6 +49,12 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
             .HasColumnName("ReplacesLineId")
             .HasConversion(id => id!.Value.Value, value => new OrderLineId(value));
 
+        // Nullable: a line older than the column, or one Inventory has not answered for, says no location (ADR-358).
+        builder
+            .Property(l => l.Location)
+            .HasColumnName("LocationId")
+            .HasConversion(id => id!.Value.Value, value => new LocationId(value));
+
         // The piece every line older than the column is, as Catalog's own column defaults (ADR-268, ADR-311).
         builder
             .Property(l => l.Unit)
