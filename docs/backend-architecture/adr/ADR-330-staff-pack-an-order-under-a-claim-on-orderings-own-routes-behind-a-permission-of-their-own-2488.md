@@ -75,6 +75,11 @@ nor packed, and whoever holds the claim may withdraw the question.
 a picking service sends to `ordering-picking-commands`, which an outside one's
 account may be granted.
 
+**Amended by
+[ADR-359](ADR-359-a-packer-says-which-batches-a-line-came-from-under-the-claim-and-only-the-packed-event-carries-them-2523.md)**:
+a packer also says which batches a line came from, which renews the claim as an
+amendment does.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

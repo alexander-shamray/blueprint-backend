@@ -241,7 +241,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 l.ProductName,
                 new LineTax(l.Tax.Category, l.Tax.Rate, l.TaxAmount),
                 l.DiscountAmount,
-                l.Location))];
+                l.Location,
+                l.Batches))];
 
     // SnapshotCharges copies the charges the same way.
 
@@ -444,6 +445,16 @@ public sealed class Order : AggregateRoot<OrderId>
 
         _packingClaimedBy = packer;
         _packingClaimedAt = now;
+    }
+
+    // What a line was packed from, in place of what was said before. No amendment, so it moves no
+    // quantity and raises nothing; OrderLine.TakeFrom holds it to the line's quantity (ADR-359).
+    public void SetBatches(OrderLineId lineId, IReadOnlyList<LineBatch> batches)
+    {
+        EnsureStatus(OrderStatus.Confirmed);
+        OrderLine line = _lines.SingleOrDefault(l => l.Id == lineId)
+            ?? throw new DomainException("The order does not have that line.");
+        line.TakeFrom(batches);
     }
 
     public void ReleasePacking()
@@ -684,8 +695,8 @@ namespace Service.Domain.Orders.Events;
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
 /// <remarks>Unit defaulted: an outbox row written before it held a piece (ADR-311). OrderedQuantity
 /// defaulted: a row older than it was never amended, so null reads as Quantity (ADR-319). Replaces
-/// defaulted: no line of an older row replaced another (ADR-334). ProductName, Tax, Discount and
-/// Location last and defaulted: an older row says none of them (ADR-337, ADR-339, ADR-358).</remarks>
+/// defaulted: no line of an older row replaced another (ADR-334). ProductName, Tax, Discount, Location and
+/// Batches last and defaulted: an older row says none of them (ADR-337, ADR-339, ADR-358, ADR-359).</remarks>
 public sealed record OrderLineSnapshot(
     OrderLineId LineId,
     ProductId ProductId,
@@ -697,7 +708,8 @@ public sealed record OrderLineSnapshot(
     string? ProductName = null,
     LineTax? Tax = null,
     Money? Discount = null,
-    LocationId? Location = null);
+    LocationId? Location = null,
+    IReadOnlyList<LineBatch>? Batches = null);
 
 // What a line or a charge bears, as it stood when the event was raised (ADR-337).
 public sealed record LineTax(string? Category, decimal Rate, Money Amount);
