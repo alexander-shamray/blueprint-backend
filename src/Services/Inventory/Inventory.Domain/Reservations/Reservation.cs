@@ -149,31 +149,42 @@ public sealed class Reservation : AggregateRoot<OrderId>
     public bool Admits(int revision) => Status == ReservationStatus.Reserved && revision > Revision;
 
     /// <summary>
-    /// What an amendment asks of the ledger: each product it names at its quantity, where that product is held, and a
-    /// product the reservation lacks, above zero, where the lowest held product is; an unnamed line keeps its quantity.
+    /// What an amendment asks of the ledger: each product it names at its quantity, where its line is, or at the
+    /// location named for it when that line holds nothing; a product with no line, above zero, at the location named,
+    /// else where the lowest product is; an unnamed line keeps its quantity (ADR-320, ADR-358).
     /// </summary>
     public IReadOnlyList<ReservationLine> Wanted(IReadOnlyList<ReservationLine> amended)
     {
         if (Status != ReservationStatus.Reserved)
             throw new DomainException("Only a held reservation is amended.");
 
-        // A new product goes where the stock already picked for this order is, so one rule places it every time.
-        // Where that stock's sale is settled the new product's is too: one read settles the order there (ADR-332).
         ReservationLine home = _lines.OrderBy(l => l.ProductId.Value).First();
-        Dictionary<ProductId, decimal> quantities = amended.ToDictionary(l => l.ProductId, l => l.Quantity);
+        Dictionary<ProductId, ReservationLine> named = amended.ToDictionary(l => l.ProductId);
 
         List<ReservationLine> wanted =
         [
-            .. _lines.Select(l => quantities.TryGetValue(l.ProductId, out decimal q) ? l with { Quantity = q } : l)
+            .. _lines.Select(l => named.TryGetValue(l.ProductId, out ReservationLine? to) ? Moved(l, to) : l)
         ];
         // A new product at nothing holds nothing, and a line with no stock row there could be neither fulfilled nor
         // given back.
         wanted.AddRange(
             amended
                 .Where(l => l.Quantity > 0 && _lines.All(held => held.ProductId != l.ProductId))
-                .Select(l => new ReservationLine(l.ProductId, l.Quantity, home.LocationId, home.Settled)));
+                .Select(l => l.LocationId is { } at
+                    ? Taken(l, at)
+                    : new ReservationLine(l.ProductId, l.Quantity, home.LocationId, home.Settled)));
         return wanted;
     }
+
+    // What is held at a location is given back there, so only a line holding nothing may change its own.
+    private ReservationLine Moved(ReservationLine held, ReservationLine to) =>
+        held.Quantity == 0 && to is { Quantity: > 0, LocationId: { } at } && at != held.LocationId
+            ? Taken(to, at)
+            : held with { Quantity = to.Quantity };
+
+    // Where the order's sale is settled the new product's is too: one read settles the order there (ADR-332).
+    private ReservationLine Taken(ReservationLine line, LocationId at) =>
+        new(line.ProductId, line.Quantity, at, _lines.Any(l => l.LocationId == at && l.Settled));
 
     /// <summary>
     /// Holds what the ledger moved to; a line it could not cover in full is recorded as a shortfall and does not

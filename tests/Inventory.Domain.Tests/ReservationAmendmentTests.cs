@@ -81,6 +81,53 @@ public class ReservationAmendmentTests
     }
 
     [Fact]
+    public void Wanted_puts_a_product_the_reservation_lacks_where_the_amendment_names()
+    {
+        IReadOnlyList<ReservationLine> wanted = Held().Wanted([new(C, 0.25m, There)]);
+
+        wanted.ShouldContain(new ReservationLine(C, 0.25m, There));
+    }
+
+    [Fact]
+    public void Wanted_settles_a_new_product_by_its_own_location_and_no_other()
+    {
+        Reservation reservation = Reservation.Rehydrate(
+            OrderId.New(),
+            ReservationStatus.Reserved,
+            [new(A, 2, Here, Settled: true), new(B, 1, There)]);
+
+        reservation.Wanted([new(C, 1, There)]).ShouldContain(new ReservationLine(C, 1, There));
+        reservation.Wanted([new(C, 1, Here)]).ShouldContain(new ReservationLine(C, 1, Here, Settled: true));
+    }
+
+    [Fact]
+    public void Wanted_moves_a_product_to_the_named_location_only_when_nothing_of_it_is_held()
+    {
+        Reservation reservation = Reservation.Rehydrate(
+            OrderId.New(),
+            ReservationStatus.Reserved,
+            [new(A, 0, Here), new(B, 1, There)]);
+
+        reservation.Wanted([new(A, 1, There), new(B, 2, Here)]).ShouldBe(
+            [new(A, 1, There), new(B, 2, There)],
+            "what is held at a location can only be given back there");
+    }
+
+    [Fact]
+    public void Wanted_opens_a_settled_line_holding_nothing_that_is_put_back_from_elsewhere()
+    {
+        Reservation reservation = Reservation.Rehydrate(
+            OrderId.New(),
+            ReservationStatus.Reserved,
+            [new(A, 0, Here, Settled: true), new(B, 1, There)]);
+
+        reservation.Wanted([new(A, 1, There)]).ShouldContain(
+            new ReservationLine(A, 1, There),
+            "the figures there have not counted this sale");
+        reservation.Wanted([new(A, 1, Here)]).ShouldContain(new ReservationLine(A, 1, Here, Settled: true));
+    }
+
+    [Fact]
     public void Wanted_puts_a_new_product_settled_where_the_order_is_settled()
     {
         Reservation reservation = Reservation.Rehydrate(
