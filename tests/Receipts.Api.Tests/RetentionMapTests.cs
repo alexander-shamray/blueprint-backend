@@ -9,7 +9,8 @@ namespace Receipts.Api.Tests;
 /// <summary>docs/personal-data.md names every retention window this host's types hold (§11.7).</summary>
 public class RetentionMapTests
 {
-    private static readonly Type[] Declared = [.. RetentionMapRule.BuildingBlocks, typeof(FiscalOptions)];
+    private static readonly Type[] Declared =
+    [.. RetentionMapRule.BuildingBlocks, typeof(FiscalOptions)];
 
     private static readonly Assembly Host = typeof(RetentionMapTests).Assembly;
 
@@ -18,7 +19,8 @@ public class RetentionMapTests
     private static readonly NotRetention[] Excluded =
     [
         .. RetentionMapRule.BuildingBlocksNotRetention,
-        new(typeof(FiscalOptions), nameof(FiscalOptions.GiveUpAge), "how long a receipt is asked for, which stays")
+        new(typeof(FiscalOptions), nameof(FiscalOptions.GiveUpAge), "how long a receipt is asked for, which stays"),
+        new(typeof(FiscalOptions), nameof(FiscalOptions.OverdueAge), "when a late receipt is reported")
     ];
 
     [Fact]
