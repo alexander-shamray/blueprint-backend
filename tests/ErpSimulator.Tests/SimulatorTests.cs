@@ -323,8 +323,22 @@ public sealed class SimulatorTests : IAsyncLifetime
         (await PutAsync("SHOP-1", 1, Sale("SIM-LAMP", "1"))).ShouldBe(HttpStatusCode.NoContent);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_null_in_a_list_of_a_sale_is_a_400(bool line)
+    {
+        JsonObject sale = Sale("SIM-LAMP", "1");
+        if (line)
+            sale["lines"] = new JsonArray((JsonNode?)null);
+        else
+            sale["lines"]![0]!["batches"] = new JsonArray((JsonNode?)null);
+
+        (await PutAsync("SHOP-1", 1, sale)).ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
-    public void The_readme_names_every_product_and_location_the_simulator_holds()
+    public void The_readme_names_every_product_batch_and_location_the_simulator_holds()
     {
         string readme = File.ReadAllText(
             Path.Combine(Protocol.RepositoryRoot(), "deploy", "compose", "erp-simulator", "README.md"));
