@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Ordering.Application;
 using Ordering.Domain.Carts;
 using Ordering.Domain.Orders;
+using Ordering.Domain.RegularPurchases;
 using SagaInboxState = MassTransit.EntityFrameworkCoreIntegration.InboxState;
 using SagaOutboxMessage = MassTransit.EntityFrameworkCoreIntegration.OutboxMessage;
 
@@ -32,6 +33,9 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
 
     /// <summary>What came back of those, beside the carts so that applying one is one transaction (ADR-355).</summary>
     public DbSet<ReturnedCart> ReturnedCarts => Set<ReturnedCart>();
+
+    /// <summary>When each customer is next reminded of what is running out (ADR-364).</summary>
+    public DbSet<RunningOutReminder> RunningOutReminders => Set<RunningOutReminder>();
 
     /// <summary>§9.4's outbox, on this context so the row enlists in the aggregate's transaction.</summary>
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();

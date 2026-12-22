@@ -93,6 +93,12 @@ public class OrderingApiFactory(
                     d.ImplementationType == typeof(ForgottenPurchaseService)));
                 services.AddSingleton<ForgottenPurchaseService>();
 
+                // ADR-364's reminders, likewise.
+                services.Remove(services.Single(d =>
+                    d.ServiceType == typeof(IHostedService) &&
+                    d.ImplementationType == typeof(RunningOutReminderService)));
+                services.AddSingleton<RunningOutReminderService>();
+
                 // §9.4: added to rather than replaced, so a test cannot stage a type the real host would refuse.
                 services
                     .Single(d => d.ServiceType == typeof(MessageTypeSource))

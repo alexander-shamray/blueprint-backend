@@ -35,13 +35,20 @@ public sealed record RegularPurchase(
         ];
     }
 
-    /// <summary>Running out from <paramref name="ahead"/> before the estimate, or half the supply where that is
-    /// shorter, until one more interval has passed with no purchase.</summary>
-    public Supply SupplyAt(DateTimeOffset now, TimeSpan ahead)
+    /// <summary>When it starts to run out: <paramref name="ahead"/> before the estimate, or half the supply where
+    /// that is shorter.</summary>
+    public DateTimeOffset RunningOutFrom(TimeSpan ahead)
     {
         TimeSpan half = (RunsOutAt - LastBoughtAt) / 2;
 
-        if (now < RunsOutAt - (ahead < half ? ahead : half))
+        return RunsOutAt - (ahead < half ? ahead : half);
+    }
+
+    /// <summary>Running out from <see cref="RunningOutFrom"/> until one more interval has passed with no purchase.
+    /// </summary>
+    public Supply SupplyAt(DateTimeOffset now, TimeSpan ahead)
+    {
+        if (now < RunningOutFrom(ahead))
             return Supply.Stocked;
 
         return now <= RunsOutAt + Interval ? Supply.RunningOut : Supply.Lapsed;

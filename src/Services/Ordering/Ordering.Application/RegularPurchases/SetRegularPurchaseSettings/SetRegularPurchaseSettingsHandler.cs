@@ -28,7 +28,7 @@ public sealed class SetRegularPurchaseSettingsHandler(
 
         DateTimeOffset now = clock.GetUtcNow();
         await store.SwitchOffAsync(customer, await erasures.RequestsErasingAsync(customer.Value, now, ct), now, ct);
-        await store.ReplaceAsync(customer, [], ct);
+        await profiler.ForgetAsync(customer, ct);
 
         return Result.Success();
     }

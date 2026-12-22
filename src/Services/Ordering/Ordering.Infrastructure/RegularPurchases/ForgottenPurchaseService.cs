@@ -6,8 +6,9 @@ using Ordering.Infrastructure.Persistence;
 
 namespace Ordering.Infrastructure.RegularPurchases;
 
-/// <summary>Deletes each product of a profile not bought for <see cref="RegularPurchaseOptions.Window"/>, which
-/// nothing else does for a customer who does no more here (ADR-353).</summary>
+/// <summary>Deletes each product of a profile not bought for <see cref="RegularPurchaseOptions.Window"/>, and the
+/// reminder of a customer who bought none of theirs for it, which nothing else does for one who does no more here
+/// (ADR-353, ADR-364).</summary>
 public sealed class ForgottenPurchaseService(
     IServiceScopeFactory scopes,
     RegularPurchaseOptions options,
@@ -22,7 +23,7 @@ public sealed class ForgottenPurchaseService(
         LoggerMessage.Define<int>(
             LogLevel.Information,
             new EventId(1, nameof(Deleted)),
-            "Deleted {Rows} regular purchase(s) past their window.");
+            "Deleted {Rows} regular purchase(s) and reminder(s) past their window.");
 
     private static readonly Action<ILogger, Exception?> PassFailed =
         LoggerMessage.Define(
@@ -36,9 +37,16 @@ public sealed class ForgottenPurchaseService(
         WHERE LastBoughtAt < @Before;
         """;
 
+    private const string RemindersSql =
+        """
+        DELETE TOP (@BatchSize) FROM ordering.RunningOutReminders
+        WHERE LastBoughtAt < @Before;
+        """;
+
     public override string SwitchName => Name;
 
-    protected override IReadOnlyList<(string Sql, TimeSpan Window)> Deletes => [(Sql, options.Window)];
+    protected override IReadOnlyList<(string Sql, TimeSpan Window)> Deletes =>
+        [(Sql, options.Window), (RemindersSql, options.Window)];
 
     protected override void OnDeleted(int rows) => Deleted(log, rows, null);
 

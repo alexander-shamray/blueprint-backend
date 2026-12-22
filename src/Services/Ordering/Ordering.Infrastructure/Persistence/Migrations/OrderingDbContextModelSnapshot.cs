@@ -880,6 +880,40 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("OrderLines", "ordering");
                 });
 
+            modelBuilder.Entity("Ordering.Domain.RegularPurchases.RunningOutReminder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("CustomerId");
+
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset>("LastBoughtAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Reminded")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValueSql("N'[]'");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DueAt")
+                        .HasFilter("[DueAt] IS NOT NULL");
+
+                    b.HasIndex("LastBoughtAt");
+
+                    b.ToTable("RunningOutReminders", "ordering");
+                });
+
             modelBuilder.Entity("Ordering.Infrastructure.Messaging.OrderFulfilmentState", b =>
                 {
                     b.Property<Guid>("CorrelationId")
