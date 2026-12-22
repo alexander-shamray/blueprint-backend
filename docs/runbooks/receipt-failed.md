@@ -10,7 +10,8 @@
 ## What it means
 
 **A sale or a refund took place and the receipt the law asks for does not
-exist.** Receipts asked its fiscal channel for one, and it ended without
+exist.** Receipts asked a fiscal channel for one, or could not put it to any,
+and it ended without
 ([ADR-357](../backend-architecture/adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)):
 
 | `outcome` | What happened |
