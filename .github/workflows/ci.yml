@@ -878,12 +878,10 @@ jobs:
             # `pipeline-gate code` holds to the tests.
             stage-inputs:
               - '.github/coverage/**'
-              - '.github/licence-gate/**'
               - '.github/output-gate/**'
               - '.github/pipeline-gate/**'
               - '.github/workflows/ci.yml'
               - 'docs/backend-architecture/13-observability.md'
-              - 'docs/backend-architecture/appendix-b-licences.md'
               - 'docs/personal-data.md'
               # ProtocolDocumentTests, SmsProtocolDocumentTests, CarrierProtocolDocumentTests and the carrier's
               # and the SMS provider's conformance suites read these (ADR-234, ADR-270, ADR-275).
@@ -979,13 +977,6 @@ jobs:
         if: needs.changes.outputs.code != 'false'
         run: python .github/output-gate/output_gate.py
 
-      # The half of the licence gate that needs a restore: what each image's
-      # project ships, transitive packages included. The licence-gate job
-      # tests it and runs the half that is text.
-      - name: Every published package is licence-cleared
-        if: needs.changes.outputs.code != 'false'
-        run: python .github/licence-gate/licence_gate.py --published
-
       # The other half of §4.1, and the half only CI can check. The gate above
       # is portable: it refuses `bin/` and `obj/` anywhere under the source
       # trees, and it holds on any working tree whatever else the developer has
@@ -1076,6 +1067,37 @@ jobs:
           name: stages-build
           path: TestResults
           if-no-files-found: error
+
+  # The half of the licence gate that needs a restore: what each image's project
+  # ships, transitive packages included. A job of its own, so its script never
+  # runs beside a checkout of `inputs.ref`, and `publish-images` waits for it.
+  # Every pull request runs it, as Appendix B is an input no stage reads.
+  published-licences:
+    if: ${{ !inputs.ref }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The packages `nuget-cache` last saved from main.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - run: dotnet restore Platform.slnx
+
+      - name: Every published package is licence-cleared
+        run: python .github/licence-gate/licence_gate.py --published
 
   # Rebase landing puts every commit on main, and `build` compiles only the
   # head. A commit that does not compile costs a `git bisect` its whole range,
@@ -1736,7 +1758,7 @@ jobs:
   # attestations. Unnamed, so the check a pull request sees skip names no expression.
   publish-images:
     if: ${{ contains(fromJSON('["push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' && !inputs.ref }}
-    needs: [changes, stage-gate]
+    needs: [changes, stage-gate, published-licences]
     runs-on: ubuntu-latest
     # Above the ten minutes each of the three Rekor steps may spend waiting.
     timeout-minutes: 60

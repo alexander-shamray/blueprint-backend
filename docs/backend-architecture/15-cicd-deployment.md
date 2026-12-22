@@ -28,8 +28,8 @@ build to run: the secret scan reads the working tree, and the licence gate
 reads `Directory.Packages.props` and every `.csproj`, `.props` and `.targets`
 against [Appendix B](appendix-b-licences.md) as text. Cheapest and least
 dependent waits on nothing. The gate's one question that needs a restore, what
-the images publish, is asked in the build job, behind the restore it already
-makes.
+the images publish, is asked in a job of its own beside the build, and no image
+is pushed before that job passes.
 
 **That reach is also why this seat is not an argument for central pinning.**
 The project files are in the gate's subject precisely because central pinning
