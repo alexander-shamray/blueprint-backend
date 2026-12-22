@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using Common.Application;
 using Common.Infrastructure.Persistence;
 using Common.TestSupport;
@@ -220,6 +221,8 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
                 held,
                 cancellationToken: ct));
 
+        long asked = Stopwatch.GetTimestamp();
+
         // Waits out the lock's ten seconds, which is the cost of proving the timeout rather than a stand-in for it.
         CustomerLockNotTakenException thrown = await Should.ThrowAsync<CustomerLockNotTakenException>(
             () => EraseAsync(Guid.CreateVersion7(), pause: null, ct));
@@ -227,9 +230,28 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
         thrown.InnerException.ShouldBeOfType<SqlException>().Number
             .ShouldBe(PersonalDataErasureRepository.LockNotTakenNumber);
         thrown.InnerException.Message.ShouldContain("sp_getapplock returned -1.");
+        Stopwatch.GetElapsedTime(asked).ShouldBeGreaterThanOrEqualTo(PersonalDataErasureRepository.LockWait);
     }
 
-    /// <summary>Fails with the unit's own fault when it ends early, whose message says why the lock was refused.</summary>
+    [Fact]
+    public async Task A_wait_the_engine_ends_early_is_asked_for_again()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using PauseBefore pause = new("INSERT INTO [ordering].[PersonalDataErasures]");
+        Task<Result<int>> holder = EraseAsync(Guid.CreateVersion7(), pause, ct);
+        (await pause.Reached.Task.WaitAsync(Deadline, ct)).ShouldBeTrue("the first erasure holds the lock");
+        ShortenFirstLockWait shorten = new();
+
+        Task<Result<int>> waiter = EraseAsync(Guid.CreateVersion7(), shorten, ct);
+        await Task.WhenAny(shorten.AskedAgain.Task, waiter).WaitAsync(Deadline, ct);
+        pause.Release.SetResult();
+
+        await holder.WaitAsync(Deadline, ct);
+        (await waiter.WaitAsync(Deadline, ct)).IsSuccess.ShouldBeTrue("its transaction outlived the refusal");
+        shorten.AskedAgain.Task.IsCompletedSuccessfully.ShouldBeTrue("the first wait ended while the lock was held");
+    }
+
+    /// <summary>Fails with the unit's own fault when it ends early, since that names the lock's result.</summary>
     private static async Task StillWaitingAsync(Task unit, CancellationToken ct)
     {
         if (await Task.WhenAny(unit, Task.Delay(Wait, ct)) != unit)
@@ -287,7 +309,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
             ct);
     }
 
-    private Task<Result<int>> EraseAsync(Guid request, PauseBefore? pause, CancellationToken ct) =>
+    private Task<Result<int>> EraseAsync(Guid request, DbCommandInterceptor? pause, CancellationToken ct) =>
         InUnitAsync(
             pause,
             (db, token) => new ErasePersonalDataHandler(
@@ -299,7 +321,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
 
     /// <summary>§6.3's unit as the transaction behaviour runs it, on a context of the test's own.</summary>
     private async Task<TResult> InUnitAsync<TResult>(
-        PauseBefore? pause,
+        DbCommandInterceptor? pause,
         Func<OrderingDbContext, CancellationToken, Task<TResult>> work,
         CancellationToken ct)
     {
@@ -348,6 +370,31 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
         }
 
         public bool HasPermission(string permission) => true;
+    }
+
+    /// <summary>Has the engine end a unit's first wait for the lock at once, as SQL Server can.</summary>
+    private sealed class ShortenFirstLockWait : DbCommandInterceptor
+    {
+        private int _asks;
+
+        public TaskCompletionSource AskedAgain { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("sp_getapplock", StringComparison.Ordinal))
+            {
+                if (++_asks == 1)
+                    command.Parameters[1].Value = 1;
+                else
+                    AskedAgain.TrySetResult();
+            }
+
+            return ValueTask.FromResult(result);
+        }
     }
 
     /// <summary>Holds a unit at the first command whose text holds the given insert, until released.</summary>
