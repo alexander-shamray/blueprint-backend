@@ -119,7 +119,7 @@ public class PreferenceHandlerTests
                 withdrawn.EntryId));
         states.Where(s => s.Topic == "order-amendment-proposed").Select(s => s.Source)
             .ShouldBe([PreferenceSource.Required, PreferenceSource.Required, PreferenceSource.Required]);
-        states.Count(s => s.Source == PreferenceSource.Default).ShouldBe(25);
+        states.Count(s => s.Source == PreferenceSource.Default).ShouldBe(28);
         states.Where(s => s.Topic == "running-out").ShouldAllBe(s => !s.OptedIn);
     }
 

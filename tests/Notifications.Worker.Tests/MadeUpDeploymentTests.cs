@@ -40,6 +40,9 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
         await fixture.DeliverAsync(OrderEvents.Refunded(order, LateInTheDay));
         await fixture.DeliverAsync(OrderEvents.Dispatched(order, LateInTheDay));
         await fixture.DeliverAsync(OrderEvents.Delivered(order, LateInTheDay));
+        await fixture.DeliverAsync(
+            OrderEvents.ReceiptIssued(order, LateInTheDay),
+            MessagingRegistration.ReceiptsQueue);
 
         TemplateRenderer renderer = fixture.Factory.Services.GetRequiredService<TemplateRenderer>();
         IReadOnlyList<Notification> owed = await fixture.NotificationsAsync(order);
@@ -84,6 +87,9 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
         await fixture.DeliverAsync(OrderEvents.Refunded(order, LateInTheDay));
         await fixture.DeliverAsync(OrderEvents.Dispatched(order, LateInTheDay));
         await fixture.DeliverAsync(OrderEvents.Delivered(order, LateInTheDay));
+        await fixture.DeliverAsync(
+            OrderEvents.ReceiptIssued(order, LateInTheDay),
+            MessagingRegistration.ReceiptsQueue);
 
         await fixture.SendUntilSettledAsync();
 
