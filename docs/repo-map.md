@@ -386,6 +386,11 @@ tools/psp-simulator/         ADR-249's provider side for the payment
                              Payments.Api.Tests, and
                              Payments.Conformance.Tests drives the simulator
                              through it (ADR-259)
+tools/erp-simulator/         the neutral ERP exchange protocol's simulator, a
+                             program where the other simulators are mappings
+                             (§14.1); its Dockerfile and README are under
+                             deploy/compose/erp-simulator/, and its suite is
+                             ErpSimulator.Tests
 tools/dead-letters/          the dead-letter queues' hands: list, inspect,
                              replay or discard over the Management API, a
                              dry run unless told otherwise, as the one broker

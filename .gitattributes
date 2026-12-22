@@ -134,6 +134,10 @@ deploy/compose/psp-simulator/** text eol=lf
 deploy/compose/pricing-simulator/** text eol=lf
 deploy/compose/receipt-simulator/** text eol=lf
 
+# deploy/compose/erp-simulator/ holds a Dockerfile read on a Linux daemon from a
+# Windows checkout, so its bytes are fixed here as rabbitmq/'s are.
+deploy/compose/erp-simulator/** text eol=lf
+
 # Appendix A's index is one table, and every ADR appends a row at its end, so
 # two branches that each add one edit the same line and the second to land
 # always conflicted -- and GitHub starts no pull_request workflow on a
