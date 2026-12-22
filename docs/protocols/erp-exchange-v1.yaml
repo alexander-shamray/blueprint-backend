@@ -1,0 +1,554 @@
+openapi: 3.1.0
+info:
+  title: Neutral ERP exchange protocol
+  version: "1"
+  summary: What the platform speaks to a system that already knows its products, prices and stock.
+  description: >
+    A connector is anything that serves these routes: the simulator in this
+    repository, or an adopter's own in front of its ERP. The platform always
+    calls and the connector never does. Products, prices and stock are read from
+    it, and each sale packed at one of its locations is handed to it as a
+    document, whose later status follows.
+    README.md beside this file owns the rules for changing a version. No service
+    speaks this one yet: the figures a caller runs on, its timeouts, its pace and
+    the largest answer it reads, join this document as x-caller with the one that
+    does.
+
+
+    A read is asked for page by page and answered with a cursor, which only the
+    connector can read. A page that is not a 200 moves nothing: the caller asks
+    again later from the cursor it holds, or from no cursor after a 410. Records
+    are absolute, so one read twice is harmless, and a record the platform cannot
+    take is refused by itself, for a person, while the rest of its page stands.
+
+
+    A document or a status is ended by a 204, a 409 or a 422, and a person is
+    told of the last two. Anything else, a 401, a 404, a 429, a 5xx, a 3xx and no
+    answer in time among them, is sent again under the same number, at growing
+    intervals, and holds back the later documents of its location. A document a
+    person sends again after a refusal has the location's next number.
+
+
+    Money is in whole minor units of its currency, with the number of places
+    ISO 4217 gives it: 4210 is EUR 42.10 and JPY 4210. A quantity is a decimal
+    string in the product's unit. An instant has an offset from UTC. A member this
+    document does not name is ignored by both sides. Nothing here names or
+    locates a customer.
+servers:
+  - url: "{connector}"
+    description: The connector's configured base address. A path in it is kept.
+    variables:
+      connector:
+        default: http://erp-simulator:8080
+security:
+  - connectorKey: []
+paths:
+  /v1/capabilities:
+    get:
+      operationId: getCapabilities
+      summary: What this connector offers.
+      responses:
+        "200":
+          description: The flows it serves, and its limits.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Capabilities" }
+        "401":
+          description: No key, or one the connector does not know. Asked again.
+        "503":
+          description: The connector cannot answer now, as any 408, 429 or other 5xx says.
+  /v1/products:
+    get:
+      operationId: listProducts
+      summary: The products, all of them or those changed since a cursor.
+      description: >
+        Without a cursor, every product the ERP holds, one it has deleted
+        included for as long as it knows of it. With one, those changed since. A
+        product that changes while its pages are read is on a later page or in
+        the next read.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/CatalogueLimit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductPage" }
+        "401":
+          description: No key, or one the connector does not know. Asked again.
+        "410":
+          description: The connector does not hold this cursor. The products are read again from none.
+        "503":
+          description: The connector cannot answer now, as any 408, 429 or other 5xx says.
+  /v1/prices:
+    get:
+      operationId: listPrices
+      summary: Each product's one price, all of them or those changed since a cursor.
+      description: >
+        Read as the products are, and after them, since a price for a product the
+        platform does not know is refused.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/CatalogueLimit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PricePage" }
+        "401":
+          description: No key, or one the connector does not know. Asked again.
+        "410":
+          description: The connector does not hold this cursor. The prices are read again from none.
+        "503":
+          description: The connector cannot answer now, as any 408, 429 or other 5xx says.
+  /v1/locations/{code}/stock:
+    parameters:
+      - $ref: "#/components/parameters/LocationCode"
+    get:
+      operationId: listStockChanges
+      summary: The batches of one location whose figures changed since a cursor.
+      description: >
+        One consistent read. Its pages all state the same readId,
+        documentsThrough and asOf, and a sale posted while they are read is in
+        the next read. A batch that is used up is given once with a quantity of
+        zero. No change is a page with no items, which still confirms the figures
+        the platform holds. The first cursor is the one the snapshot ends on.
+      parameters:
+        - name: after
+          in: query
+          required: true
+          description: The next of the page before, or of the last page of the read before.
+          schema: { $ref: "#/components/schemas/Cursor" }
+        - $ref: "#/components/parameters/StockLimit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockPage" }
+        "401":
+          description: No key, or one the connector does not know. Asked again.
+        "404":
+          description: The connector has no such location. Asked again, and a person is told of the figures growing old.
+        "410":
+          description: The connector does not hold this cursor, or no longer holds this read. A snapshot is read.
+        "503":
+          description: The connector cannot answer now, as any 408, 429 or other 5xx says.
+  /v1/locations/{code}/stock/snapshot:
+    parameters:
+      - $ref: "#/components/parameters/LocationCode"
+    get:
+      operationId: readStockSnapshot
+      summary: Every batch one location holds.
+      description: >
+        One consistent read, as the changes are. A batch it leaves out is one the
+        location has none of. Its last page's next is the cursor the changes are
+        read from.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/StockLimit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockPage" }
+        "401":
+          description: No key, or one the connector does not know. Asked again.
+        "404":
+          description: The connector has no such location. Asked again, and a person is told of the figures growing old.
+        "410":
+          description: The connector no longer holds this read. It is started again from no cursor.
+        "503":
+          description: The connector cannot answer now, as any 408, 429 or other 5xx says.
+  /v1/locations/{code}/documents/{number}:
+    parameters:
+      - $ref: "#/components/parameters/LocationCode"
+      - $ref: "#/components/parameters/DocumentNumber"
+    put:
+      operationId: putDocument
+      summary: One order's sale at one location.
+      description: >
+        Sent once the order is packed, and one location's documents one at a time
+        in the order of their numbers. The number is the key: a repeat with the
+        same body is answered as the first was and posts nothing more, whether
+        the first was accepted or refused. A number below one already accepted is
+        refused as out-of-order, unless it is a repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Document" }
+      responses:
+        "204":
+          description: Accepted. The ERP has it, whether or not its stock reflects it yet.
+        "401":
+          description: No key, or one the connector does not know. Sent again.
+        "409":
+          description: The number is taken by a document with another body. Never sent again.
+        "422":
+          description: Refused. Never sent again under this number.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+        "503":
+          description: The connector cannot answer now, as any 408, 429 or other 5xx says. Sent again.
+  /v1/locations/{code}/documents/{number}/status:
+    parameters:
+      - $ref: "#/components/parameters/LocationCode"
+      - $ref: "#/components/parameters/DocumentNumber"
+    put:
+      operationId: putDocumentStatus
+      summary: What became of an accepted document's order.
+      description: >
+        The latest one sent stands, and one document's are sent in the order they
+        happened. A repeat changes nothing. A cancelled sale's goods are back on
+        hand once the ERP has posted the cancellation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Status" }
+      responses:
+        "204":
+          description: Taken.
+        "401":
+          description: No key, or one the connector does not know. Sent again.
+        "422":
+          description: >
+            Refused, as unknown-document where nothing was accepted under the
+            number. Never sent again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+        "503":
+          description: The connector cannot answer now, as any 408, 429 or other 5xx says. Sent again.
+components:
+  parameters:
+    After:
+      name: after
+      in: query
+      required: false
+      description: The next of the page before. Absent, the read starts from nothing and is of everything.
+      schema: { $ref: "#/components/schemas/Cursor" }
+    CatalogueLimit:
+      name: limit
+      in: query
+      required: false
+      description: >
+        The most items the caller wants. A page holds no more than this and no
+        more than the connector's own pageLimit, and may hold fewer.
+      schema: { type: integer, minimum: 1, maximum: 500 }
+    StockLimit:
+      name: limit
+      in: query
+      required: false
+      description: As the products' and the prices', with a higher maximum.
+      schema: { type: integer, minimum: 1, maximum: 1000 }
+    LocationCode:
+      name: code
+      in: path
+      required: true
+      description: >
+        What the ERP knows the location by, percent-encoded, a slash in it as
+        %2F. A person enters it on the platform's side.
+      schema: { type: string, minLength: 1, maxLength: 64 }
+    DocumentNumber:
+      name: number
+      in: path
+      required: true
+      description: >
+        Counted up from 1 for each location by the caller and never used for two
+        documents. A number may be missing.
+      schema: { type: integer, format: int64, minimum: 1 }
+  securitySchemes:
+    connectorKey:
+      type: http
+      scheme: bearer
+      description: >
+        The connector's configured key, on every request. A connector refuses a
+        request without it.
+  schemas:
+    Cursor:
+      type: string
+      minLength: 1
+      maxLength: 512
+      description: The connector's own, kept and given back as it is.
+    ExternalId:
+      type: string
+      minLength: 1
+      maxLength: 64
+      description: >
+        What the ERP knows the product by, in visible characters with no space at
+        either end. It never changes.
+    Batch:
+      type: string
+      maxLength: 64
+      description: The batch's code, and empty for goods that have none.
+    Quantity:
+      type: string
+      pattern: "^(0|[1-9][0-9]*)(\\.[0-9]{1,3})?$"
+      description: In the product's unit, zero or more, with at most three places after a full stop.
+    Currency:
+      type: string
+      pattern: "^[A-Z]{3}$"
+      description: ISO 4217.
+    TaxCategory:
+      type: [string, "null"]
+      maxLength: 50
+      pattern: "^[a-z0-9-]+$"
+      description: >
+        A category of the deployment's own tax table. Null where it taxes
+        nothing, as the rate and the tax then are.
+    TaxRate:
+      type: [number, "null"]
+      minimum: 0
+      maximum: 1
+    TaxMinor:
+      type: [integer, "null"]
+      format: int64
+      minimum: 0
+      description: On the amount less its discount, and part of it where prices include tax.
+    Capabilities:
+      type: object
+      required: [products, prices, stock, documents, pageLimit, currencies]
+      description: A flow that is false is never asked for.
+      properties:
+        products: { type: boolean }
+        prices: { type: boolean }
+        stock:
+          type: boolean
+          description: >
+            True only for a connector that can state documentsThrough. Without it
+            nothing says which sales a figure counts.
+        documents: { type: boolean }
+        pageLimit:
+          type: integer
+          minimum: 1
+          description: The most items it puts on a page.
+        currencies:
+          type: array
+          items: { $ref: "#/components/schemas/Currency" }
+          description: The currencies its prices are in.
+    ProductPage:
+      type: object
+      required: [items, next, more]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Product" }
+        next: { $ref: "#/components/schemas/Cursor" }
+        more:
+          type: boolean
+          description: Whether next has another page now. Where it has none, next is kept for the next read.
+    Product:
+      type: object
+      required: [externalId, accountingName, unit, barcodes, forSale, deleted]
+      description: >
+        A product, each member whole. Those of a deleted one may be null and are
+        not read.
+      properties:
+        externalId: { $ref: "#/components/schemas/ExternalId" }
+        accountingName:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 200
+          description: The ERP's own name for it, which no customer is shown.
+        unit:
+          type: [string, "null"]
+          description: >
+            The UN/ECE Recommendation 20 code its quantities are in, such as C62
+            for a piece and KGM for a kilogram. Fixed once the product is on
+            sale.
+        barcodes:
+          type: [array, "null"]
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 64 }
+          description: Each names one product at most.
+        forSale:
+          type: [boolean, "null"]
+          description: False takes the product off sale until it is true again.
+        deleted: { type: boolean }
+    PricePage:
+      type: object
+      required: [items, next, more]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Price" }
+        next: { $ref: "#/components/schemas/Cursor" }
+        more:
+          type: boolean
+          description: As a page of products has it.
+    Price:
+      type: object
+      required: [externalId, amountMinor, currency]
+      properties:
+        externalId: { $ref: "#/components/schemas/ExternalId" }
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: For one of the product's unit.
+        currency: { $ref: "#/components/schemas/Currency" }
+    StockPage:
+      type: object
+      required: [items, next, more, readId, documentsThrough, asOf]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Stock" }
+        next: { $ref: "#/components/schemas/Cursor" }
+        more:
+          type: boolean
+          description: Whether this read has another page. Where it has none, next is where the changes go on from.
+        readId:
+          type: string
+          format: uuid
+          description: The read's own, on each of its pages and on no other read's.
+        documentsThrough:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            The number of the last accepted document of this location that these
+            figures count, every accepted one below it being counted too. Zero
+            where they count none. A number that was refused or never sent holds
+            nothing back.
+        asOf:
+          type: string
+          format: date-time
+          description: When the figures were read from the ERP.
+    Stock:
+      type: object
+      required: [externalId, batch, quantity, expiry]
+      description: What one location has of one batch of one product. It is the whole figure and never a movement.
+      properties:
+        externalId: { $ref: "#/components/schemas/ExternalId" }
+        batch: { $ref: "#/components/schemas/Batch" }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        expiry:
+          type: [string, "null"]
+          format: date-time
+          description: >
+            The last moment the goods may be sold, which the connector works out
+            from the printed date and the location's time zone. Null for goods
+            that do not expire.
+    Document:
+      type: object
+      required: [orderId, packedAt, currency, pricesIncludeTax, totalMinor, lines, charges]
+      description: >
+        What was packed for one order at one location, in the platform's figures,
+        none of which the connector works out again. An order filled from several
+        locations is a document at each.
+      properties:
+        orderId:
+          type: string
+          format: uuid
+          description: The order's, the same on each of its documents.
+        packedAt: { type: string, format: date-time }
+        currency: { $ref: "#/components/schemas/Currency" }
+        pricesIncludeTax:
+          type: [boolean, "null"]
+          description: Null where nothing is taxed.
+        totalMinor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            The amounts of this document's lines and charges, less their
+            discounts, with their tax added where prices do not include it.
+        lines:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Line" }
+          description: A line of which nothing was packed is left out.
+        charges:
+          type: array
+          items: { $ref: "#/components/schemas/Charge" }
+          description: >
+            What the order cost beside its goods, one of a kind at most. An order
+            with several documents has them on one of them and none on the rest.
+    Line:
+      type: object
+      required:
+        - externalId
+        - quantity
+        - unit
+        - unitPriceMinor
+        - amountMinor
+        - discountMinor
+        - taxCategory
+        - taxRate
+        - taxMinor
+        - batches
+      properties:
+        externalId: { $ref: "#/components/schemas/ExternalId" }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        unit:
+          type: string
+          description: The product's.
+        unitPriceMinor: { type: integer, format: int64, minimum: 0 }
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The unit price times the quantity, rounded half to even, before the discount.
+        discountMinor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: What is off the line, as a positive amount.
+        taxCategory: { $ref: "#/components/schemas/TaxCategory" }
+        taxRate: { $ref: "#/components/schemas/TaxRate" }
+        taxMinor: { $ref: "#/components/schemas/TaxMinor" }
+        batches:
+          type: array
+          items: { $ref: "#/components/schemas/TakenBatch" }
+          description: >
+            What the packer said the goods were taken from. Together they are the
+            line's quantity or less, and the ERP allots the rest by its own rule.
+    TakenBatch:
+      type: object
+      required: [batch, quantity]
+      properties:
+        batch:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: The code as it was scanned.
+        quantity: { $ref: "#/components/schemas/Quantity" }
+    Charge:
+      type: object
+      required: [kind, amountMinor, discountMinor, taxCategory, taxRate, taxMinor]
+      properties:
+        kind:
+          type: string
+          maxLength: 50
+          pattern: "^[a-z0-9-]+$"
+          description: What it is for, such as delivery or tip.
+        amountMinor: { type: integer, format: int64, minimum: 0 }
+        discountMinor: { type: integer, format: int64, minimum: 0 }
+        taxCategory: { $ref: "#/components/schemas/TaxCategory" }
+        taxRate: { $ref: "#/components/schemas/TaxRate" }
+        taxMinor: { $ref: "#/components/schemas/TaxMinor" }
+    Status:
+      type: object
+      required: [status, occurredAt]
+      properties:
+        status: { enum: [delivered, cancelled] }
+        occurredAt: { type: string, format: date-time }
+    Refusal:
+      type: object
+      required: [reason, message]
+      properties:
+        reason:
+          enum: [unknown-product, unknown-location, unknown-batch, unknown-document, out-of-order, other]
+          description: One the caller does not know is read as other.
+        message:
+          type: string
+          maxLength: 1000
+          description: Why, for the person who has to act on it. It names no customer.
