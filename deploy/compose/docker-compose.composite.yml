@@ -208,6 +208,7 @@ services:
       Hosts__receipts-api__Fiscal__ApiKey: "local-dev-fiscal"
       Hosts__receipts-api__Fiscal__SellerName: "Example Shop"
       Hosts__receipts-api__Fiscal__SellerTaxId: "000000000"
+      Hosts__receipts-api__Fiscal__PaymentMeans__default: "card"
       Hosts__receipts-api__Jurisdiction__ReceiptRetention: "1021.00:00:00"
       # The gateway, which is the edge here as it is in the default form (§10.1).
       Hosts__gateway__Ingress__Enabled: "false"
