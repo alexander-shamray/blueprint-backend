@@ -137,6 +137,12 @@ which adds an edge where a deployment has a pricing service: `ordering-api`
 reaches it by `networkPolicy.pricing` while `pricing.service.baseUrl` names one,
 on the port its address dials unless one is stated.
 
+**Amended by
+[ADR-365](ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)**,
+which adds an edge to the table: `web-bff-assistant` reaches `ordering-api` on
+`grpc` for the assistant's read of what its customer buys regularly, and
+`ordering-api` admits it there. The main `web-bff` release takes no such edge.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

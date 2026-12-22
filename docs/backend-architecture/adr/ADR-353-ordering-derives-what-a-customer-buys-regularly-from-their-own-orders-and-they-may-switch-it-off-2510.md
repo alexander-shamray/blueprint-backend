@@ -112,6 +112,12 @@ which reminds a customer who asks for it. Beside the profile Ordering keeps when
 each customer is next due a reminder and what they were reminded of, deleted
 wherever the profile is.
 
+**Amended by
+[ADR-365](ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)**,
+under which the assistant reads the profile when its customer asks, as that
+customer, so the profile may reach the model provider. Switching it off leaves
+the assistant nothing to read.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

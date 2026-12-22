@@ -64,6 +64,12 @@ chart's egress and Inventory's ingress name it, which is the follow-up under
 caller and the assistant is off there. Appendix B registers nothing new,
 because `Grpc.AspNetCore` is already one of its rows.
 
+**Amended by
+[ADR-365](ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)**,
+under which a turn does hold the token it was started with, for one call to
+Ordering. The stock hop stays on this host's own credentials, since its answer
+is about no customer. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
