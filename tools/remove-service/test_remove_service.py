@@ -287,6 +287,23 @@ class RoundTripTests(unittest.TestCase):
         remaining = rendered.updated["deploy/compose/docker-compose.infra-only.yml"]
         self.assertNotIn("zulu-", remaining)
 
+    def test_the_stress_override_loses_every_host_of_the_service_and_no_other(self):
+        root = self.fresh_root()
+        render_into(root, PROBE, SHAPES["api"])
+        override = root / "deploy" / "compose" / "docker-compose.stress.yml"
+        override.write_bytes(re.sub(
+            rb"(?m)^(  zulu-api:(\r?\n))",
+            lambda m: b"  # The worker's own pacing." + m.group(2) + b"  zulu-worker:" + m.group(2)
+            + b'    ports: !reset []' + m.group(2) + m.group(2) + m.group(1),
+            override.read_bytes()))
+
+        rendered = remove_service.plan(root, PROBE)
+
+        remaining = rendered.updated["deploy/compose/docker-compose.stress.yml"]
+        self.assertNotIn("zulu-", remaining)
+        self.assertNotIn("own pacing", remaining)
+        self.assertIn("catalog-api:", remaining)
+
     def test_both_hosts_without_their_migrator_are_refused(self):
         root = self.fresh_root()
         render_into(root, PROBE, SHAPES["api"])

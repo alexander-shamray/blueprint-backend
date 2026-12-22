@@ -63,6 +63,7 @@ from scaffold.render import (
     update_solution,
 )
 from scaffold.composite import update_composite
+from scaffold.stress import STRESS_OVERRIDE, update_stress
 from scaffold.verify import SCAN_REASONS, TOOL_ROOT, update_allowed_secrets
 
 # The rest of the package's surface, named here so that importing this module
@@ -334,6 +335,7 @@ def plan(repo_root: Path, name: str, port: int | None, migration_id: str,
         "Platform.slnx": update_solution(repo_root, names),
         COMPOSE_INDEX: update_compose(repo_root, names, port),
         "deploy/compose/docker-compose.infra-only.yml": update_infra_only(repo_root, names),
+        STRESS_OVERRIDE: update_stress(repo_root, names),
         "deploy/compose/.env.example": update_env_example(repo_root, names),
         "deploy/compose/rabbitmq/definitions.json":
             update_broker_definitions(repo_root, names),

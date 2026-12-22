@@ -42,6 +42,7 @@ from scaffold.render import (  # noqa: E402
     REDIS_USERS,
     compose_unit,
 )
+from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
 from scaffold.verify import SCAN_ALLOW_LIST  # noqa: E402
 
 # Any service's marker, not only the one being removed: ENV_MARKER skips "The BFF's",
@@ -150,6 +151,30 @@ def without_infra_only_pair(repo_root: Path, names: Names, plan: Plan) -> str | 
         raise ScaffoldError(
             f"{INFRA_ONLY}: found {sorted(dropped)} for {names.lower}; §14.1's pair rule makes it "
             f"a migrator and its hosts, and this script will not remove half of one")
+    return restore("\n".join(kept), newline)
+
+
+def without_stress_entry(repo_root: Path, names: Names, plan: Plan) -> str | None:
+    """Each of the service's hosts out of the stress override, with the comment that opens its entry."""
+    text, newline = read(repo_root, STRESS_OVERRIDE)
+    key = re.compile(rf"  {re.escape(names.lower)}-(api|worker):")
+    lines = text.split("\n")
+    kept: list[str] = []
+    dropped = False
+    skipping = False
+    for line in lines:
+        if key.fullmatch(line) is not None:
+            dropped = skipping = True
+            while kept and kept[-1].startswith("  #"):
+                kept.pop()
+        elif skipping and (line.startswith("    ") or not line):
+            continue
+        else:
+            skipping = False
+            kept.append(line)
+    if not dropped:
+        plan.absent.append(f"{STRESS_OVERRIDE}: no {names.lower}-* entry")
+        return None
     return restore("\n".join(kept), newline)
 
 
@@ -426,6 +451,7 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated[COMPOSE_INDEX] = without_compose_include(repo_root, names, rendered)
     for relative, edit in (
         (INFRA_ONLY, without_infra_only_pair),
+        (STRESS_OVERRIDE, without_stress_entry),
         ("deploy/compose/.env.example", without_env_block),
         (BROKER_DEFINITIONS, without_broker_account),
         (REDIS_USERS, without_redis_user),
