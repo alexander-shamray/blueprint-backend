@@ -120,6 +120,7 @@ def template_copy(destination: Path) -> Path:
         "Platform.slnx",
         "deploy/compose/docker-compose.yml",
         "deploy/compose/docker-compose.infra-only.yml",
+        "deploy/compose/docker-compose.stress.yml",
         "deploy/compose/.env.example",
         "deploy/compose/rabbitmq/definitions.json",
         "deploy/compose/redis/users.conf",
@@ -889,6 +890,7 @@ class EditsTheSharedFiles(unittest.TestCase):
             sorted([
                 COMPOSE_INDEX,
                 "deploy/compose/docker-compose.infra-only.yml",
+                "deploy/compose/docker-compose.stress.yml",
                 scaffold.composite.COMPOSITE_COMPOSE,
                 UNIT,
             ]),
@@ -1027,6 +1029,13 @@ class EditsTheSharedFiles(unittest.TestCase):
         self.assertIn('  zulu-migrator:\n    profiles: [ "excluded" ]', lines)
         self.assertIn('  zulu-api:\n    profiles: [ "excluded" ]', lines)
 
+    def test_the_rendered_host_is_sampled_by_the_stress_override(self):
+        # ADR-160: Common.Web's suite holds every exporting host to this merge, so a render
+        # without it fails there.
+        override = self.rendered.updated["deploy/compose/docker-compose.stress.yml"]
+        self.assertIn("  zulu-api:\n    environment:\n      <<: *trace-sampling\n\n",
+                      override.replace("\r\n", "\n"))
+
     def test_no_building_block_is_written(self):
         # ADR-062: an adopter keeps the building blocks, and the host's meter prefix
         # (§13.2) is why a render no longer has a line to splice into one.
@@ -1046,6 +1055,7 @@ class EditsTheSharedFiles(unittest.TestCase):
                 UNIT,
                 COMPOSE_INDEX,
                 "deploy/compose/docker-compose.infra-only.yml",
+                "deploy/compose/docker-compose.stress.yml",
                 scaffold.composite.COMPOSITE_COMPOSE,
                 "deploy/compose/.env.example",
                 "deploy/compose/rabbitmq/definitions.json",
@@ -1847,6 +1857,12 @@ class RendersAWorker(unittest.TestCase):
         override = self.rendered.updated["deploy/compose/docker-compose.infra-only.yml"]
         self.assertIn(
             f"  {PROBE.lower()}-worker:\n    profiles: [ \"excluded\" ]\n",
+            override.replace("\r\n", "\n"))
+
+    def test_the_stress_override_samples_the_worker_half(self):
+        override = self.rendered.updated["deploy/compose/docker-compose.stress.yml"]
+        self.assertIn(
+            f"  {PROBE.lower()}-worker:\n    environment:\n      <<: *trace-sampling\n",
             override.replace("\r\n", "\n"))
 
     def test_the_solution_folder_holds_the_worker_and_its_suite(self):
@@ -2936,7 +2952,7 @@ class TheCommandLine(unittest.TestCase):
             # A count and not a list: a number a test pins fails when it is
             # wrong. Six and not seven, because this root has no `.github/` and
             # §15.1's allow-list step degrades without it.
-            self.assertIn("86 files created, 6 updated", out)
+            self.assertIn("86 files created, 7 updated", out)
             self.assertIn(f"port {PORT}", out)
             self.assertTrue((root / "src/Services/Zulu/Zulu.Api/Program.cs").exists())
 
@@ -2984,7 +3000,7 @@ class TheCommandLine(unittest.TestCase):
             self.assertEqual(0, code)
             self.assertEqual("", err)
             # Six shared files and not seven, because this root has no `.github/` either.
-            self.assertIn("64 files created, 6 updated, publishing no port.", out)
+            self.assertIn("64 files created, 7 updated, publishing no port.", out)
             self.assertFalse((root / "src/Services/Zulu/Zulu.Domain").exists())
 
     def test_fourteen_digits_that_are_not_a_date_refuse_in_one_line(self):

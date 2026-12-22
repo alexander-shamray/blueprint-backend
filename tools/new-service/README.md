@@ -30,6 +30,7 @@ table matches `plan()`.
 | `deploy/compose/services/<name>.yml` | the migrator and host pair — created, not spliced. Lower case: the unit's file name is the service key's casing, not the PascalCase input, so `Yankee` renders `services/yankee.yml` |
 | `deploy/compose/docker-compose.yml` | one `include:` line for that file |
 | `deploy/compose/docker-compose.infra-only.yml` | both halves of that pair, excluded |
+| `deploy/compose/docker-compose.stress.yml` | the host's trace-sampling entry (ADR-160) |
 | `deploy/compose/.env.example` | the two §7.1 connection variables |
 | `deploy/compose/rabbitmq/definitions.json` | the broker account the service authenticates as, since #44 |
 | `deploy/compose/redis/users.conf` | the §8.1 Redis user the unit's connection strings name, its key pattern the host's `ApplicationName` |
