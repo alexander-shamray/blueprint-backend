@@ -70,6 +70,26 @@ address or key ADR-271's. Called only when `paymentProvider.enabled`. */}}
 {{- dict "default" $default "channels" $channels | toJson -}}
 {{- end -}}
 
+{{- /* ADR-363's fiscal channels but the default, validated and returned as JSON by name. The names are held to
+what ADR-251 holds a payment channel's to, for its reasons. Called only when `fiscal.enabled`. */}}
+{{- define "commerce.fiscalChannels" -}}
+{{- $channels := dict -}}
+{{- $seen := dict "default" true -}}
+{{- range $name, $c := (.Values.fiscal.channels | default dict) }}
+{{- if hasKey $seen (lower $name) }}
+{{- fail (printf "fiscal.channels holds %q, which is `default`, the channel fiscal.baseUrl addresses, or differs from another name only in case. Configuration keys are case-insensitive, so the host would read one channel (ADR-363)." $name) }}
+{{- end }}
+{{- $_ := set $seen (lower $name) true }}
+{{- if or (not (regexMatch "^[A-Za-z0-9_-]{1,64}$" $name)) (contains "__" $name) (hasPrefix "_" $name) (hasSuffix "_" $name) }}
+{{- fail (printf "fiscal.channels holds the name %q, which the host or its configuration keys would refuse: ASCII letters, digits, '-' and '_', at most 64 characters, with no '__' and no '_' at either end (ADR-363)." $name) }}
+{{- end }}
+{{- $at := printf "fiscal.channels.%s" $name }}
+{{- $key := $c.apiKeySecretRef | default dict }}
+{{- $_ := set $channels $name (dict "baseUrl" (include "commerce.requireUrl" (list $c.baseUrl (printf "%s.baseUrl is required: AddFiscalChannel reads it eagerly and throws naming the key, so the host does not start (§15.4)." $at))) "apiKeyName" (include "commerce.require" (list $key.name (printf "%s.apiKeySecretRef.name is required. The key is a reference, never a value (§15.3)." $at))) "apiKeyKey" (include "commerce.require" (list $key.key (printf "%s.apiKeySecretRef.key is required." $at)))) }}
+{{- end }}
+{{- $channels | toJson -}}
+{{- end -}}
+
 {{/* `required` fails on nil and the empty string but passes `" "`, which
 `AddJwtAuthentication` treats as missing, so this trims first and a blank
 value counts as missing. `toString` comes before `trim` because `trim`
@@ -369,6 +389,24 @@ Fiscal__BaseUrl: {{ include "commerce.requireUrl" (list $fiscal.baseUrl "fiscal.
 {{- end }}
 {{- if $fiscal.giveUpAge }}
 Fiscal__GiveUpAge: {{ include "commerce.timeSpan" (list $fiscal.giveUpAge "fiscal.giveUpAge" "fiscal.giveUpAge is blank." "FiscalOptions binds it at start (ADR-357).") | quote }}
+{{- end }}
+{{- $fiscalChannels := include "commerce.fiscalChannels" . | fromJson }}
+{{- range $name, $c := $fiscalChannels }}
+Fiscal__Channels__{{ $name }}__BaseUrl: {{ $c.baseUrl | quote }}
+{{- end }}
+{{- range $map, $key := dict "byPaymentChannel" "Fiscal__ByPaymentChannel" "paymentMeans" "Fiscal__PaymentMeans" }}
+{{- range $name, $value := (get $fiscal $map | default dict) }}
+{{- if or (not (regexMatch "^[A-Za-z0-9_-]{1,64}$" $name)) (contains "__" $name) (hasPrefix "_" $name) (hasSuffix "_" $name) }}
+{{- fail (printf "fiscal.%s holds %q, which no payment channel this chart renders is called (ADR-251)." $map $name) }}
+{{- end }}
+{{- if and (eq $map "byPaymentChannel") (ne (toString $value) "default") (not (hasKey $fiscalChannels (toString $value))) }}
+{{- fail (printf "fiscal.byPaymentChannel.%s names %q, which fiscal.channels does not hold. The host refuses to start unless it names a configured channel or `default` (ADR-363)." $name (toString $value)) }}
+{{- end }}
+{{- if and (eq $map "paymentMeans") (not (regexMatch "^[a-z0-9-]{1,50}$" (toString $value))) }}
+{{- fail (printf "fiscal.paymentMeans.%s is %q, which is not a code of lower-case letters, digits and hyphens; the host refuses to start on it (ADR-363)." $name (toString $value)) }}
+{{- end }}
+{{ $key }}__{{ $name }}: {{ toString $value | quote }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- if (.Values.addressSource).enabled }}
@@ -740,7 +778,7 @@ it. */}}
 {{- if and (or (.Values.carrier).apiKeySecretRef (.Values.carrier).baseUrl) (not (.Values.carrier).enabled) }}
 {{- fail "carrier.enabled is false but a carrier setting is set. Shipping reads both carrier keys eagerly (§15.4), so this renders cleanly and the host does not start. A capability is a fact about the code, not an environment setting." }}
 {{- end }}
-{{- if and (or (.Values.fiscal).apiKeySecretRef (.Values.fiscal).baseUrl (.Values.fiscal).sellerName (.Values.fiscal).sellerTaxId (.Values.fiscal).giveUpAge) (not (.Values.fiscal).enabled) }}
+{{- if and (or (.Values.fiscal).apiKeySecretRef (.Values.fiscal).baseUrl (.Values.fiscal).sellerName (.Values.fiscal).sellerTaxId (.Values.fiscal).giveUpAge (.Values.fiscal).channels (.Values.fiscal).byPaymentChannel (.Values.fiscal).paymentMeans) (not (.Values.fiscal).enabled) }}
 {{- fail "fiscal.enabled is false but a fiscal setting is set. Receipts reads its four required keys at start (§15.4), so this renders cleanly and the host does not start. A capability is a fact about the code, not an environment setting." }}
 {{- end }}
 {{- if and (.Values.addressSource).baseUrl (not (.Values.addressSource).enabled) }}
@@ -905,6 +943,13 @@ kind is the other way about: a notification secret, and no key. */}}
     secretKeyRef:
       name: {{ include "commerce.require" (list (.Values.fiscal.apiKeySecretRef).name "fiscal.apiKeySecretRef.name is required when fiscal.enabled. The key is a reference, never a value (§15.3).") | quote }}
       key: {{ include "commerce.require" (list (.Values.fiscal.apiKeySecretRef).key "fiscal.apiKeySecretRef.key is required when fiscal.enabled.") | quote }}
+{{- range $name, $c := (include "commerce.fiscalChannels" . | fromJson) }}
+- name: Fiscal__Channels__{{ $name }}__ApiKey
+  valueFrom:
+    secretKeyRef:
+      name: {{ $c.apiKeyName | quote }}
+      key: {{ $c.apiKeyKey | quote }}
+{{- end }}
 {{- end }}
 {{- if (.Values.objectStore).enabled }}
 {{- /* The pair is a Secret, one per host and never shared: the BFF's writes uploads/ and the
