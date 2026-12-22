@@ -1169,13 +1169,28 @@ receipt of the order that has failed.
    after a minute.
 5. **Where the channel can never issue it**, such as a refund by amount at an
    operator that takes lines alone, have the receipt issued at the operator
-   by hand. Receipts has no way to record that, so leave its row as it
-   failed and write the operator's reference where the business keeps such
-   things. A refund's then waits for ever where it was the sale's, and is
-   issued by hand too.
+   by hand, and record it, so that a refund's receipt that waits for a sale's
+   has one to name:
+
+   ```sql
+   UPDATE receipts.Receipts
+   SET
+       State = N'Issued',
+       FiscalReference = @FiscalReference,
+       IssuedAt = @IssuedAt,
+       EndedAt = SYSDATETIMEOFFSET(),
+       RefusalReason = NULL
+   WHERE ReceiptId = @ReceiptId
+       AND State IN (N'Refused', N'Abandoned');
+   ```
+
+   `@FiscalReference` is the operator's own. This publishes no `ReceiptIssued`.
+   Read step 1 again after a minute: a refund's that was waiting has been asked
+   for, and is worked from here if the channel refuses it.
 
 **Many of these at once is the channel**, or its key, or a tax category that
-the catalogue gained and the connector did not. Stop nothing: each receipt is
+the catalogue gained and the connector did not, and
+[`receipt-failed.md`](receipt-failed.md) starts from there. Stop nothing: each receipt is
 asked for on its own, and step 4 takes a list of ids as well as one.
 
 ## Resolving

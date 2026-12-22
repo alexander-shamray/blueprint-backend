@@ -181,7 +181,7 @@ sets, and leave the queue's others.
 
 | `impact` | `confirmation` | Meaning | Phases |
 |---|---|---|---|
-| `none` | none | Plants or sends synthetic rows and messages, removes them by id or by source | `error-queue`, `skipped-queue`, `outbox-abandoned`, `unscanned-shipment`, `unattributed-order`, `erasure-overdue`, `payment-pending`, `payment-review`, `payment-reconciliation-faults`, `payment-notifications-refused`, `payment-refund-overdue`, `payment-collection-overdue`, `payment-capture-failed`, `stuck-saga` |
+| `none` | none | Plants or sends synthetic rows and messages, removes them by id or by source | `error-queue`, `skipped-queue`, `outbox-abandoned`, `unscanned-shipment`, `unattributed-order`, `erasure-overdue`, `payment-pending`, `payment-review`, `payment-reconciliation-faults`, `payment-notifications-refused`, `payment-refund-overdue`, `payment-collection-overdue`, `payment-capture-failed`, `receipt-overdue`, `receipt-failed`, `stuck-saga` |
 | `outage` | confirm | Stops, pauses or cuts a grant from something the rest of the stack uses | `outbox-broker`, `outbox-growth` (the broker); `projection-lag` (a table renamed); `address-refused` (a worker and a grant); `error-rate`, `latency` (`ordering-api`, `sql`); `queue-backlog`'s lag half (`web-bff`) |
 | `data` | typed | Deletes or purges what the game day did not put there | `contact-refused` (every stored contact); `queue-backlog`'s backlog half (restore purges `bff-order-events`) |
 
@@ -302,6 +302,8 @@ three, and the erasure-overdue run, fired.
 | `payment-refund-overdue` | `PaymentRefundOverdue` | a refund accepted six days ago planted through SQL with its captured payment, under a reference the simulator reads with no refund | 5m17s |
 | `payment-collection-overdue` | `PaymentCollectionOverdue` | a payment due on delivery, opened fifteen days ago, planted through SQL with no report | not run yet |
 | `payment-capture-failed` | `PaymentNotCaptured` | an Authorised intent planted through SQL, under a reference whose capture the simulator declines, and a `CapturePayment` for it sent to `payments-commands` | 32m20s |
+| `receipt-overdue` | `ReceiptOverdue` | a refund's receipt due thirteen hours ago, behind a sale's that was given up, planted through SQL | not run yet |
+| `receipt-failed` | `ReceiptFailed` | a sale's receipt planted through SQL for a product the simulator refuses, which the worker asks for | not run yet |
 | `stuck-saga` | `StuckProcess` | a saga instance two hours in `AwaitingStock` planted through SQL, with no timer behind it | not run yet |
 | `error-rate` | `ErrorRateGateway`, then `ErrorRateService` | `stop ordering-api` behind the gateway; then `stop sql` under the services | 27m36s |
 | `latency` | `Latency` | `pause sql` under the loop, held past the 10-minute `for:` | 24m18s |
