@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Notifications.Application.Delivery;
 using Notifications.Application.Intake;
 using Notifications.Application.Preferences;
+using Notifications.Application.Preferences.SetPreference;
 using Notifications.Application.Records;
 using Notifications.Application.Rendering;
 using Shouldly;
@@ -21,10 +22,18 @@ public class NotificationIntakeTests
 
     private readonly FakeNotifications _notifications = new();
     private readonly FakeOrderRecords _orders = new();
+    private readonly FakeJournal _journal = new();
     private readonly CapturingLogger<RecordNotificationHandler> _log = new();
 
     private RecordNotificationHandler Handler(bool push = false, bool sms = false) =>
-        new(_notifications, _orders, new DeliveryChannels(push, sms), new FixedClock(Now), _log);
+        new(
+            _notifications,
+            _orders,
+            new DeliveryChannels(push, sms),
+            _journal,
+            new RequiredPairs([]),
+            new FixedClock(Now),
+            _log);
 
     private static NotificationParameters For(Guid order) => new() { OrderId = order, OccurredAt = Now };
 
@@ -51,6 +60,14 @@ public class NotificationIntakeTests
             TemplateKeys.OrderCancelled,
             For(order) with { CancelReason = reason },
             new OrderFact(customer, new OrderCancellation(reason, origin, Cancelled)));
+
+    private static RecordNotificationCommand Reminder(Guid reminder, Guid customer) =>
+        new(
+            Guid.CreateVersion7(),
+            reminder,
+            TemplateKeys.RunningOut,
+            For(reminder),
+            new OrderFact(customer, Cancellation: null));
 
     private static RecordNotificationCommand Declined(Guid order) =>
         new(Guid.CreateVersion7(), Guid.CreateVersion7(), TemplateKeys.PaymentDeclined, For(order), Order: null);
@@ -343,6 +360,62 @@ public class NotificationIntakeTests
         _notifications.Added.Select(n => n.Channel).ShouldBe(ConsentVocabulary.Channels);
     }
 
+    [Fact]
+    public async Task A_reminder_nobody_opted_in_to_leaves_nothing_at_all()
+    {
+        await Handler(push: true, sms: true).HandleAsync(Reminder(Guid.CreateVersion7(), Guid.CreateVersion7()), Ct);
+
+        _notifications.Added.ShouldBeEmpty();
+        _orders.Added.ShouldBeEmpty("a record would name a customer this service has nothing to tell");
+    }
+
+    [Fact]
+    public async Task A_reminder_is_owed_on_the_channels_its_customer_has_on_and_its_record_names_them()
+    {
+        (Guid reminder, Guid customer) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        _journal.Set(customer, TemplateKeys.RunningOut, ConsentVocabulary.Push, optedIn: true);
+        _journal.Set(customer, TemplateKeys.RunningOut, ConsentVocabulary.Email, optedIn: false);
+
+        await Handler(push: true, sms: true).HandleAsync(Reminder(reminder, customer), Ct);
+
+        Notification owed = _notifications.Added.ShouldHaveSingleItem();
+        owed.Channel.ShouldBe(ConsentVocabulary.Push);
+        owed.OrderId.ShouldBe(reminder);
+        _orders.Added.ShouldHaveSingleItem().CustomerId.ShouldBe(customer);
+    }
+
+    [Fact]
+    public async Task A_reminder_opted_in_to_on_a_channel_the_deployment_does_not_serve_leaves_nothing()
+    {
+        Guid customer = Guid.CreateVersion7();
+        _journal.Set(customer, TemplateKeys.RunningOut, ConsentVocabulary.Sms, optedIn: true);
+
+        await Handler().HandleAsync(Reminder(Guid.CreateVersion7(), customer), Ct);
+
+        _notifications.Added.ShouldBeEmpty();
+        _orders.Added.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_order_s_notice_is_recorded_whatever_the_journal_holds_and_the_send_decides()
+    {
+        Guid customer = Guid.CreateVersion7();
+        _journal.Set(customer, TemplateKeys.OrderPlaced, ConsentVocabulary.Email, optedIn: false);
+
+        await Handler().HandleAsync(Placed(Guid.CreateVersion7(), customer), Ct);
+
+        _notifications.Added.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task An_opt_in_notice_whose_event_names_no_customer_faults()
+    {
+        RecordNotificationCommand nameless =
+            Reminder(Guid.CreateVersion7(), Guid.CreateVersion7()) with { Order = null };
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Handler().HandleAsync(nameless, Ct));
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private sealed class FakeNotifications : INotificationRepository
@@ -370,6 +443,28 @@ public class NotificationIntakeTests
             Task.FromResult(Added.Find(r => r.OrderId == orderId));
 
         public void Add(OrderRecord record) => Added.Add(record);
+    }
+
+    private sealed class FakeJournal : IConsentJournal
+    {
+        private readonly Dictionary<(Guid Subject, ConsentPair Pair), ConsentEntry> _newest = [];
+
+        public void Set(Guid subject, string topic, string channel, bool optedIn) =>
+            _newest[(subject, new ConsentPair(topic, channel))] =
+                new ConsentEntry(Guid.CreateVersion7(), topic, channel, optedIn, Now, "commerce-app", null);
+
+        public Task<IReadOnlyList<ConsentEntry>> NewestAsync(Guid subjectId, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<ConsentEntry?> NewestAsync(Guid subjectId, ConsentPair pair, CancellationToken ct) =>
+            Task.FromResult(_newest.GetValueOrDefault((subjectId, pair)));
+
+        public Task<ConsentAppend> AppendAsync(
+            SetPreferenceCommand command,
+            IReadOnlyList<Guid> erasedUnder,
+            DateTimeOffset now,
+            CancellationToken ct) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider

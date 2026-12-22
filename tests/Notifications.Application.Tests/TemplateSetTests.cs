@@ -15,15 +15,17 @@ public class TemplateSetTests
     private static List<TemplateFile> Minimal(string language = "en") =>
     [
         .. TemplateKeys.Placeholders.Keys.Select(key =>
-            new TemplateFile($"Templates/{key}.v1.{language}.txt", "Subject: A notice\n\nOrder {OrderId}.\n")),
+            new TemplateFile($"Templates/{key}.v1.{language}.txt", $"Subject: A notice\n\n{About(key)}\n")),
         .. TemplateKeys.Placeholders.Keys.Select(key =>
-            new TemplateFile($"Templates/{key}.v1.{language}.push.txt", "Title: A push\n\nOrder {OrderId}.\n")),
+            new TemplateFile($"Templates/{key}.v1.{language}.push.txt", $"Title: A push\n\n{About(key)}\n")),
         .. TemplateKeys.Placeholders.Keys.Select(key =>
-            new TemplateFile($"Templates/{key}.v1.{language}.sms.txt", "Order {OrderId}.\n")),
+            new TemplateFile($"Templates/{key}.v1.{language}.sms.txt", $"{About(key)}\n")),
         new TemplateFile(
             $"Templates/order-cancelled.v1.{language}.reasons.txt",
             string.Concat(TemplateKeys.CancellationCodes.Append(TemplateSet.OtherReason).Select(c => $"{c}: Why.\n")))
     ];
+
+    private static string About(string key) => TemplateKeys.NamesOrder(key) ? "Order {OrderId}." : "A reminder.";
 
     private static List<TemplateFile> With(List<TemplateFile> files, TemplateFile replacement)
     {
@@ -67,12 +69,13 @@ public class TemplateSetTests
     }
 
     [Fact]
-    public void Every_shipped_push_and_sms_names_the_order_s_reference_and_nothing_else()
+    public void Every_shipped_push_and_sms_names_the_reference_of_the_order_it_is_about_and_nothing_else()
     {
         // The push design's section 5: a lock screen shows it to whoever holds the device, and the carriers see it.
         foreach (string key in TemplateKeys.Placeholders.Keys)
         {
-            TemplateKeys.LockScreenPlaceholders[key].ShouldHaveSingleItem().ShouldBe(PlaceholderNames.OrderId, key);
+            string[] named = TemplateKeys.NamesOrder(key) ? [PlaceholderNames.OrderId] : [];
+            TemplateKeys.LockScreenPlaceholders[key].ShouldBe(named, ignoreOrder: true, key);
             TemplateKeys.LockScreenPlaceholders[key].ShouldBeSubsetOf(TemplateKeys.Placeholders[key], key);
 
             foreach (string channel in new[] { ConsentVocabulary.Push, ConsentVocabulary.Sms })
@@ -81,7 +84,7 @@ public class TemplateSetTests
                 {
                     Template shown = TemplateSet.Embedded.Find(key, 1, language, channel)!;
                     shown.Channel.ShouldBe(channel);
-                    shown.Body.Where(p => p.IsPlaceholder).Select(p => p.Text).ShouldBe([PlaceholderNames.OrderId]);
+                    shown.Body.Where(p => p.IsPlaceholder).Select(p => p.Text).ShouldBe(named);
                 }
             }
         }
@@ -205,9 +208,9 @@ public class TemplateSetTests
     }
 
     [Fact]
-    public void Every_shipped_template_is_about_the_customer_s_order_and_links_nowhere()
+    public void Every_shipped_service_template_is_about_the_customer_s_order_and_none_links_anywhere()
     {
-        // ADR-053 rule 4 is the review's to judge; what a test can hold is that each names the order and no link.
+        // ADR-053 rule 4 is the review's; a test can hold that each service one names its order and none a link.
         foreach (string key in TemplateKeys.Placeholders.Keys)
         {
             foreach (string language in Shipped)
@@ -215,7 +218,7 @@ public class TemplateSetTests
                 Template template = TemplateSet.Embedded.Find(key, 1, language)!;
                 string body = string.Concat(template.Body.Select(p => p.IsPlaceholder ? $"{{{p.Text}}}" : p.Text));
 
-                body.ShouldContain("{OrderId}", Case.Sensitive, $"{key} in {language}");
+                body.Contains("{OrderId}").ShouldBe(ConsentVocabulary.IsService(key), $"{key} in {language}");
                 foreach (string link in new[] { "http:", "https:", "www.", "://" })
                     (template.Subject + body).ShouldNotContain(link, Case.Insensitive, $"{key} in {language}");
             }
