@@ -37,6 +37,7 @@ SELECT
     r.FirstAskedAt,
     r.Attempts,
     r.NextAttemptAt,
+    r.FiscalChannel,
     SaleState = s.State
 FROM receipts.Receipts r
 LEFT JOIN receipts.Receipts s
@@ -74,6 +75,11 @@ Receipts' log has the reason for each failed try:
 {service_name="Receipts.Api"} |= "was not issued yet"
 ```
 
+Where the deployment has several channels, the row's `FiscalChannel` says which
+is asked.
+
+- **`No fiscal channel named`**: the row was given to one that `Fiscal:Channels`
+  no longer has. Put it back; the receipt goes to no other.
 - **No connection, a timeout or a 5xx**: the channel, or the operator behind it,
   is down. Whoever runs it has until the age above to bring it back.
 - **A 401 or a 403**: the key. Put it right as
@@ -81,8 +87,8 @@ Receipts' log has the reason for each failed try:
 - **A 202**: the operator has taken the receipt and not issued it yet. Ask it
   why.
 - **No connection from one environment alone**: the address in
-  `fiscal.baseUrl`, or the peer in `networkPolicy.fiscal`, in that environment's
-  values.
+  `fiscal.baseUrl` or under `fiscal.channels`, or the peer in
+  `networkPolicy.fiscal`, in that environment's values.
 
 **Nothing has to be sent again.** Each receipt is asked for at its
 `NextAttemptAt`, and the count falls as they are issued.

@@ -2946,10 +2946,10 @@ while the first row is open adds none.
 
 `receipt_failed` is the fourth, and stands outside that split, as it is about
 neither goods nor money: both went where they should, and the receipt the law
-asks for does not exist. The receipt service publishes `ReceiptFailed` once a
-fiscal channel has refused a receipt or has gone without answering for as long
-as that service asks, and this service consumes it on its commands queue and
-writes the row
+asks for does not exist. The receipt service publishes `ReceiptFailed` once it
+or a fiscal channel has refused a receipt, or the channel has gone without
+answering for as long as that service asks, and this service consumes it on its
+commands queue and writes the row
 ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
 
 `not_confirmed` joins the first group and is the only one of the three whose

@@ -43,6 +43,7 @@ SELECT
     r.FirstAskedAt,
     r.Attempts,
     r.NextAttemptAt,
+    r.FiscalChannel,
     SaleState = s.State
 FROM receipts.Receipts r
 LEFT JOIN receipts.Receipts s
