@@ -30,4 +30,8 @@ public sealed class FiscalOptions
     /// <summary>From the first time a receipt is asked for; a jurisdiction with a time limit sets it lower.</summary>
     [TimeSpanRange(MinimumGiveUpAge, MaximumGiveUpAge)]
     public TimeSpan GiveUpAge { get; init; } = TimeSpan.FromDays(1);
+
+    /// <summary>How long after it fell due a pending receipt is reported: half of <see cref="GiveUpAge"/>, so a person
+    /// hears while the channel is still being asked.</summary>
+    public TimeSpan OverdueAge => GiveUpAge / 2;
 }
