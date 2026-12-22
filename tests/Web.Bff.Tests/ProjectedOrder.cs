@@ -27,6 +27,8 @@ public sealed record ProjectedOrder
 
     public DateTimeOffset? DeliveredAt { get; init; }
 
+    public DateTimeOffset? ReceiptIssuedAt { get; init; }
+
     public DateTimeOffset? CancelledAt { get; init; }
 
     public string? CancelOutcome { get; init; }

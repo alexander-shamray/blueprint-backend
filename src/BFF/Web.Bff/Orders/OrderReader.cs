@@ -75,7 +75,7 @@ public sealed class OrderReader(IDbConnectionFactory connections)
     private const string DetailSql =
         $"""
         SELECT {Columns}, o.PaymentActionKind, o.PaymentActionExpiresAt, o.AuthorisationAmount, o.PackedAt, o.Revision,
-            o.Breakdown
+            o.Breakdown, o.ReceiptIssuedAt
         FROM bff.Orders o
         WHERE o.OrderId = @OrderId
             AND o.CustomerId = @CustomerId;

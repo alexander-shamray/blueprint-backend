@@ -11,7 +11,7 @@ namespace BffReplay;
 /// <summary>ADR-051's rebuild: every source answers, then an optional reset, then its events are replayed.</summary>
 public static class Replay
 {
-    /// <summary>The BFF's queue for all but the two below, held equal to the host's constant by its suite.</summary>
+    /// <summary>The BFF's queue for all but the three below, held equal to the host's constant by its suite.</summary>
     public const string Queue = "bff-order-events";
 
     /// <summary>ADR-329's queue for the packings, held to the host's the same way.</summary>
@@ -20,8 +20,11 @@ public static class Replay
     /// <summary>ADR-335's queue for the proposals and their ends, held to the host's the same way.</summary>
     public const string AmendmentsQueue = "bff-amendment-events";
 
-    /// <summary>All three, whose inbox rows a reset deletes and a repair reads.</summary>
-    public static readonly IReadOnlyList<string> Queues = [Queue, PackingsQueue, AmendmentsQueue];
+    /// <summary>ADR-366's queue for the issued receipts, held to the host's the same way.</summary>
+    public const string ReceiptsQueue = "bff-receipt-events";
+
+    /// <summary>All four, whose inbox rows a reset deletes and a repair reads.</summary>
+    public static readonly IReadOnlyList<string> Queues = [Queue, PackingsQueue, AmendmentsQueue, ReceiptsQueue];
 
     /// <summary>How long the broker has to answer before anything is deleted.</summary>
     public static readonly TimeSpan BrokerDeadline = TimeSpan.FromSeconds(30);

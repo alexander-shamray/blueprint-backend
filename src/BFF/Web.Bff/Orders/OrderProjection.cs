@@ -4,6 +4,7 @@ using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Receipts.V1;
 using Common.Contracts.Shipping.V1;
 using Dapper;
 using Web.Bff.Persistence;
@@ -12,10 +13,9 @@ using Web.Bff.Privacy;
 namespace Web.Bff.Orders;
 
 /// <summary>ADR-051's order row, kept from its events by ranked columns, so arrival order never matters.</summary>
-/// <remarks>
-/// Public, because §6.2's scan is public-only. Each statement inserts a missing row (§10.7) and fills only null
-/// columns, or replaces a lower revision's (ADR-324), so the inbox's later, separate commit is safe to repeat (§9.5).
-/// </remarks>
+/// <remarks>Public, because §6.2's scan is public-only. Each statement inserts a missing row (§10.7) and fills only
+/// null columns, or replaces a lower revision's (ADR-324) or an earlier receipt's (ADR-366), so the inbox's later,
+/// separate commit is safe to repeat (§9.5).</remarks>
 public sealed class OrderProjection(
     IDbConnectionFactory connections,
     IErasedSubjects erased,
@@ -34,7 +34,8 @@ public sealed class OrderProjection(
       IIntegrationEventHandler<PaymentCaptured>,
       IIntegrationEventHandler<PaymentRefunded>,
       IIntegrationEventHandler<ShipmentDispatched>,
-      IIntegrationEventHandler<ShipmentDelivered>
+      IIntegrationEventHandler<ShipmentDelivered>,
+      IIntegrationEventHandler<ReceiptIssued>
 {
     /// <summary>The event's lines, numbered by their position in it.</summary>
     private const string InsertLinesSql =
@@ -463,6 +464,23 @@ public sealed class OrderProjection(
         {DeleteOwnerlessErasedSql}
         """;
 
+    /// <summary>ADR-366: the newest receipt's instant, so a later one tells a watching buyer to read again.</summary>
+    private const string ReceiptIssuedSql =
+        $"""
+        MERGE bff.Orders WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId) AS source
+            ON target.OrderId = source.OrderId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, ReceiptIssuedAt, FirstSeenAt, AsOf)
+            VALUES (@OrderId, @OccurredAt, @Now, @Now)
+        WHEN MATCHED AND (target.ReceiptIssuedAt IS NULL OR target.ReceiptIssuedAt < @OccurredAt) THEN
+            UPDATE SET
+                ReceiptIssuedAt = @OccurredAt,
+                AsOf            = @Now;
+
+        {DeleteOwnerlessErasedSql}
+        """;
+
     // CA1848 (ADR-019). Ids only, as §13.4 allows.
     private static readonly Action<ILogger, Guid, Guid?, Guid, Exception?> CustomerMismatch =
         LoggerMessage.Define<Guid, Guid?, Guid>(
@@ -701,6 +719,12 @@ public sealed class OrderProjection(
                 integrationEvent.OccurredAt,
                 Now = clock.GetUtcNow()
             },
+            ct);
+
+    public Task HandleAsync(ReceiptIssued integrationEvent, CancellationToken ct) =>
+        WriteAsync(
+            ReceiptIssuedSql,
+            new { integrationEvent.OrderId, integrationEvent.OccurredAt, Now = clock.GetUtcNow() },
             ct);
 
     /// <summary>The write of the two events that carry the customer and the lines.</summary>

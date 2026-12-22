@@ -3,15 +3,17 @@ using Common.Infrastructure.Outbox;
 namespace BffReplay;
 
 /// <summary>A service whose outbox holds some of ADR-051's events, read by an operator's login.</summary>
-public sealed record Publisher(string Name, string Schema)
+/// <param name="Optional">A deployment may run without it, so a replay without its key reads the others.</param>
+public sealed record Publisher(string Name, string Schema, bool Optional = false)
 {
-    /// <summary>The four, each by the schema its service's context maps the outbox to.</summary>
+    /// <summary>The five, each by the schema its service's context maps the outbox to.</summary>
     public static readonly IReadOnlyList<Publisher> All =
     [
         new("Catalog", "catalog"),
         new("Ordering", "ordering"),
         new("Payments", "payments"),
-        new("Shipping", "shipping")
+        new("Shipping", "shipping"),
+        new("Receipts", "receipts", Optional: true)
     ];
 
     /// <summary>The environment key its read-only connection is taken from.</summary>

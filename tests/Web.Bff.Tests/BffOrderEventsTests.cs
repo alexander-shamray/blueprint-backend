@@ -2,6 +2,7 @@ using System.Text.Json;
 using BffReplay;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
+using Common.Contracts.Receipts.V1;
 using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
@@ -75,6 +76,8 @@ public sealed class BffOrderEventsTests(BffServiceFixture fixture) : IAsyncLifet
         {
             ReplayedEvents.QueueOf(proposal).ShouldBe(MessagingRegistration.AmendmentsQueue);
         }
+
+        ReplayedEvents.QueueOf(typeof(ReceiptIssued)).ShouldBe(MessagingRegistration.ReceiptsQueue);
     }
 
     [Fact]

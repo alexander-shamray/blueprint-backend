@@ -58,7 +58,7 @@ public sealed class ReplayCommandTests
             TestContext.Current.CancellationToken);
 
         code.ShouldBe(ReplayCommand.Refused);
-        foreach (string key in ReplaySettings.Keys)
+        foreach (string key in ReplaySettings.RequiredKeys)
             error.ToString().ShouldContain(key);
         error.ToString().ShouldContain("Nothing was read, deleted or sent");
     }
@@ -94,11 +94,25 @@ public sealed class ReplayCommandTests
     }
 
     [Fact]
+    public void A_deployment_without_receipts_replays_the_rest_and_names_what_it_did_not_read()
+    {
+        // Receipts is the one publisher a deployment may not run (ADR-366).
+        string receipts = Publisher.All.Single(p => p.Optional).Key;
+
+        ReplaySettings settings = ReplaySettings.FromEnvironment(key => key == receipts ? null : $"value-of-{key}");
+
+        settings.Unread.Select(p => p.Name).ShouldBe(["Receipts"]);
+        settings.Publishers.Select(p => p.Publisher).ShouldBe(Publisher.All.Where(p => !p.Optional));
+    }
+
+    [Fact]
     public void The_tool_sends_to_the_queues_the_bff_consumes()
     {
         Replay.Queue.ShouldBe(Web.Bff.Messaging.DependencyInjection.EventsQueue);
         Replay.PackingsQueue.ShouldBe(Web.Bff.Messaging.DependencyInjection.PackingsQueue);
         Replay.AmendmentsQueue.ShouldBe(Web.Bff.Messaging.DependencyInjection.AmendmentsQueue);
-        Replay.Queues.ShouldBe([Replay.Queue, Replay.PackingsQueue, Replay.AmendmentsQueue]);
+        Replay.ReceiptsQueue.ShouldBe(Web.Bff.Messaging.DependencyInjection.ReceiptsQueue);
+        Replay.Queues.ShouldBe(
+            [Replay.Queue, Replay.PackingsQueue, Replay.AmendmentsQueue, Replay.ReceiptsQueue]);
     }
 }
