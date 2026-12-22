@@ -64,6 +64,8 @@ COPY src/Services/Catalog/Catalog.Api/Protos/ src/Services/Catalog/Catalog.Api/P
 COPY src/Services/Notifications/Notifications.Api/Protos/ src/Services/Notifications/Notifications.Api/Protos/
 # Inventory's stock.proto, on the same terms, for ADR-154's availability hop.
 COPY src/Services/Inventory/Inventory.Api/Protos/ src/Services/Inventory/Inventory.Api/Protos/
+# Ordering's regular_purchases.proto, on the same terms, for ADR-365's hop.
+COPY src/Services/Ordering/Ordering.Api/Protos/ src/Services/Ordering/Ordering.Api/Protos/
 
 RUN dotnet publish src/BFF/Web.Bff/Web.Bff.csproj \
     -c $BUILD_CONFIGURATION -o /app/publish --no-restore /p:UseAppHost=false

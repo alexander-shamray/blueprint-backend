@@ -139,17 +139,18 @@ assistant:
 
 extraConfigMaps: []
 
-# ADR-065's fence, as ADR-153, ADR-154 and ADR-223 amend it: the gateway in,
-# and out to Catalog's and Inventory's gRPC ports for the tools' hops, the
-# database, the identity provider and the model provider. Not Notifications:
-# the device hop is a route the gateway never sends here. Not the broker,
-# which this release does not dial.
+# ADR-065's fence, as ADR-153, ADR-154, ADR-223 and ADR-365 amend it: the
+# gateway in, and out to Catalog's, Inventory's and Ordering's gRPC ports for
+# the tools' hops, the database, the identity provider and the model provider.
+# Not Notifications: the device hop is a route the gateway never sends here.
+# Not the broker, which this release does not dial.
 networkPolicy:
   ingressFrom:
     - { workload: gateway, port: http }
   egressTo:
     - { workload: catalog-api, port: grpc }
     - { workload: inventory-api, port: grpc }       # get_stock's availability hop (ADR-154)
+    - { workload: ordering-api, port: grpc }        # list_regular_purchases' hop (ADR-365)
   dns:
     to:
       - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }

@@ -56,6 +56,7 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
                 "HttpClient",
                 "PreferencesClient",
                 "PricingClient",
+                "RegularPurchasesClient",
                 "StockClient"
             ]);
     }
