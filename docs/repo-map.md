@@ -185,9 +185,10 @@ Platform.slnx                the solution, and the only list of its projects
                              publishes
 .github/workflows/compose-images.yml  text-only: the Dependabot mirror of
                              the third-party images, held equal to the
-                             Compose files, and the broker's fixed hostname and
-                             data volume; kept out of compose.yml, whose filter
-                             would run the smoke for the mirror
+                             Compose files, the broker's fixed hostname and
+                             data volume, and the workflows that start SQL
+                             Server before the rest; kept out of compose.yml,
+                             whose filter would run the smoke for the mirror
 .github/workflows/helm.yml   path-filtered smoke on deploy/helm/** — and on
                              every input smoke.sh reads outside it. **That list
                              is not written down here on purpose**: it lives

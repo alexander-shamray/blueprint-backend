@@ -8,12 +8,16 @@ on:
       - 'deploy/compose/**'
       - '.github/dependabot.yml'
       - '.github/workflows/compose-images.yml'
+      - '.github/workflows/compose.yml'
+      - '.github/workflows/game-day.yml'
   push:
     branches: [main]
     paths:
       - 'deploy/compose/**'
       - '.github/dependabot.yml'
       - '.github/workflows/compose-images.yml'
+      - '.github/workflows/compose.yml'
+      - '.github/workflows/game-day.yml'
 
 permissions:
   contents: read
@@ -34,5 +38,5 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: The mirror names the stack's images, and the broker keeps its hostname and volume
+      - name: The mirror names the stack's images, the broker keeps its hostname and volume, and SQL Server starts first
         run: python -m unittest discover -s deploy/compose/images
