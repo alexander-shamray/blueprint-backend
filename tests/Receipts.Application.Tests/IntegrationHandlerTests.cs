@@ -2,10 +2,12 @@ using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Receipts.Application.Orders.EndErasedOrder;
 using Receipts.Application.Orders.RecordOrderCancelled;
 using Receipts.Application.Orders.RecordOrderPacked;
 using Receipts.Application.Orders.RecordPaymentCaptured;
 using Receipts.Application.Orders.RecordPaymentRefunded;
+using Receipts.Application.Privacy;
 using Shouldly;
 using Xunit;
 
@@ -31,7 +33,7 @@ public class IntegrationHandlerTests
             TaxAmount = 14.17m
         };
 
-        await new OrderPackedHandler(_dispatcher).HandleAsync(
+        await new OrderPackedHandler(_dispatcher, new Erased(false)).HandleAsync(
             Packed(line) with
             {
                 SubtotalAmount = 92m,
@@ -64,7 +66,7 @@ public class IntegrationHandlerTests
     [Fact]
     public async Task A_packing_from_an_older_publisher_leaves_the_figures_it_lacks_absent()
     {
-        await new OrderPackedHandler(_dispatcher).HandleAsync(
+        await new OrderPackedHandler(_dispatcher, new Erased(false)).HandleAsync(
             Packed(new PackedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "pcs", 1m, 1m, 90m)),
             CancellationToken.None);
 
@@ -74,6 +76,43 @@ public class IntegrationHandlerTests
         command.Content.PricesIncludeTax.ShouldBeNull();
         command.Content.Charges.ShouldBeEmpty();
         command.Content.Lines.ShouldHaveSingleItem().TaxAmount.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_packing_names_its_customer_and_the_requests_the_order_was_placed_under()
+    {
+        Guid customer = Guid.CreateVersion7();
+        Guid request = Guid.CreateVersion7();
+
+        await new OrderPackedHandler(_dispatcher, new Erased(false)).HandleAsync(
+            Packed(Line()) with { CustomerId = customer, ErasedUnder = [request] },
+            CancellationToken.None);
+
+        RecordOrderPackedCommand command = Dispatched<RecordOrderPackedCommand>();
+        command.CustomerId.ShouldBe(customer);
+        command.ErasedUnder.ShouldBe([request]);
+    }
+
+    [Fact]
+    public async Task A_packing_for_an_erased_customer_is_recorded_and_then_loses_them()
+    {
+        Guid customer = Guid.CreateVersion7();
+
+        await new OrderPackedHandler(_dispatcher, new Erased(true)).HandleAsync(
+            Packed(Line()) with { CustomerId = customer },
+            CancellationToken.None);
+
+        _dispatcher.Commands.Count.ShouldBe(2);
+        _dispatcher.Commands[0].ShouldBeOfType<RecordOrderPackedCommand>();
+        _dispatcher.Commands[1].ShouldBe(new EndErasedOrderCommand(_order, customer));
+    }
+
+    [Fact]
+    public async Task A_packing_that_names_no_customer_asks_nothing_of_the_erasures()
+    {
+        await new OrderPackedHandler(_dispatcher, new Erased(true)).HandleAsync(Packed(Line()), CancellationToken.None);
+
+        Dispatched<RecordOrderPackedCommand>().CustomerId.ShouldBeNull();
     }
 
     [Fact]
@@ -176,6 +215,18 @@ public class IntegrationHandlerTests
             Currency = "EUR",
             RefundId = refund
         };
+
+    private static PackedLine Line() => new(Guid.CreateVersion7(), Guid.CreateVersion7(), "pcs", 1m, 1m, 90m);
+
+    private sealed class Erased(bool erased) : IErasedSubjects
+    {
+        public Task<bool> IsErasedAsync(
+            Guid subjectId,
+            IReadOnlyCollection<Guid> placedAfter,
+            DateTimeOffset sourcedAt,
+            CancellationToken ct) =>
+            Task.FromResult(erased);
+    }
 
     private sealed class RecordingDispatcher : IDispatcher
     {

@@ -1,7 +1,9 @@
+using System.Text.Json;
 using Common.Contracts.Payments.V1;
 using Common.Domain;
 using Common.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Receipts.Domain.Orders;
 
@@ -29,6 +31,22 @@ internal sealed class OrderRecordConfiguration : IEntityTypeConfiguration<OrderR
             .HasColumnName(OrderKey)
             .HasConversion(id => id.Value, value => new OrderId(value))
             .ValueGeneratedNever();
+
+        // The erasure seeks its subject here, so its range lock is the subject's keys and not every order's.
+        builder.HasIndex(o => o.CustomerId);
+
+        // Request ids as a JSON column, since no row is looked up by them (ADR-099).
+        builder
+            .Property(o => o.ErasedUnder)
+            .HasConversion(
+                ids => JsonSerializer.Serialize(ids, (JsonSerializerOptions?)null),
+                json => JsonSerializer.Deserialize<List<Guid>>(json, (JsonSerializerOptions?)null)!,
+                new ValueComparer<IReadOnlyList<Guid>>(
+                    (a, b) => a!.SequenceEqual(b!),
+                    v => v.Aggregate(0, (h, id) => HashCode.Combine(h, id)),
+                    v => v.ToList()))
+            .HasColumnType("nvarchar(max)")
+            .HasDefaultValueSql("N'[]'");
 
         // Every figure is null until the order is packed: a payment's event may be the first to come.
         builder.Property(o => o.Currency).HasMaxLength(CurrencyLength);

@@ -1665,7 +1665,7 @@ privacy_refuses() {
 # The set a deployment passes is the services that erase, and nothing else.
 # ResponderCoverageTests holds this line to the source, so a holder added
 # there fails that test until it is added here.
-PRIVACY_HOLDERS='ordering,payments,shipping,notifications,bff'
+PRIVACY_HOLDERS='ordering,payments,shipping,notifications,bff,receipts'
 PRIVACY_HOLDER_COUNT=$(awk -F, '{ print NF }' <<<"$PRIVACY_HOLDERS")
 PRIVACY_SLO='--set-string privacy.completionSlo=30.00:00:00'
 privacy_render --set "privacy.responders={$PRIVACY_HOLDERS}" $PRIVACY_SLO     >"$OUT/privacy-capability.yaml"

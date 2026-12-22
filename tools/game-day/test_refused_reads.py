@@ -500,11 +500,11 @@ class QueueBacklog(unittest.TestCase):
 
 
 class ErasureOverdue(unittest.TestCase):
-    def test_the_plant_is_an_open_request_past_its_due_time_with_the_five_holders(self):
+    def test_the_plant_is_an_open_request_past_its_due_time_with_the_six_holders(self):
         from scenarios import erasure_overdue as module
         plant = " ".join(module._PLANT.split())
         self.assertIn("N'Open'", plant)
-        self.assertRegex(plant, r"DATEADD\(day, -1, SYSDATETIMEOFFSET\(\)\), N'ordering,payments,shipping,notifications,bff'")
+        self.assertRegex(plant, r"DATEADD\(day, -1, SYSDATETIMEOFFSET\(\)\), N'ordering,payments,shipping,notifications,bff,receipts'")
         stack = Stack()
         module.cause(stack.world)
         self.assertEqual("Privacy", stack.calls[0][1])

@@ -32,7 +32,7 @@ public class PrivacyApiFactory(
     /// </remarks>
     public const string UnreachableRedis = "redis.invalid:6379";
 
-    /// <summary>What a request is raised with: the five holders §11.7 draws, and a service level the host
+    /// <summary>What a request is raised with: the six holders §11.7 draws, and a service level the host
     /// accepts.</summary>
     public static IReadOnlyDictionary<string, string?> PrivacySettings { get; } = new Dictionary<string, string?>
     {
@@ -41,6 +41,7 @@ public class PrivacyApiFactory(
         ["Privacy:Responders:2"] = "shipping",
         ["Privacy:Responders:3"] = "notifications",
         ["Privacy:Responders:4"] = "bff",
+        ["Privacy:Responders:5"] = "receipts",
         ["Privacy:CompletionSlo"] = "30.00:00:00"
     };
 

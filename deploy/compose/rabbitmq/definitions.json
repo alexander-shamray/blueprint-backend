@@ -109,16 +109,16 @@
     {
       "user": "notifications-svc",
       "vhost": "/",
-      "configure": "^(notifications-|privacy-completions$|Common\\.Contracts\\.(Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:)",
+      "configure": "^(notifications-|privacy-completions$|Common\\.Contracts\\.(Ordering|Payments|Privacy|Receipts|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:)",
       "write": "^(notifications-|privacy-completions$|MassTransit:)",
-      "read": "^(notifications-|Common\\.Contracts\\.(Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Ordering\\.V1:OrderCancelled|Ordering\\.V2:(OrderAmendmentProposed|OrderConfirmed|OrderPacked|OrderPlaced|RegularPurchasesRunningOut)|Payments\\.V1:(PaymentDeclined|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Shipping\\.V1:(ShipmentDelivered|ShipmentDispatched))--$|Notifications\\.Infrastructure\\.Messaging:)))"
+      "read": "^(notifications-|Common\\.Contracts\\.(Ordering|Payments|Privacy|Receipts|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Ordering\\.V1:OrderCancelled|Ordering\\.V2:(OrderAmendmentProposed|OrderConfirmed|OrderPacked|OrderPlaced|RegularPurchasesRunningOut)|Payments\\.V1:(PaymentDeclined|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Receipts\\.V1:ReceiptIssued|Shipping\\.V1:(ShipmentDelivered|ShipmentDispatched))--$|Notifications\\.Infrastructure\\.Messaging:)))"
     },
     {
       "user": "bff-svc",
       "vhost": "/",
-      "configure": "^(bff-|privacy-completions$|Common\\.Contracts\\.(Catalog|Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:)",
+      "configure": "^(bff-|privacy-completions$|Common\\.Contracts\\.(Catalog|Ordering|Payments|Privacy|Receipts|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:)",
       "write": "^(bff-|privacy-completions$|MassTransit:)",
-      "read": "^(bff-|Common\\.Contracts\\.(Catalog|Ordering|Payments|Privacy|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Catalog\\.V1:(ProductPublished|ProductRenamed)|Ordering\\.V1:OrderCancelled|Ordering\\.V2:(OrderAmended|OrderAmendmentAccepted|OrderAmendmentClosed|OrderAmendmentProposed|OrderConfirmed|OrderPacked|OrderPlaced)|Payments\\.V1:(PaymentActionRequired|PaymentAuthorised|PaymentCaptured|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Shipping\\.V1:(ShipmentDelivered|ShipmentDispatched))--$|Web\\.Bff\\.Messaging:)))"
+      "read": "^(bff-|Common\\.Contracts\\.(Catalog|Ordering|Payments|Privacy|Receipts|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Catalog\\.V1:(ProductPublished|ProductRenamed)|Ordering\\.V1:OrderCancelled|Ordering\\.V2:(OrderAmended|OrderAmendmentAccepted|OrderAmendmentClosed|OrderAmendmentProposed|OrderConfirmed|OrderPacked|OrderPlaced)|Payments\\.V1:(PaymentActionRequired|PaymentAuthorised|PaymentCaptured|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested)|Receipts\\.V1:ReceiptIssued|Shipping\\.V1:(ShipmentDelivered|ShipmentDispatched))--$|Web\\.Bff\\.Messaging:)))"
     },
     {
       "user": "dead-letter-operator",
@@ -137,9 +137,9 @@
     {
       "user": "receipts-svc",
       "vhost": "/",
-      "configure": "^(receipts-|Common\\.Contracts(\\.(Ordering|Payments|Receipts)\\.V1:|\\.Ordering\\.V2:|:)|MassTransit:)",
-      "write": "^(receipts-|Common\\.Contracts(\\.Receipts\\.V1:|:)|MassTransit:)",
-      "read": "^(receipts-|Common\\.Contracts\\.(Ordering|Payments|Receipts)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Ordering\\.V1:OrderCancelled|Ordering\\.V2:OrderPacked|Payments\\.V1:(PaymentCaptured|PaymentRefunded))--$|Receipts\\.Infrastructure\\.Messaging:)))"
+      "configure": "^(receipts-|privacy-completions$|Common\\.Contracts(\\.(Ordering|Payments|Privacy|Receipts)\\.V1:|\\.Ordering\\.V2:|:)|MassTransit:)",
+      "write": "^(receipts-|privacy-completions$|Common\\.Contracts(\\.Receipts\\.V1:|:)|MassTransit:)",
+      "read": "^(receipts-|Common\\.Contracts\\.(Ordering|Payments|Privacy|Receipts)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Ordering\\.V1:OrderCancelled|Ordering\\.V2:OrderPacked|Payments\\.V1:(PaymentCaptured|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested))--$|Receipts\\.Infrastructure\\.Messaging:)))"
     }
   ],
   "topic_permissions": [],
