@@ -354,6 +354,23 @@ Payments__Channels__{{ $name }}__Locale: {{ $c.locale | quote }}
 `commerce.requireUrl` argues. */}}
 Carrier__BaseUrl: {{ include "commerce.requireUrl" (list .Values.carrier.baseUrl "carrier.baseUrl is required when carrier.enabled: Shipping's carrier registration reads it eagerly and throws naming the key, so the host does not start (§15.4).") | quote }}
 {{- end }}
+{{- if (.Values.fiscal).enabled }}
+{{- /* ADR-357's fiscal channel, on the carrier's terms above, and the seller every receipt names. The two texts must
+be strings: a tax id written unquoted is a number to YAML, which drops a leading zero or prints an exponent, and
+the host would put that on every receipt. */}}
+{{- $fiscal := .Values.fiscal }}
+Fiscal__BaseUrl: {{ include "commerce.requireUrl" (list $fiscal.baseUrl "fiscal.baseUrl is required when fiscal.enabled: AddFiscalChannel reads it eagerly and throws naming the key, so the host does not start (§15.4).") | quote }}
+{{- range $member, $key := dict "sellerName" "Fiscal__SellerName" "sellerTaxId" "Fiscal__SellerTaxId" }}
+{{- $stated := get $fiscal $member }}
+{{- if not (or (kindIs "string" $stated) (kindIs "invalid" $stated)) }}
+{{- fail (printf "fiscal.%s is not a string: quote it, or YAML reads its digits as a number and the receipts carry another text (ADR-357)." $member) }}
+{{- end }}
+{{ $key }}: {{ include "commerce.require" (list $stated (printf "fiscal.%s is required when fiscal.enabled: every receipt names the seller, and FiscalOptions refuses to boot without it (ADR-357)." $member)) | quote }}
+{{- end }}
+{{- if $fiscal.giveUpAge }}
+Fiscal__GiveUpAge: {{ include "commerce.timeSpan" (list $fiscal.giveUpAge "fiscal.giveUpAge" "fiscal.giveUpAge is blank." "FiscalOptions binds it at start (ADR-357).") | quote }}
+{{- end }}
+{{- end }}
 {{- if (.Values.addressSource).enabled }}
 {{- /* ADR-052's address read, which `requireUrl` must not see: TLS ends at the
 Ingress (§10.1), so Ordering's HTTP/2-only endpoint is dialled over cleartext,
@@ -723,6 +740,9 @@ it. */}}
 {{- if and (or (.Values.carrier).apiKeySecretRef (.Values.carrier).baseUrl) (not (.Values.carrier).enabled) }}
 {{- fail "carrier.enabled is false but a carrier setting is set. Shipping reads both carrier keys eagerly (§15.4), so this renders cleanly and the host does not start. A capability is a fact about the code, not an environment setting." }}
 {{- end }}
+{{- if and (or (.Values.fiscal).apiKeySecretRef (.Values.fiscal).baseUrl (.Values.fiscal).sellerName (.Values.fiscal).sellerTaxId (.Values.fiscal).giveUpAge) (not (.Values.fiscal).enabled) }}
+{{- fail "fiscal.enabled is false but a fiscal setting is set. Receipts reads its four required keys at start (§15.4), so this renders cleanly and the host does not start. A capability is a fact about the code, not an environment setting." }}
+{{- end }}
 {{- if and (.Values.addressSource).baseUrl (not (.Values.addressSource).enabled) }}
 {{- fail "addressSource.enabled is false but addressSource.baseUrl is set. The worker resolves ADR-052's address owner at startup, so this renders cleanly and the host does not start." }}
 {{- end }}
@@ -770,6 +790,9 @@ has two: its worker asks the provider what it has not reported (ADR-252). */}}
 {{- end }}
 {{- if and (.Values.carrier).enabled (ne .Chart.Name "shipping") }}
 {{- fail (printf "carrier.enabled is true on the %s chart, and only shipping books with a carrier (§3.2). This would mount the carrier's Secret into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
+{{- end }}
+{{- if and (.Values.fiscal).enabled (ne .Chart.Name "receipts") }}
+{{- fail (printf "fiscal.enabled is true on the %s chart, and only receipts asks a fiscal channel (ADR-357). This would mount the channel's Secret into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
 {{- end }}
 {{- if and (.Values.privacy).enabled (ne .Chart.Name "privacy") }}
 {{- fail (printf "privacy.enabled is true on the %s chart, and only privacy tracks an erasure request (ADR-092). This would hand a service the holder set that decides when a person's data counts as gone." .Chart.Name) }}
@@ -875,6 +898,13 @@ kind is the other way about: a notification secret, and no key. */}}
     secretKeyRef:
       name: {{ include "commerce.require" (list .Values.carrier.apiKeySecretRef.name "carrier.apiKeySecretRef.name is required when carrier.enabled. The key is a reference, never a value (§15.3).") | quote }}
       key: {{ include "commerce.require" (list .Values.carrier.apiKeySecretRef.key "carrier.apiKeySecretRef.key is required when carrier.enabled.") | quote }}
+{{- end }}
+{{- if (.Values.fiscal).enabled }}
+- name: Fiscal__ApiKey
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "commerce.require" (list (.Values.fiscal.apiKeySecretRef).name "fiscal.apiKeySecretRef.name is required when fiscal.enabled. The key is a reference, never a value (§15.3).") | quote }}
+      key: {{ include "commerce.require" (list (.Values.fiscal.apiKeySecretRef).key "fiscal.apiKeySecretRef.key is required when fiscal.enabled.") | quote }}
 {{- end }}
 {{- if (.Values.objectStore).enabled }}
 {{- /* The pair is a Secret, one per host and never shared: the BFF's writes uploads/ and the
