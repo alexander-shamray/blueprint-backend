@@ -161,6 +161,7 @@
     "ChargesAmount": "System.Decimal?",
     "CorrelationId": "required System.Guid",
     "Currency": "required System.String",
+    "CustomerId": "System.Guid?",
     "DiscountAmount": "System.Decimal?",
     "ErasedUnder": "required System.Collections.Generic.IReadOnlyList<System.Guid>",
     "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.PackedLine>",

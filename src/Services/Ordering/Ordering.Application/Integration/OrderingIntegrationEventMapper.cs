@@ -111,6 +111,7 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         CorrelationId = e.OrderId.Value,
         OccurredAt = e.OccurredAt,
         OrderId = e.OrderId.Value,
+        CustomerId = e.CustomerId?.Value,
         Revision = e.Revision,
         TotalAmount = e.Total.Amount,
         Currency = e.Total.Currency,

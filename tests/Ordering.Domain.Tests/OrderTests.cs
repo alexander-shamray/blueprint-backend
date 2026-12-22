@@ -362,6 +362,7 @@ public class OrderTests
         OrderPackedDomainEvent packed = order.DomainEvents.OfType<OrderPackedDomainEvent>().ShouldHaveSingleItem();
         packed.Total.ShouldBe(Money.Of(25m, "EUR"));
         packed.Lines.Select(l => l.Quantity).ShouldBe([2m, 1m]);
+        packed.CustomerId.ShouldBe(order.CustomerId);
         packed.ErasedUnder.ShouldBe(order.ErasedUnder);
         packed.OccurredAt.ShouldBe(Now);
     }

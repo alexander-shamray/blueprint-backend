@@ -67,6 +67,7 @@ internal sealed class OrderingContracts : ContractContext
             Charges = [SamplePackedCharge()],
             Currency = "EUR",
             Lines = [SamplePacked()],
+            CustomerId = Customer,
             ErasedUnder = [Request]
         },
         [typeof(PackedLine)] = () => SamplePacked(),
@@ -229,6 +230,9 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V2.ProposedLine.TaxCategory",
         "Common.Contracts.Ordering.V2.ProposedLine.TaxRate",
         "Common.Contracts.Ordering.V2.ProposedLine.TaxAmount",
+
+        // Absent means published before a packing named its customer (ADR-366).
+        "Common.Contracts.Ordering.V2.OrderPacked.CustomerId",
 
         // Absent means published before an order had charges and discounts (ADR-339).
         "Common.Contracts.Ordering.V2.OrderPlaced.DiscountAmount",

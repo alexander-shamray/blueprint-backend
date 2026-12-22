@@ -66,7 +66,8 @@ public sealed record OrderPackedDomainEvent(
     DateTimeOffset OccurredAt,
     int Revision = 0,
     OrderBreakdown? Breakdown = null,
-    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null,
+    CustomerId? CustomerId = null) : IDomainEvent;
 
 public sealed record OrderAmendedDomainEvent(
     OrderId OrderId,

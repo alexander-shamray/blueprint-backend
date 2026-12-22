@@ -281,7 +281,10 @@ public class OrderingIntegrationEventMapperTests
         Guid[] requests = [Guid.CreateVersion7()];
 
         IReadOnlyList<object> mapped = Mapper().Map(
-            [new OrderPackedDomainEvent(Order, Money.Of(162.48m, "EUR"), Lines(), requests, Raised)]);
+            [
+                new OrderPackedDomainEvent(
+                    Order, Money.Of(162.48m, "EUR"), Lines(), requests, Raised, CustomerId: Customer)
+            ]);
 
         OrderPacked packed = mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderPacked>();
 
@@ -292,6 +295,7 @@ public class OrderingIntegrationEventMapperTests
         packed.Revision.ShouldBe(0, "an event older than the member, or an order never amended (ADR-319)");
         packed.TotalAmount.ShouldBe(162.48m);
         packed.Currency.ShouldBe("EUR");
+        packed.CustomerId.ShouldBe(Customer.Value, "Receipts shows a receipt to its own customer (ADR-366)");
         packed.ErasedUnder.ShouldBe(requests, "Shipping's shipment carries them as the confirmation's did (ADR-099)");
 
         PackedLine line = packed.Lines.ShouldHaveSingleItem();
