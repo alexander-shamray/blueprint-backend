@@ -42,8 +42,7 @@ of `SHOP-1`'s stock has two.
 
 The changes happen once, just before the first read that starts from where a
 full one ended. A sale that names a product or a location not above, or a batch
-that location does not have, is refused by its own reason. One of a product the
-location has none of is accepted and lowers nothing.
+that location does not have, is refused by its own reason.
 
 ## What a sale does
 
