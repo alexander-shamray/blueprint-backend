@@ -105,24 +105,7 @@ public partial class Program
         IHttpClientBuilder stock = builder.Services
             .AddGrpcClient<Stock.StockClient>(StockHop.ClientName, o => o.Address = StockHop.Address);
 
-        stock
-            .AddStandardResilienceHandler(options =>
-            {
-                options.TotalRequestTimeout.Timeout = StockHop.TotalRequestTimeout;
-
-                options.Retry.MaxRetryAttempts = StockHop.MaxRetryAttempts;
-                options.Retry.BackoffType = DelayBackoffType.Exponential;
-                options.Retry.UseJitter = true;
-                options.Retry.Delay = StockHop.RetryDelay;
-
-                options.Retry.MaxDelay = StockHop.MaxRetryDelay;
-
-                options.AttemptTimeout.Timeout = StockHop.AttemptTimeout;
-
-                options.CircuitBreaker.FailureRatio = StockHop.CircuitBreakerFailureRatio;
-                options.CircuitBreaker.MinimumThroughput = StockHop.CircuitBreakerMinimumThroughput;
-                options.CircuitBreaker.BreakDuration = StockHop.CircuitBreakerBreakDuration;
-            });
+        stock.AddStandardResilienceHandler(InsideATurn);
 
         stock.AddHttpMessageHandler<ClientCredentialsHandler>();
         stock.AddHttpMessageHandler<CorrelationIdHandler>();
@@ -133,24 +116,7 @@ public partial class Program
                 RegularPurchasesHop.ClientName,
                 o => o.Address = RegularPurchasesHop.Address);
 
-        regular
-            .AddStandardResilienceHandler(options =>
-            {
-                options.TotalRequestTimeout.Timeout = RegularPurchasesHop.TotalRequestTimeout;
-
-                options.Retry.MaxRetryAttempts = RegularPurchasesHop.MaxRetryAttempts;
-                options.Retry.BackoffType = DelayBackoffType.Exponential;
-                options.Retry.UseJitter = true;
-                options.Retry.Delay = RegularPurchasesHop.RetryDelay;
-
-                options.Retry.MaxDelay = RegularPurchasesHop.MaxRetryDelay;
-
-                options.AttemptTimeout.Timeout = RegularPurchasesHop.AttemptTimeout;
-
-                options.CircuitBreaker.FailureRatio = RegularPurchasesHop.CircuitBreakerFailureRatio;
-                options.CircuitBreaker.MinimumThroughput = RegularPurchasesHop.CircuitBreakerMinimumThroughput;
-                options.CircuitBreaker.BreakDuration = RegularPurchasesHop.CircuitBreakerBreakDuration;
-            });
+        regular.AddStandardResilienceHandler(InsideATurn);
 
         builder.Services.AddTransient<TurnCredentialHandler>();
         regular.AddHttpMessageHandler<TurnCredentialHandler>();
@@ -225,5 +191,24 @@ public partial class Program
         app.MapAssistantEndpoints();      // ADR-151 — the AI assistant, off by default
 
         return app;
+    }
+
+    // The budget of the two hops the assistant's turn makes for itself, stock and regular purchases (§9.7).
+    private static void InsideATurn(HttpStandardResilienceOptions options)
+    {
+        options.TotalRequestTimeout.Timeout = StockHop.TotalRequestTimeout;
+
+        options.Retry.MaxRetryAttempts = StockHop.MaxRetryAttempts;
+        options.Retry.BackoffType = DelayBackoffType.Exponential;
+        options.Retry.UseJitter = true;
+        options.Retry.Delay = StockHop.RetryDelay;
+
+        options.Retry.MaxDelay = StockHop.MaxRetryDelay;
+
+        options.AttemptTimeout.Timeout = StockHop.AttemptTimeout;
+
+        options.CircuitBreaker.FailureRatio = StockHop.CircuitBreakerFailureRatio;
+        options.CircuitBreaker.MinimumThroughput = StockHop.CircuitBreakerMinimumThroughput;
+        options.CircuitBreaker.BreakDuration = StockHop.CircuitBreakerBreakDuration;
     }
 }
