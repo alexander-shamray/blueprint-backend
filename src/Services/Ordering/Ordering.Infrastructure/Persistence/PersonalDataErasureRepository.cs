@@ -14,7 +14,12 @@ internal sealed class PersonalDataErasureRepository(OrderingDbContext db) : IPer
         DECLARE @taken int;
         EXEC @taken = sp_getapplock
             @Resource = {0}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
-        IF @taken < 0 THROW 50001, 'The customer''s erasure lock was not taken.', 1;
+        IF @taken < 0
+        BEGIN
+            DECLARE @refusal nvarchar(200) =
+                FORMATMESSAGE('The customer''s erasure lock was not taken: sp_getapplock returned %d.', @taken);
+            THROW 50001, @refusal, 1;
+        END;
         """;
 
     // The number LockSubjectSql throws with, so a lock not taken is told from any other fault.
