@@ -100,7 +100,7 @@ internal sealed class FakeHttp : HttpMessageHandler
             respond = responses.Dequeue();
         }
 
-        return await respond();
+        return await respond().WaitAsync(cancellationToken);
     }
 
     private void Enqueue(Func<HttpResponseMessage> respond) => responses.Enqueue(() => Task.FromResult(respond()));
