@@ -59,6 +59,11 @@ reservation, which is never reaped
 A line at zero is taken again at zero by a reinstatement, which a location
 selling less than it has committed refuses.
 
+**Amended by
+[ADR-358](ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)**:
+a product an amendment adds is held at the location its line names, and where
+the lowest product is only when it names none.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

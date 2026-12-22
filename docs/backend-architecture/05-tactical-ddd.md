@@ -240,7 +240,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 l.Replaces,
                 l.ProductName,
                 new LineTax(l.Tax.Category, l.Tax.Rate, l.TaxAmount),
-                l.DiscountAmount))];
+                l.DiscountAmount,
+                l.Location))];
 
     // SnapshotCharges copies the charges the same way.
 
@@ -371,6 +372,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 throw new DomainException("A product cannot appear twice in different units.");
             if (existing.Tax != (item.Tax ?? TaxRate.None))
                 throw new DomainException("A product cannot appear twice at different tax rates.");
+            if (existing.Location != item.Location)
+                throw new DomainException("A product cannot appear twice at different locations.");
 
             existing.IncreaseQuantity(item.Quantity);
         }
@@ -394,9 +397,17 @@ public sealed class Order : AggregateRoot<OrderId>
             throw new DomainException("All lines must share the order currency.");
     }
 
-    public void ConfirmStock(DateTimeOffset now)
+    // Where the stock service holds each product, written over what the order asked for;
+    // null from one that did not say (ADR-358).
+    public void ConfirmStock(DateTimeOffset now, IReadOnlyDictionary<ProductId, LocationId>? heldAt = null)
     {
         EnsureStatus(OrderStatus.AwaitingStock);
+        foreach (OrderLine line in _lines)
+        {
+            if (heldAt?.TryGetValue(line.ProductId, out LocationId location) is true)
+                line.HoldAt(location);
+        }
+
         Status = OrderStatus.AwaitingPayment;
         Raise(new OrderStockConfirmedDomainEvent(Id, Total, now));
     }
@@ -475,7 +486,8 @@ public sealed class Order : AggregateRoot<OrderId>
         // The order is Confirmed with no proposal open; nothing is added unless Substitution is Allow; every
         // named line exists once, at zero or more, within its unit's places and what the customer agreed to;
         // a replaced line goes to zero; no product is on two lines with a quantity; not every line is zero,
-        // which is a cancellation; and the new total is at most HeldAmount.
+        // which is a cancellation; what is added is taken from the replaced line's location or one the order is
+        // filled from (ADR-358); and the new total is at most HeldAmount.
         (IReadOnlyList<ProposedLine> changes, _) = Plan(quantities, added ?? [], consented: false);
 
         Amendments = [.. Amendments, amendmentId];
@@ -672,8 +684,8 @@ namespace Service.Domain.Orders.Events;
 /// <summary>Immutable copy of a line as it stood when the event was raised.</summary>
 /// <remarks>Unit defaulted: an outbox row written before it held a piece (ADR-311). OrderedQuantity
 /// defaulted: a row older than it was never amended, so null reads as Quantity (ADR-319). Replaces
-/// defaulted: no line of an older row replaced another (ADR-334). ProductName, Tax and Discount last
-/// and defaulted: an older row says none of them (ADR-337, ADR-339).</remarks>
+/// defaulted: no line of an older row replaced another (ADR-334). ProductName, Tax, Discount and
+/// Location last and defaulted: an older row says none of them (ADR-337, ADR-339, ADR-358).</remarks>
 public sealed record OrderLineSnapshot(
     OrderLineId LineId,
     ProductId ProductId,
@@ -684,7 +696,8 @@ public sealed record OrderLineSnapshot(
     OrderLineId? Replaces = null,
     string? ProductName = null,
     LineTax? Tax = null,
-    Money? Discount = null);
+    Money? Discount = null,
+    LocationId? Location = null);
 
 // What a line or a charge bears, as it stood when the event was raised (ADR-337).
 public sealed record LineTax(string? Category, decimal Rate, Money Amount);
