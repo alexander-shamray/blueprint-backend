@@ -2022,10 +2022,10 @@ formatting amounts at the test's scale rather than the column's
 > lower-case currency a customer typed.
 
 So the consumer writes down what it needs, and the provider is verified against
-it. The expectations are **one file** — `PricingContract.cs`, in the consumer's
-own test-support project — compiled into `Web.Bff.Tests` and **linked** into
-the provider's `*.Api.Tests`, exactly as `pricing.proto` is linked into
-`Web.Bff`. The
+it. The expectations are **one file for each relationship** —
+`PricingContract.cs` for this one, in the consumer's own test-support project —
+compiled into `Web.Bff.Tests` and **linked** into the provider's `*.Api.Tests`,
+exactly as `pricing.proto` is linked into `Web.Bff`. The
 syntactic contract and the semantic one are then shared the same way, and
 neither is an assembly, so [§4.3](04-solution-structure.md) keeps
 `Common.Contracts` as its one exception.
