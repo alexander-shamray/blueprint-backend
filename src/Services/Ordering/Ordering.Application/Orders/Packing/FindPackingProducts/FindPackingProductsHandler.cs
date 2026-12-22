@@ -6,8 +6,8 @@ using Ordering.Domain.Common;
 
 namespace Ordering.Application.Orders.Packing.FindPackingProducts;
 
-/// <summary>The packer's product search, over the names, units and prices §6.6's projections keep here (ADR-333).
-/// </summary>
+/// <summary>The packer's product search, over the names, barcodes, units and prices §6.6's projections keep here
+/// (ADR-333, ADR-360).</summary>
 public sealed class FindPackingProductsHandler(IDbConnectionFactory connections)
     : IQueryHandler<FindPackingProductsQuery, CursorPage<PackingProduct>>
 {
@@ -42,10 +42,16 @@ public sealed class FindPackingProductsHandler(IDbConnectionFactory connections)
                     FROM ordering.ProductSuspensions s
                     WHERE s.ProductId = p.ProductId
                         AND s.IsSuspended = 1)
-                AND NOT EXISTS (
-                    SELECT 1
-                    FROM STRING_SPLIT(@Patterns, N' ') w
-                    WHERE p.Name NOT LIKE w.value ESCAPE N'\')
+                AND (
+                    NOT EXISTS (
+                        SELECT 1
+                        FROM STRING_SPLIT(@Patterns, N' ') w
+                        WHERE p.Name NOT LIKE w.value ESCAPE N'\')
+                    OR EXISTS (
+                        SELECT 1
+                        FROM ordering.ProductBarcodes b
+                        WHERE b.ProductId = p.ProductId
+                            AND b.Barcode = @Barcode))
         """;
 
     private const string AfterCursor =
@@ -82,6 +88,7 @@ public sealed class FindPackingProductsHandler(IDbConnectionFactory connections)
                 {
                     Take = limit + 1,
                     Patterns = Patterns(query.Query),
+                    Barcode = query.Query?.Trim(),
                     Piece = UnitsOfMeasure.Piece,
                     AfterName = after?.Name,
                     AfterId = after?.ProductId

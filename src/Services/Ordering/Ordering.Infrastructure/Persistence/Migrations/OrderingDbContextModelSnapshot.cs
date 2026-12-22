@@ -1060,6 +1060,34 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("OrderSummaries", "ordering");
                 });
 
+            modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductBarcode", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Barcode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_BIN2");
+
+                    b.HasKey("ProductId", "Barcode");
+
+                    b.ToTable("ProductBarcodes", "ordering");
+                });
+
+            modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductBarcodeStamp", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("StatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("ProductId");
+
+                    b.ToTable("ProductBarcodeStamps", "ordering");
+                });
+
             modelBuilder.Entity("Ordering.Infrastructure.Persistence.ProductName", b =>
                 {
                     b.Property<Guid>("ProductId")

@@ -39,6 +39,9 @@ public static class DependencyInjection
     /// <summary>ADR-333's renames, on an endpoint no earlier release listens on, so none skips one (ADR-283).</summary>
     public const string ProductNamesQueue = "ordering-product-names";
 
+    /// <summary>ADR-360's barcodes, on a queue no earlier release listens on, for the same reason.</summary>
+    public const string ProductIdentifiersQueue = "ordering-product-identifiers";
+
     /// <summary>§3.2's Accepts column but for the picking commands; <c>Endpoints.OrderingQueue</c> must name it too.
     /// </summary>
     public const string CommandsQueue = "ordering-commands";
@@ -108,6 +111,7 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<ProductSuspended>>();
             x.AddConsumer<IntegrationEventConsumer<ProductResumed>>();
             x.AddConsumer<IntegrationEventConsumer<ProductRenamed>>();
+            x.AddConsumer<IntegrationEventConsumer<ProductIdentifiersChanged>>();
 
             // Consumed here and by the saga, because it means two things (StockEventsQueue).
             x.AddConsumer<IntegrationEventConsumer<StockReserved>>();
@@ -211,6 +215,17 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<IntegrationEventConsumer<ProductRenamed>>(context);
+                    });
+
+                cfg.ReceiveEndpoint(
+                    ProductIdentifiersQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(RetryPolicy.Standard);
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<ProductIdentifiersChanged>>(context);
                     });
 
                 cfg.ReceiveEndpoint(
