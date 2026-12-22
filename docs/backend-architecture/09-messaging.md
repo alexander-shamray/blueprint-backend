@@ -1735,10 +1735,10 @@ looks meaningful and distinguishes nothing.
 It is also not the *handler*. `IntegrationEventConsumer<T>` (§9.4) runs every
 registered `IIntegrationEventHandler<T>` for the message, and one inbox row
 covers them all — which is correct, because they succeed or fail together and
-are retried together. Two handlers of one event, such as the pair §6.6
+are retried together. Several handlers of one event, such as those §6.6
 specifies for a product's publication
 ([Appendix E.5.1](appendix-e-reference-domain.md#e51-the-contracts)), will
-both handle it, and share one row.
+all handle it, and share one row.
 
 Retention is the same story as the outbox, and needs the same purge — an inbox
 nobody prunes grows for the life of the service and its composite-key index

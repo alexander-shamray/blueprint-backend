@@ -238,7 +238,8 @@ and **throws** on an empty one — §9.4's "the endpoint binds this type, so
 something should handle it". An unregistered
 `ProductPriceProjection` is therefore a message on the error queue for each
 event it alone handles; a `ProductPublished` still finds
-`ProductNameProjection` and is acknowledged with no price written. The
+`ProductNameProjection` and `ProductBarcodeProjection` and is acknowledged
+with no price written. The
 registration test is still the only one of the three *startup* guards that
 fires, which is what the row is about. A guard's value is what it catches
 before deployment; how loudly the gap announces itself afterwards is a
@@ -1638,10 +1639,12 @@ the network.
 > product's name, which `ProductNameProjection` keeps for the packing reads
 > ([ADR-333](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md))
 > and for the order line, which copies it when it is priced.
-> Its thumbnail, the handler below that writes one and the history query at
-> either level, §6.5's and the escalated one below, are not built:
-> the screen they serve is the BFF's. ADR-051 takes one screen, not the
-> progression this section exists to demonstrate. The summaries' reader in
+> `ProductBarcodeProjection` keeps the barcodes the packer's search matches
+> ([ADR-360](adr/ADR-360-the-packers-product-search-matches-a-barcode-whole-from-the-set-ordering-keeps-of-each-product-2523.md)).
+> The thumbnail of `ordering.Products`, the handler below that writes one and
+> the history query at either level, §6.5's and the escalated one below, are
+> not built: the screen they serve is the BFF's. ADR-051 takes one screen, not
+> the progression this section exists to demonstrate. The summaries' reader in
 > `src/` is the staff order list
 > ([ADR-274](adr/ADR-274-staff-list-orders-behind-a-permission-of-their-own-and-a-buyer-shows-only-under-a-second-2507.md)).
 
@@ -1653,7 +1656,8 @@ current by projections. Two of them serve the history query; three serve
 reader consults, and `ordering.ProductUnits`, which it joins, as it joins
 `ordering.Products` for the name the line keeps — and a sixth,
 `ordering.ProductWithdrawals`, is a watermark the upsert below consults and
-nothing reads. What
+nothing reads. The barcodes and their own watermark serve the packer's search
+alone ([ADR-360](adr/ADR-360-the-packers-product-search-matches-a-barcode-whole-from-the-set-ordering-keeps-of-each-product-2523.md)). What
 feeds each table and what reads it is [E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)'s
 table; the shape the chapter argues from is a split in who reads. The tables for
 the history screen are read by the escalated query below, which replaces
@@ -1661,7 +1665,8 @@ the history screen are read by the escalated query below, which replaces
 **write** path (§6.4), and by the quote that prices as it does.
 The packing reads
 ([E.6.16](appendix-e-reference-domain.md#e616-the-packing-workspace)) take the
-names from the first and, for the product search, the other three beside them.
+names from the first and, for the product search, the other three beside them
+and the barcodes, which nothing else reads.
 
 Here, in the reference domain `ordering.ProductPrices` is the consequential one
 ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)). A read
@@ -1678,11 +1683,14 @@ graph LR
         PUB[[ProductPublished]] --> PROJ
         PUB --> PNP[ProductNameProjection]
         REN[[ProductRenamed]] --> PNP
+        PUB --> PBP[ProductBarcodeProjection]
+        IDC[[ProductIdentifiersChanged]] --> PBP
         PUB --> PP[ProductPriceProjection]
         CAT_EV[[PriceChanged<br/>ProductDiscontinued<br/>ProductSuspended<br/>ProductResumed]] --> PP
         PROJ --> RDB[(OrderSummaries)]
         PROJ --> PRD[(Products)]
         PNP --> PRD
+        PBP --> BRC[(ProductBarcodes)]
         PP --> PDB[(ProductPrices)]
         PP --> PSD[(ProductSuspensions)]
         PP --> PUD[(ProductUnits)]
@@ -1691,6 +1699,7 @@ graph LR
         PDB --> QRY
         PSD --> QRY
         PUD --> QRY
+        BRC --> QRY
         PUD --> PROJ
         PDB --> CMD
         PSD --> CMD
@@ -2065,11 +2074,12 @@ arrived, since `PriceChanged` reaches the same insert branch and lists it.
 > **Here, in the reference domain this projection's rebuild procedure is
 > Catalog's republish** ([E.4.6](appendix-e-reference-domain.md#e46-the-price-projections-rebuild);
 > [ADR-090](adr/ADR-090-catalog-republishes-the-facts-it-still-holds-from-the-migrator-image-with-their-original-stamps.md)),
-> for `ordering.Products` exactly as for `ordering.ProductPrices`.
+> for `ordering.Products` and `ordering.ProductBarcodes` as for
+> `ordering.ProductPrices`.
 > The trap at the end of this chapter says to keep a rebuild script in source
 > control from day one, and Ordering cannot hold one: it has no source of truth
-> for either a price or a name to rebuild *from*. Both tables guard on
-> `OccurredAt`, so the constraint below binds both of them equally.
+> for a price, a name or a barcode to rebuild *from*. Each is guarded on
+> `OccurredAt`, so the constraint below binds them all equally.
 >
 > Here, in the reference domain everything published before
 > `ordering-catalog-events` was first declared is simply absent — the broker
