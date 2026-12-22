@@ -71,6 +71,11 @@ a product's writes are its seller's but for the operator's suspension,
 which a caller holding `catalog:admin` sets on any seller's product with no
 ownership check.
 
+**Amended by
+[ADR-362](ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)**:
+a product an import drafts has the seller the call names, and an import writes
+a seller's bound products under `catalog:import` with no ownership check.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

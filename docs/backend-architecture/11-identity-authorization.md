@@ -1165,13 +1165,16 @@ from it. A field that does not exist cannot be forgotten, and the read path is
 where forgetting is most expensive: §6.5 returns a page of another customer's
 history rather than a single record.
 
-Two cases genuinely need something other than the caller's own subject, and both
-are explicit rather than incidental. An administrator acting for a customer is a
-**separate command** carrying the target subject, with its own registered
+Three cases genuinely need something other than the caller's own subject, and
+all are explicit rather than incidental. An administrator acting for a customer
+is a **separate command** carrying the target subject, with its own registered
 endpoint policy and an `orders:admin` claim check in the handler — it is a
 different operation and reads as one. And a handler reachable by message has no
 principal at all, which `InitiatedBy` above answers: the subject comes off the
-aggregate, and the origin says why no check applies.
+aggregate, and the origin says why no check applies. The third is a service
+that imports another system's records for the subject it names: its commands are
+its own, under a permission no person holds
+([ADR-362](adr/ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)).
 
 **Overriding ownership is not the same as naming a subject**, and
 `CancelOrderHandler` above does the first without breaching the rule. Its

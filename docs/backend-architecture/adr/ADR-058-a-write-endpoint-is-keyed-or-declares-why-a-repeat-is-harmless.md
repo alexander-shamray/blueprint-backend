@@ -96,6 +96,11 @@ deleted by a window. Only an anonymous endpoint may, since any other has a
 subject to key on. The merge of a visitor's cart is `Convergent`, though its
 repeat no longer names what the first left out.
 
+**Amended by
+[ADR-362](ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)**:
+Catalog's two imports are `Convergent`, though a repeat answers unchanged where
+the first answered created or updated.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
