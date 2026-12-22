@@ -472,6 +472,13 @@ postal codes that script an answer:
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.external-pricing.yml up -d --wait
 ```
 
+A simulated ERP runs by itself, since no service calls it yet (§14.1).
+[`erp-simulator/README.md`](erp-simulator/README.md) has what it holds:
+
+```bash
+docker compose -f deploy/compose/docker-compose.external-erp.yml up -d --build --wait
+```
+
 For the stress run in
 [`deploy/observability/README.md`](../observability/README.md#the-stress-run),
 add the override that lifts the gateway's limits and the workers' pacing
