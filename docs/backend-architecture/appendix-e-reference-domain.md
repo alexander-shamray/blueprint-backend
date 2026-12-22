@@ -1320,6 +1320,10 @@ one and reads their sum. A refund its provider fails is `PaymentRefundFailed`,
 which Ordering consumes on `ordering-commands` and raises as a `refund_failed`
 review
 ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
+A refund may name the order's lines it is for, which Payments passes on in
+`PaymentRefunded` and holds to no order, and that event and `PaymentCaptured`
+name the payment's channel
+([ADR-361](adr/ADR-361-a-capture-and-a-refund-name-their-channel-and-a-refund-may-name-its-orders-lines-2495.md)).
 
 Receipts' worker asks the fiscal channel for each receipt that is due, and
 publishes `ReceiptIssued` once there is one, whose notice Notifications does not
