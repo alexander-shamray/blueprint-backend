@@ -526,6 +526,26 @@ public sealed class PackingWorkspaceTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task The_search_finds_a_product_by_the_whole_of_a_barcode_and_by_no_part_of_one()
+    {
+        Guid rye = await ProductAsync("Rye bread", 2.50m, "EUR");
+        Guid sold = await ProductAsync("Sold out bread", 2.50m, "EUR", available: false);
+        foreach ((Guid product, string barcode) in new[] { (rye, "4006381333931"), (rye, "aB-1"), (sold, "77") })
+        {
+            await fixture.ExecuteAsync(
+                "INSERT INTO ordering.ProductBarcodes (ProductId, Barcode) VALUES ({0}, {1})",
+                product,
+                barcode);
+        }
+
+        (await SearchAsync("?query=%204006381333931%20")).Items.ShouldHaveSingleItem().ProductId.ShouldBe(rye);
+        (await SearchAsync("?query=aB-1")).Items.ShouldHaveSingleItem().ProductId.ShouldBe(rye);
+        (await SearchAsync("?query=ab-1")).Items.ShouldBeEmpty("a code is matched as it is written");
+        (await SearchAsync("?query=400638133393")).Items.ShouldBeEmpty();
+        (await SearchAsync("?query=77")).Items.ShouldBeEmpty("no order could be placed for it");
+    }
+
+    [Fact]
     public async Task The_search_leaves_out_what_no_order_could_be_placed_for()
     {
         Guid bread = await ProductAsync("Rye bread", 2.50m, "EUR");

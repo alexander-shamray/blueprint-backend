@@ -229,6 +229,36 @@ public sealed class CatalogEventEndpointTests(ServiceFixture fixture) : IAsyncLi
         (await InboxRowsAsync(messageId))[0].Endpoint.ShouldBe(DependencyInjection.ProductNamesQueue);
     }
 
+    [Fact]
+    public async Task A_change_of_identifiers_brings_its_barcodes_over_the_broker()
+    {
+        Guid product = Guid.CreateVersion7();
+        Guid messageId = Guid.CreateVersion7();
+
+        await PublishWithIdsAsync(
+            new ProductIdentifiersChanged
+            {
+                MessageId = messageId,
+                CorrelationId = Guid.CreateVersion7(),
+                OccurredAt = DateTimeOffset.UtcNow,
+                ProductId = product,
+                ExternalId = null,
+                Barcodes = ["4006381333931"]
+            });
+
+        await Eventually(
+            () => fixture.ScalarAsync<int>(
+                "SELECT Value = COUNT(*) FROM ordering.ProductBarcodes WHERE ProductId = {0}",
+                product),
+            expected: 1,
+            because: "ProductIdentifiersChanged has a receive endpoint of its own, which no other test reaches");
+        await Eventually(
+            async () => (await InboxRowsAsync(messageId)).Count,
+            expected: 1,
+            because: "the inbox row is the delivery's last write");
+        (await InboxRowsAsync(messageId))[0].Endpoint.ShouldBe(DependencyInjection.ProductIdentifiersQueue);
+    }
+
     /// <summary>Publishes with the envelope's id as the transport id, one GUID (§9.1).</summary>
     private async Task PublishAsync(Guid product, decimal amount, string currency, Guid messageId)
     {

@@ -146,6 +146,9 @@ public class MessagingRegistrationTests
                 // And the packing reads' names, a publication's beside them (ADR-333).
                 typeof(IntegrationEventConsumer<ProductRenamed>),
 
+                // And the barcodes the packer's search matches, likewise (ADR-360).
+                typeof(IntegrationEventConsumer<ProductIdentifiersChanged>),
+
                 // Recorded on the aggregate as well as read by the saga through its own correlation.
                 typeof(IntegrationEventConsumer<StockReserved>),
 
