@@ -114,7 +114,7 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
     }
 
     /// <summary>What a receipt states: every line that was packed and every charge, or null for a refund of less than
-    /// the sale, whose lines no event names (ADR-357).</summary>
+    /// the sale, whose lines this service does not keep (ADR-361).</summary>
     public PackedContent? StatedOn(Receipt receipt) =>
         receipt.Kind is ReceiptKind.Sale || (receipt.Amount == Total && receipt.Currency == Currency)
             ? new PackedContent(

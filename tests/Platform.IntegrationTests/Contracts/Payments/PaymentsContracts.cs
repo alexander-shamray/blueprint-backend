@@ -38,7 +38,9 @@ internal sealed class PaymentsContracts : ContractContext
             Reference = "psp_ref_9f21",
             Amount = 999.98m,
             Currency = "EUR",
-            RefundId = Refund
+            RefundId = Refund,
+            Channel = "wallet",
+            Lines = [new RefundedLine(Line, 1.25m, 120.50m)]
         },
         [typeof(PaymentRefundFailed)] = () => new PaymentRefundFailed
         {
@@ -74,7 +76,8 @@ internal sealed class PaymentsContracts : ContractContext
             OrderId = Order,
             Reference = "psp_ref_9f21",
             Amount = 999.98m,
-            Currency = "EUR"
+            Currency = "EUR",
+            Channel = "wallet"
         },
         [typeof(PaymentCaptureFailed)] = () => new PaymentCaptureFailed
         {
@@ -87,6 +90,10 @@ internal sealed class PaymentsContracts : ContractContext
         [typeof(AuthorisePayment)] = () => new AuthorisePayment(Order, 999.98m, "EUR"),
         [typeof(CapturePayment)] = () => new CapturePayment(Order, 990.00m, "EUR"),
         [typeof(RefundPayment)] = () => new RefundPayment(Order, Refund, 120.50m, "EUR", "goods_returned")
+        {
+            Lines = [new RefundedLine(Line, 1.25m, 120.50m)]
+        },
+        [typeof(RefundedLine)] = () => new RefundedLine(Line, 1.25m, 120.50m)
     };
 
     public override string[] AdditiveMembers =>
@@ -95,10 +102,20 @@ internal sealed class PaymentsContracts : ContractContext
         "Common.Contracts.Payments.V1.PaymentAuthorised.OnDelivery",
 
         // Absent means published before a refund had an id, when an order had one: a consumer keys it by the order.
-        "Common.Contracts.Payments.V1.PaymentRefunded.RefundId"
+        "Common.Contracts.Payments.V1.PaymentRefunded.RefundId",
+
+        // Absent means published before Payments named the channel: nobody can tell which it was.
+        "Common.Contracts.Payments.V1.PaymentCaptured.Channel",
+        "Common.Contracts.Payments.V1.PaymentRefunded.Channel",
+
+        // Absent means the sender named no line, whatever its version: the refund is by amount.
+        "Common.Contracts.Payments.V1.PaymentRefunded.Lines",
+        "Common.Contracts.Payments.V1.RefundPayment.Lines"
     ];
 
     public override Type[] CommandRoots => [typeof(AuthorisePayment), typeof(CapturePayment), typeof(RefundPayment)];
+
+    public override Type[] JudgedPayloads => [typeof(RefundedLine)];   // RefundPayment reaches it
 
     public override (Type Contract, string Member)[] ApprovedCommandMembers =>
     [
@@ -112,6 +129,10 @@ internal sealed class PaymentsContracts : ContractContext
         (typeof(RefundPayment), "RefundId"),       // the sender's own, and the refund's key at the provider
         (typeof(RefundPayment), "Amount"),         // instruction, not authority
         (typeof(RefundPayment), "Currency"),       // the same
-        (typeof(RefundPayment), "Reason")          // an open code
+        (typeof(RefundPayment), "Reason"),         // an open code
+        (typeof(RefundPayment), "Lines"),          // what the money is for, passed on and never acted on
+        (typeof(RefundedLine), "LineId"),
+        (typeof(RefundedLine), "Quantity"),
+        (typeof(RefundedLine), "Amount")
     ];
 }
