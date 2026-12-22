@@ -202,6 +202,13 @@ service topic. The rest of this record holds for it unchanged.
 which adds `order-amendment-proposed`, a service topic no preference switches
 off in any deployment. The rest of this record holds for it unchanged.
 
+**Amended by [ADR-364](ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)**,
+which adds a class beside the service topics: `running-out`, a reminder that is
+off until the subject turns it on and that no deployment may require. Its pair
+is asked when the event arrives as well, and nothing is recorded where it is
+off, so an opt-in made later is not honoured for that reminder. The rest of
+this record holds for it unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

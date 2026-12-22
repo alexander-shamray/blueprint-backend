@@ -212,6 +212,13 @@ one with an impossible rate, or no default, is refused at start. The first of
 the four things an adopter must bring is now that table's values: an order's
 lines and contracts carry a rate, an inclusive flag and a breakdown.
 
+**Amended by
+[ADR-364](ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)**,
+the new ADR rule 4 asks for: one template, the reminder that something is
+running out, is about no order and is sent only to a customer who turned it on.
+Every other template stays a service message about an order the customer
+placed, and one that is neither is still a new ADR.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

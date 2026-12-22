@@ -107,6 +107,11 @@ open for both, and
 [the design](../../superpowers/specs/2026-12-15-regular-purchases-design.md)
 says how.
 
+**Amended by [ADR-364](ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)**,
+which reminds a customer who asks for it. Beside the profile Ordering keeps when
+each customer is next due a reminder and what they were reminded of, deleted
+wherever the profile is.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
