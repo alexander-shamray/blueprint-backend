@@ -526,6 +526,51 @@ groups:
             unharmed, so this count is the only sign of it here.
           runbook_url: docs/runbooks/pricing-reservation-unsettled.md
 
+  - name: platform-receipts
+    rules:
+      # FiscalMetrics' two ends with no receipt. Any one counts, since Receipts
+      # does not ask again (ADR-357), and the second branch is
+      # LinesTaxedByDefault's, for its reason.
+      - alert: ReceiptFailed
+        expr: |
+          sum by (service_name, outcome) (increase(receipts_ended_total{outcome=~"refused|abandoned"}[60m])) > 0
+          or
+          sum by (service_name, outcome) (
+            receipts_ended_total{outcome=~"refused|abandoned"}
+            unless
+            receipts_ended_total{outcome=~"refused|abandoned"} offset 60m
+          ) > 0
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "A fiscal receipt was {{ $labels.outcome }} on {{ $labels.service_name }}"
+          description: >-
+            An order is packed and paid for, or its money has gone back, and
+            the receipt the law asks for does not exist. The fiscal channel
+            refused it, or answered nothing for as long as this service asks.
+            Nothing asks again, and a jurisdiction may count a time limit from
+            the payment. One order is one odd product; many at once is the
+            channel, its key or the seller's own details.
+          runbook_url: docs/runbooks/receipt-failed.md
+
+      # A count of rows already past FiscalOptions.OverdueAge, so no `for`: the
+      # wait is the metric. `max`, as every replica reads the one table.
+      - alert: ReceiptOverdue
+        expr: max by (service_name) (receipts_overdue) > 0
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "A fiscal receipt has been due for half its give-up age on {{ $labels.service_name }}"
+          description: >-
+            A receipt fell due and nobody has issued it. Either the fiscal
+            channel is not answering and there is still time to mend it before
+            the receipts are given up, or nothing is asking it, or a refund's
+            receipt is waiting for a sale's that failed, which no pass will
+            ever take.
+          runbook_url: docs/runbooks/receipt-overdue.md
+
   - name: platform-payments
     rules:
       # The highest bucket a check filled, read at ReconciliationMetrics.Overdue,
