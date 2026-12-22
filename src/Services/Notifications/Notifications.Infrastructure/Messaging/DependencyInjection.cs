@@ -3,6 +3,7 @@ using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
+using Common.Contracts.Receipts.V1;
 using Common.Contracts.Shipping.V1;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
@@ -25,6 +26,9 @@ public static class DependencyInjection
 
     /// <summary>ADR-364's reminders, on an endpoint of its own for the same reason.</summary>
     public const string RemindersQueue = "notifications-reminder-events";
+
+    /// <summary>ADR-366's issued receipts, on an endpoint of its own for the same reason.</summary>
+    public const string ReceiptsQueue = "notifications-receipt-events";
 
     /// <summary>§11.7's erasure request, on its own endpoint so no other consumer's failure holds it.</summary>
     public const string PrivacyQueue = "notifications-privacy";
@@ -61,6 +65,7 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<ShipmentDispatched>>();
             x.AddConsumer<IntegrationEventConsumer<ShipmentDelivered>>();
             x.AddConsumer<IntegrationEventConsumer<RegularPurchasesRunningOut>>();
+            x.AddConsumer<IntegrationEventConsumer<ReceiptIssued>>();
 
             // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
             x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>();
@@ -124,6 +129,18 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<IntegrationEventConsumer<RegularPurchasesRunningOut>>(context);
+                    });
+
+                cfg.SwitchedReceiveEndpoint(
+                    context,
+                    ReceiptsQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(RetryPolicy.Standard);
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<ReceiptIssued>>(context);
                     });
 
                 cfg.SwitchedReceiveEndpoint(

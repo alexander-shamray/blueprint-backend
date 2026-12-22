@@ -34,6 +34,7 @@ public class OperatorSwitchRegistrationTests
                 DependencyInjection.AmendmentsQueue,
                 DependencyInjection.EventsQueue,
                 DependencyInjection.PrivacyQueue,
+                DependencyInjection.ReceiptsQueue,
                 DependencyInjection.RemindersQueue
             ],
             "a receive endpoint added to this host must be reachable by a switch, and this list names it");

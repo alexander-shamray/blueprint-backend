@@ -1,0 +1,2 @@
+The receipt for your order is ready. Open the order in the shop to see it.
+Order: {OrderId}

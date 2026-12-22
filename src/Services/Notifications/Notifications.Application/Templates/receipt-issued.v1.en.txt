@@ -1,0 +1,10 @@
+Subject: Your receipt is ready
+
+Hello,
+
+The fiscal receipt for this order has been issued. Open the order in the shop to see it and to check it. A refund gets a receipt of its own.
+
+Order: {OrderId}
+Issued: {Date}
+
+This is a service message about an order you placed with us.

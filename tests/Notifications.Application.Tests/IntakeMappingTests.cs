@@ -2,6 +2,7 @@ using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Receipts.V1;
 using Common.Contracts.Shipping.V1;
 using Notifications.Application.Intake;
 using Notifications.Application.Privacy;
@@ -254,6 +255,32 @@ public class IntakeMappingTests
                 delivered.CorrelationId,
                 TemplateKeys.ShipmentDelivered,
                 new NotificationParameters { OrderId = delivered.OrderId, OccurredAt = At, TrackingNumber = "TRK-2" },
+                Order: null));
+    }
+
+    [Theory]
+    [InlineData(ReceiptKinds.Sale)]
+    [InlineData(ReceiptKinds.Refund)]
+    public async Task ReceiptIssued_owes_receipt_issued_and_names_the_order_alone(string kind)
+    {
+        ReceiptIssued issued = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = Guid.CreateVersion7(),
+            OccurredAt = At,
+            OrderId = Guid.CreateVersion7(),
+            ReceiptId = Guid.CreateVersion7(),
+            Kind = kind
+        };
+
+        await new ReceiptIssuedHandler(_dispatcher).HandleAsync(issued, TestContext.Current.CancellationToken);
+
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(
+            new RecordNotificationCommand(
+                issued.MessageId,
+                issued.CorrelationId,
+                TemplateKeys.ReceiptIssued,
+                new NotificationParameters { OrderId = issued.OrderId, OccurredAt = At },
                 Order: null));
     }
 
