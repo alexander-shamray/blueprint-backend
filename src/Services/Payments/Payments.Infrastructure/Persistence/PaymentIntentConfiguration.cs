@@ -1,4 +1,5 @@
 using Common.Contracts.Payments.V1;
+using Common.Infrastructure.Tracing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Payments.Application;
@@ -67,6 +68,9 @@ internal sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paym
             .IncludeProperties("LockedUntil")
             .HasFilter("[NextCheckAt] IS NOT NULL")
             .HasDatabaseName("IX_PaymentIntents_NextCheckAt");
+
+        // §9.4's hop through this table: the trace that last made a check owed, which each check links to.
+        StagedTraceColumns.Map(builder);
 
         // ADR-281: the overdue gauge counts unreported payments on delivery by age, and the table is never purged.
         builder

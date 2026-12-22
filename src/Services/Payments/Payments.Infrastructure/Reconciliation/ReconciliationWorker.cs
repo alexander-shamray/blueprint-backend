@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using Common.Application;
 using Common.Infrastructure.Switching;
+using Common.Infrastructure.Tracing;
 using Payments.Application;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -85,6 +87,11 @@ public sealed class ReconciliationWorker(
 
         foreach (ReconciliationWork work in claimed)
         {
+            // Linked, not parented, as a tracking poll is: an accepted refund is checked until its provider answers,
+            // and as children the checks would stretch the order's trace (§9.4).
+            using Activity? span = new StagedTrace(work.TraceParent, work.TraceState).StartLinked("payment reconcile");
+            span?.SetTag("payments.order.id", work.OrderId);
+
             DateTimeOffset now = clock.GetUtcNow();
             bool cancelled = work.Status == nameof(PaymentIntentStatus.Cancelled);
 
@@ -93,6 +100,9 @@ public sealed class ReconciliationWorker(
                 metrics.PendingFor(work.Channel, now - work.CreatedAt);
 
             string outcome = await CheckAsync(work, cancelled && now - work.CreatedAt >= pace.CancelledGrace, ct);
+
+            if (outcome == Fault)
+                span?.SetStatus(ActivityStatusCode.Error);
 
             outcomes.Add(outcome);
             metrics.Checked(work.Channel, outcome);

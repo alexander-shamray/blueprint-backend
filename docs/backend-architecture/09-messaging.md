@@ -1215,10 +1215,10 @@ sits in the trace that asked for it. A row whose work is read off another
 table keeps the stamp it was opened with. Which worker stamps which row, in the
 reference domain, is
 [Appendix E.5.6](appendix-e-reference-domain.md#e56-the-workers-that-claim-their-own-rows)'s.
-**A pass that repeats for a row's whole life links rather than parents**:
-most of its polls find nothing, so as children they would stretch the order's
-trace to the delivery; what such a pass stages then travels in its own trace,
-one link from the order's.
+**A pass that polls with no age to give up at links rather than parents**: most
+of its polls find nothing, so as children they would stretch the order's trace
+to the last of them; what such a pass stages then travels in its own trace, one
+link from the one that stamped the row.
 
 **Parent rather than link, deliberately**, for the outbox and the bounded
 passes: a link would keep the request's trace and the delivery's apart and leave
