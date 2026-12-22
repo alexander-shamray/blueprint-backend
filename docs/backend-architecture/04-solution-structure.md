@@ -1039,7 +1039,13 @@ boundary gets crossed by a restore, so
 on a pin nobody cleared, and its README owns what it reads to find one, what
 it refuses and where its reach stops.
 
-Appendix B is the wider list, though, and three kinds of row in it will never
+**A pin is not the only thing a licence reaches.** A pinned package brings
+others, and an image distributes them all, so the gate also reads every package
+the images publish and fails on one whose terms Appendix B or the allow-list
+does not clear. A package whose terms forbid distribution is kept out of the
+publish instead, by a direct reference that excludes its files.
+
+Appendix B is the wider list, though, and four kinds of row in it will never
 have a pin here. A check that does not know them reports false positives until
 somebody stops reading its output:
 
@@ -1060,6 +1066,9 @@ somebody stops reading its output:
   it. Keep such rows rare and word them as alternatives, because a row that
   reads as two dependencies when it means one is how this check starts being
   ignored.
+- **Packages cleared by what they declare** — the table of what an image holds
+  whose own declaration the allow-list does not meet. Another package brings
+  each one, so its version is that package's to choose.
 
 Which versions those are is `Directory.Packages.props`'s answer and never this
 chapter's. A version with a known vulnerability fails the audit: NuGet's

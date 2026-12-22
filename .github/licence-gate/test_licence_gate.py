@@ -10,7 +10,9 @@ proves nothing about what it would catch.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
+import json
 import subprocess
 import tempfile
 import unittest
@@ -570,7 +572,166 @@ class Main(unittest.TestCase):
                       output.getvalue())
 
 
+class KeptOut(unittest.TestCase):
+    def test_a_pin_kept_out_of_the_images_needs_no_cleared_licence(self):
+        self.assertEqual(licence_gate.audit({"Barred"}, [], ALLOWED, frozenset({"Barred"})), [])
+
+    def test_a_kept_out_row_pinned_nowhere_is_stale(self):
+        findings = licence_gate.audit(set(), [], ALLOWED, frozenset({"Barred"}))
+        self.assertEqual(len(findings), 1)
+        self.assertIn("Barred is registered in Appendix B and pinned nowhere", findings[0])
+
+
+MIT = '<license type="expression">MIT</license>'
+
+
+class Published(unittest.TestCase):
+    """The check over what an image's project ships, on a tree holding one host."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.cache = self.root / "cache"
+        self.register = self.root / "register.md"
+        self.registers()
+        self.dockerfile("RUN dotnet publish src/Host/Host.csproj -o /app\n")
+
+    def registers(self, kept_out: str = "", shipped: str = ""):
+        self.register.write_text(
+            f"{licence_gate.KEPT_OUT_HEADING}\n\n| Package | Licence | Why |\n|---|---|---|\n{kept_out}\n"
+            f"{licence_gate.SHIPPED_HEADING}\n\n| Package | Declares | Why |\n|---|---|---|\n{shipped}\n",
+            encoding="utf-8")
+
+    def dockerfile(self, text: str, name: str = "src/Host/Dockerfile"):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def package(self, identity: str, licence: str) -> Path:
+        folder = self.cache / identity.lower() / "1.0.0"
+        folder.mkdir(parents=True)
+        (folder / f"{identity.lower()}.nuspec").write_text(
+            f'\ufeff<package xmlns="http://schemas.microsoft.com/packaging/2013/01/nuspec.xsd">'
+            f"<metadata><id>{identity}</id>{licence}</metadata></package>", encoding="utf-8")
+        return folder
+
+    def restore(self, host: str = "Host", **libraries: dict):
+        path = self.root / "artifacts" / "obj" / host / "project.assets.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({
+            "targets": {"net10.0": {f"{identity}/1.0.0": {"type": "package", **groups}
+                                    for identity, groups in libraries.items()}},
+            "libraries": {f"{identity}/1.0.0": {"path": f"{identity.lower()}/1.0.0"} for identity in libraries},
+            "packageFolders": {str(self.cache): {}},
+        }), encoding="utf-8")
+
+    def findings(self) -> list[str]:
+        return self.read()[0]
+
+    def read(self) -> tuple[list[str], int]:
+        return licence_gate.audit_published(self.root, self.root / "artifacts", self.register, ALLOWED)
+
+    def assert_one(self, text: str):
+        findings = self.findings()
+        self.assertEqual(len(findings), 1, findings)
+        self.assertIn(text, findings[0])
+
+    def ship(self, licence: str, **groups):
+        folder = self.package("Brought", licence)
+        self.restore(Brought=groups or {"runtime": {"lib/net10.0/Brought.dll": {}}})
+        return folder
+
+    def test_passes_an_allowed_expression_and_counts_what_it_read(self):
+        self.ship(MIT)
+        self.assertEqual(self.read(), ([], 1))
+
+    def test_fails_a_transitive_package_nobody_cleared(self):
+        self.ship('<license type="expression">GPL-3.0-only</license>')
+        self.assert_one("Brought 1.0.0, published by Host, declares GPL-3.0-only")
+
+    def test_reads_every_kind_of_file_a_publish_copies(self):
+        for group in licence_gate.PUBLISHED_GROUPS:
+            with self.subTest(group):
+                self.setUp()
+                self.ship('<license type="expression">GPL-3.0-only</license>', **{group: {"some/file": {}}})
+                self.assertEqual(len(self.findings()), 1)
+
+    def test_passes_a_package_whose_files_are_excluded(self):
+        self.ship('<license type="expression">GPL-3.0-only</license>',
+                  compile={"lib/net10.0/Brought.dll": {}}, runtime={"lib/net10.0/_._": {}})
+        self.assertEqual(self.read(), ([], 0))
+
+    def test_an_expression_is_met_by_one_choice_and_by_every_part_of_it(self):
+        for expression, met in (("Apache-2.0 OR MPL-2.0", True), ("MPL-2.0 OR MIT AND Apache-2.0", True),
+                                ("MIT AND MPL-2.0", False), ("(MIT)", False),
+                                ("Apache-2.0 WITH LLVM-exception", False)):
+            with self.subTest(expression):
+                self.assertEqual(licence_gate.expression_allowed(expression, ALLOWED), met)
+
+    def test_a_row_clears_the_licence_file_it_was_read_from_and_no_other(self):
+        folder = self.ship('<license type="file">docs\\LICENSE</license>')
+        (folder / "docs").mkdir()
+        (folder / "docs" / "LICENSE").write_bytes(b"terms")
+        digest = hashlib.sha256(b"terms").hexdigest()
+        self.registers(shipped=f"| `Brought` | Own terms, `sha256:{digest}` | reason |")
+        self.assertEqual(self.findings(), [])
+        (folder / "docs" / "LICENSE").write_bytes(b"other terms")
+        self.assert_one("read the terms again")
+
+    def test_a_row_clears_an_address(self):
+        self.ship("<licenseUrl>https://example.test/LICENSE</licenseUrl>")
+        self.assert_one("declares https://example.test/LICENSE")
+        self.registers(shipped="| `Brought` | MIT, at `https://example.test/LICENSE` | reason |")
+        self.assertEqual(self.findings(), [])
+
+    def test_a_row_that_quotes_no_declaration_clears_nothing(self):
+        self.ship("<licenseUrl>https://example.test/LICENSE</licenseUrl>")
+        self.registers(shipped="| `Brought` | MIT | reason |")
+        self.assert_one("its Appendix B row clears nothing")
+
+    def test_fails_a_package_declaring_nothing(self):
+        for licence in ("", '<license type="file">missing.txt</license>'):
+            with self.subTest(licence):
+                self.setUp()
+                self.ship(licence)
+                self.assert_one("declares no licence this gate can read")
+
+    def test_fails_a_shipped_package_that_is_registered_as_kept_out(self):
+        self.ship(MIT)
+        self.registers(kept_out="| `Brought` | Own terms | reason |")
+        self.assert_one("is registered as kept out of the images")
+
+    def test_fails_a_row_no_published_package_needs(self):
+        self.ship(MIT)
+        self.registers(shipped="| `Brought` | `MIT` | reason |\n| `Gone` | `MS-PL` | reason |")
+        self.assertEqual([finding.split(" ")[0] for finding in self.findings()], ["Brought", "Gone"])
+
+    def test_fails_a_host_no_restore_has_reached(self):
+        self.assert_one("restore the solution first")
+
+    def test_fails_a_tree_whose_dockerfiles_publish_nothing(self):
+        self.dockerfile("# RUN dotnet publish src/Host/Host.csproj\nFROM scratch\n")
+        self.assert_one("read nothing")
+
+    def test_fails_a_publish_whose_project_it_cannot_name(self):
+        self.dockerfile("RUN dotnet publish $PROJECT -o /app\n")
+        self.assert_one("naming 0 project files")
+
+    def test_reads_a_publish_in_any_dockerfile_and_over_continued_lines(self):
+        self.dockerfile("RUN dotnet publish \\\n  -c Release \\\n  src/Other/Other.csproj && ls\n", "Dockerfile.other")
+        self.assertEqual(licence_gate.published_projects(self.root), (["Host", "Other"], []))
+
+
 class RealRepository(unittest.TestCase):
+    def test_the_dockerfiles_name_projects_that_exist(self):
+        """The published check's subject, which needs no restore to look at."""
+        names, findings = licence_gate.published_projects(licence_gate.REPO_ROOT)
+        projects = {path.stem for path in licence_gate.tracked_files(licence_gate.REPO_ROOT)
+                    if path.suffix == ".csproj"}
+        self.assertEqual(findings, [])
+        self.assertEqual(set(names) - projects, set())
+
     def test_the_repository_passes_its_own_gate(self):
         self.assertEqual(licence_gate.main([]), 0)
 

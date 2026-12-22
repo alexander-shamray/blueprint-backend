@@ -27,14 +27,16 @@ pasted credential — on the only path that skipped it. Neither half needs a
 build to run: the secret scan reads the working tree, and the licence gate
 reads `Directory.Packages.props` and every `.csproj`, `.props` and `.targets`
 against [Appendix B](appendix-b-licences.md) as text. Cheapest and least
-dependent waits on nothing.
+dependent waits on nothing. The gate's one question that needs a restore, what
+the images publish, is asked in the build job, behind the restore it already
+makes.
 
 **That reach is also why this seat is not an argument for central pinning.**
 The project files are in the gate's subject precisely because central pinning
 is a convention a project can opt out of ([§4.4](04-solution-structure.md)) —
 so citing the read as evidence for the convention inverts it. The gate is
-early because everything it reads is text, and it would be just as early if
-central pinning were abandoned tomorrow.
+early because everything it reads there is text, and it would be just as early
+if central pinning were abandoned tomorrow.
 
 **The scan reads the tree and not the diff**, and the difference is one this
 node's own position argues for. A diff scan is cheaper and answers a narrower

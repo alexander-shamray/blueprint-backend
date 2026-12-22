@@ -111,6 +111,16 @@
   </PropertyGroup>
 
   <!--
+    Microsoft.Data.SqlClient brings this package to each host with a database, and its terms forbid distributing it
+    (Appendix B). Only a direct reference can exclude a transitive's files, so each host carries one, by name, as a
+    project's own items are not read yet here. The licence gate refuses a host this misses.
+  -->
+  <ItemGroup Label="Kept out of the images"
+             Condition="$(MSBuildProjectName.EndsWith('.Api')) Or $(MSBuildProjectName.EndsWith('.Worker')) Or $(MSBuildProjectName.EndsWith('.Migrator')) Or $(MSBuildProjectName.EndsWith('.Bff')) Or $(MSBuildProjectName.EndsWith('.Composite'))">
+    <PackageReference Include="Microsoft.Identity.Client.NativeInterop" ExcludeAssets="all" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
     ADR-263's published set: by directory, so a new block joins unasked, less
     the assistant's two, which carry a Version of their own (ADR-149). CI passes
     the suffix on main; any other pack is `local`, which sorts below it.
