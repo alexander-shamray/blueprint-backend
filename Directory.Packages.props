@@ -82,7 +82,7 @@
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8" />
     <!-- Transitive of the row above, pinned so that Directory.Build.props can keep its files out of every image:
          its terms forbid distributing it (Appendix B). A SqlClient that needs a newer one fails NU1109 here. -->
-    <PackageVersion Include="Microsoft.Identity.Client.NativeInterop" Version="0.20.6" />
+    <PackageVersion Include="Microsoft.Identity.Client.NativeInterop" Version="0.20.8" />
     <!-- Notifications' SMTP client and the message it submits (Appendix B). MimeKit.Core is MailKit's own
          dependency at exactly this version, pinned because the adapter names its types; the two ship as one
          release, and MimeKit itself is MimeKit.Core with S/MIME and OpenPGP, which the adapter does not use. -->
