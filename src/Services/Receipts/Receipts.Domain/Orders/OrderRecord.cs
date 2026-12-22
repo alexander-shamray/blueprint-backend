@@ -16,6 +16,13 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
     private readonly List<Capture> _captures = [];
     private readonly List<Refund> _refunds = [];
 
+    /// <summary>Whose order it is, for their own read of its receipts (ADR-366).</summary>
+    /// <remarks>Null until a packing names one, and the empty id once they are erased (§11.7).</remarks>
+    public Guid? CustomerId { get; private set; }
+
+    /// <summary>The erasure requests the customer was already under when the order was placed (ADR-099).</summary>
+    public IReadOnlyList<Guid> ErasedUnder { get; private set; } = [];
+
     public DateTimeOffset? PackedAt { get; private set; }
     public string? Currency { get; private set; }
     public decimal? Total { get; private set; }
@@ -43,13 +50,21 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
     public OrderRecord(OrderId id) => Id = id;
 
     /// <summary>Takes the order's final content; no amendment follows a packing (ADR-314, ADR-319).</summary>
-    public IReadOnlyList<Receipt> Pack(PackedContent content, DateTimeOffset packedAt, DateTimeOffset now)
+    /// <param name="customerId">Null from a publisher of before it was stated (ADR-366).</param>
+    public IReadOnlyList<Receipt> Pack(
+        PackedContent content,
+        DateTimeOffset packedAt,
+        DateTimeOffset now,
+        Guid? customerId = null,
+        IReadOnlyList<Guid>? erasedUnder = null)
     {
         if (PackedAt is not null)
             return [];
 
         LastEventAt = now;
         PackedAt = packedAt;
+        CustomerId = customerId;
+        ErasedUnder = [.. erasedUnder ?? []];
         Currency = content.Currency;
         Total = content.Total;
         Subtotal = content.Subtotal;

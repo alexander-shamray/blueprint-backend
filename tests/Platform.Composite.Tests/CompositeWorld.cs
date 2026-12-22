@@ -576,7 +576,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             "Jurisdiction:ReceiptRetention",
             ReceiptsApiFactory.InventedReceiptRetention);
 
-        string[] responders = ["ordering", "payments", "shipping", "notifications", "bff"];
+        string[] responders = ["ordering", "payments", "shipping", "notifications", "bff", "receipts"];
         for (int i = 0; i < responders.Length; i++)
         {
             string index = i.ToString(CultureInfo.InvariantCulture);

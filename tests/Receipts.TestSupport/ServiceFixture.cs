@@ -69,5 +69,5 @@ public sealed class ServiceFixture()
 
     /// <summary>Widens <c>receipts-svc</c>'s write to Ordering's and Payments' events, past ADR-036.</summary>
     protected override string? HarnessWrite(string granted) =>
-        "^(receipts-|Common\\.Contracts|Receipts\\.Infrastructure\\.Messaging:|MassTransit:)";
+        "^(receipts-|privacy-completions$|Common\\.Contracts|Receipts\\.Infrastructure\\.Messaging:|MassTransit:)";
 }

@@ -14,7 +14,12 @@ public sealed class RecordOrderPackedHandler(IOrderRecordRepository orders, Time
         // Read under the lock, so it cannot precede the instant of a writer this one waited behind.
         DateTimeOffset now = clock.GetUtcNow();
 
-        orders.AddReceipts(order.Pack(command.Content, command.PackedAt, now));
+        orders.AddReceipts(order.Pack(
+            command.Content,
+            command.PackedAt,
+            now,
+            command.CustomerId,
+            command.ErasedUnder));
         return Result.Success();
     }
 }

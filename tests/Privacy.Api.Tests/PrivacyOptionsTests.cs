@@ -15,7 +15,7 @@ public class PrivacyOptionsTests
 {
     private static readonly TimeSpan Month = TimeSpan.FromDays(30);
 
-    private static readonly string[] Holders = ["ordering", "payments", "shipping", "notifications", "bff"];
+    private static readonly string[] Holders = ["ordering", "payments", "shipping", "notifications", "bff", "receipts"];
 
     private static ValidateOptionsResult Validate(string[] responders, TimeSpan slo) =>
         new PrivacyOptionsValidator().Validate(
@@ -23,7 +23,7 @@ public class PrivacyOptionsTests
             new PrivacyOptions { Responders = responders, CompletionSlo = slo });
 
     [Fact]
-    public void The_five_holders_and_a_month_are_accepted()
+    public void The_six_holders_and_a_month_are_accepted()
     {
         Validate(Holders, Month).Succeeded.ShouldBeTrue();
     }

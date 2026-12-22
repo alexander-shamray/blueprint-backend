@@ -217,7 +217,8 @@ public sealed class ErasureSweepAndReissueTests(ServiceFixture fixture) : IAsync
                 ["payments"] = 1,
                 ["shipping"] = 1,
                 ["notifications"] = 2,
-                ["bff"] = 2
+                ["bff"] = 2,
+                ["receipts"] = 2
             },
             ignoreOrder: true);
     }

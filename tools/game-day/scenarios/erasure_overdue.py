@@ -17,13 +17,13 @@ DEADLINE = harness.Deadline(signal_seconds=70)
 REQUEST_ID = "6a3e0000-0000-4000-8000-0000000000ef"
 DATABASE = "Privacy"
 
-# The subject is a made-up id that names no one, and the set is the five holders the local stack runs with.
+# The subject is a made-up id that names no one, and the set is the six holders the local stack runs with.
 _PLANT = f"""
 INSERT INTO privacy.ErasureRequests
     (RequestId, SubjectId, Status, RaisedAt, DueAt, RespondersCsv, Reissues)
 VALUES
     ('{REQUEST_ID}', '{REQUEST_ID}', N'Open', DATEADD(day, -31, SYSDATETIMEOFFSET()),
-     DATEADD(day, -1, SYSDATETIMEOFFSET()), N'ordering,payments,shipping,notifications,bff', 0);
+     DATEADD(day, -1, SYSDATETIMEOFFSET()), N'ordering,payments,shipping,notifications,bff,receipts', 0);
 """
 
 # The runbook's query, verbatim apart from its layout.

@@ -1,19 +1,36 @@
 using Common.Application;
 using Common.Contracts.Ordering.V2;
+using Receipts.Application.Orders.EndErasedOrder;
+using Receipts.Application.Privacy;
 using Receipts.Domain.Orders;
 
 namespace Receipts.Application.Orders.RecordOrderPacked;
 
 /// <summary>§3.2's subscription: a packed order's content is final, which is what its sale receipt states.</summary>
-public sealed class OrderPackedHandler(IDispatcher dispatcher) : IIntegrationEventHandler<OrderPacked>
+/// <remarks>
+/// Whether its customer was erased is asked after the record's unit commits, so an erasure at any moment finds the
+/// record or is seen (ADR-097).
+/// </remarks>
+public sealed class OrderPackedHandler(IDispatcher dispatcher, IErasedSubjects erased)
+    : IIntegrationEventHandler<OrderPacked>
 {
-    public async Task HandleAsync(OrderPacked integrationEvent, CancellationToken ct) =>
+    public async Task HandleAsync(OrderPacked integrationEvent, CancellationToken ct)
+    {
         await dispatcher.SendAsync(
             new RecordOrderPackedCommand(
                 integrationEvent.OrderId,
                 ToContent(integrationEvent),
-                integrationEvent.OccurredAt),
+                integrationEvent.OccurredAt,
+                integrationEvent.CustomerId,
+                integrationEvent.ErasedUnder),
             ct);
+
+        if (integrationEvent.CustomerId is { } customer &&
+            await erased.IsErasedAsync(customer, integrationEvent.ErasedUnder, integrationEvent.OccurredAt, ct))
+        {
+            await dispatcher.SendAsync(new EndErasedOrderCommand(integrationEvent.OrderId, customer), ct);
+        }
+    }
 
     private static PackedContent ToContent(OrderPacked packed) =>
         new(

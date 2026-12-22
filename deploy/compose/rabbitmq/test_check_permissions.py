@@ -391,13 +391,13 @@ def run_with_sources(definitions: dict, old: str, new: str, under: str = "") -> 
 
 
 class ASendToAPeerExchangeBindsNothing(unittest.TestCase):
-    """Privacy's queue is sent to by five holders, and a holder able to consume it swallows the others' answers."""
+    """Privacy's queue is sent to by six holders, and a holder able to consume it swallows the others' answers."""
 
-    HOLDERS = "bff-svc, notifications-svc, ordering-svc, payments-svc, shipping-svc"
+    HOLDERS = "bff-svc, notifications-svc, ordering-svc, payments-svc, receipts-svc, shipping-svc"
 
     def test_the_holders_send_by_exchange(self):
         found = {name: gate.exchange_sends(path) for name, path in gate.messaging_dirs().items()}
-        self.assertEqual({"BFF", "Notifications", "Ordering", "Payments", "Shipping"},
+        self.assertEqual({"BFF", "Notifications", "Ordering", "Payments", "Receipts", "Shipping"},
                          {name for name, held in found.items() if "privacy-completions" in held})
 
     def test_the_read_before_the_change_is_refused(self):
@@ -423,15 +423,15 @@ class ASendToAPeerExchangeBindsNothing(unittest.TestCase):
         # Every holder sending by `queue:` binds Privacy's queue, so each holds the read that consumes it.
         failures = run_with_sources(real(), 'new("exchange:privacy-completions")', 'new("queue:privacy-completions")')
         self.assertIn(
-            f"`privacy-completions`: 5 services send to it ({self.HOLDERS}), and {self.HOLDERS} by "
+            f"`privacy-completions`: 6 services send to it ({self.HOLDERS}), and {self.HOLDERS} by "
             "`queue:privacy-completions`, which binds it, so the read that bind takes consumes what the others "
             "send. Send to `exchange:privacy-completions` instead", failures)
 
-    def test_one_holder_sending_by_queue_address_beside_four_by_exchange_is_refused(self):
+    def test_one_holder_sending_by_queue_address_beside_five_by_exchange_is_refused(self):
         failures = run_with_sources(real(), 'new("exchange:privacy-completions")', 'new("queue:privacy-completions")',
                                     under="/Payments.Infrastructure/")
         self.assertIn(
-            f"`privacy-completions`: 5 services send to it ({self.HOLDERS}), and payments-svc by "
+            f"`privacy-completions`: 6 services send to it ({self.HOLDERS}), and payments-svc by "
             "`queue:privacy-completions`, which binds it, so the read that bind takes consumes what the others "
             "send. Send to `exchange:privacy-completions` instead", failures)
 
