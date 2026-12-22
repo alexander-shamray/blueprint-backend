@@ -36,7 +36,8 @@ public sealed record ProductPublished : IIntegrationEvent
     /// <summary>What an external system calls the product; absent for one that is not bound (ADR-283).</summary>
     public string? ExternalId { get; init; }
 
-    /// <summary>The product's barcodes, whole; absent means an older publisher and none (§9.2).</summary>
+    /// <summary>The product's barcodes, whole; absent means an older publisher, which says nothing of
+    /// them (§9.2, ADR-360).</summary>
     public IReadOnlyList<string>? Barcodes { get; init; }
 
     /// <summary>The product's name per locale, keyed by tag; <see cref="Name"/> is every other locale's.</summary>
