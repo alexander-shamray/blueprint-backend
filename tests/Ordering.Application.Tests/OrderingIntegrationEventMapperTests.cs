@@ -8,6 +8,7 @@ using Ordering.Application;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Domain.Orders.Events;
+using Ordering.Domain.RegularPurchases.Events;
 using Shouldly;
 using System.Text.Json;
 using Xunit;
@@ -386,6 +387,25 @@ public class OrderingIntegrationEventMapperTests
         mapped.Quantity.ShouldBe(2.25m);
         mapped.UnitPrice.ShouldBe(64.99m);
         mapped.ReplacesLineId.ShouldBe(replaced.Value);
+    }
+
+    [Fact]
+    public void A_reminder_becomes_its_contract_under_its_own_id_and_names_no_product()
+    {
+        Guid reminder = Guid.CreateVersion7();
+        Guid request = Guid.CreateVersion7();
+
+        RegularPurchasesRunningOut contract = Mapper()
+            .Map([new RegularPurchasesRunningOutDomainEvent(reminder, Customer, [request], Raised)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<RegularPurchasesRunningOut>();
+
+        contract.ReminderId.ShouldBe(reminder);
+        contract.CorrelationId.ShouldBe(reminder);
+        contract.MessageId.ShouldNotBe(Guid.Empty);
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.CustomerId.ShouldBe(Customer.Value);
+        contract.ErasedUnder.ShouldBe([request]);
     }
 
     [Fact]

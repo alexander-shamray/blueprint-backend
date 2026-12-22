@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Domain.Orders.Events;
+using Ordering.Domain.RegularPurchases.Events;
 using Ordering.Infrastructure;
 using Shouldly;
 using Xunit;
@@ -58,7 +59,8 @@ public class OutboxSerialisationTests
                 typeof(OrderAmendmentAcceptedDomainEvent),
                 typeof(OrderAmendmentClosedDomainEvent),
                 typeof(OrderShippedDomainEvent),
-                typeof(OrderCancelledDomainEvent)
+                typeof(OrderCancelledDomainEvent),
+                typeof(RegularPurchasesRunningOutDomainEvent)
             ],
             ignoreOrder: true);
     }
@@ -266,6 +268,12 @@ public class OutboxSerialisationTests
                     CancellationReason.CustomerRequest,
                     CancellationOrigin.User,
                     [],
+                    Raised),
+            [typeof(RegularPurchasesRunningOutDomainEvent)] =
+                new RegularPurchasesRunningOutDomainEvent(
+                    Guid.CreateVersion7(),
+                    Customer,
+                    [Guid.CreateVersion7()],
                     Raised)
         };
 

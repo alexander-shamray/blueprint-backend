@@ -37,6 +37,7 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
         "Ordering.ordering.ReturnedCarts",
         "Ordering.ordering.RegularPurchases",
         "Ordering.ordering.RegularPurchaseOptOuts",
+        "Ordering.ordering.RunningOutReminders",
         "Payments.payments.PaymentOrders",
         "Shipping.shipping.DeliveryAddresses",
         "Notifications.notifications.ContactRecords",
@@ -194,6 +195,9 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
 
             INSERT INTO ordering.RegularPurchaseOptOuts (CustomerId, SwitchedOffAt, ErasedUnder)
             VALUES (@p0, SYSDATETIMEOFFSET(), '[]');
+
+            INSERT INTO ordering.RunningOutReminders (CustomerId, LastBoughtAt)
+            VALUES (@p0, SYSDATETIMEOFFSET());
 
             SELECT COUNT(*) FROM ordering.RegularPurchases WHERE CustomerId = @p0;
             """,

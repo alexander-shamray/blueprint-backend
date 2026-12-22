@@ -7,6 +7,7 @@ namespace Ordering.Application.RegularPurchases;
 /// <summary>Derives a customer's profile afresh from their orders, whatever it held (ADR-353).</summary>
 public sealed class RegularPurchaseProfiler(
     IRegularPurchaseStore store,
+    IRunningOutReminderRepository reminders,
     RegularPurchaseOptions options,
     TimeProvider clock)
 {
@@ -34,5 +35,32 @@ public sealed class RegularPurchaseProfiler(
         ];
 
         await store.ReplaceAsync(customer, regular, ct);
+
+        RunningOutReminder? reminder = await reminders.GetAsync(customer, ct);
+
+        if (regular.Length == 0)
+        {
+            if (reminder is not null)
+                reminders.Remove(reminder);
+
+            return;
+        }
+
+        if (reminder is null)
+        {
+            reminder = RunningOutReminder.For(customer);
+            reminders.Add(reminder);
+        }
+
+        reminder.Follow(regular, options.RunningOutAhead);
+    }
+
+    /// <summary>Deletes the profile and what it was reminded of, under the same lock.</summary>
+    public async Task ForgetAsync(CustomerId customer, CancellationToken ct)
+    {
+        await store.ReplaceAsync(customer, [], ct);
+
+        if (await reminders.GetAsync(customer, ct) is { } reminder)
+            reminders.Remove(reminder);
     }
 }

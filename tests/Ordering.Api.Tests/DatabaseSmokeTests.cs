@@ -88,7 +88,8 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
             "_AddSharedCarts",
             "_AddOrderLineLocation",
             "_AddOrderLineBatches",
-            "_AddProductBarcodes"
+            "_AddProductBarcodes",
+            "_AddRunningOutReminders"
         ];
 
         string[] applied = await fixture.AppliedMigrationsAsync();

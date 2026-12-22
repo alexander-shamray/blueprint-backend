@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Common.Application;
+using Common.Contracts.Ordering.V2;
 using Common.Domain;
 using Common.Infrastructure.Outbox;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Api.Endpoints;
 using Ordering.Application.Carts.AddRunningOut;
@@ -13,6 +16,7 @@ using Ordering.Application.RegularPurchases.GetRegularPurchases;
 using Ordering.Application.RegularPurchases.SetRegularPurchaseSettings;
 using Ordering.Domain.Orders;
 using Ordering.Domain.Orders.Events;
+using Ordering.Infrastructure.Persistence;
 using Ordering.Infrastructure.RegularPurchases;
 using Ordering.TestSupport;
 using Shouldly;
@@ -119,6 +123,7 @@ public sealed class RegularPurchaseTests(ServiceFixture fixture) : IAsyncLifetim
         await ConfirmedAsync(last);
         (await RowsAsync()).ShouldBe(0);
         (await SwitchAsync(client, false)).Recorded.ShouldBeFalse();
+        (await RemindersAsync()).ShouldBe(0, "what they were reminded of goes with it");
 
         RegularPurchasesView on = await SwitchAsync(client, true);
         on.Recorded.ShouldBeTrue();
@@ -166,10 +171,12 @@ public sealed class RegularPurchaseTests(ServiceFixture fixture) : IAsyncLifetim
         Guid last = await BuyMilkRegularlyAsync();
         await SwitchAsync(stranger, false);
 
-        (await EraseAsync(Guid.CreateVersion7(), Caller)).ShouldBe(4, "three orders and one regular purchase");
+        (await EraseAsync(Guid.CreateVersion7(), Caller))
+            .ShouldBe(5, "three orders, one regular purchase and its reminder");
         (await EraseAsync(Guid.CreateVersion7(), Stranger)).ShouldBe(1, "the choice alone");
 
         (await RowsAsync()).ShouldBe(0);
+        (await RemindersAsync()).ShouldBe(0);
         (await OptOutsAsync()).ShouldBe(0);
         await ConfirmedAsync(last);
         (await RowsAsync()).ShouldBe(0, "the order names nobody now");
@@ -207,6 +214,79 @@ public sealed class RegularPurchaseTests(ServiceFixture fixture) : IAsyncLifetim
 
         deleted.ShouldBe(1);
         (await ReadAsync(Caller)).Products.ShouldHaveSingleItem().ProductId.ShouldBe(_milk);
+    }
+
+    [Fact]
+    public async Task A_customer_is_reminded_once_until_they_buy_it_again_and_the_event_names_no_product()
+    {
+        Guid last = await BuyMilkRegularlyAsync();
+
+        (await RemindAsync()).ShouldBe(1);
+        (await RemindAsync()).ShouldBe(0);
+        await ConfirmedAsync(last);
+        (await RemindAsync()).ShouldBe(0, "the profile is derived again and the purchase is the same");
+
+        string payload = (await RemindersRaisedAsync()).ShouldHaveSingleItem();
+        RegularPurchasesRunningOut raised =
+            JsonSerializer.Deserialize<RegularPurchasesRunningOut>(payload, fixture.OutboxJson.Options)
+                .ShouldNotBeNull();
+        raised.CustomerId.ShouldBe(Caller);
+        raised.CorrelationId.ShouldBe(raised.ReminderId);
+        payload.ShouldNotContain(_milk.ToString(), Case.Insensitive);
+
+        await ConfirmedAsync(await OrderAsync(daysAgo: 7, _milk, 0.5m));
+        (await RemindAsync()).ShouldBe(1);
+        (await RemindersRaisedAsync()).Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Two_passes_at_once_raise_one_reminder()
+    {
+        await BuyMilkRegularlyAsync();
+
+        await Task.WhenAll(RemindAsync(), RemindAsync());
+
+        (await RemindersRaisedAsync()).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_customer_who_switched_the_profile_off_is_reminded_of_nothing()
+    {
+        using HttpClient client = Authenticated(Caller);
+        await BuyMilkRegularlyAsync();
+        await SwitchAsync(client, false);
+
+        await RemindAsync();
+
+        (await RemindersRaisedAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_reminder_whose_profile_is_gone_is_deleted_by_the_pass_and_raises_nothing()
+    {
+        await BuyMilkRegularlyAsync();
+        await fixture.ExecuteAsync("DELETE FROM ordering.RegularPurchases");
+
+        await RemindAsync();
+
+        (await RemindersAsync()).ShouldBe(0);
+        (await RemindersRaisedAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_reminder_of_a_customer_who_bought_nothing_for_the_window_is_deleted()
+    {
+        await BuyMilkRegularlyAsync();
+        TimeSpan window = fixture.Factory.Services.GetRequiredService<RegularPurchaseOptions>().Window;
+        ForgottenPurchaseService pass = fixture.Factory.Services.GetRequiredService<ForgottenPurchaseService>();
+        (await pass.DeleteAsync(Ct)).ShouldBe(0);
+
+        await fixture.ExecuteAsync(
+            "UPDATE ordering.RunningOutReminders SET LastBoughtAt = {0}",
+            DateTimeOffset.UtcNow - window - TimeSpan.FromMinutes(1));
+
+        (await pass.DeleteAsync(Ct)).ShouldBe(1);
+        (await RemindersAsync()).ShouldBe(0);
     }
 
     [Fact]
@@ -303,6 +383,26 @@ public sealed class RegularPurchaseTests(ServiceFixture fixture) : IAsyncLifetim
 
     private Task<int> RowsAsync() =>
         fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM ordering.RegularPurchases");
+
+    private Task<int> RemindAsync() =>
+        fixture.Factory.Services.GetRequiredService<RunningOutReminderService>().RunOnceAsync(Ct);
+
+    private Task<int> RemindersAsync() =>
+        fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM ordering.RunningOutReminders");
+
+    /// <summary>The payload of each reminder the outbox holds for the broker.</summary>
+    private async Task<IReadOnlyList<string>> RemindersRaisedAsync()
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        string type = fixture.MessageTypes.NameOf(typeof(RegularPurchasesRunningOut));
+
+        return await scope.ServiceProvider
+            .GetRequiredService<OrderingDbContext>()
+            .OutboxMessages
+            .Where(m => m.MessageType == type && m.Lane == OutboxLane.Broker)
+            .Select(m => m.Payload)
+            .ToListAsync(Ct);
+    }
 
     private Task<int> OptOutsAsync() =>
         fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM ordering.RegularPurchaseOptOuts");
