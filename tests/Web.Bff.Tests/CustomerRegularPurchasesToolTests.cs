@@ -113,7 +113,7 @@ public sealed class CustomerRegularPurchasesToolTests : IAsyncLifetime
     [Fact]
     public async Task Ordering_failing_is_a_code_and_never_the_failure_s_own_text()
     {
-        for (int attempt = 0; attempt <= RegularPurchasesHop.MaxRetryAttempts; attempt++)
+        for (int attempt = 0; attempt <= StockHop.MaxRetryAttempts; attempt++)
             _ordering.FailNextWith.Enqueue(StatusCode.Internal);
 
         ToolOutcome outcome = await AskAsync();
