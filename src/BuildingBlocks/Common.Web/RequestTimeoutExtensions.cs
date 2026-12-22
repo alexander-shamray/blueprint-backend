@@ -1,3 +1,5 @@
+using System.Data.Common;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Mvc;
@@ -22,6 +24,38 @@ public static class RequestTimeoutExtensions
             TimeoutStatusCode = StatusCodes.Status504GatewayTimeout,
             WriteTimeoutResponse = WriteTimedOutAsync
         });
+
+    /// <summary>The framework's middleware, handed a fault the request's cancellation caused as that cancellation.
+    /// </summary>
+    /// <remarks>Translated here, since the middleware clears its feature before §10.5's handlers run.</remarks>
+    public static IApplicationBuilder UseCommonRequestTimeouts(this IApplicationBuilder app) =>
+        app
+            .UseRequestTimeouts()
+            .Use(async (context, next) =>
+            {
+                try
+                {
+                    await next(context);
+                }
+                catch (Exception fault) when (!context.Response.HasStarted && IsCancellation(context, fault))
+                {
+                    throw new OperationCanceledException(fault.Message, fault, context.RequestAborted);
+                }
+            });
+
+    private static bool IsCancellation(HttpContext context, Exception fault)
+    {
+        if (fault is OperationCanceledException)
+            return false;
+
+        // Past the deadline the 504 is the answer whatever the fault; the middleware logs it as the inner exception.
+        if (context.Features.Get<IHttpRequestTimeoutFeature>()?.RequestTimeoutToken.IsCancellationRequested is true)
+            return true;
+
+        // A caller who left: only what a cancelled command throws, so a defect is still logged as one.
+        return context.RequestAborted.IsCancellationRequested &&
+            (fault is DbException || fault.InnerException is DbException);
+    }
 
     private static async Task WriteTimedOutAsync(HttpContext context)
     {

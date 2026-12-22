@@ -30,6 +30,11 @@ Each deadline sits inside `HostOptions.ShutdownTimeout`, so a request in flight
 at a stop still drains (§15.3). No endpoint opts out today. Clients switching
 on `code` gain a value: `blueprint-frontend`'s error mapper is told it by name.
 
+**Note, 2026-12-23.** Each `Program.cs` now places `UseCommonRequestTimeouts`,
+which wraps `UseRequestTimeouts` and hands it a fault raised past the deadline
+as the cancellation it was, so a cancelled SQL command is answered this 504 too
+([§9.7](../09-messaging.md)).
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
