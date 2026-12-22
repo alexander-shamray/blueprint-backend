@@ -106,12 +106,13 @@ public class IntegrationHandlerTests
                 OrderId = _order,
                 Reference = "pay-1",
                 Amount = 90m,
-                Currency = "EUR"
+                Currency = "EUR",
+                Channel = "card"
             },
             CancellationToken.None);
 
         Dispatched<RecordPaymentCapturedCommand>().ShouldBe(
-            new RecordPaymentCapturedCommand(_order, "pay-1", 90m, "EUR", OccurredAt));
+            new RecordPaymentCapturedCommand(_order, "pay-1", 90m, "EUR", OccurredAt, "card"));
     }
 
     [Fact]
@@ -123,6 +124,20 @@ public class IntegrationHandlerTests
 
         Dispatched<RecordPaymentRefundedCommand>().ShouldBe(
             new RecordPaymentRefundedCommand(_order, refund, "pay-1", 5m, "EUR", OccurredAt));
+    }
+
+    [Fact]
+    public async Task A_refund_keeps_its_channel_and_the_lines_its_sender_named()
+    {
+        var line = new RefundedLine(Guid.CreateVersion7(), 0.25m, 4m);
+
+        await new PaymentRefundedHandler(_dispatcher).HandleAsync(
+            Refunded(Guid.CreateVersion7()) with { Channel = "card", Lines = [line] },
+            CancellationToken.None);
+
+        RecordPaymentRefundedCommand command = Dispatched<RecordPaymentRefundedCommand>();
+        command.Channel.ShouldBe("card");
+        command.Lines.ShouldBe([new Domain.Orders.RefundLine(line.LineId, 0.25m, 4m)]);
     }
 
     [Fact]

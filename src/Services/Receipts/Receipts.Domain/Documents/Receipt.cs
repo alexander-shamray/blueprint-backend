@@ -31,7 +31,7 @@ public sealed class Receipt : Entity<ReceiptId>
     public string? VerificationUrl { get; private set; }
     public string? VerificationCode { get; private set; }
 
-    /// <summary>The fiscal channel's own code, for a person.</summary>
+    /// <summary>The fiscal channel's own code, or this service's (ADR-363), for a person.</summary>
     public string? RefusalReason { get; private set; }
 
     /// <summary>The payments behind <see cref="Amount"/>, which is their sum.</summary>
@@ -60,7 +60,7 @@ public sealed class Receipt : Entity<ReceiptId>
         return receipt;
     }
 
-    internal static Receipt ForRefund(OrderId order, Refund refund, DateTimeOffset now)
+    internal static Receipt ForRefund(OrderId order, Refund refund, string? channel, DateTimeOffset now)
     {
         Receipt receipt = new()
         {
@@ -73,7 +73,7 @@ public sealed class Receipt : Entity<ReceiptId>
             State = ReceiptState.Pending,
             DueAt = now
         };
-        receipt._payments.Add(new ReceiptPayment(refund.Reference, refund.Amount));
+        receipt._payments.Add(new ReceiptPayment(refund.Reference, refund.Amount, channel));
         return receipt;
     }
 

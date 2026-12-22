@@ -33,6 +33,12 @@ public class ReceiptsApiFactory(
     /// <summary>§14.1's local default, which the simulator ignores.</summary>
     public const string LocalFiscalKey = "local-dev-fiscal";
 
+    /// <summary>A second fiscal channel, served by the first's address with this as its path (ADR-363).</summary>
+    public const string SecondFiscalChannel = "second";
+
+    /// <summary>The payment channel whose sales go to <see cref="SecondFiscalChannel"/>.</summary>
+    public const string SecondsPaymentChannel = "cash";
+
     public const string SellerName = "Example Shop";
 
     public const string SellerTaxId = "000000000";
@@ -48,6 +54,11 @@ public class ReceiptsApiFactory(
             .UseSetting(AuthenticationExtensions.AuthorityKey, UnreachableAuthority)
             .UseSetting(FiscalRegistration.BaseUrlKey, fiscalBaseUrl)
             .UseSetting(FiscalRegistration.ApiKeyKey, LocalFiscalKey)
+            .UseSetting(
+                $"{FiscalRegistration.ChannelsKey}:{SecondFiscalChannel}:BaseUrl",
+                $"{fiscalBaseUrl}{SecondFiscalChannel}")
+            .UseSetting($"{FiscalRegistration.ChannelsKey}:{SecondFiscalChannel}:ApiKey", LocalFiscalKey)
+            .UseSetting($"{FiscalRegistration.ByPaymentChannelKey}:{SecondsPaymentChannel}", SecondFiscalChannel)
             .UseSetting($"{FiscalOptions.SectionName}:{nameof(FiscalOptions.SellerName)}", SellerName)
             .UseSetting($"{FiscalOptions.SectionName}:{nameof(FiscalOptions.SellerTaxId)}", SellerTaxId)
             .UseSetting(

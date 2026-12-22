@@ -240,6 +240,60 @@ public class OrderRecordTests
         Refund(5m).ShouldHaveSingleItem().Payments.ShouldBe([new ReceiptPayment(Payment, 5m)]);
     }
 
+    [Fact]
+    public void Each_receipt_names_the_channel_its_payment_came_by()
+    {
+        Pack(90m);
+        _order.Take(new Capture(Payment, 60m, "EUR", At, "card"), At);
+        Receipt sale = _order.Take(new Capture(Supplement, 30m, "EUR", At, "cash"), At).ShouldHaveSingleItem();
+
+        sale.Payments.ShouldBe([new ReceiptPayment(Payment, 60m, "card"), new ReceiptPayment(Supplement, 30m, "cash")]);
+        Return(5m, channel: "card").Payments.ShouldBe([new ReceiptPayment(Payment, 5m, "card")]);
+        Return(5m).Payments.ShouldBe(
+            [new ReceiptPayment(Payment, 5m, "card")],
+            "a refund whose event states no channel went back by its capture's");
+    }
+
+    [Fact]
+    public void A_refund_of_less_that_names_lines_states_them_from_the_packed_ones()
+    {
+        PackedContent content = Content(90m);
+        _order.Pack(content, At, At);
+        Capture(90m);
+
+        Receipt refund = Return(5m, lines: [new RefundLine(content.Lines[0].LineId, 0.25m, 4m)]);
+
+        _order.StatedOn(refund).ShouldBeNull();
+        _order.ReturnedOn(refund).ShouldBe([new ReturnedLine(content.Lines[0], 0.25m, 4m)]);
+    }
+
+    [Fact]
+    public void A_sale_a_refund_by_amount_and_one_of_the_whole_state_no_returned_line()
+    {
+        PackedContent content = Content(90m);
+        _order.Pack(content, At, At);
+        Receipt sale = Capture(90m).ShouldHaveSingleItem();
+
+        _order.ReturnedOn(sale).ShouldNotBeNull().ShouldBeEmpty();
+        _order.ReturnedOn(Return(5m)).ShouldNotBeNull().ShouldBeEmpty();
+        _order.ReturnedOn(Return(90m, lines: [new RefundLine(content.Lines[0].LineId, 1m, 90m)]))
+            .ShouldNotBeNull()
+            .ShouldBeEmpty("the whole order is stated as the sale was");
+    }
+
+    [Theory]
+    [InlineData(true, 1.5)]
+    [InlineData(false, 1)]
+    public void A_refund_that_names_what_was_not_packed_can_state_nothing(bool known, decimal quantity)
+    {
+        PackedContent content = Content(90m);
+        _order.Pack(content, At, At);
+        Capture(90m);
+        Guid line = known ? content.Lines[0].LineId : Guid.CreateVersion7();
+
+        _order.ReturnedOn(Return(5m, lines: [new RefundLine(line, quantity, 5m)])).ShouldBeNull();
+    }
+
     [Theory]
     [InlineData(90, true)]
     [InlineData(5, false)]
@@ -364,6 +418,11 @@ public class OrderRecordTests
 
     private IReadOnlyList<Receipt> Refund(decimal amount, Guid? id = null, string reference = Payment) =>
         _order.Return(new Refund(id ?? Guid.CreateVersion7(), reference, amount, "EUR", At), At);
+
+    private Receipt Return(decimal amount, string? channel = null, IReadOnlyList<RefundLine>? lines = null) =>
+        _order
+            .Return(new Refund(Guid.CreateVersion7(), Payment, amount, "EUR", At, channel, lines), At)
+            .ShouldHaveSingleItem();
 
     private static PackedContent Content(decimal total) =>
         new(

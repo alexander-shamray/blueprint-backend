@@ -15,6 +15,7 @@ internal sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
     internal const string NextAttemptAt = "NextAttemptAt";
     internal const string LockedUntil = "LockedUntil";
     internal const string FirstAskedAt = "FirstAskedAt";
+    internal const string FiscalChannel = "FiscalChannel";
 
     private const string ReceiptKey = "ReceiptId";
 
@@ -52,6 +53,7 @@ internal sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
                 payments.WithOwner().HasForeignKey(ReceiptKey);
                 payments.HasKey(ReceiptKey, nameof(ReceiptPayment.Reference));
                 payments.Property(p => p.Reference).HasMaxLength(PaymentLimits.MaxReferenceLength);
+                payments.Property(p => p.Channel).HasMaxLength(PaymentLimits.MaxChannelNameLength).IsUnicode(false);
             });
         builder.Navigation(r => r.Payments).HasField("_payments").UsePropertyAccessMode(PropertyAccessMode.Field);
 
@@ -59,6 +61,9 @@ internal sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
         builder.Property<DateTimeOffset>(NextAttemptAt).HasDefaultValueSql("SYSDATETIMEOFFSET()");
         builder.Property<DateTimeOffset?>(LockedUntil);
         builder.Property<DateTimeOffset?>(FirstAskedAt);
+        builder.Property<string?>(FiscalChannel)
+            .HasMaxLength(ReceiptLimits.MaxFiscalChannelNameLength)
+            .IsUnicode(false);
 
         // The trace the receipt fell due in, for the pass that asks for it (§9.4).
         StagedTraceColumns.Map(builder);

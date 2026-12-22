@@ -12,6 +12,7 @@ using Receipts.Application.Orders.RecordOrderPacked;
 using Receipts.Application.Orders.RecordPaymentCaptured;
 using Receipts.Application.Orders.RecordPaymentRefunded;
 using Receipts.Domain.Documents;
+using Receipts.Domain.Orders;
 using Receipts.Infrastructure.Fiscal;
 using Receipts.TestSupport;
 using Shouldly;
@@ -232,6 +233,99 @@ public sealed class ReceiptIssuerTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_refund_that_names_a_line_is_issued_where_the_same_one_by_amount_is_refused()
+    {
+        await PaidAsync();
+        await RefundedAsync(3.13m, new RefundLine(await LineAsync(), 0.05m, 3.13m));
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        (await CountAsync("Issued")).ShouldBe(2);
+        using JsonDocument body = JsonDocument.Parse(fixture.Channel.LogEntries[^1].RequestMessage!.Body!);
+        body.RootElement.GetProperty("refundedLines").EnumerateArray().ShouldHaveSingleItem()
+            .GetProperty("amountMinor").GetInt64().ShouldBe(313);
+    }
+
+    [Fact]
+    public async Task A_refund_that_names_a_line_nobody_packed_is_refused_unasked()
+    {
+        await PaidAsync();
+        await RefundedAsync(5m, new RefundLine(Guid.CreateVersion7(), 1m, 5m));
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+        Guid sale = await SaleAsync();
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        (await fixture.ScalarAsync<string>(
+                "SELECT Value = RefusalReason FROM receipts.Receipts WHERE OrderId = {0} AND Kind = 'Refund'",
+                _order))
+            .ShouldBe(ReceiptRefusals.LineNotPacked);
+        Keys().ShouldBe([$"receipt:{sale}"]);
+        Announced<ReceiptFailed>((await fixture.OutboxAsync()).Single(m => m.Payload.Contains("refused")))
+            .Outcome.ShouldBe(ReceiptOutcomes.Refused);
+    }
+
+    [Fact]
+    public async Task A_sale_goes_to_its_payment_channels_fiscal_channel_and_its_refund_follows_it()
+    {
+        SecondIssues();
+        await PaidAsync(channel: ReceiptsApiFactory.SecondsPaymentChannel);
+        Guid sale = await SaleAsync();
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+        (await GivenToAsync(sale)).ShouldBe(ReceiptsApiFactory.SecondFiscalChannel);
+
+        // A channel of its own that maps elsewhere, which the sale's outranks.
+        await RefundedAsync(5m, channel: "card");
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        Paths().ShouldBe(["/second/v1/receipts", "/second/v1/receipts"]);
+        (await CountAsync("Issued")).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_sale_paid_on_channels_of_two_fiscal_channels_is_refused_unasked()
+    {
+        await SendAsync(new RecordOrderPackedCommand(_order, FiscalSamples.Content(), FiscalSamples.At));
+        await SendAsync(new RecordPaymentCapturedCommand(_order, "pay-1", 60m, "EUR", FiscalSamples.At, "card"));
+        await SendAsync(new RecordPaymentCapturedCommand(
+            _order,
+            "pay-2",
+            30m,
+            "EUR",
+            FiscalSamples.At,
+            ReceiptsApiFactory.SecondsPaymentChannel));
+        Guid sale = await SaleAsync();
+
+        (await fixture.RunIssuingPassAsync()).ShouldBe(1);
+
+        (await ReadAsync(sale)).ShouldBe($"Refused||{ReceiptRefusals.PaymentsApart}|0");
+        fixture.Channel.LogEntries.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(FiscalRoutes.Default, "Issued")]
+    [InlineData("gone", "Pending")]
+    public async Task A_receipt_once_given_to_a_channel_is_asked_of_no_other(string channel, string state)
+    {
+        // The payment's channel maps to the second, as after a change of the map or of the channels.
+        SecondIssues();
+        await PaidAsync(channel: ReceiptsApiFactory.SecondsPaymentChannel);
+        Guid sale = await SaleAsync();
+        await fixture.ExecuteAsync(
+            "UPDATE receipts.Receipts SET FiscalChannel = {1} WHERE ReceiptId = {0}",
+            sale,
+            channel);
+
+        await fixture.RunIssuingPassAsync();
+
+        (await CountAsync(state)).ShouldBe(1);
+        Paths().ShouldNotContain("/second/v1/receipts");
+        (await GivenToAsync(sale)).ShouldBe(channel);
+    }
+
+    [Fact]
     public async Task An_answer_that_outlived_its_lease_changes_nothing()
     {
         await PaidAsync();
@@ -301,6 +395,25 @@ public sealed class ReceiptIssuerTests(ServiceFixture fixture) : IAsyncLifetime
     private string[] Keys() =>
         [.. fixture.Channel.LogEntries.Select(e => e.RequestMessage!.Headers!["Idempotency-Key"].Single())];
 
+    private string[] Paths() => [.. fixture.Channel.LogEntries.Select(e => e.RequestMessage!.AbsolutePath)];
+
+    private void SecondIssues() =>
+        fixture.Channel
+            .Given(Request.Create().WithPath("/second/v1/receipts").UsingPost())
+            .RespondWith(
+                Response.Create()
+                    .WithStatusCode(201)
+                    .WithHeader("Content-Type", "application/json")
+                    .WithBody("""{"fiscalReference":"second","issuedAt":"2026-12-15T10:00:00Z"}"""));
+
+    private Task<string> GivenToAsync(Guid receipt) =>
+        fixture.ScalarAsync<string>(
+            "SELECT Value = FiscalChannel FROM receipts.Receipts WHERE ReceiptId = {0}",
+            receipt);
+
+    private Task<Guid> LineAsync() =>
+        fixture.ScalarAsync<Guid>("SELECT Value = LineId FROM receipts.OrderLines WHERE OrderId = {0}", _order);
+
     private T Announced<T>(OutboxMessage row)
     {
         fixture.MessageTypes.Resolve(row.MessageType).ShouldBe(typeof(T));
@@ -332,7 +445,7 @@ public sealed class ReceiptIssuerTests(ServiceFixture fixture) : IAsyncLifetime
             "UPDATE receipts.Receipts SET NextAttemptAt = SYSDATETIMEOFFSET() WHERE ReceiptId = {0}",
             receipt);
 
-    private async Task PaidAsync(string product = "Apples", Guid? order = null)
+    private async Task PaidAsync(string product = "Apples", Guid? order = null, string? channel = null)
     {
         Guid id = order ?? _order;
         (await SendAsync(new RecordOrderPackedCommand(id, FiscalSamples.Content(product), FiscalSamples.At)))
@@ -342,18 +455,21 @@ public sealed class ReceiptIssuerTests(ServiceFixture fixture) : IAsyncLifetime
                 FiscalSamples.Payment,
                 90m,
                 "EUR",
-                FiscalSamples.At)))
+                FiscalSamples.At,
+                channel)))
             .IsSuccess.ShouldBeTrue();
     }
 
-    private async Task RefundedAsync(decimal amount) =>
+    private async Task RefundedAsync(decimal amount, RefundLine? line = null, string? channel = null) =>
         (await SendAsync(new RecordPaymentRefundedCommand(
                 _order,
                 Guid.CreateVersion7(),
                 FiscalSamples.Payment,
                 amount,
                 "EUR",
-                FiscalSamples.At)))
+                FiscalSamples.At,
+                channel,
+                line is null ? null : [line])))
             .IsSuccess.ShouldBeTrue();
 
     private async Task<Result> SendAsync(ICommand<Result> command)

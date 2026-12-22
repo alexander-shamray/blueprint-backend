@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Contracts.Payments.V1;
+using Receipts.Domain.Orders;
 
 namespace Receipts.Application.Orders.RecordPaymentRefunded;
 
@@ -15,6 +16,8 @@ public sealed class PaymentRefundedHandler(IDispatcher dispatcher) : IIntegratio
                 integrationEvent.Reference,
                 integrationEvent.Amount,
                 integrationEvent.Currency,
-                integrationEvent.OccurredAt),
+                integrationEvent.OccurredAt,
+                integrationEvent.Channel,
+                integrationEvent.Lines?.Select(l => new RefundLine(l.LineId, l.Quantity, l.Amount)).ToArray()),
             ct);
 }

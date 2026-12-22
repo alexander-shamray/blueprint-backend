@@ -37,7 +37,8 @@ public sealed class HttpFiscalChannelTests : IDisposable
                 ["Fiscal:BaseUrl"] = _server.Urls[0] + "/operator",
                 ["Fiscal:ApiKey"] = ReceiptsApiFactory.LocalFiscalKey,
                 ["Fiscal:SellerName"] = ReceiptsApiFactory.SellerName,
-                ["Fiscal:SellerTaxId"] = ReceiptsApiFactory.SellerTaxId
+                ["Fiscal:SellerTaxId"] = ReceiptsApiFactory.SellerTaxId,
+                [$"Fiscal:PaymentMeans:{FiscalSamples.Channel}"] = "bank-card"
             })
             .Build();
 
@@ -80,7 +81,8 @@ public sealed class HttpFiscalChannelTests : IDisposable
         body.GetProperty("seller").GetRawText().ShouldBe("""{"name":"Example Shop","taxId":"000000000"}""");
         body.GetProperty("currency").GetString().ShouldBe("EUR");
         body.GetProperty("amountMinor").GetInt64().ShouldBe(9000);
-        body.GetProperty("payments").GetRawText().ShouldBe("""[{"reference":"pay-1","amountMinor":9000}]""");
+        body.GetProperty("payments").GetRawText().ShouldBe(
+            """[{"reference":"pay-1","amountMinor":9000,"channel":"card","means":"bank-card"}]""");
 
         JsonElement content = body.GetProperty("content");
         content.GetProperty("pricesIncludeTax").GetBoolean().ShouldBeTrue();
@@ -136,6 +138,28 @@ public sealed class HttpFiscalChannelTests : IDisposable
         body.GetProperty("saleReference").GetString().ShouldBe("fsc-sale");
         body.GetProperty("amountMinor").GetInt64().ShouldBe(500);
         body.GetProperty("content").ValueKind.ShouldBe(JsonValueKind.Null);
+        body.GetProperty("refundedLines").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task A_refund_of_less_that_names_a_line_states_what_goes_back_of_it()
+    {
+        Answer(201, Issued);
+        FiscalRequest request = FiscalSamples.Refund(5m, ofTheLine: 0.25m);
+
+        await IssueAsync(request);
+
+        JsonElement body = Sent();
+        body.GetProperty("content").ValueKind.ShouldBe(JsonValueKind.Null);
+        JsonElement line = body.GetProperty("refundedLines").EnumerateArray().ShouldHaveSingleItem();
+        line.GetProperty("productId").GetGuid().ShouldBe(request.Returned[0].Line.ProductId);
+        line.GetProperty("name").GetString().ShouldBe("Apples");
+        line.GetProperty("quantity").GetDecimal().ShouldBe(0.25m);
+        line.GetProperty("unit").GetString().ShouldBe("KGM");
+        line.GetProperty("unitPriceMinor").GetInt64().ShouldBe(7360);
+        line.GetProperty("amountMinor").GetInt64().ShouldBe(500);
+        line.GetProperty("taxCategory").GetString().ShouldBe("standard");
+        line.GetProperty("taxRate").GetDecimal().ShouldBe(0.2m);
     }
 
     [Fact]
@@ -258,5 +282,8 @@ public sealed class HttpFiscalChannelTests : IDisposable
     }
 
     private Task<FiscalAnswer> IssueAsync(FiscalRequest request) =>
-        _provider.GetRequiredService<IFiscalChannel>().IssueAsync(request, TestContext.Current.CancellationToken);
+        _provider
+            .GetRequiredService<FiscalChannels>()
+            .For(FiscalRoutes.Default)
+            .IssueAsync(request, TestContext.Current.CancellationToken);
 }
