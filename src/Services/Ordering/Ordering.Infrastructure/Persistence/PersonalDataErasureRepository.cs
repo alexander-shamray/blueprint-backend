@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Common.Domain;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -13,17 +14,23 @@ internal sealed class PersonalDataErasureRepository(OrderingDbContext db) : IPer
         """
         DECLARE @taken int;
         EXEC @taken = sp_getapplock
-            @Resource = {0}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+            @Resource = {0}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = {1};
         IF @taken < 0
         BEGIN
             DECLARE @refusal nvarchar(200) =
                 FORMATMESSAGE('The customer''s erasure lock was not taken: sp_getapplock returned %d.', @taken);
-            THROW 50001, @refusal, 1;
+            DECLARE @state tinyint = CASE @taken WHEN -1 THEN 1 ELSE 2 END;
+            THROW 50001, @refusal, @state;
         END;
         """;
 
     // The number LockSubjectSql throws with, so a lock not taken is told from any other fault.
     internal const int LockNotTakenNumber = 50001;
+
+    // The state it throws with where the engine says the wait ran out.
+    private const byte TimedOutState = 1;
+
+    internal static readonly TimeSpan LockWait = TimeSpan.FromSeconds(10);
 
     public Task<PersonalDataErasure?> GetAsync(Guid requestId, CancellationToken ct) =>
         db.PersonalDataErasures.FirstOrDefaultAsync(e => e.Id == requestId, ct);
@@ -34,14 +41,28 @@ internal sealed class PersonalDataErasureRepository(OrderingDbContext db) : IPer
     public async Task LockSubjectAsync(Guid subjectId, CancellationToken ct)
     {
         string resource = $"ordering.erasure.subject.{subjectId:N}";
+        long asked = Stopwatch.GetTimestamp();
+        TimeSpan left = LockWait;
 
-        try
+        while (true)
         {
-            await db.Database.ExecuteSqlRawAsync(LockSubjectSql, [resource], ct);
-        }
-        catch (SqlException e) when (e.Number == LockNotTakenNumber)
-        {
-            throw new CustomerLockNotTakenException(resource, e);
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    LockSubjectSql,
+                    [resource, (int)Math.Ceiling(left.TotalMilliseconds)],
+                    ct);
+                return;
+            }
+            catch (SqlException e) when (e.Number == LockNotTakenNumber)
+            {
+                left = LockWait - Stopwatch.GetElapsedTime(asked);
+
+                // SQL Server can end a wait seconds early, so this clock says whether it ran out. The refusal leaves
+                // the transaction open; a deadlock victim is not asked for again.
+                if (e.State != TimedOutState || left <= TimeSpan.Zero)
+                    throw new CustomerLockNotTakenException(resource, e);
+            }
         }
     }
 
