@@ -251,7 +251,7 @@ def load_scan_gate(repo_root: Path, tool_root: Path = TOOL_ROOT) -> ModuleType |
     one of its two files is a real tree, and returning None there rendered a
     service the scanner refuses without saying so — #161 back, quietly, from
     the code that closed it. It is also the only shared file whose absence was
-    tolerated: the other six raise inside `read`.
+    tolerated: the others raise inside `read`.
 
     Loaded by path rather than by `import`, and the difference is not a
     formality: `import` caches by module name, so a second render against a
