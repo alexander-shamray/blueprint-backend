@@ -157,9 +157,21 @@ ADR-339's allocation then spreads it across the lines, so a receipt and a
 partial refund state each line's share as they already do. A discount that
 rounds to nothing is not added.
 
-`ReserveAsync`, `KeepAsync` and `GiveBackAsync` pass through: the calendar
-consumes nothing, so an order holds nothing for it
+A placed order is priced through `ReserveAsync`, not `QuoteAsync`
+(`OrderPricer`), so the step overrides both: `ReserveAsync` asks the inner
+step's `ReserveAsync`, so an external service still reserves what the order
+consumes, and adds the day's discount to its answer exactly as `QuoteAsync`
+does. `KeepAsync` and `GiveBackAsync` pass through: the calendar consumes
+nothing, so an order holds nothing for it
 ([ADR-352](../../backend-architecture/adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
+
+A refusal passed on is a refusal of the whole price. A cart whose step refuses
+— a code the built-in step does not know, `order.delivery_unpriced`, or the
+external step's `order.destination_needed` before a destination is given —
+shows the goods alone with no charge and no discount, as
+[E.6.17](../../backend-architecture/appendix-e-reference-domain.md#e617-the-cart)
+has it, so no calendar discount either until the refusal is gone. The public
+route in section 6 still names the day's discount meanwhile.
 
 ### 5.3 With other discounts
 
