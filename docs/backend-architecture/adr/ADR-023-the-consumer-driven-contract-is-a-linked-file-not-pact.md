@@ -109,6 +109,11 @@ a second relationship is covered, `StockContract`, linked into
 "exactly one hop" above describe the day this record was written. This record
 is otherwise unchanged.
 
+**Amended by
+[ADR-365](ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)**,
+which adds a third relationship: `RegularPurchasesContract`, linked into
+`Ordering.Api.Tests`. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

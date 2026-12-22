@@ -138,6 +138,13 @@ the assistant also searches the products on sale and proposes a cart, so what
 the provider is shown gains the products a search finds and the proposal
 itself. It still changes nothing. This record is otherwise unchanged.
 
+**Amended by
+[ADR-365](ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)**:
+one tool, `list_regular_purchases`, does carry the customer's token, the one the
+turn was started with and for that turn alone, so "none carries the customer's
+token" holds of the others. What the provider is shown gains what the customer
+buys regularly, when they ask. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
