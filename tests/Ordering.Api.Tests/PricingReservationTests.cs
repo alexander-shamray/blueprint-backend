@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Common.Application;
+using Common.Infrastructure.Tracing;
 using Common.TestSupport;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -145,6 +147,49 @@ public sealed class PricingReservationTests : IAsyncLifetime
 
         (await RowsAsync()).ShouldBe(0, "a shipped order is never cancelled, so nothing more can be owed");
         _engine.Ended.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Each_call_that_ends_a_reservation_runs_in_the_trace_that_placed_its_order()
+    {
+        ConcurrentQueue<Activity> passes = [];
+        using ActivityListener listener = Listen(passes);
+        Guid order;
+        ActivityTraceId placing;
+        using (ActivitySource requests = new("Request"))
+        using (Activity request = requests.StartActivity("request").ShouldNotBeNull())
+        {
+            placing = request.TraceId;
+            order = await PlacedAsync();
+        }
+
+        await ChangeAsync(order, Confirm);
+        await PassAsync();
+        await ChangeAsync(order, Cancel);
+        await PassAsync();
+
+        _engine.Ended.ShouldBe([$"commit {order}", $"release {order}"]);
+        Activity[] calls = [.. passes.Where(pass => Equals(pass.GetTagItem("ordering.order.id"), order))];
+        calls.Select(call => call.TraceId).ShouldBe([placing, placing]);
+        calls.ShouldAllBe(call => call.ParentSpanId != default);
+    }
+
+    [Fact]
+    public async Task A_reservation_opened_with_no_trace_is_settled_in_a_trace_of_its_own()
+    {
+        // As the version without the columns wrote it (§7.4).
+        Guid order = await PlacedAsync();
+        await _fixture.ExecuteAsync("UPDATE ordering.PricingReservations SET TraceParent = NULL, TraceState = NULL");
+        ConcurrentQueue<Activity> passes = [];
+        using ActivityListener listener = Listen(passes);
+
+        await ChangeAsync(order, Confirm);
+        await PassAsync();
+
+        _engine.Ended.ShouldBe([$"commit {order}"]);
+        passes
+            .Single(pass => Equals(pass.GetTagItem("ordering.order.id"), order))
+            .ParentSpanId.ShouldBe(default);
     }
 
     [Fact]
@@ -361,6 +406,22 @@ public sealed class PricingReservationTests : IAsyncLifetime
             "the service is asked and refuses a used code, which an open circuit would have answered 503");
     }
 
+    private static ActivityListener Listen(ConcurrentQueue<Activity> passes)
+    {
+        ActivityListener listener = new()
+        {
+            ShouldListenTo = source => source.Name is "Request" or StagedTrace.ClaimSourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                if (activity.Source.Name == StagedTrace.ClaimSourceName)
+                    passes.Enqueue(activity);
+            }
+        };
+        ActivitySource.AddActivityListener(listener);
+        return listener;
+    }
+
     /// <summary>The budget's cancellation is the failure.</summary>
     private static async Task UntilAsync(Func<Task<bool>> met)
     {
@@ -393,6 +454,10 @@ public sealed class PricingReservationTests : IAsyncLifetime
         using HttpClient client = _host.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
         client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, OrderingPermissions.Write);
+
+        // As the edge's client does, which the in-memory handler does not.
+        if (Activity.Current is { } current)
+            client.DefaultRequestHeaders.Add("traceparent", current.Id);
 
         return await client.PostAsJsonAsync(
             "/v1/orders",

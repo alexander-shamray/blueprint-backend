@@ -11,6 +11,8 @@ internal sealed record ReservationWork(
     Guid OrderId,
     string Owed,
     DateTimeOffset OwedSince,
+    string? TraceParent,
+    string? TraceState,
     DateTimeOffset LockedUntil)
 {
     public ReservationCall Call => Enum.Parse<ReservationCall>(Owed);
@@ -53,7 +55,8 @@ internal sealed class ReservationClaims(IDbConnectionFactory connections)
             OwedSince   = CASE WHEN r.Owed = d.Owed THEN r.OwedSince ELSE SYSDATETIMEOFFSET() END,
             Owed        = d.Owed,
             LockedUntil = DATEADD(second, {LeaseSeconds}, SYSDATETIMEOFFSET())
-        OUTPUT inserted.OrderId, inserted.Owed, inserted.OwedSince, inserted.LockedUntil
+        OUTPUT inserted.OrderId, inserted.Owed, inserted.OwedSince, inserted.TraceParent, inserted.TraceState,
+            inserted.LockedUntil
         FROM ordering.PricingReservations r WITH (UPDLOCK, READPAST, ROWLOCK)
             INNER JOIN (
                 SELECT TOP ({BatchSize})
