@@ -7,4 +7,5 @@ public sealed record RecordPaymentCapturedCommand(
     string Reference,
     decimal Amount,
     string Currency,
-    DateTimeOffset CapturedAt) : ICommand<Result>;
+    DateTimeOffset CapturedAt,
+    string? Channel = null) : ICommand<Result>;

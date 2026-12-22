@@ -4,7 +4,12 @@ namespace Receipts.Infrastructure.Fiscal;
 /// <remarks>A retry is safe, as the receipt's id keys the call. Public as <c>Program</c> is (§4.2).</remarks>
 public static class FiscalHop
 {
+    /// <summary>The default fiscal channel's client, and the start of every other's.</summary>
     public const string ClientName = "receipts-fiscal-channel";
+
+    /// <summary>One client a channel, so one's outage opens its own circuit and no other's.</summary>
+    public static string ClientFor(string channel) =>
+        channel == FiscalRoutes.Default ? ClientName : $"{ClientName}:{channel}";
 
     /// <summary>Above §9.7's band, as a third party's is: nothing waits on this hop, and the row backs off.</summary>
     public static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(8);

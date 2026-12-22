@@ -85,7 +85,7 @@ it is sent and serves them to the read.
 
 ## Being Receipts' fiscal channel
 
-A deployment names the one channel that issues its receipts by
+A deployment names the channel that issues its receipts by
 `Fiscal__BaseUrl` and `Fiscal__ApiKey`, and the seller they name by
 `Fiscal__SellerName` and `Fiscal__SellerTaxId`. Receipts does not start without
 all four. Its chart takes them as `fiscal.baseUrl`, the Secret
@@ -97,6 +97,23 @@ The address and the key are held to what the carrier's are above: `https`
 outside the Development environment, a path kept, no user name, query or
 fragment, no redirect followed, and the key sent as
 `Authorization: Bearer <key>`.
+
+**A second channel** is `Fiscal__Channels__<name>__BaseUrl` and `__ApiKey`, and
+`Fiscal__ByPaymentChannel__<payment channel>` names the one that payment
+channel's sales go to. The first is called `default` and takes the rest. A
+refund goes where its sale went, and each channel is only ever asked for the
+receipts given to it. The chart takes both as `fiscal.channels` and
+`fiscal.byPaymentChannel`
+([ADR-363](../backend-architecture/adr/ADR-363-a-receipt-goes-to-the-fiscal-channel-its-payment-channel-maps-to-and-a-refund-states-the-lines-it-names-2495.md)).
+State the map only once no pod of a version without it is running, and after
+this, against Receipts' database:
+
+```sql
+UPDATE receipts.Receipts
+SET FiscalChannel = 'default'
+WHERE FiscalChannel IS NULL
+    AND FirstAskedAt IS NOT NULL;
+```
 
 **Receipts asks again until it is answered**, for as long as
 `Fiscal__GiveUpAge`, whose default is the document's `x-caller` `giveUpAfter`. A

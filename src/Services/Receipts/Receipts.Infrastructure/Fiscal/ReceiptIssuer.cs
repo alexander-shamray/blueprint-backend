@@ -20,6 +20,8 @@ namespace Receipts.Infrastructure.Fiscal;
 internal sealed class ReceiptIssuer(
     IServiceScopeFactory scopes,
     ReceiptClaims claims,
+    FiscalChannels channels,
+    FiscalRoutes routes,
     FiscalMetrics metrics,
     IOptions<FiscalOptions> options,
     TimeProvider clock,
@@ -46,8 +48,8 @@ internal sealed class ReceiptIssuer(
         LoggerMessage.Define<Guid, Guid, string>(
             LogLevel.Error,
             new EventId(3, nameof(Refused)),
-            "The fiscal channel refused receipt {ReceiptId} of order {OrderId} as {Reason}; it is not asked again, " +
-            "and a person has to settle it.");
+            "Receipt {ReceiptId} of order {OrderId} was refused as {Reason}; it is not asked for again, and a person " +
+            "has to settle it.");
 
     private static readonly Action<ILogger, Exception?> PassFailed =
         LoggerMessage.Define(
@@ -146,13 +148,43 @@ internal sealed class ReceiptIssuer(
 
     private async Task<FiscalAnswer> AskAsync(IServiceProvider services, ReceiptWork work, CancellationToken ct)
     {
-        FiscalRequest request = await StateAsync(services.GetRequiredService<ReceiptsDbContext>(), work, ct);
+        ReceiptsDbContext db = services.GetRequiredService<ReceiptsDbContext>();
+        ReceiptId id = new(work.ReceiptId);
+        OrderId orderId = new(work.OrderId);
+
+        // No lock: a receipt's content is final once it is due (ADR-354), and the sale's was issued before the claim.
+        Receipt receipt = await db.Receipts.AsNoTracking().SingleAsync(r => r.Id == id, ct);
+        OrderRecord order = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == orderId, ct);
+        var sale = await db.Receipts
+            .AsNoTracking()
+            .Where(r => r.Order == orderId && r.Kind == ReceiptKind.Sale)
+            .Select(r => new
+            {
+                Receipt = r,
+                Channel = EF.Property<string?>(r, ReceiptConfiguration.FiscalChannel)
+            })
+            .SingleAsync(ct);
+
+        // A refund follows its sale, whose reference only the channel that issued it knows (ADR-363).
+        string? channel = work.FiscalChannel ?? sale.Channel ?? routes.For(sale.Receipt.Payments);
+        if (channel is null)
+            return new FiscalAnswer.Refused(ReceiptRefusals.PaymentsApart);
+
+        if (order.ReturnedOn(receipt) is not { } returned)
+            return new FiscalAnswer.Refused(ReceiptRefusals.LineNotPacked);
+
+        IFiscalChannel fiscal = channels.For(channel);
+        if (work.FiscalChannel is null)
+            await claims.GiveAsync(work, channel, ct);
+
+        string? saleReference = receipt.Kind is ReceiptKind.Sale ? null : sale.Receipt.FiscalReference;
+        FiscalRequest request = new(receipt, saleReference, order.StatedOn(receipt), returned);
 
         long started = clock.GetTimestamp();
         string outcome = FiscalMetrics.Unavailable;
         try
         {
-            FiscalAnswer answer = await services.GetRequiredService<IFiscalChannel>().IssueAsync(request, ct);
+            FiscalAnswer answer = await fiscal.IssueAsync(request, ct);
             outcome = FiscalMetrics.Tag(
                 answer is FiscalAnswer.Issued ? ReceiptState.Issued : ReceiptState.Refused);
             return answer;
@@ -161,22 +193,5 @@ internal sealed class ReceiptIssuer(
         {
             metrics.Answered(outcome, clock.GetElapsedTime(started));
         }
-    }
-
-    // No lock: a receipt's content is final once it is due (ADR-354), and the sale's was issued before the claim.
-    private static async Task<FiscalRequest> StateAsync(ReceiptsDbContext db, ReceiptWork work, CancellationToken ct)
-    {
-        ReceiptId id = new(work.ReceiptId);
-        OrderId orderId = new(work.OrderId);
-        Receipt receipt = await db.Receipts.AsNoTracking().SingleAsync(r => r.Id == id, ct);
-        OrderRecord order = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == orderId, ct);
-        string? sale = receipt.Kind is ReceiptKind.Sale
-            ? null
-            : await db.Receipts
-                .Where(r => r.Order == orderId && r.Kind == ReceiptKind.Sale)
-                .Select(r => r.FiscalReference)
-                .SingleAsync(ct);
-
-        return new FiscalRequest(receipt, sale, order.StatedOn(receipt));
     }
 }

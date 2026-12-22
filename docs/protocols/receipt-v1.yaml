@@ -154,8 +154,18 @@ components:
             - type: "null"
           description: >
             What was sold, or, on a refund of the whole amount, what is given
-            back for. Null for a refund of less, which is by amount against the
-            sale.
+            back for. Null for a refund of less, which refundedLines or the
+            amount alone states against the sale.
+        refundedLines:
+          type: [array, "null"]
+          minItems: 1
+          items: { $ref: "#/components/schemas/RefundedLine" }
+          description: >
+            The lines a refund of less than the whole gives back for, where
+            whoever made it named them. Their amounts together are no more than
+            amountMinor, and what is left over is for no line, as a charge given
+            back is. Null, or left out by a Receipts from before this member,
+            the refund is by amount.
     Seller:
       type: object
       required: [name, taxId]
@@ -176,6 +186,21 @@ components:
           maxLength: 100
           description: The payment provider's own reference, one payment to each.
         amountMinor: { type: integer, format: int64, minimum: 1 }
+        channel:
+          type: [string, "null"]
+          maxLength: 64
+          description: >
+            The name the deployment gives the payment channel the money came by.
+            Null where nothing said, and left out by a Receipts from before this
+            member.
+        means:
+          anyOf:
+            - $ref: "#/components/schemas/OpenCode"
+            - type: "null"
+          description: >
+            How it was paid, such as card or cash, in the deployment's own code
+            for that channel. Null where the deployment states none, and left
+            out as channel is.
     Content:
       type: object
       required:
@@ -262,6 +287,40 @@ components:
           description: >
             On the amount less its discount, and part of it where prices include
             tax.
+    RefundedLine:
+      type: object
+      required: [productId, name, quantity, unit, unitPriceMinor, amountMinor, taxCategory, taxRate]
+      description: Goods of the sale a refund gives back for, as whoever made the refund named them.
+      properties:
+        productId: { type: string, format: uuid }
+        name:
+          type: [string, "null"]
+          maxLength: 200
+          description: As the sale's line has it, with the unit, the price and the tax's category and rate.
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+          description: How much of the line is given back for, and never more than was packed.
+        unit:
+          type: string
+          description: As the sale's line has it.
+        unitPriceMinor: { type: integer, format: int64, minimum: 0 }
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            The money given back for it, with any discount already off it and any
+            tax on it included.
+        taxCategory:
+          anyOf:
+            - $ref: "#/components/schemas/OpenCode"
+            - type: "null"
+          description: As a line's.
+        taxRate:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
     Charge:
       type: object
       required: [kind, amountMinor, discountMinor, taxCategory, taxRate, taxMinor]

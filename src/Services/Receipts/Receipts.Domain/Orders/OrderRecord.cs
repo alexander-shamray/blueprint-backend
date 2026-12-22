@@ -99,7 +99,7 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
         Raise(new ReceiptIssuedDomainEvent(Id, receipt.Id, receipt.Kind, now));
     }
 
-    /// <summary>The fiscal channel will not issue one as it is (ADR-357).</summary>
+    /// <summary>The fiscal channel, or this service, refused one as it is (ADR-363).</summary>
     public void Refuse(Receipt receipt, string reason, DateTimeOffset now)
     {
         receipt.Refuse(reason, now);
@@ -114,7 +114,7 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
     }
 
     /// <summary>What a receipt states: every line that was packed and every charge, or null for a refund of less than
-    /// the sale, whose lines this service does not keep (ADR-361).</summary>
+    /// the sale (ADR-357).</summary>
     public PackedContent? StatedOn(Receipt receipt) =>
         receipt.Kind is ReceiptKind.Sale || (receipt.Amount == Total && receipt.Currency == Currency)
             ? new PackedContent(
@@ -128,6 +128,26 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
                 [.. _lines.Where(l => l.Quantity > 0m)],
                 Charges)
             : null;
+
+    /// <summary>The lines a refund of less than the sale gives back for, or none where it is by amount.</summary>
+    /// <returns>Null where the refund names a line, or more of one, that was not packed (ADR-363).</returns>
+    public IReadOnlyList<ReturnedLine>? ReturnedOn(Receipt receipt)
+    {
+        if (receipt.RefundId is not { } id || StatedOn(receipt) is not null)
+            return [];
+
+        List<ReturnedLine> returned = [];
+        foreach (RefundLine named in _refunds.Single(r => r.Id == id).Lines)
+        {
+            PackedLine? packed = _lines.Find(l => l.LineId == named.LineId && l.Quantity >= named.Quantity);
+            if (packed is null)
+                return null;
+
+            returned.Add(new ReturnedLine(packed, named.Quantity, named.Amount));
+        }
+
+        return returned;
+    }
 
     private List<Receipt> TakeDue(DateTimeOffset now)
     {
@@ -151,7 +171,7 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
         foreach (Refund refund in Outstanding())
         {
             refund.Settle();
-            due.Add(Receipt.ForRefund(Id, refund, now));
+            due.Add(Receipt.ForRefund(Id, refund, ChannelOf(refund), now));
         }
 
         return due;
@@ -187,10 +207,15 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
             .. _captures
                 .Select(c => new ReceiptPayment(
                     c.Reference,
-                    c.Amount - inside.Where(r => r.Reference == c.Reference).Sum(r => r.Amount)))
+                    c.Amount - inside.Where(r => r.Reference == c.Reference).Sum(r => r.Amount),
+                    c.Channel))
                 .Where(p => p.Amount > 0m)
         ];
     }
+
+    // One payment has one channel, so where the refund's event stated none its capture's may.
+    private string? ChannelOf(Refund refund) =>
+        refund.Channel ?? _captures.Find(c => c.Reference == refund.Reference)?.Channel;
 
     /// <summary>The refunds no receipt has counted, of captured money alone: a released hold took none.</summary>
     private List<Refund> Outstanding() =>
