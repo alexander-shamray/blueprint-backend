@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json;
 using Dapper;
 using Inventory.Application.Reservations;
 using Inventory.Application.Stock;
@@ -213,6 +214,21 @@ internal sealed partial class SqlStockLedger(InventoryDbContext db) : IStockLedg
         WHERE i.ProductId = @ProductId;
         """;
 
+    // LevelSql over a set, so many products cost one round trip rather than one each. The caller holds every row, and
+    // FORCESEEK keeps the write to them.
+    private static readonly string LevelsSql =
+        $"""
+        UPDATE i
+        SET Available = {StockArithmetic.Available("i.ProductId")}, UpdatedAt = {Stamp}
+        OUTPUT inserted.ProductId, inserted.Available, p.LocationAvailable, inserted.UpdatedAt
+        FROM inventory.StockItems i WITH (FORCESEEK)
+            INNER JOIN OPENJSON(@Products) WITH (ProductId uniqueidentifier '$') k
+                ON k.ProductId = i.ProductId
+            CROSS APPLY (
+                SELECT LocationAvailable = {StockArithmetic.AvailableAt("i.ProductId", "@LocationId")}
+            ) p;
+        """;
+
     // The sweep's application lock, held to the commit: a second replica's sweep gives up at once rather than queue.
     private const string SweepLockSql =
         """
@@ -265,6 +281,7 @@ internal sealed partial class SqlStockLedger(InventoryDbContext db) : IStockLedg
 
     private sealed record LevelRow
     {
+        public Guid ProductId { get; init; }
         public decimal Available { get; init; }
         public decimal LocationAvailable { get; init; }
         public DateTimeOffset UpdatedAt { get; init; }
@@ -514,7 +531,7 @@ internal sealed partial class SqlStockLedger(InventoryDbContext db) : IStockLedg
 
         // Every row there was added under the location's hold, which SetEnabledAsync's write now keeps out. Ordered
         // here, since SQL Server orders a uniqueidentifier otherwise than the ledger's other statements do.
-        ProductId[] products =
+        Guid[] products =
         [
             .. (await connection.QueryAsync<Guid>(
                 new CommandDefinition(
@@ -523,17 +540,16 @@ internal sealed partial class SqlStockLedger(InventoryDbContext db) : IStockLedg
                     transaction,
                     cancellationToken: ct)))
                 .Order()
-                .Select(id => new ProductId(id))
         ];
 
-        foreach (ProductId product in products)
-            await ExecuteAsync(connection, transaction, LockSql, new { ProductId = product.Value }, ct);
+        await ExecuteAsync(
+            connection,
+            transaction,
+            LockProductsSql,
+            new { Keys = JsonSerializer.Serialize(products) },
+            ct);
 
-        List<ReservedLevel> levels = [];
-        foreach (ProductId product in products)
-            levels.Add(await LevelAsync(connection, transaction, product, location, ct));
-
-        return levels;
+        return await LevelsAsync(connection, transaction, products, location, ct);
     }
 
     public async Task<SweepOutcome?> SweepExpiredAsync(int limit, CancellationToken ct)
@@ -664,6 +680,35 @@ internal sealed partial class SqlStockLedger(InventoryDbContext db) : IStockLedg
             throw new InvalidOperationException($"Product {product} moved with no StockItems row.");
 
         return new ReservedLevel(product, row.Available, location, row.LocationAvailable, row.UpdatedAt);
+    }
+
+    // In the order given, since OUTPUT promises none.
+    private static async Task<IReadOnlyList<ReservedLevel>> LevelsAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        IReadOnlyList<Guid> products,
+        LocationId location,
+        CancellationToken ct)
+    {
+        Dictionary<Guid, LevelRow> rows = (await connection.QueryAsync<LevelRow>(
+                new CommandDefinition(
+                    LevelsSql,
+                    new { Products = JsonSerializer.Serialize(products), LocationId = location.Value },
+                    transaction,
+                    cancellationToken: ct)))
+            .ToDictionary(r => r.ProductId);
+
+        return
+        [
+            .. products.Select(id => rows.TryGetValue(id, out LevelRow? row)
+                ? new ReservedLevel(
+                    new ProductId(id),
+                    row.Available,
+                    location,
+                    row.LocationAvailable,
+                    row.UpdatedAt)
+                : throw new InvalidOperationException($"Product {id} moved with no StockItems row."))
+        ];
     }
 
     private static object Parameters(ReservationLine line) =>
