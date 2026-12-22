@@ -46,6 +46,12 @@ public static class OrderErrors
     /// held (ADR-319), or a product the customer refused at checkout (ADR-334).</summary>
     public static Error AmendmentRefused(string why) => Error.Rule("order.amendment_refused", why);
 
+    public static readonly Error LineNotFound =
+        Error.NotFound("order.line_not_found", "The order has no line with that id.");
+
+    /// <summary>A batch named twice, a quantity off the line's unit, or more than the line holds (ADR-359).</summary>
+    public static Error BatchesRefused(string why) => Error.Rule("order.batches_refused", why);
+
     /// <summary>The order stands still while its customer is asked (ADR-335).</summary>
     public static readonly Error ProposalOpen =
         Error.Rule("order.proposal_open", "A proposal is waiting for the customer's answer.");

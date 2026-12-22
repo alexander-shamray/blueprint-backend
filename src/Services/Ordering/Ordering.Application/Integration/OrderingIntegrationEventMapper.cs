@@ -132,7 +132,8 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
             TaxCategory = l.Tax?.Category,
             TaxRate = l.Tax?.Rate,
             TaxAmount = l.Tax?.Amount.Amount,
-            LocationId = l.Location?.Value
+            LocationId = l.Location?.Value,
+            Batches = l.Batches?.Select(b => new V2.PackedBatch(b.Code, b.Quantity)).ToList()
         })],
         ErasedUnder = e.ErasedUnder
     };

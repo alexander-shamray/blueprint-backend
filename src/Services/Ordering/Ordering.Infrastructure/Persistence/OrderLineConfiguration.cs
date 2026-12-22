@@ -55,6 +55,9 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
             .HasColumnName("LocationId")
             .HasConversion(id => id!.Value.Value, value => new LocationId(value));
 
+        // Defaulted: a line older than the column was packed from nothing anybody said (ADR-359).
+        builder.Property(l => l.Batches).HasJsonList();
+
         // The piece every line older than the column is, as Catalog's own column defaults (ADR-268, ADR-311).
         builder
             .Property(l => l.Unit)
@@ -92,7 +95,7 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
             .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale)
             .HasDefaultValue(0m);
         // Defaulted likewise: such a line was given no discount (ADR-339).
-        builder.Property(l => l.Discounts).HasGrantedDiscounts();
+        builder.Property(l => l.Discounts).HasJsonList();
         builder
             .Property<decimal>("_discountAmount")
             .HasColumnName("DiscountAmount")

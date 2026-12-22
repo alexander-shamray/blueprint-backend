@@ -9,6 +9,6 @@ public sealed class OrderFulfilmentOptions
     /// </summary>
     public bool PackingStep { get; set; }
 
-    /// <summary>How long a packer's claim outlives the last time they took it or amended the order (ADR-330).</summary>
+    /// <summary>How long a packer's claim outlives the last time they took or renewed it (ADR-330).</summary>
     public TimeSpan ClaimTimeout { get; set; } = TimeSpan.FromMinutes(30);
 }

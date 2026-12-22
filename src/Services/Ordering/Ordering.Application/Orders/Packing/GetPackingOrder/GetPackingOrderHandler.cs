@@ -53,6 +53,18 @@ public sealed class GetPackingOrderHandler(
         ORDER BY l.Id;
 
         SELECT
+            LineId = l.Id,
+            b.Code,
+            b.Quantity
+        FROM ordering.OrderLines l
+        CROSS APPLY OPENJSON(l.Batches)
+            WITH (
+                Code nvarchar(64) '$.Code',
+                Quantity decimal(19, 3) '$.Quantity') b
+        WHERE l.OrderId = @OrderId
+        ORDER BY l.Id, b.Code;
+
+        SELECT
             c.Amount,
             c.DiscountAmount,
             c.TaxAmount
@@ -99,6 +111,7 @@ public sealed class GetPackingOrderHandler(
         using IDbConnection connection = connections.Create();
         OrderRow? order;
         List<LineRow> lines;
+        ILookup<Guid, PackingBatch> batches;
         List<ChargeRow> charges;
         ProposalRow? proposal;
         using (SqlMapper.GridReader results = await connection.QueryMultipleAsync(
@@ -117,6 +130,8 @@ public sealed class GetPackingOrderHandler(
                 return null;
 
             lines = (await results.ReadAsync<LineRow>()).AsList();
+            batches = (await results.ReadAsync<BatchRow>())
+                .ToLookup(b => b.LineId, b => new PackingBatch(b.Code, b.Quantity));
             charges = (await results.ReadAsync<ChargeRow>()).AsList();
             proposal = await results.ReadSingleOrDefaultAsync<ProposalRow>();
         }
@@ -159,7 +174,8 @@ public sealed class GetPackingOrderHandler(
                     l.Quantity,
                     l.UpperBound,
                     l.ReplacesLineId,
-                    l.LocationId))
+                    l.LocationId,
+                    [.. batches[l.LineId]]))
             ],
             proposal is null
                 ? null
@@ -238,6 +254,15 @@ public sealed class GetPackingOrderHandler(
         public Guid? ReplacesLineId { get; init; }
 
         public Guid? LocationId { get; init; }
+    }
+
+    private sealed record BatchRow
+    {
+        public Guid LineId { get; init; }
+
+        public string Code { get; init; } = null!;
+
+        public decimal Quantity { get; init; }
     }
 
     private sealed record ChargeRow

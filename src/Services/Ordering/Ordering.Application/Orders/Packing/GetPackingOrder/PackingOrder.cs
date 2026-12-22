@@ -2,7 +2,7 @@ namespace Ordering.Application.Orders.Packing.GetPackingOrder;
 
 /// <summary>What packing an order needs, and no customer, address or contact (ADR-330).</summary>
 /// <param name="ClaimedBy"><c>caller</c>, <c>another</c>, or null for an order nobody holds.</param>
-/// <param name="ClaimLapsesAt">When that claim lapses unless it is taken again or the order amended.</param>
+/// <param name="ClaimLapsesAt">When that claim lapses unless it is renewed.</param>
 /// <param name="Substitution">The customer's answer, a <see cref="SubstitutionPolicies"/> code (ADR-334).</param>
 /// <param name="Proposal">The last amendment the customer was asked about, or null for none (ADR-335).</param>
 public sealed record PackingOrder(
@@ -56,4 +56,8 @@ public sealed record PackingLine(
     decimal Quantity,
     decimal UpperBound,
     Guid? ReplacesLineId,
-    Guid? LocationId);
+    Guid? LocationId,
+    IReadOnlyList<PackingBatch> Batches);
+
+/// <summary>A batch the packer said the line was taken from (ADR-359).</summary>
+public sealed record PackingBatch(string Code, decimal Quantity);

@@ -105,7 +105,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 l.ProductName,
                 new LineTax(l.Tax.Category, l.Tax.Rate, l.TaxAmount),
                 l.DiscountAmount,
-                l.Location))];
+                l.Location,
+                l.Batches))];
 
     private IReadOnlyList<OrderChargeSnapshot> SnapshotCharges() =>
         [.. _charges.Select(c =>
@@ -360,6 +361,16 @@ public sealed class Order : AggregateRoot<OrderId>
 
         _packingClaimedBy = packer;
         _packingClaimedAt = now;
+    }
+
+    /// <summary>Which batches a line is packed from, in place of what was said before; it is no amendment, so it
+    /// moves no quantity and raises nothing (ADR-359).</summary>
+    public void SetBatches(OrderLineId lineId, IReadOnlyList<LineBatch> batches)
+    {
+        EnsureStatus(OrderStatus.Confirmed);
+        OrderLine line = _lines.SingleOrDefault(l => l.Id == lineId)
+            ?? throw new DomainException("The order does not have that line.");
+        line.TakeFrom(batches);
     }
 
     /// <summary>Gives the order up to whoever takes it next; nobody holds it once its content is final.</summary>
