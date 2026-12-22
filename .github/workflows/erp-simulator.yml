@@ -1,0 +1,52 @@
+name: ERP simulator
+
+# Apart from compose.yml, whose smoke would otherwise build every host for an edit here: path filtering is
+# per-workflow. The filter is everything the Dockerfile copies, since no other job builds it.
+on:
+  pull_request:
+    paths:
+      - 'tools/erp-simulator/**'
+      - 'deploy/compose/erp-simulator/Dockerfile'
+      - 'deploy/compose/docker-compose.external-erp.yml'
+      - 'global.json'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - '.editorconfig'
+      - '.dockerignore'
+      - '.github/workflows/erp-simulator.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erp-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: ERP simulator image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MODEL: deploy/compose/docker-compose.external-erp.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and start it
+        run: docker compose -f "$MODEL" up -d --build --wait erp-simulator
+
+      # The image has no shell for a healthcheck, so it is asked from here.
+      - name: Ask what it offers
+        run: |
+          curl -sSf --retry 10 --retry-delay 1 --retry-all-errors -H 'Authorization: Bearer any' \
+            http://localhost:5196/v1/capabilities
+
+      - name: Show its log on failure
+        if: failure()
+        run: docker compose -f "$MODEL" logs --tail 50
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f "$MODEL" down -v
