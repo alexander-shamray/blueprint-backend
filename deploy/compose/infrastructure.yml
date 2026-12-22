@@ -27,7 +27,7 @@ services:
 
   # Two Redis instances, because eviction policy cannot be shared — §8.1.
   redis-cache:
-    image: redis:8.12.1-alpine
+    image: redis:8.12.2-alpine
     # §8.1's per-service ACL users, as the configuration file both instances read.
     command: redis-server /usr/local/etc/redis/users.conf --maxmemory 256mb --maxmemory-policy allkeys-lru
     ports: [ "127.0.0.1:6379:6379" ]
@@ -36,7 +36,7 @@ services:
       test: ["CMD", "redis-cli", "ping"]
 
   redis-coordination:
-    image: redis:8.12.1-alpine
+    image: redis:8.12.2-alpine
     # noeviction: locks and idempotency keys must never be evicted. The
     # {service}:denylist: namespace §8.1 reserves beside them has no writer
     # (ADR-033). Appendonly so a restart does not silently release held locks.
@@ -135,7 +135,7 @@ services:
   # credential pairs, neither able to list or delete; object-store/s3.json holds them and object-store/policies/
   # what each may do. A deployment supplies its own store.
   object-store:
-    image: chrislusf/seaweedfs:4.56
+    image: chrislusf/seaweedfs:4.57
     command: [ "server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data" ]
     # The S3 endpoint a client PUTs to (§10.8), so a phone on this machine reaches what the BFF signed.
     ports: [ "127.0.0.1:8333:8333" ]
@@ -150,7 +150,7 @@ services:
   # The bucket, the two policies and the one-day expiry on uploads/ (§10.8), as a one-shot like the migrators.
   # Idempotent, so a second `up` leaves the first one's bucket, policies and rule as they were.
   object-store-init:
-    image: chrislusf/seaweedfs:4.56
+    image: chrislusf/seaweedfs:4.57
     entrypoint: [ "/bin/sh", "/etc/seaweedfs/init.sh", "object-store:9333" ]
     volumes:
       - ./object-store/init.sh:/etc/seaweedfs/init.sh:ro
