@@ -12,4 +12,12 @@ public sealed record CapturePayment(Guid OrderId, decimal Amount, string Currenc
 /// <see cref="RefundId"/> is the refund's identity at the provider too, so the same command sent again is the
 /// same refund. <see cref="Reason"/> is an open code. No subject, as above (ADR-028).
 /// </remarks>
-public sealed record RefundPayment(Guid OrderId, Guid RefundId, decimal Amount, string Currency, string Reason);
+public sealed record RefundPayment(Guid OrderId, Guid RefundId, decimal Amount, string Currency, string Reason)
+{
+    /// <summary>The order's lines the money is for, where the sender knows them; absent, it is by amount (ADR-361).
+    /// </summary>
+    public IReadOnlyList<RefundedLine>? Lines { get; init; }
+}
+
+/// <summary>A line of the order by its id, and what of its quantity and its price goes back (ADR-361).</summary>
+public sealed record RefundedLine(Guid LineId, decimal Quantity, decimal Amount);
