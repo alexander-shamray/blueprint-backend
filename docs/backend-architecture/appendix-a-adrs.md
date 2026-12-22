@@ -364,6 +364,7 @@ decision looks wrong.
 | **ADR-355** | [A shared cart is an exchange of copies behind a link, and the sender settles each difference (#2502), amending ADR-020, ADR-137 and ADR-349](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md) |
 | **ADR-356** | [A red main is tried again by a workflow, within a bound, and that workflow closes the issue on a green try (#2819), amending ADR-155 and ADR-210](adr/ADR-356-a-red-main-is-tried-again-by-a-workflow-that-closes-its-issue-on-a-green-try-2819.md) |
 | **ADR-357** | [A fiscal channel issues each receipt that is due, over a neutral protocol and asked by a worker (#2495), amending ADR-354](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md) |
+| **ADR-358** | [An order line says where it is filled from, and an amendment's addition is taken from one of those places (#2523), amending ADR-320, ADR-328, ADR-332 and ADR-334](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md) |
 
 ---
 

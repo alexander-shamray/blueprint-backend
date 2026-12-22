@@ -932,7 +932,8 @@ public sealed record PlaceOrderCommand(
     public static string OperationName => "ordering.order.place";
 }
 
-public sealed record PlaceOrderItem(Guid ProductId, decimal Quantity);
+// A null location leaves the choice to Inventory (ADR-358).
+public sealed record PlaceOrderItem(Guid ProductId, decimal Quantity, Guid? LocationId = null);
 ```
 
 The validator's rules over the currency and the items, which
@@ -951,6 +952,7 @@ RuleFor(x => x.Items)
 RuleForEach(x => x.Items).ChildRules(item =>
 {
     item.RuleFor(i => i.ProductId).NotEmpty();
+    item.RuleFor(i => i.LocationId).NotEqual(Guid.Empty);
     item
         .RuleFor(i => i.Quantity)
         .GreaterThan(0m)
@@ -963,6 +965,12 @@ RuleFor(x => x.Items)
     .WithMessage($"An order cannot contain more than {OrderLimits.MaxQuantity} of one product.")
     .When(x => x.Items is not null
         && x.Items.All(i => i is not null && i.Quantity > 0 && i.Quantity <= OrderLimits.MaxQuantity));
+RuleFor(x => x.Items)
+    .Must(items => items
+        .GroupBy(i => i.ProductId)
+        .All(product => product.Select(i => i.LocationId).Distinct().Count() == 1))
+    .WithMessage("An order takes a product from one location.")
+    .When(x => x.Items is not null && x.Items.All(i => i is not null));
 ```
 
 - **`NotEmpty` before `Matches`**, because `Matches` alone skips null, and a
@@ -994,6 +1002,10 @@ RuleFor(x => x.Items)
   an order for twice it (ADR-045). It sums only items already in bounds,
   because a `decimal` sum past its range throws, and this rule runs before
   `RuleForEach` reports either item.
+- **A repeated product names one location or none throughout**, because the
+  merged line is filled from one place, and `Order.AddLine` refuses a second
+  only as a fault
+  ([ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)).
 
 The quoted total and upper bound have no rule of their own: any figure below
 the order's is refused by the handler. The content an order shares with
