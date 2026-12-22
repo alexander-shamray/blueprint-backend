@@ -15,6 +15,8 @@ internal sealed record ReconciliationWork(
     string Currency,
     DateTimeOffset CreatedAt,
     int CheckAttempts,
+    string? TraceParent,
+    string? TraceState,
     DateTimeOffset LockedUntil);
 
 /// <summary>ADR-252's lease over the intents a check is owed for, in <c>FulfilmentClaims</c>' shape.</summary>
@@ -46,7 +48,8 @@ internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOp
         UPDATE claimable
         SET LockedUntil = DATEADD(second, @LeaseSeconds, @Now)
         OUTPUT inserted.OrderId, inserted.Status, inserted.Channel, inserted.Reference, inserted.Amount,
-            inserted.Currency, inserted.CreatedAt, inserted.CheckAttempts, inserted.LockedUntil;
+            inserted.Currency, inserted.CreatedAt, inserted.CheckAttempts, inserted.TraceParent, inserted.TraceState,
+            inserted.LockedUntil;
         """;
 
     // Only while the lease is still this pass's. A row whose check is no longer owed keeps none.

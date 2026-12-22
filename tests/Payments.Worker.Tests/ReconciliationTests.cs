@@ -1,11 +1,17 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Reflection;
 using Common.Application;
+using Common.Infrastructure.Tracing;
 using Microsoft.Extensions.Options;
 using Payments.Application;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Payments.Application.Reconciliation;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
+using Payments.Infrastructure.Persistence;
 using Payments.Infrastructure.Reconciliation;
 using Payments.TestSupport;
 using Shouldly;
@@ -116,6 +122,97 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         (await fixture.ScalarAsync<int>(
             "SELECT Value = COUNT(*) FROM payments.OutboxMessages WHERE MessageType LIKE '%PaymentAuthorised%'"))
             .ShouldBe(1, "the saga hears of the payment as it would have from the notification");
+    }
+
+    [Fact]
+    public async Task A_check_links_to_the_trace_that_opened_the_payment_and_carries_its_verdict_onward()
+    {
+        ConcurrentQueue<Activity> passes = [];
+        using ActivityListener listener = Listen(passes);
+        Guid order = await SeedAsync("Pending", "psp_1", Due);
+        await fixture.ExecuteAsync("DELETE FROM payments.PaymentIntents WHERE OrderId = {0}", order);
+        ActivityTraceId opening = await InTraceAsync(db =>
+        {
+            PaymentIntent opened = PaymentIntent.Open(new OrderId(order), 42.10m, "EUR", "default", Due);
+            opened.RequireAction("psp_1", new PaymentAction(PaymentAction.Display, "CODE", Now.AddMinutes(5)), Due);
+            db.Add(opened);
+            return Task.CompletedTask;
+        });
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Settled]);
+
+        // A trace of its own, so a payment asked about for days does not stretch the order's.
+        Activity pass = passes.Single(p => Equals(p.GetTagItem("payments.order.id"), order));
+        pass.TraceId.ShouldNotBe(opening);
+        pass.Links.ShouldContain(link => link.Context.TraceId == opening);
+        (await fixture.OutboxAsync())
+            .Single(row => row.MessageType.EndsWith("PaymentAuthorised", StringComparison.Ordinal))
+            .TraceParent.ShouldNotBeNull()
+            .ShouldContain(pass.TraceId.ToHexString());
+    }
+
+    [Fact]
+    public async Task A_check_a_refund_makes_owed_is_stamped_by_the_refund_and_an_ended_one_keeps_its_stamp()
+    {
+        using ActivityListener listener = Listen([]);
+        Guid order = await SeedAsync("Captured", "psp_1", Due);
+        await fixture.ExecuteAsync("UPDATE payments.PaymentIntents SET NextCheckAt = NULL");
+
+        ActivityTraceId refunding = await InTraceAsync(async db =>
+            (await FindAsync(db, order)).AwaitRefund(Now).ShouldBeTrue());
+        await InTraceAsync(async db => (await FindAsync(db, order)).StopChecking().ShouldBeTrue());
+
+        (await fixture.ScalarAsync<string>(
+            "SELECT Value = TraceParent FROM payments.PaymentIntents WHERE OrderId = {0}",
+            order)).ShouldContain(refunding.ToHexString());
+    }
+
+    [Fact]
+    public async Task A_payment_written_with_no_trace_is_checked_with_no_link()
+    {
+        // As the version without the columns wrote it (§7.4).
+        ConcurrentQueue<Activity> passes = [];
+        using ActivityListener listener = Listen(passes);
+        Guid order = await SeedAsync("Pending", "psp_1", Due);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Settled]);
+
+        passes.Single(p => Equals(p.GetTagItem("payments.order.id"), order)).Links.ShouldBeEmpty();
+    }
+
+    private static async Task<PaymentIntent> FindAsync(PaymentsDbContext db, Guid order) =>
+        (await db.PaymentIntents.FindAsync([new OrderId(order)], TestContext.Current.CancellationToken))
+            .ShouldNotBeNull();
+
+    /// <summary>One write of the host's context inside a request span, whose trace it returns.</summary>
+    private async Task<ActivityTraceId> InTraceAsync(Func<PaymentsDbContext, Task> write)
+    {
+        using ActivitySource requests = new("Request");
+        using Activity request = requests.StartActivity("request").ShouldNotBeNull();
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        PaymentsDbContext db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        await write(db);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        return request.TraceId;
+    }
+
+    private static ActivityListener Listen(ConcurrentQueue<Activity> passes)
+    {
+        ActivityListener listener = new()
+        {
+            ShouldListenTo = source => source.Name is "Request" or StagedTrace.ClaimSourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                if (activity.Source.Name == StagedTrace.ClaimSourceName)
+                    passes.Enqueue(activity);
+            }
+        };
+        ActivitySource.AddActivityListener(listener);
+        return listener;
     }
 
     [Fact]
