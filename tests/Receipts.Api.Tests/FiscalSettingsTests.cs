@@ -55,6 +55,16 @@ public sealed class FiscalSettingsTests
         provider.GetRequiredService<IOptions<FiscalOptions>>().Value.GiveUpAge.ShouldBe(TimeSpan.FromDays(1));
     }
 
+    [Fact]
+    public void A_late_receipt_is_reported_while_it_is_still_asked_for()
+    {
+        using ServiceProvider provider = Registered(
+            Environments.Production,
+            ($"{FiscalOptions.SectionName}:{nameof(FiscalOptions.GiveUpAge)}", "00:10:00"));
+
+        provider.GetRequiredService<IOptions<FiscalOptions>>().Value.OverdueAge.ShouldBe(TimeSpan.FromMinutes(5));
+    }
+
     private static ServiceProvider Registered(string environment, params (string Key, string? Value)[] changes)
     {
         Dictionary<string, string?> settings = new()

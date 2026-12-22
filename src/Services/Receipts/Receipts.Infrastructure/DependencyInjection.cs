@@ -1,4 +1,5 @@
 using Receipts.Domain.Orders;
+using Receipts.Infrastructure.Fiscal;
 using Receipts.Infrastructure.Messaging;
 using Receipts.Infrastructure.Observability;
 using Receipts.Infrastructure.Persistence;
@@ -14,6 +15,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Receipts.Infrastructure;
 
@@ -95,6 +97,13 @@ public static class DependencyInjection
             new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
         services.AddSingleton(new OutboxMeter("Receipts.Outbox"));
         services.AddSingleton<OutboxMetrics>();
+
+        // §13.6's overdue receipts, on the same bounded connection for OutboxStats' reason.
+        services.AddSingleton<IReceiptStats>(sp => new ReceiptStats(
+            new SqlConnectionFactory(metricsConnectionString),
+            sp.GetRequiredService<IOptions<FiscalOptions>>(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ReceiptMetrics>();
 
         // Resolves the metrics classes at start, before the bus and the dispatcher, so every instrument
         // exists before the first message (§13.6).

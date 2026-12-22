@@ -16,7 +16,7 @@ namespace Receipts.Api.Tests;
 public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsInitialiser>
 {
     protected override IReadOnlyCollection<Type> OwnMetrics =>
-        [typeof(OutboxMetrics), typeof(FiscalMetrics)];
+        [typeof(OutboxMetrics), typeof(FiscalMetrics), typeof(ReceiptMetrics)];
 
     /// <summary>The host's registration helpers, over configuration that reaches nothing (§12.4).</summary>
     protected override ServiceCollection BuildServices()
