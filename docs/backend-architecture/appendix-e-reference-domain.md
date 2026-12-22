@@ -129,6 +129,7 @@ graph TB
     BFF -->|gRPC, pricing| CAT
     BFF -->|gRPC, device registration| NAPI
     BFF -->|gRPC, stock availability| INV
+    BFF -->|gRPC, regular purchases| ORD
 
     SHP -->|gRPC, the address read| ORD
     SHP -.->|client credentials| IDP
@@ -734,7 +735,8 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
         // Appendix C's OpenAPI deliverable: document only, no UI.
         builder.Services.AddCommonOpenApi();
 
-        // ADR-052's server half; no interceptor, as the only caller-supplied value is parsed before the dispatcher.
+        // ADR-052's and ADR-365's server halves; no interceptor, as the only caller-supplied value is parsed before
+        // the dispatcher.
         builder.Services.AddGrpc();
 
         // RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4). No orders:admin policy and
@@ -778,6 +780,9 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
         // Get reads one address.
         app.MapGrpcService<DeliveryAddressService>().RetrySafe(RetrySafety.ReadOnly);
 
+        // ADR-365, on the same endpoint: the caller's own profile, for the BFF's assistant.
+        app.MapGrpcService<RegularPurchaseService>().RetrySafe(RetrySafety.ReadOnly);
+
         return app;
 ```
 
@@ -799,8 +804,9 @@ which `InternalsVisibleTo` would have to list.
 - **The callees of the BFF's hops.** The stubs that `Web.Bff.TestSupport`
   holds are Catalog's, with the server half of `pricing.proto`,
   Inventory's, with that of `stock.proto`, and Notifications', with the
-  server halves of `devices.proto` and `preferences.proto`; the
-  `PricingContract` is linked into `Catalog.Api.Tests`.
+  server halves of `devices.proto` and `preferences.proto`, and Ordering's,
+  with that of `regular_purchases.proto`; the `PricingContract` is linked into
+  `Catalog.Api.Tests`.
 - **A bound only one service enforces.** Catalog's id ceiling, which
   `GetPricesValidator` holds, is the case to compare against
   [ADR-045](adr/ADR-045-the-checkout-quote-takes-quantities.md)'s shared
@@ -1359,6 +1365,7 @@ one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 | Pricing | `Web.Bff` | Catalog, `pricing.proto` | `src/BFF/Web.Bff/PricingHop.cs` |
 | Device registration and preferences | `Web.Bff` | Notifications.Api, `devices.proto` and `preferences.proto` | `src/BFF/Web.Bff/NotificationsHop.cs` |
 | Stock availability, for the assistant's `get_stock`, off every request path | `Web.Bff` | Inventory.Api, `stock.proto` | `src/BFF/Web.Bff/StockHop.cs` ([ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md)) |
+| Regular purchases, for the assistant's `list_regular_purchases`, off every request path | `Web.Bff` | Ordering, `regular_purchases.proto` | `src/BFF/Web.Bff/RegularPurchasesHop.cs` ([ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)) |
 | Delivery address | Shipping's worker, and a fulfilment service outside the platform, which sizes its own hop ([ADR-344](adr/ADR-344-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)) | Ordering, `delivery_addresses.proto` | `Shipping.Infrastructure/Addresses/AddressHop.cs` |
 | Contact | Notifications' worker | Keycloak's admin API | `Notifications.Infrastructure/Contacts/ContactHop.cs` |
 | Payment provider, one hop per channel ([ADR-234](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)) | Payments' consumers | the channel's provider, over [the neutral protocol](../protocols/README.md) | `Payments.Infrastructure/Provider/ProviderHop.cs`; a channel collected on delivery has no hop (ADR-271) |
@@ -1377,13 +1384,15 @@ Inventory owns `stock.proto` in `Inventory.Api/Protos`, which `Web.Bff` links on
 the pricing hop's numbers and calls under its client credentials, answering
 whether a product is in stock and never how many; Notifications owns
 `devices.proto` and `preferences.proto` in `Notifications.Api/Protos`, and
-`Web.Bff` links both too, one gRPC client each on the one hop's numbers. The
-command path never calls Catalog: it reads
-Ordering's price projection. The deepest chains on a request path are
-`Client → Gateway → BFF → Catalog` and `Client → Gateway → BFF →
-Notifications.Api`, and neither callee calls anybody, beside `Client → Gateway →
-Ordering → the pricing service` where one is named; the stock read runs
-inside an assistant turn and is on no request path. The registration and the
+`Web.Bff` links both too, one gRPC client each on the one hop's numbers;
+Ordering owns `regular_purchases.proto` in `Ordering.Api/Protos`, which
+`Web.Bff` links on the pricing hop's numbers and calls under the token of the
+customer whose turn it is. The command path never calls Catalog: it reads
+Ordering's price projection. The deepest chains on a request path are `Client →
+Gateway → BFF → Catalog` and `Client → Gateway → BFF → Notifications.Api`, and
+neither callee calls anybody, beside `Client → Gateway → Ordering → the pricing
+service` where one is named; the stock read and the regular purchases' run
+inside an assistant turn and are on no request path. The registration and the
 preferences carry the caller's own token and no client credentials
 ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md),
 [ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)). The two worker reads of the address and the contact are
@@ -1415,7 +1424,10 @@ and the stock hop of
 [ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md)
 has a pair of its own: `tests/Web.Bff.Tests` (`StockContractTests`,
 `CustomerStockToolTests`, `ResilienceHierarchyTests`) and Inventory's
-`StockContractVerificationTests`.
+`StockContractVerificationTests`. So has the regular purchases' hop of
+[ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md):
+`CustomerRegularPurchasesToolTests` and `ResilienceHierarchyTests`, and
+Ordering's `RegularPurchasesContractVerificationTests`.
 
 The two push hops are registered for each platform an app names, and
 `PushSendWorker` calls them, one delivery a call; an unregistered answer
@@ -1527,10 +1539,12 @@ Notifications.Api**
 ([§2.2](02-architecture-at-a-glance.md), [§9.7](09-messaging.md),
 [ADR-017](adr/ADR-017-one-synchronous-hop.md)), each its own request's one
 hop, so those two are the hops whose request the correlation ID crosses. The
-assistant's stock read to Inventory.Api is made inside a turn, off any
-request, and `CorrelationIdHandler` is registered on it all the same, sending
-an ID only when a request is there to supply one
-([ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md)).
+assistant's stock read to Inventory.Api and its read of the regular purchases
+from Ordering are made inside a turn, off any request, and
+`CorrelationIdHandler` is registered on each all the same, sending an ID only
+when a request is there to supply one
+([ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md),
+[ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)).
 
 ### E.6.2 Error catalogue and refusals
 
@@ -2728,6 +2742,10 @@ turning on `running-out` among their
 ([ADR-364](adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)).
 A push of it carries the topic and no order, and a client opens this list.
 
+**The assistant answers from the profile** when its customer asks, with the
+`list_regular_purchases` tool, which reads it as that customer
+([ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)).
+
 **What is running out goes into the cart on the customer's request**,
 `POST /api/v1/cart/running-out` with `currency`, which becomes the whole cart's
 where something is added. It answers 200 with:
@@ -2831,7 +2849,7 @@ The outbound-hop row of §12.1 has three suites in the reference domain:
 
 | Suite | What it holds |
 |---|---|
-| `Web.Bff.Tests` | §9.7's pricing hop: the timeout hierarchy, the credential handler's position and the realm; and the registration hop of [ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md): its timeout hierarchy, and the caller's own token in place of a credential handler, against a stub Notifications on loopback; and the stock hop of [ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md): its timeout hierarchy, the tool's answers and the contract, against a stub Inventory on loopback |
+| `Web.Bff.Tests` | §9.7's pricing hop: the timeout hierarchy, the credential handler's position and the realm; and the registration hop of [ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md): its timeout hierarchy, and the caller's own token in place of a credential handler, against a stub Notifications on loopback; and the stock hop of [ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md): its timeout hierarchy, the tool's answers and the contract, against a stub Inventory on loopback; and the regular purchases' hop of [ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md): the same three, and the token of the customer whose turn it is, against a stub Ordering on loopback |
 | `Shipping.Worker.Tests` | The first two properties, for the address read of [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md), against a stub Ordering on loopback |
 | `Notifications.Worker.Tests` | All three, for the contact read the same record adds: the first two against a stub Keycloak on loopback, and the realm against a real one, which is also the owner the read asks |
 
@@ -3315,7 +3333,7 @@ The two filters that reach into another service's tree:
 
 | Filter | Extra path | Why |
 |---|---|---|
-| `bff` | `src/Services/Catalog/Catalog.Api/Protos/**`, `src/Services/Notifications/Notifications.Api/Protos/**` and `src/Services/Inventory/Inventory.Api/Protos/**` | Web.Bff compiles Catalog's `pricing.proto`, Notifications' `devices.proto` and `preferences.proto` and Inventory's `stock.proto` as linked source files (§9.7) and its Dockerfile copies all three paths |
+| `bff` | `src/Services/Catalog/Catalog.Api/Protos/**`, `src/Services/Notifications/Notifications.Api/Protos/**`, `src/Services/Inventory/Inventory.Api/Protos/**` and `src/Services/Ordering/Ordering.Api/Protos/**` | Web.Bff compiles Catalog's `pricing.proto`, Notifications' `devices.proto` and `preferences.proto`, Inventory's `stock.proto` and Ordering's `regular_purchases.proto` as linked source files (§9.7) and its Dockerfile copies all four paths |
 | `shipping` | `src/Services/Ordering/Ordering.Api/Protos/**` | Shipping's images copy Ordering's `Protos/` for the delivery-address contract, on the BFF's terms |
 
 `tests/Ordering.*/**` covers `Ordering.TestSupport` as well as Ordering's three
