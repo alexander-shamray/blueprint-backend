@@ -194,10 +194,10 @@ services, so it belongs to all of them; owned by none, it would run for none.
 
 **Two filters reach into another service's tree, and each names a file its
 deployable compiles.** In the reference domain, Web.Bff compiles Catalog's
-`pricing.proto`, Notifications' `devices.proto` and `preferences.proto` and
-Inventory's `stock.proto` as linked source files (§9.7) and its Dockerfile
-copies all three paths, so a proto-only change alters what the BFF ships while
-matching only `catalog`, `notifications` or `inventory`;
+`pricing.proto`, Notifications' `devices.proto` and `preferences.proto`,
+Inventory's `stock.proto` and Ordering's `regular_purchases.proto` as linked
+source files (§9.7) and its Dockerfile copies all four paths, so a proto-only
+change alters what the BFF ships while matching only the owner's filter;
 Shipping's images copy Ordering's `Protos/` on the same terms, and its filter
 names that path too
 ([Appendix E.9](appendix-e-reference-domain.md#e9-15-cicd-and-deployment)).
@@ -1554,14 +1554,13 @@ its own; every other service exchanges events over the broker and reads local
 projections ([§6.4](06-cqrs.md), ADR-002). One set of credentials per such
 host, and the number is the point: it is the number of synchronous couplings
 made under a grant, and it moves only by a decision that says what each new
-one reads when it is stolen. The BFF's device registration is a coupling it
-does not count, because it forwards the caller's token and holds no secret for
-it
-([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md)). Supplying the rest "for
-consistency" is not harmless padding — it provisions a Keycloak client, a
-secret in the vault and a mount, all of which must be rotated and audited, for
-credentials no code path ever sends. Over-supply has no failing test to catch
-it, which is why it survives longer than under-supply does.
+one reads when it is stolen. The hops that forward the caller's own token hold
+no secret, so it does not count them, and [§11.5](11-identity-authorization.md)
+names them. Supplying the rest "for consistency" is not harmless padding — it
+provisions a Keycloak client, a secret in the vault and a mount, all of which
+must be rotated and audited, for credentials no code path ever sends.
+Over-supply has no failing test to catch it, which is why it survives longer
+than under-supply does.
 
 **`OTEL_EXPORTER_OTLP_ENDPOINT` is required, and the SDK's default is the
 reason, not the exemption**: unset, `UseOtlpExporter` exports to
