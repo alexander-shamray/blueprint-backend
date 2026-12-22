@@ -265,7 +265,7 @@ public partial class Program
         app.UseSecurityHeaders();
         app.UseExceptionHandler();        // §10.5 — catches every fault below it
         app.UseCorrelationId();           // §10.4 — adopts a plausible client ID, replaces any other
-        app.UseRequestTimeouts();         // §9.7 — below the exception handler, which would answer 499
+        app.UseCommonRequestTimeouts();   // §9.7 — below the exception handler, which would answer 499
 
         // Above every writer it has to compress, because it works by replacing the response body feature.
         app.UseResponseCompression();     // §10.1, ADR-020

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
@@ -60,6 +61,51 @@ public partial class RequestTimeoutTests
         HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.GatewayTimeout);
+    }
+
+    [Fact]
+    public async Task A_fault_the_deadline_caused_is_answered_504_as_the_cancellation_it_was()
+    {
+        using IHost host = await StartAsync();
+        using HttpClient client = host.GetTestClient();
+
+        HttpResponseMessage response = await client.GetAsync("/faulted", TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.GatewayTimeout);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .ShouldContain(RequestTimeoutExtensions.TimedOutCode);
+    }
+
+    [Fact]
+    public async Task A_fault_inside_the_deadline_stays_the_500_it_is()
+    {
+        using IHost host = await StartAsync();
+        using HttpClient client = host.GetTestClient();
+
+        HttpResponseMessage response = await client.GetAsync("/broken", TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+    }
+
+    [Theory]
+    [InlineData(true, StatusCodes.Status499ClientClosedRequest)]
+    [InlineData(false, StatusCodes.Status500InternalServerError)]
+    public async Task A_caller_who_left_turns_only_a_cancelled_command_into_a_499(bool command, int expected)
+    {
+        using IHost host = await StartAsync();
+        using CancellationTokenSource left = new();
+        await left.CancelAsync();
+
+        HttpContext context = await host.GetTestServer().SendAsync(
+            request =>
+            {
+                request.Request.Method = HttpMethods.Get;
+                request.Request.Path = command ? "/broken-command" : "/broken";
+                request.RequestAborted = left.Token;
+            },
+            TestContext.Current.CancellationToken);
+
+        context.Response.StatusCode.ShouldBe(expected);
     }
 
     [Fact]
@@ -152,6 +198,9 @@ public partial class RequestTimeoutTests
         }
     }
 
+    /// <summary>What a driver throws for a command it cancelled, in place of a cancellation.</summary>
+    private sealed class CommandFault() : DbException("Operation cancelled by user.");
+
     private static string RepositoryRoot()
     {
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
@@ -190,7 +239,7 @@ public partial class RequestTimeoutTests
                     app.UseExceptionHandler();
                     app.UseCorrelationId();
                     app.UseRouting();
-                    app.UseRequestTimeouts();
+                    app.UseCommonRequestTimeouts();
 
                     app.UseEndpoints(endpoints =>
                     {
@@ -201,6 +250,19 @@ public partial class RequestTimeoutTests
                                 await Task.Delay(Timeout.InfiniteTimeSpan, ct);
                                 return Results.Ok();
                             });
+
+                        endpoints.MapGet(
+                            "/faulted",
+                            async (CancellationToken ct) =>
+                            {
+                                await Task.Delay(Timeout.InfiniteTimeSpan, ct).ContinueWith(
+                                    _ => { },
+                                    TaskScheduler.Default);
+                                throw new CommandFault();
+                            });
+
+                        endpoints.MapGet("/broken", IResult () => throw new InvalidOperationException("A defect."));
+                        endpoints.MapGet("/broken-command", IResult () => throw new CommandFault());
 
                         endpoints
                             .MapGet(

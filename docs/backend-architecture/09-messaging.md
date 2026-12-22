@@ -3574,9 +3574,12 @@ assert in a configuration-validation test at startup.
 >
 > **The deadline is cooperative.** It cancels the request's token, so a handler
 > that passes its `CancellationToken` on is ended there and one that drops it
-> runs to the end and answers late. `UseRequestTimeouts` sits below
+> runs to the end and answers late. `UseCommonRequestTimeouts` sits below
 > `UseExceptionHandler` in every `Program.cs`, because placed above it the
-> middleware would find the cancellation already answered 499. An endpoint that
+> middleware would find the cancellation already answered 499. It hands the
+> framework's middleware a fault raised past the deadline as the cancellation it
+> was, because SqlClient ends a cancelled command with a `SqlException`, which
+> would otherwise be answered 500. An endpoint that
 > legitimately runs longer opts out with `DisableRequestTimeout` beside its
 > mapping; none does today.
 
