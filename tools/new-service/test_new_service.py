@@ -2813,7 +2813,7 @@ class RefusesToRun(unittest.TestCase):
         # `.github/` absent is the degradation and is tested next door. A
         # checkout that has the directory and is missing a piece of the gate is
         # a real tree, and rendering a service the scanner refuses, without
-        # saying so, is not tolerated; the other six shared files raise inside
+        # saying so, is not tolerated; the other shared files raise inside
         # `read`.
         for missing in (SCAN_GATE, SCAN_ALLOW_LIST):
             with tempfile.TemporaryDirectory() as directory:
@@ -2950,8 +2950,8 @@ class TheCommandLine(unittest.TestCase):
             self.assertEqual(0, code)
             self.assertEqual("", err)
             # A count and not a list: a number a test pins fails when it is
-            # wrong. Six and not seven, because this root has no `.github/` and
-            # §15.1's allow-list step degrades without it.
+            # wrong. This root has no `.github/`, so §15.1's allow-list step
+            # degrades and writes no file.
             self.assertIn("86 files created, 7 updated", out)
             self.assertIn(f"port {PORT}", out)
             self.assertTrue((root / "src/Services/Zulu/Zulu.Api/Program.cs").exists())
@@ -2999,7 +2999,7 @@ class TheCommandLine(unittest.TestCase):
 
             self.assertEqual(0, code)
             self.assertEqual("", err)
-            # Six shared files and not seven, because this root has no `.github/` either.
+            # No allow-list file here either, for the same reason.
             self.assertIn("64 files created, 7 updated, publishing no port.", out)
             self.assertFalse((root / "src/Services/Zulu/Zulu.Domain").exists())
 
