@@ -12,6 +12,7 @@ and bodies.
 | Carrier, version 1 | [`carrier-v1.yaml`](carrier-v1.yaml) | `HttpCarrierGateway` | [`deploy/compose/carrier-simulator/`](../../deploy/compose/carrier-simulator/README.md) |
 | Pricing service, version 1 | [`pricing-v1.yaml`](pricing-v1.yaml) | `HttpPricingStep`, `HttpReservationSettler` | [`deploy/compose/pricing-simulator/`](../../deploy/compose/pricing-simulator/README.md) |
 | Receipt, version 1 | [`receipt-v1.yaml`](receipt-v1.yaml) | `HttpFiscalChannel` | [`deploy/compose/receipt-simulator/`](../../deploy/compose/receipt-simulator/README.md) |
+| ERP exchange, version 1 | [`erp-exchange-v1.yaml`](erp-exchange-v1.yaml) | Nothing yet | [`deploy/compose/erp-simulator/`](../../deploy/compose/erp-simulator/README.md) |
 | SMS provider, version 1 | [`sms-provider-v1.yaml`](sms-provider-v1.yaml) | `HttpSmsChannel` | [`deploy/compose/sms-simulator/`](../../deploy/compose/sms-simulator/README.md) |
 
 Whatever serves the payment protocol is held to it by the conformance
@@ -30,6 +31,9 @@ The pricing and receipt protocols have no conformance suite: the simulator of
 each is held to it by its adapter's own tests, and a connector by nothing here
 ([ADR-347](../backend-architecture/adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md),
 [ADR-357](../backend-architecture/adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
+The ERP exchange has none either: `tests/ErpSimulator.Tests` holds its simulator
+to the document, and the document's widths and page sizes to the imports a page
+is handed on to.
 
 ## Being Ordering's pricing service
 
@@ -123,6 +127,25 @@ another way.
 
 **A connector in front of an operator that takes its time answers `202`** and
 is asked again under the same key. It therefore keeps what each key came to.
+
+## Being the platform's ERP connector
+
+No service speaks this protocol yet, so no deployment can name a connector. It
+is published first because the connector is an adopter's work and the longer
+half of it.
+
+**The platform polls, and a connector never calls it.** A connector that is
+down is a read that failed, and is asked again from the cursor held.
+
+**What a connector has to be able to say is `documentsThrough`**: the last sale
+a stock figure already counts. The platform goes on subtracting every sale after
+that one, so a number too high sells goods twice and one too low hides them. A
+connector that cannot say it offers no stock flow.
+
+**A sale is sent once, when its order is packed**, with what was packed. An
+order cancelled before that is never heard of, and one cancelled after is a
+status of its document. A connector remembers a location's numbers, with what
+each came to, for as long as the ERP keeps the sale.
 
 ## Signing a notification
 
