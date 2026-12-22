@@ -48,6 +48,8 @@ clock.
 | [`business-volume.md`](business-volume.md) | `BusinessVolumeDrop` | yes |
 | [`default-tax-category.md`](default-tax-category.md) | `LinesTaxedByDefault` | yes |
 | [`pricing-reservation-unsettled.md`](pricing-reservation-unsettled.md) | `PricingReservationsGivenUp` | yes |
+| [`receipt-failed.md`](receipt-failed.md) | `ReceiptFailed` | yes |
+| [`receipt-overdue.md`](receipt-overdue.md) | `ReceiptOverdue` | yes |
 | [`stuck-saga.md`](stuck-saga.md) | `StuckProcess` | yes |
 | [`order-review.md`](order-review.md) | `OrdersAwaitingReview` | **no — signal owed** |
 | [`redis-cold.md`](redis-cold.md) | `CacheHitRatioCollapse` | **no — signal owed** |
