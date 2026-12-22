@@ -198,21 +198,27 @@ with its per-address limiter:
 to ask again. With no entry for today the answer is `200` with `name` and
 `discountPercent` null rather than `404`, since there being no discount is not
 a missing resource. The response is cacheable to `validUntil` or 60 seconds,
-whichever is sooner, so a change by staff shows within a minute. It reads the same table
-through the same date computation as the step, so the banner and the basket
-cannot name different days.
+whichever is sooner, so a change by staff shows within a minute. It reads the
+same table through the same date computation as the step, so the banner and
+the basket cannot name different days.
 
-The cart's view, the quote and the order need no new member: the discount
-appears among their discounts with code `calendar`, as ADR-345 and E.6.17
-already shape them. A client wanting the day's name beside it reads this route.
+The cart's view, the quote and the order's breakdown need no new member, and
+carry no discount code: the calendar discount is part of their `discount`
+amounts, the total's and each line's share, as ADR-345 and E.6.17 already shape
+them. The code `calendar` is kept on the order's lines with what each was
+granted (ADR-339), for a receipt and a refund. A client wanting to say why the
+total is lower, and the day's name, reads this route.
 
 ## 7. Midnight, and a rate that moves
 
 A quote, a cart and an order are each priced when they are asked for, so a
 basket quoted at 23:59 on a holiday and placed at 00:01 is placed without the
-discount. That order costs more than its quote, and ADR-345 refuses it as
-`order.total_changed`, a `422` stating both figures; the client quotes again
-and shows the new total. The same holds when staff lower today's rate between
+discount. Where the client sends the quoted figures, `QuotedTotal` and
+`QuotedUpperBound`, that order costs more than its quote and ADR-345 refuses it
+as `order.total_changed`, a `422` stating both figures; the client quotes again
+and shows the new total. A client that sends neither has the order placed at
+the higher price, which is why the first part's contract section tells clients
+to send them. The same holds when staff lower today's rate between
 the quote and the order. A raised rate, or a discount that starts at midnight,
 makes the order cheaper than its quote, which ADR-345 places without asking.
 
