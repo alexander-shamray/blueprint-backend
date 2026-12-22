@@ -350,11 +350,12 @@ public class RealmImportTests
         ];
 
         // The whole set: a handler reads orders:admin and orders:personal-data, and no endpoint names either.
-        // privacy:erase is held by the privacy login alone (ADR-092), and inventory:import by none (ADR-332).
+        // privacy:erase is held by the privacy login alone (ADR-092), and neither import by any (ADR-332, ADR-362).
         roles.ShouldBe(
             [
                 "catalog:write",
                 "catalog:admin",
+                "catalog:import",
                 "inventory:admin",
                 "inventory:import",
                 "payments:admin",

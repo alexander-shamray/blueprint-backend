@@ -34,6 +34,12 @@ internal static class PriceRules
         validator.RuleFor(currency).NotEmpty().Matches(@"^[A-Za-z]{3}\z");
     }
 
+    /// <summary>The rules above for an import's record, which is refused alone and not as a 400 (ADR-362).</summary>
+    public static bool IsCurrency(string? value) => value is { Length: 3 } && value.All(char.IsAsciiLetter);
+
+    /// <summary>Whether <c>Money.Of</c> takes the amount and the column holds it.</summary>
+    public static bool IsAmount(decimal amount, string currency) => amount >= 0 && FitsStorage(amount, currency);
+
     // Money.Of's rounding, applied here because Money.Of would throw on the currency this rule is not judging.
     private static bool FitsStorage(decimal amount, string? currency)
     {

@@ -36,6 +36,8 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
                 "CreateCategory",
                 "DraftProduct",
                 "IdentifyProduct",
+                "ImportPrices",
+                "ImportProducts",
                 "PublishDraft",
                 "PublishProduct",
                 "SetAttributes",
@@ -75,7 +77,7 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
                 request.Headers.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
                 request.Headers.Add(
                     TestAuthHandler.PermissionsHeader,
-                    $"{CatalogPermissions.Write} {CatalogPermissions.Admin}");
+                    $"{CatalogPermissions.Write} {CatalogPermissions.Admin} {CatalogPermissions.Import}");
             },
             TimeSpan.FromSeconds(5),
             TestContext.Current.CancellationToken);

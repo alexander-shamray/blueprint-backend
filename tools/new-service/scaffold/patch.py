@@ -364,7 +364,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        builder.Services\n"
             "            .AddAuthorizationBuilder()\n"
             "            .AddPolicy(CatalogPermissions.Write, p => p.RequirePermission(CatalogPermissions.Write))\n"
-            "            .AddPolicy(CatalogPermissions.Admin, p => p.RequirePermission(CatalogPermissions.Admin));\n"
+            "            .AddPolicy(CatalogPermissions.Admin, p => p.RequirePermission(CatalogPermissions.Admin))\n"
+            "            .AddPolicy(CatalogPermissions.Import, p => p.RequirePermission(CatalogPermissions.Import));\n"
             "\n",
             "        // This service registers no permission policy until an endpoint names one (§11.4).\n"
             "\n",
@@ -372,7 +373,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         (
             "        app.MapOpenApi();\n"
             "        app.MapProductEndpoints();        // §11.4\n"
-            "        app.MapCategoryEndpoints();       // §11.4\n",
+            "        app.MapCategoryEndpoints();       // §11.4\n"
+            "        app.MapImportEndpoints();         // §11.4\n",
             "        app.MapOpenApi();\n"
             "\n"
             "        // This service maps no endpoint of its own yet. The first one goes\n"
@@ -764,6 +766,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             '                "CreateCategory",\n'
             '                "DraftProduct",\n'
             '                "IdentifyProduct",\n'
+            '                "ImportPrices",\n'
+            '                "ImportProducts",\n'
             '                "PublishDraft",\n'
             '                "PublishProduct",\n'
             '                "SetAttributes",\n'
@@ -812,6 +816,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             '                "CreateCategory",\n'
             '                "DraftProduct",\n'
             '                "IdentifyProduct",\n'
+            '                "ImportPrices",\n'
+            '                "ImportProducts",\n'
             '                "PublishDraft",\n'
             '                "PublishProduct",\n'
             '                "SetAttributes",\n'
@@ -835,7 +841,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         (
             "                request.Headers.Add(\n"
             "                    TestAuthHandler.PermissionsHeader,\n"
-            "                    $\"{CatalogPermissions.Write} {CatalogPermissions.Admin}\");\n",
+            "                    $\"{CatalogPermissions.Write} {CatalogPermissions.Admin} {CatalogPermissions.Import}\");\n",
             "",
         ),
     ),

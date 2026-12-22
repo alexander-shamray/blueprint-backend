@@ -25,6 +25,29 @@ internal sealed class ProductRepository(CatalogDbContext db) : IProductRepositor
                 $"SELECT Value = p.Id FROM catalog.Products p WITH (UPDLOCK, HOLDLOCK) WHERE p.Id = {id.Value}")
             .ToListAsync(ct);
 
+    // One batch for the identifier's range and the row, since an import takes both once a record.
+    public async Task<Product?> HoldByExternalIdAsync(SellerId seller, string externalId, CancellationToken ct)
+    {
+        List<Guid> held = await db.Database
+            .SqlQuery<Guid>(
+                $"""
+                DECLARE @Id uniqueidentifier;
+
+                SELECT @Id = p.Id
+                FROM catalog.Products p WITH (UPDLOCK, HOLDLOCK)
+                WHERE p.SellerId = {seller.Value}
+                    AND p.ExternalId = {externalId};
+
+                SELECT Value = p.Id
+                FROM catalog.Products p WITH (UPDLOCK, HOLDLOCK)
+                WHERE p.Id = @Id;
+                """)
+            .ToListAsync(ct);
+
+        // At most one, by the unique index.
+        return held is [var id] ? await GetAsync(new ProductId(id), ct) : null;
+    }
+
     // UPDLOCK and HOLDLOCK keep the key's range until the commit, so a second writer of the same identifier waits and
     // is refused by the rule, where the unique index alone would fail it with a 500. The next read is the same.
     public async Task<bool> IsExternalIdTakenAsync(SellerId seller, string externalId, CancellationToken ct)

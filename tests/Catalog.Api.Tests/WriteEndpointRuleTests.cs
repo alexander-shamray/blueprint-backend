@@ -42,6 +42,8 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
                 "CreateCategory",
                 "DraftProduct",
                 "IdentifyProduct",
+                "ImportPrices",
+                "ImportProducts",
                 "PublishDraft",
                 "PublishProduct",
                 "SetAttributes",

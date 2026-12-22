@@ -23,15 +23,26 @@ internal static class IdentifierRules
         Expression<Func<T, IReadOnlyList<string>?>> barcodes) =>
         validator
             .RuleFor(barcodes)
-            .Must(values => values is null || values.Count <= Product.MaxBarcodes)
+            .Must(values => values is null || HasRoomFor(values))
             .WithMessage($"'{{PropertyName}}' must hold at most {Product.MaxBarcodes} barcodes.")
-            .Must(values => values is null || values.All(v => IsVisible(v, ProductBarcode.MaxLength)))
+            .Must(values => values is null || values.All(IsBarcode))
             .WithMessage(
                 $"'{{PropertyName}}' must each be 1 to {ProductBarcode.MaxLength} visible characters with no space " +
                 "at either end.");
 
     public static void ShelfLifeMargin<T>(AbstractValidator<T> validator, Expression<Func<T, int?>> days) =>
         validator.RuleFor(days).InclusiveBetween(0, Product.MaxShelfLifeMarginDays);
+
+    /// <summary>The three below judge an import's record, which is refused alone and not as a 400 (ADR-362).</summary>
+    public static bool IsExternalId(string? value) => IsVisible(value, Product.MaxExternalIdLength);
+
+    public static bool IsAccountingName(string? value) => IsVisible(value, PublishProductValidator.MaxNameLength);
+
+    public static bool AreBarcodes(IReadOnlyList<string> values) => HasRoomFor(values) && values.All(IsBarcode);
+
+    private static bool HasRoomFor(IReadOnlyList<string> values) => values.Count <= Product.MaxBarcodes;
+
+    private static bool IsBarcode(string? value) => IsVisible(value, ProductBarcode.MaxLength);
 
     private static void Text<T>(AbstractValidator<T> validator, Expression<Func<T, string?>> text, int maxLength) =>
         validator

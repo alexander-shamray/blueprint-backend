@@ -42,7 +42,8 @@ public partial class Program
         builder.Services
             .AddAuthorizationBuilder()
             .AddPolicy(CatalogPermissions.Write, p => p.RequirePermission(CatalogPermissions.Write))
-            .AddPolicy(CatalogPermissions.Admin, p => p.RequirePermission(CatalogPermissions.Admin));
+            .AddPolicy(CatalogPermissions.Admin, p => p.RequirePermission(CatalogPermissions.Admin))
+            .AddPolicy(CatalogPermissions.Import, p => p.RequirePermission(CatalogPermissions.Import));
 
         WebApplication app = HostPlacement.Build(builder, placement);
 
@@ -62,6 +63,7 @@ public partial class Program
         app.MapOpenApi();
         app.MapProductEndpoints();        // §11.4
         app.MapCategoryEndpoints();       // §11.4
+        app.MapImportEndpoints();         // §11.4
 
         // §9.7. Reachable only on the Http2 endpoint appsettings.json declares —
         // gRPC needs HTTP/2, and mapping it says nothing about which port serves it.
