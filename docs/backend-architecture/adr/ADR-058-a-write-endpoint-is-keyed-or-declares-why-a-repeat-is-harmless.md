@@ -99,7 +99,8 @@ repeat no longer names what the first left out.
 **Amended by
 [ADR-362](ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)**:
 Catalog's two imports are `Convergent`, though a repeat answers unchanged where
-the first answered created or updated.
+the first answered created or updated, and may apply a record the first refused
+for a barcode that a later record of the page gave up.
 
 ---
 
