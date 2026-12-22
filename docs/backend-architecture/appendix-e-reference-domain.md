@@ -3400,8 +3400,9 @@ and `ClientCredentialsHandler` in their own `Program.cs`, because each calls out
 under a grant of its own. Without the binding, Web.Bff would request a token
 with an empty scope and get 401s it would read as Catalog's fault.
 
-The options types that earn a binding in the reference domain beyond
-`Identity:Client`: `Mail` holds Notifications' relay and its credential,
+Among the options types that earn a binding in the reference domain beyond
+`Identity:Client`, E.9.5 giving their keys: `Mail` holds Notifications'
+relay and its credential,
 `Push` its apps, and `Fcm` and `Apns` each push provider and its signing key,
 `Jurisdiction` holds the statutory windows and, for Notifications, the
 language set and the time zone, `Ordering:Jurisdiction` holds the table of tax
@@ -3411,6 +3412,8 @@ what stands beside the goods,
 `Ordering:Amendment` the consent window, `Ordering:Cart` how long an abandoned
 cart of each kind is kept, `Ordering:SharedCart` how long an exchange of one
 may take and `Saga` §9.6's waits,
+`Payments:Reconciliation` the pace of the provider checks and the overdue
+ages, `Payments:NotificationLog` how long the notification log is kept,
 `Fiscal` (Receipts) who sells and how long a receipt is asked for, and
 `Fulfilment` (Shipping) and `Delivery` (Notifications) each hold the give-up age
 of
