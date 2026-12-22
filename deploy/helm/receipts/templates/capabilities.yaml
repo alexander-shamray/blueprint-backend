@@ -1,0 +1,14 @@
+{{- /* Receipts registers its fiscal channel and binds its window unconditionally, so on
+this chart both capabilities are facts about the code: switched off with their
+settings cleared, the library chart's coherence guard has nothing to refuse and
+the pod does not start. So this chart refuses the switches, and a window removed
+outright (§15.4). */}}
+{{- if not (.Values.fiscal).enabled }}
+{{- fail "fiscal.enabled is false on the receipts chart. AddFiscalChannel is registered unconditionally (ADR-357), so the host does not start without its four keys." }}
+{{- end }}
+{{- if not (.Values.jurisdiction).enabled }}
+{{- fail "jurisdiction.enabled is false on the receipts chart. ReceiptsJurisdictionOptions is bound and validated at start (ADR-053), so the host does not start without its window." }}
+{{- end }}
+{{- if not (hasKey .Values.jurisdiction "receiptRetention") }}
+{{- fail "jurisdiction.receiptRetention is required on the receipts chart: ReceiptsJurisdictionOptions binds it at start (ADR-053), and a member removed outright renders no key at all." }}
+{{- end }}

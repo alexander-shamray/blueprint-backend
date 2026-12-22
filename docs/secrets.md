@@ -239,11 +239,12 @@ that claims an idempotency key (§8.5).
 
 ### A provider, carrier or relay credential
 
-`Payments__Channels__default__ApiKey`, `Carrier__ApiKey`, `Mail__Password`,
-`Sms__ApiKey`, `Sms__Fallback__ApiKey`, `Fcm__PrivateKey`, `Apns__PrivateKey`,
-`Ordering__Pricing__ApiKey` and `ANTHROPIC_API_KEY`, each in a Secret its own
-chart names: `paymentProvider.apiKeySecretRef` in Payments' (`payments-provider`
-by default), `carrier.apiKeySecretRef` in Shipping's (`shipping-carrier`),
+`Payments__Channels__default__ApiKey`, `Carrier__ApiKey`, `Fiscal__ApiKey`,
+`Mail__Password`, `Sms__ApiKey`, `Sms__Fallback__ApiKey`, `Fcm__PrivateKey`,
+`Apns__PrivateKey`, `Ordering__Pricing__ApiKey` and `ANTHROPIC_API_KEY`, each in
+a Secret its own chart names: `paymentProvider.apiKeySecretRef` in Payments'
+(`payments-provider` by default), `carrier.apiKeySecretRef` in Shipping's
+(`shipping-carrier`), `fiscal.apiKeySecretRef` in Receipts' (`receipts-fiscal`),
 `pricing.service.apiKeySecretRef` in Ordering's (`ordering-pricing`),
 `mail.passwordSecretRef`, `sms.apiKeySecretRef`,
 `sms.fallback.apiKeySecretRef`, `fcm.privateKeySecretRef` and

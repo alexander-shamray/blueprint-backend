@@ -1,0 +1,11 @@
+apiVersion: v2
+name: receipts
+description: >-
+  Receipts (§4.1) — its API host and migrator hook, with the worker that asks a
+  fiscal channel for each receipt (ADR-357); no Service yet, as it maps no route.
+type: application
+version: 0.1.0
+dependencies:
+  - name: commerce-common
+    version: 0.1.0
+    repository: file://../common

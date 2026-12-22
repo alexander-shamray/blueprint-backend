@@ -88,7 +88,10 @@ it is sent and serves them to the read.
 A deployment names the one channel that issues its receipts by
 `Fiscal__BaseUrl` and `Fiscal__ApiKey`, and the seller they name by
 `Fiscal__SellerName` and `Fiscal__SellerTaxId`. Receipts does not start without
-all four, and no chart renders them yet
+all four. Its chart takes them as `fiscal.baseUrl`, the Secret
+`fiscal.apiKeySecretRef` names, `fiscal.sellerName` and `fiscal.sellerTaxId`,
+and the channel's peers as `networkPolicy.fiscal.to`, and does not render
+without them
 ([ADR-357](../backend-architecture/adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
 The address and the key are held to what the carrier's are above: `https`
 outside the Development environment, a path kept, no user name, query or

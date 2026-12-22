@@ -16,6 +16,7 @@ payments/          │ the library's. The values ARE the per-service decisions.
 shipping/          │ A chart whose host registers a capability unconditionally
 notifications/     │ carries one template more: the guard on it.
 privacy/           │
+receipts/          │
 web-bff/           ┘
 notifications-api/ the same, with no migrate-job.yaml: the worker's chart
                    migrates the schema it reads, and is rolled first (ADR-118)
@@ -136,6 +137,7 @@ helm upgrade --install platform deploy/helm/platform \
     --set-string notifications.image.tag="$NOTIFICATIONS_SHA" \
     --set-string notifications-api.image.tag="$NOTIFICATIONS_SHA" \
     --set-string privacy.image.tag="$PRIVACY_SHA" \
+    --set-string receipts.image.tag="$RECEIPTS_SHA" \
     --set-string gateway.image.tag="$GATEWAY_SHA" \
     --set-string web-bff.image.tag="$BFF_SHA" \
     --set-string web-bff-assistant.image.tag="$BFF_SHA"
@@ -148,6 +150,9 @@ until an environment names it, and the values file is where it belongs.
 Shipping's carrier address and its two retention windows are the same case for
 the same reason — a third party's address and a jurisdiction's statute are facts
 about one deployment, and ADR-053 says a window is refused rather than guessed.
+Receipts' fiscal channel, the seller its receipts name and how long it keeps
+them are the same case (ADR-357, ADR-053), and the seller's tax id is quoted
+there, since YAML reads bare digits as a number; the chart refuses one.
 Notifications' relay, sender and relay user, its push providers' ids once an app
 names their platform, Keycloak's admin base, and its language set, zone and
 windows are the same case: the relay and the push providers are processors the
@@ -272,6 +277,15 @@ notifications-api:
   jurisdiction:
     # The same list, which the API host reads to show and refuse a duty.
     required: *required
+receipts:
+  fiscal:
+    # ADR-357's channel, a connector serving the neutral protocol; its key is
+    # receipts-fiscal. Compose's simulator is never a cluster's.
+    baseUrl: https://fiscal.staging.example.com/
+    sellerName: "Example Shop"
+    sellerTaxId: "000000000"
+  jurisdiction:
+    receiptRetention: "1825.00:00:00"
 web-bff:
   push:
     # The same apps, which a registration must name (ADR-117).
