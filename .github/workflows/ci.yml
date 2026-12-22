@@ -878,10 +878,12 @@ jobs:
             # `pipeline-gate code` holds to the tests.
             stage-inputs:
               - '.github/coverage/**'
+              - '.github/licence-gate/**'
               - '.github/output-gate/**'
               - '.github/pipeline-gate/**'
               - '.github/workflows/ci.yml'
               - 'docs/backend-architecture/13-observability.md'
+              - 'docs/backend-architecture/appendix-b-licences.md'
               - 'docs/personal-data.md'
               # ProtocolDocumentTests, SmsProtocolDocumentTests, CarrierProtocolDocumentTests and the carrier's
               # and the SMS provider's conformance suites read these (ADR-234, ADR-270, ADR-275).
@@ -976,6 +978,13 @@ jobs:
       - name: No build output landed beside the source
         if: needs.changes.outputs.code != 'false'
         run: python .github/output-gate/output_gate.py
+
+      # The half of the licence gate that needs a restore: what each image's
+      # project ships, transitive packages included. The licence-gate job
+      # tests it and runs the half that is text.
+      - name: Every published package is licence-cleared
+        if: needs.changes.outputs.code != 'false'
+        run: python .github/licence-gate/licence_gate.py --published
 
       # The other half of §4.1, and the half only CI can check. The gate above
       # is portable: it refuses `bin/` and `obj/` anywhere under the source
