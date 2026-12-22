@@ -229,14 +229,19 @@ deliberately does not keep (ADR-345: a quote has no effect).
 ## 8. Rolling it out
 
 A replica without the step places an order without the discount a newer
-replica showed, which ADR-345's refusal catches but which the customer sees as
-a price that jumped. So, as ADR-339 and
+replica showed, which ADR-345's refusal catches only where the client sent the
+quoted figures, and which the customer sees as a price that jumped. So, as
+ADR-339 and
 [ADR-348](../../backend-architecture/adr/ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md)
-do, the step is off until `Ordering:Pricing:Calendar:Enabled`, a chart value
-the rollout holds false until both tracks run the release that carries it. Off,
-the step passes everything through, the public route answers no discount and
-the admin routes still work, so the calendar can be loaded before it is turned
-on.
+do, the step is off until `Ordering:Pricing:Calendar:From` holds a value: the
+first date the calendar grants on, empty by default. The rollout holds that
+chart value empty until both tracks run the release that carries it, which is
+the emptiness
+[ADR-126](../../backend-architecture/adr/ADR-126-the-rollout-keeps-a-values-path-empty-while-either-track-serves-a-revision-older-than-the-one-its-descriptor-names-1059.md)'s
+hold reads; a boolean held `false` would read as a value and refuse every
+rollout. Off, the step passes everything through, the public route answers no
+discount and the admin routes still work, so the calendar can be loaded before
+it is turned on.
 
 ## 9. Observability
 
@@ -253,8 +258,8 @@ on.
 
 | Part | Holds |
 |---|---|
-| 1 | The ADR; the two tables and their migration; `CalendarOptions`; the time zone member; the admin routes and the permission in the realm; the public route and its gateway route; E.6's new contract section; the personal-data map |
-| 2 | `CalendarDiscountStep`, the `Enabled` key in the chart and the rollout's hold; the counter, the gauge, the alert and its runbook |
+| 1 | The ADR; the two tables and their migration; `CalendarOptions`; the time zone member; the admin routes, the permission in the realm and at the gateway (E.6.5), and a gateway route for `/v1/admin/calendar` under it; the public route and its gateway route; E.6's new contract section; the personal-data map |
+| 2 | `CalendarDiscountStep`, the `From` key in the chart and the rollout's hold; the counter, the gauge, the alert and its runbook |
 | 3 | `deploy/reference-data/calendar/kz-2027.json` with Kazakhstan's 2027 holidays as decreed, and the script that loads a file through the year route |
 
 Tests that pin the risky parts: the local date at 18:59:59Z and 19:00:00Z
