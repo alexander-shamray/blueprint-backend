@@ -238,56 +238,10 @@ SCAN_REASONS = (
 
 
 def load_scan_gate(repo_root: Path, tool_root: Path = TOOL_ROOT) -> ModuleType | None:
-    """§15.1's secret scan, loaded out of the tree being rendered into, or None.
+    """§15.1's secret scan from `repo_root`, or None without a `.github/`; a `.github/` lacking it is refused.
 
-    Resolved from `repo_root` and never from this file's own location. The
-    suite renders into temporary roots holding the template and the shared
-    files and no `.github/` at all, so a gate resolved from `__file__` would
-    read the real repository's rules and the real allow-list while writing
-    into a tree that has neither — green, and about nothing.
-
-    **`.github/` missing is the degradation; the gate missing is a refusal**,
-    and the two used to be one test. A checkout with the directory and without
-    one of its two files is a real tree, and returning None there rendered a
-    service the scanner refuses without saying so — #161 back, quietly, from
-    the code that closed it. It is also the only shared file whose absence was
-    tolerated: the others raise inside `read`.
-
-    Loaded by path rather than by `import`, and the difference is not a
-    formality: `import` caches by module name, so a second render against a
-    second root would silently reuse the first root's gate, and the suite
-    renders against several roots in one process. There is no `sys.path`
-    manipulation anywhere in this repository and this does not add the first.
-    `spec_from_file_location` is the form this repository already uses to
-    load a module by path; what is new is only the directory being crossed.
-
-    **This executes a file chosen by `--repo-root`, and it is checked against
-    the copy this script shipped with before it runs.** An earlier revision
-    said the exposure "is not new" because the tool already reads the target's
-    source and writes into its tree, and that was wrong in the way that
-    matters: copying text is not running it, and a tool that renders a service
-    into a checkout does not thereby earn the right to execute that checkout's
-    Python with the developer's privileges.
-
-    **Loading it from `TOOL_ROOT` instead was the obvious repair and it breaks
-    a correctness invariant.** The entries written here carry the SCANNER'S
-    fingerprints, and the scanner that will later verify them is the one in the
-    tree being rendered into, because that is the checkout CI runs from. Two
-    different implementations agreeing today is not the property needed; the
-    entries have to be computed by the same code that checks them, or a
-    fingerprint matching nothing becomes a stale entry and the build stops on
-    it.
-
-    So the two are reconciled by requiring them to be the SAME FILE rather than
-    choosing between them: the target's gate is executed, and only after its
-    bytes are established to be the ones here. Identical bytes make the
-    invariant and the trust boundary the same statement. A target whose scanner
-    differs is refused rather than run, which is also the honest answer for
-    rendering at all — the template anchors this script matches are that
-    repository's too.
-
-    `secret_scan.py` is stdlib-only and guards its own entry point, so loading
-    the file this repository ships runs no scan and touches nothing.
+    The target's copy runs only where its bytes are this checkout's, so `--repo-root` chooses no Python to
+    execute and the entries carry the fingerprints of the scanner that checks them.
     """
     if not (repo_root / ".github").is_dir():
         return None
