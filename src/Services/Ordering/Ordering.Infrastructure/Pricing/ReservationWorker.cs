@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using Common.Infrastructure.Switching;
+using Common.Infrastructure.Tracing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -82,6 +84,10 @@ internal sealed class ReservationWorker(
 
     private async Task<bool> SettleAsync(ReservationWork work, CancellationToken ct)
     {
+        // A child of the placement that opened the reservation, so the call that ends it joins that trace (§9.4).
+        using Activity? span = new StagedTrace(work.TraceParent, work.TraceState).StartClaimed("reservation settle");
+        span?.SetTag("ordering.order.id", work.OrderId);
+
         if (clock.GetUtcNow() - work.OwedSince >= ExternalPricingHop.GiveUpAge)
         {
             if (await claims.GiveUpAsync(work, ct))
@@ -103,6 +109,7 @@ internal sealed class ReservationWorker(
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
+            span?.SetStatus(ActivityStatusCode.Error);
             CallFailed(log, work.Call, work.OrderId, e);
             await claims.FailAsync(work, ct);
             return false;

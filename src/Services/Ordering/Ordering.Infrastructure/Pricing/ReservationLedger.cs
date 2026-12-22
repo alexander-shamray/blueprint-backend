@@ -1,6 +1,7 @@
 using System.Data;
 using Common.Application;
 using Common.Infrastructure.Switching;
+using Common.Infrastructure.Tracing;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -44,14 +45,18 @@ internal sealed class ReservationLedger(
             "The pricing reservation for order {OrderId}, which was not placed, could not be given back; it is " +
             "released once it counts as abandoned.");
 
+    // The trace is stamped here and at no later write: what confirms or cancels an order writes no row (ADR-352).
     private const string OpenSql =
         $"""
-        INSERT INTO ordering.PricingReservations (OrderId, State, Attempts, NextAttemptAt)
+        INSERT INTO ordering.PricingReservations
+            (OrderId, State, Attempts, NextAttemptAt, TraceParent, TraceState)
         VALUES (
             @OrderId,
             '{nameof(PricingReservationState.Asked)}',
             0,
-            DATEADD(second, @AbandonedSeconds, SYSDATETIMEOFFSET()));
+            DATEADD(second, @AbandonedSeconds, SYSDATETIMEOFFSET()),
+            @TraceParent,
+            @TraceState);
         """;
 
     private const string GiveBackSql =
@@ -78,11 +83,18 @@ internal sealed class ReservationLedger(
     public async Task OpenAsync(OrderId order, CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
+        StagedTrace placing = StagedTrace.Current;
 
         await connection.ExecuteAsync(
             new CommandDefinition(
                 OpenSql,
-                new { OrderId = order.Value, AbandonedSeconds = (int)AbandonedAfter.TotalSeconds },
+                new
+                {
+                    OrderId = order.Value,
+                    AbandonedSeconds = (int)AbandonedAfter.TotalSeconds,
+                    TraceParent = placing.Parent,
+                    TraceState = placing.State
+                },
                 cancellationToken: ct));
     }
 

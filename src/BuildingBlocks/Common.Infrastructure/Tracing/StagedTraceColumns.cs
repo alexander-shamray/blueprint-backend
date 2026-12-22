@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Common.Infrastructure.Tracing;
 
-/// <summary><see cref="StagedTrace"/> as two shadow columns, for a domain row that names no trace (§7.2).</summary>
+/// <summary><see cref="StagedTrace"/> as two shadow columns, for a row whose type names no trace (§7.2).</summary>
 /// <remarks>Nullable, so a row the serving version writes claims as before, in a trace of its own (§7.4).</remarks>
 public static class StagedTraceColumns
 {
