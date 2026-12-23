@@ -26,14 +26,14 @@ public sealed class RecordLateReturnHandler(
         LoggerMessage.Define<Guid, string>(
             LogLevel.Information,
             new EventId(1, nameof(Returned)),
-            "The payment for cancelled order {OrderId} was returned at its provider as {Reference}.");
+            "The ended payment for order {OrderId} was returned at its provider as {Reference}.");
 
-    // An error: the provider keeps money of an order nobody will fulfil, and only a person can move it now.
+    // An error: the provider keeps money of a payment nobody wants, and only a person can move it now.
     private static readonly Action<ILogger, Guid, string, string, Exception?> Refused =
         LoggerMessage.Define<Guid, string, string>(
             LogLevel.Error,
             new EventId(2, nameof(Refused)),
-            "The payment for cancelled order {OrderId}, {Reference}, was not returned in full: {Reason}.");
+            "The ended payment for order {OrderId}, {Reference}, was not returned in full: {Reason}.");
 
     public async Task<Result<string>> HandleAsync(RecordLateReturnCommand command, CancellationToken ct)
     {

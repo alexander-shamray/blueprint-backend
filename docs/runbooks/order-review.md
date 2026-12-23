@@ -909,8 +909,8 @@ the cancellation, whenever the provider sent the event.
    WHERE OrderId = @orderId;
    ```
 
-   - **`NextCheckAt` is set, and `payments-worker` logged *"The payment for
-     cancelled order … was not returned in full"* for the order.** The refund
+   - **`NextCheckAt` is set, and `payments-worker` logged *"The ended payment
+     for order … was not returned in full"* for the order.** The refund
      did not go through and is not sent again. The line's reason is the
      provider's own code where it declined, then `refund_refused` at each
      check after that one; `refund_failed` where it took the refund and later
