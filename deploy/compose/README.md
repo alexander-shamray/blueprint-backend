@@ -219,7 +219,7 @@ deliveries arrive, and §14.3 says why.
 
 `catalog-migrator` passes neither `Seed__Currency` nor `Seed__PriceFactor`,
 the two keys `SeedPricing` reads, so the prices below are the ones it writes.
-A deployment that wants another currency or a factor on the amounts sets them
+A local stack that wants another currency or a factor on the amounts sets them
 on that unit; `SeedPricing` owns their defaults and what it refuses.
 
 A seeder skips an id that already has a row, so a second `up` changes
