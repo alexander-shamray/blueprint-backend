@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 RUNBOOKS = ROOT / "docs" / "runbooks"
 SCENARIOS = Path(__file__).resolve().parent / "scenarios"
 
+NO_ERP = "its rule reads a gauge Exchange reports only where an ERP is named, and Compose names one only in an override"
+
 # Runbooks that cannot be run on Compose, permanently, each with the reason. A script that can still run a half
 # of such a runbook (a first step that is SQL) is not excluded by an entry here; it is simply not required.
 NOT_ON_COMPOSE: dict[str, str] = {
@@ -28,6 +30,10 @@ NOT_ON_COMPOSE: dict[str, str] = {
     "payment-notifications-missing.md": "its rule counts settled checks, and the simulator keeps no state (ADR-253): "
                                         "no read of a payment it left pending answers a verdict, and one planted to "
                                         "be read so settles an order no saga tracks, which faults to an error queue",
+    "exchange-import-stale.md": NO_ERP,
+    "exchange-sales-unsent.md": NO_ERP,
+    "exchange-document-refused.md": NO_ERP,
+    "exchange-refusals-rising.md": NO_ERP + ", and it compares against two days before",
 }
 
 
