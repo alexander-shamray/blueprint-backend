@@ -1098,7 +1098,11 @@ corrected `Q`, and `GetProductSuggestionsQuery` suggests names for a prefix,
 cut at `GetProductSuggestionsHandler.MaxLimit`
 ([ADR-312](adr/ADR-312-the-listing-names-the-query-it-corrected-and-suggests-names-for-a-prefix-2500.md)). The category
 tree is `GetCategoriesQuery`, every `CategoryDto` in one response, which
-`Category.MaxCategories` bounds.
+`Category.MaxCategories` bounds. `GetProductsQuery` and `GetCategoriesQuery`
+take a `Locale`: a name is the one stored under that tag, else under its
+language subtag, else the product's or the category's own, and the operator
+sets a category's with `LocaliseCategoryCommand`
+([ADR-376](adr/ADR-376-the-product-listing-and-the-category-tree-are-named-in-the-locale-asked-for-2905.md)).
 
 ### E.4.5 The Ordering escalation
 

@@ -71,6 +71,11 @@ consequence that it covers the category tree alone no longer holds.
 editing a product's text after publication is built, so neither of the last
 consequence's two is #2498's still.
 
+**Amended by
+[ADR-376](ADR-376-the-product-listing-and-the-category-tree-are-named-in-the-locale-asked-for-2905.md)**:
+a category has a name per locale beside its own, which the operator sets, and
+the tree is read in the locale asked for, ordered by the name it shows.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
