@@ -1020,7 +1020,8 @@ parcel is now is something only whoever carried it knows. Ask them first.
   `capturedAmount` is what was collected. What was due is the order's total on
   Payments' record, `payments.PaymentOrders.TotalAmount`, less every applied
   supplement's own amount, up to `intent.amount`, or `intent.amount` where there
-  is no record; of a supplement, its own amount
+  is no record. A supplement's due is its own amount, or what the total leaves
+  after the supplements before it where that is less
   ([ADR-323](../backend-architecture/adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)).
   No sale receipt is due for a collection below what was due. Either return what
   was collected, as step 2 of `refund_failed` asks for it, and the sale does
