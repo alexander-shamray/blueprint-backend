@@ -51,6 +51,10 @@ are different:
   so the proposal stays open and the order unpacked until the customer answers
   or a packer withdraws it
   ([ADR-335](../backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
+  So is an `OrderAmendmentAcceptedDomainEvent` with a supplement: its row arms
+  that payment's timer and asks Payments for it, so the order waits until a
+  packer withdraws the proposal
+  ([ADR-374](../backend-architecture/adr/ADR-374-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
 
 ```promql
 max by (service_name, lane) (outbox_abandoned_count)

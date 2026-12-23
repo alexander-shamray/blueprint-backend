@@ -3403,7 +3403,10 @@ as any outbox row is, up to `OutboxDispatcher.MaxAttempts` (§9.4), past which
 the timer is not armed until an operator replays the row. It may arm a timer
 twice, and the handler that timer reaches changes nothing the second time. In
 the reference domain that is `ProposalTimer`
-([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
+([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)),
+and `SupplementRequest`, which sends a command after its timer for the same
+reason
+([ADR-374](adr/ADR-374-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
 
 ### Who moves the order while the saga coordinates it
 
