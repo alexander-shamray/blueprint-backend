@@ -1,5 +1,6 @@
 using System.Reflection;
 using Common.TestSupport;
+using Exchange.Infrastructure.Import;
 using Shouldly;
 using Xunit;
 
@@ -8,13 +9,20 @@ namespace Exchange.Api.Tests;
 /// <summary>docs/personal-data.md names every retention window this host's types hold (§11.7).</summary>
 public class RetentionMapTests
 {
-    private static readonly Type[] Declared = [.. RetentionMapRule.BuildingBlocks];
+    private static readonly Type[] Declared = [.. RetentionMapRule.BuildingBlocks, typeof(ImportOptions)];
 
     private static readonly Assembly Host = typeof(RetentionMapTests).Assembly;
 
     private static readonly string[] Prefixes = ["Exchange.", "Common."];
 
-    private static readonly NotRetention[] Excluded = [.. RetentionMapRule.BuildingBlocksNotRetention];
+    private static readonly NotRetention[] Excluded =
+    [
+        .. RetentionMapRule.BuildingBlocksNotRetention,
+        new(typeof(ImportOptions), nameof(ImportOptions.ProductsInterval), "how often products are read"),
+        new(typeof(ImportOptions), nameof(ImportOptions.PricesInterval), "how often prices are read"),
+        new(typeof(ImportOptions), nameof(ImportOptions.StockInterval), "how often a location's figures are read"),
+        new(typeof(ImportOptions), nameof(ImportOptions.FullAfterOutage), "the outage everything is read again after")
+    ];
 
     [Fact]
     public void Every_retention_window_this_host_holds_is_named_in_the_map()

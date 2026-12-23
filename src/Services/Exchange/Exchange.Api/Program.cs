@@ -1,6 +1,10 @@
+using Common.Infrastructure.Identity;
+using Common.Web;
+using Exchange.Api;
+using Exchange.Api.Endpoints;
 using Exchange.Application;
 using Exchange.Infrastructure;
-using Common.Web;
+using Exchange.Infrastructure.Erp;
 
 if (args is [HealthProbe.Argument]) Environment.Exit(await HealthProbe.RunAsync());   // §14.1's healthcheck
 
@@ -26,10 +30,18 @@ public partial class Program
         builder.Services.AddExchangeApplication();       // §6.2
         builder.Services.AddExchangeInfrastructure(builder.Configuration);   // §4.2, §7.1
 
+        // ADR-368's exchange, whose two calls to a neighbour this host makes under a grant of its own (§11.5). A
+        // deployment that names no ERP makes neither, so it needs no client.
+        if (builder.Services.AddErpExchange(builder.Configuration, builder.Environment))
+            AddServiceIdentity(builder);
+
         // Appendix C's OpenAPI deliverable: document only, no UI.
         builder.Services.AddCommonOpenApi();
 
-        // This service registers no permission policy until an endpoint names one (§11.4).
+        // RequirePermission, so the claim type is PermissionClaim.Type's alone (§11.4).
+        builder.Services
+            .AddAuthorizationBuilder()
+            .AddPolicy(ExchangePermissions.Admin, p => p.RequirePermission(ExchangePermissions.Admin));
 
         WebApplication app = HostPlacement.Build(builder, placement);
 
@@ -48,9 +60,26 @@ public partial class Program
         app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token
         app.MapOpenApi();
 
-        // This service maps no endpoint of its own yet. The first one goes
-        // behind RequireAuthorization at the group (§11.4).
+        app.MapExchangeEndpoints();       // §11.4 — the group fails closed
 
         return app;
+    }
+
+    private static void AddServiceIdentity(WebApplicationBuilder builder)
+    {
+        builder.Services.AddTransient<ClientCredentialsHandler>();
+        builder.Services.AddSingleton<ITokenCache, CachingTokenClient>();
+
+        // Validated at start: IOptions<T> always resolves, so ValidateOnBuild cannot see a forgotten binding (§15.4).
+        builder.Services
+            .AddOptions<ServiceIdentityOptions>()
+            .BindConfiguration(ServiceIdentityOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        builder.Services.AddTokenClient(builder.Configuration[AuthenticationExtensions.AuthorityKey]!);
+
+        // The key's name, so a refused discovery document says which key to fix (§11.3, §11.5).
+        builder.Services.AddSingleton(new AuthorityKeyName(AuthenticationExtensions.AuthorityKey));
     }
 }

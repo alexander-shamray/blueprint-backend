@@ -9,10 +9,9 @@ info:
     calls and the connector never does. Products, prices and stock are read from
     it, and each sale packed at one of its locations is handed to it as a
     document, whose later status follows.
-    README.md beside this file owns the rules for changing a version. No service
-    speaks this one yet: the figures a caller runs on, its timeouts, its pace and
-    the largest answer it reads, join this document as x-caller with the one that
-    does.
+    README.md beside this file owns the rules for changing a version. x-caller
+    holds the figures Exchange reads with: its timeouts, its pace and the largest
+    answer it takes. It sends no document yet, so no figure here is of one.
 
 
     A read is asked for page by page and answered with a cursor, which only the
@@ -42,6 +41,26 @@ servers:
         default: http://erp-simulator:8080
 security:
   - connectorKey: []
+# Durations are ISO 8601, and each figure is held to the constant Exchange runs on (ADR-367).
+x-caller:
+  # One request, and one call with its repeats.
+  requestTimeout: PT20S
+  callTimeout: PT43S
+  requestsPerCall: 2
+  # The largest answer read, in bytes.
+  maxAnswerBytes: 4194304
+  # The limit asked for, of products and prices and of stock.
+  catalogueLimit: 200
+  stockLimit: 1000
+  # Between two reads of what has changed, unless the deployment sets others.
+  productsEvery: PT5M
+  pricesEvery: PT5M
+  stockEvery: PT1M
+  # Everything is read once a day at this time in UTC, and after an outage this long.
+  everythingAt: "01:00Z"
+  everythingAfterOutage: PT15M
+  # How long a flow waits after a page that failed.
+  retryAfterFailure: PT30S
 paths:
   /v1/capabilities:
     get:

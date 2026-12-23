@@ -26,12 +26,9 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
     }
 
     [Fact]
-    public void This_host_binds_no_body_for_the_rule_above_to_look_at_yet()
+    public void The_rule_above_is_looking_at_this_hosts_bodies()
     {
-        Names(RequestExampleRule.Bodied(Endpoints)).ShouldBeEmpty(
-            "This host binds no request body yet, so the rule above is vacuous. The day it binds " +
-            "one, this test fails — replace it with the ShouldBe form naming that endpoint, " +
-            "which is what keeps a vacuous gate from quietly becoming a permanent one.");
+        Names(RequestExampleRule.Bodied(Endpoints)).ShouldBe(["RequestFullExchange"]);
     }
 
     [Fact]
@@ -58,6 +55,7 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
             request =>
             {
                 request.Headers.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
+                request.Headers.Add(TestAuthHandler.PermissionsHeader, ExchangePermissions.Admin);
             },
             TimeSpan.FromSeconds(5),
             TestContext.Current.CancellationToken);
