@@ -304,13 +304,16 @@ name for that container ([§14.1](14-local-development.md)).
 **This file ships whole, ahead of the services it routes to** — which is the
 opposite of the rule [§14.1](14-local-development.md)'s Compose file follows —
 and the asymmetry is in what each costs. A Compose block naming an image that
-does not exist fails `up`; a route whose destination is not running 502s one
-path and costs nothing at startup, nothing in CI and nothing in any other
-route. What buys the difference is the pair of tests over the file: "every
-policy resolves" and "every strip matches" say nothing over a single route,
-and §11.4 names a vacuously passing policy test as its own defect. Delivering
-it a route at a time would also make each later PR re-decide the policies,
-which is precisely the mistake the dual-version trap below describes.
+does not exist fails `up`; a route whose destination is not running fails one
+path with a 502 and costs nothing at startup, nothing in CI and nothing in any
+other route. It is still a 502 once the health check has marked the
+destination: YARP's default policy forwards to an unhealthy one where a cluster
+has no other, and `StoppedDestinationTests` holds both moments. What buys the
+difference is the pair of tests over the file: "every policy resolves" and
+"every strip matches" say nothing over a single route, and §11.4 names a
+vacuously passing policy test as its own defect. Delivering it a route at a
+time would also make each later PR re-decide the policies, which is precisely
+the mistake the dual-version trap below describes.
 
 Note the shape of the policy name. `inventory:admin` is a **permission**, not a
 role, for the reason [§11.4](11-identity-authorization.md) gives — and the gateway is where role-shaped
@@ -363,9 +366,10 @@ loaded of the pair. It avoids both the herd behaviour of least-requests and the
 blindness of round-robin, at negligible cost.
 
 In Kubernetes, destinations are Service DNS names and the platform handles
-discovery. Active health checks still matter — they let YARP stop routing to a
-pod that is failing but not yet failing its readiness probe — and the argument
-is the same for every cluster, so every cluster carries the same check:
+discovery. Active health checks still matter — in a cluster with a second
+destination they let YARP stop routing to a pod that is failing but not yet
+failing its readiness probe — and the argument is the same for every cluster, so
+every cluster carries the same check:
 `Every_cluster_is_health_checked_against_readiness` in `Gateway.Api.Tests`
 holds a new one to it.
 
