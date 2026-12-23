@@ -1894,8 +1894,8 @@ that arrives as `OrderCancelled`.
 #### The fields both routes carry
 
 - **`asOf`**, the BFF's own clock at the last write to this order's row. One
-  value from one clock, which is what makes it well defined when four streams
-  feed the row; §10.7 states what it does and does not say, and the BFF has no
+  value from one clock, which is what makes it well defined when several
+  services feed the row; §10.7 states what it does and does not say, and the BFF has no
   write model to read a consistent status from the way §6.6's own remedy
   assumes. What a capture took is kept and returned by neither route, so it
   moves `asOf` only where it gives the payment its currency
