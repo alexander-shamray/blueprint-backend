@@ -88,10 +88,12 @@ public class AuthorizationPolicyTests(HostSmokeTests.UnreachableInfrastructureFa
         Endpoints.Count(e => names.Contains(Name(e))).ShouldBe(names.Length);
     }
 
-    [Fact]
-    public void The_import_asks_for_a_services_permission_and_not_an_operators()
+    [Theory]
+    [InlineData("ImportStock")]
+    [InlineData("GetImportLocations")]
+    public void An_importers_route_asks_for_a_services_permission_and_not_an_operators(string name)
     {
-        Endpoint import = Endpoints.Single(e => Name(e) == "ImportStock");
+        Endpoint import = Endpoints.Single(e => Name(e) == name);
 
         import.Metadata.GetMetadata<IAllowAnonymous>().ShouldBeNull();
         import.Metadata
