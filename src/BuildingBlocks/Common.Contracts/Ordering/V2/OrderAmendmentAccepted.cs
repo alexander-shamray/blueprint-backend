@@ -1,7 +1,8 @@
 namespace Common.Contracts.Ordering.V2;
 
 /// <summary>The customer accepted an <see cref="OrderAmendmentProposed"/> (ADR-335).</summary>
-/// <remarks>The <see cref="OrderAmended"/> published beside it carries the lines and the revision.</remarks>
+/// <remarks>The <see cref="OrderAmended"/> that carries the lines and the revision is published beside it, or once
+/// its supplement is authorised where it has one (ADR-372).</remarks>
 public sealed record OrderAmendmentAccepted : IIntegrationEvent
 {
     public required Guid MessageId { get; init; }
@@ -18,4 +19,11 @@ public sealed record OrderAmendmentAccepted : IIntegrationEvent
     public required decimal TotalAmount { get; init; }
 
     public required string Currency { get; init; }
+
+    /// <summary>What the total is above the amount held, to be paid before the amendment is applied; absent where the
+    /// amount held covers it (ADR-372).</summary>
+    public decimal? SupplementAmount { get; init; }
+
+    /// <summary>The number of that payment within its order, one or more; absent with the amount.</summary>
+    public int? SupplementSequence { get; init; }
 }

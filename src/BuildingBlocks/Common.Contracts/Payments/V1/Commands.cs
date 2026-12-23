@@ -3,6 +3,11 @@ namespace Common.Contracts.Payments.V1;
 /// <summary>No subject: whose instrument is charged is Payments' to derive from its own record (ADR-028).</summary>
 public sealed record AuthorisePayment(Guid OrderId, decimal Amount, string Currency);
 
+/// <summary>Has the supplement of an accepted amendment paid, beside the order's first payment (ADR-372).</summary>
+/// <remarks><see cref="Sequence"/> is one or more, as <c>OrderAmendmentAccepted</c> gave it. No subject, as above
+/// (ADR-028).</remarks>
+public sealed record AuthoriseSupplementaryPayment(Guid OrderId, int Sequence, decimal Amount, string Currency);
+
 /// <summary>Takes an authorised payment's money where the final amount is not the order's total (ADR-257).</summary>
 /// <remarks>At most what was authorised; a lower amount releases the rest. No subject, as above (ADR-028).</remarks>
 public sealed record CapturePayment(Guid OrderId, decimal Amount, string Currency);
@@ -17,6 +22,9 @@ public sealed record RefundPayment(Guid OrderId, Guid RefundId, decimal Amount, 
     /// <summary>The order's lines the money is for, where the sender knows them; absent, it is by amount (ADR-361).
     /// </summary>
     public IReadOnlyList<RefundedLine>? Lines { get; init; }
+
+    /// <summary>Which of the order's payments returns it; absent for the first (ADR-372).</summary>
+    public int? Sequence { get; init; }
 }
 
 /// <summary>A line of the order by its id, and what of its quantity and its price goes back (ADR-361).</summary>

@@ -38,6 +38,46 @@ public sealed record PaymentDeclined : IIntegrationEvent
     public required string Reason { get; init; }
 }
 
+/// <summary>A supplement was authorised, so the amendment it pays for may be applied (ADR-372).</summary>
+/// <remarks>Apart from <see cref="PaymentAuthorised"/>, which its consumers read as a fact about the order.</remarks>
+public sealed record SupplementaryPaymentAuthorised : IIntegrationEvent
+{
+    public required Guid MessageId { get; init; }
+
+    public required Guid CorrelationId { get; init; }
+
+    public required DateTimeOffset OccurredAt { get; init; }
+
+    public required Guid OrderId { get; init; }
+
+    /// <summary>As <see cref="AuthoriseSupplementaryPayment.Sequence"/>, which it answers.</summary>
+    public required int Sequence { get; init; }
+
+    public required string Reference { get; init; }
+
+    public required decimal Amount { get; init; }
+
+    public required string Currency { get; init; }
+}
+
+/// <summary>A supplement will not be paid; the order's first payment stands (ADR-372).</summary>
+/// <remarks><see cref="Reason"/> is an open code for a human, as <see cref="PaymentDeclined.Reason"/> is.</remarks>
+public sealed record SupplementaryPaymentDeclined : IIntegrationEvent
+{
+    public required Guid MessageId { get; init; }
+
+    public required Guid CorrelationId { get; init; }
+
+    public required DateTimeOffset OccurredAt { get; init; }
+
+    public required Guid OrderId { get; init; }
+
+    /// <summary>As <see cref="AuthoriseSupplementaryPayment.Sequence"/>, which it answers.</summary>
+    public required int Sequence { get; init; }
+
+    public required string Reason { get; init; }
+}
+
 /// <summary>A payment waits on its customer, who reads what to do from Payments' own action read (ADR-248).</summary>
 /// <remarks>The kind and the expiry alone: the action's value lets its bearer pay (ADR-235).</remarks>
 public sealed record PaymentActionRequired : IIntegrationEvent
@@ -54,9 +94,13 @@ public sealed record PaymentActionRequired : IIntegrationEvent
     public required string Kind { get; init; }
 
     public required DateTimeOffset ExpiresAt { get; init; }
+
+    /// <summary>As <see cref="PaymentCaptured.Sequence"/>.</summary>
+    public int? Sequence { get; init; }
 }
 
-/// <summary>A provider reported a payment for an order whose cancellation had ended it (ADR-241).</summary>
+/// <summary>A provider reported a payment that its order's cancellation (ADR-241), or its proposal's end (ADR-372),
+/// had already ended.</summary>
 /// <remarks>ADR-241: Ordering consumes it and raises a review; no workflow is waiting on it.</remarks>
 public sealed record PaymentReportedAfterCancellation : IIntegrationEvent
 {
@@ -94,6 +138,9 @@ public sealed record PaymentCaptured : IIntegrationEvent
 
     /// <summary>The name this deployment gives the payment channel the money came by.</summary>
     public string? Channel { get; init; }
+
+    /// <summary>Which supplement of the order it is; absent for the order's first payment (ADR-372).</summary>
+    public int? Sequence { get; init; }
 }
 
 /// <summary>A capture was refused for good; Ordering consumes it and raises a review (ADR-257).</summary>
@@ -112,6 +159,9 @@ public sealed record PaymentCaptureFailed : IIntegrationEvent
     public required Guid OrderId { get; init; }
 
     public required string Reason { get; init; }
+
+    /// <summary>As <see cref="PaymentCaptured.Sequence"/>.</summary>
+    public int? Sequence { get; init; }
 }
 
 /// <summary>A refund was refused for good; Ordering consumes it and raises a review (ADR-258).</summary>
@@ -129,6 +179,9 @@ public sealed record PaymentRefundFailed : IIntegrationEvent
     public required Guid RefundId { get; init; }
 
     public required string Reason { get; init; }
+
+    /// <summary>As <see cref="PaymentCaptured.Sequence"/>.</summary>
+    public int? Sequence { get; init; }
 }
 
 /// <summary>Published because Notifications consumes it, and §3.2 closes in both directions.</summary>
@@ -160,4 +213,7 @@ public sealed record PaymentRefunded : IIntegrationEvent
     /// <summary>The lines its sender said it is for, which Payments held to no order; absent, it is by amount
     /// (ADR-361).</summary>
     public IReadOnlyList<RefundedLine>? Lines { get; init; }
+
+    /// <summary>As <see cref="PaymentCaptured.Sequence"/>.</summary>
+    public int? Sequence { get; init; }
 }

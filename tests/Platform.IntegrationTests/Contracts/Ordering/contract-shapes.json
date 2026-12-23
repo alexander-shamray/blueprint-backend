@@ -101,6 +101,7 @@
     "PricesIncludeTax": "System.Boolean?",
     "Revision": "required System.Int32",
     "SubtotalAmount": "System.Decimal?",
+    "SupplementSequence": "System.Int32?",
     "TaxAmount": "System.Decimal?",
     "TotalAmount": "required System.Decimal"
   },
@@ -111,6 +112,8 @@
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
     "ProposalId": "required System.Guid",
+    "SupplementAmount": "System.Decimal?",
+    "SupplementSequence": "System.Int32?",
     "TotalAmount": "required System.Decimal"
   },
   "Common.Contracts.Ordering.V2.OrderAmendmentClosed": {
@@ -119,7 +122,8 @@
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
     "Outcome": "required System.String",
-    "ProposalId": "required System.Guid"
+    "ProposalId": "required System.Guid",
+    "SupplementSequence": "System.Int32?"
   },
   "Common.Contracts.Ordering.V2.OrderAmendmentProposed": {
     "Charges": "System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.ProposedCharge>?",
