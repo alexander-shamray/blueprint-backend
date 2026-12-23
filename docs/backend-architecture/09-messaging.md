@@ -3605,8 +3605,8 @@ assert in a configuration-validation test at startup.
    caller — the provider's fits the saga's payment wait (§9.6), and the
    carrier's, the relay's, the SMS provider's, the push providers' and the
    fiscal channel's a worker's leased row, and the ERP connector's a
-   worker's page or a location's leased turn to send. So the hierarchy's "< service
-   operation" does not bind them:
+   worker's page or a location's leased turn to send. So the hierarchy's
+   "< service operation" does not bind them:
    `ServiceOptions.OperationTimeout` is a request's deadline, and a hop no
    request waits on answers to its own caller's budget instead.
    `ExternalPricingHop` is the third party a request does wait on, but for the
