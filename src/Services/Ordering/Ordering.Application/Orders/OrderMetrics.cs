@@ -13,11 +13,35 @@ public sealed class OrderMetrics
     /// <summary>The product names a tax category the deployment's table has no rate for (ADR-340).</summary>
     public const string Unrated = "unrated";
 
+    /// <summary>An amendment the order took, one its customer accepted included.</summary>
+    public const string Applied = "applied";
+
+    /// <summary>An amendment put to the customer (ADR-335).</summary>
+    public const string Proposed = "proposed";
+
+    /// <summary>Around one, where most amendments of a weighed order fall.</summary>
+    private static readonly InstrumentAdvice<double> RatioBuckets = new()
+    {
+        HistogramBucketBoundaries = [0.25, 0.5, 0.75, 0.9, 0.95, 0.99, 1, 1.01, 1.05, 1.1, 1.25, 1.5, 2]
+    };
+
+    /// <summary>Up to the hour, past any time an adopter would give a customer to answer in.</summary>
+    private static readonly InstrumentAdvice<double> ConsentBuckets = new()
+    {
+        HistogramBucketBoundaries = [5, 10, 20, 30, 60, 120, 180, 240, 300, 600, 1200, 1800, 3600]
+    };
+
     private readonly Counter<long> _placed;
     private readonly Counter<long> _cancelled;
     private readonly Histogram<double> _value;
     private readonly Histogram<double> _fulfilmentSeconds;
     private readonly Counter<long> _linesTaxedByDefault;
+    private readonly Counter<long> _amendments;
+    private readonly Histogram<double> _amendedRatio;
+    private readonly Counter<long> _proposals;
+    private readonly Histogram<double> _consentSeconds;
+    private readonly Counter<long> _supplements;
+    private readonly Counter<long> _claimsLapsed;
 
     public OrderMetrics(IMeterFactory factory)
     {
@@ -39,6 +63,34 @@ public sealed class OrderMetrics
             "orders.lines.taxed_by_default",
             unit: "{line}",
             description: "Lines placed at the default tax category, by why their product's own was not used.");
+        _amendments = meter.CreateCounter<long>(
+            "orders.amendments",
+            unit: "{amendment}",
+            description: "Amendments applied, or put to the customer.");
+        _amendedRatio = meter.CreateHistogram<double>(
+            "orders.amended.ratio",
+            unit: "1",
+            description: "An amended order's total over the total it was placed at.",
+            tags: null,
+            advice: RatioBuckets);
+        _proposals = meter.CreateCounter<long>(
+            "orders.proposals",
+            unit: "{proposal}",
+            description: "Proposals that ended, by how.");
+        _consentSeconds = meter.CreateHistogram<double>(
+            "orders.proposals.consent.duration",
+            unit: "s",
+            description: "Proposed to accepted by the customer.",
+            tags: null,
+            advice: ConsentBuckets);
+        _supplements = meter.CreateCounter<long>(
+            "orders.supplements",
+            unit: "{payment}",
+            description: "Supplementary payments that ended, by how their proposal did.");
+        _claimsLapsed = meter.CreateCounter<long>(
+            "orders.packing.claims_lapsed",
+            unit: "{claim}",
+            description: "Packing claims found lapsed as the order was taken again.");
     }
 
     public void Placed(Money total)
@@ -57,4 +109,29 @@ public sealed class OrderMetrics
     /// <param name="reason"><see cref="Uncategorised"/> or <see cref="Unrated"/>, never a category (§13.3).</param>
     public void LinesTaxedByDefault(int lines, string reason) =>
         _linesTaxedByDefault.Add(lines, new KeyValuePair<string, object?>("reason", reason));
+
+    /// <param name="outcome"><see cref="Applied"/> or <see cref="Proposed"/>.</param>
+    public void Amended(string outcome) =>
+        _amendments.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    /// <summary>No ratio of an order placed at nothing.</summary>
+    public void AmendedTotal(Money amended, Money ordered)
+    {
+        if (ordered.Amount > 0)
+            _amendedRatio.Record((double)(amended.Amount / ordered.Amount));
+    }
+
+    public void Consented(TimeSpan proposedToAccepted) =>
+        _consentSeconds.Record(proposedToAccepted.TotalSeconds);
+
+    /// <param name="outcome">A final <see cref="ProposalStates"/> code.</param>
+    /// <param name="supplemented">Whether it had asked for a payment, which ended the same way (ADR-374).</param>
+    public void ProposalEnded(string outcome, bool supplemented)
+    {
+        _proposals.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+        if (supplemented)
+            _supplements.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+    }
+
+    public void ClaimLapsed() => _claimsLapsed.Add(1);
 }
