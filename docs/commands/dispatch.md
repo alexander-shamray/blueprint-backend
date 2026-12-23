@@ -345,6 +345,55 @@ million read from cache and 14 thousand written. That is paid once for each
 yielded part, against the hour or more a part takes with a ready group behind
 it.
 
+## When a held group yields
+
+An executor that needs a path another group holds used to wait for it. On
+2026-12-23 a backend group with its code finished looped on `held` once a minute
+for up to 115 minutes, kept its seat for all of it, and read as a hung executor
+(blueprint-harness#1292).
+
+**So it ends its session.** It commits what needs no held path on its branch and
+writes `handed-back` with a `waits for <holder>: <path>, …` line in `decisions`,
+a line and not an outcome of its own for the reason a part is one: a dispatcher
+from before this rule reads a plain hand-back. `result` prints `yielded`, a
+status that holds no seat, so the `wake` that follows its exit gives the seat to
+other work. The line is taken only from a group whose worktree is on its
+recorded branch and that nobody stopped; any other stays a hand-back. So does a
+session that left the owner a script, and one launched on an approved pull
+request, whose one yes was for that launch (*An approved pull request*). Each
+path has to read as a path, since the next session's prompt carries it.
+
+**Its row goes back ready, with nothing asked of anyone.** `tasks back` adds
+`; needs <paths>` to the *Task* cell of the group's first row, which claims them
+in *Remaining* and again in *In progress*, where another executor's `held` reads
+them before the group has touched one. The holder is not in the row: a group a
+row names keeps the two apart for as long as it runs, and the claim may clear
+sooner, on its next part. It is in `state.json`, as `waits`.
+
+**The next `wake` that finds the claim clear launches it first**, on the same
+branch and worktree, printing `yielded <g>: goes on in <worktree> on <branch>`.
+Until then it claims, beside its texts, the paths it waits for and what its
+branch has changed, and keeps what overlaps it from launching round it, as a
+rest that is due does (*When a session goes on to another part*): it is behind
+this run's groups alone, so it holds nothing open past them. It keeps no *In
+progress* row, so `held` never names it and two groups cannot wait on each
+other. `launch` reads the yield from the runs' `state.json` itself and refuses
+another worktree, since a fresh fork would leave the work behind. The prompt
+says what was waited for and has the session rebase first, onto the commits it
+waited for. The last launch of the issues is what counts, so any launch spends
+the yield, a later night takes one up as the same night does, and a worktree
+somebody removed leaves a group that launches as a new one. One whose group was
+cut otherwise prints `yield held <worktree>: <why>`.
+
+**Three in a row are the most.** A fourth is a hand-back: a claim that never
+clears for it, or a line naming a holder that holds nothing, would otherwise go
+round all night. The number is a choice and not a measurement.
+
+What a yield costs is a new session's reading, which the section above measures.
+A `/deps` night sends a repair that yields back the same way and leaves it to
+the next `/dispatch` (`docs/commands/deps.md`, *One cause, one
+repair*).
+
 ## A group merged in two pull requests
 
 A task cell may ask for a follow-up pull request once the first is green, and
@@ -433,8 +482,9 @@ the repository opened under a title that helper admits, which they read from
 `gh-issue-owned.sh` (`docs/harness-boundaries.md`, *Headless dispatched
 sessions*). A ready group is free when no
 running group may touch a path it may touch; the spec leaves the extraction
-to the builder as long as it errs towards exclusive, and it does: a claim
-with no paths at all overlaps everything and runs alone, and a conflicts
+to the builder as long as it errs towards exclusive, and it does: a group
+whose texts name no path at all overlaps everything and runs alone (one that
+names shared documents alone does not, *Shared documents*), and a conflicts
 cell naming a group or an issue keeps the two apart whatever their paths.
 That holds in both directions after a move: the *In progress* row has no
 conflicts cell, so `wake` reads a running group's claim from the rows the
@@ -507,21 +557,51 @@ the tie-break (blueprint-harness#1078). The waves are set by hand per
 repository and a night's pool once followed how many rows were ready, so on
 2026-12-10 a run held eight pairs and used two while 43 open issues in three
 other repositories waited on one backend chain. Then the earliest wave goes
-first and table order breaks a tie, but for the rest of an issue landed in
+first, within it the group that overlaps the fewest others free to launch, so
+that a long one holds as few as it can (blueprint-harness#1290), and table
+order breaks a tie, but for the rest of an issue landed in
 parts and what it overlaps, which go by how long each has waited (*When a
 session goes on to another part*); a later wave's group runs beside an
 earlier one when it is ready and free, since the wave is an order and the
 dependency is the rule (spec §6.1). A part-landed issue keeps its weight for
 its next part, since the rows behind it still name it. A dry run's list of what
 would launch first leaves the weight out, since `board` prints none; `wake`'s
-is the one that launches. A group the
-owner's script resumed (*Resume*), or whose pull request the owner approved
-(*An approved pull request*), goes before every other, whatever its
-wave: its work is all but done, and its worktree holds that work, with the
-script's uncommitted edit where it made one there, which only its own
-executor can carry to a merge. After it, and before the heaviest, goes a
-group holding a cause that has turned `main` red again (*A recurring cause*),
-and then a rest passed over twice.
+is the one that launches. A group the owner's script resumed (*Resume*), or
+whose pull request the owner
+approved (*An approved pull request*), or that yielded its seat (*When a held
+group yields*), goes before every other, whatever its wave: its work is all but
+done, and its worktree holds that work, with the script's uncommitted edit
+where it made one there, which only its own executor can carry to a merge.
+After it, and before the heaviest, goes a group holding a cause that has turned
+`main` red again (*A recurring cause*), and then a rest passed over twice.
+
+## Shared documents
+
+An index that nearly every change adds a row to is no claim. On 2026-12-23 one
+backend group claimed five such documents, an ADR index among them, for as long
+as it built a service: a group with its code finished waited over an hour for
+them, and four ready ones were held beside it (blueprint-harness#1292). Git
+merges most such additions, or leaves a conflict of a few lines.
+
+So a target names them in `.harness/config.json` under `shared_documents`, each
+a file's whole path, and `dispatch_board.py` leaves them out of every claim it
+makes: a group's, a running executor's branch and Touch set, and an *In
+progress* row's. `held` answers `free` for one. A partial path in an issue, as a
+bare file name, is one only where every file of the checkout it may mean is, so
+a bare `README.md` still claims where another `README.md` exists. A group that
+names nothing else is known to hold no path, since its executor asks `held`
+before any other; another session asks nothing, so its row then holds in doubt.
+A group or an issue a conflicts cell names is kept apart as before.
+
+What keeps two such groups from colliding is `/ship`'s order: each adds its rows
+last, on a `main` it has just rebased onto, so the window in which two branches
+hold different additions is the review and the checks rather than the whole run,
+and the second to land rebases and keeps both sides. A number, an ADR's, is
+taken there too. It is read once more before the merge, since two rows git
+merges without a conflict can still carry one number: in what `main` has that
+the branch lacks, and, since a clean rebase leaves nothing there, in the
+document itself. Two groups that rewrite the same section meet as a conflict at
+that rebase, and the recheck and the gates read what resolved it.
 
 ## The berserk token
 

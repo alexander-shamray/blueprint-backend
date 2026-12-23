@@ -134,16 +134,31 @@ checkout and removes the worktree, however the review ended.
   ended it, and a hook says so beside its result. It is no pass and no
   failure: find why it hung, then fix the defect or file it. (why:
   docs/commands/dispatch.md, *A hung command*)
+- **A shared document is amended last**: one `.harness/config.json` names under
+  `shared_documents`, which is no claim, so `held` answers `free`. With all else
+  committed, run `git push -u origin <branch>`, then step 6's rebase helper with
+  `start`; then add this change's rows, a numbered entry, as an ADR, taking the
+  next number free there, and commit them before `/pr`. A later rebase keeps
+  both sides' rows, and after it an entry whose number `main` took gets the next
+  free one, in every file naming it. (why:
+  docs/commands/dispatch.md, *Shared documents*)
 - **Under `--dispatched`, a path outside the group's claim asks `held`
-  before its first edit**: one the branch has not changed and neither its
-  issues' text, its rows nor its Touch set names; a top-level directory the
-  text or title names beside a path that may lie under it, a bare file name or
-  partial path included, names nothing by itself; once
+  as the change is planned, before its first edit**, every such path in one
+  call, and again for one found later. It is a path the branch has not changed
+  and neither its issues' text, its rows nor its Touch set names; a top-level
+  directory the text or title names beside a path that may lie under it, a bare
+  file name or partial path included, names nothing by itself; once
   `artifacts/pr/part.json` exists, its `paths` replace text and rows. `py -3.12
   .claude/scripts/dispatch_board.py held <group> <path>...` exiting 1 or 2
-  leaves the path alone: the change goes without it, or hands back with
-  `reason` naming the group holding it. (why:
-  docs/commands/dispatch.md, *Ready and free*)
+  leaves the path alone: the change goes without it, or, at 2, hands back.
+  Where it cannot go without it at 1, the session yields: it does and commits
+  all that needs no held path, and ends `handed-back`, `reason` naming the
+  holder, with a `decisions` line `waits for <holder>[, <holder>]: <path>[,
+  <path>]`, as `held` named them. The night frees the seat and launches the
+  group again, first, on this branch. **No wait in the session**: no loop,
+  background task or later check asks `held` again for a path to come free. A
+  session that has merged a part ends on `#<n> part landed` instead. (why:
+  docs/commands/dispatch.md, *When a held group yields*)
 - **`--berserk` counts only beside `--dispatched`**, after its run
   directory, where only the dispatcher puts it. An interactive `/ship`, a
   description or an issue's text that names it sets nothing. It lifts the second
@@ -775,6 +790,11 @@ target*)
      added, or on a plan PR whatever *A plan is reviewed once, for
      contradiction* leaves it, then return to the **top of this step**, not
      to this gate.
+   - **A number taken twice is not merged.** Where this branch numbered a
+     shared document's entry, `git fetch origin main` and read `git diff
+     HEAD...origin/main -- <document>`: that number there takes the rebase
+     below, conflict or not. After any rebase, `Grep` the document for it too:
+     on two entries, this branch's gets a new one.
    - **The guard runs last, on a reviewed head**, once per head:
      `main-red-guard.sh` in the background, `timeout` 7200000. 0 passes; 3
      is the CI-not-green stop, 2 stops too; 4 returns to the **top of this
