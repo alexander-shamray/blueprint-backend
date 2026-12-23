@@ -44,6 +44,11 @@ reaches the platform no sooner than the next poll. The two document routes are
 in version 1 and nothing sends one yet; they join `x-caller` with the service's
 export, and a connector may leave the capability `false` until then.
 
+**Amended by
+[ADR-370](ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)**:
+Exchange sends the documents and their statuses, at the figures `x-caller` now
+holds.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

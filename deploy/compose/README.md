@@ -474,9 +474,10 @@ postal codes that script an answer:
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.external-pricing.yml up -d --wait
 ```
 
-To have Exchange read products, prices and stock from a simulated ERP, add the
-override that names it and starts it (§14.1, ADR-368); never to a deployed
-release. `up` without it stops the exchange and keeps what it imported.
+To have Exchange read products, prices and stock from a simulated ERP and send
+it the sales, add the override that names it and starts it (§14.1, ADR-368,
+ADR-370); never to a deployed release. `up` without it stops the exchange and
+keeps what it imported; what is packed meanwhile is never sent.
 [`erp-simulator/README.md`](erp-simulator/README.md) has what the ERP holds and
 how a location is handed over to it:
 
@@ -725,7 +726,7 @@ export Jurisdiction__ReceiptRetention='1021.00:00:00'
 dotnet run --project src/Services/Receipts/Receipts.Api
 ```
 
-Exchange needs nothing beyond the lines every host does, and reads no ERP
+Exchange needs nothing beyond the lines every host does, and calls no ERP
 until `Exchange__Mode` names one:
 
 ```bash

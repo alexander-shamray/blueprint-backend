@@ -53,6 +53,8 @@ graph LR
     PAY -->|PaymentCaptured<br/>PaymentRefunded| REC
     REC -->|ReceiptFailed| ORD
     REC -->|ReceiptIssued| NOT
+    ORD -->|OrderPacked<br/>OrderCancelled| EXC
+    SHP -->|ShipmentDelivered| EXC
 ```
 
 **Each context's type and why it is separate (§3.1).**
@@ -79,8 +81,8 @@ graph LR
   gRPC, and a Notifications worker reads a mailbox from Keycloak's admin API,
   each off every request path
   ([ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)).
-- Exchange has a node and no edge for the same reason. It sends and consumes no
-  message: it calls Catalog's and Inventory's imports over HTTP, from a worker
+- Exchange has no edge to Catalog or Inventory for the same reason: it calls
+  their imports over HTTP, from a worker
   ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
 
 **The container view (§2.2).** A node per service; the chapter draws the
@@ -147,7 +149,7 @@ graph TB
     PAY -->|HTTPS, authorise and void| PSP
     SHP -->|HTTPS, book and cancel| CAR
     REC -->|HTTPS, issue a receipt| FIS
-    EXC -->|HTTPS, products, prices and stock| ERP
+    EXC -->|HTTPS, products, prices, stock and sales| ERP
     EXC -->|HTTP, the imports| CAT
     EXC -->|HTTP, the imports| INV
     EXC -.->|client credentials| IDP
@@ -191,6 +193,7 @@ graph TB
     NOT <--> MQ
     PRV <--> MQ
     REC <--> MQ
+    MQ --> EXC
     MQ --> BFF
 
     CAT --> OTEL
@@ -218,11 +221,11 @@ is the lease its workers take in SQL, and Notifications' and Receipts' is §9.5'
 inbox and the unique key on their records, to which Receipts adds a lease and
 the fiscal channel's key for each receipt it asks for
 ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
-Exchange's one write asks for a read of everything, which a repeat asks for
-again and every import takes as it stood, and its worker holds a lease in SQL
-([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
-Its host is a client of the broker under an account of its own, which carries
-nothing, and so has no edge.
+Exchange's three writes converge: one asks for a read of everything, which every
+import takes as it stood, and two act on a refused document, which a repeat
+finds dealt with. Its workers hold their leases in SQL
+([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md),
+[ADR-370](adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)).
 
 Privacy is the fourth that reaches Redis, and only the coordination
 instance: its reissue endpoint is an HTTP write command, so §8.5's key
@@ -256,7 +259,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmendmentProposed`, `OrderPacked`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `RegularPurchasesRunningOut`, `ReceiptIssued`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
 | **Receipts** | Its copy of an order as packed and paid, and Receipt, one row for each that is due ([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)) | `ReceiptIssued`, `ReceiptFailed` | `OrderPacked`, `OrderCancelled`, `PaymentCaptured`, `PaymentRefunded`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
-| **Exchange** | ImportFlow, how far each flow has been read; the refusals that stand; which product each external identifier names ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) | — | — | — |
+| **Exchange** | ImportFlow, how far each flow has been read; the refusals that stand; which product each external identifier names ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)); SaleOrder, an order as packed with a document for each location the ERP counts ([ADR-370](adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)) | — | `OrderPacked`, `OrderCancelled`, `ShipmentDelivered` | — |
 | **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ReceiptIssued`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
 ## E.2 §4: the solution tree and the scaffold
@@ -1252,6 +1255,7 @@ Each queue name is held once, as a constant, in the owning service's
 | Catalog | | `catalog-inventory-events` |
 | Privacy | `privacy-completions` | |
 | Receipts | | `receipts-events`, `receipts-privacy` |
+| Exchange | | `exchange-events` |
 
 The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
@@ -1396,8 +1400,8 @@ one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 | Payment provider, one hop per channel ([ADR-234](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)) | Payments' consumers | the channel's provider, over [the neutral protocol](../protocols/README.md) | `Payments.Infrastructure/Provider/ProviderHop.cs`; a channel collected on delivery has no hop (ADR-271) |
 | Carrier ([ADR-275](adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)) | Shipping's worker | the carrier, over [the neutral protocol](../protocols/README.md) | `Shipping.Infrastructure/Carrier/CarrierHop.cs` |
 | Fiscal channel ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)) | Receipts' worker, in its API host | the channel, over [the neutral protocol](../protocols/README.md) | `Receipts.Infrastructure/Fiscal/FiscalHop.cs` |
-| ERP connector, where a deployment names one ([ADR-367](adr/ADR-367-an-erps-connector-serves-a-neutral-exchange-protocol-and-the-platform-polls-it-2499.md)) | Exchange's worker, in its API host | the connector, over [the neutral protocol](../protocols/README.md) | `Exchange.Infrastructure/Erp/ErpHop.cs` |
-| The catalogue and stock imports, where a deployment names a connector ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) | Exchange's worker, in its API host | Catalog and Inventory, over HTTP and not gRPC | `Exchange.Infrastructure/Neighbours/NeighbourHop.cs` |
+| ERP connector, where a deployment names one ([ADR-367](adr/ADR-367-an-erps-connector-serves-a-neutral-exchange-protocol-and-the-platform-polls-it-2499.md)) | Exchange's two workers, in its API host | the connector, over [the neutral protocol](../protocols/README.md) | `Exchange.Infrastructure/Erp/ErpHop.cs` |
+| The catalogue and stock imports, where a deployment names a connector ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) | Exchange's import worker, in its API host, and its export worker for which locations an ERP counts ([ADR-370](adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)) | Catalog and Inventory, over HTTP and not gRPC, and Inventory alone for the second | `Exchange.Infrastructure/Neighbours/NeighbourHop.cs` |
 | Pricing service, where a deployment names one ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)) | Ordering, on the request of a quote, an order or a cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)), and its worker that ends a reservation ([ADR-352](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)) | the pricing service, over [the neutral protocol](../protocols/README.md) | `Ordering.Infrastructure/Pricing/ExternalPricingHop.cs` |
 | Mail relay | Notifications' worker | the relay | `Notifications.Infrastructure/Mail/MailHop.cs` |
 | SMS provider ([ADR-270](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)) | Notifications' worker | the provider, over [the neutral protocol](../protocols/README.md), and a second to fall back to on the same figures ([ADR-296](adr/ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)) | `Notifications.Infrastructure/Sms/SmsHop.cs` |

@@ -90,7 +90,10 @@ Ordering's
 contract: the saga cannot read it, and it is left at the empty GUID, which
 names nobody
 ([ADR-028](backend-architecture/adr/ADR-028-a-money-movement-command-carries-no-subject.md)).
-Its `PricingReservations` keeps an order's id, a state and times, and no
+Exchange's `SaleOrders` and `SaleDocuments` keep an order's id, its goods, its
+amounts and times, and never whose it is
+([ADR-370](backend-architecture/adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)).
+Ordering's `PricingReservations` keeps an order's id, a state and times, and no
 customer's id
 ([ADR-352](backend-architecture/adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 

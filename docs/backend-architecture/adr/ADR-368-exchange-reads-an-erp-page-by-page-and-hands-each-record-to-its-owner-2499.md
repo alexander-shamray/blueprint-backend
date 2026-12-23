@@ -100,6 +100,12 @@ flow, stock among them, since all of them share the lease.
 This amends ADR-052's count of the hosts that hold a grant, and the consequences
 of ADR-332 and ADR-362 that nothing calls their routes.
 
+**Amended by
+[ADR-370](ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)**:
+Exchange consumes three events, sends each packed sale and names the settled
+orders, so `Http` is for production too. Its host has a second worker, and a
+person has two more acts.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
