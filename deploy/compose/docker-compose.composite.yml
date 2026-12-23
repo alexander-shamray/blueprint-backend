@@ -58,6 +58,10 @@ services:
       sql: { condition: service_healthy }
   receipt-simulator:
     extends: { file: services/receipts.yml, service: receipt-simulator }
+  exchange-migrator:
+    extends: { file: services/exchange.yml, service: exchange-migrator }
+    depends_on:
+      sql: { condition: service_healthy }
 
   # Every host HostTable names, each on the port composite.json gives it. A key
   # under no host's name serves them all; one two hosts value differently is
@@ -211,6 +215,11 @@ services:
       Hosts__receipts-api__Fiscal__SellerTaxId: "000000000"
       Hosts__receipts-api__Fiscal__PaymentMeans__default: "card"
       Hosts__receipts-api__Jurisdiction__ReceiptRetention: "1021.00:00:00"
+      # Exchange, as services/exchange.yml gives it (ADR-036).
+      Hosts__exchange-api__ConnectionStrings__Exchange: "${EXCHANGE_CONNECTION:-Server=sql;Database=Exchange;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
+      Hosts__exchange-api__ConnectionStrings__RabbitMq: "amqp://exchange-svc:local-dev-exchange@rabbitmq:5672"
+      Hosts__exchange-api__ConnectionStrings__RedisCache: "redis-cache:6379,user=exchange-svc,password=local-dev-exchange"
+      Hosts__exchange-api__ConnectionStrings__RedisCoordination: "redis-coordination:6379,user=exchange-svc,password=local-dev-exchange"
       # The gateway, which is the edge here as it is in the default form (§10.1).
       Hosts__gateway__Ingress__Enabled: "false"
       Hosts__gateway__Cors__Enabled: "true"
@@ -227,6 +236,7 @@ services:
       - "127.0.0.1:5105:5105"
       - "127.0.0.1:5200:5200"
       - "127.0.0.1:5110:5110"
+      - "127.0.0.1:5114:5114"
     # §13.5's readiness for the process: healthy only when every host's own
     # probe passes. The hosts start one after another, each ready before the
     # next, so the start period is every host's and not one's.
@@ -258,3 +268,4 @@ services:
       inventory-migrator: { condition: service_completed_successfully }
       receipts-migrator: { condition: service_completed_successfully }
       receipt-simulator: { condition: service_started }
+      exchange-migrator: { condition: service_completed_successfully }
