@@ -96,7 +96,8 @@ what an amendment takes off is measured against every payment of the order
 together, and is refunded from the newest payment back, each part in a unit of
 its own. A payment captured by a despatch takes its share of the total and not
 the whole of it. An amendment at the revision the record has reached is run
-again, to finish the refunds a fault left; one it has passed changes nothing.
+again, to finish the refunds a fault left; one it has passed leaves the total
+alone, and still makes the supplement it names part of the order.
 
 ---
 
