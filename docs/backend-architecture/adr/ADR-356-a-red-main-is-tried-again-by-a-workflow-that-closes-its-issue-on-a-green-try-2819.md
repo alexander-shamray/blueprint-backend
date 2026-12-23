@@ -40,6 +40,12 @@ that brings the workflow lands, nothing tries again and no workflow closes the
 issue. Both files are changed in the harness and not here, so a bound moved
 there is a record owed here.
 
+**Note, 2026-12-23.** A green try does not close every issue. While a red run
+that no push started stands, whether the issue records one or it is the
+workflow's newest completed scheduled or dispatched run, `retry.sh` comments
+`Left open:` and leaves the close to the owner: the try cleared the push run
+alone.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
