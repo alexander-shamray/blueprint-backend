@@ -149,9 +149,9 @@ Keycloak supports two active secrets during a rotation; use that rather than a
 flip.
 
 1. Add the new secret in Keycloak, keeping the old one valid.
-2. Update the vault entry — `web-bff-identity` for the BFF,
-   `shipping-identity` for Shipping's worker, `notifications-identity` for
-   Notifications' worker. Each chart names its own under
+2. Update the vault entry — `web-bff-identity` for the BFF, `shipping-identity`
+   for Shipping's worker, `notifications-identity` for Notifications' worker,
+   `exchange-identity` for Exchange. Each chart names its own under
    `identity.clientSecretRef`, and they are never one Secret; the BFF's
    assistant release is the same host and names `web-bff-identity` too, so
    restart both of the BFF's releases (ADR-153).
@@ -159,13 +159,14 @@ flip.
    whose secret this is — configuration is read at startup, so a reconciled
    Secret does not reach a running process.
 4. Confirm the host is authenticating. For the BFF that is pricing calls to
-   Catalog succeeding; for Shipping's worker it is shipments leaving
-   `Pending`, and `shipping.address.refused` staying flat — ADR-052 counts a
-   refused credential separately from an outage for exactly this moment; for
+   Catalog succeeding; for Shipping's worker it is shipments leaving `Pending`,
+   and `shipping.address.refused` staying flat — ADR-052 counts a refused
+   credential separately from an outage for exactly this moment; for
    Notifications' worker it is notifications leaving `Pending`, and
-   `notifications.contact.refused` staying flat, the same separate count for
-   the same moment. A flat count is also what a worker that has read nothing
-   since its restart shows, so the rows leaving are the positive signal.
+   `notifications.contact.refused` staying flat, the same separate count for the
+   same moment; for Exchange it is each flow's `lastReadAt` moving in
+   `GET /v1/exchange/status`. A flat count is also what a worker that has read
+   nothing since its restart shows, so the rows leaving are the positive signal.
 5. Retire the old secret in Keycloak.
 
 **Step 3 is the one that gets skipped**, and skipping it produces a rotation
@@ -247,21 +248,21 @@ that claims an idempotency key (§8.5).
 
 `Payments__Channels__default__ApiKey`, `Carrier__ApiKey`, `Fiscal__ApiKey`,
 `Mail__Password`, `Sms__ApiKey`, `Sms__Fallback__ApiKey`, `Fcm__PrivateKey`,
-`Apns__PrivateKey`, `Ordering__Pricing__ApiKey` and `ANTHROPIC_API_KEY`, each in
-a Secret its own chart names: `paymentProvider.apiKeySecretRef` in Payments'
-(`payments-provider` by default), `carrier.apiKeySecretRef` in Shipping's
-(`shipping-carrier`), `fiscal.apiKeySecretRef` in Receipts' (`receipts-fiscal`),
-with one under each of its `fiscal.channels`,
-`pricing.service.apiKeySecretRef` in Ordering's (`ordering-pricing`),
-`mail.passwordSecretRef`, `sms.apiKeySecretRef`,
-`sms.fallback.apiKeySecretRef`, `fcm.privateKeySecretRef` and
-`apns.privateKeySecretRef` in Notifications' (`notifications-mail`,
-`notifications-sms`, `notifications-sms-fallback`, `notifications-fcm` and
-`notifications-apns`), and `assistant.apiKeySecretRef`
+`Apns__PrivateKey`, `Ordering__Pricing__ApiKey`, `Exchange__ApiKey` and
+`ANTHROPIC_API_KEY`, each in a Secret its own chart names:
+`paymentProvider.apiKeySecretRef` in Payments' (`payments-provider` by default),
+`carrier.apiKeySecretRef` in Shipping's (`shipping-carrier`),
+`fiscal.apiKeySecretRef` in Receipts' (`receipts-fiscal`), with one under each
+of its `fiscal.channels`, `pricing.service.apiKeySecretRef` in Ordering's
+(`ordering-pricing`), `erp.apiKeySecretRef` in Exchange's (`exchange-erp`),
+`mail.passwordSecretRef`, `sms.apiKeySecretRef`, `sms.fallback.apiKeySecretRef`,
+`fcm.privateKeySecretRef` and `apns.privateKeySecretRef` in Notifications'
+(`notifications-mail`, `notifications-sms`, `notifications-sms-fallback`,
+`notifications-fcm` and `notifications-apns`), and `assistant.apiKeySecretRef`
 in the BFF's assistant release (`web-bff-assistant-provider`), the one release
-that reads it (ADR-153). A third party issues each, so
-**whether two can be live at once is that party's answer, not this
-repository's**, and it decides the procedure:
+that reads it (ADR-153). A third party issues each, so **whether two can be live
+at once is that party's answer, not this repository's**, and it decides the
+procedure:
 
 - **Where the provider can issue a second key beside the first**, rotate as
   for a client secret: issue the new key, update the vault entry, wait for
@@ -273,7 +274,8 @@ repository's**, and it decides the procedure:
   revocation. Change it there, update the vault, then reconcile and restart at
   once. Every call between the change and the restart is refused, and a host
   that can wait does so as in an outage: Shipping's and Notifications'
-  workers back the row off, and Payments' channel opens its circuit, so its
+  workers back the row off, Exchange's read and its sales wait (ADR-368,
+  ADR-370), and Payments' channel opens its circuit, so its
   messages are redelivered up to `ProviderChannelRedelivery.RedeliveryLimit`
   times and then fault for a person to replay (ADR-247). Ordering has nothing
   to wait with: every quote and every order is refused with a 503 until the

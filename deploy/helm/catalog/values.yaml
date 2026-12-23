@@ -204,6 +204,7 @@ extraConfigMaps: []
 networkPolicy:
   ingressFrom:
     - { workload: gateway, port: http }
+    - { workload: exchange-api, port: http }   # an ERP's products and prices (ADR-368)
     - { workload: web-bff, port: grpc }
     - { workload: web-bff-assistant, port: grpc }   # get_product's pricing hop (ADR-153)
   egressTo: []

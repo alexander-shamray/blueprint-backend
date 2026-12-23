@@ -3555,9 +3555,15 @@ an autoscaler, and an operator may not switch it off: ADR-104 has no row for
 it, and the chart leaves it so because a receipt may be owed within a time only
 the jurisdiction knows.
 
-Exchange has no chart, so nothing deploys the images its pair publishes, and
-the gateway has no route to it, which its own chart would have to admit
+Exchange's chart, `deploy/helm/exchange/`, names no ERP as shipped, since the
+umbrella carries every chart and a deployment may have none. The host then
+starts without an address, a key or a grant, and the render gives it none; with
+`erp.baseUrl` set it gives all three, the seller beside them, and the egress
 ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
+It runs two replicas without an autoscaler, and its descriptor declares
+`consume` alone, as the routes are staff's and a rung would see no call of them.
+An operator may not switch it off: ADR-104 has no row for it, and the chart
+leaves it so because a stop ages every figure a location sells by.
 
 Notifications' second host has its own chart, `deploy/helm/notifications-api/`
 ([ADR-118](adr/ADR-118-notifications-gains-an-api-host-for-device-registration-and-preferences-and-the-push-adapters-stay-in-the-worker-474.md)):
@@ -3696,10 +3702,10 @@ and no chart gains them. The host refuses to start without a required one.
 | `Fiscal__SellerName`, `Fiscal__SellerTaxId` | Config | Helm `fiscal.sellerName`, `fiscal.sellerTaxId` → ConfigMap | ✓ — **Receipts only**; the seller every receipt names, and the host refuses to start without both |
 | `Fiscal__GiveUpAge` | Config | Helm `fiscal.giveUpAge` → ConfigMap, where it is stated | — **Receipts only**; how long after the first try a receipt no channel answers for is given up, defaulting in `FiscalOptions`, and the host refuses to start on one outside its bounds |
 | `Jurisdiction__ReceiptRetention` | Config | Helm `jurisdiction.receiptRetention` → ConfigMap | ✓ — **Receipts only**; ADR-053's statutory window for an order's record here and its receipts, and the host refuses to start without it |
-| `Exchange__Mode` | Config | Exchange has no chart | — **Exchange only**; `Off`, the default, or `Http` for a connector, and the host refuses to start on any other ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) |
-| `Exchange__BaseUrl`, `Exchange__Seller`, `Exchange__Catalog__BaseUrl`, `Exchange__Inventory__BaseUrl` | Config | Exchange has no chart | Where the mode above is `Http` — **Exchange only**; the connector's address, `https` outside Development, the seller it imports for, and the two owners' addresses |
-| `Exchange__ApiKey` | Secret | Exchange has no chart | Where the mode above is `Http` — **Exchange only**; sent to the connector as a bearer credential |
-| `Exchange__Import__ProductsInterval`, `__PricesInterval`, `__StockInterval`, `__FullAt`, `__FullAfterOutage` | Config | Exchange has no chart | — **Exchange only**; how often each flow is read, when each day everything is, and the outage after which it is, defaulting in `ImportOptions`, and the host refuses to start on an interval outside its bounds |
+| `Exchange__Mode` | Config | ConfigMap, `Http` where Helm `erp.baseUrl` is set and otherwise absent | — **Exchange only**; `Off`, the default, or `Http` for a connector, and the host refuses to start on any other ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) |
+| `Exchange__BaseUrl`, `Exchange__Seller`, `Exchange__Catalog__BaseUrl`, `Exchange__Inventory__BaseUrl` | Config | Helm `erp.baseUrl`, `erp.seller`, `erp.catalogBaseUrl`, `erp.inventoryBaseUrl` → ConfigMap | Where the mode above is `Http` — **Exchange only**; the connector's address, `https` outside Development, the seller it imports for, and the two owners' addresses |
+| `Exchange__ApiKey` | Secret | Helm `erp.apiKeySecretRef` → External Secrets | Where the mode above is `Http` — **Exchange only**; sent to the connector as a bearer credential |
+| `Exchange__Import__ProductsInterval`, `__PricesInterval`, `__StockInterval`, `__FullAt`, `__FullAfterOutage` | Config | No chart renders them | — **Exchange only**; how often each flow is read, when each day everything is, and the outage after which it is, defaulting in `ImportOptions`, and the host refuses to start on an interval outside its bounds |
 | `AddressSource__BaseUrl` | Config | Helm `addressSource.baseUrl` → ConfigMap | ✓ — **Shipping only**; the owner's address for [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s read, and the host refuses to start without it |
 | `Jurisdiction__AddressRetention` | Config | Helm `jurisdiction.addressRetention` → ConfigMap | ✓ — **Shipping only**; ADR-053's statutory window for a delivery address, and the host refuses to start without it |
 | `Jurisdiction__TrackingRetention` | Config | Helm `jurisdiction.trackingRetention` → ConfigMap | ✓ — **Shipping only**; ADR-053's statutory window for a shipment's tracking events, and the host refuses to start without it |

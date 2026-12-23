@@ -17,6 +17,7 @@ shipping/          │ A chart whose host registers a capability unconditionally
 notifications/     │ carries one template more: the guard on it.
 privacy/           │
 receipts/          │
+exchange/          │
 web-bff/           ┘
 notifications-api/ the same, with no migrate-job.yaml: the worker's chart
                    migrates the schema it reads, and is rolled first (ADR-118)
@@ -138,6 +139,7 @@ helm upgrade --install platform deploy/helm/platform \
     --set-string notifications-api.image.tag="$NOTIFICATIONS_SHA" \
     --set-string privacy.image.tag="$PRIVACY_SHA" \
     --set-string receipts.image.tag="$RECEIPTS_SHA" \
+    --set-string exchange.image.tag="$EXCHANGE_SHA" \
     --set-string gateway.image.tag="$GATEWAY_SHA" \
     --set-string web-bff.image.tag="$BFF_SHA" \
     --set-string web-bff-assistant.image.tag="$BFF_SHA"
@@ -156,6 +158,9 @@ there, since YAML reads bare digits as a number; the chart refuses one.
 A second fiscal channel is a name under `fiscal.channels`, with a `baseUrl` and
 an `apiKeySecretRef` of its own, and `fiscal.byPaymentChannel` says which
 payment channels' sales go to it (ADR-363).
+Exchange's ERP is the one address left out rather than required: with
+`erp.baseUrl` empty its host exchanges nothing, and with one the chart requires
+`erp.seller` too (ADR-368).
 Notifications' relay, sender and relay user, its push providers' ids once an app
 names their platform, Keycloak's admin base, and its language set, zone and
 windows are the same case: the relay and the push providers are processors the
@@ -289,6 +294,12 @@ receipts:
     sellerTaxId: "000000000"
   jurisdiction:
     receiptRetention: "1825.00:00:00"
+exchange:
+  erp:
+    # ADR-368's connector, for a deployment that has an ERP; its key is
+    # exchange-erp. The seller is the one its products are sold by.
+    baseUrl: https://erp.staging.example.com/
+    seller: 0199e0a0-0000-7000-8000-000000000001
 web-bff:
   push:
     # The same apps, which a registration must name (ADR-117).

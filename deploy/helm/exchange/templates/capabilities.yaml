@@ -1,0 +1,6 @@
+{{- /* Naming an ERP is what makes this host call its peers (ADR-368), under a grant it validates at start, so on this
+chart the grant is a fact about the code: switched off with its settings cleared, the library chart's coherence guard
+has nothing to refuse and the pod does not start (§15.4). */}}
+{{- if and (.Values.erp).baseUrl (not .Values.identity.clientCredentials) }}
+{{- fail "identity.clientCredentials is false on the exchange chart while erp.baseUrl names an ERP. The host then binds ServiceIdentityOptions with ValidateOnStart (ADR-368) and does not start without all three values (§15.4)." }}
+{{- end }}

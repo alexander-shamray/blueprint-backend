@@ -135,10 +135,12 @@ A deployment names its connector by `Exchange__Mode` as `Http`, with
 `Exchange__Seller`
 ([ADR-367](../backend-architecture/adr/ADR-367-an-erps-connector-serves-a-neutral-exchange-protocol-and-the-platform-polls-it-2499.md),
 [ADR-368](../backend-architecture/adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
-Exchange has no chart yet, so nothing here renders them. The address and the key
-are held to what the carrier's are above: `https` outside the Development
-environment, a path kept, no user name, query or fragment, no redirect followed,
-and the key sent as `Authorization: Bearer <key>`.
+Exchange's chart takes them as `erp.baseUrl`, `erp.apiKeySecretRef` and
+`erp.seller`, with the connector's peer in `networkPolicy.erp`, and renders the
+mode from the first. The address and the key are held to what the carrier's are
+above: `https` outside the Development environment, a path kept, no user name,
+query or fragment, no redirect followed, and the key sent as
+`Authorization: Bearer <key>`.
 
 **A connector that offers stock offers documents too.** One that answers
 `documents` as `false` is sent no sale: the sales of its locations wait, each

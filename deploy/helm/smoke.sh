@@ -46,6 +46,7 @@ sms=10.88.0.0/16
 smsFallback=10.87.0.0/16
 pricing=10.86.0.0/16
 fiscal=10.85.0.0/16
+erp=10.84.0.0/16
 "
 NETPOL_OVERLAY=''
 for pair in $NETPOL_PEERS; do
@@ -332,7 +333,12 @@ disowns() { ! owns "$1" "$2"; }
 
 # declares, less the one capability a chart holds without dialling: the BFF signs an upload locally and the
 # client does the PUT, so only the service that reads the store has an egress rule for it (ADR-106).
-dials() { [ "$2" = objectStore ] && [ "$1" != catalog ] && return 1; declares "$1" "$2"; }
+# An ERP is no capability but a value that names one, so a render reaches it exactly when its overlay does (ADR-368).
+dials() {
+    [ "$2" = objectStore ] && [ "$1" != catalog ] && return 1
+    if [ "$2" = erp ]; then field "$1" overlay | grep -q '^erp\.baseUrl='; return; fi
+    declares "$1" "$2"
+}
 
 src_of() { echo "$ROOT/$(field "$1" source)"; }
 
@@ -644,7 +650,7 @@ for chart in $SERVICE_CHARTS; do
         grep -q "cidr: $(cidr_of identity)$" "$OUT/$chart.policy.yaml"
     # Egress follows the values: a destination's peers appear exactly when the
     # chart declares the capability that dials it.
-    for cap in database redis broker carrier fiscal mail paymentProvider objectStore assistant; do
+    for cap in database redis broker carrier fiscal erp mail paymentProvider objectStore assistant; do
         if dials "$chart" "$cap"; then
             check "$chart declares $cap, so its policy reaches $cap's peers" \
                 grep -q "cidr: $(cidr_of "$cap")$" "$OUT/$chart.policy.yaml"
@@ -663,7 +669,7 @@ for chart in $SERVICE_CHARTS; do
     # capability's peer and, on the gateway, the ingress controller. Presence
     # alone stays green beside an extra peer, however narrow.
     addresses=1
-    for cap in database redis broker carrier fiscal mail paymentProvider objectStore assistant; do
+    for cap in database redis broker carrier fiscal erp mail paymentProvider objectStore assistant; do
         if dials "$chart" "$cap"; then addresses=$((addresses + 1)); fi
     done
     if [ "$chart" = gateway ]; then addresses=$((addresses + 1)); fi
@@ -900,6 +906,7 @@ payments paymentProvider 443
 payments-worker paymentProvider 443
 shipping carrier 443
 receipts fiscal 443
+exchange erp 443
 web-bff-assistant assistant 443
 EOF
 # The admin API is the identity provider's too, so its stated port covers both.
@@ -1026,6 +1033,49 @@ if "$HELM" template receipts "$CHARTS_DIR/receipts" $NETPOL_OVERLAY --set-string
 else
     check 'an unquoted tax id fails the render' grep -q 'fiscal.sellerTaxId is not a string' "$OUT/receipts-number.txt"
 fi
+
+# --------------------------------------------------------------------------
+section 'An ERP is exchanged with where the deployment names one, and otherwise nothing is (ADR-368, ADR-370)'
+# --------------------------------------------------------------------------
+EXCHANGE="$OUT/exchange.yaml"
+check 'exchange: an ERP renders the mode that calls it' in_configmap "$EXCHANGE" '^ *Exchange__Mode: "Http"$'
+check 'exchange: its address is in the ConfigMap' \
+    in_configmap "$EXCHANGE" '^ *Exchange__BaseUrl: "https://erp.example.invalid/"$'
+check 'exchange: so is the seller' \
+    in_configmap "$EXCHANGE" '^ *Exchange__Seller: "0199e0a0-0000-7000-8000-000000000001"$'
+check "exchange: the ERP's key is a Secret reference" secret_ref "$EXCHANGE" Exchange__ApiKey
+check "exchange: no ConfigMap carries the ERP's key" outside_configmap "$EXCHANGE" 'Exchange__ApiKey'
+
+"$HELM" template exchange "$CHARTS_DIR/exchange" $NETPOL_OVERLAY --set-string "image.tag=$TAG" >"$OUT/exchange-off.yaml"
+check 'exchange: the chart as shipped renders no exchange key, no grant and neither Secret' \
+    test "$(count 'Exchange__\|Identity__Client__\|exchange-erp\|exchange-identity' "$OUT/exchange-off.yaml")" -eq 0
+check 'exchange: the chart as shipped still renders its workload' \
+    test "$(count '^kind: Deployment$' "$OUT/exchange-off.yaml")" -eq 1
+policy_of "$OUT/exchange-off.yaml" >"$OUT/exchange-off.policy.yaml"
+check 'exchange: the chart as shipped opens no egress to an ERP' \
+    test "$(count "cidr: $(cidr_of erp)$" "$OUT/exchange-off.policy.yaml")" -eq 0
+
+refuses_chart exchange 'a plain-HTTP ERP fails the render' 'not an HTTPS address this chart will accept' \
+    --set-string erp.baseUrl=http://erp.example.invalid/
+refuses_chart exchange 'an ERP with no seller fails the render' 'erp.seller is required' --set-string erp.seller=
+refuses_chart exchange 'a seller that is no id fails the render' "not a seller's id" --set-string erp.seller=shop
+refuses_chart exchange 'the empty id as the seller fails the render' "not a seller's id" \
+    --set-string erp.seller=00000000-0000-0000-0000-000000000000
+refuses_chart exchange 'a seller with no ERP fails the render' 'erp.seller is set and erp.baseUrl is empty' \
+    --set-string erp.baseUrl=
+refuses_chart exchange 'an ERP with no key reference fails the render' 'erp.apiKeySecretRef.name is required' \
+    --set erp.apiKeySecretRef=null
+refuses_chart exchange 'an ERP with no address for Catalog fails the render' 'erp.catalogBaseUrl is required' \
+    --set-string erp.catalogBaseUrl=
+refuses_chart exchange 'an ERP with an address for Inventory that is none fails the render' \
+    'erp.inventoryBaseUrl is not an address this chart will accept' --set-string erp.inventoryBaseUrl=inventory-api:8080
+refuses_chart exchange 'an ERP with no egress peer stated fails the render' 'networkPolicy.erp.to is required' \
+    --set networkPolicy.erp.to=null
+refuses_chart exchange 'an ERP with the grant off and cleared fails the render' \
+    'identity.clientCredentials is false on the exchange chart' \
+    --set identity.clientCredentials=false --set-string identity.clientId=
+refuses_foreign shipping 'an ERP is refused on a chart that is not Exchange' 'erp is set on the shipping chart' \
+    --set-string erp.apiKeySecretRef.name=exchange-erp
 
 # --------------------------------------------------------------------------
 section 'paymentProvider is a capability, and its address is required'
@@ -2617,6 +2667,11 @@ grep -ohE 'http://[a-z0-9-]+:[0-9]+' \
     "$ROOT/src/BFF/Web.Bff/StockHop.cs" \
     "$ROOT/src/BFF/Web.Bff/RegularPurchasesHop.cs" |
     sed -E 's|http://([a-z0-9-]+):([0-9]+)|\1 \2|' | sort -u >"$OUT/pairs.txt"
+# Exchange dials its two peers by its chart's own values (ADR-368).
+sed -nE 's#^ *Exchange__(Catalog|Inventory)__BaseUrl: "http://([a-z0-9-]+):([0-9]+)/"$#\2 \3#p' "$OUT/exchange.yaml" \
+    >"$OUT/exchange-pairs.txt"
+check "Exchange's two peers were read from its render" test "$(count . "$OUT/exchange-pairs.txt")" -eq 2
+sort -u -o "$OUT/pairs.txt" "$OUT/pairs.txt" "$OUT/exchange-pairs.txt"
 
 cut -d' ' -f1 "$OUT/pairs.txt" | sort -u >"$OUT/dialled.txt"
 echo gateway >>"$OUT/dialled.txt"
