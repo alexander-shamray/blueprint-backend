@@ -1,3 +1,4 @@
+using Receipts.Api.Endpoints;
 using Receipts.Application;
 using Receipts.Infrastructure;
 using Receipts.Infrastructure.Fiscal;
@@ -31,7 +32,8 @@ public partial class Program
         // Appendix C's OpenAPI deliverable: document only, no UI.
         builder.Services.AddCommonOpenApi();
 
-        // This service registers no permission policy until an endpoint names one (§11.4).
+        // No permission policy: the one route admits an order's own customer too, so it reads the claim itself
+        // (ADR-366).
 
         WebApplication app = HostPlacement.Build(builder, placement);
 
@@ -50,8 +52,7 @@ public partial class Program
         app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token
         app.MapOpenApi();
 
-        // This service maps no endpoint of its own yet. The first one goes
-        // behind RequireAuthorization at the group (§11.4).
+        app.MapReceiptEndpoints();        // §11.4 — the group fails closed
 
         return app;
     }

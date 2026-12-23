@@ -2716,8 +2716,6 @@ worker_shape() {
 }
 worker_shape shipping
 worker_shape notifications
-# An API host that maps no route yet, so nothing may dial it either (ADR-354).
-worker_shape receipts
 
 # --------------------------------------------------------------------------
 section 'A value the gateway requires only when another is set'

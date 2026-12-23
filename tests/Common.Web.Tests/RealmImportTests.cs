@@ -349,7 +349,8 @@ public class RealmImportTests
                 .OfType<string>()
         ];
 
-        // The whole set: a handler reads orders:admin and orders:personal-data, and no endpoint names either.
+        // The whole set: a handler reads orders:admin and orders:personal-data, and no endpoint names either;
+        // receipts:admin widens a read a customer has too, and no login holds it (ADR-366).
         // privacy:erase is held by the privacy login alone (ADR-092), and neither import by any (ADR-332, ADR-362).
         roles.ShouldBe(
             [
@@ -367,7 +368,8 @@ public class RealmImportTests
                 "orders:list",
                 "orders:fulfil",
                 "orders:personal-data",
-                "privacy:erase"
+                "privacy:erase",
+                "receipts:admin"
             ],
             ignoreOrder: true);
     }

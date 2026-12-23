@@ -3,8 +3,8 @@
 # keeps receipts for, both below and neither defaulted.
 
 workload:
-  # Nothing dials this workload yet; every object a chart renders is named from
-  # it (_helpers.tpl).
+  # The gateway dials it by this name, and every object a chart renders is named
+  # from it (_helpers.tpl).
   name: receipts-api
 
 # Two, and a decision rather than a copy. The host waits on a queue and on a
@@ -31,8 +31,7 @@ image:
   pullPolicy: IfNotPresent
 
 ports:
-  # §13.5's health endpoint and the OpenAPI document. The kubelet reaches a
-  # container port without a Service in front of it (§15.3).
+  # The customer's read, §13.5's health endpoint and the OpenAPI document.
   - name: http
     containerPort: 8080
 
@@ -71,10 +70,8 @@ probes:
   startup:   { path: /health/startup, failureThreshold: 30,  periodSeconds: 2 }
 
 service:
-  # False while the host maps no route (ADR-354): a Service in front of nothing
-  # is an address a peer could dial. The customer's read brings it, with the
-  # gateway's edge in networkPolicy.ingressFrom.
-  enabled: false
+  # True: the gateway dials this workload by name (§10.2's receipts route).
+  enabled: true
 
 ingress:
   enabled: false
@@ -152,7 +149,8 @@ extraConfigMaps: []
 # ADR-065's fence: denied both ways but for the edges named here. `fiscal` opens
 # the port each fiscal address above dials, unless one is stated.
 networkPolicy:
-  ingressFrom: []
+  ingressFrom:
+    - { workload: gateway, port: http }
   egressTo: []
   dns:
     to:
