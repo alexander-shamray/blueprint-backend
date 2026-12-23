@@ -582,6 +582,7 @@ export ReverseProxy__Clusters__ordering__Destinations__d1__Address='http://local
 export ReverseProxy__Clusters__inventory__Destinations__d1__Address='http://localhost:5103/'
 export ReverseProxy__Clusters__payments__Destinations__d1__Address='http://localhost:5104/'
 export ReverseProxy__Clusters__receipts__Destinations__d1__Address='http://localhost:5110/'
+export ReverseProxy__Clusters__exchange__Destinations__d1__Address='http://localhost:5114/'
 # A hyphen is no shell identifier, so the BFF's two clusters go through env.
 env 'ReverseProxy__Clusters__web-bff__Destinations__d1__Address=http://localhost:5200/' \
     'ReverseProxy__Clusters__web-bff-assistant__Destinations__d1__Address=http://localhost:5200/' \

@@ -17,6 +17,7 @@
           "payments": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5104/" } } },
           "privacy": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5105/" } } },
           "receipts": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5110/" } } },
+          "exchange": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5114/" } } },
           "web-bff": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5200/" } } },
           "web-bff-assistant": { "Destinations": { "d1": { "Address": "http://127.0.0.1:5200/" } } }
         }

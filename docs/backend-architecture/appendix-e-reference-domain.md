@@ -134,6 +134,7 @@ graph TB
     GW --> PAY
     GW --> PRV
     GW --> REC
+    GW --> EXC
     GW --> BFF
 
     BFF -->|gRPC, pricing| CAT
@@ -1557,6 +1558,7 @@ routes, by cluster and policy:
 | `payments-refund` | `payments` | `payments:admin` | `POST /api/v1/payments/{orderId:guid}/refunds` |
 | `privacy-erase` | `privacy` | `privacy:erase` | `/api/v1/privacy/{**catch-all}` |
 | `receipts` | `receipts` | `authenticated` | `GET /api/v1/receipts/{orderId}` |
+| `exchange-admin` | `exchange` | `exchange:admin` | `/api/v1/exchange/{**catch-all}` |
 | `web-bff` | `web-bff` | `authenticated` | `/bff/v1/{**catch-all}` |
 | `web-bff-assistant` | `web-bff-assistant` | `authenticated` | `/bff/v1/assistant/{**catch-all}` |
 
@@ -1687,9 +1689,9 @@ code is the owner of the strings, and this section the owner of the reasons.
 | Payments | `payments:admin` | Registered at the gateway as well (§10.2) |
 | Privacy | `privacy:erase` | Registered at the gateway as well (§10.2) |
 | Receipts | `receipts:admin` | Read inside the one route and never a policy, since that route serves an order's own customer, who holds none; it opens any order's receipts and says why one was refused ([ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)) |
-| Exchange | `exchange:admin` | Staff's, over routes that name no customer and that no gateway route reaches ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) |
+| Exchange | `exchange:admin` | Registered at the gateway as well (§10.2); staff's, over routes that name no customer ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) |
 
-The gateway's own four are `GatewayPermissions` in `Gateway.Api`, and its
+The gateway's own five are `GatewayPermissions` in `Gateway.Api`, and its
 `Program.cs` registers one policy for each.
 
 Ordering's registration, in `src/Services/Ordering/Ordering.Api/Program.cs`:

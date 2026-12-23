@@ -144,8 +144,8 @@ The route file is the `ReverseProxy` section of
 rules below; `catalog-write` and `catalog-own` are described after them,
 `ordering-cart` has `ordering`'s shape, `ordering-visitor-cart` and
 `ordering-visitor-cart-open` are public, as described below, and so is
-`ordering-shared-cart`, one path and method; `privacy-erase`
-and `ordering-packing` have `inventory-admin`'s,
+`ordering-shared-cart`, one path and method; `privacy-erase`,
+`exchange-admin` and `ordering-packing` have `inventory-admin`'s,
 `payments-admin` has it for `GET` alone, so that the one write under its path
 the edge forwards is `payments-refund`'s single path and method
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md),
