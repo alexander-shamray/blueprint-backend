@@ -1257,7 +1257,7 @@ Each queue name is held once, as a constant, in the owning service's
 
 | Service | Command queue | Event queues it declares |
 |---|---|---|
-| Ordering | `ordering-commands`, `ordering-picking-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-product-identifiers`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-proposal-timers`, `ordering-privacy` |
+| Ordering | `ordering-commands`, `ordering-picking-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-product-identifiers`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-proposal-timers`, `ordering-supplement-events`, `ordering-privacy` |
 | Inventory | `inventory-commands` | `inventory-events` |
 | Payments | `payments-commands` | `payments-events`, `payments-amendment-events`, `payments-privacy` |
 | Shipping | | `shipping-events`, `shipping-packing-events`, `shipping-privacy` |
@@ -1289,7 +1289,10 @@ to the consumer that records it on the aggregate, and the saga's queue carries
 it to the machine. `ordering-proposal-timers` carries no event but
 `ProposalExpired`, a message of Ordering's own that it schedules to itself when
 an amendment is put to the customer
-([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
+([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)),
+and again when one they accepted waits for its payment.
+`ordering-supplement-events` carries Payments' two verdicts on that payment
+([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
 Shipping reads `OrderPacked` on `shipping-packing-events` alone, a queue no
 release before ADR-314's reads.
 
@@ -1393,9 +1396,12 @@ payment's are, with a `Sequence` where they are another's, and a supplement
 ended while it waits is a
 `SupplementaryPaymentDeclined`. One due on delivery has its sequence after the
 order's id in its reference. The BFF's projection keeps an order's first capture
-alone. Nothing sends the command yet: Ordering refuses a proposal above the
-amount held
+alone
 ([ADR-372](adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)).
+`SupplementRequest`, in `Ordering.Infrastructure/Messaging`, sends the command
+when a customer accepts a proposal above the amount held, which Ordering makes
+only where `OrderAmendmentOptions.SupplementaryPayments` is on
+([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
 
 Receipts' worker asks the fiscal channel for each receipt that is due, and
 publishes `ReceiptIssued` once there is one. Notifications tells the customer,
@@ -2010,9 +2016,10 @@ an amendment, the quantity it holds, as placed or as packed to at the order's
 last amendment, and beside it the `unit` and the `orderedQuantity`, which an
 amendment leaves, and which is zero on a line it added
 ([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)). For the
-order it adds `authorisationAmount`, the most the buyer may be charged, fixed
-when they placed it, and `packedAt`, null until `OrderPacked` says the content
-is final; packing is no status, since the vocabulary above is closed.
+order it adds `authorisationAmount`, the most the buyer may be charged without
+paying a supplement they agreed to, fixed when they placed it, and `packedAt`,
+null until `OrderPacked` says the content is final; packing is no status, since
+the vocabulary above is closed.
 `receiptIssuedAt` is when Receipts recorded the order's newest fiscal receipt as
 issued, null until there is one, and a client that sees it move reads the
 receipts again. It is not that receipt's own `issuedAt`
@@ -2049,7 +2056,7 @@ no authorisation is recorded; the list does not carry it
 ([ADR-248](adr/ADR-248-a-payment-that-waits-on-its-customer-is-published-and-the-buyers-order-detail-carries-what-it-asks.md)).
 It never carries the action's value: the client reads that from Payments'
 action read, and compares `expiresAt` with its own clock, since the row does
-not move when the action lapses.
+not move when the action lapses. It is the order's first payment's alone.
 
 **An amendment that waits on the buyer is there as `proposal`**, null where
 none does; the list does not carry it
@@ -2067,6 +2074,16 @@ is not theirs or `order.proposal_not_found`, and a 422 `order.proposal_closed`
 for one that has ended another way, or that is accepted at `expiresAt` or
 later. `proposal` stays until its end reaches this projection, so a client
 hides it at `expiresAt`, and one whose answer is refused reads the order again.
+
+**A proposal the buyer accepted and has yet to pay for stays there, with a
+`payment`**, which is null until then
+([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)):
+`amount`, what the order would come to above what is held for it, `sequence`,
+which of the order's payments it is, and `expiresAt`, when the proposal closes
+unless it is paid. That, and no longer the proposal's own `expiresAt`, is when a
+client hides it. What the buyer has to do is Payments' to say, at
+`GET /api/v1/payments/{orderId}/action?sequence=`. Paid, the amendment is
+applied and `proposal` is null; unpaid, it is null and the order is as it was.
 
 **`productName` is nullable, and the null is not an edge case.** The name is
 resolved on read from the product service's stream, not snapshotted with the
@@ -2517,6 +2534,8 @@ what the product search finds, and
 when a product found may go on the order, and
 [ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)
 when the customer has to agree first, and
+[ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)
+when they have to pay first as well, and
 [ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)
 which location a product put on the order is taken from, and
 [ADR-359](adr/ADR-359-a-packer-says-which-batches-a-line-came-from-under-the-claim-and-only-the-packed-event-carries-them-2523.md)
@@ -2551,36 +2570,39 @@ the steps are in
 | `DELETE /orders/{id}/claim` | Releases the caller's claim; nothing to release is a success |
 | `POST /orders/{id}/amendments` | Moves the lines it names to the quantities packed and puts in the products it adds, or puts both to the customer where they have to agree, and renews the claim |
 | `PUT /orders/{id}/lines/{lineId}/batches` | States every batch the line was taken from, in place of what was stated before, and renews the claim |
-| `DELETE /orders/{id}/proposals/{proposalId}` | Takes back what the customer has not answered yet |
+| `DELETE /orders/{id}/proposals/{proposalId}` | Takes back what the customer has not answered, or not paid for, yet |
 | `POST /orders/{id}/packed` | Marks the order packed, which ends the claim |
 | `GET /products?query=&cursor=&limit=` | The products an order could be placed for now whose name holds every word of `query`, or one of whose barcodes `query` is, by name: §6.5's page, `limit` clamped to `FindPackingProductsHandler.MaxLimit` |
 
 **The queue and the order hold a `Confirmed` order and no other.** A queue item
 carries `orderId`, `placedAt`, `lineCount`, `claimedBy`, `claimLapsesAt` and
-`proposalOpen`, whether the order waits for its customer's answer. The order
-carries `orderId`, `placedAt`, `currency`, `heldAmount`, which no amended
-total may pass, `total`, `revision`, `claimedBy`, `claimLapsesAt`,
-`substitution`, `proposal` and `lines`, each `lineId`, `productId`,
-`productName`, `unit`, `quantityStep`, `orderedQuantity`, `quantity`,
-`upperBound`, `replacesLineId`, `locationId` and `batches`, each a `code` and
-a `quantity`, in the order of their codes and empty where the packer has said
-none. `claimedBy` is `caller`, `another` or `null`, `substitution` is `allow`,
-`ask` or `refuse`, `productName` is the name the product has now, or `null`
-where none has reached Ordering, `quantityStep` is `null` for a product none was
-published for, `replacesLineId` is the line this one was packed in place of, or
-`null`, and `locationId` is where the line is taken from, or `null` on an order
-confirmed before its lines knew. An order that is unknown, not confirmed yet or
-already packed is a 404. None of them carries the customer, an address or a
-contact.
+`proposalOpen`, whether the order waits for its customer's answer or payment.
+The order carries `orderId`, `placedAt`, `currency`, `heldAmount`, which no
+amended total passes unless the customer pays the difference first, `total`,
+`revision`, `claimedBy`, `claimLapsesAt`, `substitution`, `proposal` and
+`lines`, each `lineId`, `productId`, `productName`, `unit`, `quantityStep`,
+`orderedQuantity`, `quantity`, `upperBound`, `replacesLineId`, `locationId` and
+`batches`, each a `code` and a `quantity`, in the order of their codes and empty
+where the packer has said none. `claimedBy` is `caller`, `another` or `null`,
+`substitution` is `allow`, `ask` or `refuse`, `productName` is the name the
+product has now, or `null` where none has reached Ordering, `quantityStep` is
+`null` for a product none was published for, `replacesLineId` is the line this
+one was packed in place of, or `null`, and `locationId` is where the line is
+taken from, or `null` on an order confirmed before its lines knew. An order that
+is unknown, not confirmed yet or already packed is a 404. None of them carries
+the customer, an address or a contact.
 
 **`proposal` is the last amendment put to the customer, or `null`**: its
 `proposalId`, the amendment's own id, `state`, `total`, `proposedAt`,
-`expiresAt`, `closedAt`, `null` while it is open, and `lines`, those it would
+`expiresAt`, `closedAt`, `null` until it ends, `supplementAmount` and
+`paymentExpiresAt`, what its acceptance asked the customer to pay and until
+when, both `null` where it asked for nothing, and `lines`, those it would
 change and no other, each `lineId`, `productId`, `productName`, `unit`, the
-`quantity` it would hold and `replacesLineId`. `state` is `open`, `accepted`,
-`declined`, `expired`, `withdrawn` or `cancelled`; the last is never seen here,
-since the read holds no cancelled order. The order's `lines` and `total` are as
-they stand, and change when it is accepted.
+`quantity` it would hold and `replacesLineId`. `state` is `open`,
+`awaiting_payment`, `accepted`, `declined`, `expired`, `unpaid`, `withdrawn` or
+`cancelled`; the last is never seen here, since the read holds no cancelled
+order. The order's `lines` and `total` are as they stand, and change when it is
+`accepted`.
 
 **A product found is one `PlaceOrder` would price.** It carries `productId`,
 `name`, `unit`, `quantityStep` and `prices`, one `amount` and `currency` for
@@ -2604,8 +2626,10 @@ lines', and Ordering prices what is added.
 **The customer has to agree to an amendment that adds a product where
 `substitution` is `ask`, or that takes a line above both its `upperBound` and
 its `quantity`.** It is a 204 as any other is, and the order read then shows it
-as an open `proposal`. Until that ends the order takes no other amendment and
-cannot be packed.
+as an open `proposal`. One whose total is above `heldAmount` is put to them too
+where the deployment asks for supplementary payments, and is
+`order.amendment_refused` where it does not. Until the proposal ends, its
+payment included, the order takes no other amendment and cannot be packed.
 
 **The batches of a line are `batches`, each a `code` as it was scanned and a
 `quantity` in the line's unit.** The list is the whole of what is said, so an
@@ -2629,10 +2653,11 @@ problem, with one of these codes:
 | `order.claimed_by_another` | 422 | Claiming, releasing, amending or packing an order another packer holds, stating a line's batches, or withdrawing its proposal |
 | `order.not_amendable` | 422 | Amending an order that is not `Confirmed` |
 | `order.not_packable` | 422 | Packing an order not confirmed yet, or cancelled, or stating batches on one that is not `Confirmed` |
-| `order.proposal_open` | 422 | Amending or packing an order whose customer has not answered |
+| `order.proposal_open` | 422 | Amending or packing an order whose customer has not answered, or not paid yet |
 | `order.proposal_not_found` | 404 | Withdrawing a proposal the order never had |
 | `order.proposal_closed` | 422 | Withdrawing one that has ended another way |
 | `order.amendment_refused` | 422 | A rule of the order broken, which the detail states; adding a product where `substitution` is `refuse` is one |
+| `order.total_beyond_ceiling` | 422 | Putting to the customer a total beyond what the order can record |
 | `order.batches_refused` | 422 | A batch named twice, a quantity of zero or less or finer than the unit allows, or more than the line holds |
 | `order.products_unavailable` | 422 | Adding a product with no available price in the order's currency |
 | `order.quantity_off_step` | 422 | Adding a quantity that is not a multiple of the product's step |
@@ -3725,7 +3750,8 @@ and no chart gains them. The host refuses to start without a required one.
 | `Ordering__Pricing__ApiKey` | Secret | Helm `pricing.service.apiKeySecretRef` → External Secrets, where the address above is stated | Where the mode above is `External` — **Ordering only**; sent to the pricing service as a bearer credential |
 | `Ordering__Fulfilment__PackingStep` | Config | no chart renders it | — **Ordering only**; whether a confirmed order waits in `Confirmed` for `MarkOrderPacked`, off by default in `OrderFulfilmentOptions` ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)) |
 | `Ordering__Fulfilment__ClaimTimeout` | Config | no chart renders it | — **Ordering only**; how long a packer's claim lasts ([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)), defaulting in `OrderFulfilmentOptions`, and the host refuses to start on one that is not above zero |
-| `Ordering__Amendment__ConsentTimeout` | Config | no chart renders it | — **Ordering only**; how long a customer has to answer a proposed amendment ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)), defaulting in `OrderAmendmentOptions`, and the host refuses to start on one that is not above zero |
+| `Ordering__Amendment__ConsentTimeout` | Config | no chart renders it | — **Ordering only**; how long a customer has to answer a proposed amendment ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)), and then to pay for one they accepted ([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)), defaulting in `OrderAmendmentOptions`, and the host refuses to start on one that is not above zero |
+| `Ordering__Amendment__SupplementaryPayments` | Config | no chart renders it | — **Ordering only**; whether an amendment above the amount held is put to the customer with a payment to make, off by default in `OrderAmendmentOptions`, and switched on once every Payments, Ordering and `Web.Bff` replica runs its release ([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)) |
 | `Ordering__Cart__AbandonedAfter`, `__VisitorAbandonedAfter` | Config | no chart renders it | — **Ordering only**; how long a customer's cart and a visitor's are kept after their last change ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md), [ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), defaulting in `CartOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__SharedCart__Window` | Config | no chart renders it | — **Ordering only**; how long the link to a shared cart works and is then said to have expired, and how long a returned copy waits ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), defaulting in `SharedCartOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__RegularPurchases__Window`, `__MinPurchaseDays`, `__RunningOutAhead` | Config | no chart renders it | — **Ordering only**; how far back orders are read for what a customer buys regularly and how long it is kept, on how many days a product is bought to count, and how long before its estimate it is running out ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)), defaulting in `RegularPurchaseOptions`, and the host refuses to start on one outside its bounds |
