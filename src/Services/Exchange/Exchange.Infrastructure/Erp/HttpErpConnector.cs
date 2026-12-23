@@ -119,18 +119,31 @@ internal sealed partial class HttpErpConnector(HttpClient http) : IErpConnector
 
             return new ErpRecord<TRecord>(externalId, record, batch);
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return new ErpRecord<TRecord>(externalId, null, batch);
         }
     }
 
-    private static string? Text(JsonElement item, string member) =>
-        item.ValueKind is JsonValueKind.Object &&
-        item.TryGetProperty(member, out JsonElement value) &&
-        value.ValueKind is JsonValueKind.String
-            ? value.GetString()
-            : null;
+    private static string? Text(JsonElement item, string member)
+    {
+        if (item.ValueKind is not JsonValueKind.Object ||
+            !item.TryGetProperty(member, out JsonElement value) ||
+            value.ValueKind is not JsonValueKind.String)
+        {
+            return null;
+        }
+
+        try
+        {
+            return value.GetString();
+        }
+        // Half of a surrogate pair is JSON and is no text.
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
 
     private static ErpStock? Read(StockBody body)
     {
