@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Shipping.Infrastructure.Persistence;
 
-/// <summary>§7.4's timeout, retry and shared runner, for the migrator §4.2 keeps from Common.Infrastructure.</summary>
+/// <summary>§7.4's timeout and runner, §6.3's retry, for the migrator §4.2 keeps from Common.Infrastructure.</summary>
 public static class MigratorCommand
 {
     public static int TimeoutSeconds => MigratorCommandTimeout.Seconds;
