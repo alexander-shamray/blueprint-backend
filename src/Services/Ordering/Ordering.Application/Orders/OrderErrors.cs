@@ -87,20 +87,25 @@ public static class OrderErrors
     // The products are unpriceable, which is a fact about this service's state
     // and not something the caller phrased wrongly.
     public static Error ProductsUnavailable(IReadOnlyList<ProductId> missing) =>
-        Error.Rule("order.products_unavailable", $"No price for {missing.Count} product(s): {Named(missing)}.");
+        Error.Rule(
+            "order.products_unavailable",
+            $"No price for {missing.Count} product(s): {Named(missing)}.",
+            Products(missing));
 
     // 422 for the same reason: the step is the product's, which the validator cannot see (ADR-311).
     public static Error QuantitiesOffStep(IReadOnlyList<ProductId> offStep) =>
         Error.Rule(
             "order.quantity_off_step",
             $"{offStep.Count} product(s) ordered in a quantity that is not a multiple of the product's step: " +
-            $"{Named(offStep)}.");
+            $"{Named(offStep)}.",
+            Products(offStep));
 
     // 422 again: the quantity is on the step, but too small to cost one minor unit of the currency (ADR-311).
     public static Error QuantitiesBelowMinorUnit(IReadOnlyList<ProductId> costless) =>
         Error.Rule(
             "order.quantity_below_minor_unit",
-            $"{costless.Count} product(s) ordered in a quantity too small to cost anything: {Named(costless)}.");
+            $"{costless.Count} product(s) ordered in a quantity too small to cost anything: {Named(costless)}.",
+            Products(costless));
 
     /// <summary>The customer's own text back to them, so they can tell which of several it was.</summary>
     public static Error CodeUnknown(string code) =>
@@ -184,6 +189,10 @@ public static class OrderErrors
     /// <summary>So whoever reads a refusal can tell which lines it is about (§10.5).</summary>
     private static string Named(IReadOnlyList<ProductId> products) =>
         string.Join(", ", products.Select(p => p.Value));
+
+    /// <summary><see cref="Named"/> for a client, which marks the lines without reading the detail (§10.5).</summary>
+    private static ErrorIds Products(IReadOnlyList<ProductId> products) =>
+        new("products", [.. products.Select(p => p.Value)]);
 
     private static string Written(decimal quantity) => quantity.ToString("0.####", CultureInfo.InvariantCulture);
 

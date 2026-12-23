@@ -37,9 +37,12 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
     public async Task An_order_with_no_priced_products_is_refused_as_a_rule_not_a_bad_request()
     {
         // No row, no price, no order (§6.6); 422 rather than 400, since the request itself was well-formed.
-        HttpResponseMessage response = await PlaceAsync(Guid.CreateVersion7());
+        Guid product = Guid.CreateVersion7();
+
+        HttpResponseMessage response = await PlaceAsync(product);
 
         response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        await ShouldRefuseAsync(response, "order.products_unavailable", product);
     }
 
     [Fact]
@@ -291,8 +294,7 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
             await PlaceAsync(product, quantity: decimal.Parse(quantity, CultureInfo.InvariantCulture));
 
         response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
-        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
-            .ShouldContain("order.quantity_off_step");
+        await ShouldRefuseAsync(response, "order.quantity_off_step", product);
         (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM ordering.Orders")).ShouldBe(0);
     }
 
@@ -310,8 +312,7 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
         HttpResponseMessage placed = await PlaceAsync(free);
 
         refused.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
-        (await refused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
-            .ShouldContain("order.quantity_below_minor_unit");
+        await ShouldRefuseAsync(refused, "order.quantity_below_minor_unit", priced);
         placed.StatusCode.ShouldBe(HttpStatusCode.OK, "a product priced at nothing is free, not rounded away");
     }
 
@@ -741,6 +742,16 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
             ALTER TABLE ordering.ProductPrices
             ADD CONSTRAINT PK_ProductPrices PRIMARY KEY (ProductId, Currency);
             """);
+    }
+
+    /// <summary>The refusal as a client reads it: a code, and the product under a member of its own (§10.5).</summary>
+    private static async Task ShouldRefuseAsync(HttpResponseMessage response, string code, Guid product)
+    {
+        JsonElement problem =
+            await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+
+        problem.GetProperty("code").GetString().ShouldBe(code);
+        problem.GetProperty("products").EnumerateArray().Select(p => p.GetGuid()).ShouldBe([product]);
     }
 
     private static async Task<Guid> IdOfAsync(HttpResponseMessage response) =>
