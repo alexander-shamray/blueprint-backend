@@ -53,9 +53,12 @@ From step 0 to the report the dispatcher is the list's only writer (spec
 whose `tasks done` or `back` the night still writes
 (`docs/commands/deps.md`, *Beside /dispatch*), for the unplaced row a
 filing helper adds for an issue another session files, which the run places
-(*Waking*), and for the row a conductor's `tasks sync` moves to, or adds in,
+(*Waking*), for the row a conductor's `tasks sync` moves to, or adds in,
 *Remaining* once a `paused`, `tracking` or `question` label is lifted, which
-the run launches (*Waking*). A night beside the run
+the run launches (*Waking*), for the unplaced row it adds for a ready issue
+filed beside the run, which the run places (*Waking*), and for the row it
+deletes once the owner's answer to a conductor closed the issue. A night beside
+the run
 files each new red cause as a `Dependabot red: <cause>` issue and places no
 row, so the run's own placing of rowless issues picks it up. Its row
 depends on `none`: the night gave the cause to this run because it can be
@@ -580,15 +583,15 @@ session goes on to another part*); a later wave's group runs beside an
 earlier one when it is ready and free, since the wave is an order and the
 dependency is the rule (spec §6.1). A part-landed issue keeps its weight for
 its next part, since the rows behind it still name it. A dry run's list of what
-would launch first leaves the weight out, since `board` prints none; `wake`'s
-is the one that launches. A group the owner's script resumed (*Resume*), or
-whose pull request the owner
-approved (*An approved pull request*), or that yielded its seat (*When a held
-group yields*), goes before every other, whatever its wave: its work is all but
-done, and its worktree holds that work, with the script's uncommitted edit
-where it made one there, which only its own executor can carry to a merge.
-After it, and before the heaviest, goes a group holding a cause that has turned
-`main` red again (*A recurring cause*), and then a rest passed over twice.
+would launch first leaves out the weight and the overlap order, since `board`
+prints neither; `wake`'s is the one that launches. A group the owner's script
+resumed (*Resume*), or whose pull request the owner approved (*An approved pull
+request*), or that yielded its seat (*When a held group yields*), goes before
+every other, whatever its wave: its work is all but done, and its worktree holds
+that work, with the script's uncommitted edit where it made one there, which
+only its own executor can carry to a merge. After it, and before the heaviest,
+goes a group holding a cause that has turned `main` red again (*A recurring
+cause*), and then a rest passed over twice.
 
 ## The mode
 
@@ -1040,7 +1043,8 @@ minutes, under the two hours a background task gets unless something raises
 the maximum. It reads nothing into the session until then, so it costs no
 tokens while nothing changes; `wake` names a live one,
 and a second is refused, so exits never stack watches up. An issue with no row
-is left to the placement after the next exit: that is how an executor's filing
+is left to the placement after the next exit, unless a conductor gives it one
+first (the hold, below): that is how an executor's filing
 reaches the list, and placing it while its group runs could launch it ahead of
 the merge it builds on.
 
@@ -1076,7 +1080,12 @@ would end it with no row and in no report. Without the hold, an exit while an
 executor's filing waited for its parent's merge placed it in a group of its
 own, from a `main` that lacked the change it builds on
 (blueprint-harness#984). An issue someone else filed in the night waits the
-same way, at most until those groups end.
+same way, at most until those groups end, unless a conductor gives it a row
+first. The hold cannot tell who filed an issue, and a conductor can, by the
+sessions of the running executors: a ready issue none of them names gets an
+unplaced row while the conductor has an executor free, the `watch` ends on
+that row, and the run places it (blueprint-harness#1305). The rule is the
+conductor's own, and its document in `blueprint-harness` owns it.
 
 A crash that merged is not one. An executor that wrote no result, or none
 valid, and whose worktree meets `/ship` step 0's finished predicate — clean,
@@ -1753,11 +1762,13 @@ sync pull request is reviewed once, for this target*), and `sync-ready` and
 |---|---|---|
 | `taken again once closed:` | Again once a merge into `main` since the hand-back closed each issue | Once each issue is closed, however |
 | `held until superseded:` | Never | Never: a newer sync is a new `take`, and the owner can take this one with `/ship sync #<n>` |
-| Neither | Never | As a new group |
+| Neither, and a `reason` opening `network:` | Again at the next look, on no issue (*A session the network ended*) | As a new group |
+| Neither, for any other reason | Never | As a new group |
 
-It cannot loop: each re-take needs an issue that was open at the hand-back and
-has landed since, which `gh-issue-closed.sh` reads from the issue's last close,
-and a night takes syncs again at most `SYNC_RETAKES` times in all. A later night
+It cannot loop: a re-take of a sync that issues held needs each to have been
+open at the hand-back and landed since, which `gh-issue-closed.sh` reads from
+the issue's last close, and a night takes syncs again, the network's included,
+at most `SYNC_RETAKES` times in all. A later night
 takes any close, as one made by hand is the owner's word that nothing is owed.
 It launches as any sync does, proved afresh and beside no running group. The
 runbook asks before each `wake`, so a night whose only work is that sync takes
