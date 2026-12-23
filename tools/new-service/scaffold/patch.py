@@ -344,12 +344,11 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         ),
         (
             "\n"
-            "        // §9.7. Reachable only on the Http2 endpoint appsettings.json declares —\n"
-            "        // gRPC needs HTTP/2, and mapping it says nothing about which port serves it.\n"
+            "        // §9.7. Served on the Http2 endpoint appsettings.json declares and on no other.\n"
             "        // The [Authorize] is on the service class, not here, so it travels with the\n"
             "        // type rather than with this line.\n"
             "        // §9.7 — both methods read, and write nothing.\n"
-            "        app.MapGrpcService<PricingService>().RetrySafe(RetrySafety.ReadOnly);\n",
+            "        app.MapGrpcPort().MapGrpcService<PricingService>().RetrySafe(RetrySafety.ReadOnly);\n",
             "",
         ),
         # The permission policies leave with the slice that names them. What

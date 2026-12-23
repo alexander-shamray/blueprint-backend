@@ -65,7 +65,7 @@ public partial class Program
 
         // ADR-154. Reachable only on the Http2 endpoint appsettings.json declares; [Authorize] is on the service class.
         // GetAvailability reads, and writes nothing.
-        app.MapGrpcService<StockService>().RetrySafe(RetrySafety.ReadOnly);
+        app.MapGrpcPort().MapGrpcService<StockService>().RetrySafe(RetrySafety.ReadOnly);
 
         return app;
     }

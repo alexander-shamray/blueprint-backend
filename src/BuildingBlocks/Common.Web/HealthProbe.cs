@@ -61,7 +61,7 @@ public static class HealthProbe
         if (endpoints.Length > 0)
         {
             string? url = endpoints
-                .Where(e => !string.Equals(e["Protocols"], "Http2", StringComparison.OrdinalIgnoreCase))
+                .Where(e => !GrpcPortExtensions.IsGrpc(e))
                 .Select(e => e["Url"])
                 .FirstOrDefault(u => u is not null);
 

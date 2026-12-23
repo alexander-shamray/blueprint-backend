@@ -65,12 +65,11 @@ public partial class Program
         app.MapCategoryEndpoints();       // §11.4
         app.MapImportEndpoints();         // §11.4
 
-        // §9.7. Reachable only on the Http2 endpoint appsettings.json declares —
-        // gRPC needs HTTP/2, and mapping it says nothing about which port serves it.
+        // §9.7. Served on the Http2 endpoint appsettings.json declares and on no other.
         // The [Authorize] is on the service class, not here, so it travels with the
         // type rather than with this line.
         // §9.7 — both methods read, and write nothing.
-        app.MapGrpcService<PricingService>().RetrySafe(RetrySafety.ReadOnly);
+        app.MapGrpcPort().MapGrpcService<PricingService>().RetrySafe(RetrySafety.ReadOnly);
 
         return app;
     }

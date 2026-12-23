@@ -3674,9 +3674,13 @@ registration in `Program.cs`, names the client and Catalog's address once:
 the cluster is plain (§10.1); the host is the Service name YARP also routes to
 (§10.2); and a second, HTTP/2-only port rather than the REST one, because a
 cleartext Kestrel endpoint cannot serve HTTP/1.1 and h2c at once, which
-Catalog's own `appsettings.json` argues. The configuration satisfies the table
-rather than merely gesturing at it, and the budget is worked out including the
-waiting:
+Catalog's own `appsettings.json` argues. The callee serves its gRPC services on
+that port and nothing else there, and none of them on the REST port, because
+routing alone ignores the port and a network policy that admits a workload to
+one would admit it to both surfaces: a host maps them on `MapGrpcPort`, and
+`AddCommonWebDefaults` reads the port from the declared endpoints. The
+configuration satisfies the table rather than merely gesturing at it, and the
+budget is worked out including the waiting:
 
 ```csharp
 // The client is NAMED, and the name is load-bearing rather than tidy:

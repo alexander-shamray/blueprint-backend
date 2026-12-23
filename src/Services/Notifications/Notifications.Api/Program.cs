@@ -48,13 +48,15 @@ public partial class Program
 
         app.MapCommonHealthEndpoints();   // §13.5 — anonymous; kubelet carries no token
 
+        RouteGroupBuilder grpc = app.MapGrpcPort();   // §9.7
+
         // ADR-117. Reachable only on the Http2 endpoint appsettings.json declares; both methods are ordered by the
         // installation's sequence, so a repeat is answered as the first was and a stale one changes nothing.
-        app.MapGrpcService<DevicesService>().RetrySafe(RetrySafety.Convergent);
+        grpc.MapGrpcService<DevicesService>().RetrySafe(RetrySafety.Convergent);
 
         // ADR-120. A write is appended only while the entry it read is the newest, so its repeat is answered as it was;
         // the read beside it writes nothing, which is convergent too, and one declaration covers the service.
-        app.MapGrpcService<PreferencesService>().RetrySafe(RetrySafety.Convergent);
+        grpc.MapGrpcService<PreferencesService>().RetrySafe(RetrySafety.Convergent);
 
         return app;
     }

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Shouldly;
 using Xunit;
+using TestAuthHandler = Catalog.TestSupport.TestAuthHandler;
 
 namespace Platform.Composite.Tests;
 
@@ -45,6 +46,58 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
             urls.ShouldNotBeEmpty(host);
             urls.ShouldAllBe(url => IPAddress.IsLoopback(IPAddress.Parse(BindingAddress.Parse(url).Host)), host);
         }
+    }
+
+    [Fact]
+    public async Task Each_hosts_grpc_methods_and_its_routes_answer_on_their_own_ports()
+    {
+        ILookup<string, string> methods = world.Composite.Grpc.Methods.Values
+            .ToLookup(method => method.Host, method => method.FullName);
+        methods.Count.ShouldBeGreaterThan(1, "fewer than two hosts map a gRPC method, so the split is unread");
+
+        foreach (IGrouping<string, string> host in methods)
+        {
+            IConfiguration endpoints = CompositeHost.EndpointsOf(world.Running, host.Key);
+            Uri rest = new(endpoints["Kestrel:Endpoints:Rest:Url"]!);
+            Uri grpc = new(endpoints["Kestrel:Endpoints:Grpc:Url"]!);
+
+            // §13.5's liveness route, which every host maps.
+            const string route = "/health/live";
+            (await AskAsync(HttpMethod.Get, new Uri(rest, route), HttpVersion.Version11))
+                .ShouldBe(HttpStatusCode.OK, host.Key);
+            (await AskAsync(HttpMethod.Get, new Uri(grpc, route), HttpVersion.Version20))
+                .ShouldBe(HttpStatusCode.NotFound, host.Key);
+
+            foreach (string method in host)
+            {
+                (await AskAsync(HttpMethod.Post, new Uri(grpc, method), HttpVersion.Version20))
+                    .ShouldNotBe(HttpStatusCode.NotFound, method);
+                (await AskAsync(HttpMethod.Post, new Uri(rest, method), HttpVersion.Version11))
+                    .ShouldBe(HttpStatusCode.NotFound, method);
+            }
+        }
+    }
+
+    // As a signed-in caller, since an anonymous one is refused before it is told a route is missing (ADR-030).
+    private static async Task<HttpStatusCode> AskAsync(HttpMethod verb, Uri address, Version version)
+    {
+        using HttpClient client = new();
+        using HttpRequestMessage request = new(verb, address)
+        {
+            Version = version,
+            VersionPolicy = HttpVersionPolicy.RequestVersionExact
+        };
+        request.Headers.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString("D"));
+
+        if (verb == HttpMethod.Post)
+        {
+            request.Content = new ByteArrayContent([]);
+            request.Content.Headers.ContentType = new("application/grpc");
+        }
+
+        using HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        return response.StatusCode;
     }
 
     /// <summary>The walk under each value of <see cref="InProcessGrpc.EnabledKey"/>: the hops it makes are
