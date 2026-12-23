@@ -63,8 +63,8 @@ public sealed class ImportFlow : AggregateRoot<FlowKey>
         if (LastFailedAt is { } failed && now < failed + FlowPace.RetryDelay)
             return null;
 
-        // Only the first page of a read starts one, so a read under way goes on to its end.
-        if (More)
+        // A read under way goes on to its end, but one of changes confirms no location that has lost its figures.
+        if (More && (Full || !unconfirmed))
             return new FlowRead(Cursor, Full, ReadId, now);
 
         if (unconfirmed || FullRequestedAt is not null || LastFullAt is not { } full || full < pace.LastFullDue(now))
