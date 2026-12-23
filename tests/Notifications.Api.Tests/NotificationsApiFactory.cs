@@ -1,6 +1,8 @@
+using Common.TestSupport;
 using Common.Web;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Hosting;
 
 namespace Notifications.Api.Tests;
 
@@ -14,6 +16,9 @@ public class NotificationsApiFactory : WebApplicationFactory<Program>
 
     /// <summary>The authority every host must name (§11.3); <c>.invalid</c> never resolves.</summary>
     internal const string UnreachableAuthority = "https://identity.invalid/realms/test";
+
+    /// <summary>Held, so a host that refuses to start says why.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     /// <summary>All this host reads: the worker's broker, relay, contact source and windows are not its own.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>

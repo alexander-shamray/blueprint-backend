@@ -7,6 +7,7 @@ using Common.Application;
 using Common.Infrastructure.Identity;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
+using Common.TestSupport;
 using Common.Web;
 using MassTransit;
 using Microsoft.AspNetCore.Authentication;
@@ -65,6 +66,9 @@ public class ShippingWorkerFactory(
 
     /// <summary>The host's log, captured beside the providers the host configures rather than replacing them.</summary>
     public CapturedLogs CapturedLogs { get; } = new();
+
+    /// <summary>Held, so a host that refuses to start says why.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>ShippingMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>

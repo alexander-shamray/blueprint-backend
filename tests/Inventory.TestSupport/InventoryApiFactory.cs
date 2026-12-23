@@ -3,6 +3,7 @@ using Common.Application;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Redis;
+using Common.TestSupport;
 using Common.Web;
 using Inventory.Infrastructure.Stock;
 using Microsoft.AspNetCore.Authentication;
@@ -30,6 +31,9 @@ public class InventoryApiFactory(
     /// <c>AbortOnConnectFail = false</c> (§8.1) is what keeps that from failing the host.
     /// </remarks>
     public const string UnreachableRedis = "redis.invalid:6379";
+
+    /// <summary>Held, so a host that refuses to start says why.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>InventoryMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>

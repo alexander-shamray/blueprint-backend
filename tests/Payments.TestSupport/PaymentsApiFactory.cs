@@ -2,6 +2,7 @@ using Payments.TestSupport.Outbox;
 using Common.Application;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
+using Common.TestSupport;
 using Common.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -51,6 +52,9 @@ public class PaymentsApiFactory(
 
     /// <summary>Every line the host logs, for a test that a value is in none of them.</summary>
     public CapturedLogs CapturedLogs { get; } = new();
+
+    /// <summary>Held, so a host that refuses to start says why.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>PaymentsMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>

@@ -1,5 +1,6 @@
 using Common.Infrastructure.Identity;
 using Common.Infrastructure.Messaging;
+using Common.TestSupport;
 using Common.Web;
 using Grpc.Net.ClientFactory;
 using Microsoft.AspNetCore.Authentication;
@@ -90,6 +91,9 @@ public class BffFactory : WebApplicationFactory<Program>
         new($"{ObjectStoreOptions.SectionName}:SecretKey", "not-a-real-secret"),
         new($"{ObjectStoreOptions.SectionName}:PathStyle", "true")
     ];
+
+    /// <summary>Held, so a host that refuses to start says why.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

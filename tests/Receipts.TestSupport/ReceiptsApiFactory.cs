@@ -2,6 +2,7 @@ using Receipts.TestSupport.Outbox;
 using Common.Application;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
+using Common.TestSupport;
 using Common.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -50,6 +51,9 @@ public class ReceiptsApiFactory(
 
     /// <summary>The host's commit fault, disarmed until a test arms it.</summary>
     public ErasureCommitFault CommitFault { get; } = new();
+
+    /// <summary>Held, so a host that refuses to start says why.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>ReceiptsMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
