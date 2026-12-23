@@ -460,6 +460,15 @@
           "attributes": {}
         },
         {
+          "id": "c84a6f1e-07d3-4b92-a5e6-2f91b0d7c348",
+          "name": "receipts:admin",
+          "description": "Read any order's fiscal receipts through GET /v1/receipts/{orderId}, and why one was refused (ADR-366). Staff's, and no login here holds it: without it the route answers an order's own customer, which is the check it would override (§14.1).",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "e55a8854-8088-495c-8db4-331d4b5eb68e",
+          "attributes": {}
+        },
+        {
           "id": "6b2f8d14-3e97-4c0a-9a15-d7e4c1b08f63",
           "name": "orders:saga-read",
           "description": "Read an order's fulfilment saga state through GET /v1/orders/{id}/saga (§9.6). Granted to demo locally, beside payments:admin, because the saga holds no customer, so the route has no ownership check to override (§14.1).",
