@@ -36,6 +36,7 @@ graph LR
     SHP[Shipping<br/><i>ACL over carrier</i>]
     NOT[Notifications<br/><i>Generic</i>]
     REC[Receipts<br/><i>Supporting</i>]
+    EXC[Exchange<br/><i>ACL over ERP</i>]
 
     CAT -->|product + price events| ORD
     ORD -->|ReserveStock<br/>ReleaseStock| INV
@@ -65,6 +66,7 @@ graph LR
 | **Shipping** | Supporting | Isolates the carrier's API behind an anti-corruption layer, `ICarrierGateway`: a carrier's change lands in the connector that serves the neutral protocol, on the carrier's schedule, and never in the domain (ADR-275). |
 | **Notifications** | Generic | Not a differentiator. Would be replaced by an off-the-shelf product without regret. |
 | **Receipts** | Supporting | A fiscal receipt is made of Ordering's lines and Payments' money, and neither owns it ([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)). |
+| **Exchange** | Supporting | Isolates a deployment's ERP behind an anti-corruption layer, `IErpConnector`: each owner keeps an import any caller could use, and one service keeps the cursors and the refusals ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)). |
 
 **What the map leaves out (§3.1).**
 
@@ -77,6 +79,9 @@ graph LR
   gRPC, and a Notifications worker reads a mailbox from Keycloak's admin API,
   each off every request path
   ([ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)).
+- Exchange has a node and no edge for the same reason. It sends and consumes no
+  message: it calls Catalog's and Inventory's imports over HTTP, from a worker
+  ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
 
 **The container view (§2.2).** A node per service; the chapter draws the
 same picture with a node per kind of service.
@@ -99,6 +104,7 @@ graph TB
         NAPI[Notifications API]
         PRV[Privacy API]
         REC[Receipts API]
+        EXC[Exchange API]
     end
 
     subgraph Data
@@ -117,6 +123,7 @@ graph TB
         PSP[Payment provider]
         CAR[Shipping carrier]
         FIS[Fiscal channel]
+        ERP[ERP connector]
     end
 
     GW --> CAT
@@ -140,6 +147,10 @@ graph TB
     PAY -->|HTTPS, authorise and void| PSP
     SHP -->|HTTPS, book and cancel| CAR
     REC -->|HTTPS, issue a receipt| FIS
+    EXC -->|HTTPS, products, prices and stock| ERP
+    EXC -->|HTTP, the imports| CAT
+    EXC -->|HTTP, the imports| INV
+    EXC -.->|client credentials| IDP
 
     GW -.->|validate| IDP
     BFF -.->|client credentials| IDP
@@ -150,6 +161,7 @@ graph TB
     PRV -.-> IDP
     NAPI -.-> IDP
     REC -.-> IDP
+    EXC -.-> IDP
 
     CAT --> SQL
     ORD --> SQL
@@ -160,6 +172,7 @@ graph TB
     NAPI --> SQL
     PRV --> SQL
     REC --> SQL
+    EXC --> SQL
     BFF --> SQL
 
     CAT --> RC
@@ -189,21 +202,27 @@ graph TB
     NAPI --> OTEL
     PRV --> OTEL
     REC --> OTEL
+    EXC --> OTEL
     GW  --> OTEL
     BFF --> OTEL
     OTEL --> GRAF
 ```
 
 **Which services reach neither Redis instance (§2.2).** Payments, Shipping,
-Notifications and Receipts reach neither: none caches anything, and none has an
-HTTP write command that takes one of §8.5's keys. Payments' refund is keyed by
-the refund id its caller sends
+Notifications, Receipts and Exchange reach neither: none caches anything, and
+none has an HTTP write command that takes one of §8.5's keys. Payments' refund
+is keyed by the refund id its caller sends
 ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
-Payments' idempotency is the payment provider's key and its own rows,
-Shipping's is the lease its workers take in SQL, and Notifications' and
-Receipts' is §9.5's inbox and the unique key on their records, to which Receipts
-adds a lease and the fiscal channel's key for each receipt it asks for
+Payments' idempotency is the payment provider's key and its own rows, Shipping's
+is the lease its workers take in SQL, and Notifications' and Receipts' is §9.5's
+inbox and the unique key on their records, to which Receipts adds a lease and
+the fiscal channel's key for each receipt it asks for
 ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
+Exchange's one write asks for a read of everything, which a repeat asks for
+again and every import takes as it stood, and its worker holds a lease in SQL
+([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
+Its host is a client of the broker under an account of its own, which carries
+nothing, and so has no edge.
 
 Privacy is the fourth that reaches Redis, and only the coordination
 instance: its reissue endpoint is an HTTP write command, so §8.5's key
@@ -237,6 +256,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmendmentProposed`, `OrderPacked`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `RegularPurchasesRunningOut`, `ReceiptIssued`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
 | **Receipts** | Its copy of an order as packed and paid, and Receipt, one row for each that is due ([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)) | `ReceiptIssued`, `ReceiptFailed` | `OrderPacked`, `OrderCancelled`, `PaymentCaptured`, `PaymentRefunded`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
+| **Exchange** | ImportFlow, how far each flow has been read; the refusals that stand; which product each external identifier names ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) | — | — | — |
 | **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ReceiptIssued`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
 ## E.2 §4: the solution tree and the scaffold
@@ -265,6 +285,7 @@ no Domain project), with a `<Service>.TestSupport`, under `tests/`.
 | Payments | API host and worker | Domain, Application, Infrastructure, Migrator, Api, Worker |
 | Privacy | API host | Domain, Application, Infrastructure, Migrator, Api |
 | Receipts | API host | Domain, Application, Infrastructure, Migrator, Api |
+| Exchange | API host | Domain, Application, Infrastructure, Migrator, Api |
 | Shipping | worker | Domain, Application, Infrastructure, Migrator, Worker |
 | Notifications | worker and API host, no Domain | Application, Infrastructure, Migrator, Worker, Api |
 
@@ -1372,6 +1393,8 @@ one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 | Payment provider, one hop per channel ([ADR-234](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)) | Payments' consumers | the channel's provider, over [the neutral protocol](../protocols/README.md) | `Payments.Infrastructure/Provider/ProviderHop.cs`; a channel collected on delivery has no hop (ADR-271) |
 | Carrier ([ADR-275](adr/ADR-275-the-carrier-protocol-is-published-with-its-callers-figures-and-a-conformance-image-2516-amending-adr-129.md)) | Shipping's worker | the carrier, over [the neutral protocol](../protocols/README.md) | `Shipping.Infrastructure/Carrier/CarrierHop.cs` |
 | Fiscal channel ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)) | Receipts' worker, in its API host | the channel, over [the neutral protocol](../protocols/README.md) | `Receipts.Infrastructure/Fiscal/FiscalHop.cs` |
+| ERP connector, where a deployment names one ([ADR-367](adr/ADR-367-an-erps-connector-serves-a-neutral-exchange-protocol-and-the-platform-polls-it-2499.md)) | Exchange's worker, in its API host | the connector, over [the neutral protocol](../protocols/README.md) | `Exchange.Infrastructure/Erp/ErpHop.cs` |
+| The catalogue and stock imports, where a deployment names a connector ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) | Exchange's worker, in its API host | Catalog and Inventory, over HTTP and not gRPC | `Exchange.Infrastructure/Neighbours/NeighbourHop.cs` |
 | Pricing service, where a deployment names one ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)) | Ordering, on the request of a quote, an order or a cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)), and its worker that ends a reservation ([ADR-352](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)) | the pricing service, over [the neutral protocol](../protocols/README.md) | `Ordering.Infrastructure/Pricing/ExternalPricingHop.cs` |
 | Mail relay | Notifications' worker | the relay | `Notifications.Infrastructure/Mail/MailHop.cs` |
 | SMS provider ([ADR-270](adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)) | Notifications' worker | the provider, over [the neutral protocol](../protocols/README.md), and a second to fall back to on the same figures ([ADR-296](adr/ADR-296-a-text-the-first-sms-provider-reports-failed-is-handed-to-a-second-under-the-same-id-2505-amending-adr-052-adr-270-and-adr-294.md)) | `Notifications.Infrastructure/Sms/SmsHop.cs` |
@@ -1653,6 +1676,7 @@ code is the owner of the strings, and this section the owner of the reasons.
 | Payments | `payments:admin` | Registered at the gateway as well (§10.2) |
 | Privacy | `privacy:erase` | Registered at the gateway as well (§10.2) |
 | Receipts | `receipts:admin` | Read inside the one route and never a policy, since that route serves an order's own customer, who holds none; it opens any order's receipts and says why one was refused ([ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)) |
+| Exchange | `exchange:admin` | Staff's, over routes that name no customer and that no gateway route reaches ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) |
 
 The gateway's own four are `GatewayPermissions` in `Gateway.Api`, and its
 `Program.cs` registers one policy for each.
@@ -1692,7 +1716,8 @@ against a loaded aggregate, and `orders:personal-data` by `GetOrdersHandler`,
 where it decides whether an order on the list shows its buyer.
 `GrantablePermissionTests` sits in `Gateway.Api.Tests`,
 `Catalog.Api.Tests`, `Ordering.Api.Tests`, `Inventory.Api.Tests`,
-`Payments.Api.Tests`, `Privacy.Api.Tests` and `Receipts.Api.Tests`.
+`Payments.Api.Tests`, `Privacy.Api.Tests`, `Receipts.Api.Tests` and
+`Exchange.Api.Tests`.
 
 ### E.6.6 The cancel walk-through
 
@@ -1729,15 +1754,19 @@ reference domain:
 
 ### E.6.8 The worker clients
 
-Two workers hold a client of their own
+Three hosts call out from a worker under a client of their own. Two are workers
 ([ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)):
 Shipping's worker, whose `shipping-worker` client holds one role on
 `commerce-api` because the address owner serves its read as a method, and
 Notifications' worker, whose `notifications-worker` client holds `view-users` on
-`realm-management` because the mailbox's owner is the realm itself. Their rows
-in §11.5's table are the realm's settings.
+`realm-management` because the mailbox's owner is the realm itself. The third is
+Exchange's API host, whose `exchange-api` client holds `catalog:import` and
+`inventory:import`, and which asks for a token only where a deployment names a
+connector
+([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
+Their rows in §11.5's table are the realm's settings.
 
-The suite proving the BFF's and `shipping-worker`'s grants is
+The suite proving the BFF's, `shipping-worker`'s and `exchange-api`'s grants is
 `Web.Bff.Tests`; `Shipping.Worker.Tests` does not start a Keycloak, and
 `notifications-worker`'s grant is proved in `Notifications.Worker.Tests`
 against a Keycloak of its own. The minimal host those tests call runs
@@ -2913,12 +2942,13 @@ domain, and an adopter replaces it with their own.
 walks one order across Catalog, Ordering, Inventory, Payments, Shipping,
 Notifications and Receipts, each the real host under its own broker account.
 
-The outbound-hop row of §12.1 has three suites in the reference domain:
+The outbound-hop row of §12.1 has four suites in the reference domain:
 
 | Suite | What it holds |
 |---|---|
 | `Web.Bff.Tests` | §9.7's pricing hop: the timeout hierarchy, the credential handler's position and the realm; and the registration hop of [ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md): its timeout hierarchy, and the caller's own token in place of a credential handler, against a stub Notifications on loopback; and the stock hop of [ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md): its timeout hierarchy, the tool's answers and the contract, against a stub Inventory on loopback; and the regular purchases' hop of [ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md): the same three, and the token of the customer whose turn it is, against a stub Ordering on loopback |
 | `Shipping.Worker.Tests` | The first two properties, for the address read of [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md), against a stub Ordering on loopback |
+| `Exchange.Api.Tests` | The first two properties, for the calls [ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md) gives its worker, against a stub handler; `Web.Bff.Tests` holds the realm |
 | `Notifications.Worker.Tests` | All three, for the contact read the same record adds: the first two against a stub Keycloak on loopback, and the realm against a real one, which is also the owner the read asks |
 
 §12.7's conformance suites are three. `tests/Payments.Conformance.Tests` is for
@@ -3462,6 +3492,10 @@ an autoscaler, and an operator may not switch it off: ADR-104 has no row for
 it, and the chart leaves it so because a receipt may be owed within a time only
 the jurisdiction knows.
 
+Exchange has no chart, so nothing deploys the images its pair publishes, and
+the gateway has no route to it, which its own chart would have to admit
+([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
+
 Notifications' second host has its own chart, `deploy/helm/notifications-api/`
 ([ADR-118](adr/ADR-118-notifications-gains-an-api-host-for-device-registration-and-preferences-and-the-push-adapters-stay-in-the-worker-474.md)):
 a Service on `http` for the probes and `grpc` for the BFF's hop (§10.10,
@@ -3511,7 +3545,9 @@ provider's rate limit rather than the queue's depth.
 
 `Shipping.Worker` and `Notifications.Worker` each register `CachingTokenClient`
 and `ClientCredentialsHandler` in their own `Program.cs`, because each calls out
-under a grant of its own. Without the binding, Web.Bff would request a token
+under a grant of its own, and so does `Exchange.Api` where a deployment names an
+ERP ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
+Without the binding, Web.Bff would request a token
 with an empty scope and get 401s it would read as Catalog's fault.
 
 Among the options types that earn a binding in the reference domain beyond
@@ -3528,7 +3564,8 @@ cart of each kind is kept, `Ordering:SharedCart` how long an exchange of one
 may take and `Saga` §9.6's waits,
 `Payments:Reconciliation` the pace of the provider checks and the overdue
 ages, `Payments:NotificationLog` how long the notification log is kept,
-`Fiscal` (Receipts) who sells and how long a receipt is asked for, and
+`Fiscal` (Receipts) who sells and how long a receipt is asked for,
+`Exchange:Import` how often an ERP is read, and
 `Fulfilment` (Shipping) and `Delivery` (Notifications) each hold the give-up age
 of
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md).
@@ -3595,6 +3632,10 @@ and no chart gains them. The host refuses to start without a required one.
 | `Fiscal__SellerName`, `Fiscal__SellerTaxId` | Config | Helm `fiscal.sellerName`, `fiscal.sellerTaxId` → ConfigMap | ✓ — **Receipts only**; the seller every receipt names, and the host refuses to start without both |
 | `Fiscal__GiveUpAge` | Config | Helm `fiscal.giveUpAge` → ConfigMap, where it is stated | — **Receipts only**; how long after the first try a receipt no channel answers for is given up, defaulting in `FiscalOptions`, and the host refuses to start on one outside its bounds |
 | `Jurisdiction__ReceiptRetention` | Config | Helm `jurisdiction.receiptRetention` → ConfigMap | ✓ — **Receipts only**; ADR-053's statutory window for an order's record here and its receipts, and the host refuses to start without it |
+| `Exchange__Mode` | Config | Exchange has no chart | — **Exchange only**; `Off`, the default, or `Http` for a connector, and the host refuses to start on any other ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) |
+| `Exchange__BaseUrl`, `Exchange__Seller`, `Exchange__Catalog__BaseUrl`, `Exchange__Inventory__BaseUrl` | Config | Exchange has no chart | Where the mode above is `Http` — **Exchange only**; the connector's address, `https` outside Development, the seller it imports for, and the two owners' addresses |
+| `Exchange__ApiKey` | Secret | Exchange has no chart | Where the mode above is `Http` — **Exchange only**; sent to the connector as a bearer credential |
+| `Exchange__Import__ProductsInterval`, `__PricesInterval`, `__StockInterval`, `__FullAt`, `__FullAfterOutage` | Config | Exchange has no chart | — **Exchange only**; how often each flow is read, when each day everything is, and the outage after which it is, defaulting in `ImportOptions`, and the host refuses to start on an interval outside its bounds |
 | `AddressSource__BaseUrl` | Config | Helm `addressSource.baseUrl` → ConfigMap | ✓ — **Shipping only**; the owner's address for [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)'s read, and the host refuses to start without it |
 | `Jurisdiction__AddressRetention` | Config | Helm `jurisdiction.addressRetention` → ConfigMap | ✓ — **Shipping only**; ADR-053's statutory window for a delivery address, and the host refuses to start without it |
 | `Jurisdiction__TrackingRetention` | Config | Helm `jurisdiction.trackingRetention` → ConfigMap | ✓ — **Shipping only**; ADR-053's statutory window for a shipment's tracking events, and the host refuses to start without it |

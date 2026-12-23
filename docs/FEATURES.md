@@ -35,6 +35,12 @@ is designed and not running, or is off until a deployment turns it on, says so.
   [ADR-354](backend-architecture/adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md),
   [ADR-357](backend-architecture/adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md),
   [ADR-366](backend-architecture/adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)).
+- **Exchange**: products, prices and per-location stock read from the ERP a
+  deployment names, through a connector behind a neutral protocol, with every
+  record its owner refused kept for a person. Selling back to the ERP is not
+  built yet (`src/Services/Exchange`,
+  [ADR-367](backend-architecture/adr/ADR-367-an-erps-connector-serves-a-neutral-exchange-protocol-and-the-platform-polls-it-2499.md),
+  [ADR-368](backend-architecture/adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
 - **Web BFF**: the buyer's order view and its live stream, the checkout quote,
   saved addresses and image upload (`src/BFF/Web.Bff`).
 

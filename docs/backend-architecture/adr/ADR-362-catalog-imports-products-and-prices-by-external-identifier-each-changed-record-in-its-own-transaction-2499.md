@@ -75,6 +75,11 @@ ADR-283's consequence that nothing imports
 a product, and ADR-293's rule that a draft carries no suspension, which stands
 for both of its routes.
 
+**Amended by
+[ADR-368](ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)**:
+Exchange calls both imports and the read, for the one seller its deployment
+names, under the first client to hold `catalog:import`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

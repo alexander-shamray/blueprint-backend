@@ -27,6 +27,7 @@ include:
   - services/notifications.yml
   - services/privacy.yml
   - services/receipts.yml
+  - services/exchange.yml
 ```
 
 **`include` is what raises the floor, and it is the one Compose prerequisite
@@ -643,13 +644,15 @@ The stack is left on the built-in rule without it, so an order there costs its
 goods alone. `deploy/compose/pricing-simulator/README.md` has the command and
 the codes and postal codes that script an answer.
 
-**A simulated ERP stands by itself**: `docker-compose.external-erp.yml` starts
-the simulator of the neutral ERP exchange protocol
-([`docs/protocols/`](../protocols/README.md)) and nothing else, since no service
-calls it yet. Compose builds it from `tools/erp-simulator`, where every other
-simulator is a set of mappings, because what a stock figure answers turns on the
-sales accepted before it. `deploy/compose/erp-simulator/README.md` has the
-command and what it holds.
+**A sixth override exchanges with an ERP**: `docker-compose.external-erp.yml`
+starts the simulator of the neutral ERP exchange protocol
+([`docs/protocols/`](../protocols/README.md)) and points the service that
+imports from one at it
+([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
+Without it that service runs and calls nobody. Compose builds the simulator from
+`tools/erp-simulator`, where every other simulator is a set of mappings, because
+what a stock figure answers turns on the sales accepted before it.
+`deploy/compose/erp-simulator/README.md` has the command and what it holds.
 
 **A host process reads none of the container `environment:` blocks, so every
 key a service throws without has to be supplied to it.** **Five** do that, each

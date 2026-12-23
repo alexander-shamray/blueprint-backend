@@ -323,6 +323,12 @@ a fulfilment service outside the platform may hold a client with Shipping's
 grant on the address read, on that client's terms, and its copy is erased as
 Shipping's is.
 
+**Amended by
+[ADR-368](ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)**:
+a third host calls out from a worker under a grant, Exchange's, and it is the
+first that writes. It keeps no copy of a contact, and does not refuse a token
+wider than its grant.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
