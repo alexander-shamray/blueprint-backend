@@ -1,5 +1,6 @@
 extern alias Worker;
 
+using Common.TestSupport;
 using Common.Web;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -22,6 +23,9 @@ public class PaymentsWorkerFactory(string connectionString, string providerBaseU
 
     /// <summary>Settings a test adds to the host's, such as an option under test.</summary>
     protected virtual IReadOnlyDictionary<string, string> Settings => new Dictionary<string, string>();
+
+    /// <summary>Held, so a host that refuses to start says why.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     /// <summary>Supplies §7.1's runtime connection and the one channel; the host reads no broker.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
