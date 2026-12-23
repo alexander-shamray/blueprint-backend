@@ -3,6 +3,7 @@ using Exchange.TestSupport.Outbox;
 using Common.Application;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
+using Common.TestSupport;
 using Common.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -24,6 +25,9 @@ public class ExchangeApiFactory(
     /// <summary>Whether what is sold is kept to be told, with no worker added; null leaves the host's own setting.
     /// </summary>
     public ExchangeSwitch? Exchange { get; init; }
+
+    /// <summary>Held, so a host that refuses to start says why.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>ExchangeMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>

@@ -4,6 +4,7 @@ using Common.Application;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Redis;
+using Common.TestSupport;
 using Common.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -34,6 +35,9 @@ public class CatalogApiFactory(
 
     /// <summary>The store every host takes, which a test stages uploads on.</summary>
     public FakeProductImageStore ImageStore { get; } = new();
+
+    /// <summary>Held, so a host that refuses to start says why.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>CatalogMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>

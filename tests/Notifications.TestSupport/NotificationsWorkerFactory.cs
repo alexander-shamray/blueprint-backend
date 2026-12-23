@@ -2,6 +2,7 @@ using System.Globalization;
 using MassTransit;
 using Common.Infrastructure.Identity;
 using Common.Infrastructure.Messaging;
+using Common.TestSupport;
 using Common.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -98,6 +99,9 @@ public class NotificationsWorkerFactory(
 
     /// <summary>The host's log, captured beside the providers the host configures rather than replacing them.</summary>
     public CapturedLogs CapturedLogs { get; } = new();
+
+    /// <summary>Held, so a host that refuses to start says why.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     /// <summary>The settings a worker needs to start; the host must not read <c>NotificationsMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
