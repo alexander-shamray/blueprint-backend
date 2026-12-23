@@ -67,6 +67,11 @@ a picking service's two commands.
 an account may also consume another outside service's events, named in full,
 and publishes only when it writes its own namespace or the interface exchange.
 
+**Amended by
+[ADR-378](ADR-378-an-outside-accounts-grant-is-spelled-in-names-and-compared-branch-by-branch-2907-amending-adr-278.md)**:
+every verb of an account's grant is spelled in names, and each branch of it is
+compared with what the account is owed.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -143,6 +143,8 @@ OUTSIDE_EXAMPLES = [HERE / "outside-responder.json", HERE / "outside-service.jso
 OUTSIDE_ACCOUNT = re.compile(rf"[a-z][a-z0-9-]*{USER_SUFFIX}")
 # What a grant that hears another outside service is spelled with: no probe knows that service's other events.
 NAMES_ALONE = re.compile(r"(?:[\w:^$|()-]|\\\.)*")
+# One token of such a spelling, a name's run of characters being one (ADR-378).
+SPELLED = re.compile(r"\\\.|[\w:-]+|[$^|()]")
 COMPLETIONS = "privacy-completions"
 PICKING_EXAMPLE = HERE / "outside-picking.json"
 # The one other queue an outside account may write, since it takes a picking service's commands alone (ADR-338).
@@ -971,7 +973,7 @@ def check_outside(paths: Sequence[Path], platform: set[str], code: dict, prefixe
 
 
 def check_heard_spelling(user: str, entry: dict, heard: set[str], others: set[str]) -> None:
-    """A heard event's words are owed, so only the grant's spelling says it reaches no more than the events named."""
+    """A grant that hears is one `^(...)`, and spells another service's namespace only in a full event name (ADR-376)."""
     for verb in VERBS:
         pattern = entry.get(verb) or ""
         if not names_alone(pattern):
@@ -1015,16 +1017,56 @@ def check_outside_grant(user: str, owed: dict[str, dict[str, str]], entry: dict,
             fail(f"{user}: {verb} COVERS `{resource}`, which nothing the grant is for takes")
             continue
         # A probe finds a pattern that is too wide. This finds one that names a resource nobody probed: a misspelt
-        # or departed event, or a message of another outside service's.
-        strangers = words(pattern) - words(" ".join(owed[verb]))
+        # or departed event, or a name made of the words of others (ADR-378).
+        spelled = branches(pattern)
+        if spelled is None:
+            fail(f"{user}: {verb} cannot be compared with the names it is owed: spell it in names, `^`, `$`, `|`, "
+                 f"groups and escaped dots alone")
+            continue
+        name = user[: -len(USER_SUFFIX)]
+        strangers = sorted({branch for branch in spelled if not is_owed(branch, verb, name, owed[verb])})
         if strangers:
-            fail(f"{user}: {verb} names {sorted(strangers)}, found in nothing the grant is for. A platform event is "
-                 f"named as `Common.Contracts` declares it, and the service's own queues and messages by prefix")
+            fail(f"{user}: {verb} names `{'`, `'.join(strangers)}`, which is nothing the grant is for. A platform "
+                 f"event is named as `Common.Contracts` declares it, and the service's own queues and messages by prefix")
 
 
-def words(text: str) -> set[str]:
-    """The names a pattern or a resource is made of, an escaped character read as itself."""
-    return set(re.findall(r"\w+", re.sub(r"\\(.)", r"\1", text)))
+def branches(pattern: str) -> list[str] | None:
+    """Every name a pattern of names, `^`, `$`, `|`, groups and escaped dots spells; None for any other pattern."""
+    tokens = SPELLED.findall(pattern)
+    if "".join(tokens) != pattern:
+        return None
+
+    def alternation(index: int) -> tuple[list[str], int]:
+        done, open_ = [], [""]
+        while index < len(tokens) and tokens[index] != ")":
+            token = tokens[index]
+            index += 1
+            if token == "|":
+                done, open_ = done + open_, [""]
+                continue
+            tails = ["." if token == "\\." else token]
+            if token == "(":
+                tails, index = alternation(index)
+                index += 1
+            open_ = [head + tail for head in open_ for tail in tails]
+        return done + open_, index
+
+    return alternation(0)[0] if pattern else []
+
+
+def is_owed(branch: str, verb: str, name: str, owed: dict[str, str]) -> bool:
+    """Whether a branch is under a prefix that is the service's own, or is one owed name, whole."""
+    if not branch.startswith("^"):
+        return False
+    body = branch[1:]
+    own = own_namespace(name)
+    prefixes = [f"{name}-"]
+    if f"{own}Anything:Anything" in owed:
+        prefixes += [own, f"{FAULT_ROOT}--{own}"]
+    # Every service declares and writes the framework's exchanges whole, and reads only its own faults.
+    if verb != "read":
+        prefixes.append(FRAMEWORK_PREFIX)
+    return body.startswith(tuple(prefixes)) or body.endswith("$") and body[:-1] in owed
 
 
 # A builder alone is not the broker's: a fixture that builds a stub service's
