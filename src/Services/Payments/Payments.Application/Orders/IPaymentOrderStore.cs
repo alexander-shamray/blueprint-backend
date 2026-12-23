@@ -1,3 +1,4 @@
+using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 
 namespace Payments.Application.Orders;
@@ -21,6 +22,16 @@ public interface IPaymentOrderStore
     /// <summary>Replaces the total with an amendment's, at its revision; the caller holds the lock (ADR-322).</summary>
     Task RecordAmendedAsync(OrderId id, int revision, decimal total, string currency, CancellationToken ct);
 
+    /// <summary>Records what a customer agreed to pay above what is held; the caller locks first (ADR-372).</summary>
+    Task RecordSupplementAsync(PaymentIntentId payment, decimal amount, string currency, CancellationToken ct);
+
+    /// <summary>Records the revision a supplement was applied at; the caller holds the lock (ADR-372).</summary>
+    Task ApplySupplementAsync(PaymentIntentId payment, int revision, CancellationToken ct);
+
+    /// <summary>Records that a supplement's proposal closed unapplied; the caller holds the lock (ADR-372).</summary>
+    Task CloseSupplementAsync(PaymentIntentId payment, DateTimeOffset closedAt, CancellationToken ct);
+
+    /// <summary>The order's record with its supplements, held to the commit; null before any event of it.</summary>
     Task<PaymentOrderRecord?> LockAsync(OrderId id, CancellationToken ct);
 
     /// <summary>

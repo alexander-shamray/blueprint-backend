@@ -34,8 +34,10 @@ public sealed partial class ChannelCoverageCheck(
                         i.Status == PaymentIntentStatus.Captured ||
                         i.Status == PaymentIntentStatus.OnDelivery ||
                         (i.Status == PaymentIntentStatus.Unreturned &&
-                         db.Refunds.Any(r => r.Order == i.Id && r.Status == RefundStatus.Accepted)) ||
-                        (i.Status == PaymentIntentStatus.Authorised && !db.Refunds.Any(r => r.Order == i.Id)))
+                         db.Refunds.Any(r => r.Order == i.Order && r.Sequence == i.Sequence &&
+                                               r.Status == RefundStatus.Accepted)) ||
+                        (i.Status == PaymentIntentStatus.Authorised &&
+                         !db.Refunds.Any(r => r.Order == i.Order && r.Sequence == i.Sequence)))
             .Select(i => i.Channel)
             .Distinct()
             .ToListAsync(ct);

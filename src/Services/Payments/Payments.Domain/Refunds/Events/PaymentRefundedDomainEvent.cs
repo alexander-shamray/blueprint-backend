@@ -5,6 +5,7 @@ namespace Payments.Domain.Refunds.Events;
 
 /// <summary>Raised once when a <see cref="Refund"/> records money back: a void, or a refund that succeeded.</summary>
 /// <param name="Lines">What its sender said it is for; null where nothing was said (ADR-361).</param>
+/// <param name="Sequence">Zero for the order's first payment (ADR-372).</param>
 public sealed record PaymentRefundedDomainEvent(
     OrderId OrderId,
     RefundId RefundId,
@@ -13,4 +14,5 @@ public sealed record PaymentRefundedDomainEvent(
     decimal Amount,
     string Currency,
     DateTimeOffset OccurredAt,
-    IReadOnlyList<RefundLine>? Lines = null) : IDomainEvent;
+    IReadOnlyList<RefundLine>? Lines = null,
+    int Sequence = 0) : IDomainEvent;

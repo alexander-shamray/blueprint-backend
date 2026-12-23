@@ -1,4 +1,5 @@
 using Common.Application;
+using Payments.Domain.Intents;
 
 namespace Payments.Application.Intents.StartPayment;
 
@@ -7,7 +8,7 @@ namespace Payments.Application.Intents.StartPayment;
 /// Apart from <c>AuthorisePaymentCommand</c> because the bus consumer takes a command that answers a bare result,
 /// and the reconciliation loop paces by what the work came to. Two units of work, so it opens none (ADR-235).
 /// </remarks>
-public sealed record StartPaymentCommand(Guid OrderId, decimal Amount, string Currency)
+public sealed record StartPaymentCommand(PaymentIntentId Payment, decimal Amount, string Currency)
     : ICommand<Result<string>>, ISpansUnitsOfWork;
 
 /// <summary>What <see cref="StartPaymentCommand"/> came to.</summary>

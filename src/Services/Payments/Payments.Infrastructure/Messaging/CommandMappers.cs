@@ -2,6 +2,7 @@ using Common.Application;
 using Common.Contracts.Payments.V1;
 using Payments.Application;
 using Payments.Application.Intents.AuthorisePayment;
+using Payments.Application.Intents.AuthoriseSupplement;
 using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Refunds.RefundPayment;
 using Payments.Domain.Refunds;
@@ -37,6 +38,38 @@ public sealed class AuthorisePaymentMapper : ICommandMessageMapper<AuthorisePaym
         }
 
         return new AuthorisePaymentCommand(message.OrderId, message.Amount, message.Currency);
+    }
+}
+
+/// <summary>ADR-372's accepted command at the wire, held to what <see cref="AuthorisePaymentMapper"/> admits.</summary>
+public sealed class AuthoriseSupplementaryPaymentMapper
+    : ICommandMessageMapper<AuthoriseSupplementaryPayment, AuthoriseSupplementCommand>
+{
+    public AuthoriseSupplementCommand Map(AuthoriseSupplementaryPayment message)
+    {
+        if (message.OrderId == Guid.Empty)
+            throw new ContractMappingException($"An empty order id on {nameof(AuthoriseSupplementaryPayment)}.");
+
+        // Zero is the order's first payment, which AuthorisePayment alone asks for.
+        if (message.Sequence < 1)
+            throw new ContractMappingException($"A sequence below one on {nameof(AuthoriseSupplementaryPayment)}.");
+
+        // Before the amount, whose minor units are the currency's (ADR-067).
+        if (!RefundPaymentRules.IsCurrency(message.Currency))
+        {
+            throw new ContractMappingException(
+                $"A currency that is not three upper-case letters on {nameof(AuthoriseSupplementaryPayment)}.");
+        }
+
+        // More than nothing, unlike a total: what is held already covers a supplement of nothing.
+        if (!RefundPaymentRules.IsAmount(message.Amount, message.Currency))
+        {
+            throw new ContractMappingException(
+                "An amount of nothing or less, or beyond what Payments can send, on " +
+                $"{nameof(AuthoriseSupplementaryPayment)}.");
+        }
+
+        return new AuthoriseSupplementCommand(message.OrderId, message.Sequence, message.Amount, message.Currency);
     }
 }
 
@@ -98,6 +131,9 @@ public sealed class RefundPaymentMapper : ICommandMessageMapper<RefundPayment, R
         if (!RefundPaymentRules.IsReason(message.Reason))
             throw new ContractMappingException($"A reason that is no short printable code on {nameof(RefundPayment)}.");
 
+        if (message.Sequence < 0)
+            throw new ContractMappingException($"A sequence below zero on {nameof(RefundPayment)}.");
+
         // A null line stays one, for the rule to refuse: read here, it would be a fault the endpoint retries.
         RefundLine[]? lines =
             message.Lines?.Select(l => l is null ? null! : new RefundLine(l.LineId, l.Quantity, l.Amount)).ToArray();
@@ -114,6 +150,7 @@ public sealed class RefundPaymentMapper : ICommandMessageMapper<RefundPayment, R
             message.Amount,
             message.Currency,
             message.Reason,
-            lines);
+            lines,
+            message.Sequence ?? 0);
     }
 }

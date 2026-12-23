@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Payments.Application.Orders;
+using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 
 namespace Payments.TestSupport;
@@ -65,6 +66,19 @@ public sealed class ObservedOrderStore
             Signal(observer._locked, id.Value).TrySetResult();
             return record;
         }
+
+        public Task RecordSupplementAsync(
+            PaymentIntentId payment,
+            decimal amount,
+            string currency,
+            CancellationToken ct) =>
+            inner.RecordSupplementAsync(payment, amount, currency, ct);
+
+        public Task ApplySupplementAsync(PaymentIntentId payment, int revision, CancellationToken ct) =>
+            inner.ApplySupplementAsync(payment, revision, ct);
+
+        public Task CloseSupplementAsync(PaymentIntentId payment, DateTimeOffset closedAt, CancellationToken ct) =>
+            inner.CloseSupplementAsync(payment, closedAt, ct);
 
         public Task<int> AnonymiseCustomerAsync(Guid subjectId, Guid requestId, CancellationToken ct) =>
             inner.AnonymiseCustomerAsync(subjectId, requestId, ct);

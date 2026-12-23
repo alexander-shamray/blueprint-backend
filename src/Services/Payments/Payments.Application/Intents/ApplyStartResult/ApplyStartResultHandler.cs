@@ -51,13 +51,14 @@ public sealed class ApplyStartResultHandler(
 
     public async Task<Result<StartApplied>> HandleAsync(ApplyStartResultCommand command, CancellationToken ct)
     {
-        OrderId order = new(command.OrderId);
+        OrderId order = command.Payment.Order;
 
         // First, and held to commit, so a cancellation and this answer are applied one after the other (ADR-049).
         await orders.LockAsync(order, ct);
 
-        PaymentIntent intent = await intents.GetAsync(order, ct)
-            ?? throw new InvariantViolationException($"An answer to Start arrived for {order}, which has no intent.");
+        PaymentIntent intent = await intents.GetAsync(command.Payment, ct)
+            ?? throw new InvariantViolationException(
+                $"An answer to Start arrived for {command.Payment}, which has no intent.");
 
         IPaymentProvider provider = channels.For(intent.Channel);
         DateTimeOffset now = clock.GetUtcNow();
@@ -144,7 +145,7 @@ public sealed class ApplyStartResultHandler(
         }
         else
         {
-            await provider.VoidAsync(new VoidRequest(order.Value, undone), ct);
+            await provider.VoidAsync(new VoidRequest(intent.Id.Key, undone), ct);
         }
 
         intent.RecordSettledReference(undone);
@@ -163,7 +164,7 @@ public sealed class ApplyStartResultHandler(
     {
         // One reason whatever the status, so a retry after a cancellation sends the body the first attempt sent.
         RefundRequest request = new(
-            RefundRequest.OneStepRefundId(intent.Id.Value),
+            RefundIds.OneStep(intent.Id, intent.RefundIdKey),
             taken.Reference,
             intent.Amount,
             intent.Currency,

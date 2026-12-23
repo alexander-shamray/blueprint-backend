@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Payments.Application.Provider;
+using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 using Payments.Domain.Refunds;
 using Payments.Infrastructure.Persistence;
@@ -36,7 +37,7 @@ public sealed class RefundMigrationTests(ServiceFixture fixture)
 
         RefundRepository refunds = new(db);
 
-        Refund theVoid = (await refunds.ListAsync(new OrderId(voided), Ct)).ShouldHaveSingleItem();
+        Refund theVoid = (await refunds.ListAsync(FirstOf(voided), Ct)).ShouldHaveSingleItem();
         theVoid.Id.ShouldBe(new RefundId(voided), "a void keeps the key its row had");
         theVoid.Kind.ShouldBe(RefundKind.Void);
         theVoid.Status.ShouldBe(RefundStatus.Succeeded);
@@ -48,7 +49,7 @@ public sealed class RefundMigrationTests(ServiceFixture fixture)
         theVoid.SettledAt.ShouldBe(VoidedAt);
         theVoid.FailureReason.ShouldBeNull();
 
-        Refund theRefund = (await refunds.ListAsync(new OrderId(returned), Ct)).ShouldHaveSingleItem();
+        Refund theRefund = (await refunds.ListAsync(FirstOf(returned), Ct)).ShouldHaveSingleItem();
         theRefund.Id.ShouldBe(
             new RefundId(RefundRequest.CancellationRefundId(returned)),
             "the SQL's mask is the C#'s, so a redelivered cancellation finds the row and a check its refund");
@@ -76,7 +77,7 @@ public sealed class RefundMigrationTests(ServiceFixture fixture)
 
         await ToLatestAsync(db);
 
-        Refund row = (await new RefundRepository(db).ListAsync(new OrderId(orphan), Ct)).ShouldHaveSingleItem();
+        Refund row = (await new RefundRepository(db).ListAsync(FirstOf(orphan), Ct)).ShouldHaveSingleItem();
         row.Kind.ShouldBe(RefundKind.Void, "no row is lost for want of its intent");
         row.Id.ShouldBe(new RefundId(orphan));
     }
@@ -119,8 +120,10 @@ public sealed class RefundMigrationTests(ServiceFixture fixture)
 
         // And up again over what the way down left, as a release made a second time would.
         await ToLatestAsync(db);
-        (await new RefundRepository(db).ListAsync(new OrderId(voided), Ct)).ShouldHaveSingleItem();
+        (await new RefundRepository(db).ListAsync(FirstOf(voided), Ct)).ShouldHaveSingleItem();
     }
+
+    private static PaymentIntentId FirstOf(Guid order) => PaymentIntentId.First(new OrderId(order));
 
     // Past the reshaping, since the repository reads what every migration after it made.
     private static Task ToLatestAsync(PaymentsDbContext db) => db.GetService<IMigrator>().MigrateAsync(null, Ct);

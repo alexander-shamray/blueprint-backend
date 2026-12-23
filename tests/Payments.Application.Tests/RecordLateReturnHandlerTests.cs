@@ -27,7 +27,8 @@ public class RecordLateReturnHandlerTests
 
     private PaymentIntent Cancelled(bool reported = true)
     {
-        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now.AddMinutes(-5));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now.AddMinutes(-5));
         PaymentAction action = new(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15));
         intent.RequireAction(Reference, action, Now.AddMinutes(-5));
         intent.Cancel(Now.AddMinutes(-1));
@@ -51,7 +52,7 @@ public class RecordLateReturnHandlerTests
             new(_orders, _intents, _refunds, new FixedClock(Now), NullLogger<RecordLateReturnHandler>.Instance);
 
         Result<string> result = await handler.HandleAsync(
-            new RecordLateReturnCommand(intent.Id.Value, reference, refusal, refund, inFlight),
+            new RecordLateReturnCommand(intent.Id, reference, refusal, refund, inFlight),
             TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
@@ -126,13 +127,13 @@ public class RecordLateReturnHandlerTests
         (await Record(intent, refund: late)).ShouldBe(ReconciliationOutcomes.Stale, "the checks have ended");
 
         Refund row = _refunds.Added.ShouldHaveSingleItem();
-        row.Id.ShouldBe(new RefundId(RefundRequest.LateRefundId(intent.Id.Value)));
+        row.Id.ShouldBe(new RefundId(RefundRequest.LateRefundId(intent.Order.Value)));
         row.Kind.ShouldBe(RefundKind.Refund);
         row.Status.ShouldBe(RefundStatus.Succeeded);
         row.Reason.ShouldBe(DeclineReasons.OrderCancelled);
         row.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(intent.Id, row.Id, "default", Reference, 42.10m, "EUR", Now));
+            .ShouldBe(new PaymentRefundedDomainEvent(intent.Order, row.Id, "default", Reference, 42.10m, "EUR", Now));
     }
 
     [Fact]
@@ -167,7 +168,7 @@ public class RecordLateReturnHandlerTests
         row.Status.ShouldBe(RefundStatus.Failed);
         row.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundFailedDomainEvent(intent.Id, row.Id, "refund_window_closed", Now));
+            .ShouldBe(new PaymentRefundFailedDomainEvent(intent.Order, row.Id, "refund_window_closed", Now));
 
         // ADR-261: the next check reads the same failure, and says it to nobody twice.
         (await Record(intent, "refund_failed", refund: late)).ShouldBe(ReconciliationOutcomes.Unreturned);
@@ -192,7 +193,7 @@ public class RecordLateReturnHandlerTests
             new(_orders, _intents, _refunds, new FixedClock(Now), NullLogger<RecordLateReturnHandler>.Instance);
 
         Result<string> result = await handler.HandleAsync(
-            new RecordLateReturnCommand(Guid.NewGuid(), Reference, null),
+            new RecordLateReturnCommand(PaymentIntentId.First(new OrderId(Guid.NewGuid())), Reference, null),
             TestContext.Current.CancellationToken);
 
         result.Value.ShouldBe(ReconciliationOutcomes.Stale);

@@ -1,6 +1,7 @@
 using Common.Application;
 using Payments.Application.Intents.StartPayment;
 using Payments.Application.Provider;
+using Payments.Application.Refunds;
 using Payments.Application.Reconciliation.ApplyProviderStatus;
 using Payments.Application.Reconciliation.EndUnansweredChecks;
 using Payments.Application.Reconciliation.RecordLateReturn;
@@ -32,7 +33,7 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
             // The process died between the commit and the call (ADR-235): the command that issued Start issues it
             // again under the same key, and applies the answer as it would have.
             Result<string> started = await dispatcher.SendAsync(
-                new StartPaymentCommand(command.OrderId, command.Amount, command.Currency),
+                new StartPaymentCommand(command.Payment, command.Amount, command.Currency),
                 ct);
 
             if (started.IsFailure)
@@ -42,7 +43,7 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
             // that appears late is still found.
             if (command.Closing)
             {
-                Result<string> ended = await dispatcher.SendAsync(new EndUnansweredChecksCommand(command.OrderId), ct);
+                Result<string> ended = await dispatcher.SendAsync(new EndUnansweredChecksCommand(command.Payment), ct);
 
                 if (ended.IsFailure || ended.Value == ReconciliationOutcomes.Closed)
                     return ended;
@@ -64,7 +65,7 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
         ProviderPayment? answer = await provider.GetAsync(reference, ct);
 
         Result<string> applied = await dispatcher.SendAsync(
-            new ApplyProviderStatusCommand(command.OrderId, reference, answer, command.Closing),
+            new ApplyProviderStatusCommand(command.Payment, reference, answer, command.Closing),
             ct);
 
         if (applied.IsFailure ||
@@ -79,18 +80,20 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
 
         // ADR-255: the report is committed, so a fault from here on leaves a check that finds the money again.
         bool refused = applied.Value == ReconciliationOutcomes.ReturnRefused;
-        return await ReturnAsync(provider, command.OrderId, answer, refused, ct);
+        return await ReturnAsync(provider, command, answer, refused, ct);
     }
 
-    /// <summary>Undoes a payment its order's cancellation ended, with no unit open, and records the outcome.</summary>
+    /// <summary>Undoes a payment its order's cancellation, or its proposal's, ended, and records the outcome.</summary>
+    /// <remarks>No unit is open (ADR-255).</remarks>
     /// <param name="refused">The refund under this service's id has failed, so none is sent again.</param>
     private async Task<Result<string>> ReturnAsync(
         IPaymentProvider provider,
-        Guid orderId,
+        ReconcilePaymentCommand command,
         ProviderPayment held,
         bool refused,
         CancellationToken ct)
     {
+        PaymentIntentId payment = command.Payment;
         string? refusal = null;
 
         // ADR-258: this service's own refund as the provider holds it, which the unit below records as a row.
@@ -98,7 +101,7 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
 
         if (held.Status == ProviderPayment.Captured)
         {
-            Guid refundId = RefundRequest.LateRefundId(orderId);
+            Guid refundId = RefundIds.Late(payment, command.RefundIdKey);
 
             ProviderRefund? own = held.Refunds.FirstOrDefault(r => r.RefundId == refundId);
             decimal back = held.Refunds.Where(r => r.Status != ProviderRefund.Failed).Sum(r => r.Amount);
@@ -117,7 +120,7 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
             }
             else if (accepted && (covered || own is not null))
             {
-                return await InFlightAsync(orderId, held.Reference, late, ct);
+                return await InFlightAsync(payment, held.Reference, late, ct);
             }
             else if (!covered && own is not null)
             {
@@ -134,13 +137,13 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
                 // Less what a person already returned by hand, which is not returned twice.
                 decimal owed = held.CapturedAmount - back;
                 RefundResult refund = await provider.RefundAsync(
-                    new RefundRequest(refundId, held.Reference, owed, held.Currency, DeclineReasons.OrderCancelled),
+                    new RefundRequest(refundId, held.Reference, owed, held.Currency, DeclineReasons.Ending(payment)),
                     ct);
 
                 if (refund is RefundResult.Accepted)
                 {
                     return await InFlightAsync(
-                        orderId,
+                        payment,
                         held.Reference,
                         new LateRefund(owed, held.Currency, ProviderRefund.Accepted),
                         ct);
@@ -155,21 +158,21 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
         }
         else
         {
-            await provider.VoidAsync(new VoidRequest(orderId, held.Reference, AfterCancellation: true), ct);
+            await provider.VoidAsync(new VoidRequest(payment.Key, held.Reference, AfterCancellation: true), ct);
         }
 
-        return await dispatcher.SendAsync(new RecordLateReturnCommand(orderId, held.Reference, refusal, late), ct);
+        return await dispatcher.SendAsync(new RecordLateReturnCommand(payment, held.Reference, refusal, late), ct);
     }
 
     // Another's refund covering the money is no row of this service's, and needs no unit to say it is in flight.
     private async Task<Result<string>> InFlightAsync(
-        Guid orderId,
+        PaymentIntentId payment,
         string reference,
         LateRefund? late,
         CancellationToken ct) =>
         late is null
             ? Result.Success(ReconciliationOutcomes.Returning)
             : await dispatcher.SendAsync(
-                new RecordLateReturnCommand(orderId, reference, null, late, InFlight: true),
+                new RecordLateReturnCommand(payment, reference, null, late, InFlight: true),
                 ct);
 }

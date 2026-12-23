@@ -38,7 +38,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         // trace-context, sequential-key, random-key, inbox-index and claim-index ones are wiring every service
         // has; the rest are its own (§3.2).
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(34);
+        applied.Length.ShouldBe(35);
         applied[0].ShouldEndWith("_InitialCreate");
         applied[1].ShouldEndWith("_AddOutbox");
         applied[2].ShouldEndWith("_AddInbox");
@@ -73,6 +73,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[31].ShouldEndWith("_AddIntentRefundIdKey");
         applied[32].ShouldEndWith("_AddRefundLines");
         applied[33].ShouldEndWith("_AddPaymentIntentTraceContext");
+        applied[34].ShouldEndWith("_AddSupplementaryPayments");
     }
 
     [Fact]
@@ -86,7 +87,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())
         {
             PaymentsDbContext db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
-            PaymentIntent opened = PaymentIntent.Open(order, 42.10m, "EUR", "default", now);
+            PaymentIntent opened = PaymentIntent.Open(PaymentIntentId.First(order), 42.10m, "EUR", "default", now);
             opened.RequireAction("psp_1", action, now);
             db.Add(opened);
             await db.SaveChangesAsync(ct);
@@ -95,7 +96,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())
         {
             PaymentsDbContext db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
-            PaymentIntent read = await db.Set<PaymentIntent>().SingleAsync(i => i.Id == order, ct);
+            PaymentIntent read = await db.Set<PaymentIntent>().SingleAsync(i => i.Order == order, ct);
 
             read.Status.ShouldBe(PaymentIntentStatus.Pending);
             read.Action.ShouldBe(action);
@@ -123,7 +124,8 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
     {
         // ADR-325: an amendment's refund id is derived from the key, so a key the domain drew must come back.
         OrderId order = OrderId.New();
-        PaymentIntent opened = PaymentIntent.Open(order, 42.10m, "EUR", "default", DateTimeOffset.UtcNow);
+        PaymentIntent opened = PaymentIntent.Open(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", DateTimeOffset.UtcNow);
         CancellationToken ct = TestContext.Current.CancellationToken;
 
         await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())

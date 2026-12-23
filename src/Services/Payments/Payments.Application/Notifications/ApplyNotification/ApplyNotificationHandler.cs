@@ -44,15 +44,17 @@ public sealed class ApplyNotificationHandler(
         LoggerMessage.Define<Guid, decimal, decimal>(
             LogLevel.Error,
             new EventId(3, nameof(CollectedAboveTotal)),
-            "Order {OrderId} was collected {Collected} on delivery, above its amended total {Total}.");
+            "Order {OrderId} was collected {Collected} on delivery, above the {Total} due.");
 
     public async Task<Result<NotificationVerdict>> HandleAsync(ApplyNotificationCommand command, CancellationToken ct)
     {
         ProviderNotification reported = command.Notification;
 
         // Before the lock, which is the order's: the reference is all a notification knows the payment by.
-        if (await intents.FindOrderAsync(command.Channel, reported.Reference, ct) is not { } order)
+        if (await intents.FindAsync(command.Channel, reported.Reference, ct) is not { } payment)
             return Result.Success(NotificationVerdict.UnknownReference);
+
+        OrderId order = payment.Order;
 
         // Held to commit, so a cancellation, Start's answer and this event are applied one after the other.
         PaymentOrderRecord? record = await orders.LockAsync(order, ct);
@@ -60,16 +62,19 @@ public sealed class ApplyNotificationHandler(
         if (await notifications.HoldsAsync(command.Channel, reported.EventId, ct))
             return Result.Success(NotificationVerdict.Taken);
 
-        PaymentIntent intent = await intents.GetAsync(order, ct)
-            ?? throw new InvariantViolationException($"A reference was found for {order}, which has no intent.");
+        IReadOnlyList<PaymentIntent> payments = await intents.ListAsync(order, ct);
+        PaymentIntent intent = payments.FirstOrDefault(i => i.Id == payment)
+            ?? throw new InvariantViolationException($"A reference was found for {payment}, which has no intent.");
 
         DateTimeOffset now = clock.GetUtcNow();
         bool onDelivery = intent.Status == PaymentIntentStatus.OnDelivery;
+        decimal? share = record?.TotalAmount is { } total ? PaymentShares.Of(intent, payments, record, total) : null;
+
         // ADR-258: a refund's event names the refund, and settles that row and never the intent's status.
         string outcome = reported.Kind is ProviderNotification.RefundSucceeded or ProviderNotification.RefundFailed
             ? RefundVerdict.Apply(
                 intent,
-                await refunds.ListAsync(order, ct),
+                await refunds.ListAsync(payment, ct),
                 reported.RefundId,
                 reported.Kind,
                 reported.Amount,
@@ -78,8 +83,8 @@ public sealed class ApplyNotificationHandler(
             : ProviderVerdict.Apply(
                 intent,
                 new ReportedPayment(reported.Kind, reported.Amount, reported.Currency, reported.Reason),
-                record is { IsCancelled: true },
-                record?.TotalAmount,
+                record?.EndedBecause(payment) is not null,
+                share,
                 now);
 
         if (outcome == NotificationOutcomes.Applied)
@@ -88,10 +93,10 @@ public sealed class ApplyNotificationHandler(
             ForAPerson(log, order.Value, reported.EventId, command.Channel, outcome, null);
 
         if (onDelivery && outcome == NotificationOutcomes.Applied &&
-            record?.TotalAmount is { } total && intent.CapturedAmount is { } collected &&
-            collected > PaymentAmounts.AtExponent(total, intent.Currency))
+            share is { } due && intent.CapturedAmount is { } collected &&
+            collected > PaymentAmounts.AtExponent(due, intent.Currency))
         {
-            CollectedAboveTotal(log, order.Value, collected, total, null);
+            CollectedAboveTotal(log, order.Value, collected, due, null);
         }
 
         notifications.Add(

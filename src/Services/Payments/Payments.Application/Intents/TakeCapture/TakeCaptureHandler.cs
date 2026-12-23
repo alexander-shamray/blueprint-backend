@@ -48,50 +48,56 @@ public sealed class TakeCaptureHandler(
 
     public async Task<Result<CaptureOutcome>> HandleAsync(TakeCaptureCommand command, CancellationToken ct)
     {
-        OrderId order = new(command.OrderId);
+        OrderId order = command.Payment.Order;
 
         // First, and held to commit, so a cancellation, a report and a second capture each see what this left.
         PaymentOrderRecord? record = await orders.LockAsync(order, ct);
 
-        PaymentIntent? intent = await intents.GetAsync(order, ct);
+        IReadOnlyList<PaymentIntent> payments = await intents.ListAsync(order, ct);
+        PaymentIntent? intent = payments.FirstOrDefault(i => i.Id == command.Payment);
 
         // The second trigger, a dispatch after an adopter's amount or the reverse, changes nothing.
         if (intent is { Status: PaymentIntentStatus.Captured })
-            return Ended(intent, CaptureOutcome.Unchanged);
+            return Ended(CaptureOutcome.Unchanged);
+
+        // Neither taken nor refused for good, the first payment says that no despatch has come yet (ADR-372).
+        if (command.AfterDespatch && intent?.CaptureFailedAt is null)
+            return Result.Success(new CaptureOutcome(intent?.Channel ?? "", CaptureOutcome.Unchanged));
 
         // ADR-271: a dispatch takes nothing that is due on delivery, and an amount asked for is not one collected.
         if (intent is { Status: PaymentIntentStatus.OnDelivery })
         {
             return command.Amount is null
-                ? Ended(intent, CaptureOutcome.Unchanged)
+                ? Ended(CaptureOutcome.Unchanged)
                 : Result.Failure<CaptureOutcome>(CaptureErrors.CollectedOnDelivery);
         }
 
         if (intent is not { Status: PaymentIntentStatus.Authorised })
-            return Result.Failure<CaptureOutcome>(CaptureErrors.NoAuthorisation);
+            return Refused(CaptureErrors.NoAuthorisation);
 
         // The key would replay the refusal, and the failure is already with a person.
         if (intent.CaptureFailedAt is not null)
-            return Ended(intent, CaptureOutcome.Unchanged);
+            return Ended(CaptureOutcome.Unchanged);
 
         DateTimeOffset now = clock.GetUtcNow();
 
-        // The cancellation voided this authorisation and left the intent authorised (ADR-245): nothing is held.
-        if (record is { IsCancelled: true })
+        // What ended the payment voided it and left the intent authorised (ADR-245, ADR-372): nothing is held.
+        if (record?.EndedBecause(intent.Id) is not null)
         {
             if (intent.RecordCaptureFailure(CaptureErrors.AuthorisationVoided, now))
                 NotCaptured(log, order.Value, intent.Reference!, CaptureErrors.AuthorisationVoided, null);
 
-            return Ended(intent, CaptureOutcome.Voided);
+            return Ended(CaptureOutcome.Voided);
         }
 
         if (command.Currency is { } currency && !string.Equals(currency, intent.Currency, StringComparison.Ordinal))
             return Result.Failure<CaptureOutcome>(CaptureErrors.CurrencyMismatch);
 
-        decimal amount = command.Amount ?? record?.TotalAmount ?? intent.Amount;
+        decimal amount = command.Amount ??
+            (record?.TotalAmount is { } total ? PaymentShares.Of(intent, payments, record, total) : intent.Amount);
 
         if (amount > intent.Amount)
-            return Result.Failure<CaptureOutcome>(CaptureErrors.AboveAuthorised);
+            return Refused(CaptureErrors.AboveAuthorised);
 
         IPaymentProvider provider = channels.For(intent.Channel);
 
@@ -110,7 +116,7 @@ public sealed class TakeCaptureHandler(
         }
 
         CaptureResult answer = await provider.CaptureAsync(
-            new CaptureRequest(order.Value, intent.Reference!, taking, intent.Currency),
+            new CaptureRequest(intent.Id.Key, intent.Reference!, taking, intent.Currency),
             ct);
 
         if (answer is CaptureResult.Declined declined)
@@ -118,7 +124,7 @@ public sealed class TakeCaptureHandler(
             if (intent.RecordCaptureFailure(declined.Reason, now))
                 NotCaptured(log, order.Value, intent.Reference!, declined.Reason, null);
 
-            return Ended(intent, CaptureOutcome.Declined);
+            return Ended(CaptureOutcome.Declined);
         }
 
         if (intent.Capture(taking, now))
@@ -127,7 +133,36 @@ public sealed class TakeCaptureHandler(
         if (taking > amount)
             await ReturnAmendedAsync(intent, record?.Revision ?? 0, taking - amount, can!.PartialRefund, now, ct);
 
-        return Ended(intent, CaptureOutcome.Captured);
+        return Ended(CaptureOutcome.Captured);
+
+        Result<CaptureOutcome> Ended(string outcome) =>
+            Result.Success(new CaptureOutcome(intent.Channel, outcome, StillToTake()));
+
+        // A despatch still takes the supplements where a rule refuses the first payment (ADR-372).
+        Result<CaptureOutcome> Refused(Error error) =>
+            command.Amount is null && StillToTake() is { } owed
+                ? Result.Success(
+                    new CaptureOutcome(
+                        payments.First(i => i.Sequence == owed[0]).Channel, CaptureOutcome.Unchanged, owed, error))
+                : Result.Failure<CaptureOutcome>(error);
+
+        int[]? StillToTake()
+        {
+            if (command.Payment.IsSupplement)
+                return null;
+
+            int[] owed =
+            [
+                .. payments
+                    .Where(i =>
+                        i.Id.IsSupplement &&
+                        i is { Status: PaymentIntentStatus.Authorised, CaptureFailedAt: null } &&
+                        record?.Counts(i.Id) == true)
+                    .Select(i => i.Sequence)
+            ];
+
+            return owed.Length == 0 ? null : owed;
+        }
     }
 
     private async Task ReturnAmendedAsync(
@@ -140,7 +175,7 @@ public sealed class TakeCaptureHandler(
     {
         if (!partialRefund)
         {
-            NotReturned(log, captured.Id.Value, captured.Reference!, RefundErrors.PartialUnsupported.Code, null);
+            NotReturned(log, captured.Order.Value, captured.Reference!, RefundErrors.PartialUnsupported.Code, null);
             return;
         }
 
@@ -149,7 +184,7 @@ public sealed class TakeCaptureHandler(
         // No caller can work the id out (ADR-325); a refund holding it all the same is not replayed as this one.
         if (await refunds.GetAsync(id, ct) is not null)
         {
-            NotReturned(log, captured.Id.Value, captured.Reference!, RefundErrors.IdInUse.Code, null);
+            NotReturned(log, captured.Order.Value, captured.Reference!, RefundErrors.IdInUse.Code, null);
             return;
         }
 
@@ -170,9 +205,6 @@ public sealed class TakeCaptureHandler(
         RefundAnswers.Record(refund, answer, captured, now);
 
         if (refund.Status == RefundStatus.Failed)
-            NotReturned(log, captured.Id.Value, captured.Reference!, refund.FailureReason!, null);
+            NotReturned(log, captured.Order.Value, captured.Reference!, refund.FailureReason!, null);
     }
-
-    private static Result<CaptureOutcome> Ended(PaymentIntent intent, string outcome) =>
-        Result.Success(new CaptureOutcome(intent.Channel, outcome));
 }

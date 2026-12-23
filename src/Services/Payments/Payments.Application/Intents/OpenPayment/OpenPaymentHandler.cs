@@ -20,23 +20,24 @@ public sealed class OpenPaymentHandler(
 {
     public async Task<Result<OpenedPayment>> HandleAsync(OpenPaymentCommand command, CancellationToken ct)
     {
-        OrderId order = new(command.OrderId);
+        PaymentIntentId payment = command.Payment;
+        OrderId order = payment.Order;
 
         // First, and held to commit, so a cancellation sees the pending intent or is seen by it (ADR-049).
         PaymentOrderRecord? record = await orders.LockAsync(order, ct);
 
-        PaymentIntent? existing = await intents.GetAsync(order, ct);
+        PaymentIntent? existing = await intents.GetAsync(payment, ct);
         if (existing is not null)
         {
             // A resend is answered only when it asks for what was decided, so other money inherits nothing: the
             // saga asks for the authorisation amount again, a reconciliation for what the intent holds, the total
             // on a channel that does not hold (ADR-315).
             bool asked = command.Amount == existing.Amount ||
-                (record is { IsPlaced: true } && command.Amount == record.AmountToAuthorise);
+                (!payment.IsSupplement && record is { IsPlaced: true } && command.Amount == record.AmountToAuthorise);
             if (!asked || !string.Equals(command.Currency, existing.Currency, StringComparison.Ordinal))
             {
                 throw new PaymentMismatchException(
-                    Mismatch(order, command, existing.Amount, existing.Currency, "the recorded payment"));
+                    Mismatch(command, existing.Amount, existing.Currency, "the recorded payment"));
             }
 
             // ADR-246: a duplicate or a replay from the error queue faults too, rather than acknowledge the money.
@@ -58,13 +59,16 @@ public sealed class OpenPaymentHandler(
                     again is not null && existing.Status == PaymentIntentStatus.Cancelled));
         }
 
+        if (payment.IsSupplement)
+            return OpenSupplement(command, record);
+
         // Money first: disagreeing with a placed order's authorisation amount, even a cancelled one's, is a fault.
         if (record is { IsPlaced: true } &&
             (command.Amount != record.AmountToAuthorise ||
                 !string.Equals(command.Currency, record.Currency, StringComparison.Ordinal)))
         {
             throw new PaymentMismatchException(
-                Mismatch(order, command, record.AmountToAuthorise, record.Currency, "the placed order"));
+                Mismatch(command, record.AmountToAuthorise, record.Currency, "the placed order"));
         }
 
         // Chosen once: the intent keeps it, and every later call for this payment goes where the first went.
@@ -74,7 +78,7 @@ public sealed class OpenPaymentHandler(
         {
             intents.Add(
                 PaymentIntent.Declined(
-                    order,
+                    payment,
                     command.Amount,
                     command.Currency,
                     channel,
@@ -98,20 +102,56 @@ public sealed class OpenPaymentHandler(
             amount = hold.Holds ? command.Amount : total;
         }
 
-        intents.Add(PaymentIntent.Open(order, amount, command.Currency, channel, clock.GetUtcNow()));
+        intents.Add(PaymentIntent.Open(payment, amount, command.Currency, channel, clock.GetUtcNow()));
         return Result.Success(new OpenedPayment(channel, Start(record, amount), false));
 
         StartRequest Start(PaymentOrderRecord placed, decimal asked) =>
-            new(order.Value, placed.CustomerId!.Value, asked, command.Currency);
+            new(payment.Key, order.Value, placed.CustomerId!.Value, asked, command.Currency);
+    }
+
+    /// <summary>Opens a supplement for what its customer agreed to, whatever its channel holds (ADR-372).</summary>
+    private Result<OpenedPayment> OpenSupplement(OpenPaymentCommand command, PaymentOrderRecord? record)
+    {
+        PaymentIntentId payment = command.Payment;
+        PaymentSupplement? accepted = record?.SupplementOf(payment);
+
+        // ADR-028's comparison: the amount the acceptance named, which Payments holds and the command only repeats.
+        if (accepted is { Amount: { } amount } &&
+            (command.Amount != amount ||
+                !string.Equals(command.Currency, accepted.Currency, StringComparison.Ordinal)))
+        {
+            throw new PaymentMismatchException(
+                Mismatch(command, amount, accepted.Currency, "the accepted proposal"));
+        }
+
+        string channel = channels.Default;
+
+        if (record?.EndedBecause(payment) is { } ended)
+        {
+            intents.Add(
+                PaymentIntent.Declined(
+                    payment, command.Amount, command.Currency, channel, ended, clock.GetUtcNow()));
+            return Result.Success(new OpenedPayment(channel, null, false));
+        }
+
+        if (record is not { IsPlaced: true } || accepted is not { Amount: not null })
+            throw new PaymentOrderNotYetKnownException($"No accepted supplement has reached Payments for {payment}.");
+
+        intents.Add(PaymentIntent.Open(payment, command.Amount, command.Currency, channel, clock.GetUtcNow()));
+        return Result.Success(
+            new OpenedPayment(
+                channel,
+                new StartRequest(
+                    payment.Key, payment.Order.Value, record.CustomerId!.Value, command.Amount, command.Currency),
+                false));
     }
 
     // Both sides, for the person at the error queue deciding whether the sender or the record is wrong.
     private static string Mismatch(
-        OrderId order,
         OpenPaymentCommand command,
         decimal? amount,
         string? currency,
         string against) =>
-        $"AuthorisePayment for {order} asks for {command.Amount} {command.Currency}; " +
+        $"The authorisation of {command.Payment} asks for {command.Amount} {command.Currency}; " +
         $"{against} holds {amount} {currency}.";
 }

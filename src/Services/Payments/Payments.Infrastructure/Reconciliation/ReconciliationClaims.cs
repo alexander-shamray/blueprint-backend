@@ -2,12 +2,15 @@ using System.Data;
 using Common.Application;
 using Dapper;
 using Microsoft.Extensions.Options;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 
 namespace Payments.Infrastructure.Reconciliation;
 
 /// <summary>One intent a pass holds the lease of, as the claim read it.</summary>
 internal sealed record ReconciliationWork(
     Guid OrderId,
+    int Sequence,
     string Status,
     string Channel,
     string? Reference,
@@ -17,7 +20,11 @@ internal sealed record ReconciliationWork(
     int CheckAttempts,
     string? TraceParent,
     string? TraceState,
-    DateTimeOffset LockedUntil);
+    DateTimeOffset LockedUntil,
+    Guid RefundIdKey)
+{
+    public PaymentIntentId Payment => new(new OrderId(OrderId), Sequence);
+}
 
 /// <summary>ADR-252's lease over the intents a check is owed for, in <c>FulfilmentClaims</c>' shape.</summary>
 /// <remarks>On <see cref="TimeProvider"/>'s clock, as <c>NextCheckAt</c> is written, so a suite holds both.</remarks>
@@ -40,6 +47,7 @@ internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOp
                             SELECT 1
                             FROM payments.Refunds r
                             WHERE r.OrderId = i.OrderId
+                                AND r.Sequence = i.Sequence
                                 AND r.Status = 'Accepted')))
                 AND i.CreatedAt <= @OpenedBy
                 AND (i.LockedUntil IS NULL OR i.LockedUntil < @Now)
@@ -47,9 +55,9 @@ internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOp
         )
         UPDATE claimable
         SET LockedUntil = DATEADD(second, @LeaseSeconds, @Now)
-        OUTPUT inserted.OrderId, inserted.Status, inserted.Channel, inserted.Reference, inserted.Amount,
-            inserted.Currency, inserted.CreatedAt, inserted.CheckAttempts, inserted.TraceParent, inserted.TraceState,
-            inserted.LockedUntil;
+        OUTPUT inserted.OrderId, inserted.Sequence, inserted.Status, inserted.Channel, inserted.Reference,
+            inserted.Amount, inserted.Currency, inserted.CreatedAt, inserted.CheckAttempts, inserted.TraceParent,
+            inserted.TraceState, inserted.LockedUntil, inserted.RefundIdKey;
         """;
 
     // Only while the lease is still this pass's. A row whose check is no longer owed keeps none.
@@ -61,6 +69,7 @@ internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOp
             LockedUntil   = NULL,
             NextCheckAt   = CASE WHEN NextCheckAt IS NULL THEN NULL ELSE @Next END
         WHERE OrderId = @OrderId
+            AND Sequence = @Sequence
             AND LockedUntil = @Lease;
         """;
 
@@ -87,14 +96,18 @@ internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOp
         ];
     }
 
-    public async Task ReleaseAsync(Guid orderId, DateTimeOffset lease, DateTimeOffset next, CancellationToken ct)
+    public async Task ReleaseAsync(
+        PaymentIntentId payment,
+        DateTimeOffset lease,
+        DateTimeOffset next,
+        CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
 
         await connection.ExecuteAsync(
             new CommandDefinition(
                 ReleaseSql,
-                new { OrderId = orderId, Lease = lease, Next = next },
+                new { OrderId = payment.Order.Value, payment.Sequence, Lease = lease, Next = next },
                 cancellationToken: ct));
     }
 }

@@ -2,6 +2,8 @@ using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Payments.Application.Provider;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Payments.Infrastructure.Messaging;
 using Shouldly;
 using WireMock.RequestBuilders;
@@ -77,7 +79,8 @@ public sealed class ProviderChannelRedeliveryTests : IDisposable
             attempts.Add(context);
             await channels
                 .For(context.Message.Channel)
-                .VoidAsync(new VoidRequest(Guid.CreateVersion7(), "psp_x"), context.CancellationToken);
+                .VoidAsync(new VoidRequest(
+                    PaymentIntentId.First(new OrderId(Guid.CreateVersion7())).Key, "psp_x"), context.CancellationToken);
 
             attempts.Voided.TrySetResult();
         }
@@ -136,7 +139,8 @@ public sealed class ProviderChannelRedeliveryTests : IDisposable
         for (int call = 0; call < 2; call++)
         {
             await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
-                channels.For("default").VoidAsync(new VoidRequest(Guid.CreateVersion7(), "psp_x"), ct));
+                channels.For("default").VoidAsync(new VoidRequest(
+                    PaymentIntentId.First(new OrderId(Guid.CreateVersion7())).Key, "psp_x"), ct));
         }
 
         Attempts attempts = new();

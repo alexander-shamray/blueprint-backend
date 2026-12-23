@@ -227,6 +227,59 @@ public class PaymentsIntegrationEventMapperTests
     }
 
     [Fact]
+    public void A_supplements_verdicts_have_contracts_of_their_own()
+    {
+        // ADR-372: the saga reads the first payment's verdict as the order's, and must not hear a supplement's.
+        OrderId order = OrderId.New();
+
+        IReadOnlyList<object> mapped = Mapper().Map(
+            [
+                new PaymentAuthorisedDomainEvent(order, "psp_1", 5.2m, "EUR", Raised, Sequence: 1),
+                new PaymentDeclinedDomainEvent(order, "card_declined", Raised, Sequence: 2)
+            ]);
+
+        SupplementaryPaymentAuthorised authorised = mapped[0].ShouldBeOfType<SupplementaryPaymentAuthorised>();
+        authorised.OrderId.ShouldBe(order.Value);
+        authorised.CorrelationId.ShouldBe(order.Value);
+        authorised.Sequence.ShouldBe(1);
+        authorised.Reference.ShouldBe("psp_1");
+        authorised.Amount.ShouldBe(5.20m);
+        authorised.Currency.ShouldBe("EUR");
+        authorised.OccurredAt.ShouldBe(Raised);
+
+        SupplementaryPaymentDeclined declined = mapped[1].ShouldBeOfType<SupplementaryPaymentDeclined>();
+        declined.OrderId.ShouldBe(order.Value);
+        declined.CorrelationId.ShouldBe(order.Value);
+        declined.Sequence.ShouldBe(2);
+        declined.Reason.ShouldBe("card_declined");
+        declined.OccurredAt.ShouldBe(Raised);
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(2, 2)]
+    public void Every_other_event_names_its_payment_where_it_is_not_the_first(int sequence, int? stated)
+    {
+        OrderId order = OrderId.New();
+        RefundId refund = RefundId.New();
+
+        IReadOnlyList<object> mapped = Mapper().Map(
+            [
+                new PaymentActionRequiredDomainEvent(order, "redirect", Raised, Raised, Sequence: sequence),
+                new PaymentCapturedDomainEvent(order, "default", "psp_1", 1m, "EUR", Raised, Sequence: sequence),
+                new PaymentCaptureFailedDomainEvent(order, "capture_expired", Raised, Sequence: sequence),
+                new PaymentRefundedDomainEvent(
+                    order, refund, "default", "psp_1", 1m, "EUR", Raised, Sequence: sequence),
+                new PaymentRefundFailedDomainEvent(order, refund, "refund_window_closed", Raised, Sequence: sequence)
+            ]);
+
+        mapped.Count.ShouldBe(5);
+        mapped
+            .Select(c => (int?)c.GetType().GetProperty("Sequence")!.GetValue(c))
+            .ShouldAllBe(s => s == stated);
+    }
+
+    [Fact]
     public void An_unregistered_domain_event_reaches_no_contract()
     {
         // §9.3's allow-list read from the other side: absence from the registry

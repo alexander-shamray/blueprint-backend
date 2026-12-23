@@ -24,13 +24,14 @@ public class EndUnansweredChecksHandlerTests
             _intents.Seed(intent);
 
         Result<string> result = await new EndUnansweredChecksHandler(_orders, _intents).HandleAsync(
-            new EndUnansweredChecksCommand((intent?.Id ?? OrderId.New()).Value),
+            new EndUnansweredChecksCommand(intent?.Id ?? PaymentIntentId.First(OrderId.New())),
             TestContext.Current.CancellationToken);
 
         return result.Value;
     }
 
-    private static PaymentIntent Opened() => PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
+    private static PaymentIntent Opened() => PaymentIntent.Open(
+        PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
 
     [Fact]
     public async Task A_cancelled_payment_with_no_reference_is_checked_no_more()

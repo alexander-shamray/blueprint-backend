@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Payments.Domain.Orders;
+using Payments.Domain.Intents;
 using Payments.Domain.Refunds;
 
 namespace Payments.Infrastructure.Persistence;
@@ -11,8 +11,11 @@ internal sealed class RefundRepository(PaymentsDbContext db) : IRefundRepository
         db.Refunds.SingleOrDefaultAsync(r => r.Id == id, ct);
 
     // Tracked, and in the order they were asked for, so a settlement is saved and a read is stable.
-    public async Task<IReadOnlyList<Refund>> ListAsync(OrderId order, CancellationToken ct) =>
-        await db.Refunds.Where(r => r.Order == order).OrderBy(r => r.RequestedAt).ToListAsync(ct);
+    public async Task<IReadOnlyList<Refund>> ListAsync(PaymentIntentId payment, CancellationToken ct) =>
+        await db.Refunds
+            .Where(r => r.Order == payment.Order && r.Sequence == payment.Sequence)
+            .OrderBy(r => r.RequestedAt)
+            .ToListAsync(ct);
 
     public void Add(Refund refund) => db.Add(refund);
 }

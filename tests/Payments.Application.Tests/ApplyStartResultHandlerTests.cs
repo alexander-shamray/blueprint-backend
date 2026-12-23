@@ -43,12 +43,13 @@ public class ApplyStartResultHandlerTests
                 new FixedClock(Now),
                 NullLogger<ApplyStartResultHandler>.Instance)
             .HandleAsync(
-                new ApplyStartResultCommand(intent.Id.Value, answer),
+                new ApplyStartResultCommand(intent.Id, answer),
                 TestContext.Current.CancellationToken);
 
     private PaymentIntent Pending(string channel = "default")
     {
-        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", channel, Now.AddMinutes(-1));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", channel, Now.AddMinutes(-1));
         _intents.Seed(intent);
         return intent;
     }
@@ -71,7 +72,7 @@ public class ApplyStartResultHandlerTests
         intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Id, "psp_1", 42.10m, "EUR", Now));
+            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Order, "psp_1", 42.10m, "EUR", Now));
         _provider.Voids.ShouldBeEmpty();
     }
 
@@ -98,7 +99,8 @@ public class ApplyStartResultHandlerTests
         intent.Action.ShouldBe(new PaymentAction(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15)));
         intent.DomainEvents
             .ShouldHaveSingleItem("the saga waits on a verdict, and this is not one: it tells the customer alone")
-            .ShouldBe(new PaymentActionRequiredDomainEvent(intent.Id, PaymentAction.Redirect, Now.AddMinutes(15), Now));
+            .ShouldBe(new PaymentActionRequiredDomainEvent(
+                intent.Order, PaymentAction.Redirect, Now.AddMinutes(15), Now));
         _provider.Voids.ShouldBeEmpty("ADR-235: a payment that waits on its customer is no longer cancelled");
     }
 
@@ -111,9 +113,9 @@ public class ApplyStartResultHandlerTests
         await Apply(intent, new StartResult.Captured("psp_1"));
 
         // An id of its own, the same on a retry: a caller's refund keyed by the order's id must not replay this one.
-        Guid refund = RefundRequest.OneStepRefundId(intent.Id.Value);
-        refund.ShouldNotBe(intent.Id.Value);
-        refund.ShouldBe(RefundRequest.OneStepRefundId(intent.Id.Value));
+        Guid refund = RefundRequest.OneStepRefundId(intent.Order.Value);
+        refund.ShouldNotBe(intent.Order.Value);
+        refund.ShouldBe(RefundRequest.OneStepRefundId(intent.Order.Value));
         refund.ShouldNotBe(RefundRequest.OneStepRefundId(Guid.CreateVersion7()));
         _provider.Refunds.ShouldHaveSingleItem().ShouldBe(
             new RefundRequest(refund, "psp_1", 42.10m, "EUR", DeclineReasons.OneStepUnsupported));
@@ -128,7 +130,7 @@ public class ApplyStartResultHandlerTests
         row.Reason.ShouldBe(DeclineReasons.OneStepUnsupported);
         row.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(intent.Id, row.Id, "default", "psp_1", 42.10m, "EUR", Now));
+            .ShouldBe(new PaymentRefundedDomainEvent(intent.Order, row.Id, "default", "psp_1", 42.10m, "EUR", Now));
     }
 
     [Theory]
@@ -161,7 +163,7 @@ public class ApplyStartResultHandlerTests
         {
             row.DomainEvents
                 .ShouldHaveSingleItem()
-                .ShouldBe(new PaymentRefundFailedDomainEvent(intent.Id, row.Id, "refund_window_closed", Now));
+                .ShouldBe(new PaymentRefundFailedDomainEvent(intent.Order, row.Id, "refund_window_closed", Now));
         }
     }
 
@@ -226,7 +228,7 @@ public class ApplyStartResultHandlerTests
 
         await Apply(intent, awaitingCustomer ? Waiting : new StartResult.Authorised("psp_1"));
 
-        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(intent.Id.Value, "psp_1"));
+        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(intent.Id.Key, "psp_1"));
         intent.Status.ShouldBe(PaymentIntentStatus.Cancelled);
         intent.Reference.ShouldBe("psp_1", "so a redelivery finds the payment already undone");
         intent.Action.ShouldBeNull();
@@ -306,7 +308,7 @@ public class ApplyStartResultHandlerTests
     [Fact]
     public async Task An_answer_for_an_order_with_no_intent_is_a_fault()
     {
-        PaymentIntent stray = PaymentIntent.Open(OrderId.New(), 1m, "EUR", "default", Now);
+        PaymentIntent stray = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 1m, "EUR", "default", Now);
 
         await Should.ThrowAsync<InvariantViolationException>(
             () => Apply(stray, new StartResult.Authorised("psp_1")));
@@ -322,7 +324,7 @@ public class ApplyStartResultHandlerTests
         intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Id, "ord_1", 42.10m, "EUR", Now, OnDelivery: true));
+            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Order, "ord_1", 42.10m, "EUR", Now, OnDelivery: true));
     }
 
     [Fact]

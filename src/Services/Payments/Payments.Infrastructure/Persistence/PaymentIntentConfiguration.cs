@@ -15,12 +15,17 @@ internal sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paym
     {
         builder.ToTable("PaymentIntents", "payments");
 
-        builder.HasKey(i => i.Id);
+        // ADR-372: the identity is these two columns, which the constructor makes it of.
+        builder.Ignore(i => i.Id);
+        builder.HasKey(i => new { i.Order, i.Sequence });
         builder
-            .Property(i => i.Id)
+            .Property(i => i.Order)
             .HasColumnName("OrderId")
             .HasConversion(id => id.Value, value => new OrderId(value))
             .ValueGeneratedNever();
+
+        // The default is the release before's, which inserts an order's first payment and names no sequence (§7.4).
+        builder.Property(i => i.Sequence).HasDefaultValue(0).ValueGeneratedNever();
 
         // §7.2: an enum a reader of the database should be able to name.
         builder.Property(i => i.Status).HasConversion<string>().HasMaxLength(16);

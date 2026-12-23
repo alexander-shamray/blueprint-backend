@@ -22,7 +22,13 @@ public class OrderEventHandlerTests
         public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken ct)
         {
             Sent.Add(command);
-            return Task.FromResult((TResult)(object)Result.Success());
+            object answer = command switch
+            {
+                RecordOrderCancelledCommand => Result.Success<IReadOnlyList<int>>([]),
+                RecordOrderAmendedCommand => Result.Success<AmendedReturn?>(null),
+                _ => Result.Success()
+            };
+            return Task.FromResult((TResult)answer);
         }
 
         public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken ct) =>

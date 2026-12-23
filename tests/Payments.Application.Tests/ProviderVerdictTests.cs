@@ -19,7 +19,7 @@ public class ProviderVerdictTests
 
     private static PaymentIntent Pending()
     {
-        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
+        PaymentIntent intent = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
         PaymentAction action = new(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddHours(1));
         intent.RequireAction("psp_1", action, Now).ShouldBeTrue();
         intent.ClearDomainEvents();
@@ -146,14 +146,14 @@ public class ProviderVerdictTests
         intent.CapturedAmount.ShouldBe(taken);
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "default", "psp_1", taken, "EUR", Now));
+            .ShouldBe(new PaymentCapturedDomainEvent(intent.Order, "default", "psp_1", taken, "EUR", Now));
     }
 
     [Fact]
     public void A_capture_of_nothing_is_applied_to_a_hold_of_nothing()
     {
         // A zero total is valid, and its despatch records a capture of zero the provider then reports.
-        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 0m, "EUR", "default", Now);
+        PaymentIntent intent = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 0m, "EUR", "default", Now);
         intent.Authorise("psp_1", Now).ShouldBeTrue();
         intent.ClearDomainEvents();
 
@@ -202,7 +202,7 @@ public class ProviderVerdictTests
     [Fact]
     public void A_capture_reported_for_money_taken_in_one_step_and_not_returned_is_unapplied()
     {
-        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
+        PaymentIntent intent = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
         intent.HoldUnreturned("psp_1").ShouldBeTrue();
 
         ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, null, Now)
@@ -239,7 +239,7 @@ public class ProviderVerdictTests
 
     private static PaymentIntent DueOnDelivery()
     {
-        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "cash", Now);
+        PaymentIntent intent = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "cash", Now);
         intent.ConfirmOnDelivery("ord_1", Now).ShouldBeTrue();
         intent.ClearDomainEvents();
         return intent;
@@ -316,7 +316,7 @@ public class ProviderVerdictTests
         intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCaptureFailedDomainEvent(intent.Id, kept, Now));
+            .ShouldBe(new PaymentCaptureFailedDomainEvent(intent.Order, kept, Now));
 
         ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, null, Now)
             .ShouldBe(NotificationOutcomes.Applied);

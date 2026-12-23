@@ -48,7 +48,7 @@ public class ApplyNotificationHandlerTests
         intent.Action.ShouldBeNull();
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Id, Reference, 42.10m, "EUR", Now));
+            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Order, Reference, 42.10m, "EUR", Now));
         Row().Outcome.ShouldBe(NotificationOutcomes.Applied);
     }
 
@@ -64,7 +64,7 @@ public class ApplyNotificationHandlerTests
         intent.Action.ShouldBeNull();
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentDeclinedDomainEvent(intent.Id, "insufficient_funds", Now));
+            .ShouldBe(new PaymentDeclinedDomainEvent(intent.Order, "insufficient_funds", Now));
         Row().Outcome.ShouldBe(NotificationOutcomes.Applied);
     }
 
@@ -160,7 +160,7 @@ public class ApplyNotificationHandlerTests
         cancelled.Status.ShouldBe(PaymentIntentStatus.Cancelled);
         cancelled.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(cancelled.Id, Reference, Now));
+            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(cancelled.Order, Reference, Now));
         Row().Outcome.ShouldBe(NotificationOutcomes.Late);
     }
 
@@ -175,7 +175,7 @@ public class ApplyNotificationHandlerTests
         voided.Status.ShouldBe(PaymentIntentStatus.Authorised);
         voided.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(voided.Id, Reference, Now));
+            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(voided.Order, Reference, Now));
         Row().Outcome.ShouldBe(NotificationOutcomes.Late);
     }
 
@@ -223,7 +223,8 @@ public class ApplyNotificationHandlerTests
     public async Task The_amended_total_collected_on_delivery_is_no_shortfall()
     {
         // ADR-323: the order came to less after its payment was confirmed due, and the record holds what it came to.
-        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now.AddMinutes(-1));
         intent.ConfirmOnDelivery(Reference, Now.AddMinutes(-1)).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -241,7 +242,8 @@ public class ApplyNotificationHandlerTests
     [Fact]
     public async Task Money_collected_on_delivery_above_the_amended_total_is_kept_and_logged_for_a_person()
     {
-        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now.AddMinutes(-1));
         intent.ConfirmOnDelivery(Reference, Now.AddMinutes(-1)).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -251,7 +253,7 @@ public class ApplyNotificationHandlerTests
 
         intent.CapturedAmount.ShouldBe(42.10m);
         Row().Outcome.ShouldBe(NotificationOutcomes.Applied);
-        _errors.Errors.ShouldHaveSingleItem().ShouldContain(intent.Id.Value.ToString());
+        _errors.Errors.ShouldHaveSingleItem().ShouldContain(intent.Order.Value.ToString());
     }
 
     [Fact]
@@ -291,7 +293,8 @@ public class ApplyNotificationHandlerTests
         RefundStatus settled)
     {
         // ADR-258: the event names the refund, and moves that row and never the intent's status.
-        PaymentIntent intent = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", Reference, Now);
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Reference, Now);
         intent.Capture(42.10m, Now).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -373,7 +376,7 @@ public class ApplyNotificationHandlerTests
         PaymentNotification row = Row();
         row.Channel.ShouldBe("default");
         row.EventId.ShouldBe("evt_1");
-        row.OrderId.ShouldBe(intent.Id);
+        row.OrderId.ShouldBe(intent.Order);
         row.Reference.ShouldBe(Reference);
         row.Kind.ShouldBe(ProviderNotification.Authorised);
         row.Amount.ShouldBe(42.10m);
@@ -421,7 +424,8 @@ public class ApplyNotificationHandlerTests
 
     private PaymentIntent Waiting(string reference = Reference)
     {
-        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now.AddMinutes(-1));
         intent.RequireAction(reference, Redirect, Now.AddMinutes(-1));
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -441,7 +445,7 @@ public class ApplyNotificationHandlerTests
         _orders.Record = Placed(intent, cancelledAt: Now.AddSeconds(-1));
 
     private static PaymentOrderRecord Placed(PaymentIntent intent, DateTimeOffset? cancelledAt) =>
-        new(intent.Id, Guid.NewGuid(), 42.10m, "EUR", Now.AddMinutes(-5), cancelledAt);
+        new(intent.Order, Guid.NewGuid(), 42.10m, "EUR", Now.AddMinutes(-5), cancelledAt);
 
     private PaymentIntent Cancelled(string reference = Reference)
     {

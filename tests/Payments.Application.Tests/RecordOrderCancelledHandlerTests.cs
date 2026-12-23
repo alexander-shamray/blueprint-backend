@@ -39,7 +39,8 @@ public class RecordOrderCancelledHandlerTests
 
     private PaymentIntent Captured(OrderId order, decimal taken = 42.10m)
     {
-        PaymentIntent intent = PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddHours(-1));
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", "psp_1", Now.AddHours(-1));
         intent.Capture(taken, Now.AddMinutes(-10)).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -99,8 +100,10 @@ public class RecordOrderCancelledHandlerTests
         // ADR-258: what is refundable is what was taken less every refund that has not failed.
         OrderId order = OrderId.New();
         Captured(order, taken: 40m);
-        _refunds.Seed(Refund.Requested(RefundId.New(), order, "psp_1", 15m, "EUR", "goodwill", Now));
-        Refund failed = Refund.Requested(RefundId.New(), order, "psp_1", 30m, "EUR", "goodwill", Now);
+        _refunds.Seed(Refund.Requested(
+            RefundId.New(), PaymentIntentId.First(order), "psp_1", 15m, "EUR", "goodwill", Now));
+        Refund failed = Refund.Requested(
+            RefundId.New(), PaymentIntentId.First(order), "psp_1", 30m, "EUR", "goodwill", Now);
         failed.Fail("refused", Now).ShouldBeTrue();
         _refunds.Seed(failed);
 
@@ -117,7 +120,8 @@ public class RecordOrderCancelledHandlerTests
     {
         OrderId order = OrderId.New();
         Captured(order);
-        _refunds.Seed(Refund.Requested(RefundId.New(), order, "psp_1", 42.10m, "EUR", "goodwill", Now));
+        _refunds.Seed(Refund.Requested(
+            RefundId.New(), PaymentIntentId.First(order), "psp_1", 42.10m, "EUR", "goodwill", Now));
 
         await Handler().HandleAsync(
             new RecordOrderCancelledCommand(order.Value, Now),
@@ -184,14 +188,15 @@ public class RecordOrderCancelledHandlerTests
     public async Task An_authorised_intent_is_voided_under_the_void_key_and_refunded()
     {
         OrderId order = OrderId.New();
-        _intents.Seed(PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
+        _intents.Seed(PaymentIntent.Authorised(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
 
         await Handler().HandleAsync(
             new RecordOrderCancelledCommand(order.Value, Now),
             TestContext.Current.CancellationToken);
 
         _orders.Cancelled.ShouldBe([(order, Now)]);
-        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(order.Value, "psp_1"));
+        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(PaymentIntentId.First(order).Key, "psp_1"));
 
         Refund refund = _refunds.Added.ShouldHaveSingleItem();
         refund.Kind.ShouldBe(RefundKind.Void);
@@ -206,7 +211,8 @@ public class RecordOrderCancelledHandlerTests
     public async Task An_intent_already_refunded_is_not_voided_twice()
     {
         OrderId order = OrderId.New();
-        PaymentIntent intent = PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1));
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1));
         _intents.Seed(intent);
         _refunds.Seed(Refund.Voided(intent, Now.AddSeconds(-5)));
 
@@ -223,7 +229,8 @@ public class RecordOrderCancelledHandlerTests
     public async Task A_declined_intent_is_stamped_and_nothing_is_voided()
     {
         OrderId order = OrderId.New();
-        _intents.Seed(PaymentIntent.Declined(order, 42.10m, "EUR", "default", "card_declined", Now));
+        _intents.Seed(PaymentIntent.Declined(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", "card_declined", Now));
 
         await Handler().HandleAsync(
             new RecordOrderCancelledCommand(order.Value, Now),
@@ -264,7 +271,8 @@ public class RecordOrderCancelledHandlerTests
     public async Task A_provider_that_cannot_void_throws_and_records_no_refund()
     {
         OrderId order = OrderId.New();
-        _intents.Seed(PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
+        _intents.Seed(PaymentIntent.Authorised(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
         _provider.VoidFault = new PaymentProviderUnavailableException("down");
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
@@ -276,7 +284,8 @@ public class RecordOrderCancelledHandlerTests
 
     private PaymentIntent AwaitingCustomer(OrderId order)
     {
-        PaymentIntent intent = PaymentIntent.Open(order, 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", Now.AddMinutes(-1));
         intent.RequireAction(
             "psp_1",
             new PaymentAction(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15)),
@@ -296,7 +305,7 @@ public class RecordOrderCancelledHandlerTests
             new RecordOrderCancelledCommand(order.Value, Now),
             TestContext.Current.CancellationToken);
 
-        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(order.Value, "psp_1"));
+        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(PaymentIntentId.First(order).Key, "psp_1"));
         intent.Status.ShouldBe(PaymentIntentStatus.Cancelled);
         intent.Action.ShouldBeNull();
         intent.DomainEvents
@@ -312,7 +321,8 @@ public class RecordOrderCancelledHandlerTests
     {
         // The provider is being asked at this moment, with no lock held; its answer finds the intent cancelled.
         OrderId order = OrderId.New();
-        PaymentIntent intent = PaymentIntent.Open(order, 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", Now.AddMinutes(-1));
         _intents.Seed(intent);
 
         await Handler().HandleAsync(
@@ -329,7 +339,8 @@ public class RecordOrderCancelledHandlerTests
     {
         // ADR-246: a decline would tell the customer nothing was charged while the money is still taken.
         OrderId order = OrderId.New();
-        PaymentIntent intent = PaymentIntent.Open(order, 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", Now.AddMinutes(-1));
         intent.HoldUnreturned("psp_1");
         _intents.Seed(intent);
 
@@ -402,6 +413,19 @@ public class RecordOrderCancelledHandlerTests
         public Task<PaymentOrderRecord?> LockAsync(OrderId id, CancellationToken ct) =>
             throw new NotSupportedException("The stamp is this path's lock; it reads no record.");
 
+        public Task RecordSupplementAsync(
+            PaymentIntentId payment,
+            decimal amount,
+            string currency,
+            CancellationToken ct) =>
+            throw new NotSupportedException("Not exercised on the cancellation path.");
+
+        public Task ApplySupplementAsync(PaymentIntentId payment, int revision, CancellationToken ct) =>
+            throw new NotSupportedException("Not exercised on the cancellation path.");
+
+        public Task CloseSupplementAsync(PaymentIntentId payment, DateTimeOffset closedAt, CancellationToken ct) =>
+            throw new NotSupportedException("Not exercised on the cancellation path.");
+
         public Task RecordAmendedAsync(
             OrderId id,
             int revision,
@@ -421,21 +445,25 @@ public class RecordOrderCancelledHandlerTests
     // taken can be told apart from one made after.
     private sealed class FakeIntents(FakeOrderStore orders) : IPaymentIntentRepository
     {
-        private readonly Dictionary<OrderId, PaymentIntent> _byOrder = [];
+        private readonly List<PaymentIntent> _seeded = [];
 
         public int GetCallsBeforeStamp { get; private set; }
 
-        public void Seed(PaymentIntent intent) => _byOrder[intent.Id] = intent;
+        public void Seed(PaymentIntent intent) => _seeded.Add(intent);
 
-        public Task<PaymentIntent?> GetAsync(OrderId id, CancellationToken ct)
+        public Task<PaymentIntent?> GetAsync(PaymentIntentId id, CancellationToken ct) =>
+            throw new NotSupportedException("The cancellation path reads every payment of the order.");
+
+        public Task<IReadOnlyList<PaymentIntent>> ListAsync(OrderId order, CancellationToken ct)
         {
             if (orders.Cancelled.Count == 0)
                 GetCallsBeforeStamp++;
 
-            return Task.FromResult(_byOrder.GetValueOrDefault(id));
+            return Task.FromResult<IReadOnlyList<PaymentIntent>>(
+                [.. _seeded.Where(i => i.Order == order).OrderBy(i => i.Sequence)]);
         }
 
-        public Task<OrderId?> FindOrderAsync(string channel, string reference, CancellationToken ct) =>
+        public Task<PaymentIntentId?> FindAsync(string channel, string reference, CancellationToken ct) =>
             throw new NotSupportedException("The cancellation path looks nothing up by reference.");
 
         public void Add(PaymentIntent intent) =>
@@ -446,7 +474,8 @@ public class RecordOrderCancelledHandlerTests
     public async Task A_payment_due_on_delivery_has_nothing_to_release_or_return()
     {
         OrderId order = OrderId.New();
-        PaymentIntent intent = PaymentIntent.Open(order, 42.10m, "EUR", "cash", Now.AddHours(-1));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(order), 42.10m, "EUR", "cash", Now.AddHours(-1));
         intent.ConfirmOnDelivery("ord_1", Now.AddHours(-1)).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -466,7 +495,8 @@ public class RecordOrderCancelledHandlerTests
     public async Task The_void_goes_to_the_channel_the_intent_was_opened_on()
     {
         OrderId order = OrderId.New();
-        _intents.Seed(PaymentIntent.Authorised(order, 42.10m, "EUR", "elsewhere", "psp_1", Now.AddMinutes(-1)));
+        _intents.Seed(PaymentIntent.Authorised(
+            PaymentIntentId.First(order), 42.10m, "EUR", "elsewhere", "psp_1", Now.AddMinutes(-1)));
 
         await Handler().HandleAsync(
             new RecordOrderCancelledCommand(order.Value, Now),

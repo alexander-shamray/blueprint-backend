@@ -30,6 +30,10 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
             .HasColumnName("OrderId")
             .HasConversion(id => id.Value, value => new OrderId(value));
 
+        // ADR-372: the payment it returns, whose key the two are; the default is an order's first.
+        builder.Property(r => r.Sequence).HasDefaultValue(0).ValueGeneratedNever();
+        builder.Ignore(r => r.Payment);
+
         // §7.2: enums a reader of the database should be able to name; the claim's SQL names Status too.
         builder.Property(r => r.Kind).HasConversion<string>().HasMaxLength(8).IsUnicode(false);
         builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(16).IsUnicode(false);
