@@ -1,6 +1,8 @@
+using System.Globalization;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Catalog.Migrator;
@@ -10,12 +12,10 @@ namespace Catalog.Migrator;
 /// SQL through the migration's own context, since §4.2 keeps the migrator off Application and Domain; the ids are
 /// the ones deploy/compose/README.md publishes, which Inventory's seeder stocks.
 /// </remarks>
-public sealed class CatalogSeeder(CatalogDbContext db, ILogger<CatalogSeeder> logger)
+public sealed class CatalogSeeder(CatalogDbContext db, IConfiguration configuration, ILogger<CatalogSeeder> logger)
 {
     // The persisted name MessageTypeMap gives V1.ProductPublished (§9.4), whose assembly the migrator cannot see.
     private const string ProductPublished = "Common.Contracts.Catalog.V1.ProductPublished";
-
-    private const string Currency = "EUR";
 
     private static readonly Action<ILogger, int, int, Exception?> Seeded =
         LoggerMessage.Define<int, int>(
@@ -54,6 +54,9 @@ public sealed class CatalogSeeder(CatalogDbContext db, ILogger<CatalogSeeder> lo
 
     public async Task SeedAsync(CancellationToken ct)
     {
+        // Read before the transaction, so a setting that cannot price a product writes none.
+        SeedPricing pricing = SeedPricing.From(configuration);
+
         // The run's own clock rather than a fixed stamp, so §13.7's lag measures a delivery and not the seed's age.
         DateTimeOffset now = TimeProvider.System.GetUtcNow();
         IExecutionStrategy strategy = db.Database.CreateExecutionStrategy();
@@ -66,7 +69,7 @@ public sealed class CatalogSeeder(CatalogDbContext db, ILogger<CatalogSeeder> lo
                 int count = 0;
 
                 foreach ((int Ordinal, string Name, decimal Amount) product in Products)
-                    count += await PublishAsync(product, now, token);
+                    count += await PublishAsync(product, pricing, now, token);
 
                 await transaction.CommitAsync(token);
                 return count;
@@ -79,6 +82,7 @@ public sealed class CatalogSeeder(CatalogDbContext db, ILogger<CatalogSeeder> lo
     /// <returns>1 if the product was written, 0 if a row already held its id.</returns>
     private async Task<int> PublishAsync(
         (int Ordinal, string Name, decimal Amount) product,
+        SeedPricing pricing,
         DateTimeOffset now,
         CancellationToken ct)
     {
@@ -88,10 +92,15 @@ public sealed class CatalogSeeder(CatalogDbContext db, ILogger<CatalogSeeder> lo
         // A millisecond apart, so the listing's newest-first order is the table's order reversed (§6.5).
         DateTimeOffset publishedAt = now.AddMilliseconds(product.Ordinal);
 
+        // As text, since a decimal parameter keeps two places and some currencies have more (ADR-067).
+        string amount = pricing.Price(product.Amount).ToString(CultureInfo.InvariantCulture);
+
         int inserted = await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO catalog.Products (Id, Name, ThumbnailUrl, PriceAmount, PriceCurrency, PublishedAt, LastEventAt)
-            SELECT {id}, {product.Name}, NULL, {product.Amount}, {Currency}, {publishedAt}, {publishedAt}
+            SELECT
+                {id}, {product.Name}, NULL, CAST({amount} AS decimal(19, 4)), {pricing.Currency},
+                {publishedAt}, {publishedAt}
             WHERE NOT EXISTS (SELECT 1 FROM catalog.Products WHERE Id = {id});
             """,
             ct);
@@ -101,7 +110,7 @@ public sealed class CatalogSeeder(CatalogDbContext db, ILogger<CatalogSeeder> lo
             return 0;
 
         // The payload CatalogIntegrationEventMapper maps and OutboxJson writes, serialised here by FOR JSON instead.
-        // The unit, step and tolerance are read from the row, whose column defaults are a piece's (ADR-268).
+        // The price is the row's, and so are unit, step and tolerance, whose column defaults are a piece's (ADR-268).
         // A seeded product has no localisation, and a brace here would be an interpolation, hence NCHAR.
         await db.Database.ExecuteSqlAsync(
             $"""
@@ -119,8 +128,8 @@ public sealed class CatalogSeeder(CatalogDbContext db, ILogger<CatalogSeeder> lo
                         ProductId         = {id},
                         Name              = {product.Name},
                         ThumbnailUrl      = NULL,
-                        Amount            = {product.Amount},
-                        Currency          = {Currency},
+                        Amount            = p.PriceAmount,
+                        Currency          = p.PriceCurrency,
                         Unit              = p.Unit,
                         QuantityStep      = p.QuantityStep,
                         QuantityTolerance = p.QuantityTolerance,
