@@ -1,4 +1,4 @@
-# ADR-375 — An account outside the platform may read another outside service's events, named one by one (#2890), amending ADR-278
+# ADR-376 — An account outside the platform may read another outside service's events, named one by one (#2890), amending ADR-278
 
 **Decision.** The grant of a service outside the platform may consume an event
 that another such service publishes, and takes for it what a platform event
@@ -17,14 +17,14 @@ command line would be a second copy of the reader's grant. `configure` and
 `read` on an exchange are also what consuming takes, so neither alone says a
 service publishes.
 **Consequences.** The check knows no type of an outside service, so a misspelt
-or departed event of one passes it. A name is recognised only where the
-pattern ends it, with `$` or in its fault exchange with `--$`, so one spelled
-through a group or left open is refused. A grant that hears one is, in every
-verb, one `^(...)` of names, `$`, `|`, groups and escaped dots, and spells
-another outside service's namespace only inside an event named in full, since no
-probe reaches every name a wider pattern could. Someone judging a reader needs the
-publisher's definitions file, which another team may keep. Nothing asks the
-publisher to agree: the adopter who keeps both files decides.
+or departed event of one passes it. A name is recognised only where the pattern
+ends it, with `$` or in its fault exchange with `--$`, so one spelled through a
+group or left open is refused. A grant that hears one is, in every verb, one
+`^(...)` of names, `$`, `|`, groups and escaped dots, and spells another outside
+service's namespace only inside an event named in full, since no probe reaches
+every name a wider pattern could. Someone judging a reader needs the publisher's
+definitions file, which another team may keep. Nothing asks the publisher to
+agree: the adopter who keeps both files decides.
 
 ---
 

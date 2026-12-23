@@ -138,7 +138,7 @@ OPERATOR_TAGS = ["management"]
 
 # A service outside the platform has no source here to derive a grant from, so its grant says what it does, and what
 # that takes is stated: an event consumed, a context of its own published, an erasure request answered (ADR-278), an
-# order amended and packed (ADR-338), another outside service's event consumed (ADR-375).
+# order amended and packed (ADR-338), another outside service's event consumed (ADR-376).
 OUTSIDE_EXAMPLES = [HERE / "outside-responder.json", HERE / "outside-service.json"]
 OUTSIDE_ACCOUNT = re.compile(rf"[a-z][a-z0-9-]*{USER_SUFFIX}")
 # What a grant that hears another outside service is spelled with: no probe knows that service's other events.
@@ -836,7 +836,7 @@ def publishes_outside(name: str, entry: dict) -> bool:
 
 
 def outside_events(entry: dict, publishers: set[str]) -> set[str]:
-    """Every exchange of another outside service that a grant names in full in `configure` or `read` (ADR-375).
+    """Every exchange of another outside service that a grant names in full in `configure` or `read` (ADR-376).
 
     No type of an outside service is known, so a publisher's namespace says whose a name is. A name ends at `$`,
     or `--$` in its fault exchange, since no probe would find how far an open one reaches.
