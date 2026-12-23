@@ -670,7 +670,7 @@ line fails `ValidateOnBuild` rather than failing silently.
         services.AddSingleton<IValidateOptions<PricingOptions>, PricingOptionsValidator>();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<PricingOptions>>().Value);
 
-        // Registered whoever prices, so the initialiser below can name it; the built-in rule records nothing.
+        // Registered whoever prices, so MetricsInitialiser can name it; the built-in rule records nothing.
         services.AddSingleton<PricingMetrics>();
 
         // The bus (§9); AddMassTransit registers its own readiness check.
