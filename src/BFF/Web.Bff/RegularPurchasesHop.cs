@@ -2,7 +2,7 @@ namespace Web.Bff;
 
 /// <summary>The assistant's hop to Ordering for what its customer buys regularly, named in one place (§9.7,
 /// ADR-365).</summary>
-/// <remarks>The budget is <see cref="StockHop"/>'s: both are calls of the assistant's turn.</remarks>
+/// <remarks>The budget is <see cref="StockHop"/>'s: both are the assistant's own calls (ADR-369).</remarks>
 public static class RegularPurchasesHop
 {
     /// <summary>Explicit, because the resilience options are registered under a name derived from it.</summary>

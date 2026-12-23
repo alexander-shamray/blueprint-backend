@@ -3,7 +3,7 @@ using Common.Assistant.Providers;
 
 namespace Web.Bff.Assistant;
 
-/// <summary>The provider <c>Assistant:Provider</c> calls <c>scripted</c>: one fixed reply, a word at a time.</summary>
+/// <summary>The provider <c>Assistant:Provider</c> calls <c>scripted</c>, whose every answer is fixed.</summary>
 /// <remarks>
 /// It needs no key and calls nothing, so a stack with no provider account can drive the assistant end to end; the
 /// options refuse it outside Development (ADR-156).
@@ -24,6 +24,15 @@ public sealed class ScriptedReplyProvider : IAssistantProvider
         TurnRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        if (request.Tools.Any(tool => tool.Name == FrameReader.ReportFrame))
+        {
+            await Task.Yield();
+
+            yield return new ToolCall("scripted", FrameReader.ReportFrame, FrameReader.Scripted());
+            yield return new RoundEnd(ProviderStop.Done);
+            yield break;
+        }
+
         string[] words = Reply.Split(' ');
 
         for (int i = 0; i < words.Length; i++)

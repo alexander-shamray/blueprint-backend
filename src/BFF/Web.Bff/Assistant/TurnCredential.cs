@@ -1,6 +1,6 @@
 namespace Web.Bff.Assistant;
 
-/// <summary>The <c>Authorization</c> header of the request that started a turn, for that turn alone.</summary>
+/// <summary>The <c>Authorization</c> of the request that started a turn or opened a scan, for it alone.</summary>
 /// <remarks>
 /// It flows with the turn's own execution and is kept nowhere else, so no other conversation or request can read it,
 /// and nothing renews it: a turn that outlives the token is refused by the callee (ADR-365, §11.3).
@@ -9,7 +9,7 @@ internal sealed class TurnCredential
 {
     private readonly AsyncLocal<string?> _held = new();
 
-    /// <summary>Null outside a turn.</summary>
+    /// <summary>Null outside a turn and a scan's opening.</summary>
     public string? Current => _held.Value;
 
     /// <summary>Runs <paramref name="start"/>, and whatever it starts, under the header given; the caller's own flow

@@ -9,7 +9,8 @@ option csharp_namespace = "Ordering.Purchases.V1";
 import "google/protobuf/timestamp.proto";
 
 // What a customer buys regularly (ADR-353), read by the BFF's assistant inside
-// a turn the customer started, on no request path (ADR-365).
+// a turn the customer started, on no request path (ADR-365), and by the request
+// that opens a fridge scan (ADR-369).
 service RegularPurchases {
   // The caller's own profile. It names nobody: the subject is the token's, so
   // no caller can ask about another customer.

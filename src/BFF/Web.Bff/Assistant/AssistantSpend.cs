@@ -11,9 +11,9 @@ public enum BudgetSpent
 }
 
 /// <summary>
-/// The tokens the assistant's turns spent in the current UTC day, per customer and for the host, in memory as
-/// ADR-153's single replica allows: each turn is added as it ends, so turns running when a budget is reached finish
-/// past it (ADR-204).
+/// The tokens the assistant's turns and scans spent in the current UTC day, per customer and for the host, in memory
+/// as ADR-153's single replica allows: each turn or frame is added as it ends, so those running when a budget is
+/// reached finish past it (ADR-204).
 /// </summary>
 public sealed class AssistantSpend : IDisposable
 {
