@@ -217,6 +217,11 @@ from the same deliveries an admin's calls would cause — a seeded id is one the
 order recipe below can name. The units' start order is what makes those
 deliveries arrive, and §14.3 says why.
 
+`catalog-migrator` passes neither `Seed__Currency` nor `Seed__PriceFactor`,
+the two keys `SeedPricing` reads, so the prices below are the ones it writes.
+A deployment that wants another currency or a factor on the amounts sets them
+on that unit; `SeedPricing` owns their defaults and what it refuses.
+
 A seeder skips an id that already has a row, so a second `up` changes
 nothing and an edit to a seeded row survives it;
 `docker compose -f deploy/compose/docker-compose.yml down -v` and `up` is the
